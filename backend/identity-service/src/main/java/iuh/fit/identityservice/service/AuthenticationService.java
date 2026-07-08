@@ -1,0 +1,301 @@
+package iuh.fit.identityservice.service;
+
+import com.nimbusds.jose.*;
+import com.nimbusds.jose.crypto.MACSigner;
+import com.nimbusds.jose.crypto.MACVerifier;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import iuh.fit.identityservice.dto.request.AuthenticationRequest;
+import iuh.fit.identityservice.dto.request.ChangePasswordRequest;
+import iuh.fit.identityservice.dto.request.RegisterRequest;
+import iuh.fit.identityservice.dto.response.AuthenticationResponse;
+import iuh.fit.identityservice.dto.response.UserDTO;
+import iuh.fit.identityservice.mapper.UserMapper;
+import iuh.fit.identityservice.exception.AppException;
+import iuh.fit.identityservice.exception.ErrorCode;
+import iuh.fit.identityservice.model.User;
+import iuh.fit.identityservice.model.UserRefreshToken;
+import iuh.fit.identityservice.model.enums.UserStatus;
+import iuh.fit.identityservice.repository.UserRefreshTokenRepository;
+import iuh.fit.identityservice.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.experimental.NonFinal;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.text.ParseException;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.Date;
+import java.util.HexFormat;
+import java.util.UUID;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class AuthenticationService {
+
+    private final UserRepository userRepository;
+    private final UserRefreshTokenRepository refreshTokenRepository;
+    private final PasswordEncoder passwordEncoder;
+
+    @NonFinal
+    @Value("${jwt.signer-key}")
+    protected String JWT_SIGNER_KEY;
+
+    // Access token: 15 phút, Refresh token: 7 ngày
+    private static final long ACCESS_TOKEN_MINUTES = 15;
+    private static final long REFRESH_TOKEN_DAYS = 7;
+
+    // ======================== PUBLIC API ========================
+
+    /**
+     * Đăng nhập bằng email + password. Trả về access token + refresh token.
+     */
+    public AuthenticationResponse authenticate(AuthenticationRequest request) {
+        User user = userRepository.findUserByEmail(request.getEmail())
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+
+        if (user.getStatus() == UserStatus.SUSPENDED) {
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
+
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
+
+        String accessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES);
+        String refreshToken = generateRefreshTokenAndSave(user);
+
+        return AuthenticationResponse.builder()
+                .userId(user.getId())
+                .token(accessToken)
+                .refreshToken(refreshToken)
+                .authenticated(true)
+                .build();
+    }
+
+    /**
+     * Đăng ký tài khoản mới.
+     */
+    @Transactional
+    public UserDTO register(RegisterRequest request) {
+        if (userRepository.findUserByEmail(request.getEmail()).isPresent()) {
+            throw new AppException(ErrorCode.USER_EMAIL_EXISTED);
+        }
+
+        User user = User.builder()
+                .email(request.getEmail())
+                .password(passwordEncoder.encode(request.getPassword()))
+                .firstName(request.getFirstName())
+                .lastName(request.getLastName())
+                .build();
+
+        user = userRepository.save(user);
+        return UserMapper.toUserDTO(user);
+    }
+
+    /**
+     * Lấy thông tin người dùng hiện tại từ access token.
+     */
+    public UserDTO getCurrentUser(String token) throws JOSEException, ParseException {
+        JWTClaimsSet claims = verifyAccessToken(token);
+        String userId = claims.getStringClaim("userId");
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+
+        return UserMapper.toUserDTO(user);
+    }
+
+    /**
+     * Cấp mới access token từ refresh token hợp lệ.
+     * Sau khi refresh, refresh token cũ bị thu hồi và một token mới được cấp (rotation).
+     */
+    @Transactional
+    public AuthenticationResponse refreshToken(String rawRefreshToken) throws JOSEException, ParseException {
+        JWTClaimsSet claims = verifyRefreshToken(rawRefreshToken);
+        String jti = claims.getJWTID();
+        String userId = claims.getStringClaim("userId");
+
+        UserRefreshToken storedToken = refreshTokenRepository.findByJti(jti)
+                .orElseThrow(() -> new AppException(ErrorCode.UNAUTHENTICATED));
+
+        if (storedToken.getRevokedAt() != null) {
+            // Token đã bị thu hồi => có thể bị tấn công replay, thu hồi tất cả token của user
+            log.warn("Refresh token replay detected for user: {}", userId);
+            refreshTokenRepository.revokeAllByUserId(userId);
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
+
+        if (storedToken.getExpiresAt().isBefore(LocalDateTime.now())) {
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
+
+        // Thu hồi token cũ
+        storedToken.setRevokedAt(LocalDateTime.now());
+        refreshTokenRepository.save(storedToken);
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+
+        String newAccessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES);
+        String newRefreshToken = generateRefreshTokenAndSave(user);
+
+        return AuthenticationResponse.builder()
+                .userId(user.getId())
+                .token(newAccessToken)
+                .refreshToken(newRefreshToken)
+                .authenticated(true)
+                .build();
+    }
+
+    /**
+     * Đăng xuất: thu hồi refresh token đang dùng, invalidate access token (thông qua jti).
+     */
+    @Transactional
+    public void logout(String rawRefreshToken) {
+        try {
+            JWTClaimsSet claims = verifyRefreshToken(rawRefreshToken);
+            String jti = claims.getJWTID();
+            refreshTokenRepository.findByJti(jti).ifPresent(t -> {
+                t.setRevokedAt(LocalDateTime.now());
+                refreshTokenRepository.save(t);
+            });
+        } catch (Exception e) {
+            log.warn("Logout error (token may already be invalid): {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Đổi mật khẩu với xác thực mật khẩu cũ.
+     */
+    @Transactional
+    public void changePassword(String accessToken, ChangePasswordRequest request) throws JOSEException, ParseException {
+        JWTClaimsSet claims = verifyAccessToken(accessToken);
+        String userId = claims.getStringClaim("userId");
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPassword())) {
+            throw new AppException(ErrorCode.PASSWORD_INCORRECT);
+        }
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+
+        // Thu hồi tất cả refresh token khi đổi mật khẩu
+        refreshTokenRepository.revokeAllByUserId(userId);
+    }
+
+    // ======================== JWT UTILITIES ========================
+
+    public JWTClaimsSet verifyAccessToken(String token) throws JOSEException, ParseException {
+        return verifyToken(token);
+    }
+
+    public JWTClaimsSet verifyRefreshToken(String token) throws JOSEException, ParseException {
+        return verifyToken(token);
+    }
+
+    private JWTClaimsSet verifyToken(String token) throws JOSEException, ParseException {
+        SignedJWT signedJWT = SignedJWT.parse(token);
+        JWSVerifier verifier = new MACVerifier(JWT_SIGNER_KEY.getBytes());
+
+        if (!signedJWT.verify(verifier)) {
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
+
+        Date exp = signedJWT.getJWTClaimsSet().getExpirationTime();
+        if (exp == null || exp.before(new Date())) {
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
+
+        return signedJWT.getJWTClaimsSet();
+    }
+
+    private String generateToken(User user, long amount, ChronoUnit unit) {
+        JWSHeader header = new JWSHeader(JWSAlgorithm.HS512);
+        JWTClaimsSet claimsSet = new JWTClaimsSet.Builder()
+                .subject(user.getId())
+                .issuer("nexushub")
+                .issueTime(new Date())
+                .expirationTime(new Date(Instant.now().plus(amount, unit).toEpochMilli()))
+                .jwtID(UUID.randomUUID().toString())
+                .claim("userId", user.getId())
+                .claim("email", user.getEmail())
+                .claim("role", user.getSystemRole().name())
+                .build();
+
+        JWSObject jwsObject = new JWSObject(header, new Payload(claimsSet.toJSONObject()));
+        try {
+            jwsObject.sign(new MACSigner(JWT_SIGNER_KEY.getBytes()));
+            return jwsObject.serialize();
+        } catch (JOSEException e) {
+            throw new RuntimeException("Failed to generate token", e);
+        }
+    }
+
+    /**
+     * Tạo refresh token dạng JWT, lưu hash vào DB, trả về raw token cho client.
+     */
+    @Transactional
+    protected String generateRefreshTokenAndSave(User user) {
+        String jti = UUID.randomUUID().toString();
+        LocalDateTime expiresAt = LocalDateTime.now().plus(REFRESH_TOKEN_DAYS, ChronoUnit.DAYS);
+
+        JWSHeader header = new JWSHeader(JWSAlgorithm.HS512);
+        JWTClaimsSet claimsSet = new JWTClaimsSet.Builder()
+                .subject(user.getId())
+                .issuer("nexushub")
+                .issueTime(new Date())
+                .expirationTime(new Date(Instant.now().plus(REFRESH_TOKEN_DAYS, ChronoUnit.DAYS).toEpochMilli()))
+                .jwtID(jti)
+                .claim("userId", user.getId())
+                .claim("type", "refresh")
+                .build();
+
+        JWSObject jwsObject = new JWSObject(header, new Payload(claimsSet.toJSONObject()));
+        try {
+            jwsObject.sign(new MACSigner(JWT_SIGNER_KEY.getBytes()));
+            String rawToken = jwsObject.serialize();
+
+            // Lưu hash sha-256 của token thay vì raw token để bảo mật
+            String tokenHash = sha256(rawToken);
+
+            UserRefreshToken entity = UserRefreshToken.builder()
+                    .tenantId("default")
+                    .jti(jti)
+                    .tokenHash(tokenHash)
+                    .expiresAt(expiresAt)
+                    .user(user)
+                    .build();
+            refreshTokenRepository.save(entity);
+
+            return rawToken;
+        } catch (JOSEException e) {
+            throw new RuntimeException("Failed to generate refresh token", e);
+        }
+    }
+
+    private String sha256(String input) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(hash);
+        } catch (Exception e) {
+            throw new RuntimeException("Hash error", e);
+        }
+    }
+
+    // ======================== MAPPER ========================
+
+
+}

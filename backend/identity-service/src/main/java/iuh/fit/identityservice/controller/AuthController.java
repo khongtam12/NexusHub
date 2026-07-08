@@ -1,0 +1,172 @@
+package iuh.fit.identityservice.controller;
+
+import iuh.fit.identityservice.dto.request.AuthenticationRequest;
+import iuh.fit.identityservice.dto.request.ChangePasswordRequest;
+import iuh.fit.identityservice.dto.request.RegisterRequest;
+import iuh.fit.identityservice.dto.response.ApiResponse;
+import iuh.fit.identityservice.dto.response.AuthenticationResponse;
+import iuh.fit.identityservice.dto.response.UserDTO;
+import iuh.fit.identityservice.exception.AppException;
+import iuh.fit.identityservice.exception.ErrorCode;
+import iuh.fit.identityservice.service.AuthenticationService;
+import iuh.fit.identityservice.util.CookieUtil;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/v1/auth")
+@RequiredArgsConstructor
+public class AuthController {
+
+    private final AuthenticationService authService;
+
+
+    @PostMapping("/login")
+    public ResponseEntity<?> login(@RequestBody AuthenticationRequest request,
+                                   HttpServletResponse response) {
+        try {
+            AuthenticationResponse authRes = authService.authenticate(request);
+            CookieUtil.setAuthCookies(response, authRes);
+            return ResponseEntity.ok(ApiResponse.success(Map.of(
+                    "userId", authRes.getUserId(),
+                    "authenticated", authRes.isAuthenticated()
+            )));
+        } catch (AppException e) {
+            ErrorCode errorCode = e.getErrorCode();
+            HttpStatus status = (errorCode == ErrorCode.UNAUTHENTICATED || errorCode == ErrorCode.USER_NOT_EXISTED)
+                    ? HttpStatus.UNAUTHORIZED : HttpStatus.BAD_REQUEST;
+            return ResponseEntity.status(status).body(ApiResponse.builder()
+                    .status(errorCode.getCode())
+                    .message(errorCode.getMessage())
+                    .build());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.builder()
+                    .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
+                    .message("Đăng nhập thất bại, vui lòng thử lại sau")
+                    .build());
+        }
+    }
+
+
+    @PostMapping("/register")
+    public ResponseEntity<ApiResponse<UserDTO>> register(@RequestBody RegisterRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(ApiResponse.created(authService.register(request)));
+    }
+
+
+    @GetMapping("/me")
+    public ResponseEntity<?> getCurrentUser(
+            @CookieValue(value = "access_token", required = false) String cookieToken,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+
+        String token = CookieUtil.extractToken(cookieToken, authHeader);
+        if (token == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
+                    .status(ErrorCode.UNAUTHENTICATED.getCode())
+                    .message("Không tìm thấy token xác thực")
+                    .build());
+        }
+
+        try {
+            UserDTO user = authService.getCurrentUser(token);
+            return ResponseEntity.ok(ApiResponse.success(user));
+        } catch (AppException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
+                    .status(e.getErrorCode().getCode())
+                    .message(e.getErrorCode().getMessage())
+                    .build());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.builder()
+                    .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
+                    .message(e.getMessage())
+                    .build());
+        }
+    }
+
+
+    @PostMapping("/refresh")
+    public ResponseEntity<?> refresh(
+            @CookieValue(value = "refresh_token", required = false) String refreshToken,
+            HttpServletResponse response) {
+
+        if (refreshToken == null || refreshToken.isBlank()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
+                    .status(ErrorCode.UNAUTHENTICATED.getCode())
+                    .message("Refresh token không tồn tại")
+                    .build());
+        }
+
+        try {
+            AuthenticationResponse authRes = authService.refreshToken(refreshToken);
+            CookieUtil.setAuthCookies(response, authRes);
+            return ResponseEntity.ok(ApiResponse.success(Map.of(
+                    "userId", authRes.getUserId(),
+                    "authenticated", authRes.isAuthenticated()
+            )));
+        } catch (AppException e) {
+            CookieUtil.clearAuthCookies(response);
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
+                    .status(e.getErrorCode().getCode())
+                    .message(e.getErrorCode().getMessage())
+                    .build());
+        } catch (Exception e) {
+            CookieUtil.clearAuthCookies(response);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.builder()
+                    .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
+                    .message("Làm mới token thất bại")
+                    .build());
+        }
+    }
+
+
+    @PostMapping("/logout")
+    public ResponseEntity<?> logout(
+            @CookieValue(value = "refresh_token", required = false) String refreshToken,
+            HttpServletResponse response) {
+
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            authService.logout(refreshToken);
+        }
+        CookieUtil.clearAuthCookies(response);
+        return ResponseEntity.ok(ApiResponse.success("Đăng xuất thành công"));
+    }
+
+
+    @PostMapping("/change-password")
+    public ResponseEntity<?> changePassword(
+            @CookieValue(value = "access_token", required = false) String cookieToken,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody ChangePasswordRequest request) {
+
+        String token = CookieUtil.extractToken(cookieToken, authHeader);
+        if (token == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
+                    .status(ErrorCode.UNAUTHENTICATED.getCode())
+                    .message("Không tìm thấy token xác thực")
+                    .build());
+        }
+
+        try {
+            authService.changePassword(token, request);
+            return ResponseEntity.ok(ApiResponse.success("Đổi mật khẩu thành công"));
+        } catch (AppException e) {
+            HttpStatus status = e.getErrorCode() == ErrorCode.PASSWORD_INCORRECT
+                    ? HttpStatus.BAD_REQUEST : HttpStatus.UNAUTHORIZED;
+            return ResponseEntity.status(status).body(ApiResponse.builder()
+                    .status(e.getErrorCode().getCode())
+                    .message(e.getErrorCode().getMessage())
+                    .build());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.builder()
+                    .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
+                    .message("Đổi mật khẩu thất bại")
+                    .build());
+        }
+    }
+}

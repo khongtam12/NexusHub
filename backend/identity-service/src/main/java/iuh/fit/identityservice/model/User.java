@@ -40,7 +40,7 @@ public class User {
     private String email;
 
     @Column(nullable = false, length = 255)
-    private String passwordHash;
+    private String password;
 
     @Column(unique = true, length = 255)
     private String googleId;
