@@ -19,16 +19,16 @@ public class CookieUtil {
     public static void setAuthCookies(HttpServletResponse response, AuthenticationResponse authRes) {
         ResponseCookie accessCookie = ResponseCookie.from("access_token", authRes.getToken())
                 .httpOnly(true)
-                .secure(true)
-                .sameSite("None")
+                .secure(false) // false để hoạt động trên HTTP localhost (dev)
+                .sameSite("Lax") // Lax cho phép gửi cookie cross-site trong same-origin
                 .path("/")
                 .maxAge(ACCESS_TOKEN_MAX_AGE)
                 .build();
 
         ResponseCookie refreshCookie = ResponseCookie.from("refresh_token", authRes.getRefreshToken())
                 .httpOnly(true)
-                .secure(true)
-                .sameSite("None")
+                .secure(false) // false để hoạt động trên HTTP localhost (dev)
+                .sameSite("Lax")
                 .path("/")
                 .maxAge(REFRESH_TOKEN_MAX_AGE)
                 .build();
@@ -43,16 +43,16 @@ public class CookieUtil {
     public static void clearAuthCookies(HttpServletResponse response) {
         ResponseCookie accessCookie = ResponseCookie.from("access_token", "")
                 .httpOnly(true)
-                .secure(true)
-                .sameSite("None")
+                .secure(false)
+                .sameSite("Lax")
                 .path("/")
                 .maxAge(0)
                 .build();
 
         ResponseCookie refreshCookie = ResponseCookie.from("refresh_token", "")
                 .httpOnly(true)
-                .secure(true)
-                .sameSite("None")
+                .secure(false)
+                .sameSite("Lax")
                 .path("/")
                 .maxAge(0)
                 .build();
@@ -62,7 +62,8 @@ public class CookieUtil {
     }
 
     /**
-     * Ưu tiên đọc token từ Cookie (web), fallback sang Authorization header (mobile).
+     * Ưu tiên đọc token từ Cookie (web), fallback sang Authorization header
+     * (mobile).
      */
     public static String extractToken(String cookieToken, String authHeader) {
         if (cookieToken != null && !cookieToken.isBlank()) {

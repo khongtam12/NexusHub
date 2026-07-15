@@ -1,18 +1,117 @@
 package iuh.fit.apigateway.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpCookie;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.server.reactive.ServerHttpRequest;
+import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
+import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import static org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers.pathMatchers;
+
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.reactive.CorsConfigurationSource;
+import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
+import org.springframework.web.server.WebFilter;
+
+import javax.crypto.spec.SecretKeySpec;
+import java.util.List;
 
 @Configuration
 public class SecurityConfig {
-
+@Value("${jwt.signer-key}")
+   private String SECRET ;
     @Bean
-    SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
+    @Order(1)
+    public SecurityWebFilterChain publicFilterChain(ServerHttpSecurity http) {
+        return  http.securityMatcher(pathMatchers("/api/v1/auth/login"))
+                .csrf(csrfSpec -> csrfSpec.disable())
+                .cors(corsSpec -> corsSpec.configurationSource(corsConfigurationSource()))
+                .authorizeExchange(ex->ex.anyExchange().permitAll())
+                .build();
+    }
+    @Bean
+    @Order(2)
+    public SecurityWebFilterChain protectedFilterChain(ServerHttpSecurity http) {
         return http
-                .csrf(ServerHttpSecurity.CsrfSpec::disable)
-                .authorizeExchange(exchange -> exchange.anyExchange().permitAll())
+                .csrf(csrf -> csrf.disable())
+                .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                .authorizeExchange(ex -> ex
+                        .pathMatchers(
+                                "")
+                        .hasAuthority("SCOPE_USER")
+                        .pathMatchers("")
+                        .hasAuthority("SCOPE_SUPPORT_ADMIN")
+                        .pathMatchers("")
+                        .hasAuthority("SCOPE_SUPER_ADMIN")
+                        .anyExchange().authenticated())
+                .oauth2ResourceServer(oauth2 -> oauth2
+                        .jwt(jwt -> jwt.jwtDecoder(jwtDecoder())))
+                .addFilterBefore(cookieToAuthFilter(), SecurityWebFiltersOrder.AUTHENTICATION)
+                .addFilterBefore(userHeaderFilter(), SecurityWebFiltersOrder.AUTHENTICATION)
+                .build();
+    }
+    @Bean
+    public WebFilter cookieToAuthFilter() {
+        return (exchange, chain) -> {
+            HttpCookie cookie = exchange.getRequest().getCookies().getFirst("access_token");
+
+            if (cookie != null && !cookie.getValue().isBlank()) {
+                String token = cookie.getValue();
+                ServerHttpRequest mutatedRequest = exchange.getRequest()
+                        .mutate()
+                        .header("Authorization", "Bearer " + token)
+                        .build();
+
+                return chain.filter(exchange.mutate().request(mutatedRequest).build());
+            }
+
+            return chain.filter(exchange);
+        };
+    }
+    @Bean
+    public WebFilter userHeaderFilter() {
+        return (exchange, chain) -> exchange.getPrincipal()
+                .flatMap(principal -> {
+                    String userId = principal.getName();
+                    ServerHttpRequest request = exchange.getRequest()
+                            .mutate()
+                            .header("X-User-Id", userId)
+                            .build();
+
+                    return chain.filter(exchange.mutate().request(request).build());
+                })
+                .switchIfEmpty(chain.filter(exchange));
+    }
+    @Bean
+    public CorsConfigurationSource corsConfigurationSource() {
+        CorsConfiguration config = new CorsConfiguration();
+
+        config.setAllowedOriginPatterns(List.of(
+                "http://localhost:5173",
+                "http://localhost:5174",
+                "http://localhost:3000"
+                ));
+        config.setAllowedMethods(List.of("*"));
+        config.setAllowedHeaders(List.of("*"));
+        config.setExposedHeaders(List.of("Set-Cookie", "Authorization"));
+        config.setAllowCredentials(true);
+
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/**", config);
+        return source;
+    }
+    @Bean
+    public ReactiveJwtDecoder jwtDecoder() {
+        SecretKeySpec key = new SecretKeySpec(SECRET.getBytes(), "HmacSHA512");
+        return NimbusReactiveJwtDecoder.withSecretKey(key)
+                .macAlgorithm(MacAlgorithm.HS512)
                 .build();
     }
 }

@@ -7,13 +7,8 @@ export default function AuthLayout({
   children: ReactNode;
 }) {
   return (
-    <div className="authPage min-h-screen">
-      <div className="authCardWrap">
-        <div className="authCard" aria-label="Auth">
-          {children}
-        </div>
-      </div>
+    <div className="min-h-screen">
+      {children}
     </div>
   );
 }
-
