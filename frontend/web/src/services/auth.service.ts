@@ -1,0 +1,130 @@
+import { apiClient, ApiError } from "./api";
+import { useAuthStore } from "@/stores/auth-store";
+
+export interface User {
+  id: string;
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  systemRole?: string;
+  status?: string;
+  name?: string;
+  avatarUrl?: string;
+}
+
+interface LoginBody {
+  userId: string;
+  authenticated: boolean;
+}
+
+interface BackendResponse<T> {
+  status: number;
+  message: string;
+  data: T;
+}
+
+type CurrentUserDto = {
+  id: string;
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  systemRole?: string;
+  status?: string;
+};
+
+class AuthService {
+  async login(credentials: { email: string; password: string }): Promise<User> {
+    const response = await apiClient.post<BackendResponse<LoginBody>>(
+      "/auth/login",
+      credentials
+    );
+
+    const body = response.data;
+
+    if (!body?.data?.authenticated) {
+      throw new ApiError(401, body?.message || "Authentication failed");
+    }
+
+    const user = await this.getCurrentUser();
+    if (user) {
+      return user;
+    }
+
+    const minimalUser: User = {
+      id: body.data.userId,
+      email: credentials.email,
+    };
+
+    useAuthStore.getState().setUser(minimalUser);
+    return minimalUser;
+  }
+
+  async logout(): Promise<void> {
+    try {
+      await apiClient.post("/auth/logout");
+    } catch (error) {
+      console.error("Logout request failed:", error);
+    } finally {
+      this.clearStoredUser();
+    }
+  }
+
+  async getCurrentUser(): Promise<User | null> {
+    if (typeof window === "undefined") return null;
+
+    try {
+      const response = await apiClient.get<BackendResponse<CurrentUserDto>>(
+        "/auth/me"
+      );
+
+      const dto = response.data?.data;
+      if (!dto) return null;
+
+      const user: User = {
+        id: dto.id,
+        email: dto.email,
+        firstName: dto.firstName,
+        lastName: dto.lastName,
+        systemRole: dto.systemRole,
+        status: dto.status,
+        name: [dto.firstName, dto.lastName].filter(Boolean).join(" ") || dto.email,
+      };
+
+      useAuthStore.getState().setUser(user);
+      return user;
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        return null;
+      }
+
+      return useAuthStore.getState().user;
+    }
+  }
+
+  async refreshToken(): Promise<boolean> {
+    try {
+      await apiClient.post("/auth/refresh");
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  isAuthenticated(): boolean {
+    if (typeof window === "undefined") return false;
+    return useAuthStore.getState().isAuthenticated;
+  }
+
+  getCachedUser(): User | null {
+    if (typeof window === "undefined") return null;
+    return useAuthStore.getState().user;
+  }
+
+  clearStoredUser(): void {
+    if (typeof window === "undefined") return;
+    useAuthStore.getState().clearUser();
+    localStorage.removeItem("currentUser");
+  }
+}
+
+export const authService = new AuthService();

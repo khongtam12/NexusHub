@@ -1,0 +1,438 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useState, useRef, useEffect } from "react";
+import { primaryNav, secondaryNav } from "@/constants/navigation";
+import { DashboardIcon } from "./dashboard-icon";
+import { authService } from "@/services/auth.service";
+import { useAuthStore } from "@/stores/auth-store";
+
+type SidebarIcon = "inbox" | "grid" | "book" | "chart" | "send" | "users" | "gear" | "user";
+
+function SidebarRailIcon({
+  href,
+  icon,
+  active,
+  title,
+}: {
+  href: string;
+  icon: SidebarIcon;
+  active: boolean;
+  title: string;
+}) {
+  return (
+    <Link
+      href={href}
+      title={title}
+      aria-current={active ? "page" : undefined}
+      className={[
+        "group/item flex h-11 w-11 items-center justify-center rounded-2xl transition",
+        active
+          ? "bg-white/12 text-white shadow-[0_0_0_1px_rgba(255,255,255,0.08)]"
+          : "text-slate-500 hover:bg-white/8 hover:text-white",
+      ].join(" ")}
+    >
+      <DashboardIcon name={icon} />
+    </Link>
+  );
+}
+
+function SidebarRow({
+  href,
+  label,
+  icon,
+  active,
+  onClick,
+}: {
+  href: string;
+  label: string;
+  icon: SidebarIcon;
+  active: boolean;
+  onClick?: () => void;
+}) {
+  return (
+    <Link
+      href={href}
+      onClick={onClick}
+      className={[
+        "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition",
+        active
+          ? "bg-white/10 text-white shadow-[0_0_0_1px_rgba(255,255,255,0.05)]"
+          : "text-slate-400 hover:bg-white/5 hover:text-white",
+      ].join(" ")}
+      aria-current={active ? "page" : undefined}
+      title={label}
+    >
+      <span className="shrink-0 text-[15px]">
+        <DashboardIcon name={icon} />
+      </span>
+      <span className="whitespace-nowrap text-[15px] font-medium">
+        {label}
+      </span>
+    </Link>
+  );
+}
+
+export function DashboardSidebar() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [pinned, setPinned] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [awayMode, setAwayMode] = useState(false);
+  const hoverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const profileRef = useRef<HTMLDivElement>(null);
+  const profileHoverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Cached user info
+  const cachedUser = useAuthStore((state) => state.user);
+  const displayName = cachedUser
+    ? [cachedUser.firstName, cachedUser.lastName].filter(Boolean).join(" ") ||
+      cachedUser.name ||
+      cachedUser.email
+    : "User";
+
+  // Clean timeouts on unmount
+  useEffect(() => {
+    return () => {
+      if (hoverTimeoutRef.current) clearTimeout(hoverTimeoutRef.current);
+      if (profileHoverTimeoutRef.current) clearTimeout(profileHoverTimeoutRef.current);
+    };
+  }, []);
+
+  const handleProfileMouseEnter = () => {
+    if (profileHoverTimeoutRef.current) {
+      clearTimeout(profileHoverTimeoutRef.current);
+      profileHoverTimeoutRef.current = null;
+    }
+    setProfileOpen(true);
+  };
+
+  const handleProfileMouseLeave = () => {
+    profileHoverTimeoutRef.current = setTimeout(() => setProfileOpen(false), 200);
+  };
+
+  const handleMouseEnter = () => {
+    if (hoverTimeoutRef.current) {
+      clearTimeout(hoverTimeoutRef.current);
+      hoverTimeoutRef.current = null;
+    }
+    setHovered(true);
+  };
+
+  const handleMouseLeave = () => {
+    hoverTimeoutRef.current = setTimeout(() => setHovered(false), 250);
+  };
+
+  const handleLogout = async () => {
+    setProfileOpen(false);
+    await authService.logout();
+    router.push("/login");
+  };
+
+  const isDrawerOpen = pinned || hovered;
+
+  const railItems = [
+    { href: "/dashboard/inbox", icon: "inbox" as const, title: "Inbox" },
+    { href: "/dashboard/ai-agent", icon: "grid" as const, title: "Fin AI Agent" },
+    { href: "/dashboard/knowledge", icon: "book" as const, title: "Knowledge" },
+    { href: "/dashboard/reports", icon: "chart" as const, title: "Reports" },
+    { href: "/dashboard/outbound", icon: "send" as const, title: "Outbound" },
+    { href: "/dashboard/contacts", icon: "users" as const, title: "Contacts" },
+  ];
+
+  return (
+    <aside
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      className={[
+        "group/sidebar sticky top-3 hidden h-[calc(100vh-1.5rem)] shrink-0 rounded-[28px] border border-white/8 bg-[#0c0d11] shadow-[0_30px_80px_rgba(0,0,0,0.45)] transition-[width] duration-300 ease-out lg:flex z-50",
+        pinned ? "w-[356px]" : "w-[50px]",
+      ].join(" ")}
+    >
+      <div className="relative flex h-full w-full overflow-visible">
+        {/* Static Icon Rail (76px always visible) */}
+        <div className="flex w-[50px] h-full shrink-0 flex-col items-center gap-3 border-r border-[#191c24]/50 px-2 py-3 z-20">
+          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-sm font-bold text-slate-950 shadow-md">
+            {/* Intercom Smile Logo */}
+            <svg viewBox="0 0 32 32" className="h-6 w-6 fill-current text-black">
+              <path d="M6 8h2v16H6zm4-3h2v22h-2zm4 6h2v10h-2zm4-3h2v16h-2zm4 6h2v10h-2zm4-3h2v22h-2z" />
+            </svg>
+          </div>
+
+          <div className="mt-1 flex flex-1 flex-col items-center gap-2">
+            {railItems.map((item) => (
+              <SidebarRailIcon
+                key={item.href}
+                href={item.href}
+                icon={item.icon}
+                active={pathname === item.href}
+                title={item.title}
+              />
+            ))}
+          </div>
+
+          <div className="mt-auto flex flex-col items-center gap-3">
+            <Link
+              href="/dashboard/settings"
+              title="Search"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-slate-400 hover:bg-white/5 hover:text-white"
+            >
+              <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-5 w-5">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              </svg>
+            </Link>
+            <Link
+              href="/dashboard/settings"
+              title="Settings"
+              className="flex h-10 w-10 items-center justify-center rounded-full text-slate-400 hover:bg-white/5 hover:text-white"
+            >
+              <DashboardIcon name="gear" />
+            </Link>
+
+            {/* Profile button + popup */}
+            <div
+              ref={profileRef}
+              className="relative"
+              onMouseEnter={handleProfileMouseEnter}
+              onMouseLeave={handleProfileMouseLeave}
+            >
+              <button
+                type="button"
+                title="Profile"
+                className={[
+                  "flex h-10 w-10 items-center justify-center rounded-full shadow-[0_0_0_1px_rgba(255,255,255,0.08)] transition",
+                  profileOpen
+                    ? "bg-white/15 text-white ring-2 ring-white/20"
+                    : "bg-[#11151b] text-white hover:bg-[#161a22]",
+                ].join(" ")}
+              >
+                <DashboardIcon name="user" />
+              </button>
+
+              {/* Profile Popup Menu — luôn mount, ẩn/hiện bằng CSS */}
+              <div
+                className={[
+                  "absolute bottom-12 left-12 z-[200] w-[280px] rounded-2xl border border-white/10 bg-[#12141a] shadow-[0_24px_60px_rgba(0,0,0,0.7)] overflow-hidden",
+                  "transition-all duration-150 ease-out",
+                  profileOpen
+                    ? "opacity-100 translate-y-0 pointer-events-auto visible"
+                    : "opacity-0 translate-y-2 pointer-events-none invisible",
+                ].join(" ")}
+                style={{ minWidth: 260 }}
+              >
+                  {/* User info header */}
+                  <div className="flex items-center gap-3 px-4 py-4 border-b border-white/8">
+                    <div className="h-9 w-9 rounded-full bg-slate-600 flex items-center justify-center shrink-0">
+                      <svg fill="currentColor" viewBox="0 0 24 24" className="h-5 w-5 text-slate-300">
+                        <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z" />
+                      </svg>
+                    </div>
+                    <span className="text-[15px] font-semibold text-white">{displayName}</span>
+                  </div>
+
+                  {/* Away mode */}
+                  <div className="flex items-center justify-between px-4 py-3.5 border-b border-white/8">
+                    <span className="text-[14px] font-medium text-white">Away mode</span>
+                    <button
+                      type="button"
+                      onClick={() => setAwayMode((v) => !v)}
+                      className={[
+                        "relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200",
+                        awayMode ? "bg-slate-400" : "bg-slate-700",
+                      ].join(" ")}
+                      role="switch"
+                      aria-checked={awayMode}
+                    >
+                      <span
+                        className={[
+                          "inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-200",
+                          awayMode ? "translate-x-6" : "translate-x-1",
+                        ].join(" ")}
+                      />
+                    </button>
+                  </div>
+
+                  {/* Theme / Language / Workspace */}
+                  <div className="border-b border-white/8">
+                    {[
+                      { label: "Theme", value: "Match system" },
+                      { label: "Language", value: "English (US)" },
+                      { label: "Workspace", value: "Van Tam" },
+                    ].map((item) => (
+                      <button
+                        key={item.label}
+                        type="button"
+                        className="flex w-full items-center justify-between px-4 py-3 text-[14px] text-white hover:bg-white/5 transition"
+                      >
+                        <span>
+                          <span className="font-medium">{item.label}:</span>{" "}
+                          <span className="text-slate-400">{item.value}</span>
+                        </span>
+                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-4 w-4 text-slate-500">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                        </svg>
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Help links */}
+                  <div className="border-b border-white/8 py-1">
+                    {[
+                      "Help Center",
+                      "Community Forum",
+                      "Status page",
+                      "Terms & policies",
+                    ].map((item) => (
+                      <button
+                        key={item}
+                        type="button"
+                        className="block w-full px-4 py-2.5 text-left text-[14px] text-slate-300 hover:bg-white/5 hover:text-white transition"
+                      >
+                        {item}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Log out */}
+                  <div className="py-1">
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="block w-full px-4 py-3 text-left text-[14px] text-slate-300 hover:bg-white/5 hover:text-red-400 transition"
+                    >
+                      Log out
+                    </button>
+                  </div>
+                </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Global Navigation Drawer (280px width panel) */}
+        <div
+          className={[
+            "flex w-[280px] h-full flex-col px-4 py-3 bg-[#0c0d11] transition-all duration-300 ease-out z-10 border-r border-[#191c24]/50 rounded-r-[28px]",
+            pinned
+              ? "relative"
+              : "absolute left-[75px] top-0 shadow-[20px_0_50px_rgba(0,0,0,0.55)]",
+            isDrawerOpen
+              ? "opacity-100 translate-x-0 visible pointer-events-auto"
+              : "opacity-0 -translate-x-12 invisible pointer-events-none",
+          ].join(" ")}
+        >
+          {/* Drawer Header */}
+          <div className="flex items-center justify-between gap-3 px-1 pb-4 border-b border-[#191c24]/50">
+            <div className="flex items-center gap-3 overflow-hidden">
+              <div className="text-left">
+                <div className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-1.5">
+                  AI Helpdesk
+                  <span className="rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-bold text-sky-400">PRO</span>
+                </div>
+                <div className="text-xs text-slate-500">Intercom support workspace</div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1">
+              {/* Pin Switch Action */}
+              <button
+                type="button"
+                onClick={() => setPinned(!pinned)}
+                className={[
+                  "flex h-8 w-8 items-center justify-center rounded-xl border text-sm transition",
+                  pinned
+                    ? "border-sky-500/20 bg-sky-500/15 text-sky-400"
+                    : "border-white/10 bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"
+                ].join(" ")}
+                title={pinned ? "Unpin sidebar" : "Pin sidebar"}
+              >
+                {/* Pushpin symbol SVG */}
+                <svg fill="currentColor" viewBox="0 0 24 24" className="h-4.5 w-4.5">
+                  <path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6l.8.8.8-.8v-6H18v-2l-2-2z" />
+                </svg>
+              </button>
+
+              {/* Manual Close if unpinned */}
+              {!pinned && (
+                <button
+                  type="button"
+                  onClick={() => setHovered(false)}
+                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-sm text-slate-400 transition hover:bg-white/10 hover:text-white"
+                  title="Close menu"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Setup CTA */}
+          <button
+            type="button"
+            onClick={() => router.push("/dashboard")}
+            className="mt-4 flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3.5 text-left text-sm text-slate-200 transition hover:bg-white/10"
+          >
+            <span className="flex items-center gap-3">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/8 text-sm text-white">
+                ○
+              </span>
+              <span>
+                <span className="block font-semibold text-white">Get set up</span>
+                <span className="mt-0.5 block text-xs text-slate-400">0 / 4 steps complete</span>
+              </span>
+            </span>
+            <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs text-slate-400">
+              8d
+            </span>
+          </button>
+
+          {/* Workspace Links group */}
+          <div className="mt-6 flex-1 space-y-1 overflow-y-auto pr-1">
+            <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">
+              Workspace
+            </div>
+            {primaryNav.map((item) => (
+              <SidebarRow
+                key={item.href}
+                href={item.href}
+                label={item.label}
+                icon={item.icon as SidebarIcon}
+                active={pathname === item.href}
+                onClick={pinned ? undefined : () => setHovered(false)}
+              />
+            ))}
+
+            <div className="pt-4 px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">
+              Settings
+            </div>
+            {secondaryNav.map((item) => (
+              <SidebarRow
+                key={item.href}
+                href={item.href}
+                label={item.label}
+                icon={item.icon as SidebarIcon}
+                active={pathname === item.href}
+                onClick={pinned ? undefined : () => setHovered(false)}
+              />
+            ))}
+          </div>
+
+          {/* Drawer Helper card bottom */}
+          <div className="mt-auto pt-4">
+            <button
+              type="button"
+              onClick={() => router.push("/dashboard")}
+              className="w-full text-left rounded-2xl border border-white/8 bg-white/5 p-4 transition duration-200 hover:bg-white/8"
+            >
+              <div className="text-[13px] font-semibold text-white">Need help moving faster?</div>
+              <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                Connect channels, invite teammates, and seed your knowledge base.
+              </p>
+            </button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+}
