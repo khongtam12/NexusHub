@@ -64,15 +64,12 @@ public class User {
     @Builder.Default
     private SystemRole systemRole = SystemRole.USER;
 
+    @Column(name = "last_active_tenant_id", length = 36)
+    private String lastActiveTenantId;
+
     @JsonIgnore
     @Builder.Default
     @OneToMany(mappedBy = "user")
     private List<UserRefreshToken> refreshTokens = new ArrayList<>();
 
-    @PrePersist
-    void ensureId() {
-        if (id == null || id.isBlank()) {
-            id = UUID.randomUUID().toString();
-        }
-    }
 }

@@ -5,7 +5,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpCookie;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
@@ -44,7 +43,10 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeExchange(ex -> ex
                         .pathMatchers(
-                                "")
+                                "/api/v1/tenant",
+                                "/api/v1/member",
+                                "/api/v1/tenant/user/{userId}"
+                                )
                         .hasAuthority("SCOPE_USER")
                         .pathMatchers("")
                         .hasAuthority("SCOPE_SUPPORT_ADMIN")

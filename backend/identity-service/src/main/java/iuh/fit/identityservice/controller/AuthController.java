@@ -169,4 +169,42 @@ public class AuthController {
                     .build());
         }
     }
+
+    @PutMapping("/active-tenant")
+    public ResponseEntity<?> updateActiveTenant(
+            @CookieValue(value = "access_token", required = false) String cookieToken,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody java.util.Map<String, String> requestBody) {
+
+        String token = CookieUtil.extractToken(cookieToken, authHeader);
+        if (token == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
+                    .status(ErrorCode.UNAUTHENTICATED.getCode())
+                    .message("Không tìm thấy token xác thực")
+                    .build());
+        }
+
+        String tenantId = requestBody.get("tenantId");
+        if (tenantId == null || tenantId.isBlank()) {
+            return ResponseEntity.badRequest().body(ApiResponse.builder()
+                    .status(400)
+                    .message("tenantId is required")
+                    .build());
+        }
+
+        try {
+            authService.updateLastActiveTenant(token, tenantId);
+            return ResponseEntity.ok(ApiResponse.success("Cập nhật workspace thành công"));
+        } catch (AppException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
+                    .status(e.getErrorCode().getCode())
+                    .message(e.getErrorCode().getMessage())
+                    .build());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.builder()
+                    .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
+                    .message("Cập nhật workspace thất bại")
+                    .build());
+        }
+    }
 }

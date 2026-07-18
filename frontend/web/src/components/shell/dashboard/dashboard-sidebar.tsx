@@ -7,6 +7,7 @@ import { primaryNav, secondaryNav } from "@/constants/navigation";
 import { DashboardIcon } from "./dashboard-icon";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/stores/auth-store";
+import { workspaceService } from "@/services/workspace.service";
 
 type SidebarIcon = "inbox" | "grid" | "book" | "chart" | "send" | "users" | "gear" | "user";
 
@@ -93,6 +94,96 @@ export function DashboardSidebar() {
       cachedUser.email
     : "User";
 
+  // Workspace integration
+  const [workspaces, setWorkspaces] = useState<{ id: string; name: string }[]>([]);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>("");
+  const [workspaceSubmenuOpen, setWorkspaceSubmenuOpen] = useState(false);
+
+  useEffect(() => {
+    // Initial quick load from localStorage to prevent layout flash
+    const storedWorkspaces = localStorage.getItem("workspaces");
+    const storedActiveId = localStorage.getItem("activeWorkspaceId");
+
+    if (storedWorkspaces) {
+      try {
+        const parsed = JSON.parse(storedWorkspaces);
+        setWorkspaces(parsed);
+        if (storedActiveId && parsed.some((w: { id: string }) => w.id === storedActiveId)) {
+          setActiveWorkspaceId(storedActiveId);
+        } else if (parsed.length > 0) {
+          setActiveWorkspaceId(parsed[0].id);
+          localStorage.setItem("activeWorkspaceId", parsed[0].id);
+        }
+      } catch (e) {
+        // Safe check
+      }
+    }
+  }, []);
+
+  // Fetch workspaces from the backend dynamically when the user logs in / profile loads
+  useEffect(() => {
+    if (!cachedUser?.id) return;
+
+    const fetchWorkspaces = async () => {
+      try {
+        const data = await workspaceService.getWorkspacesByUserId(cachedUser.id);
+        if (data && data.length > 0) {
+          const list = data.map((ws) => ({ id: ws.id!, name: ws.name }));
+          setWorkspaces(list);
+          localStorage.setItem("workspaces", JSON.stringify(list));
+
+          // Priority: lastActiveTenantId from user profile > localStorage > first in list
+          const serverActiveId = cachedUser.lastActiveTenantId;
+          const storedActiveId = localStorage.getItem("activeWorkspaceId");
+          const preferredId = serverActiveId && list.some((w) => w.id === serverActiveId)
+            ? serverActiveId
+            : storedActiveId && list.some((w) => w.id === storedActiveId)
+              ? storedActiveId
+              : list[0].id;
+
+          setActiveWorkspaceId(preferredId);
+          localStorage.setItem("activeWorkspaceId", preferredId);
+        } else {
+          // No workspaces found in DB - clear storage & redirect to create first workspace
+          setWorkspaces([]);
+          localStorage.removeItem("workspaces");
+          localStorage.removeItem("activeWorkspaceId");
+          router.push("/workspace/new");
+        }
+      } catch (err) {
+        console.error("Failed to load workspaces from backend:", err);
+      }
+    };
+
+    fetchWorkspaces();
+  }, [cachedUser?.id, router]);
+
+  // Listen to storage events so changes in the standalone page reflect here immediately if they are open in different tabs
+  useEffect(() => {
+    const handleStorageChange = () => {
+      const storedWorkspaces = localStorage.getItem("workspaces");
+      const storedActiveId = localStorage.getItem("activeWorkspaceId");
+      if (storedWorkspaces) {
+        try {
+          setWorkspaces(JSON.parse(storedWorkspaces));
+        } catch (e) {}
+      }
+      if (storedActiveId) {
+        setActiveWorkspaceId(storedActiveId);
+      }
+    };
+
+    window.addEventListener("storage", handleStorageChange);
+    // Custom event dispatching from the same window
+    window.addEventListener("workspace-created", handleStorageChange);
+    return () => {
+      window.removeEventListener("storage", handleStorageChange);
+      window.removeEventListener("workspace-created", handleStorageChange);
+    };
+  }, []);
+
+  const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0] || { id: "", name: "Select workspace..." };
+
   // Clean timeouts on unmount
   useEffect(() => {
     return () => {
@@ -110,7 +201,10 @@ export function DashboardSidebar() {
   };
 
   const handleProfileMouseLeave = () => {
-    profileHoverTimeoutRef.current = setTimeout(() => setProfileOpen(false), 200);
+    profileHoverTimeoutRef.current = setTimeout(() => {
+      setProfileOpen(false);
+      setWorkspaceSubmenuOpen(false);
+    }, 200);
   };
 
   const handleMouseEnter = () => {
@@ -214,7 +308,7 @@ export function DashboardSidebar() {
               {/* Profile Popup Menu — luôn mount, ẩn/hiện bằng CSS */}
               <div
                 className={[
-                  "absolute bottom-12 left-12 z-[200] w-[280px] rounded-2xl border border-white/10 bg-[#12141a] shadow-[0_24px_60px_rgba(0,0,0,0.7)] overflow-hidden",
+                  "absolute bottom-12 left-12 z-[200] w-[280px] rounded-2xl border border-white/10 bg-[#12141a] shadow-[0_24px_60px_rgba(0,0,0,0.7)]",
                   "transition-all duration-150 ease-out",
                   profileOpen
                     ? "opacity-100 translate-y-0 pointer-events-auto visible"
@@ -223,7 +317,7 @@ export function DashboardSidebar() {
                 style={{ minWidth: 260 }}
               >
                   {/* User info header */}
-                  <div className="flex items-center gap-3 px-4 py-4 border-b border-white/8">
+                  <div className="flex items-center gap-3 px-4 py-4 border-b border-white/8 rounded-t-2xl">
                     <div className="h-9 w-9 rounded-full bg-slate-600 flex items-center justify-center shrink-0">
                       <svg fill="currentColor" viewBox="0 0 24 24" className="h-5 w-5 text-slate-300">
                         <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z" />
@@ -259,7 +353,6 @@ export function DashboardSidebar() {
                     {[
                       { label: "Theme", value: "Match system" },
                       { label: "Language", value: "English (US)" },
-                      { label: "Workspace", value: "Van Tam" },
                     ].map((item) => (
                       <button
                         key={item.label}
@@ -275,6 +368,77 @@ export function DashboardSidebar() {
                         </svg>
                       </button>
                     ))}
+
+                    {/* Workspace trigger & sub-popover */}
+                    <div
+                      className="relative"
+                      onMouseEnter={() => setWorkspaceSubmenuOpen(true)}
+                      onMouseLeave={() => setWorkspaceSubmenuOpen(false)}
+                    >
+                      <button
+                        type="button"
+                        className={[
+                          "flex w-full items-center justify-between px-4 py-3 text-[14px] text-white hover:bg-white/5 transition",
+                          workspaceSubmenuOpen ? "bg-white/5" : ""
+                        ].join(" ")}
+                      >
+                        <span>
+                          <span className="font-medium">Workspace:</span>{" "}
+                          <span className="text-slate-400">{activeWorkspace.name}</span>
+                        </span>
+                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-4 w-4 text-slate-500">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                        </svg>
+                      </button>
+
+                      {/* Workspace Submenu Popover — Opens to the right */}
+                      <div
+                        className={[
+                          "absolute bottom-0 left-[272px] z-[300] w-[220px] rounded-2xl border border-white/10 bg-[#12141a] py-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.8)]",
+                          "transition-all duration-150 ease-out",
+                          workspaceSubmenuOpen
+                            ? "opacity-100 translate-x-0 visible pointer-events-auto"
+                            : "opacity-0 translate-x-2 invisible pointer-events-none"
+                        ].join(" ")}
+                      >
+                        {workspaces.map((ws) => (
+                          <button
+                            key={ws.id}
+                            type="button"
+                            onClick={() => {
+                              setActiveWorkspaceId(ws.id);
+                              localStorage.setItem("activeWorkspaceId", ws.id);
+                              setWorkspaceSubmenuOpen(false);
+                              // Persist the active workspace on the server
+                              authService.updateActiveTenant(ws.id);
+                            }}
+                            className="flex w-full items-center justify-between px-4 py-2 text-left text-[14px] text-white hover:bg-white/5 transition"
+                          >
+                            <span className={activeWorkspaceId === ws.id ? "font-semibold text-white" : "text-slate-300"}>
+                              {ws.name}
+                            </span>
+                            {activeWorkspaceId === ws.id && (
+                              <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-4 w-4 text-orange-500 shrink-0">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                              </svg>
+                            )}
+                          </button>
+                        ))}
+
+                        <div className="my-1 border-t border-white/8" />
+
+                        <Link
+                          href="/workspace/new"
+                          onClick={() => {
+                            setWorkspaceSubmenuOpen(false);
+                            setProfileOpen(false);
+                          }}
+                          className="block w-full px-4 py-2 text-left text-[14px] text-[#ff7a59] font-medium hover:bg-white/5 hover:text-[#ff9278] transition"
+                        >
+                          Add a new workspace...
+                        </Link>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Help links */}
@@ -296,7 +460,7 @@ export function DashboardSidebar() {
                   </div>
 
                   {/* Log out */}
-                  <div className="py-1">
+                  <div className="py-1 rounded-b-2xl">
                     <button
                       type="button"
                       onClick={handleLogout}
