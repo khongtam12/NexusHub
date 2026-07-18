@@ -12,6 +12,7 @@ public class UserMapper {
                 .lastName(user.getLastName())
                 .systemRole(user.getSystemRole())
                 .status(user.getStatus())
+                .lastActiveTenantId(user.getLastActiveTenantId())
                 .build();
     }
 }

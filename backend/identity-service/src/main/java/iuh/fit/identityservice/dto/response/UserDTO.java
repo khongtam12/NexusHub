@@ -17,4 +17,5 @@ public class UserDTO {
     String lastName;
     SystemRole systemRole;
     UserStatus status;
+    String lastActiveTenantId;
 }

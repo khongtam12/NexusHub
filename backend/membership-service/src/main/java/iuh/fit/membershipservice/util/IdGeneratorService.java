@@ -1,6 +1,7 @@
-package iuh.fit.workspaceservice.util;
+package iuh.fit.membershipservice.util;
 
-import iuh.fit.workspaceservice.repository.TenantRepository;
+import iuh.fit.membershipservice.repository.MemberRepository;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -9,7 +10,10 @@ import java.util.Optional;
 @Service
 @RequiredArgsConstructor
 public class IdGeneratorService {
-    private final TenantRepository tenantRepository;
+
+
+    private final MemberRepository memberRepository;
+
     // Hàm helper chung để sinh ID
     private String generateNextId(Optional<String> maxIdOpt, String prefix, int numLength) {
         if (maxIdOpt.isEmpty() || maxIdOpt.get() == null || maxIdOpt.get().isEmpty()) {
@@ -42,8 +46,10 @@ public class IdGeneratorService {
     public String generateIdFromNumber(String prefix, int numLength, int number) {
         return prefix + String.format("%0" + numLength + "d", number);
     }
-    public String generateNextTenantId() {
-        return generateNextId(tenantRepository.findMaxTenantId(),"TE",10);
+
+    public String generateNextMemberId() {
+        return generateNextId(memberRepository.findMaxMemberId(), "TM", 10);
+
     }
 
 }

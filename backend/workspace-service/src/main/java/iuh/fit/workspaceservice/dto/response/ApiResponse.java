@@ -1,4 +1,4 @@
-package iuh.fit.identityservice.dto.response;
+package iuh.fit.workspaceservice.dto.response;
 
 
 import com.fasterxml.jackson.annotation.JsonInclude;

@@ -195,6 +195,18 @@ public class AuthenticationService {
         refreshTokenRepository.revokeAllByUserId(userId);
     }
 
+    @Transactional
+    public void updateLastActiveTenant(String accessToken, String tenantId) throws JOSEException, ParseException {
+        JWTClaimsSet claims = verifyAccessToken(accessToken);
+        String userId = claims.getStringClaim("userId");
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+
+        user.setLastActiveTenantId(tenantId);
+        userRepository.save(user);
+    }
+
     // ======================== JWT UTILITIES ========================
 
     public JWTClaimsSet verifyAccessToken(String token) throws JOSEException, ParseException {
@@ -231,7 +243,7 @@ public class AuthenticationService {
                 .jwtID(UUID.randomUUID().toString())
                 .claim("userId", user.getId())
                 .claim("email", user.getEmail())
-                .claim("role", user.getSystemRole().name())
+                .claim("scope", user.getSystemRole().name())
                 .build();
 
         JWSObject jwsObject = new JWSObject(header, new Payload(claimsSet.toJSONObject()));
