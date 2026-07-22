@@ -22,6 +22,8 @@ import java.util.UUID;
 public class Tenant {
 
     @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    @Column(nullable = false, updatable = false, length = 36)
     private String id;
 
     @Column(nullable = false)

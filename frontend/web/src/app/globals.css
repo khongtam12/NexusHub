@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f6f2eb;
-  --foreground: #111111;
+  --background: #090a0d;
+  --foreground: #ffffff;
 }
 
 @theme inline {
@@ -23,7 +23,7 @@ html {
 }
 
 ::selection {
-  background: rgba(17, 17, 17, 0.14);
+  background: rgba(255, 255, 255, 0.2);
 }
 
 h1,
@@ -31,4 +31,47 @@ h2,
 h3,
 h4 {
   letter-spacing: -0.04em;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Modern Ultra-Thin & Dark Matching Scrollbars ─────────────────────── */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 9999px;
+  transition: background 0.2s ease;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Firefox scrollbar styling */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+}
+
+/* Utility to completely hide scrollbars if needed */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

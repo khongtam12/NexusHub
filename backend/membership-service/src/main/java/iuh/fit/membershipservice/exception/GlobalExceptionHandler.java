@@ -1,6 +1,7 @@
-package iuh.fit.identityservice.exception;
+package iuh.fit.membershipservice.exception;
 
-import iuh.fit.identityservice.dto.response.ApiResponse;
+import iuh.fit.membershipservice.dto.response.ApiResponse;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -11,9 +12,10 @@ import java.util.Objects;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    // Catch-all cho các exception không mong muốn → luôn 500
     @ExceptionHandler(value = Exception.class)
-    ResponseEntity<ApiResponse<?>> handlingRuntimeException(RuntimeException exception) {
-        return ResponseEntity.badRequest().body(
+    ResponseEntity<ApiResponse<?>> handlingRuntimeException(Exception exception) {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(
                 ApiResponse.builder()
                         .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
                         .message(ErrorCode.UNCATEGORIZED_EXCEPTION.getMessage())
@@ -21,10 +23,17 @@ public class GlobalExceptionHandler {
         );
     }
 
+    // AppException → dùng đúng HTTP status từ ErrorCode (404, 409, 410, ...)
     @ExceptionHandler(value = AppException.class)
     ResponseEntity<ApiResponse<?>> handlingAppException(AppException exception) {
         ErrorCode errorCode = exception.getErrorCode();
-        return ResponseEntity.badRequest().body(
+        HttpStatus httpStatus;
+        try {
+            httpStatus = HttpStatus.valueOf(errorCode.getCode());
+        } catch (IllegalArgumentException e) {
+            httpStatus = HttpStatus.BAD_REQUEST;
+        }
+        return ResponseEntity.status(httpStatus).body(
                 ApiResponse.builder()
                         .status(errorCode.getCode())
                         .message(errorCode.getMessage())

@@ -1,4 +1,5 @@
-package iuh.fit.identityservice.exception;
+package iuh.fit.membershipservice.exception;
+
 
 public class AppException extends RuntimeException {
     private final ErrorCode errorCode;

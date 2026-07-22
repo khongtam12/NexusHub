@@ -5,10 +5,10 @@ import { DashboardSidebar } from "./dashboard/dashboard-sidebar";
 
 export function DashboardShell({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen overflow-hidden bg-[#090a0d] text-white">
-      <div className="mx-auto flex min-h-screen w-full gap-3 p-3">
+    <div className="h-screen w-screen overflow-hidden bg-[#090a0d] text-white">
+      <div className="flex h-full w-full gap-2.5 p-2.5 overflow-hidden">
         <DashboardSidebar />
-        <main className="flex min-w-0 flex-1 flex-col gap-3">
+        <main className="flex h-full min-w-0 flex-1 flex-col gap-2.5 overflow-hidden">
           <DashboardBanner />
           <DashboardFrame>{children}</DashboardFrame>
         </main>

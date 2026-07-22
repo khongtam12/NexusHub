@@ -10,6 +10,7 @@ public class UserMapper {
                 .email(user.getEmail())
                 .firstName(user.getFirstName())
                 .lastName(user.getLastName())
+                .avatarUrl(user.getAvatarUrl())
                 .systemRole(user.getSystemRole())
                 .status(user.getStatus())
                 .lastActiveTenantId(user.getLastActiveTenantId())

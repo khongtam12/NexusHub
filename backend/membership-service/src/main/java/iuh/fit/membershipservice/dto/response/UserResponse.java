@@ -1,7 +1,5 @@
-package iuh.fit.identityservice.dto.response;
+package iuh.fit.membershipservice.dto.response;
 
-import iuh.fit.identityservice.model.enums.SystemRole;
-import iuh.fit.identityservice.model.enums.UserStatus;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
@@ -10,12 +8,13 @@ import lombok.experimental.FieldDefaults;
 @NoArgsConstructor
 @AllArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)
-public class UserDTO {
+public class UserResponse {
     String id;
     String email;
     String firstName;
     String lastName;
-    SystemRole systemRole;
-    UserStatus status;
+    String avatarUrl;
+    String systemRole;
+    String status;
     String lastActiveTenantId;
 }

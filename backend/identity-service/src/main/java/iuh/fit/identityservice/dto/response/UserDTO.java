@@ -15,6 +15,7 @@ public class UserDTO {
     String email;
     String firstName;
     String lastName;
+    String avatarUrl;
     SystemRole systemRole;
     UserStatus status;
     String lastActiveTenantId;

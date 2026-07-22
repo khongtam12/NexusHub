@@ -1,0 +1,97 @@
+"use client";
+
+import { useState, useRef, useEffect } from "react";
+import { INBOX_OPTIONS } from "./teammates.types";
+
+interface InboxDropdownProps {
+  id: string;
+  selected: string[];
+  onChange: (val: string[]) => void;
+}
+
+export function InboxDropdown({ id, selected, onChange }: InboxDropdownProps) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, []);
+
+  const toggle = (optId: string) => {
+    onChange(
+      selected.includes(optId)
+        ? selected.filter((s) => s !== optId)
+        : [...selected, optId]
+    );
+  };
+
+  const label =
+    selected.length === 0
+      ? "Select inboxes"
+      : selected
+          .map((s) => INBOX_OPTIONS.find((o) => o.id === s)?.label)
+          .filter(Boolean)
+          .join(", ");
+
+  return (
+    <div ref={ref} className="relative inline-block">
+      <button
+        type="button"
+        id={id}
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-2 rounded-xl border border-white/10 bg-[#1a1c24] px-4 py-2 text-sm text-slate-200 hover:bg-white/5 transition"
+      >
+        <span className="max-w-[160px] truncate">{label}</span>
+        <svg
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          className={[
+            "h-4 w-4 text-slate-500 transition-transform duration-150",
+            open ? "rotate-180" : "",
+          ].join(" ")}
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+
+      {open && (
+        <div className="absolute left-0 top-full z-50 mt-1.5 w-48 rounded-xl border border-white/10 bg-[#16181f] py-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.6)]">
+          {INBOX_OPTIONS.map((opt) => {
+            const isChecked = selected.includes(opt.id);
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => toggle(opt.id)}
+                className="flex w-full items-center gap-3 px-4 py-2 text-left text-sm text-slate-300 hover:bg-white/5 transition"
+              >
+                <span
+                  className={[
+                    "flex h-4 w-4 shrink-0 items-center justify-center rounded border transition",
+                    isChecked
+                      ? "border-orange-500 bg-orange-500 text-white"
+                      : "border-slate-700 bg-transparent",
+                  ].join(" ")}
+                >
+                  {isChecked && (
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.5} className="h-2.5 w-2.5">
+                      <polyline points="20 6 9 17 4 12" />
+                    </svg>
+                  )}
+                </span>
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

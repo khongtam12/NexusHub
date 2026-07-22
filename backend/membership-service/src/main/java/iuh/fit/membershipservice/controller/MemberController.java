@@ -1,11 +1,17 @@
 package iuh.fit.membershipservice.controller;
 
 import iuh.fit.membershipservice.dto.request.CreateTenantMemberRequest;
+import iuh.fit.membershipservice.dto.request.UpdateMemberPermissionsRequest;
+import iuh.fit.membershipservice.dto.response.TeammateResponse;
+import iuh.fit.membershipservice.model.MembershipStatus;
+import iuh.fit.membershipservice.model.SeatType;
 import iuh.fit.membershipservice.model.TenantMember;
 import iuh.fit.membershipservice.service.MemberService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/member")
@@ -17,7 +23,7 @@ public class MemberController {
     }
 
     @GetMapping
-    public String get(){
+    public String get() {
         return "member";
     }
 
@@ -28,8 +34,39 @@ public class MemberController {
     }
 
     @GetMapping("/user/{userId}")
-    public ResponseEntity<java.util.List<TenantMember>> getMembershipsByUserId(@PathVariable String userId) {
-        java.util.List<TenantMember> memberships = memberService.getMembershipsByUserId(userId);
+    public ResponseEntity<List<TenantMember>> getMembershipsByUserId(@PathVariable String userId) {
+        List<TenantMember> memberships = memberService.getMembershipsByUserId(userId);
         return ResponseEntity.ok(memberships);
+    }
+
+
+    @GetMapping("/tenant/{tenantId}")
+    public ResponseEntity<List<TeammateResponse>> getTeammatesByTenant(
+            @PathVariable String tenantId,
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) MembershipStatus status,
+            @RequestParam(required = false) SeatType seatType,
+            @RequestParam(required = false) String copilotAccess,
+            @RequestParam(required = false) String alias) {
+        List<TeammateResponse> teammates = memberService.getTeammatesByTenant(
+                tenantId, query, status, seatType, copilotAccess, alias);
+        return ResponseEntity.ok(teammates);
+    }
+
+    @PatchMapping("/{memberId}/permissions")
+    public ResponseEntity<TenantMember> updatePermissions(
+            @PathVariable String memberId,
+            @RequestBody UpdateMemberPermissionsRequest request) {
+        TenantMember updatedMember = memberService.updateMemberPermissions(memberId, request);
+        return ResponseEntity.ok(updatedMember);
+    }
+
+    // Endpoint gọi bởi API Gateway khi Cache Miss để lấy permissions từ DB và nạp vào Redis
+    @GetMapping("/permissions/user")
+    public ResponseEntity<String> getMemberPermissionsJson(
+            @RequestParam String tenantId,
+            @RequestParam String userId) {
+        String jsonPermissions = memberService.getMemberPermissionsJson(tenantId, userId);
+        return ResponseEntity.ok(jsonPermissions);
     }
 }

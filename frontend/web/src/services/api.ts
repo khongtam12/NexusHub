@@ -47,6 +47,13 @@ class ApiClient {
       headers.set("Content-Type", "application/json");
     }
 
+    if (!headers.has("X-Tenant-Id")) {
+      const tenantId = useAuthStore.getState().user?.lastActiveTenantId;
+      if (tenantId) {
+        headers.set("X-Tenant-Id", tenantId);
+      }
+    }
+
     return headers;
   }
 

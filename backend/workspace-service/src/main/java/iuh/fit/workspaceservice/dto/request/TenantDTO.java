@@ -9,7 +9,6 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class TenantDTO {
     private String name;
-    private int maxAgents;
+    private Integer maxAgents;
     private String creatorUserId;
-
 }
