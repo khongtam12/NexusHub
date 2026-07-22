@@ -1,11 +1,46 @@
-import { RoutePlaceholder } from "@/components/shell/route-placeholder";
+import { GeneralSettings } from "@/features/dashboard/settings/components/general-settings";
+import { TeammatesSettings } from "@/features/dashboard/settings/components/teammates/teammates-settings";
 
-export default function SettingsPage() {
+interface PageProps {
+  searchParams: Promise<{
+    tab?: string
+  }>;
+}
+
+export default async function SettingsPage({ searchParams }: PageProps) {
+  const resolvedParams = await searchParams;
+  const tab = resolvedParams.tab || "general";
+
+  if (tab === "general") {
+    return <GeneralSettings />;
+  }
+
+  if (tab === "teammates") {
+    return <TeammatesSettings />;
+  }
+
+  // Convert tab key to Title Case for visual presentation
+  const tabTitle = tab
+    .replace("-", " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
+
   return (
-    <RoutePlaceholder
-      eyebrow="Settings"
-      title="Configure workspace defaults"
-      description="Use this route for account preferences, notification controls, integrations, and role permissions."
-    />
+    <div className="flex-1 flex flex-col items-center justify-center p-8 bg-[#090a0d] text-center select-none">
+      <div className="max-w-md space-y-4">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-orange-500/10 text-orange-400">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="16" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12.01" y2="8" />
+          </svg>
+        </div>
+        <h2 className="text-[15px] font-bold text-white tracking-wider">
+          {tabTitle} Settings
+        </h2>
+        <p className="text-xs text-slate-400 leading-relaxed">
+          The <span className="font-semibold text-slate-200">{tabTitle}</span> configurations panel is currently under construction. Let us know if you need this feature!
+        </p>
+      </div>
+    </div>
   );
 }

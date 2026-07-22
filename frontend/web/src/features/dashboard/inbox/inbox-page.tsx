@@ -48,12 +48,12 @@ export function InboxPageFeature() {
   ];
 
   return (
-    <div className="h-full w-full overflow-hidden bg-[#090a0d] text-white">
+    <div className="flex flex-col h-full w-full overflow-hidden bg-[#090a0d] text-white">
       {/* 4-Column Layout */}
-      <div className="grid h-[calc(100vh-5.5rem)] grid-cols-1 divide-x divide-white/5 lg:grid-cols-[240px_300px_1fr_280px]">
+      <div className="grid h-full min-h-0 w-full flex-1 grid-cols-1 divide-x divide-white/5 lg:grid-cols-[240px_300px_1fr_280px]">
         
         {/* Column 1: Local Navigation */}
-        <section className="flex flex-col bg-[#0c0d11] p-3 overflow-y-auto">
+        <section className="flex flex-col bg-[#0c0d11] p-3 overflow-y-auto no-scrollbar">
           <div className="flex items-center justify-between px-2 pb-3 pt-1">
             <div className="text-lg font-bold tracking-tight text-white">Inbox</div>
             <button className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-lg hover:bg-white/20 transition">
@@ -143,7 +143,7 @@ export function InboxPageFeature() {
         </section>
 
         {/* Column 2: Conversational Cards List */}
-        <section className="flex flex-col bg-[#11141b] overflow-y-auto">
+        <section className="flex flex-col bg-[#11141b] overflow-y-auto no-scrollbar">
           {/* Header */}
           <div className="flex items-center justify-between border-b border-white/5 px-4 py-3">
             <div className="flex items-center gap-2">

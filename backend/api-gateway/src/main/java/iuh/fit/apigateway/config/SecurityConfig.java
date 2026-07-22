@@ -29,7 +29,10 @@ public class SecurityConfig {
     @Bean
     @Order(1)
     public SecurityWebFilterChain publicFilterChain(ServerHttpSecurity http) {
-        return  http.securityMatcher(pathMatchers("/api/v1/auth/login"))
+        return  http.securityMatcher(pathMatchers("/api/v1/auth/login",
+                        "/api/v1/member/invitation/accept",
+                "/api/v1/auth/register"
+                ))
                 .csrf(csrfSpec -> csrfSpec.disable())
                 .cors(corsSpec -> corsSpec.configurationSource(corsConfigurationSource()))
                 .authorizeExchange(ex->ex.anyExchange().permitAll())
@@ -37,7 +40,7 @@ public class SecurityConfig {
     }
     @Bean
     @Order(2)
-    public SecurityWebFilterChain protectedFilterChain(ServerHttpSecurity http) {
+    public SecurityWebFilterChain protectedFilterChain(ServerHttpSecurity http, AuthorizationFilter authorizationFilter) {
         return http
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
@@ -45,7 +48,11 @@ public class SecurityConfig {
                         .pathMatchers(
                                 "/api/v1/tenant",
                                 "/api/v1/member",
-                                "/api/v1/tenant/user/{userId}"
+                                "/api/v1/permissions/**",
+                                "/api/v1/tenant/user/{userId}",
+                                "/api/v1/member/invitation/send",
+
+                                "/api/v1/notifications/**"
                                 )
                         .hasAuthority("SCOPE_USER")
                         .pathMatchers("")
@@ -57,6 +64,7 @@ public class SecurityConfig {
                         .jwt(jwt -> jwt.jwtDecoder(jwtDecoder())))
                 .addFilterBefore(cookieToAuthFilter(), SecurityWebFiltersOrder.AUTHENTICATION)
                 .addFilterBefore(userHeaderFilter(), SecurityWebFiltersOrder.AUTHENTICATION)
+                .addFilterAfter(authorizationFilter,SecurityWebFiltersOrder.AUTHENTICATION)
                 .build();
     }
     @Bean

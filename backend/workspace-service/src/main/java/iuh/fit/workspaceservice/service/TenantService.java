@@ -8,7 +8,6 @@ import iuh.fit.workspaceservice.model.TenantMemberResponse;
 import iuh.fit.workspaceservice.model.TenantMode;
 import iuh.fit.workspaceservice.model.TenantStatus;
 import iuh.fit.workspaceservice.repository.TenantRepository;
-import iuh.fit.workspaceservice.util.IdGeneratorService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,17 +19,16 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
 public class TenantService {
     private final TenantRepository tenantRepository;
-    private final IdGeneratorService idGenerator;
     private final MembershipClient membershipClient;
 
-    public TenantService(TenantRepository tenantRepository, IdGeneratorService idGenerator, MembershipClient membershipClient) {
+    public TenantService(TenantRepository tenantRepository, MembershipClient membershipClient) {
         this.tenantRepository = tenantRepository;
-        this.idGenerator = idGenerator;
         this.membershipClient = membershipClient;
     }
 
@@ -44,7 +42,7 @@ public class TenantService {
         }
 
         // Check for duplicate workspace/tenant name created by this user
-        java.util.List<Tenant> existingUserTenants = getTenantsByUserId(tenant.getCreatorUserId());
+        List<Tenant> existingUserTenants = getTenantsByUserId(tenant.getCreatorUserId());
         String newTenantNameTrimmed = tenant.getName().trim();
         for (Tenant existing : existingUserTenants) {
             if (existing.getName().trim().equalsIgnoreCase(newTenantNameTrimmed)) {
@@ -53,12 +51,12 @@ public class TenantService {
         }
 
         Tenant tenantEntity = new Tenant();
-        tenantEntity.setId(idGenerator.generateNextTenantId());
+        // KHÔNG gán id thủ công vì @GeneratedValue(strategy = GenerationType.UUID) trong Tenant.java sẽ tự động sinh id khi save
         tenantEntity.setName(tenant.getName());
-        tenantEntity.setSlug(slugify(tenant.getName()) + "-" + tenantEntity.getId().toLowerCase(Locale.ROOT));
+        tenantEntity.setSlug(slugify(tenant.getName()) + "-" + UUID.randomUUID().toString().substring(0, 8));
         tenantEntity.setStatus(TenantStatus.ACTIVE);
         tenantEntity.setActiveMode(TenantMode.RAG_MODE);
-        tenantEntity.setMaxAgents(tenant.getMaxAgents());
+        tenantEntity.setMaxAgents(tenant.getMaxAgents() == null ? 5 : tenant.getMaxAgents());
         tenantEntity.setMaxChannels(10);
         tenantEntity.setMaxKbSizeMb(1024);
 

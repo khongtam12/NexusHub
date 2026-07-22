@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState, Suspense } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { authService } from "@/services/auth.service";
 
@@ -12,8 +12,10 @@ type LoginError = {
   message?: string;
 };
 
-export function LoginPage() {
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectUrl = searchParams.get("redirect") || "/dashboard";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -34,7 +36,7 @@ export function LoginPage() {
 
     try {
       await authService.login({ email, password });
-      router.push("/dashboard");
+      router.push(redirectUrl);
     } catch (err: unknown) {
       const backendError = err as LoginError;
       const backendMsg =
@@ -271,5 +273,13 @@ export function LoginPage() {
         </a>
       </footer>
     </div>
+  );
+}
+
+export function LoginPage() {
+  return (
+    <Suspense fallback={<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>Đang tải...</div>}>
+      <LoginForm />
+    </Suspense>
   );
 }

@@ -1,0 +1,594 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { InboxDropdown } from "./inbox-dropdown";
+import {
+  InvitationRequest,
+  ModulePermissionSchema,
+  PermissionItem,
+  membershipService,
+} from "@/services/membership.service";
+import { useAuthStore } from "@/stores/auth-store";
+
+export function InviteTeammatePage() {
+  const router = useRouter();
+  const [step, setStep] = useState<"INVITE" | "PERMISSIONS">("INVITE");
+
+  // Form State: Multi-email tags
+  const [emailList, setEmailList] = useState<string[]>([]);
+  const [emailInput, setEmailInput] = useState("");
+
+  const [primaryInboxes, setPrimaryInboxes] = useState<string[]>([]);
+  const [secondaryInboxes, setSecondaryInboxes] = useState<string[]>([]);
+  const [seatType, setSeatType] = useState<"FULL_SEAT" | "LITE_SEAT">("FULL_SEAT");
+  const [role, setRole] = useState<"OWNER" | "AGENT" | "CUSTOM">("CUSTOM");
+
+  // Selected Permissions: Map of permissionKey -> boolean
+  const [selectedPermissions, setSelectedPermissions] = useState<Record<string, boolean>>({});
+  // Accordion Expand State: Map of moduleKey -> boolean
+  const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
+  // Schema State
+  const [schemas, setSchemas] = useState<ModulePermissionSchema[]>([]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    membershipService.getPermissionSchema().then((data) => {
+      const validData = Array.isArray(data) ? data : [];
+      setSchemas(validData);
+
+      // Default: Expand first 4 modules, collapse rest
+      const initialExpand: Record<string, boolean> = {};
+      const initialSelected: Record<string, boolean> = {};
+
+      validData.forEach((mod, idx) => {
+        if (!mod) return;
+        initialExpand[mod.key] = idx < 4;
+        (mod.permissions || []).forEach((p) => {
+          initialSelected[p.key] = true;
+        });
+      });
+
+      setExpandedModules(initialExpand);
+      setSelectedPermissions(initialSelected);
+    });
+  }, []);
+
+  // Multi-email tag helper handlers
+  const addEmailsFromText = (text: string) => {
+    const rawEmails = text.split(/[\s,\n\t]+/);
+    const validNew = rawEmails
+      .map((e) => e.trim().toLowerCase())
+      .filter((e) => e.length > 0 && !emailList.includes(e));
+
+    if (validNew.length > 0) {
+      setEmailList((prev) => [...prev, ...validNew]);
+    }
+  };
+
+  const handleKeyDownEmail = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    if (e.key === "Enter" || e.key === "," || e.key === " " || e.key === "Tab") {
+      e.preventDefault();
+      if (emailInput.trim()) {
+        addEmailsFromText(emailInput);
+        setEmailInput("");
+      }
+    } else if (e.key === "Backspace" && !emailInput && emailList.length > 0) {
+      setEmailList((prev) => prev.slice(0, -1));
+    }
+  };
+
+  const handlePasteEmail = (e: React.ClipboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    e.preventDefault();
+    const pastedText = e.clipboardData.getData("text");
+    if (pastedText) {
+      addEmailsFromText(pastedText);
+      setEmailInput("");
+    }
+  };
+
+  const removeEmailChip = (targetIndex: number) => {
+    setEmailList((prev) => prev.filter((_, idx) => idx !== targetIndex));
+  };
+
+  const getAllEmailsToInvite = (): string[] => {
+    const list = [...emailList];
+    if (emailInput.trim() && !list.includes(emailInput.trim().toLowerCase())) {
+      list.push(emailInput.trim().toLowerCase());
+    }
+    return list;
+  };
+
+  const handleCancel = () => {
+    router.push("/dashboard/settings?tab=teammates");
+  };
+
+  const toggleModuleExpand = (moduleKey: string) => {
+    setExpandedModules((prev) => ({
+      ...prev,
+      [moduleKey]: !prev[moduleKey],
+    }));
+  };
+
+  const handleTogglePermission = (permKey: string) => {
+    setSelectedPermissions((prev) => ({
+      ...prev,
+      [permKey]: !prev[permKey],
+    }));
+  };
+
+  const handleSelectAllModule = (moduleKey: string, targetChecked: boolean) => {
+    const mod = schemas.find((m) => m?.key === moduleKey);
+    if (!mod || !Array.isArray(mod.permissions)) return;
+
+    setSelectedPermissions((prev) => {
+      const updated = { ...prev };
+      mod.permissions.forEach((p) => {
+        updated[p.key] = targetChecked;
+      });
+      return updated;
+    });
+  };
+
+  const handleAllowAll = () => {
+    const updated: Record<string, boolean> = {};
+    (schemas || []).forEach((mod) => {
+      (mod?.permissions || []).forEach((p) => {
+        updated[p.key] = true;
+      });
+    });
+    setSelectedPermissions(updated);
+  };
+
+  const getModuleBadgeStatus = (mod: ModulePermissionSchema): "ALL" | "SOME" | "NONE" => {
+    if (!mod || !Array.isArray(mod.permissions) || mod.permissions.length === 0) return "NONE";
+    const keys = mod.permissions.map((p) => p.key);
+    const selectedCount = keys.filter((k) => selectedPermissions[k]).length;
+
+    if (selectedCount === keys.length) return "ALL";
+    if (selectedCount === 0) return "NONE";
+    return "SOME";
+  };
+
+  const handleSendInvite = async () => {
+    const allEmails = getAllEmailsToInvite();
+    if (allEmails.length === 0) return;
+    setIsSubmitting(true);
+
+    try {
+      // Build structured custom permissions JSON
+      const customPermsPayload: Record<string, any> = {};
+      schemas.forEach((mod) => {
+        const status = getModuleBadgeStatus(mod);
+        const grantedKeys = (mod.permissions || [])
+          .map((p) => p.key)
+          .filter((k) => selectedPermissions[k]);
+
+        customPermsPayload[mod.key] = {
+          access: status,
+          granted: grantedKeys,
+        };
+      });
+
+      const invitation: InvitationRequest = {
+        tenantId: useAuthStore.getState().user?.lastActiveTenantId || "",
+        invitedBy: useAuthStore.getState().user?.id || "",
+        email: allEmails[0],
+        emails: allEmails,
+        primaryInbox: primaryInboxes[0],
+        secondaryInbox: secondaryInboxes[0],
+        nameInvited: useAuthStore.getState().user?.name || "",
+        seatType,
+        role,
+        customPermissions: customPermsPayload,
+      };
+
+      await membershipService.sendInvitation(invitation);
+      router.push("/dashboard/settings?tab=teammates");
+    } catch (err) {
+      console.error("Failed to send invitation:", err);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const allEmails = getAllEmailsToInvite();
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden bg-[#090a0d] text-white">
+      {/* Header Breadcrumb */}
+      <div className="flex h-14 shrink-0 items-center justify-between border-b border-white/5 bg-[#0d0e12]/60 px-6 backdrop-blur-md">
+        <div className="flex items-center gap-2 text-[14px] font-medium">
+          <button
+            type="button"
+            onClick={handleCancel}
+            className="text-slate-400 transition hover:text-white"
+          >
+            All teammates
+          </button>
+          <span className="text-slate-600">›</span>
+          <span className="font-semibold text-white">Invite teammates</span>
+          {step === "PERMISSIONS" && (
+            <>
+              <span className="text-slate-600">›</span>
+              <span className="font-semibold text-indigo-400">Set permissions</span>
+            </>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={handleCancel}
+            className="rounded-lg border border-white/10 bg-white/5 px-4 py-1.5 text-sm font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
+          >
+            Cancel
+          </button>
+
+          {step === "INVITE" ? (
+            <button
+              type="button"
+              onClick={() => setStep("PERMISSIONS")}
+              disabled={allEmails.length === 0}
+              className={[
+                "rounded-lg px-4 py-1.5 text-sm font-semibold transition",
+                allEmails.length === 0
+                  ? "cursor-not-allowed bg-slate-700/60 text-slate-500"
+                  : "bg-indigo-600 text-white hover:bg-indigo-500",
+              ].join(" ")}
+            >
+              Continue to set permissions
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleSendInvite}
+              disabled={isSubmitting || allEmails.length === 0}
+              className={[
+                "rounded-lg px-4 py-1.5 text-sm font-semibold transition",
+                isSubmitting || allEmails.length === 0
+                  ? "cursor-not-allowed bg-slate-700/60 text-slate-500"
+                  : "bg-white text-black hover:bg-slate-100",
+              ].join(" ")}
+            >
+              {isSubmitting ? "Sending…" : "Send Invite"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Main Content Area */}
+      <div className="flex-1 overflow-y-auto px-8 py-8">
+        {step === "INVITE" ? (
+          /* STEP 1: INVITE TEAMMATES FORM */
+          <div className="max-w-[560px] space-y-10">
+            <section className="space-y-3">
+              <div>
+                <h2 className="text-[15px] font-bold text-white">
+                  {allEmails.length > 0
+                    ? `Invite ${allEmails.length} teammate${allEmails.length > 1 ? "s" : ""}`
+                    : "Invite teammates"}
+                </h2>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-slate-400">
+                  You can invite multiple teammates by separating them with a comma, space or newline.
+                </p>
+              </div>
+
+              {/* Intercom-style Multi-email Chip Container */}
+              <div
+                onClick={() => document.getElementById("invite-email-chip-input")?.focus()}
+                className="min-h-[120px] w-full cursor-text rounded-xl border border-white/10 bg-[#12131a] p-3 transition focus-within:border-indigo-500/50 focus-within:ring-1 focus-within:ring-indigo-500/20"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  {emailList.map((email, idx) => (
+                    <span
+                      key={idx}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-[#1c1f2e] px-3 py-1 text-xs font-medium text-indigo-200 shadow-sm"
+                    >
+                      {email}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeEmailChip(idx);
+                        }}
+                        className="text-indigo-400 hover:text-white transition"
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  ))}
+
+                  <input
+                    id="invite-email-chip-input"
+                    type="text"
+                    value={emailInput}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val.includes(",") || val.includes(" ") || val.includes("\n")) {
+                        addEmailsFromText(val);
+                        setEmailInput("");
+                      } else {
+                        setEmailInput(val);
+                      }
+                    }}
+                    onKeyDown={handleKeyDownEmail}
+                    onPaste={handlePasteEmail}
+                    placeholder={
+                      emailList.length === 0
+                        ? "Enter your teammates' email addresses "
+                        : "Type next email and press Enter..."
+                    }
+                    className="min-w-[220px] flex-1 bg-transparent py-1 text-xs text-white outline-none placeholder:text-slate-500"
+                  />
+                </div>
+              </div>
+
+              {/* Helper Reminder Note */}
+
+            </section>
+
+            <section className="space-y-5">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-[15px] font-bold text-white">
+                    Configure their Inboxes
+                  </h2>
+                  <span className="rounded-md bg-slate-700/50 px-2 py-0.5 text-[11px] font-semibold tracking-wide text-slate-400">
+                    Optional
+                  </span>
+                </div>
+                <p className="mt-1.5 text-[13px] leading-relaxed text-slate-400">
+                  Choose which inboxes your teammates should be added to.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500">
+                  Primary Inbox
+                </label>
+                <InboxDropdown
+                  id="primary-inbox"
+                  selected={primaryInboxes}
+                  onChange={setPrimaryInboxes}
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-slate-500">
+                  Secondary Inbox
+                </label>
+                <InboxDropdown
+                  id="secondary-inbox"
+                  selected={secondaryInboxes}
+                  onChange={setSecondaryInboxes}
+                />
+              </div>
+            </section>
+          </div>
+        ) : (
+          /* STEP 2: SET PERMISSIONS MATRIX (INTERCOM DESIGN) */
+          <div className="max-w-[760px] space-y-8 pb-16">
+            <div>
+              <h2 className="text-[18px] font-bold text-white">Set permissions</h2>
+              <p className="mt-1 text-xs text-slate-400">
+                Custom permissions allow you to give teammates access to only what they need.
+              </p>
+            </div>
+
+            {/* Radio Selection: Seat Type */}
+            <div className="space-y-3">
+              <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                Seat Type
+              </label>
+
+              <div className="grid grid-cols-2 gap-4">
+                {/* Full seat */}
+                <div
+                  onClick={() => setSeatType("FULL_SEAT")}
+                  className={`cursor-pointer rounded-xl border p-4 transition ${seatType === "FULL_SEAT"
+                    ? "border-indigo-500 bg-indigo-500/10 ring-1 ring-indigo-500/40"
+                    : "border-white/10 bg-[#12131a] hover:border-white/20"
+                    }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="radio"
+                      checked={seatType === "FULL_SEAT"}
+                      onChange={() => setSeatType("FULL_SEAT")}
+                      className="accent-indigo-500"
+                    />
+                    <div>
+                      <h4 className="text-sm font-semibold text-white">Full seat</h4>
+                      <p className="mt-0.5 text-xs text-slate-400">
+                        Full access to all assigned features and permissions.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Lite seat */}
+                <div
+                  onClick={() => setSeatType("LITE_SEAT")}
+                  className={`cursor-pointer rounded-xl border p-4 transition ${seatType === "LITE_SEAT"
+                    ? "border-indigo-500 bg-indigo-500/10 ring-1 ring-indigo-500/40"
+                    : "border-white/10 bg-[#12131a] hover:border-white/20"
+                    }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="radio"
+                      checked={seatType === "LITE_SEAT"}
+                      onChange={() => setSeatType("LITE_SEAT")}
+                      className="accent-indigo-500"
+                    />
+                    <div>
+                      <h4 className="text-sm font-semibold text-white">Lite seat</h4>
+                      <p className="mt-0.5 text-xs text-slate-400">
+                        Limited view-only or restricted access seat type.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Role & Allow All Row */}
+            <div className="space-y-4 pt-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">
+                    Role
+                  </label>
+                  <select
+                    value={role}
+                    onChange={(e) => setRole(e.target.value as any)}
+                    className="mt-2 rounded-lg border border-white/10 bg-[#12131a] px-3.5 py-2 text-xs font-semibold text-white outline-none focus:border-indigo-500/50"
+                  >
+                    <option value="CUSTOM">Custom Permissions</option>
+                    <option value="AGENT">Agent</option>
+                    <option value="OWNER">Owner</option>
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleAllowAll}
+                  className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white"
+                >
+                  Allow all
+                </button>
+              </div>
+            </div>
+
+            {/* Dynamic Accordion Permissions List matching Intercom UI */}
+            <div className="space-y-3">
+              {(schemas || []).map((mod) => {
+                if (!mod) return null;
+                const perms = Array.isArray(mod.permissions) ? mod.permissions : [];
+                const status = getModuleBadgeStatus(mod);
+                const isExpanded = expandedModules[mod.key];
+                const allKeys = perms.map((p) => p.key);
+                const isAllChecked = allKeys.length > 0 && allKeys.every((k) => selectedPermissions[k]);
+
+                // Group permissions by Category (e.g. Inbox categories)
+                const categories: Record<string, PermissionItem[]> = {};
+                perms.forEach((p) => {
+                  const catName = p.category || "__DEFAULT__";
+                  if (!categories[catName]) categories[catName] = [];
+                  categories[catName].push(p);
+                });
+
+                return (
+                  <div
+                    key={mod.key}
+                    className="rounded-xl border border-white/10 bg-[#12131a] overflow-hidden transition"
+                  >
+                    {/* Accordion Header */}
+                    <div
+                      onClick={() => toggleModuleExpand(mod.key)}
+                      className="flex cursor-pointer items-center justify-between px-5 py-4 hover:bg-white/[0.02]"
+                    >
+                      <div className="flex items-center gap-3">
+                        <span className="text-sm font-semibold text-white">
+                          {mod.name}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
+                        {/* Dynamic Status Badge */}
+                        <span
+                          className={[
+                            "rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition",
+                            status === "ALL"
+                              ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
+                              : status === "SOME"
+                                ? "bg-blue-500/20 text-blue-300 border border-blue-500/30"
+                                : "bg-slate-800 text-slate-400 border border-slate-700",
+                          ].join(" ")}
+                        >
+                          {status === "ALL"
+                            ? "All permissions"
+                            : status === "SOME"
+                              ? "Some permissions"
+                              : "No permissions"}
+                        </span>
+
+                        <svg
+                          onClick={() => toggleModuleExpand(mod.key)}
+                          xmlns="http://www.w3.org/2000/svg"
+                          fill="none"
+                          viewBox="0 0 24 24"
+                          strokeWidth={2}
+                          stroke="currentColor"
+                          className={`h-4 w-4 text-slate-400 transition-transform ${isExpanded ? "rotate-180" : ""
+                            }`}
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            d="M19.5 8.25l-7.5 7.5-7.5-7.5"
+                          />
+                        </svg>
+                      </div>
+                    </div>
+
+                    {/* Accordion Body */}
+                    {isExpanded && (
+                      <div className="border-t border-white/5 bg-black/20 px-5 py-4 space-y-5">
+                        {/* Master Select All Row */}
+                        <div className="flex items-center justify-between border-b border-white/5 pb-3">
+                          <label className="flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-slate-300 hover:text-white">
+                            <input
+                              type="checkbox"
+                              checked={isAllChecked}
+                              onChange={(e) => handleSelectAllModule(mod.key, e.target.checked)}
+                              className="h-4 w-4 rounded border-white/20 bg-slate-800 text-indigo-600 accent-indigo-500 focus:ring-0 focus:ring-offset-0"
+                            />
+                            Select all
+                          </label>
+                        </div>
+
+                        {/* Categorized Permissions */}
+                        {Object.entries(categories).map(([catName, items]) => (
+                          <div key={catName} className="space-y-3">
+                            {catName !== "__DEFAULT__" && (
+                              <h5 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                {catName}
+                              </h5>
+                            )}
+
+                            <div className="space-y-2.5">
+                              {items.map((item) => (
+                                <label
+                                  key={item.key}
+                                  className={`flex items-center gap-2.5 cursor-pointer text-xs text-slate-300 hover:text-white transition ${item.indented ? "ml-6" : ""
+                                    }`}
+                                >
+                                  {item.indented && (
+                                    <span className="text-slate-600 font-mono text-[11px]">└</span>
+                                  )}
+                                  <input
+                                    type="checkbox"
+                                    checked={!!selectedPermissions[item.key]}
+                                    onChange={() => handleTogglePermission(item.key)}
+                                    className="h-4 w-4 rounded border-white/20 bg-slate-800 text-indigo-600 accent-indigo-500 focus:ring-0 focus:ring-offset-0"
+                                  />
+                                  <span>{item.label}</span>
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,30 +1,47 @@
 package iuh.fit.membershipservice.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import iuh.fit.membershipservice.client.IdentityClient;
 import iuh.fit.membershipservice.dto.request.CreateTenantMemberRequest;
+import iuh.fit.membershipservice.dto.request.UpdateMemberPermissionsRequest;
+import iuh.fit.membershipservice.dto.response.TeammateResponse;
+import iuh.fit.membershipservice.dto.response.UserResponse;
 import iuh.fit.membershipservice.model.MembershipRole;
 import iuh.fit.membershipservice.model.MembershipStatus;
+import iuh.fit.membershipservice.model.SeatType;
 import iuh.fit.membershipservice.model.TenantMember;
 import iuh.fit.membershipservice.repository.MemberRepository;
-import iuh.fit.membershipservice.util.IdGeneratorService;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 public class MemberService {
     private final MemberRepository memberRepository;
-    private final IdGeneratorService idGeneratorService;
+    private final StringRedisTemplate redisTemplate;
+    private final IdentityClient identityClient;
+    private final ObjectMapper objectMapper;
 
-    public MemberService(MemberRepository memberRepository, IdGeneratorService idGeneratorService) {
+    public MemberService(MemberRepository memberRepository,
+                         StringRedisTemplate redisTemplate,
+                         IdentityClient identityClient) {
         this.memberRepository = memberRepository;
-        this.idGeneratorService = idGeneratorService;
+        this.redisTemplate = redisTemplate;
+        this.identityClient = identityClient;
+        this.objectMapper = new ObjectMapper();
     }
 
     @Transactional
     public TenantMember create(CreateTenantMemberRequest request) {
         TenantMember tenantMember = TenantMember.builder()
-                .id(idGeneratorService.generateNextMemberId())
                 .tenantId(request.getTenantId())
                 .userId(request.getUserId())
                 .role(MembershipRole.OWNER)
@@ -35,7 +52,180 @@ public class MemberService {
         return memberRepository.save(tenantMember);
     }
 
-    public java.util.List<TenantMember> getMembershipsByUserId(String userId) {
+    public List<TenantMember> getMembershipsByUserId(String userId) {
         return memberRepository.findByUserId(userId);
+    }
+
+    /**
+     * API lấy danh sách thành viên trong Tenant hỗ trợ tìm kiếm và lọc theo nhiều tiêu chí (Status, Seat, Copilot, Query...)
+     */
+    public List<TeammateResponse> getTeammatesByTenant(
+            String tenantId,
+            String query,
+            MembershipStatus status,
+            SeatType seatType,
+            String copilotAccess,
+            String alias) {
+
+        List<TenantMember> members = memberRepository.findByTenantId(tenantId);
+
+        return members.stream()
+                // 1. Lọc theo Status
+                .filter(m -> status == null || m.getStatus() == status)
+                // 2. Lọc theo SeatType
+                .filter(m -> seatType == null || m.getSeatType() == seatType)
+                // 3. Map sang TeammateResponse
+                .map(m -> {
+                    UserResponse user = null;
+                    try {
+                        user = identityClient.findUserById(m.getUserId());
+                    } catch (Exception e) {
+                        log.warn("Could not fetch user info for userId={}: {}", m.getUserId(), e.getMessage());
+                    }
+
+                    String name = "Teammate";
+                    String email = "teammate@workspace.com";
+
+                    if (user != null) {
+                        if (user.getEmail() != null && !user.getEmail().isBlank()) {
+                            email = user.getEmail();
+                        }
+
+                        String firstName = user.getFirstName() != null ? user.getFirstName() : "";
+                        String lastName = user.getLastName() != null ? user.getLastName() : "";
+                        String fullName = (firstName + " " + lastName).trim();
+                        if (!fullName.isBlank()) {
+                            name = fullName;
+                        } else if (!email.equals("teammate@workspace.com")) {
+                            name = email.split("@")[0];
+                        }
+                    }
+
+                    String copilot = resolveCopilotAccess(m);
+                    String permSummary = (m.getRole() == MembershipRole.OWNER) ? "Complete Access" : "Limited Access";
+
+                    return TeammateResponse.builder()
+                            .id(m.getId())
+                            .tenantId(m.getTenantId())
+                            .userId(m.getUserId())
+                            .name(name)
+                            .email(email)
+                            .avatarUrl(user != null ? user.getAvatarUrl() : null)
+                            .role(m.getRole())
+                            .status(m.getStatus())
+                            .seatType(m.getSeatType() != null ? m.getSeatType() : SeatType.FULL_SEAT)
+                            .copilotAccess(copilot)
+                            .permissionSummary(permSummary)
+                            .teams(List.of())
+                            .twoFactorEnabled(false)
+                            .alias(null)
+                            .customPermissions(m.getCustomPermissions())
+                            .joinedAt(m.getJoinedAt())
+                            .build();
+                })
+                // 4. Lọc theo Query Search (Tên hoặc Email)
+                .filter(t -> {
+                    if (query == null || query.isBlank()) return true;
+                    String q = query.trim().toLowerCase();
+                    return (t.getName() != null && t.getName().toLowerCase().contains(q)) ||
+                           (t.getEmail() != null && t.getEmail().toLowerCase().contains(q));
+                })
+                // 5. Lọc theo Copilot Access
+                .filter(t -> {
+                    if (copilotAccess == null || copilotAccess.isBlank() || "ANY".equalsIgnoreCase(copilotAccess)) return true;
+                    return copilotAccess.equalsIgnoreCase(t.getCopilotAccess());
+                })
+                // 6. Lọc theo Alias
+                .filter(t -> {
+                    if (alias == null || alias.isBlank() || "ANY".equalsIgnoreCase(alias)) return true;
+                    return t.getAlias() != null && t.getAlias().toLowerCase().contains(alias.trim().toLowerCase());
+                })
+                .collect(Collectors.toList());
+    }
+
+    private String resolveCopilotAccess(TenantMember member) {
+        if (member.getRole() == MembershipRole.OWNER) return "Unlimited";
+        if (member.getCustomPermissions() != null) {
+            Object copilotNode = member.getCustomPermissions().get("copilot");
+            if (copilotNode instanceof Map) {
+                Object access = ((Map<?, ?>) copilotNode).get("access");
+                if ("UNLIMITED_USAGE".equals(access)) return "Unlimited";
+                if ("INCLUDED_USAGE".equals(access)) return "Included";
+                if ("OFF".equals(access)) return "Off";
+            }
+        }
+        return "Unlimited";
+    }
+
+    @Transactional
+    public TenantMember updateMemberPermissions(String memberId, UpdateMemberPermissionsRequest request) {
+        TenantMember member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new RuntimeException("Member not found"));
+
+        if (request.getRole() != null) {
+            member.setRole(request.getRole());
+        }
+        if (request.getSeatType() != null) {
+            member.setSeatType(request.getSeatType());
+        }
+        if (request.getCustomPermissions() != null) {
+            member.setCustomPermissions(request.getCustomPermissions());
+        }
+
+        memberRepository.save(member);
+
+        // Xóa Cache Redis khi Admin cập nhật quyền
+        String cacheKey = "perm:" + member.getTenantId() + ":" + member.getUserId();
+        redisTemplate.delete(cacheKey);
+        log.info("Evicted Redis permission cache for key={}", cacheKey);
+
+        return member;
+    }
+
+    /**
+     * Tra cứu DB khi Cache Miss, chuyển customPermissions thành JSON String và nạp lại vào Redis Cache.
+     */
+    public String getMemberPermissionsJson(String tenantId, String userId) {
+        String cacheKey = "perm:" + tenantId + ":" + userId;
+
+        // 1. Tìm thông tin Member trong DB
+        TenantMember member = memberRepository.findByTenantIdAndUserId(tenantId, userId)
+                .orElse(null);
+
+        if (member == null) {
+            return "{}";
+        }
+
+        try {
+            Map<String, Object> permsMap = member.getCustomPermissions();
+
+            // Nếu là OWNER -> Mặc định có toàn bộ quyền
+            if (member.getRole() == MembershipRole.OWNER) {
+                permsMap = Map.of(
+                    "settings", Map.of("access", "ALL"),
+                    "inbox", Map.of("access", "ALL"),
+                    "reports", Map.of("access", "ALL"),
+                    "knowledge", Map.of("access", "ALL"),
+                    "data_security", Map.of("access", "ALL")
+                );
+            } else if (permsMap == null || permsMap.isEmpty()) {
+                // Default Agent fallback
+                permsMap = Map.of(
+                    "inbox", Map.of("access", "ALL"),
+                    "knowledge", Map.of("access", "ALL")
+                );
+            }
+
+            String jsonPermissions = objectMapper.writeValueAsString(permsMap);
+
+            // 2. Cập nhật lại Redis Cache với TTL 30 phút
+            redisTemplate.opsForValue().set(cacheKey, jsonPermissions, Duration.ofMinutes(30));
+            log.info("Populated Redis cache for key={} with permissions={}", cacheKey, jsonPermissions);
+
+            return jsonPermissions;
+        } catch (Exception e) {
+            log.error("Failed to serialize permissions JSON for tenantId={}, userId={}", tenantId, userId, e);
+            return "{}";
+        }
     }
 }

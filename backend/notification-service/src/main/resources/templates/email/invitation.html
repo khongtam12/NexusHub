@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Lời mời tham gia NexusHub</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; margin: 0; padding: 0; }
+        .wrapper { max-width: 560px; margin: 40px auto; background: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
+        .header { background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%); padding: 36px 40px; text-align: center; }
+        .header img { width: 40px; height: 40px; }
+        .header h1 { color: #ffffff; font-size: 22px; margin: 12px 0 0; font-weight: 600; }
+        .body { padding: 36px 40px; color: #374151; }
+        .body p { font-size: 15px; line-height: 1.7; margin: 0 0 16px; }
+        .body strong { color: #111827; }
+        .btn-wrap { text-align: center; margin: 32px 0; }
+        .btn { display: inline-block; padding: 14px 36px; background: #4f46e5; color: #ffffff !important; text-decoration: none; border-radius: 8px; font-size: 15px; font-weight: 600; letter-spacing: 0.3px; }
+        .divider { border: none; border-top: 1px solid #e5e7eb; margin: 24px 0; }
+        .fallback { font-size: 12px; color: #9ca3af; word-break: break-all; }
+        .footer { background: #f9fafb; padding: 20px 40px; text-align: center; font-size: 12px; color: #9ca3af; }
+    </style>
+</head>
+<body>
+<div class="wrapper">
+    <!-- Header -->
+    <div class="header">
+        <h1>NexusHub</h1>
+    </div>
+
+    <!-- Body -->
+    <div class="body">
+        <p>Xin chào,</p>
+        <p>
+            <strong th:text="${nameInvited}">Người mời</strong>
+            đã mời bạn tham gia vào Workspace trên <strong>NexusHub</strong>.
+        </p>
+        <p>Nhấn vào nút bên dưới để chấp nhận lời mời và bắt đầu cộng tác:</p>
+
+        <div class="btn-wrap">
+            <a th:href="${inviteLink}" class="btn">Chấp nhận lời mời</a>
+        </div>
+
+        <hr class="divider"/>
+
+        <p>Nếu nút không hoạt động, hãy sao chép và dán đường dẫn sau vào trình duyệt:</p>
+        <p class="fallback" th:text="${inviteLink}">https://nexushub.com/accept-invite?token=...</p>
+
+        <p style="color:#9ca3af; font-size:13px;">
+            Lời mời này có hiệu lực trong <strong>24 giờ</strong>. Nếu bạn không mong đợi email này, hãy bỏ qua.
+        </p>
+    </div>
+
+    <!-- Footer -->
+    <div class="footer">
+        &copy; 2025 NexusHub. Được gửi tự động - vui lòng không trả lời email này.
+    </div>
+</div>
+</body>
+</html>

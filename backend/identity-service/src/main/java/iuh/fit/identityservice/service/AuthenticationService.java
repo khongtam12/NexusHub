@@ -49,15 +49,11 @@ public class AuthenticationService {
     @Value("${jwt.signer-key}")
     protected String JWT_SIGNER_KEY;
 
-    // Access token: 15 phút, Refresh token: 7 ngày
     private static final long ACCESS_TOKEN_MINUTES = 15;
     private static final long REFRESH_TOKEN_DAYS = 7;
 
-    // ======================== PUBLIC API ========================
 
-    /**
-     * Đăng nhập bằng email + password. Trả về access token + refresh token.
-     */
+
     public AuthenticationResponse authenticate(AuthenticationRequest request) {
         User user = userRepository.findUserByEmail(request.getEmail())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
@@ -81,9 +77,7 @@ public class AuthenticationService {
                 .build();
     }
 
-    /**
-     * Đăng ký tài khoản mới.
-     */
+
     @Transactional
     public UserDTO register(RegisterRequest request) {
         if (userRepository.findUserByEmail(request.getEmail()).isPresent()) {
@@ -101,9 +95,7 @@ public class AuthenticationService {
         return UserMapper.toUserDTO(user);
     }
 
-    /**
-     * Lấy thông tin người dùng hiện tại từ access token.
-     */
+
     public UserDTO getCurrentUser(String token) throws JOSEException, ParseException {
         JWTClaimsSet claims = verifyAccessToken(token);
         String userId = claims.getStringClaim("userId");
@@ -114,10 +106,7 @@ public class AuthenticationService {
         return UserMapper.toUserDTO(user);
     }
 
-    /**
-     * Cấp mới access token từ refresh token hợp lệ.
-     * Sau khi refresh, refresh token cũ bị thu hồi và một token mới được cấp (rotation).
-     */
+
     @Transactional
     public AuthenticationResponse refreshToken(String rawRefreshToken) throws JOSEException, ParseException {
         JWTClaimsSet claims = verifyRefreshToken(rawRefreshToken);
@@ -156,9 +145,7 @@ public class AuthenticationService {
                 .build();
     }
 
-    /**
-     * Đăng xuất: thu hồi refresh token đang dùng, invalidate access token (thông qua jti).
-     */
+
     @Transactional
     public void logout(String rawRefreshToken) {
         try {
@@ -173,9 +160,7 @@ public class AuthenticationService {
         }
     }
 
-    /**
-     * Đổi mật khẩu với xác thực mật khẩu cũ.
-     */
+
     @Transactional
     public void changePassword(String accessToken, ChangePasswordRequest request) throws JOSEException, ParseException {
         JWTClaimsSet claims = verifyAccessToken(accessToken);
@@ -207,7 +192,6 @@ public class AuthenticationService {
         userRepository.save(user);
     }
 
-    // ======================== JWT UTILITIES ========================
 
     public JWTClaimsSet verifyAccessToken(String token) throws JOSEException, ParseException {
         return verifyToken(token);
@@ -255,9 +239,7 @@ public class AuthenticationService {
         }
     }
 
-    /**
-     * Tạo refresh token dạng JWT, lưu hash vào DB, trả về raw token cho client.
-     */
+
     @Transactional
     protected String generateRefreshTokenAndSave(User user) {
         String jti = UUID.randomUUID().toString();
@@ -307,7 +289,6 @@ public class AuthenticationService {
         }
     }
 
-    // ======================== MAPPER ========================
 
 
 }

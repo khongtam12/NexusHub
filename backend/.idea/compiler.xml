@@ -8,6 +8,10 @@
         <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
         <outputRelativeToContentRoot value="true" />
         <module name="api-gateway" />
+        <module name="workspace-service" />
+        <module name="membership-service" />
+        <module name="notification-service" />
+        <module name="channel-service" />
       </profile>
       <profile name="Annotation profile for identity-service" enabled="true">
         <sourceOutputDir name="target/generated-sources/annotations" />
@@ -22,7 +26,11 @@
   </component>
   <component name="JavacSettings">
     <option name="ADDITIONAL_OPTIONS_OVERRIDE">
+      <module name="channel-service" options="-parameters" />
       <module name="identity-service" options="-parameters" />
+      <module name="membership-service" options="-parameters" />
+      <module name="notification-service" options="-parameters" />
+      <module name="workspace-service" options="-parameters" />
     </option>
   </component>
 </project>

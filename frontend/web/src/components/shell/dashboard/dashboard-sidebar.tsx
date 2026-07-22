@@ -409,8 +409,9 @@ export function DashboardSidebar() {
                               setActiveWorkspaceId(ws.id);
                               localStorage.setItem("activeWorkspaceId", ws.id);
                               setWorkspaceSubmenuOpen(false);
-                              // Persist the active workspace on the server
+                              // Persist active workspace to backend & trigger global workspace-changed event
                               authService.updateActiveTenant(ws.id);
+                              window.dispatchEvent(new Event("workspace-changed"));
                             }}
                             className="flex w-full items-center justify-between px-4 py-2 text-left text-[14px] text-white hover:bg-white/5 transition"
                           >
@@ -552,7 +553,7 @@ export function DashboardSidebar() {
           </button>
 
           {/* Workspace Links group */}
-          <div className="mt-6 flex-1 space-y-1 overflow-y-auto pr-1">
+          <div className="mt-4 flex-1 space-y-1 overflow-y-auto no-scrollbar pr-1">
             <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">
               Workspace
             </div>
