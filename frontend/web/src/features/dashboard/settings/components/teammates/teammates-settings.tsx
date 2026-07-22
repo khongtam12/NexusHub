@@ -7,17 +7,16 @@ import { StatusBadge } from "./status-badge";
 import { NewTeammateDropdown } from "./new-teammate-dropdown";
 import { membershipService, Teammate } from "@/services/membership.service";
 import { useAuthStore } from "@/stores/auth-store";
-import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 
 const TABLE_COLUMNS = [
-  { key: "name",       label: "Name",           hint: false, sortable: true  },
-  { key: "status",     label: "Status",         hint: false, sortable: false },
-  { key: "seat",       label: "Seat",           hint: true,  sortable: false },
-  { key: "copilot",    label: "Copilot access", hint: true,  sortable: false },
-  { key: "permission", label: "Permission",     hint: false, sortable: false },
-  { key: "teams",      label: "Teams",          hint: false, sortable: false },
-  { key: "twofa",      label: "2fa",            hint: true,  sortable: false },
-  { key: "alias",      label: "Alias",          hint: true,  sortable: false },
+  { key: "name", label: "Name", hint: false, sortable: true },
+  { key: "status", label: "Status", hint: false, sortable: false },
+  { key: "seat", label: "Seat", hint: true, sortable: false },
+  { key: "copilot", label: "Copilot access", hint: true, sortable: false },
+  { key: "permission", label: "Permission", hint: false, sortable: false },
+  { key: "teams", label: "Teams", hint: false, sortable: false },
+  { key: "twofa", label: "2fa", hint: true, sortable: false },
+  { key: "alias", label: "Alias", hint: true, sortable: false },
 ] as const;
 
 function getInitials(name?: string): string {
@@ -150,11 +149,10 @@ function FilterDropdown({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
-          value !== "Any"
-            ? "border-orange-500/40 bg-orange-500/10 text-orange-300"
-            : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
-        }`}
+        className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${value !== "Any"
+          ? "border-orange-500/40 bg-orange-500/10 text-orange-300"
+          : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
+          }`}
       >
         <span>{displayLabel}</span>
         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-3.5 w-3.5 text-slate-500">
@@ -181,11 +179,10 @@ function FilterDropdown({
                   onChange(opt.value);
                   setOpen(false);
                 }}
-                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-                  isSelected
-                    ? "bg-white/10 text-white"
-                    : "text-slate-300 hover:bg-white/5 hover:text-white"
-                }`}
+                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${isSelected
+                  ? "bg-white/10 text-white"
+                  : "text-slate-300 hover:bg-white/5 hover:text-white"
+                  }`}
               >
                 <span>{opt.label}</span>
                 {isSelected && <span className="font-bold text-orange-400">✓</span>}
@@ -204,9 +201,32 @@ export function TeammatesSettings() {
   const [teammates, setTeammates] = useState<Teammate[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Clean global reactive active workspace subscription
-  const currentWorkspaceId = useActiveWorkspace();
-  const activeTenantId = currentWorkspaceId || "TE0000000002";
+  // Reactive workspace / tenant ID subscription
+  const lastActiveTenantId = useAuthStore((state) => state.user?.lastActiveTenantId);
+  const [activeTenantId, setActiveTenantId] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("activeWorkspaceId") || lastActiveTenantId;
+    }
+    return lastActiveTenantId || "TE0000000002";
+  });
+
+  // Automatically update activeTenantId when user switches Workspace
+  useEffect(() => {
+    const syncWorkspace = () => {
+      const storedId = localStorage.getItem("activeWorkspaceId") || useAuthStore.getState().user?.lastActiveTenantId;
+      if (storedId) {
+        setActiveTenantId(storedId);
+      }
+    };
+
+    syncWorkspace();
+    window.addEventListener("workspace-changed", syncWorkspace);
+    window.addEventListener("storage", syncWorkspace);
+    return () => {
+      window.removeEventListener("workspace-changed", syncWorkspace);
+      window.removeEventListener("storage", syncWorkspace);
+    };
+  }, [lastActiveTenantId]);
 
   // Filter States
   const [search, setSearch] = useState("");
@@ -273,31 +293,31 @@ export function TeammatesSettings() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[#090a0d]">
-      {/* ── Fixed Top Header ─────────────────────────────────────────── */}
-      <div className="flex h-[56px] shrink-0 items-center justify-between border-b border-[#1f212e]/60 bg-[#0d0e12]/40 px-6 backdrop-blur-md z-10">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-400">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4">
+      {/* ── Header ─────────────────────────────────────────────────── */}
+      <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-[#1f212e]/60 bg-[#0d0e12]/40 px-8 backdrop-blur-md">
+        <div className="flex items-center gap-3">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-400">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
               <path d="M17 21v-2a4 4 0 0 0-3-3.87M9 21v-2a4 4 0 0 0-3-3.87" />
               <circle cx="12" cy="7" r="4" />
               <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
               <path d="M16 3.13a4 4 0 0 1 0 7.75" />
             </svg>
           </span>
-          <h1 className="text-base font-bold tracking-tight text-white">Teammates</h1>
+          <h1 className="text-lg font-bold tracking-tight text-white">Teammates</h1>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-3">
           <button
             type="button"
-            className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-slate-300 hover:bg-white/8 hover:text-white transition"
+            className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm font-medium text-slate-300 hover:bg-white/8 hover:text-white transition"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-3.5 w-3.5">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-4 w-4">
               <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
               <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
             </svg>
             Learn
-            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-3 w-3 text-slate-500">
+            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-3.5 w-3.5 text-slate-500">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
             </svg>
           </button>
@@ -305,11 +325,11 @@ export function TeammatesSettings() {
         </div>
       </div>
 
-      {/* ── Fixed Top Controls (Onboarding Banner + Sub-Tabs + Filter Row) ── */}
-      <div className="shrink-0 bg-[#090a0d] z-10 pb-1.5">
+      {/* ── Scrollable Body ──────────────────────────────────────── */}
+      <div className="flex-1 overflow-y-auto">
         {/* Onboarding Banner */}
-        <div className="relative mx-6 mt-4 overflow-hidden rounded-2xl border border-white/5 bg-[#12131a]">
-          <div className="flex flex-col gap-3 p-5 lg:max-w-[56%]">
+        <div className="relative mx-6 mt-6 overflow-hidden rounded-2xl border border-white/5 bg-[#12131a]">
+          <div className="flex flex-col gap-4 p-7 lg:max-w-[56%]">
             <div>
               <h2 className="text-lg font-bold text-white">Invite your teammates to Intercom</h2>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
@@ -461,68 +481,68 @@ export function TeammatesSettings() {
             ]}
           />
         </div>
-      </div>
 
-      {/* ── Scrollable Table Section ONLY ────────────────────────── */}
-      <div className="flex-1 overflow-y-auto min-h-0 px-6 pb-6 pt-3">
-        <div className="mb-3 flex items-center gap-3">
-          <span className="text-sm font-bold text-white">
-            {teammates.length} teammate{teammates.length !== 1 ? "s" : ""}
-          </span>
-          <button
-            type="button"
-            onClick={handleExportCSV}
-            className="flex items-center gap-1.5 rounded-xl border border-white/8 bg-white/5 px-3 py-1 text-xs font-medium text-slate-400 hover:bg-white/8 hover:text-white transition"
-          >
-            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-3.5 w-3.5">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-            </svg>
-            Export CSV
-          </button>
-        </div>
+        {/* Table */}
+        <div className="mx-6 mb-6 mt-4">
+          <div className="mb-3 flex items-center gap-3">
+            <span className="text-sm font-bold text-white">
+              {teammates.length} teammate{teammates.length !== 1 ? "s" : ""}
+            </span>
+            <button
+              type="button"
+              onClick={handleExportCSV}
+              className="flex items-center gap-1.5 rounded-xl border border-white/8 bg-white/5 px-3 py-1 text-xs font-medium text-slate-400 hover:bg-white/8 hover:text-white transition"
+            >
+              <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-3.5 w-3.5">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+              </svg>
+              Export CSV
+            </button>
+          </div>
 
-        <div className="overflow-hidden rounded-t-xl border border-white/5 bg-[#0e0f15]">
-          <table className="w-full text-left">
-            <thead className="sticky top-0 z-10">
-              <tr className="border-b border-white/5 bg-[#12131a]">
-                {TABLE_COLUMNS.map((col) => (
-                  <th key={col.key} className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                    <span className="flex items-center gap-1">
-                      {col.label}
-                      {col.hint && (
-                        <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-slate-700 text-[9px] text-slate-600">?</span>
-                      )}
-                      {col.sortable && (
-                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-3 w-3 text-slate-600">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
-                        </svg>
-                      )}
-                    </span>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/4">
-              {isLoading ? (
-                <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-sm text-slate-400">
-                    <div className="flex items-center justify-center gap-2">
-                      <div className="h-4 w-4 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
-                      <span>Loading teammates from workspace...</span>
-                    </div>
-                  </td>
+          <div className="overflow-hidden rounded-t-xl border border-white/5 bg-[#0e0f15]">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b border-white/5 bg-[#12131a]">
+                  {TABLE_COLUMNS.map((col) => (
+                    <th key={col.key} className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                      <span className="flex items-center gap-1">
+                        {col.label}
+                        {col.hint && (
+                          <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-slate-700 text-[9px] text-slate-600">?</span>
+                        )}
+                        {col.sortable && (
+                          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-3 w-3 text-slate-600">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+                          </svg>
+                        )}
+                      </span>
+                    </th>
+                  ))}
                 </tr>
-              ) : teammates.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-sm text-slate-500">
-                    No teammates found
-                  </td>
-                </tr>
-              ) : (
-                teammates.map((tm) => <TeammateRow key={tm.id} tm={tm} />)
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-white/4">
+                {isLoading ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-12 text-center text-sm text-slate-400">
+                      <div className="flex items-center justify-center gap-2">
+                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
+                        <span>Loading teammates from workspace...</span>
+                      </div>
+                    </td>
+                  </tr>
+                ) : teammates.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-12 text-center text-sm text-slate-500">
+                      No teammates found
+                    </td>
+                  </tr>
+                ) : (
+                  teammates.map((tm) => <TeammateRow key={tm.id} tm={tm} />)
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
