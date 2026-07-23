@@ -1,0 +1,14 @@
+package iuh.fit.conversationservice.model;
+
+public enum StateTrigger {
+    LOW_AI_CONFIDENCE,
+    USER_REQUESTED_AGENT,
+    WEBHOOK_ERROR,
+    WEBHOOK_TIMEOUT,
+    AGENT_TAKE_OVER,
+    AGENT_RETURN_TO_QUEUE,
+    AGENT_RETURN_TO_BOT,
+    AGENT_RESOLVE,
+    CUSTOMER_NEW_MESSAGE,
+    SYSTEM_AUTO_RESOLVE
+}

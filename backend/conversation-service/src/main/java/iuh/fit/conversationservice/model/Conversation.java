@@ -1,0 +1,45 @@
+package iuh.fit.conversationservice.model;
+
+import jakarta.persistence.*;
+import lombok.*;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+@Entity
+@Table(name = "conversations")
+public class Conversation {
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    @Column(nullable = false, updatable = false, length = 36)
+    private String id;
+
+    private String contactId;
+    private String channelType;
+
+    @Enumerated(EnumType.STRING)
+    private ConversationStatus status;
+
+    private String assignedAgentId;
+
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
+    private LocalDateTime closedAt;
+    private Boolean isSpam;
+
+    private String lastReadMessageId;
+    private LocalDateTime lastHandoffAt;
+
+    @Version
+    private int version;
+
+    @OneToMany(mappedBy = "conversation", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @Builder.Default
+    private List<ConversationStateTransition> stateTransitions = new ArrayList<>();
+}
