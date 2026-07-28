@@ -5,6 +5,7 @@ import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jose.crypto.MACVerifier;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import iuh.fit.identityservice.client.MembershipClient;
 import iuh.fit.identityservice.dto.request.AuthenticationRequest;
 import iuh.fit.identityservice.dto.request.ChangePasswordRequest;
 import iuh.fit.identityservice.dto.request.RegisterRequest;
@@ -32,9 +33,7 @@ import java.text.ParseException;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
-import java.util.Date;
-import java.util.HexFormat;
-import java.util.UUID;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -44,7 +43,7 @@ public class AuthenticationService {
     private final UserRepository userRepository;
     private final UserRefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
-
+    private final MembershipClient membershipClient;
     @NonFinal
     @Value("${jwt.signer-key}")
     protected String JWT_SIGNER_KEY;
@@ -102,8 +101,17 @@ public class AuthenticationService {
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+        UserDTO dto = UserMapper.toUserDTO(user);
+        try {
+            if (user.getLastActiveTenantId() != null) {
+                String agentId = membershipClient.getAgentByUserIdAndTenantId(userId, user.getLastActiveTenantId());
+                dto.setAgentId(agentId);
+            }
+        } catch (Exception e) {
+            log.warn("Could not fetch agentId from membership-service for userId={}: {}", userId, e.getMessage());
 
-        return UserMapper.toUserDTO(user);
+        }
+        return dto;
     }
 
 

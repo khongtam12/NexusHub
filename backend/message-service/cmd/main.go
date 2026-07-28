@@ -1,0 +1,71 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
+
+	"iuh.fit/message-service/config"
+	httpController "iuh.fit/message-service/internal/controller/http"
+	wsController "iuh.fit/message-service/internal/controller/websocket"
+	"iuh.fit/message-service/internal/realtime"
+	mongorepo "iuh.fit/message-service/internal/repository/mongo"
+	"iuh.fit/message-service/internal/service"
+	redisPkg "iuh.fit/message-service/pkg"
+)
+
+func main() {
+	// 1. Load config
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatalf("Failed to load config: %v", err)
+	}
+
+	// 2. Connect MongoDB (using mongo-driver v2)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	client, err := mongo.Connect(options.Client().ApplyURI(cfg.MongoURI))
+	if err != nil {
+		log.Fatalf("Failed to connect MongoDB: %v", err)
+	}
+	defer func() {
+		if err := client.Disconnect(ctx); err != nil {
+			log.Printf("Error disconnecting MongoDB: %v", err)
+		}
+	}()
+
+	db := client.Database(cfg.DatabaseName)
+	log.Printf("Connected to MongoDB database: %s", cfg.DatabaseName)
+
+	// 3. Init layers (Repo -> Service -> Controller)
+	repo := mongorepo.NewMessageRepository(db)
+	rdb := redisPkg.NewRedisClient(cfg.RedisAddr)
+
+	hub := realtime.NewHub()
+	go hub.Run()
+	realtimeSvc := service.NewRealtimeService(hub)
+	svc := service.NewMessageService(repo, rdb, realtimeSvc)
+
+	r := gin.Default()
+
+	// Health check endpoint
+	r.GET("/health", func(c *gin.Context) {
+		c.JSON(200, gin.H{"status": "UP", "service": "message-service"})
+	})
+
+	httpController.NewMessageController(r, svc)
+	wsController.NewRealtimeController(r, hub)
+
+	// 4. Run HTTP server
+	addr := fmt.Sprintf(":%s", cfg.Port)
+	log.Printf("Message Service starting on port %s...", cfg.Port)
+	if err := r.Run(addr); err != nil {
+		log.Fatalf("Failed to start server: %v", err)
+	}
+}

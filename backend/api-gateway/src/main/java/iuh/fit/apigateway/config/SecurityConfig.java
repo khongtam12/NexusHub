@@ -31,9 +31,9 @@ public class SecurityConfig {
     public SecurityWebFilterChain publicFilterChain(ServerHttpSecurity http) {
         return  http.securityMatcher(pathMatchers("/api/v1/auth/login",
                         "/api/v1/member/invitation/accept",
-                "/api/v1/auth/register",
-                "/api/v1/conversations",
-                "/api/v1/messages"
+                "/api/v1/auth/register"
+
+
                 ))
                 .csrf(csrfSpec -> csrfSpec.disable())
                 .cors(corsSpec -> corsSpec.configurationSource(corsConfigurationSource()))
@@ -53,8 +53,9 @@ public class SecurityConfig {
                                 "/api/v1/permissions/**",
                                 "/api/v1/tenant/user/{userId}",
                                 "/api/v1/member/invitation/send",
-
-                                "/api/v1/notifications/**"
+                                "/api/v1/conversations",
+                                "/api/v1/notifications/**",
+                                "/api/v1/messages"
                                 )
                         .hasAuthority("SCOPE_USER")
                         .pathMatchers("")

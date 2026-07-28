@@ -10,6 +10,7 @@ type Config struct {
 	Port         string
 	MongoURI     string
 	DatabaseName string
+	RedisAddr    string
 }
 
 func Load() (*Config, error) {
@@ -30,9 +31,15 @@ func Load() (*Config, error) {
 		dbName = "message_service_db"
 	}
 
+	redisAddr := os.Getenv("REDIS_ADDR")
+	if redisAddr == "" {
+		redisAddr = "localhost:6379"
+	}
+
 	return &Config{
 		Port:         port,
 		MongoURI:     mongoURI,
 		DatabaseName: dbName,
+		RedisAddr:    redisAddr,
 	}, nil
 }

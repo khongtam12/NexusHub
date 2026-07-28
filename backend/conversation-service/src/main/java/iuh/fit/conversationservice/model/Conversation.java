@@ -36,6 +36,11 @@ public class Conversation {
     private String lastReadMessageId;
     private LocalDateTime lastHandoffAt;
 
+    @Column(columnDefinition = "TEXT")
+    private String lastMessageContent;
+    private LocalDateTime lastMessageSentAt;
+    private String lastMessageSenderType;
+
     @Version
     private int version;
 
