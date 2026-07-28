@@ -166,16 +166,14 @@ export const INITIAL_MOCK_MESSAGES: Record<string, Message[]> = {
 };
 
 export class MessageService {
-  private directApiUrl = "http://localhost:8087/api/v1/messages";
 
   async getMessagesByConversation(conversationId: string): Promise<Message[]> {
     try {
-      // Try direct Go backend first or fallback
-      const response = await fetch(`${this.directApiUrl}/conversation/${conversationId}`);
-      if (response.ok) {
-        const json = await response.json();
-        if (json.data && Array.isArray(json.data) && json.data.length > 0) {
-          return json.data;
+      const response = await apiClient.get(`/messages/conversation/${conversationId}`);
+      if (response.status === 200 && response.data) {
+        const data = response.data as { data?: Message[] };
+        if (data.data && Array.isArray(data.data)) {
+          return data.data; // Trả về mảng tin nhắn từ DB (kể cả khi mảng rỗng [])
         }
       }
     } catch {
@@ -202,32 +200,28 @@ export class MessageService {
     };
 
     try {
-      const response = await fetch(this.directApiUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          conversation_id: newMessage.conversation_id,
-          sender_id: newMessage.sender_id,
-          sender_type: newMessage.sender_type,
-          direction: newMessage.direction,
-          message_type: newMessage.message_type,
-          content: newMessage.content,
-          delivery_status: newMessage.delivery_status,
-        }),
+      const response = await apiClient.post("/messages", {
+        conversation_id: newMessage.conversation_id,
+        sender_id: newMessage.sender_id,
+        sender_type: newMessage.sender_type,
+        direction: newMessage.direction,
+        message_type: newMessage.message_type,
+        content: newMessage.content,
+        delivery_status: newMessage.delivery_status,
       });
 
-      if (response.ok) {
-        const json = await response.json();
-        if (json.data) {
+      if ((response.status === 200 || response.status === 201) && response.data) {
+        const resData = response.data as { data?: Message };
+        if (resData.data) {
           return {
             ...newMessage,
-            ...json.data,
+            ...resData.data,
             sender_name: newMessage.sender_name,
           };
         }
       }
     } catch {
-      // Ignore backend error for graceful degradation
+      // Fallback local UI update if network fails
     }
 
     return newMessage;

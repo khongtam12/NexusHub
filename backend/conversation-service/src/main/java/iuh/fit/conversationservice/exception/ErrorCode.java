@@ -14,6 +14,7 @@ public enum ErrorCode {
     USEREMAIL_EXISTED(1010, "Email đã tồn tại"),
     OTP_NOT_VERIFIED(1011, "Email chưa được xác thực OTP"),
     PASSWORD_INCORRECT(1012, "Mật khẩu hiện tại không chính xác"),
+    CONVERSATION_NOT_EXISTED(1013, "Conversation not existed"),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

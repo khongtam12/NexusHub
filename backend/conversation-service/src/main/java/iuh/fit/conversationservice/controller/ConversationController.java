@@ -2,12 +2,12 @@ package iuh.fit.conversationservice.controller;
 
 import iuh.fit.conversationservice.dto.request.ConversationRequest;
 import iuh.fit.conversationservice.dto.response.ApiResponse;
-import iuh.fit.conversationservice.dto.response.ConversationResponse;
+import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
+import iuh.fit.conversationservice.dto.response.ConversationListResponse;
 import iuh.fit.conversationservice.service.ConversationService;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/conversations")
@@ -19,9 +19,18 @@ public class ConversationController {
     }
 
     @PostMapping
-    public ApiResponse<ConversationResponse> createConversation(@RequestBody ConversationRequest rq) {
-        ConversationResponse response = conversationService.createConversation(rq);
+    public ApiResponse<ConversationDetailResponse> createConversation(@RequestBody ConversationRequest rq) {
+        ConversationDetailResponse response = conversationService.createConversation(rq);
         return ApiResponse.created(response);
     }
 
+    @GetMapping("/{id}")
+    public ApiResponse<ConversationDetailResponse> getConversationById(@PathVariable String id) {
+        return ApiResponse.success(conversationService.getConversationById(id));
+    }
+
+    @GetMapping
+    public ApiResponse<List<ConversationListResponse>> getAllConversationByAgentID(@RequestParam String agentId) {
+        return ApiResponse.success(conversationService.getAllConversationsByAgentId(agentId));
+    }
 }

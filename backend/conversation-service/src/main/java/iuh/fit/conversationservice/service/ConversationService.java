@@ -1,28 +1,46 @@
 package iuh.fit.conversationservice.service;
 
+import iuh.fit.conversationservice.client.ContactServiceClient;
+import iuh.fit.conversationservice.dto.response.ContactResponse;
 import iuh.fit.conversationservice.dto.request.ConversationRequest;
-import iuh.fit.conversationservice.dto.response.ConversationResponse;
+import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
+import iuh.fit.conversationservice.dto.response.ConversationListResponse;
+import iuh.fit.conversationservice.exception.AppException;
+import iuh.fit.conversationservice.exception.ErrorCode;
+import iuh.fit.conversationservice.mapper.ConversationMapper;
 import iuh.fit.conversationservice.model.*;
 import iuh.fit.conversationservice.repository.ConversationRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class ConversationService {
     private final ConversationRepository conversationRepository;
+    private final ConversationMapper conversationMapper;
+    private final ContactServiceClient contactServiceClient;
 
-    public ConversationService(ConversationRepository conversationRepository) {
+    public ConversationService(
+            ConversationRepository conversationRepository,
+            ConversationMapper conversationMapper,
+            ContactServiceClient contactServiceClient) {
         this.conversationRepository = conversationRepository;
+        this.conversationMapper = conversationMapper;
+        this.contactServiceClient = contactServiceClient;
     }
 
     @Transactional
-    public ConversationResponse createConversation(ConversationRequest rq) {
+    public ConversationDetailResponse createConversation(ConversationRequest rq) {
         LocalDateTime now = LocalDateTime.now();
 
         boolean hasAgent = rq.getAssignedAgentId() != null && !rq.getAssignedAgentId().trim().isEmpty();
-        ConversationStatus initialStatus = hasAgent ? ConversationStatus.AGENT_HANDLED : ConversationStatus.PENDING_AGENT;
+        ConversationStatus initialStatus = hasAgent ? ConversationStatus.AGENT_HANDLED
+                : ConversationStatus.PENDING_AGENT;
         StateTrigger trigger = hasAgent ? StateTrigger.AGENT_TAKE_OVER : StateTrigger.CUSTOMER_NEW_MESSAGE;
 
         Conversation conversation = Conversation.builder()
@@ -40,7 +58,7 @@ public class ConversationService {
                 .fromStatus(null)
                 .toStatus(initialStatus)
                 .trigger(trigger)
-                .reason("Khởi tạo cuộc hội thoại mới")
+                .reason("Khoi tao cuoc hoi thoai moi")
                 .timestamp(now)
                 .build();
 
@@ -50,7 +68,7 @@ public class ConversationService {
                     .agentId(rq.getAssignedAgentId())
                     .status(AssignmentStatus.ACTIVE)
                     .assignedAt(now)
-                    .reason("Gán Agent trực tiếp khi khởi tạo")
+                    .reason("Gan Agent truc tiep khi khoi tao")
                     .build();
 
             transition.getAssignments().add(assignment);
@@ -60,19 +78,87 @@ public class ConversationService {
 
         Conversation saved = conversationRepository.save(conversation);
 
-        return ConversationResponse.builder()
-                .id(saved.getId())
-                .contactId(saved.getContactId())
-                .channelType(saved.getChannelType())
-                .status(saved.getStatus())
-                .assignedAgentId(saved.getAssignedAgentId())
-                .createdAt(saved.getCreatedAt())
-                .updatedAt(saved.getUpdatedAt())
-                .closedAt(saved.getClosedAt())
-                .isSpam(saved.getIsSpam())
-                .lastReadMessageId(saved.getLastReadMessageId())
-                .lastHandoffAt(saved.getLastHandoffAt())
-                .build();
+        Map<String, ContactResponse> contactMap = contactServiceClient.getContactsByIds(
+                saved.getContactId() == null ? List.of() : List.of(saved.getContactId()));
+        return enrichConversationDetailResponse(saved, contactMap);
     }
-    
+
+    public ConversationDetailResponse getConversationById(String conversationId) {
+        Conversation conversation = conversationRepository.findById(conversationId)
+                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+
+        Map<String, ContactResponse> contactMap = contactServiceClient.getContactsByIds(
+                conversation.getContactId() == null ? List.of() : List.of(conversation.getContactId()));
+        return enrichConversationDetailResponse(conversation, contactMap);
+    }
+
+    public List<ConversationListResponse> getAllConversationsByAgentId(String agentId) {
+        List<Conversation> conversations = conversationRepository.findByAssignedAgentId(agentId);
+        Set<String> contactIds = conversations.stream()
+                .map(Conversation::getContactId)
+                .filter(id -> id != null && !id.isBlank())
+                .collect(Collectors.toSet());
+
+        Map<String, ContactResponse> contactMap = contactServiceClient.getContactsByIds(contactIds);
+
+        return conversations.stream()
+                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                .collect(Collectors.toList());
+    }
+
+    private ConversationListResponse enrichConversationListResponse(Conversation conversation,
+            Map<String, ContactResponse> contactMap) {
+        ConversationListResponse response = conversationMapper.toConversationListResponse(conversation);
+        ContactResponse contact = contactMap.get(conversation.getContactId());
+
+        if (contact != null) {
+            response.setContactName(resolveContactName(contact));
+            response.setContactAvatarUrl(contact.getAvatarUrl());
+        } else {
+            response.setContactName(resolveFallbackContactName(conversation.getContactId()));
+        }
+
+        return response;
+    }
+
+    private ConversationDetailResponse enrichConversationDetailResponse(Conversation conversation,
+            Map<String, ContactResponse> contactMap) {
+        ConversationDetailResponse response = conversationMapper.toConversationDetailResponse(conversation);
+        ContactResponse contact = contactMap.get(conversation.getContactId());
+
+        if (contact != null) {
+            response.setContactName(resolveContactName(contact));
+            response.setContactEmail(contact.getEmail());
+            response.setContactPhone(contact.getPhone());
+            response.setContactAvatarUrl(contact.getAvatarUrl());
+            response.setContactCompany(contact.getCompany());
+            response.setContactType(contact.getType());
+            response.setContactStatus(contact.getStatus());
+            response.setContactLastActivityAt(contact.getLastActivityAt());
+        } else {
+            response.setContactName(resolveFallbackContactName(conversation.getContactId()));
+        }
+
+        return response;
+    }
+
+    private String resolveContactName(ContactResponse contact) {
+        if (contact.getName() != null && !contact.getName().isBlank()) {
+            return contact.getName();
+        }
+
+        if (contact.getEmail() != null && !contact.getEmail().isBlank()) {
+            return contact.getEmail();
+        }
+
+        if (contact.getPhone() != null && !contact.getPhone().isBlank()) {
+            return contact.getPhone();
+        }
+
+        return resolveFallbackContactName(contact.getId());
+    }
+
+    private String resolveFallbackContactName(String contactId) {
+        return "Khach hang" + (contactId != null && !contactId.isBlank() ? " " + contactId : "");
+    }
 }

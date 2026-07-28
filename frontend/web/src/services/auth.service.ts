@@ -11,6 +11,7 @@ export interface User {
   name?: string;
   avatarUrl?: string;
   lastActiveTenantId?: string;
+  agentId?: string;
 }
 
 interface LoginBody {
@@ -32,6 +33,7 @@ type CurrentUserDto = {
   systemRole?: string;
   status?: string;
   lastActiveTenantId?: string;
+  agentId?: string;
 };
 
 class AuthService {
@@ -91,6 +93,7 @@ class AuthService {
         status: dto.status,
         name: [dto.firstName, dto.lastName].filter(Boolean).join(" ") || dto.email,
         lastActiveTenantId: dto.lastActiveTenantId,
+        agentId: dto.agentId || dto.id, // Use agentId or fallback to id
       };
 
       useAuthStore.getState().setUser(user);
@@ -116,11 +119,8 @@ class AuthService {
   async updateActiveTenant(tenantId: string): Promise<void> {
     try {
       await apiClient.put("/auth/active-tenant", { tenantId });
-      const user = useAuthStore.getState().user;
-      if (user) {
-        const updatedUser = { ...user, lastActiveTenantId: tenantId };
-        useAuthStore.getState().setUser(updatedUser);
-      }
+      // Re-fetch user profile for new tenant to update agentId
+      await this.getCurrentUser();
     } catch (error) {
       console.error("Failed to update active tenant on server:", error);
     }

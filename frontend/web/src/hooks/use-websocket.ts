@@ -1,0 +1,128 @@
+import { useEffect, useRef } from "react";
+
+export interface RealtimeEventPayload {
+    type: string;
+    scope: string;
+    scopeId: string;
+    workspaceId?: string;
+    timestamp: string;
+    data: any;
+}
+
+interface UseWebSocketOptions {
+    userId?: string;
+    selectedConvId?: string;
+    onEvent?: (event: RealtimeEventPayload) => void;
+}
+
+function getWebSocketUrl(userId: string): string {
+    // Ưu tiên biến môi trường NEXT_PUBLIC_WS_URL nếu được cấu hình riêng cho WebSocket
+    if (process.env.NEXT_PUBLIC_WS_URL) {
+        return `${process.env.NEXT_PUBLIC_WS_URL}/ws?userId=${userId}`;
+    }
+
+    // Tự động chuyển từ HTTP API URL -> WebSocket URL qua API Gateway (Port 8080)
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
+    const wsBase = apiUrl
+        .replace(/^http:/, "ws:")
+        .replace(/^https:/, "wss:")
+        .replace(/\/api\/v1\/?$/, "");
+
+    return `${wsBase}/ws?userId=${userId}`;
+}
+
+export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOptions) {
+    const socketRef = useRef<WebSocket | null>(null);
+    const prevConvIdRef = useRef<string | undefined>(undefined);
+    const onEventRef = useRef(onEvent);
+
+    // Luôn giữ ref callback mới nhất để không bị dính Stale Closure trong WebSocket listener
+    useEffect(() => {
+        onEventRef.current = onEvent;
+    }, [onEvent]);
+
+    useEffect(() => {
+        if (!userId) return;
+
+        // 1. Khởi tạo kết nối WebSocket đi qua API Gateway (Port 8080)
+        const wsUrl = getWebSocketUrl(userId);
+        const socket = new WebSocket(wsUrl);
+        socketRef.current = socket;
+
+        socket.onopen = () => {
+            console.log("🟢 [useWebSocket] Connected to Realtime Gateway!");
+
+            // Subscribe phòng đầu tiên khi mở kết nối socket
+            if (selectedConvId && !selectedConvId.startsWith("conv-")) {
+                socket.send(
+                    JSON.stringify({
+                        action: "subscribe",
+                        topics: [`conversation:${selectedConvId}`],
+                    })
+                );
+                prevConvIdRef.current = selectedConvId;
+            }
+        };
+
+        socket.onmessage = (event) => {
+            try {
+                const payload: RealtimeEventPayload = JSON.parse(event.data);
+                console.log("📩 [useWebSocket] Received Payload:", payload);
+                if (onEventRef.current) {
+                    onEventRef.current(payload);
+                }
+            } catch (err) {
+                console.error("❌ [useWebSocket] Error parsing event:", err);
+            }
+        };
+
+        return () => {
+            socket.close();
+            socketRef.current = null;
+        };
+    }, [userId]);
+
+    // 2. Tự động Rời phòng cũ (unsubscribe) & Vào phòng mới (subscribe) khi chọn cuộc trò chuyện khác
+    useEffect(() => {
+        const socket = socketRef.current;
+        if (!socket) return;
+
+        const handleSubscribe = () => {
+            if (socket.readyState !== WebSocket.OPEN) return;
+
+            if (selectedConvId && selectedConvId !== prevConvIdRef.current) {
+                // Unsubscribe phòng cũ
+                if (prevConvIdRef.current && !prevConvIdRef.current.startsWith("conv-")) {
+                    socket.send(
+                        JSON.stringify({
+                            action: "unsubscribe",
+                            topics: [`conversation:${prevConvIdRef.current}`],
+                        })
+                    );
+                }
+
+                // Subscribe phòng mới
+                if (!selectedConvId.startsWith("conv-")) {
+                    socket.send(
+                        JSON.stringify({
+                            action: "subscribe",
+                            topics: [`conversation:${selectedConvId}`],
+                        })
+                    );
+                }
+
+                prevConvIdRef.current = selectedConvId;
+            }
+        };
+
+        if (socket.readyState === WebSocket.OPEN) {
+            handleSubscribe();
+        } else {
+            socket.addEventListener("open", handleSubscribe, { once: true });
+        }
+    }, [selectedConvId]);
+
+    return {
+        socket: socketRef.current,
+    };
+}

@@ -7,9 +7,11 @@
         <sourceOutputDir name="target/generated-sources/annotations" />
         <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
         <outputRelativeToContentRoot value="true" />
-        <module name="api-gateway" />
+        <module name="contact-service" />
         <module name="workspace-service" />
         <module name="conversation-service" />
+        <module name="api-gateway" />
+        <module name="storage-service" />
         <module name="membership-service" />
         <module name="notification-service" />
         <module name="channel-service" />
@@ -20,7 +22,6 @@
         <outputRelativeToContentRoot value="true" />
         <processorPath useClasspath="false">
           <entry name="$MAVEN_REPOSITORY$/org/projectlombok/lombok/1.18.38/lombok-1.18.38.jar" />
-          <entry name="$MAVEN_REPOSITORY$/org/projectlombok/lombok/1.18.38/lombok-1.18.38.jar" />
         </processorPath>
         <module name="identity-service" />
       </profile>
@@ -29,10 +30,12 @@
   <component name="JavacSettings">
     <option name="ADDITIONAL_OPTIONS_OVERRIDE">
       <module name="channel-service" options="-parameters" />
+      <module name="contact-service" options="-parameters" />
       <module name="conversation-service" options="-parameters" />
       <module name="identity-service" options="-parameters" />
       <module name="membership-service" options="-parameters" />
       <module name="notification-service" options="-parameters" />
+      <module name="storage-service" options="-parameters" />
       <module name="workspace-service" options="-parameters" />
     </option>
   </component>

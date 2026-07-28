@@ -1,0 +1,122 @@
+package realtime
+
+import (
+	"encoding/json"
+	"log"
+	"sync"
+)
+
+type Hub struct {
+	mu         sync.RWMutex
+	rooms      map[string]map[*Client]struct{}
+	register   chan subscription
+	unregister chan subscription
+	broadcast  chan OutboundMessage
+}
+
+type subscription struct {
+	client *Client
+	topic  string
+}
+
+func NewHub() *Hub {
+	return &Hub{
+		rooms:      make(map[string]map[*Client]struct{}),
+		register:   make(chan subscription),
+		unregister: make(chan subscription),
+		broadcast:  make(chan OutboundMessage, 256),
+	}
+}
+
+func (h *Hub) Run() {
+	for {
+		select {
+		case sub := <-h.register:
+			h.addClient(sub.topic, sub.client)
+
+		case sub := <-h.unregister:
+			h.removeClient(sub.topic, sub.client)
+
+		case msg := <-h.broadcast:
+			h.sendToTopic(msg.Topic, msg.Payload)
+		}
+	}
+}
+
+func (h *Hub) Subscribe(client *Client, topic string) {
+	h.register <- subscription{client: client, topic: topic}
+}
+
+func (h *Hub) Unsubscribe(client *Client, topic string) {
+	h.unregister <- subscription{client: client, topic: topic}
+}
+
+func (h *Hub) Broadcast(topic string, payload any) {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		log.Printf("failed to marshal broadcast payload for topic=%s: %v", topic, err)
+		return
+	}
+	h.broadcast <- OutboundMessage{
+		Topic:   topic,
+		Payload: data,
+	}
+}
+
+func (h *Hub) addClient(topic string, client *Client) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if _, ok := h.rooms[topic]; !ok {
+		h.rooms[topic] = make(map[*Client]struct{})
+	}
+	h.rooms[topic][client] = struct{}{}
+	client.topics[topic] = struct{}{}
+}
+
+func (h *Hub) removeClient(topic string, client *Client) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if room, ok := h.rooms[topic]; ok {
+		delete(room, client)
+		if len(room) == 0 {
+			delete(h.rooms, topic)
+		}
+	}
+	delete(client.topics, topic)
+}
+
+func (h *Hub) removeClientAllTopics(client *Client) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	for topic := range client.topics {
+		if room, ok := h.rooms[topic]; ok {
+			delete(room, client)
+			if len(room) == 0 {
+				delete(h.rooms, topic)
+			}
+		}
+	}
+	client.topics = make(map[string]struct{})
+}
+
+func (h *Hub) sendToTopic(topic string, payload []byte) {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+
+	room, ok := h.rooms[topic]
+	if !ok {
+		return
+	}
+
+	for client := range room {
+		select {
+		case client.send <- payload:
+		default:
+			log.Printf("client send buffer full, closing client topic=%s", topic)
+			go client.Close()
+		}
+	}
+}

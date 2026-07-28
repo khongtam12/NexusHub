@@ -19,4 +19,5 @@ public class UserDTO {
     SystemRole systemRole;
     UserStatus status;
     String lastActiveTenantId;
+    String agentId;
 }

@@ -1,0 +1,37 @@
+package iuh.fit.conversationservice.dto.response;
+
+import iuh.fit.conversationservice.model.ConversationStatus;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.time.LocalDateTime;
+
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class ConversationDetailResponse {
+    private String id;
+    private String contactId;
+    private String contactName;
+    private String contactEmail;
+    private String contactPhone;
+    private String contactAvatarUrl;
+    private String contactCompany;
+    private String contactType;
+    private String contactStatus;
+    private LocalDateTime contactLastActivityAt;
+    private String channelType;
+    private ConversationStatus status;
+    private String assignedAgentId;
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
+    private LocalDateTime closedAt;
+    private Boolean isSpam;
+    private String lastReadMessageId;
+    private LocalDateTime lastHandoffAt;
+}

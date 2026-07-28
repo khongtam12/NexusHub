@@ -14,6 +14,7 @@ public class UserMapper {
                 .systemRole(user.getSystemRole())
                 .status(user.getStatus())
                 .lastActiveTenantId(user.getLastActiveTenantId())
+                .agentId(user.getId())
                 .build();
     }
 }

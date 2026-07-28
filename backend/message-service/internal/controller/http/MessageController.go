@@ -6,6 +6,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"iuh.fit/message-service/internal/domain"
+	"iuh.fit/message-service/internal/dto"
+	"iuh.fit/message-service/pkg/response"
 )
 
 type MessageController struct {
@@ -24,19 +26,20 @@ func NewMessageController(r *gin.Engine, svc domain.MessageService) {
 }
 
 func (h *MessageController) SendMessage(c *gin.Context) {
-	var msg domain.Message
-	if err := c.ShouldBindJSON(&msg); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	var req dto.SendMessageRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "Dữ liệu tin nhắn không hợp lệ", err)
 		return
 	}
 
-	res, err := h.service.SendMessage(c.Request.Context(), &msg)
+	msg := req.ToDomain()
+	res, err := h.service.SendMessage(c.Request.Context(), msg)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		response.Error(c, http.StatusInternalServerError, "Lỗi khi gửi tin nhắn", err)
 		return
 	}
 
-	c.JSON(http.StatusCreated, gin.H{"data": res})
+	response.Created(c, res)
 }
 
 func (h *MessageController) GetMessages(c *gin.Context) {
@@ -46,28 +49,26 @@ func (h *MessageController) GetMessages(c *gin.Context) {
 
 	messages, err := h.service.GetConversationMessages(c.Request.Context(), conversationID, limit, page)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		response.Error(c, http.StatusInternalServerError, "Lỗi khi lấy lịch sử tin nhắn", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"data": messages})
+	response.Success(c, messages)
 }
 
 func (h *MessageController) UpdateStatus(c *gin.Context) {
 	messageID := c.Param("messageId")
-	var req struct {
-		Status domain.DeliveryStatus `json:"status"`
-	}
+	var req dto.UpdateStatusRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		response.Error(c, http.StatusBadRequest, "Trạng thái không hợp lệ", err)
 		return
 	}
 
 	err := h.service.UpdateStatus(c.Request.Context(), messageID, req.Status)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		response.Error(c, http.StatusInternalServerError, "Lỗi khi cập nhật trạng thái tin nhắn", err)
 		return
 	}
 
-	c.JSON(http.StatusOK, gin.H{"message": "Status updated successfully"})
+	response.Success(c, "Cập nhật trạng thái tin nhắn thành công")
 }

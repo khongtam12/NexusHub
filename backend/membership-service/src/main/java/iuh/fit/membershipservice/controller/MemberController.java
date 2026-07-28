@@ -33,6 +33,11 @@ public class MemberController {
         return ResponseEntity.status(HttpStatus.CREATED).body(tenantMember);
     }
 
+    @GetMapping("/agent")
+    public ResponseEntity<String> getAgentByUserIdAndTenantId(@RequestParam String userId, @RequestParam String tenantId) {
+            return ResponseEntity.status(HttpStatus.OK).body(memberService.getAgentByUserIdAndTenantId(userId, tenantId));
+    }
+
     @GetMapping("/user/{userId}")
     public ResponseEntity<List<TenantMember>> getMembershipsByUserId(@PathVariable String userId) {
         List<TenantMember> memberships = memberService.getMembershipsByUserId(userId);

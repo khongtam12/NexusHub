@@ -1,7 +1,11 @@
 package iuh.fit.conversationservice.dto.response;
 
 import iuh.fit.conversationservice.model.ConversationStatus;
-import lombok.*;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.time.LocalDateTime;
 
@@ -10,9 +14,11 @@ import java.time.LocalDateTime;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class ConversationResponse {
+public class ConversationListResponse {
     private String id;
     private String contactId;
+    private String contactName;
+    private String contactAvatarUrl;
     private String channelType;
     private ConversationStatus status;
     private String assignedAgentId;
@@ -22,4 +28,8 @@ public class ConversationResponse {
     private Boolean isSpam;
     private String lastReadMessageId;
     private LocalDateTime lastHandoffAt;
+    private String lastMessageContent;
+    private LocalDateTime lastMessageSentAt;
+    private String lastMessageSenderType;
+
 }

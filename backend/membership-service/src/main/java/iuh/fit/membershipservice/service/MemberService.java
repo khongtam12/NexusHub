@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -50,6 +51,15 @@ public class MemberService {
                 .build();
 
         return memberRepository.save(tenantMember);
+    }
+    public String getAgentByUserIdAndTenantId(String userId, String tenantId) {
+        if (userId == null) return null;
+        if (tenantId == null) return userId;
+
+        TenantMember member = memberRepository.findByTenantIdAndUserId(tenantId, userId)
+                .orElse(null);
+
+        return member != null ? member.getId() : userId;
     }
 
     public List<TenantMember> getMembershipsByUserId(String userId) {

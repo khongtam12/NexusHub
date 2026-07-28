@@ -35,7 +35,7 @@ func (r *messageRepository) Create(ctx context.Context, msg *domain.Message) err
 
 func (r *messageRepository) GetByConversationID(ctx context.Context, conversationID string, limit int, page int) ([]*domain.Message, error) {
 	opts := options.Find().
-		SetSort(bson.D{{Key: "created_at", Value: -1}}).
+		SetSort(bson.D{{Key: "created_at", Value: 1}}).
 		SetSkip(int64((page - 1) * limit)).
 		SetLimit(int64(limit))
 
