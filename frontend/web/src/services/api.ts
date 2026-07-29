@@ -1,11 +1,11 @@
+import axios, {
+  type AxiosError,
+  type AxiosResponse,
+  type InternalAxiosRequestConfig,
+} from "axios";
 import { useAuthStore } from "@/stores/auth-store";
 
-export interface ApiResponse<T = unknown> {
-  data: T;
-  status: number;
-  statusText: string;
-}
-
+// ─── ApiError: Giữ backward-compatible với codebase hiện tại ───
 export class ApiError extends Error {
   status: number;
   data: unknown;
@@ -18,6 +18,7 @@ export class ApiError extends Error {
   }
 }
 
+// ─── Trích xuất message từ backend response ───
 function extractMessage(data: unknown, fallback: string): string {
   if (typeof data === "string") {
     return data || fallback;
@@ -33,133 +34,137 @@ function extractMessage(data: unknown, fallback: string): string {
   return fallback;
 }
 
-class ApiClient {
-  private baseURL: string;
+// ─── Axios Instance ───
+const apiClient = axios.create({
+  baseURL: process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1",
+  withCredentials: true,
+  headers: {
+    "Content-Type": "application/json",
+  },
+});
 
-  constructor() {
-    this.baseURL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
+// ─── Request Interceptor: Tự động gắn X-Tenant-Id ───
+apiClient.interceptors.request.use((config) => {
+  const tenantId = useAuthStore.getState().user?.lastActiveTenantId;
+  if (tenantId) {
+    config.headers["X-Tenant-Id"] = tenantId;
   }
 
-  private getHeaders(customHeaders?: HeadersInit): Headers {
-    const headers = new Headers(customHeaders);
+  // Axios tự động xóa Content-Type khi body là FormData
+  // để browser tự gắn multipart/form-data + boundary
+  if (config.data instanceof FormData) {
+    delete config.headers["Content-Type"];
+  }
 
-    if (!headers.has("Content-Type")) {
-      headers.set("Content-Type", "application/json");
+  return config;
+});
+
+// ─── Response Interceptor: Tự động refresh token khi 401 ───
+
+// State cho cơ chế queuing: Chỉ 1 request refresh tại 1 thời điểm
+let isRefreshing = false;
+let failedQueue: {
+  resolve: (value: AxiosResponse | Promise<AxiosResponse>) => void;
+  reject: (error: unknown) => void;
+  config: InternalAxiosRequestConfig;
+}[] = [];
+
+/**
+ * Sau khi refresh thành công/thất bại, xử lý tất cả requests đang đợi
+ */
+function processQueue(error: AxiosError | null) {
+  failedQueue.forEach(({ resolve, reject, config }) => {
+    if (error) {
+      reject(error);
+    } else {
+      // Retry request ban đầu với cookie mới (cookie tự động gửi bởi browser)
+      resolve(apiClient(config));
     }
+  });
+  failedQueue = [];
+}
 
-    if (!headers.has("X-Tenant-Id")) {
-      const tenantId = useAuthStore.getState().user?.lastActiveTenantId;
-      if (tenantId) {
-        headers.set("X-Tenant-Id", tenantId);
-      }
-    }
+/**
+ * Chuyển hướng về login khi refresh token cũng hết hạn
+ */
+function handleUnauthorized() {
+  if (typeof window === "undefined") return;
 
-    return headers;
-  }
+  localStorage.removeItem("currentUser");
+  localStorage.removeItem("auth-storage");
+  useAuthStore.getState().clearUser();
 
-  private async request<T = unknown>(
-    path: string,
-    options: RequestInit = {}
-  ): Promise<ApiResponse<T>> {
-    const url = path.startsWith("http") ? path : `${this.baseURL}${path}`;
-
-    const requestOptions: RequestInit = {
-      ...options,
-      headers: this.getHeaders(options.headers),
-      credentials: "include",
-    };
-
-    try {
-      const response = await fetch(url, requestOptions);
-      const isJson = response.headers.get("content-type")?.includes("application/json");
-      const data: unknown = isJson ? await response.json() : await response.text();
-
-      if (!response.ok) {
-        if (response.status === 401 && typeof window !== "undefined") {
-          this.handleUnauthorized();
-        }
-
-        throw new ApiError(
-          response.status,
-          extractMessage(data, response.statusText || "Request failed"),
-          data
-        );
-      }
-
-      return {
-        data: data as T,
-        status: response.status,
-        statusText: response.statusText,
-      };
-    } catch (error) {
-      if (error instanceof ApiError) {
-        throw error;
-      }
-
-      throw new ApiError(
-        500,
-        error instanceof Error ? error.message : "Network error"
-      );
-    }
-  }
-
-  private handleUnauthorized() {
-    if (typeof window === "undefined") return;
-
-    localStorage.removeItem("currentUser");
-    localStorage.removeItem("auth-storage");
-    useAuthStore.getState().clearUser();
-
-    const currentPath = window.location.pathname;
-    const isAuthPage = currentPath.startsWith("/login") || currentPath.startsWith("/register");
-    if (!isAuthPage) {
-      window.location.href = "/login";
-    }
-  }
-
-  async get<T = unknown>(path: string, options?: RequestInit): Promise<ApiResponse<T>> {
-    return this.request<T>(path, { ...options, method: "GET" });
-  }
-
-  async post<T = unknown, B = unknown>(
-    path: string,
-    body?: B,
-    options?: RequestInit
-  ): Promise<ApiResponse<T>> {
-    return this.request<T>(path, {
-      ...options,
-      method: "POST",
-      body: body ? JSON.stringify(body) : undefined,
-    });
-  }
-
-  async put<T = unknown, B = unknown>(
-    path: string,
-    body?: B,
-    options?: RequestInit
-  ): Promise<ApiResponse<T>> {
-    return this.request<T>(path, {
-      ...options,
-      method: "PUT",
-      body: body ? JSON.stringify(body) : undefined,
-    });
-  }
-
-  async patch<T = unknown, B = unknown>(
-    path: string,
-    body?: B,
-    options?: RequestInit
-  ): Promise<ApiResponse<T>> {
-    return this.request<T>(path, {
-      ...options,
-      method: "PATCH",
-      body: body ? JSON.stringify(body) : undefined,
-    });
-  }
-
-  async delete<T = unknown>(path: string, options?: RequestInit): Promise<ApiResponse<T>> {
-    return this.request<T>(path, { ...options, method: "DELETE" });
+  const currentPath = window.location.pathname;
+  const isAuthPage =
+    currentPath.startsWith("/login") || currentPath.startsWith("/register");
+  if (!isAuthPage) {
+    window.location.href = "/login";
   }
 }
 
-export const apiClient = new ApiClient();
+// Success → pass through
+apiClient.interceptors.response.use(
+  (response) => response,
+  async (error: AxiosError) => {
+    const originalRequest = error.config as InternalAxiosRequestConfig & {
+      _retry?: boolean;
+    };
+
+    // Không xử lý nếu: không phải 401, hoặc là auth endpoint, hoặc đã retry
+    const isAuthEndpoint =
+      originalRequest?.url?.includes("/auth/login") ||
+      originalRequest?.url?.includes("/auth/refresh");
+
+    if (
+      error.response?.status !== 401 ||
+      isAuthEndpoint ||
+      originalRequest?._retry ||
+      typeof window === "undefined"
+    ) {
+      // Chuyển AxiosError → ApiError cho backward compatibility
+      const status = error.response?.status || 500;
+      const data = error.response?.data;
+      const message = extractMessage(
+        data,
+        error.message || "Request failed"
+      );
+      return Promise.reject(new ApiError(status, message, data));
+    }
+
+    // Nếu đang có request khác refresh → xếp hàng đợi
+    if (isRefreshing) {
+      return new Promise<AxiosResponse>((resolve, reject) => {
+        failedQueue.push({ resolve, reject, config: originalRequest });
+      });
+    }
+
+    // Bắt đầu refresh
+    isRefreshing = true;
+    originalRequest._retry = true;
+
+    try {
+      await axios.post(
+        `${apiClient.defaults.baseURL}/auth/refresh`,
+        {},
+        { withCredentials: true }
+      );
+
+      // Refresh thành công → xử lý hàng đợi → retry request ban đầu
+      processQueue(null);
+      return apiClient(originalRequest);
+    } catch (refreshError) {
+      // Refresh thất bại → reject tất cả request đang đợi → redirect login
+      processQueue(refreshError as AxiosError);
+      handleUnauthorized();
+
+      const status = (refreshError as AxiosError)?.response?.status || 401;
+      return Promise.reject(
+        new ApiError(status, "Phiên đăng nhập đã hết hạn")
+      );
+    } finally {
+      isRefreshing = false;
+    }
+  }
+);
+
+export { apiClient };

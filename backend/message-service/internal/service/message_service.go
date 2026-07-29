@@ -51,21 +51,49 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 			"",
 			msg.Content,
 			string(msg.SenderType),
+			msg.SenderID,
 		)
 	}
 	return msg, nil
 }
 
-func (s *messageService) GetConversationMessages(ctx context.Context, conversationID string, limit int, page int) ([]*domain.Message, error) {
+func (s *messageService) GetConversationMessages(ctx context.Context, conversationID string, limit int, beforeID string) (*domain.MessagePage, error) {
 	if limit <= 0 {
 		limit = 20
 	}
-	if page <= 0 {
-		page = 1
+
+	messages, hasMore, err := s.messageRepo.GetByConversationID(ctx, conversationID, limit, beforeID)
+	if err != nil {
+		return nil, err
 	}
-	return s.messageRepo.GetByConversationID(ctx, conversationID, limit, page)
+
+	nextCursor := ""
+	if hasMore && len(messages) > 0 {
+		// Do mảng đã được đảo ngược (cũ nhất ở vị trí 0), con trỏ tiếp theo sẽ là ID tin nhắn cũ nhất này
+		nextCursor = messages[0].ID
+	}
+
+	return &domain.MessagePage{
+		Data:       messages,
+		Limit:      limit,
+		HasMore:    hasMore,
+		NextCursor: nextCursor,
+	}, nil
 }
 
 func (s *messageService) UpdateStatus(ctx context.Context, messageID string, status domain.DeliveryStatus) error {
 	return s.messageRepo.UpdateStatus(ctx, messageID, status)
+}
+
+func (s *messageService) ToggleReaction(ctx context.Context, messageID string, reaction domain.Reaction) ([]domain.Reaction, string, error) {
+	reactions, conversationID, err := s.messageRepo.ToggleReaction(ctx, messageID, reaction)
+	if err != nil {
+		return nil, "", err
+	}
+
+	if s.realtime != nil {
+		s.realtime.BroadcastReactionUpdated(messageID, conversationID, reactions)
+	}
+
+	return reactions, conversationID, nil
 }

@@ -11,8 +11,8 @@
         <module name="workspace-service" />
         <module name="conversation-service" />
         <module name="api-gateway" />
+        <module name="storage-service" />
         <module name="membership-service" />
-        <module name="membership-service (1)" />
         <module name="notification-service" />
         <module name="channel-service" />
       </profile>
@@ -22,13 +22,12 @@
         <outputRelativeToContentRoot value="true" />
         <processorPath useClasspath="false">
           <entry name="$MAVEN_REPOSITORY$/org/projectlombok/lombok/1.18.38/lombok-1.18.38.jar" />
-          <entry name="$MAVEN_REPOSITORY$/org/projectlombok/lombok/1.18.38/lombok-1.18.38.jar" />
         </processorPath>
         <module name="identity-service" />
       </profile>
     </annotationProcessing>
     <bytecodeTargetLevel>
-      <module name="storage-service" target="17" />
+      <module name="membership-service (1)" target="17" />
     </bytecodeTargetLevel>
   </component>
   <component name="JavacSettings">

@@ -16,11 +16,11 @@ public class StorageController {
     public StorageController(S3Service s3Service) {
         this.s3Service = s3Service;
     }
+
     @GetMapping("/presigned-url")
     public ResponseEntity<?> getPresignedUrl(
             @RequestParam String key,
-            @RequestParam String contentType
-    ) {
+            @RequestParam String contentType) {
         try {
             System.out.println("KEY = " + key);
             System.out.println("TYPE = " + contentType);
@@ -30,14 +30,14 @@ public class StorageController {
 
             return ResponseEntity.ok(Map.of(
                     "uploadUrl", url,
-                    "fileUrl", fileUrl
-            ));
+                    "fileUrl", fileUrl));
         } catch (Exception e) {
             e.printStackTrace();
             return ResponseEntity.status(500).body(e.getMessage());
         }
 
     }
+
     @DeleteMapping("/delete")
     public ResponseEntity<?> deleteFile(@RequestParam String key) {
         s3Service.deleteFile(key);
@@ -51,8 +51,7 @@ public class StorageController {
             return ResponseEntity.ok(Map.of(
                     "status", 200,
                     "message", "Upload success",
-                    "data", res
-            ));
+                    "data", res));
         } catch (Exception e) {
             e.printStackTrace();
             return ResponseEntity.status(500).body(Map.of("message", e.getMessage()));

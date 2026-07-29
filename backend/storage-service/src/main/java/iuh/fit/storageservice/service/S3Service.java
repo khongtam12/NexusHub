@@ -48,8 +48,10 @@ private  String bucketName ;
 
 
     }
-    public String getFileUrl(String key){
-        return  "https://"+bucketName+".s3.amazonaws.com/"+key;
+    public String getFileUrl(String key) {
+        return s3Client.utilities()
+                .getUrl(builder -> builder.bucket(bucketName).key(key))
+                .toExternalForm();
     }
     public void deleteFile(String key) {
         DeleteObjectRequest request = DeleteObjectRequest.builder()

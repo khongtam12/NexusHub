@@ -14,6 +14,26 @@ export interface Attachment {
   file_url?: string;
 }
 
+export interface Reaction {
+  emoji: string;
+  user_id: string;
+  user_name?: string;
+  user_avatar?: string;
+  created_at?: string;
+}
+
+export const getReactionUserName = (r: Record<string, unknown>): string => {
+  const name = r.user_name || r.username || r.UserName;
+  return name && typeof name === "string" && name.trim() !== ""
+    ? name.trim()
+    : "Agent";
+};
+
+export const getReactionUserAvatar = (r: Record<string, unknown>): string => {
+  const avatar = r.user_avatar || r.useravatar || r.UserAvatar;
+  return typeof avatar === "string" ? avatar : "";
+};
+
 export interface Message {
   id: string;
   conversation_id: string;
@@ -27,6 +47,7 @@ export interface Message {
   payload?: Record<string, unknown>;
   channel_message_id?: string;
   attachments?: Attachment[];
+  reactions?: Reaction[];
   delivery_status: DeliveryStatus;
   sent_at: string;
   created_at?: string;
@@ -165,23 +186,51 @@ export const INITIAL_MOCK_MESSAGES: Record<string, Message[]> = {
   ],
 };
 
+export interface MessagePage {
+  messages: Message[];
+  hasMore: boolean;
+  nextCursor?: string;
+}
+
 export class MessageService {
 
-  async getMessagesByConversation(conversationId: string): Promise<Message[]> {
+  async getMessagesByConversation(
+    conversationId: string,
+    limit = 20,
+    beforeId?: string
+  ): Promise<MessagePage> {
     try {
-      const response = await apiClient.get(`/messages/conversation/${conversationId}`);
+      let url = `/messages/conversation/${conversationId}?limit=${limit}`;
+      if (beforeId) {
+        url += `&before_id=${encodeURIComponent(beforeId)}`;
+      }
+
+      const response = await apiClient.get(url);
       if (response.status === 200 && response.data) {
-        const data = response.data as { data?: Message[] };
-        if (data.data && Array.isArray(data.data)) {
-          return data.data; // Trả về mảng tin nhắn từ DB (kể cả khi mảng rỗng [])
+        const res = response.data as {
+          data?: { data?: Message[]; has_more?: boolean; next_cursor?: string };
+        };
+        console.log("tin nhán:", res.data?.data)
+        if (res.data && Array.isArray(res.data.data)) {
+          return {
+            messages: res.data.data,
+            hasMore: res.data.has_more ?? false,
+            nextCursor: res.data.next_cursor,
+          };
         }
       }
     } catch {
-      // Ignore network error and fallback to mock
+      // Fallback to mock on network error
     }
 
-    const key = conversationId.replace("conv-", "");
-    return INITIAL_MOCK_MESSAGES[key] || INITIAL_MOCK_MESSAGES["messenger"];
+    // Mock fallback (only when no beforeId)
+    if (!beforeId) {
+      const key = conversationId.replace("conv-", "");
+      const mockMsgs = INITIAL_MOCK_MESSAGES[key] || INITIAL_MOCK_MESSAGES["messenger"];
+      return { messages: mockMsgs, hasMore: false };
+    }
+
+    return { messages: [], hasMore: false };
   }
 
   async sendMessage(payload: Partial<Message>): Promise<Message> {
@@ -207,6 +256,7 @@ export class MessageService {
         direction: newMessage.direction,
         message_type: newMessage.message_type,
         content: newMessage.content,
+        attachments: newMessage.attachments,
         delivery_status: newMessage.delivery_status,
       });
 
@@ -225,6 +275,33 @@ export class MessageService {
     }
 
     return newMessage;
+  }
+
+  async toggleReaction(
+    messageId: string,
+    emoji: string,
+    userId: string,
+    userName?: string,
+    userAvatar?: string
+  ): Promise<Reaction[]> {
+    try {
+      const response = await apiClient.post(`/messages/${messageId}/reactions`, {
+        emoji,
+        user_id: userId,
+        user_name: userName,
+        user_avatar: userAvatar,
+      });
+
+      if (response.status === 200 && response.data) {
+        const resData = response.data as { data?: { reactions?: Reaction[] } };
+        if (resData.data?.reactions) {
+          return resData.data.reactions;
+        }
+      }
+    } catch (err) {
+      console.error("Lỗi khi toggle reaction:", err);
+    }
+    return [];
   }
 }
 

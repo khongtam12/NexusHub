@@ -6,4 +6,5 @@ type Attachment struct {
 	FileName     string `json:"file_name" bson:"file_name"`
 	FileSizeByte int64  `json:"file_size_byte" bson:"file_size_byte"`
 	MimeType     string `json:"mime_type" bson:"mime_type"`
+	FileURL      string `json:"file_url" bson:"file_url"`
 }
