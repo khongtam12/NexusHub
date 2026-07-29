@@ -107,15 +107,6 @@ class AuthService {
     }
   }
 
-  async refreshToken(): Promise<boolean> {
-    try {
-      await apiClient.post("/auth/refresh");
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
   async updateActiveTenant(tenantId: string): Promise<void> {
     try {
       await apiClient.put("/auth/active-tenant", { tenantId });

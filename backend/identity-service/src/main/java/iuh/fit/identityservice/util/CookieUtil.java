@@ -29,7 +29,7 @@ public class CookieUtil {
                 .httpOnly(true)
                 .secure(false) // false để hoạt động trên HTTP localhost (dev)
                 .sameSite("Lax")
-                .path("/")
+                .path("/api/v1/auth") // Thu hẹp path — chỉ gửi tới /auth/refresh & /auth/logout
                 .maxAge(REFRESH_TOKEN_MAX_AGE)
                 .build();
 
@@ -53,7 +53,7 @@ public class CookieUtil {
                 .httpOnly(true)
                 .secure(false)
                 .sameSite("Lax")
-                .path("/")
+                .path("/api/v1/auth") // Phải khớp path khi set cookie, nếu không browser không xóa được
                 .maxAge(0)
                 .build();
 

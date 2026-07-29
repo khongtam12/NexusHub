@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { messageService, Message } from "@/services/message.service";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { messageService, Message, Attachment } from "@/services/message.service";
+import { storageService } from "@/services/storage.service";
 import {
   conversationService,
   ConversationDetailItem,
@@ -13,6 +14,7 @@ import { InboxSidebar } from "./components/inbox-sidebar";
 import { ConversationList, CardChannel } from "./components/conversation-list";
 import { ChatStream } from "./components/chat-stream";
 import { InboxDetailsSidebar } from "./components/inbox-details-sidebar";
+import { ImageModal } from "./components/image-modal";
 import { useWebSocket } from "@/hooks/use-websocket";
 
 function formatTimestamp(isoString?: string) {
@@ -50,7 +52,52 @@ export function InboxPageFeature() {
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoadingMessages, setIsLoadingMessages] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  // Sentinel div ở ĐẦU danh sách để detect khi người dùng scroll lên đầu
+  const topSentinelRef = useRef<HTMLDivElement>(null);
+  // Ref container scroll để giữ nguyên vị trí scroll khi prepend messages
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+
+  // Active Image Modal ID (cho phép mở xem tất cả ảnh trong toàn bộ lịch sử cuộc trò chuyện)
+  const [activeModalImageId, setActiveModalImageId] = useState<string | null>(null);
+
+  // Tổng hợp tất cả hình ảnh có trong toàn bộ cuộc hội thoại hiện tại
+  const allConversationImages = useMemo(() => {
+    const s3BaseUrl = process.env.NEXT_PUBLIC_S3_BASE_URL;
+    const list: { id: string; url: string; fileName?: string; senderName?: string; sentAt?: string }[] = [];
+
+    messages.forEach((msg) => {
+      if (msg.attachments && msg.attachments.length > 0) {
+        msg.attachments.forEach((att, idx) => {
+          const isImage =
+            att.mime_type?.startsWith("image/") ||
+            /\.(png|jpg|jpeg|gif|webp|svg)$/i.test(att.file_name || "");
+
+          if (isImage) {
+            const fileUrl =
+              att.file_url ||
+              (att as unknown as Record<string, string>).fileUrl ||
+              (att as unknown as Record<string, string>).url ||
+              (att.storage_key ? `${s3BaseUrl}/${att.storage_key}` : "");
+
+            if (fileUrl) {
+              list.push({
+                id: att.id || `${msg.id}-${idx}`,
+                url: fileUrl,
+                fileName: att.file_name,
+                senderName: msg.sender_name || (msg.sender_type === "CUSTOMER" ? "Khách hàng" : "Agent"),
+                sentAt: formatTimestamp(msg.sent_at),
+              });
+            }
+          }
+        });
+      }
+    });
+
+    return list;
+  }, [messages]);
 
   useEffect(() => {
     let isMounted = true;
@@ -96,16 +143,20 @@ export function InboxPageFeature() {
     };
   }, [selectedConvId]);
 
+  // Load 20 tin nhắn mới nhất khi chọn cuộc hội thoại mới (Trang đầu)
   useEffect(() => {
     let isMounted = true;
     setIsLoadingMessages(true);
+    setMessages([]);
+    setHasMore(false);
 
     const conversationId = selectedConvId || `conv-${selectedCard}`;
     messageService
-      .getMessagesByConversation(conversationId)
-      .then((data) => {
+      .getMessagesByConversation(conversationId, 20)
+      .then((result) => {
         if (isMounted) {
-          setMessages(data);
+          setMessages(result.messages);
+          setHasMore(result.hasMore);
           setIsLoadingMessages(false);
         }
       })
@@ -116,28 +167,142 @@ export function InboxPageFeature() {
     return () => {
       isMounted = false;
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCard, selectedConvId]);
 
+  // Scroll xuống cuối khi lần đầu tải tin nhắn
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+    if (!isLoadingMessages && messages.length > 0) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "instant" });
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoadingMessages]);
 
-  const handleSendMessage = async () => {
-    if (!replyText.trim()) return;
+  // Hàm load thêm tin nhắn CŨ HƠN bằng Cursor (before_id = ID tin nhắn đầu tiên hiện tại)
+  const loadMoreMessages = useCallback(async () => {
+    if (isLoadingMore || !hasMore || messages.length === 0) return;
+    const conversationId = selectedConvId || `conv-${selectedCard}`;
+    // ID của tin nhắn CŨ NHẤT hiện đang hiển thị ở đỉnh danh sách
+    const oldestMessageId = messages[0]?.id;
+    if (!oldestMessageId) return;
 
-    const textToSend = replyText;
+    setIsLoadingMore(true);
+    try {
+      const result = await messageService.getMessagesByConversation(conversationId, 20, oldestMessageId);
+      if (result.messages.length > 0) {
+        // Giữ nguyên vị trí scroll: lưu scrollHeight trước khi prepend
+        const container = scrollContainerRef.current;
+        const prevScrollHeight = container?.scrollHeight ?? 0;
+
+        setMessages((prev) => [...result.messages, ...prev]);
+        setHasMore(result.hasMore);
+
+        // Sau khi React re-render, khôi phục vị trí scroll
+        requestAnimationFrame(() => {
+          if (container) {
+            container.scrollTop = container.scrollHeight - prevScrollHeight;
+          }
+        });
+      } else {
+        setHasMore(false);
+      }
+    } catch {
+      // Ignore
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [isLoadingMore, hasMore, messages, selectedConvId, selectedCard]);
+
+  // IntersectionObserver theo dõi sentinel ở đầu danh sách để auto-trigger load more
+  useEffect(() => {
+    const sentinel = topSentinelRef.current;
+    if (!sentinel) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          loadMoreMessages();
+        }
+      },
+      { threshold: 0.1 }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [loadMoreMessages]);
+
+  const handleSendMessage = async (filesToSend?: File[]) => {
+    const hasFiles = filesToSend && filesToSend.length > 0;
+    if (!replyText.trim() && !hasFiles) return;
+
+    const textToSend = replyText.trim();
     setReplyText("");
+
+    let attachments: Attachment[] = [];
+
+    // Nếu người dùng chọn gửi 1 hoặc nhiều file, upload song song (Concurrent) lên AWS S3 qua Presigned URL
+    if (hasFiles && filesToSend) {
+      try {
+        const uploadPromises = filesToSend.map(async (file, idx) => {
+          const uploadRes = await storageService.uploadViaPresignedUrl(file);
+          return {
+            id: uploadRes.id || `att-${Date.now()}-${idx}`,
+            storage_key: uploadRes.id,
+            file_name: uploadRes.fileName || file.name,
+            file_size_byte: file.size,
+            mime_type: file.type || "application/octet-stream",
+            file_url: uploadRes.url,
+          };
+        });
+
+        attachments = await Promise.all(uploadPromises);
+      } catch (err) {
+        console.error("❌ Lỗi khi upload danh sách file lên S3:", err);
+        alert("Gửi file thất bại! Không thể tải một hoặc nhiều file lên S3. Vui lòng kiểm tra lại dịch vụ Storage Service.");
+        return;
+      }
+    }
 
     const targetConvId = selectedConvId || `conv-${selectedCard}`;
 
+    // Tạo previewContent thông minh cho cả Sidebar và Message Content:
+    // Nếu có nhập chữ -> Dùng nội dung chữ
+    // Nếu chỉ gửi ảnh -> 📷 [Hình ảnh]
+    // Nếu chỉ gửi tệp -> 📎 [Tệp đính kèm]
+    const hasUploadedFiles = attachments.length > 0;
+    const isOnlyImages =
+      hasUploadedFiles &&
+      attachments.every(
+        (a) =>
+          a.mime_type?.startsWith("image/") ||
+          /\.(png|jpg|jpeg|gif|webp|svg)$/i.test(a.file_name || "")
+      );
+
+    let displayContent = textToSend;
+    if (!displayContent && hasUploadedFiles) {
+      if (isOnlyImages) {
+        displayContent =
+          attachments.length === 1
+            ? "📷 [Hình ảnh]"
+            : `📷 [${attachments.length} hình ảnh]`;
+      } else {
+        displayContent =
+          attachments.length === 1
+            ? `📎 [Tệp: ${attachments[0].file_name}]`
+            : `📎 [${attachments.length} tệp đính kèm]`;
+      }
+    }
+
+    // Gửi tin nhắn chứa danh sách tất cả file & URL S3 tới Message Service
     const newMsg = await messageService.sendMessage({
       conversation_id: targetConvId,
       direction: "OUTBOUND",
       sender_type: "AGENT",
       sender_id: user?.id || "agent-current",
-      sender_name: user?.name || "Tam Khong (Agent)",
-      message_type: "TEXT",
-      content: textToSend,
+      sender_name: user?.name || "Tám Khổng (Agent)",
+      message_type: attachments.length > 0 ? "MEDIA" : "TEXT",
+      content: displayContent,
+      attachments: attachments.length > 0 ? attachments : undefined,
       delivery_status: "READ",
     });
 
@@ -150,7 +315,7 @@ export function InboxPageFeature() {
             id: targetConvId,
             contactName: selectedConversation?.contactName || "Pham My D",
             channelType: selectedCard,
-            lastMessageContent: textToSend,
+            lastMessageContent: displayContent,
             lastMessageSentAt: newMsg.sent_at || new Date().toISOString(),
             lastMessageSenderType: "AGENT",
             status: "AGENT_HANDLED",
@@ -166,11 +331,11 @@ export function InboxPageFeature() {
       return prevList.map((conv) =>
         conv.id === targetId || conv.id === targetConvId
           ? {
-              ...conv,
-              lastMessageContent: textToSend,
-              lastMessageSentAt: newMsg.sent_at || new Date().toISOString(),
-              lastMessageSenderType: "AGENT",
-            }
+            ...conv,
+            lastMessageContent: displayContent,
+            lastMessageSentAt: newMsg.sent_at || new Date().toISOString(),
+            lastMessageSenderType: "AGENT",
+          }
           : conv
       );
     });
@@ -194,6 +359,10 @@ export function InboxPageFeature() {
         // A. Cập nhật mảng tin nhắn nếu đang chọn đúng cuộc hội thoại
         if (payload.scopeId === selectedConvId || selectedConvId.startsWith("conv-")) {
           setMessages((prev) => {
+            // Bỏ qua tin nhắn AGENT vừa gửi để tránh bị nhân đôi (Echo), vì handleSendMessage đã chủ động thêm tin nhắn đầy đủ file/attachment vào giao diện
+            if (incomingData.senderType === "AGENT" || incomingData.senderId === user?.id) {
+              return prev;
+            }
             if (prev.some((m) => m.id === incomingData.messageId)) return prev;
             return [
               ...prev,
@@ -221,20 +390,87 @@ export function InboxPageFeature() {
           return prevList.map((conv) =>
             conv.id === targetId || conv.id === payload.scopeId
               ? {
-                  ...conv,
-                  lastMessageContent: incomingData.content,
-                  lastMessageSentAt: payload.timestamp || new Date().toISOString(),
-                  lastMessageSenderType: incomingData.senderType,
-                }
+                ...conv,
+                lastMessageContent: incomingData.content,
+                lastMessageSentAt: payload.timestamp || new Date().toISOString(),
+                lastMessageSenderType: incomingData.senderType || "CUSTOMER",
+              }
               : conv
           );
         });
       }
+
+      // 💥 Xử lý sự kiện Realtime Thả Cảm xúc (Message Reaction Updated)
+      if (payload.type === "message.reaction_updated" && payload.data) {
+        const { messageId, reactions } = payload.data;
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === messageId ? { ...msg, reactions: reactions || [] } : msg
+          )
+        );
+      }
     },
   });
+
+  const handleToggleReaction = async (messageId: string, emoji: string) => {
+    const userId = user?.id || currentAgentId;
+    const userName =
+      user?.name ||
+      (user?.firstName || user?.lastName
+        ? `${user?.lastName || ""} ${user?.firstName || ""}`.trim()
+        : "") ||
+      (user?.email ? user.email.split("@")[0] : "") ||
+      "Agent";
+
+    const userAvatar = user?.avatarUrl || (user as unknown as Record<string, string>)?.avatar || "";
+
+    // Optimistic UI Update (Cập nhật tức thì giao diện trước khi API phản hồi)
+    setMessages((prev) =>
+      prev.map((msg) => {
+        if (msg.id !== messageId) return msg;
+        const currentReactions = msg.reactions || [];
+        const hasReacted = currentReactions.some(
+          (r) => r.user_id === userId && r.emoji === emoji
+        );
+        const updatedReactions = hasReacted
+          ? currentReactions.filter(
+              (r) => !(r.user_id === userId && r.emoji === emoji)
+            )
+          : [
+              ...currentReactions,
+              {
+                emoji,
+                user_id: userId,
+                user_name: userName,
+                user_avatar: userAvatar,
+                created_at: new Date().toISOString(),
+              },
+            ];
+        return { ...msg, reactions: updatedReactions };
+      })
+    );
+
+    try {
+      const updatedReactions = await messageService.toggleReaction(
+        messageId,
+        emoji,
+        userId,
+        userName,
+        userAvatar
+      );
+      setMessages((prev) =>
+        prev.map((msg) =>
+          msg.id === messageId ? { ...msg, reactions: updatedReactions } : msg
+        )
+      );
+    } catch (err) {
+      console.error("Lỗi khi thả cảm xúc:", err);
+    }
+  };
+
   return (
-    <div className="flex flex-col h-full w-full overflow-hidden bg-[#090a0d] text-white">
-      <div className="grid h-full min-h-0 w-full flex-1 grid-cols-1 divide-x divide-white/5 lg:grid-cols-[240px_300px_1fr_280px]">
+    <div className="flex flex-col h-full w-full overflow-hidden bg-[#090a0d] text-white" style={{ zoom: 0.9 }}>
+      <div className="grid h-full min-h-0 w-full flex-1 grid-cols-1 divide-x divide-white/5 lg:grid-cols-[220px_300px_1fr_300px]">
         <InboxSidebar inboxCategory={inboxCategory} onSelectCategory={setInboxCategory} />
 
         <ConversationList
@@ -252,11 +488,18 @@ export function InboxPageFeature() {
           selectedConversation={selectedConversation}
           messages={messages}
           isLoadingMessages={isLoadingMessages}
+          isLoadingMore={isLoadingMore}
+          hasMore={hasMore}
           replyText={replyText}
           onChangeReplyText={setReplyText}
           onSendMessage={handleSendMessage}
           messagesEndRef={messagesEndRef}
+          scrollContainerRef={scrollContainerRef}
+          topSentinelRef={topSentinelRef}
           formatTimestamp={formatTimestamp}
+          onOpenImageModal={(imageId) => setActiveModalImageId(imageId)}
+          onToggleReaction={handleToggleReaction}
+          currentUserId={user?.id || currentAgentId}
         />
 
         <InboxDetailsSidebar
@@ -264,6 +507,22 @@ export function InboxPageFeature() {
           onSelectTab={setDetailsTab}
           selectedCard={selectedCard}
           selectedConversation={selectedConversation}
+        />
+
+        {/* Conversation-Wide Image Viewer Modal */}
+        <ImageModal
+          isOpen={!!activeModalImageId}
+          images={allConversationImages}
+          currentIndex={Math.max(
+            0,
+            allConversationImages.findIndex((img) => img.id === activeModalImageId)
+          )}
+          onClose={() => setActiveModalImageId(null)}
+          onSelectIndex={(index) => {
+            if (allConversationImages[index]) {
+              setActiveModalImageId(allConversationImages[index].id);
+            }
+          }}
         />
       </div>
     </div>

@@ -48,7 +48,7 @@ public class AuthenticationService {
     @Value("${jwt.signer-key}")
     protected String JWT_SIGNER_KEY;
 
-    private static final long ACCESS_TOKEN_MINUTES = 15;
+    private static final long ACCESS_TOKEN_MINUTES = 1;
     private static final long REFRESH_TOKEN_DAYS = 7;
 
 
@@ -123,6 +123,13 @@ public class AuthenticationService {
 
         UserRefreshToken storedToken = refreshTokenRepository.findByJti(jti)
                 .orElseThrow(() -> new AppException(ErrorCode.UNAUTHENTICATED));
+
+        // Xác minh token hash — đảm bảo raw token khớp với hash đã lưu trong DB
+        String incomingHash = sha256(rawRefreshToken);
+        if (!incomingHash.equals(storedToken.getTokenHash())) {
+            log.warn("Token hash mismatch for jti: {}", jti);
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
 
         if (storedToken.getRevokedAt() != null) {
             // Token đã bị thu hồi => có thể bị tấn công replay, thu hồi tất cả token của user
@@ -206,7 +213,14 @@ public class AuthenticationService {
     }
 
     public JWTClaimsSet verifyRefreshToken(String token) throws JOSEException, ParseException {
-        return verifyToken(token);
+        JWTClaimsSet claims = verifyToken(token);
+        // Đảm bảo token có type "refresh" — không chấp nhận access token
+        String type = claims.getStringClaim("type");
+        if (!"refresh".equals(type)) {
+            log.warn("Expected refresh token but got type: {}", type);
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
+        return claims;
     }
 
     private JWTClaimsSet verifyToken(String token) throws JOSEException, ParseException {

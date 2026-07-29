@@ -2,14 +2,24 @@ package domain
 
 import "time"
 
+type Reaction struct {
+	Emoji      string    `json:"emoji" bson:"emoji"`
+	UserID     string    `json:"user_id" bson:"user_id"`
+	UserName   string    `json:"user_name,omitempty" bson:"user_name,omitempty"`
+	UserAvatar string    `json:"user_avatar,omitempty" bson:"user_avatar,omitempty"`
+	CreatedAt  time.Time `json:"created_at" bson:"created_at"`
+}
+
 type Message struct {
-	ID               string                 `json:"id" bson:"_id"`
-	Direction        MessageDirection       `json:"direction" bson:"direction"`
+	ID               string                 `json:"id" bson:"_id,omitempty"`
 	ConversationID   string                 `json:"conversation_id" bson:"conversation_id"`
+	Direction        MessageDirection       `json:"direction" bson:"direction"`
 	SenderType       SenderType             `json:"sender_type" bson:"sender_type"`
 	SenderID         string                 `json:"sender_id" bson:"sender_id"`
+	SenderName       string                 `json:"sender_name,omitempty" bson:"sender_name,omitempty"`
 	MessageType      MessageType            `json:"message_type" bson:"message_type"`
 	Content          string                 `json:"content" bson:"content"`
+	Reactions        []Reaction             `json:"reactions,omitempty" bson:"reactions,omitempty"`
 	Payload          map[string]interface{} `json:"payload" bson:"payload"`
 	ChannelMessageID string                 `json:"channel_message_id" bson:"channel_message_id"`
 	Attachments      []Attachment           `json:"attachments" bson:"attachments"`

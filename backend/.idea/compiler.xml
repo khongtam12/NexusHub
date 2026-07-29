@@ -26,6 +26,9 @@
         <module name="identity-service" />
       </profile>
     </annotationProcessing>
+    <bytecodeTargetLevel>
+      <module name="membership-service (1)" target="17" />
+    </bytecodeTargetLevel>
   </component>
   <component name="JavacSettings">
     <option name="ADDITIONAL_OPTIONS_OVERRIDE">
@@ -34,6 +37,7 @@
       <module name="conversation-service" options="-parameters" />
       <module name="identity-service" options="-parameters" />
       <module name="membership-service" options="-parameters" />
+      <module name="membership-service (1)" options="-parameters" />
       <module name="notification-service" options="-parameters" />
       <module name="storage-service" options="-parameters" />
       <module name="workspace-service" options="-parameters" />

@@ -29,11 +29,12 @@ public class SecurityConfig {
     @Bean
     @Order(1)
     public SecurityWebFilterChain publicFilterChain(ServerHttpSecurity http) {
-        return  http.securityMatcher(pathMatchers("/api/v1/auth/login",
-                        "/api/v1/member/invitation/accept",
-                "/api/v1/auth/register"
-
-
+        return  http.securityMatcher(pathMatchers(
+                "/api/v1/auth/login",
+                "/api/v1/auth/register",
+                "/api/v1/auth/refresh",
+                "/api/v1/auth/logout",
+                "/api/v1/member/invitation/accept"
                 ))
                 .csrf(csrfSpec -> csrfSpec.disable())
                 .cors(corsSpec -> corsSpec.configurationSource(corsConfigurationSource()))
@@ -55,7 +56,8 @@ public class SecurityConfig {
                                 "/api/v1/member/invitation/send",
                                 "/api/v1/conversations",
                                 "/api/v1/notifications/**",
-                                "/api/v1/messages"
+                                "/api/v1/messages",
+                                "/api/v1/storage/**"
                                 )
                         .hasAuthority("SCOPE_USER")
                         .pathMatchers("")

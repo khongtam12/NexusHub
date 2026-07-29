@@ -3,6 +3,7 @@ package service
 import (
 	"time"
 
+	"iuh.fit/message-service/internal/domain"
 	"iuh.fit/message-service/internal/dto"
 	"iuh.fit/message-service/internal/realtime"
 )
@@ -15,7 +16,7 @@ func NewRealtimeService(hub *realtime.Hub) *RealtimeService {
 	return &RealtimeService{hub: hub}
 }
 
-func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspaceID, content, senderType string) {
+func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspaceID, content, senderType, senderID string) {
 	event := dto.RealtimeEvent{
 		Type:        "message.created",
 		Scope:       "conversation",
@@ -26,6 +27,7 @@ func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspa
 			"messageId":      msgID,
 			"content":        content,
 			"senderType":     senderType,
+			"senderId":       senderID,
 			"conversationId": conversationID,
 		},
 	}
@@ -50,4 +52,17 @@ func (s *RealtimeService) BroadcastConversationUpdated(conversationID, workspace
 	if workspaceID != "" {
 		s.hub.Broadcast("workspace:"+workspaceID+":conversations", event)
 	}
+}
+func (s *RealtimeService) BroadcastReactionUpdated(msgID, conversationID string, reactions []domain.Reaction) {
+	event := dto.RealtimeEvent{
+		Type:    "message.reaction_updated",
+		Scope:   "conversation",
+		ScopeID: conversationID,
+		Data: map[string]any{
+			"messageId":      msgID,
+			"conversationId": conversationID,
+			"reactions":      reactions,
+		},
+	}
+	s.hub.Broadcast("conversation:"+conversationID, event)
 }
