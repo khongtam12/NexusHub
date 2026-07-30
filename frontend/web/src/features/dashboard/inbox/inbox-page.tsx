@@ -552,6 +552,13 @@ export function InboxPageFeature() {
     });
   };
 
+  // Lấy thông tin cuộc hội thoại đang chọn (từ danh sách realConversations hoặc từ API detail)
+  const activeConversation = useMemo(() => {
+    const found = realConversations.find((c) => c.id === selectedConvId);
+    if (found) return found;
+    return selectedConversation;
+  }, [realConversations, selectedConvId, selectedConversation]);
+
   return (
     <div className="flex flex-col h-full w-full overflow-hidden bg-[#090a0d] text-white" >
       <div className="grid h-full min-h-0 w-full flex-1 grid-cols-1 divide-x divide-white/5 lg:grid-cols-[200px_250px_1fr_250px]">
@@ -569,7 +576,7 @@ export function InboxPageFeature() {
 
         <ChatStream
           selectedCard={selectedCard}
-          selectedConversation={selectedConversation}
+          selectedConversation={activeConversation}
           messages={messages}
           isLoadingMessages={isLoadingMessages}
           isLoadingMore={isLoadingMore}

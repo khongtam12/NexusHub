@@ -13,7 +13,7 @@ export function DeliveryStatusBadge({ status }: DeliveryStatusBadgeProps) {
     case "PENDING":
       return (
         <span className="inline-flex items-center gap-1 text-[10px] text-slate-400" title="Đang gửi">
-          <span className="animate-spin text-[9px]">⏳</span> Đang gửi
+          Đang gửi
         </span>
       );
     case "SENT":

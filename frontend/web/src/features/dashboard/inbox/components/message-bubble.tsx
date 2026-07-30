@@ -212,9 +212,7 @@ export function MessageBubble({
           >
             <div className="font-bold text-[11px] text-sky-300 mb-0.5 flex items-center justify-between gap-1">
               <span>{message.reply.sender_name || "Tin nhắn gốc"}</span>
-              <span className="text-[9px] opacity-70 group-hover/quote:opacity-100 font-normal">
-                Đi tới ➔
-              </span>
+
             </div>
             <div className="text-[11px] text-slate-300/90 italic truncate leading-snug">
               "{message.reply.content}"

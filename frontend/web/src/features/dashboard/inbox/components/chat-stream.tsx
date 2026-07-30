@@ -127,7 +127,7 @@ export function ChatStream({
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
             <span className="font-semibold text-sm capitalize">
-              {selectedConversation?.contactName || selectedCard} Conversation
+              {selectedConversation?.contactName || selectedCard}
             </span>
             <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
           </div>
@@ -261,9 +261,8 @@ export function ChatStream({
 
         {/* Popovers for Emojis and Quick Replies */}
         <div
-          className={`absolute bottom-14 left-3 z-30 shadow-2xl rounded-2xl overflow-hidden border border-white/10 ${
-            showEmojiPicker ? "block" : "hidden"
-          }`}
+          className={`absolute bottom-14 left-3 z-30 shadow-2xl rounded-2xl overflow-hidden border border-white/10 ${showEmojiPicker ? "block" : "hidden"
+            }`}
         >
           <EmojiPicker
             theme={Theme.DARK}
