@@ -23,6 +23,10 @@ func NewMessageRepository(db *mongo.Database) domain.MessageRepository {
 }
 
 func (r *messageRepository) Create(ctx context.Context, msg *domain.Message) error {
+	if msg.ID == "" {
+		msg.ID = bson.NewObjectID().Hex()
+	}
+
 	if msg.CreatedAt.IsZero() {
 		msg.CreatedAt = time.Now()
 	}

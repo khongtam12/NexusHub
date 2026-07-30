@@ -34,6 +34,11 @@ interface ChatStreamProps {
   onSelectFiles?: (files: File[]) => void;
   onOpenImageModal?: (imageId: string) => void;
   onToggleReaction?: (messageId: string, emoji: string) => void;
+  onReplyMessage?: (message: Message) => void;
+  onSelectQuotedMessage?: (originalMessageId: string) => void;
+  highlightedMessageId?: string | null;
+  replyingToMessage?: Message | null;
+  onCancelReply?: () => void;
   currentUserId?: string;
 }
 
@@ -62,6 +67,11 @@ export function ChatStream({
   onSelectFiles: externalOnSelectFiles,
   onOpenImageModal,
   onToggleReaction,
+  onReplyMessage,
+  onSelectQuotedMessage,
+  highlightedMessageId,
+  replyingToMessage,
+  onCancelReply,
   currentUserId,
 }: ChatStreamProps) {
   const [internalFiles, setInternalFiles] = useState<File[]>([]);
@@ -117,7 +127,7 @@ export function ChatStream({
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
             <span className="font-semibold text-sm capitalize">
-              {selectedConversation?.contactName || selectedCard} Conversation
+              {selectedConversation?.contactName || selectedCard}
             </span>
             <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
           </div>
@@ -173,22 +183,72 @@ export function ChatStream({
             Chưa có tin nhắn nào trong cuộc hội thoại này.
           </div>
         ) : (
-          messages.map((msg) => (
-            <MessageBubble
-              key={msg.id}
-              message={msg}
-              formatTimestamp={formatTimestamp}
-              onOpenImageModal={onOpenImageModal}
-              onToggleReaction={onToggleReaction}
-              currentUserId={currentUserId}
-            />
-          ))
+          messages.map((msg, index) => {
+            const prevMsg = index > 0 ? messages[index - 1] : null;
+            const nextMsg = index < messages.length - 1 ? messages[index + 1] : null;
+
+            // Hàm kiểm tra 2 tin nhắn có thực sự cùng người gửi hay không
+            const isSameSender = (m1: Message | null, m2: Message | null) => {
+              if (!m1 || !m2) return false;
+              if (m1.direction !== m2.direction) return false;
+              if (m1.sender_type !== m2.sender_type) return false;
+              if (m1.sender_id && m2.sender_id && m1.sender_id !== m2.sender_id) return false;
+              return true;
+            };
+
+            const isSameSenderAsPrev = isSameSender(prevMsg, msg);
+            const isSameSenderAsNext = isSameSender(msg, nextMsg);
+
+            // Chỉ hiện Header (Tên & Badge) ở tin nhắn ĐẦU TIÊN của nhóm tin nhắn liên tiếp
+            const showSenderHeader = !isSameSenderAsPrev;
+
+            // Chỉ hiện Avatar ở tin nhắn CUỐI CÙNG của nhóm tin nhắn liên tiếp
+            const showAvatar = !isSameSenderAsNext;
+
+            return (
+              <MessageBubble
+                key={msg.id}
+                message={msg}
+                showSenderHeader={showSenderHeader}
+                showAvatar={showAvatar}
+                formatTimestamp={formatTimestamp}
+                onOpenImageModal={onOpenImageModal}
+                onToggleReaction={onToggleReaction}
+                onReplyMessage={onReplyMessage}
+                onSelectQuotedMessage={onSelectQuotedMessage}
+                isHighlighted={msg.id === highlightedMessageId}
+                currentUserId={currentUserId}
+              />
+            );
+          })
         )}
 
         <div ref={messagesEndRef} />
       </div>
 
-      <div className="border-t border-white/5 p-4 bg-[#11141c] shrink-0 relative">
+      <div className="border-t border-white/5 p-3 bg-[#0d1017] shrink-0 relative">
+        {/* Active Reply Preview Banner */}
+        {replyingToMessage && (
+          <div className="flex items-center justify-between p-2 mb-2 rounded-xl bg-[#1c2230] border-l-4 border-sky-400 border border-white/10 text-xs text-white shadow-lg animate-in fade-in duration-150">
+            <div className="flex flex-col truncate pr-2">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-sky-300">
+                <span>💬</span>
+                <span>Đang trả lời {replyingToMessage.sender_name || "khách hàng"}</span>
+              </div>
+              <div className="truncate text-slate-300/90 italic text-[11px] mt-0.5">
+                "{replyingToMessage.content}"
+              </div>
+            </div>
+            <button
+              onClick={onCancelReply}
+              className="h-5 w-5 shrink-0 rounded-full hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center font-bold text-xs transition cursor-pointer"
+              title="Hủy trả lời"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
         {/* Hidden Multiple File Input */}
         <input
           type="file"
@@ -199,66 +259,17 @@ export function ChatStream({
           accept="image/*,.pdf,.doc,.docx,.png,.jpg,.jpeg,.gif"
         />
 
-        {/* Selected Files Preview Badges */}
-        {currentFiles.length > 0 && (
-          <div className="flex flex-wrap gap-2 mb-2 max-h-28 overflow-y-auto no-scrollbar">
-            {currentFiles.map((file, idx) => (
-              <div
-                key={`${file.name}-${idx}`}
-                className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-sky-500/10 border border-sky-500/20 text-xs text-sky-300 max-w-xs truncate"
-              >
-                <div className="flex items-center gap-1.5 truncate">
-                  <span>📎</span>
-                  <span className="truncate font-medium">{file.name}</span>
-                  <span className="text-[10px] text-slate-400">
-                    ({(file.size / 1024).toFixed(1)} KB)
-                  </span>
-                </div>
-                <button
-                  onClick={() => handleRemoveFile(idx)}
-                  className="text-slate-400 hover:text-red-400 font-bold px-1"
-                  title="Gỡ file này"
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <div className="flex items-center justify-between pb-2 text-[11px] text-slate-400">
-          <div className="flex items-center gap-2 font-semibold">
-            <span className="text-sky-400">⚡ Send Reply</span>
-            <span>Press Enter or Click Send to dispatch</span>
-          </div>
-          <span className="text-[10px] text-slate-500">Connected to Message Service Go backend</span>
-        </div>
-
-        <textarea
-          value={replyText}
-          onChange={(e) => onChangeReplyText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              handleSend();
-            }
-          }}
-          placeholder="Nhập câu trả lời cho khách hàng... (Nhấn Enter để gửi)"
-          className="w-full min-h-[4.5rem] rounded-xl bg-[#0b0e14] border border-white/5 p-3 text-xs placeholder-slate-600 outline-none focus:border-white/10 resize-none text-white leading-relaxed"
-        />
-
         {/* Popovers for Emojis and Quick Replies */}
         <div
-          className={`absolute bottom-16 left-4 z-20 shadow-2xl rounded-2xl overflow-hidden border border-white/10 ${
-            showEmojiPicker ? "block" : "hidden"
-          }`}
+          className={`absolute bottom-14 left-3 z-30 shadow-2xl rounded-2xl overflow-hidden border border-white/10 ${showEmojiPicker ? "block" : "hidden"
+            }`}
         >
           <EmojiPicker
             theme={Theme.DARK}
             emojiStyle={EmojiStyle.NATIVE}
             searchPlaceHolder="Tìm kiếm emoji..."
             width={320}
-            height={400}
+            height={380}
             onEmojiClick={(emojiData: EmojiClickData) => {
               handleSelectEmoji(emojiData.emoji);
             }}
@@ -266,22 +277,22 @@ export function ChatStream({
         </div>
 
         {showQuickReplies && (
-          <div className="absolute bottom-16 left-12 z-20 bg-[#1a1f2c] border border-white/10 rounded-xl p-3 shadow-xl w-72">
-            <div className="text-[11px] text-slate-400 font-semibold mb-2 flex justify-between items-center">
+          <div className="absolute bottom-14 left-10 z-30 bg-[#1a1f2c] border border-white/10 rounded-xl p-2.5 shadow-2xl w-72">
+            <div className="text-[11px] text-slate-400 font-semibold mb-2 flex justify-between items-center px-1">
               <span>Câu trả lời nhanh</span>
               <button
                 onClick={() => setShowQuickReplies(false)}
-                className="hover:text-white"
+                className="hover:text-white font-bold"
               >
                 ✕
               </button>
             </div>
-            <div className="space-y-1.5 max-h-48 overflow-y-auto no-scrollbar">
+            <div className="space-y-1 max-h-48 overflow-y-auto no-scrollbar">
               {QUICK_REPLIES.map((reply, idx) => (
                 <button
                   key={idx}
                   onClick={() => handleSelectQuickReply(reply)}
-                  className="w-full text-left text-xs text-slate-300 hover:text-white hover:bg-white/5 p-2 rounded-lg transition border border-transparent hover:border-white/5"
+                  className="w-full text-left text-xs text-slate-300 hover:text-white hover:bg-white/10 p-2 rounded-lg transition border border-transparent hover:border-white/5 truncate"
                 >
                   {reply}
                 </button>
@@ -290,51 +301,97 @@ export function ChatStream({
           </div>
         )}
 
-        <div className="flex justify-between items-center mt-2.5">
-          <div className="flex gap-3 text-slate-400 text-sm">
+        {/* Sleek Compact Input Card */}
+        <div className="flex flex-col rounded-xl bg-[#151923] border border-white/10 focus-within:border-sky-500/50 focus-within:ring-1 focus-within:ring-sky-500/30 transition-all duration-200 p-2 shadow-inner">
+          {/* Selected Files Preview Badges (Compact Chips) */}
+          {currentFiles.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mb-2 pb-1.5 border-b border-white/5 max-h-24 overflow-y-auto no-scrollbar">
+              {currentFiles.map((file, idx) => (
+                <div
+                  key={`${file.name}-${idx}`}
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-sky-500/15 border border-sky-500/30 text-[11px] text-sky-300 max-w-xs truncate"
+                >
+                  <span className="text-xs">📎</span>
+                  <span className="truncate font-medium">{file.name}</span>
+                  <span className="text-[9px] text-slate-400">
+                    ({(file.size / 1024).toFixed(0)}KB)
+                  </span>
+                  <button
+                    onClick={() => handleRemoveFile(idx)}
+                    className="text-slate-400 hover:text-red-400 font-bold ml-1"
+                    title="Gỡ file"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Text Area Input */}
+          <textarea
+            value={replyText}
+            onChange={(e) => onChangeReplyText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                handleSend();
+              }
+            }}
+            placeholder="Nhập câu trả lời... (Nhấn Enter để gửi)"
+            rows={2}
+            className="w-full bg-transparent p-1 text-xs placeholder-slate-500 outline-none resize-none text-white leading-relaxed no-scrollbar"
+          />
+
+          {/* Bottom Toolbar & Action Buttons */}
+          <div className="flex justify-between items-center pt-1 mt-1 border-t border-white/5">
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                className="flex items-center gap-1 px-2 py-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 text-xs transition cursor-pointer"
+                title="Đính kèm tệp tin"
+              >
+                <span>📎</span>
+                <span className="text-[11px] font-medium hidden sm:inline">Đính kèm</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setShowEmojiPicker(!showEmojiPicker);
+                  setShowQuickReplies(false);
+                }}
+                className="h-7 w-7 rounded-lg text-slate-400 hover:text-yellow-400 hover:bg-white/10 flex items-center justify-center text-xs transition cursor-pointer"
+                title="Emoji"
+              >
+                🙂
+              </button>
+
+              <button
+                onClick={() => {
+                  setShowQuickReplies(!showQuickReplies);
+                  setShowEmojiPicker(false);
+                }}
+                className="h-7 w-7 rounded-lg text-slate-400 hover:text-sky-400 hover:bg-white/10 flex items-center justify-center text-xs transition cursor-pointer"
+                title="Câu trả lời nhanh"
+              >
+                💡
+              </button>
+            </div>
+
             <button
-              onClick={() => fileInputRef.current?.click()}
-              className="hover:text-white transition p-1 rounded hover:bg-white/5 flex items-center gap-1 text-xs"
-              title="Attach files / Chọn nhiều file"
+              onClick={handleSend}
+              disabled={!replyText.trim() && currentFiles.length === 0}
+              className={[
+                "h-7 px-3.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer active:scale-95 shadow-sm",
+                replyText.trim() || currentFiles.length > 0
+                  ? "bg-sky-500 text-white hover:bg-sky-400 shadow-sky-500/20"
+                  : "bg-white/5 text-slate-500 cursor-not-allowed",
+              ].join(" ")}
             >
-              <span>📎</span>
-              <span className="text-[11px]">Đính kèm file</span>
-            </button>
-            <button
-              onClick={() => {
-                setShowEmojiPicker(!showEmojiPicker);
-                setShowQuickReplies(false);
-              }}
-              className="hover:text-white transition p-1 rounded hover:bg-white/5"
-              title="Emoji / Biểu tượng cảm xúc"
-            >
-              🙂
-            </button>
-            <button
-              onClick={() => {
-                setShowQuickReplies(!showQuickReplies);
-                setShowEmojiPicker(false);
-              }}
-              className="hover:text-white transition p-1 rounded hover:bg-white/5"
-              title="Quick replies / Câu trả lời nhanh"
-            >
-              💡
+              <span>Gửi</span>
+              <span className="text-[10px]">➔</span>
             </button>
           </div>
-
-          <button
-            onClick={handleSend}
-            disabled={!replyText.trim() && currentFiles.length === 0}
-            className={[
-              "rounded-full px-5 py-2 text-xs font-bold shadow-md transition flex items-center gap-1.5",
-              replyText.trim() || currentFiles.length > 0
-                ? "bg-[#2ea2f8] text-white hover:bg-sky-400 active:scale-95"
-                : "bg-white/5 text-slate-500 cursor-not-allowed",
-            ].join(" ")}
-          >
-            <span>Gửi tin nhắn</span>
-            <span>➔</span>
-          </button>
         </div>
       </div>
     </section>

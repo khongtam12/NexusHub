@@ -3,15 +3,17 @@ package dto
 import "iuh.fit/message-service/internal/domain"
 
 type SendMessageRequest struct {
-	ConversationID   string                 `json:"conversation_id" binding:"required"`
+	ConversationID   string                  `json:"conversation_id" binding:"required"`
 	Direction        domain.MessageDirection `json:"direction" binding:"required"`
 	SenderType       domain.SenderType       `json:"sender_type" binding:"required"`
-	SenderID         string                 `json:"sender_id" binding:"required"`
+	SenderID         string                  `json:"sender_id" binding:"required"`
+	SenderName       string                  `json:"sender_name"`
 	MessageType      domain.MessageType      `json:"message_type" binding:"required"`
-	Content          string                 `json:"content"`
-	Payload          map[string]interface{} `json:"payload"`
-	ChannelMessageID string                 `json:"channel_message_id"`
-	Attachments      []domain.Attachment    `json:"attachments"`
+	Content          string                  `json:"content"`
+	Payload          map[string]interface{}  `json:"payload"`
+	ChannelMessageID string                  `json:"channel_message_id"`
+	Attachments      []domain.Attachment     `json:"attachments"`
+	Reply            *domain.Reply           `json:"reply,omitempty"`
 }
 
 type UpdateStatusRequest struct {
@@ -19,15 +21,20 @@ type UpdateStatusRequest struct {
 }
 
 func (r *SendMessageRequest) ToDomain() *domain.Message {
-	return &domain.Message{
+	msg := &domain.Message{
 		ConversationID:   r.ConversationID,
 		Direction:        r.Direction,
 		SenderType:       r.SenderType,
 		SenderID:         r.SenderID,
+		SenderName:       r.SenderName,
 		MessageType:      r.MessageType,
 		Content:          r.Content,
 		Payload:          r.Payload,
 		ChannelMessageID: r.ChannelMessageID,
 		Attachments:      r.Attachments,
 	}
+	if r.Reply != nil {
+		msg.Reply = *r.Reply
+	}
+	return msg
 }

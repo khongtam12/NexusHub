@@ -16,7 +16,7 @@ func NewRealtimeService(hub *realtime.Hub) *RealtimeService {
 	return &RealtimeService{hub: hub}
 }
 
-func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspaceID, content, senderType, senderID string) {
+func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspaceID, content, senderType, senderID string, reply *domain.Reply) {
 	event := dto.RealtimeEvent{
 		Type:        "message.created",
 		Scope:       "conversation",
@@ -29,6 +29,7 @@ func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspa
 			"senderType":     senderType,
 			"senderId":       senderID,
 			"conversationId": conversationID,
+			"reply":          reply,
 		},
 	}
 

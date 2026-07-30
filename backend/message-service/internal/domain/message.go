@@ -10,6 +10,15 @@ type Reaction struct {
 	CreatedAt  time.Time `json:"created_at" bson:"created_at"`
 }
 
+type Reply struct {
+	OriginalMessageID string       `json:"original_message_id" bson:"original_message_id"`
+	SenderID          string       `json:"sender_id" bson:"sender_id"`
+	SenderName        string       `json:"sender_name,omitempty" bson:"sender_name,omitempty"`
+	MessageType       string       `json:"message_type" bson:"message_type"`
+	Content           string       `json:"content" bson:"content"`
+	Attachments       []Attachment `json:"attachments" bson:"attachments"`
+}
+
 type Message struct {
 	ID               string                 `json:"id" bson:"_id,omitempty"`
 	ConversationID   string                 `json:"conversation_id" bson:"conversation_id"`
@@ -19,6 +28,7 @@ type Message struct {
 	SenderName       string                 `json:"sender_name,omitempty" bson:"sender_name,omitempty"`
 	MessageType      MessageType            `json:"message_type" bson:"message_type"`
 	Content          string                 `json:"content" bson:"content"`
+	Reply            Reply                  `json:"reply,omitempty" bson:"reply,omitempty"`
 	Reactions        []Reaction             `json:"reactions,omitempty" bson:"reactions,omitempty"`
 	Payload          map[string]interface{} `json:"payload" bson:"payload"`
 	ChannelMessageID string                 `json:"channel_message_id" bson:"channel_message_id"`

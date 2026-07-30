@@ -13,6 +13,11 @@ interface MessageBubbleProps {
   formatTimestamp: (isoString?: string) => string;
   onOpenImageModal?: (imageId: string) => void;
   onToggleReaction?: (messageId: string, emoji: string) => void;
+  onReplyMessage?: (message: Message) => void;
+  onSelectQuotedMessage?: (originalMessageId: string) => void;
+  isHighlighted?: boolean;
+  showSenderHeader?: boolean;
+  showAvatar?: boolean;
   currentUserId?: string;
 }
 
@@ -34,10 +39,16 @@ export function MessageBubble({
   formatTimestamp,
   onOpenImageModal,
   onToggleReaction,
+  onReplyMessage,
+  onSelectQuotedMessage,
+  isHighlighted = false,
+  showSenderHeader = true,
+  showAvatar = true,
   currentUserId,
 }: MessageBubbleProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedImgIndex, setSelectedImgIndex] = useState(0);
+  const [isExpanded, setIsExpanded] = useState(false);
 
   const isCustomer = message.sender_type === "CUSTOMER" || message.direction === "INBOUND";
   const isBot = message.sender_type === "BOT";
@@ -48,6 +59,8 @@ export function MessageBubble({
     message.content &&
     message.content.trim() !== "" &&
     (!hasAttachments || !isSystemFilePreview(message.content));
+
+  const isLongMessage = !!(message.content && message.content.length > 400);
 
   // Group reactions by Emoji type (kèm thông tin Tên & Avatar người thả)
   const reactionGroups = useMemo(() => {
@@ -95,44 +108,54 @@ export function MessageBubble({
 
   return (
     <div
+      id={`msg-${message.id}`}
       className={[
-        "flex items-end gap-3 w-full",
+        "flex items-end gap-3 w-full transition-all duration-300 scroll-mt-20",
         isCustomer ? "justify-start" : "justify-end",
       ].join(" ")}
     >
       {/* Customer Avatar */}
-      {isCustomer && (
-        <div className="h-8 w-8 shrink-0 rounded-full border border-slate-700 bg-slate-800 overflow-hidden flex items-center justify-center text-xs font-bold text-slate-200">
-          {message.sender_avatar ? (
-            <img src={message.sender_avatar} alt="Customer" className="h-full w-full object-cover" />
-          ) : (
-            "👤"
-          )}
-        </div>
-      )}
+      {isCustomer &&
+        (showAvatar ? (
+          <div className="h-8 w-8 shrink-0 rounded-full border border-slate-700 bg-slate-800 overflow-hidden flex items-center justify-center text-xs font-bold text-slate-200">
+            {message.sender_avatar ? (
+              <img src={message.sender_avatar} alt="Customer" className="h-full w-full object-cover" />
+            ) : (
+              "👤"
+            )}
+          </div>
+        ) : (
+          <div className="w-8 shrink-0" />
+        ))}
 
       {/* Bot Avatar */}
-      {isBot && (
-        <div className="h-8 w-8 shrink-0 rounded-full border border-indigo-500/40 bg-gradient-to-r from-indigo-600 to-purple-600 flex items-center justify-center text-xs font-bold text-white shadow-md">
-          🤖
-        </div>
-      )}
+      {isBot &&
+        (showAvatar ? (
+          <div className="h-8 w-8 shrink-0 rounded-full border border-indigo-500/40 bg-gradient-to-r from-indigo-600 to-purple-600 flex items-center justify-center text-xs font-bold text-white shadow-md">
+            🤖
+          </div>
+        ) : (
+          <div className="w-8 shrink-0" />
+        ))}
 
       {/* Chat Bubble Card */}
       <div
         className={[
-          "group relative flex flex-col max-w-[90%] rounded-2xl p-4 shadow-lg transition-all duration-200",
-          isCustomer
-            ? "bg-[#1c2230] border border-white/5 text-slate-100 rounded-bl-xs"
-            : isBot
-              ? "bg-gradient-to-br from-indigo-950/90 to-slate-900 border border-indigo-500/30 text-indigo-100 rounded-bl-xs"
-              : "bg-gradient-to-r from-sky-600 to-blue-600 text-white rounded-br-xs",
+          "group relative flex flex-col max-w-[65%] rounded-2xl shadow-lg transition-all duration-300",
+          showSenderHeader ? "p-4" : "px-4 py-3",
+          isHighlighted
+            ? "ring-2 text-white scale-[1.03] z-20"
+            : isCustomer
+              ? "bg-[#1c2230] border border-white/5 text-slate-100 rounded-bl-xs"
+              : isBot
+                ? "bg-gradient-to-br from-indigo-950/90 to-slate-900 border border-indigo-500/30 text-indigo-100 rounded-bl-xs"
+                : "bg-gradient-to-r from-sky-600 to-blue-600 text-white rounded-br-xs",
         ].join(" ")}
       >
-        {/* Hover Quick Emoji Reaction Bar */}
-        {onToggleReaction && (
-          <div className="absolute -top-3.5 right-3 hidden group-hover:flex items-center gap-0.5 bg-[#202028] border border-white/15 p-1 rounded-full shadow-2xl z-20 animate-in fade-in duration-150">
-            {QUICK_EMOJIS.map((emoji) => (
+        {/* Hover Quick Action Bar (Reaction + Reply) */}
+        <div className="absolute -top-3.5 right-3 hidden group-hover:flex items-center gap-1 bg-[#202028] border border-white/15 p-1 rounded-full shadow-2xl z-20 animate-in fade-in duration-150">
+          {onToggleReaction &&
+            QUICK_EMOJIS.map((emoji) => (
               <button
                 key={emoji}
                 onClick={() => onToggleReaction(message.id, emoji)}
@@ -142,34 +165,98 @@ export function MessageBubble({
                 {emoji}
               </button>
             ))}
+          {onReplyMessage && (
+            <button
+              onClick={() => onReplyMessage(message)}
+              className="h-6 px-2 rounded-full hover:bg-sky-500/30 text-sky-300 flex items-center gap-1 text-[11px] font-semibold transition cursor-pointer border-l border-white/10"
+              title="Trả lời tin nhắn này"
+            >
+              <span>↩</span>
+              <span>Reply</span>
+            </button>
+          )}
+        </div>
+
+        {/* Message Header Info (Chỉ hiển thị ở tin nhắn đầu tiên trong chuỗi tin nhắn liên tiếp) */}
+        {showSenderHeader && (
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/5 mb-2">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-bold tracking-tight">
+                {message.sender_name || (isCustomer ? "Khách hàng" : isBot ? "Fin AI Bot" : "Agent")}
+              </span>
+              <span
+                className={[
+                  "px-1.5 py-0.2 rounded text-[9px] font-extrabold uppercase tracking-wider",
+                  isCustomer
+                    ? "bg-slate-700/60 text-slate-300 border border-slate-600/30"
+                    : isBot
+                      ? "bg-indigo-500/30 text-indigo-300 border border-indigo-400/30"
+                      : "bg-white/20 text-white border border-white/20",
+                ].join(" ")}
+              >
+                {isCustomer ? "CUSTOMER" : isBot ? "AI BOT" : "AGENT"}
+              </span>
+            </div>
           </div>
         )}
 
-        {/* Message Header Info */}
-        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/5 mb-2">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-bold tracking-tight">
-              {message.sender_name || (isCustomer ? "Khách hàng" : isBot ? "Fin AI Bot" : "Agent")}
-            </span>
-            <span
+        {/* 💬 Quoted Reply Box (Nếu tin nhắn này là tin nhắn trả lời) */}
+        {message.reply && message.reply.content && (
+          <div
+            onClick={() =>
+              message.reply?.original_message_id &&
+              onSelectQuotedMessage?.(message.reply.original_message_id)
+            }
+            title="Nhấn để cuộn đến tin nhắn gốc"
+            className="mb-2.5 p-2.5 rounded-xl bg-black/30 hover:bg-black/50 border-l-4 border-sky-400 border border-white/10 text-xs shadow-inner cursor-pointer transition-all duration-200 group/quote active:scale-[0.98]"
+          >
+            <div className="font-bold text-[11px] text-sky-300 mb-0.5 flex items-center justify-between gap-1">
+              <span>{message.reply.sender_name || "Tin nhắn gốc"}</span>
+
+            </div>
+            <div className="text-[11px] text-slate-300/90 italic truncate leading-snug">
+              "{message.reply.content}"
+            </div>
+          </div>
+        )}
+
+        {/* Content Body (Kèm cơ chế Xem thêm / Thu gọn nếu tin nhắn dài) */}
+        {shouldShowContent && (
+          <div className="relative">
+            <div
               className={[
-                "px-1.5 py-0.2 rounded text-[9px] font-extrabold uppercase tracking-wider",
-                isCustomer
-                  ? "bg-slate-700/60 text-slate-300 border border-slate-600/30"
-                  : isBot
-                    ? "bg-indigo-500/30 text-indigo-300 border border-indigo-400/30"
-                    : "bg-white/20 text-white border border-white/20",
+                "text-xs leading-relaxed whitespace-pre-wrap break-words font-normal transition-all duration-300",
+                !isExpanded && isLongMessage ? "max-h-48 overflow-hidden" : "",
               ].join(" ")}
             >
-              {isCustomer ? "CUSTOMER" : isBot ? "AI BOT" : "AGENT"}
-            </span>
-          </div>
-        </div>
+              {message.content}
+            </div>
 
-        {/* Content Body */}
-        {shouldShowContent && (
-          <div className="text-xs leading-relaxed whitespace-pre-wrap break-words font-normal">
-            {message.content}
+            {/* Hiệu ứng Mờ Gradient + Nút "Xem thêm" khi chưa mở rộng */}
+            {isLongMessage && !isExpanded && (
+              <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-[#1c2230] via-[#1c2230]/90 to-transparent flex items-end justify-center pb-0.5 z-10">
+                <button
+                  onClick={() => setIsExpanded(true)}
+                  className="px-3 py-1 text-[11px] font-bold text-sky-300 bg-[#121620] hover:bg-sky-500 hover:text-white rounded-full shadow-xl border border-sky-400/40 transition cursor-pointer active:scale-95 flex items-center gap-1"
+                >
+                  <span> Xem thêm</span>
+                  {/* <span className="opacity-80 text-[10px]">({message.content.length} ký tự)</span> */}
+                </button>
+              </div>
+            )}
+
+            {/* Nút "Thu gọn" khi đã mở rộng */}
+            {isLongMessage && isExpanded && (
+              <div className="mt-2 pt-1 border-t border-white/10 flex justify-end">
+                <button
+                  onClick={() => setIsExpanded(false)}
+                  className="text-[11px] font-semibold text-sky-300 hover:text-white hover:underline cursor-pointer flex items-center gap-1"
+                >
+                  <span>▲</span>
+                  <span>Thu gọn</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -340,11 +427,14 @@ export function MessageBubble({
       </div>
 
       {/* Agent Avatar */}
-      {isAgent && (
-        <div className="h-8 w-8 shrink-0 rounded-full border border-sky-400/30 bg-sky-600 flex items-center justify-center text-xs font-bold text-white shadow-md">
-          🎧
-        </div>
-      )}
+      {isAgent &&
+        (showAvatar ? (
+          <div className="h-8 w-8 shrink-0 rounded-full border border-sky-400/30 bg-sky-600 flex items-center justify-center text-xs font-bold text-white shadow-md">
+            🎧
+          </div>
+        ) : (
+          <div className="w-8 shrink-0" />
+        ))}
 
       {/* Image Modal Lightbox */}
       {message.attachments && message.attachments.length > 0 && (() => {
