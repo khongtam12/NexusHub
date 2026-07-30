@@ -44,6 +44,7 @@ public class RedisMessageSubscriber implements MessageListener {
                 conv.setLastMessageSentAt(localTime);
                 conv.setLastMessageSenderType(event.getSenderType());
                 conv.setUpdatedAt(LocalDateTime.now(zoneId));
+                conv.setUnreadCount(0);
                 conversationRepository.save(conv);
                 log.info("Successfully updated lastMessage for conversationId={}", event.getConversationId());
             } else {

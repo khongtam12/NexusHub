@@ -10,6 +10,10 @@ import iuh.fit.conversationservice.exception.ErrorCode;
 import iuh.fit.conversationservice.mapper.ConversationMapper;
 import iuh.fit.conversationservice.model.*;
 import iuh.fit.conversationservice.repository.ConversationRepository;
+import iuh.fit.conversationservice.dto.response.ConversationPageResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -92,6 +96,14 @@ public class ConversationService {
         return enrichConversationDetailResponse(conversation, contactMap);
     }
 
+    private Map<String, ContactResponse> fetchContactMap(Set<String> contactIds) {
+        try {
+            return contactServiceClient.getContactsByIds(contactIds);
+        } catch (Exception e) {
+            return Map.of();
+        }
+    }
+
     public List<ConversationListResponse> getAllConversationsByAgentId(String agentId) {
         List<Conversation> conversations = conversationRepository.findByAssignedAgentId(agentId);
         Set<String> contactIds = conversations.stream()
@@ -99,11 +111,37 @@ public class ConversationService {
                 .filter(id -> id != null && !id.isBlank())
                 .collect(Collectors.toSet());
 
-        Map<String, ContactResponse> contactMap = contactServiceClient.getContactsByIds(contactIds);
+        final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
 
         return conversations.stream()
                 .map(conversation -> enrichConversationListResponse(conversation, contactMap))
                 .collect(Collectors.toList());
+    }
+
+    public ConversationPageResponse getConversationsByAgentIdPaged(String agentId, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<Conversation> conversationPage = conversationRepository
+                .findByAssignedAgentIdOrderByLastMessageSentAtDesc(agentId, pageable);
+
+        Set<String> contactIds = conversationPage.getContent().stream()
+                .map(Conversation::getContactId)
+                .filter(id -> id != null && !id.isBlank())
+                .collect(Collectors.toSet());
+
+        final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+        List<ConversationListResponse> content = conversationPage.getContent().stream()
+                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                .collect(Collectors.toList());
+
+        return ConversationPageResponse.builder()
+                .conversations(content)
+                .hasMore(conversationPage.hasNext())
+                .page(conversationPage.getNumber())
+                .size(conversationPage.getSize())
+                .totalElements(conversationPage.getTotalElements())
+                .totalPages(conversationPage.getTotalPages())
+                .build();
     }
 
     private ConversationListResponse enrichConversationListResponse(Conversation conversation,
@@ -160,5 +198,24 @@ public class ConversationService {
 
     private String resolveFallbackContactName(String contactId) {
         return "Khach hang" + (contactId != null && !contactId.isBlank() ? " " + contactId : "");
+    }
+    @Transactional
+    public void markAsRead(String id) {
+        Conversation conversation = conversationRepository.findById(id)
+                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+
+        conversation.setUnreadCount(0);
+        conversationRepository.save(conversation);
+    }
+
+    @Transactional
+    public void markAsUnRead(String id) {
+        Conversation conversation = conversationRepository.findById(id)
+                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+
+        if (conversation.getUnreadCount() == null || conversation.getUnreadCount() <= 0) {
+            conversation.setUnreadCount(1);
+        }
+        conversationRepository.save(conversation);
     }
 }

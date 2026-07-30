@@ -12,6 +12,7 @@ export interface ConversationListItem {
   updatedAt?: string;
   closedAt?: string;
   isSpam?: boolean;
+  unreadCount?: number;
   lastReadMessageId?: string;
   lastHandoffAt?: string;
   lastMessageContent?: string;
@@ -29,8 +30,22 @@ export interface ConversationDetailItem extends ConversationListItem {
   contactLastActivityAt?: string;
 }
 
-type ConversationListApiResponse = {
-  data: ConversationListItem[];
+export interface ConversationPageResult {
+  conversations: ConversationListItem[];
+  hasMore: boolean;
+  page: number;
+  totalElements?: number;
+}
+
+type ConversationPageApiResponse = {
+  data: {
+    conversations: ConversationListItem[];
+    hasMore: boolean;
+    page: number;
+    size: number;
+    totalElements: number;
+    totalPages: number;
+  } | ConversationListItem[];
 };
 
 type ConversationDetailApiResponse = {
@@ -40,15 +55,48 @@ type ConversationDetailApiResponse = {
 export class ConversationService {
   async getAllConversationsByAgentId(agentId: string): Promise<ConversationListItem[]> {
     try {
-      const res = await apiClient.get<ConversationListApiResponse>(`/conversations?agentId=${agentId}`);
+      const res = await apiClient.get<{ data: ConversationListItem[] }>(`/conversations?agentId=${agentId}`);
       if (res.data && Array.isArray(res.data.data)) {
-        console.log("Data:", res.data.data)
+        console.log("Data:", res.data.data);
         return res.data.data;
       }
     } catch {
       // Keep inbox usable even if conversation service is temporarily unavailable.
     }
     return [];
+  }
+
+  async getConversationsPaged(
+    agentId: string,
+    page = 0,
+    size = 15
+  ): Promise<ConversationPageResult> {
+    try {
+      const res = await apiClient.get<ConversationPageApiResponse>(
+        `/conversations?agentId=${agentId}&page=${page}&size=${size}`
+      );
+
+      const payload = res.data?.data;
+      if (payload && !Array.isArray(payload) && Array.isArray(payload.conversations)) {
+        return {
+          conversations: payload.conversations,
+          hasMore: payload.hasMore,
+          page: payload.page,
+          totalElements: payload.totalElements,
+        };
+      }
+
+      if (Array.isArray(payload)) {
+        return {
+          conversations: payload,
+          hasMore: false,
+          page: 0,
+        };
+      }
+    } catch {
+      // Ignore
+    }
+    return { conversations: [], hasMore: false, page: 0 };
   }
 
   async getConversationById(conversationId: string): Promise<ConversationDetailItem | null> {
@@ -58,6 +106,14 @@ export class ConversationService {
     } catch {
       return null;
     }
+  }
+  // Đánh dấu đã đọc
+  async markAsRead(conversationId: string): Promise<void> {
+    await apiClient.put(`/conversations/${conversationId}/read`);
+  }
+  // Đánh dấu chưa đọc
+  async markAsUnread(conversationId: string): Promise<void> {
+    await apiClient.put(`/conversations/${conversationId}/unread`);
   }
 }
 

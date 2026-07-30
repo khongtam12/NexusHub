@@ -52,16 +52,18 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
         socket.onopen = () => {
             console.log("🟢 [useWebSocket] Connected to Realtime Gateway!");
 
-            // Subscribe phòng đầu tiên khi mở kết nối socket
+            const initialTopics = ["conversations"];
             if (selectedConvId && !selectedConvId.startsWith("conv-")) {
-                socket.send(
-                    JSON.stringify({
-                        action: "subscribe",
-                        topics: [`conversation:${selectedConvId}`],
-                    })
-                );
+                initialTopics.push(`conversation:${selectedConvId}`);
                 prevConvIdRef.current = selectedConvId;
             }
+
+            socket.send(
+                JSON.stringify({
+                    action: "subscribe",
+                    topics: initialTopics,
+                })
+            );
         };
 
         socket.onmessage = (event) => {

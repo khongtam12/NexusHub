@@ -30,7 +30,23 @@ public class ConversationController {
     }
 
     @GetMapping
-    public ApiResponse<List<ConversationListResponse>> getAllConversationByAgentID(@RequestParam String agentId) {
+    public ApiResponse<?> getAllConversationByAgentID(
+            @RequestParam String agentId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(defaultValue = "15") int size) {
+        if (page != null) {
+            return ApiResponse.success(conversationService.getConversationsByAgentIdPaged(agentId, page, size));
+        }
         return ApiResponse.success(conversationService.getAllConversationsByAgentId(agentId));
+    }
+    @PutMapping("/{id}/read")
+    public ApiResponse<Void> markAsRead(@PathVariable String id) {
+        conversationService.markAsRead(id);
+        return ApiResponse.success(null);
+    }
+    @PutMapping("/{id}/unread")
+    public ApiResponse<Void> markAsUnRead(@PathVariable String id) {
+        conversationService.markAsUnRead(id);
+        return ApiResponse.success(null);
     }
 }

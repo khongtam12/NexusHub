@@ -34,6 +34,7 @@ func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspa
 	}
 
 	s.hub.Broadcast("conversation:"+conversationID, event)
+	s.hub.Broadcast("conversations", event)
 	if workspaceID != "" {
 		s.hub.Broadcast("workspace:"+workspaceID+":conversations", event)
 	}

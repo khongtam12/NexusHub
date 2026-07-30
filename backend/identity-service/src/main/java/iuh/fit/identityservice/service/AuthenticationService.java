@@ -48,7 +48,7 @@ public class AuthenticationService {
     @Value("${jwt.signer-key}")
     protected String JWT_SIGNER_KEY;
 
-    private static final long ACCESS_TOKEN_MINUTES = 1;
+    private static final long ACCESS_TOKEN_MINUTES = 15;
     private static final long REFRESH_TOKEN_DAYS = 7;
 
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { ConversationListItem } from "@/services/conversation.service";
 
 export type CardChannel = "messenger" | "email" | "whatsapp" | "phone";
@@ -10,7 +11,12 @@ interface ConversationListProps {
   selectedConvId: string;
   conversations: ConversationListItem[];
   isLoading: boolean;
+  hasMore?: boolean;
+  isLoadingMore?: boolean;
+  onLoadMore?: () => void;
   onSelectCard: (channel: CardChannel, convId: string) => void;
+  onMarkAsRead?: (convId: string) => void;
+  onMarkAsUnread?: (convId: string) => void;
   formatTimestamp: (isoString?: string) => string;
 }
 
@@ -28,11 +34,30 @@ export function ConversationList({
   selectedConvId,
   conversations,
   isLoading,
+  hasMore,
+  isLoadingMore,
+  onLoadMore,
   onSelectCard,
+  onMarkAsRead,
+  onMarkAsUnread,
   formatTimestamp,
 }: ConversationListProps) {
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+
+  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+    if (scrollHeight - scrollTop - clientHeight < 50) {
+      if (hasMore && !isLoadingMore && onLoadMore) {
+        onLoadMore();
+      }
+    }
+  };
+
   return (
-    <section className="flex flex-col bg-[#11141b] overflow-y-auto no-scrollbar">
+    <section
+      onScroll={handleScroll}
+      className="flex flex-col bg-[#11141b] overflow-y-auto no-scrollbar"
+    >
       <div className="flex items-center justify-between border-b border-white/5 px-4 py-3">
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold">{user?.name || "Agent"}</span>
@@ -62,33 +87,134 @@ export function ConversationList({
                     ? "bg-rose-500"
                     : "bg-sky-500";
 
+            const hasUnread = !!(conv.unreadCount && conv.unreadCount > 0);
+
             return (
               <button
                 key={conv.id}
                 onClick={() => onSelectCard(channel, conv.id)}
                 className={[
-                  "w-full text-left p-4 transition-colors flex items-start gap-3.5",
-                  isSelected ? "bg-white/5 border-l-2 border-sky-500" : "hover:bg-white/2 border-l-2 border-transparent",
+                  "w-full text-left p-4 transition-colors flex items-start gap-3.5 group relative",
+                  isSelected
+                    ? "bg-white/5 border-l-2 border-sky-500"
+                    : hasUnread
+                      ? "bg-sky-950/20 border-l-2 border-sky-400"
+                      : "hover:bg-white/2 border-l-2 border-transparent",
                 ].join(" ")}
               >
                 <div
                   className={[
-                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-lg font-bold shadow-sm",
+                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-lg font-bold shadow-sm relative",
                     color,
                   ].join(" ")}
                 >
                   {icon}
                 </div>
+
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1.5">
-                    <span className="text-xs font-semibold text-white truncate">
+                    <span
+                      className={[
+                        "text-xs truncate",
+                        hasUnread ? "font-bold text-white" : "font-semibold text-slate-300",
+                      ].join(" ")}
+                    >
                       {conv.contactName || conv.contactId || "Khách hàng"}
                     </span>
-                    <span className="text-[10px] text-slate-500 shrink-0">{formatTimestamp(conv.lastMessageSentAt)}</span>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-[10px] text-slate-500">
+                        {formatTimestamp(conv.lastMessageSentAt)}
+                      </span>
+
+                      {/* Badge đếm số tin nhắn chưa đọc */}
+                      {hasUnread && (
+                        <span className="flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-sky-500 text-[10px] font-extrabold text-white shadow-md animate-in zoom-in duration-150">
+                          {conv.unreadCount! > 99 ? "99+" : conv.unreadCount}
+                        </span>
+                      )}
+
+                      {/* Nút 3 chấm ⋮ mở Menu tùy chọn (Tùy chọn Đã đọc / Chưa đọc / Dễ mở rộng sau này) */}
+                      <div className="relative shrink-0">
+                        <span
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setOpenMenuId((prev) => (prev === conv.id ? null : conv.id));
+                          }}
+                          className={[
+                            "h-5 w-5 rounded-full hover:bg-white/15 flex items-center justify-center text-slate-400 hover:text-white transition cursor-pointer text-xs font-bold",
+                            openMenuId === conv.id ? "flex bg-white/15 text-white" : "hidden group-hover:flex",
+                          ].join(" ")}
+                          title="Tùy chọn khác"
+                        >
+                          ⋮
+                        </span>
+
+                        {/* Popover Menu Tùy chọn */}
+                        {openMenuId === conv.id && (
+                          <>
+                            <div
+                              className="fixed inset-0 z-20"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setOpenMenuId(null);
+                              }}
+                            />
+
+                            <div className="absolute right-0 top-6 z-30 min-w-[200px] bg-[#1a1f2c] border border-white/15 rounded-xl shadow-2xl p-1 animate-in fade-in zoom-in-95 duration-150">
+                              {hasUnread ? (
+                                <span
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onMarkAsRead?.(conv.id);
+                                    setOpenMenuId(null);
+                                  }}
+                                  className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-slate-200 hover:text-white hover:bg-white/10 rounded-lg transition text-left cursor-pointer"
+                                >
+                                  <span>✓</span>
+                                  <span>Đánh dấu là đã đọc</span>
+                                </span>
+                              ) : (
+                                <span
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    onMarkAsUnread?.(conv.id);
+                                    setOpenMenuId(null);
+                                  }}
+                                  className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-slate-200 hover:text-white hover:bg-white/10 rounded-lg transition text-left cursor-pointer"
+                                >
+
+                                  <span>Đánh dấu chưa đọc</span>
+                                </span>
+                              )}
+
+                              <span
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenMenuId(null);
+                                }}
+                                className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition text-left cursor-pointer border-t border-white/5 mt-0.5 pt-1.5"
+                              >
+
+                                <span>Ghim cuộc hội thoại</span>
+                              </span>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <p className="mt-1 text-xs text-slate-400 truncate leading-relaxed">
-                    {conv.lastMessageContent}
-                  </p>
+
+                  <div className="flex items-center justify-between gap-1 mt-1">
+                    <p
+                      className={[
+                        "text-xs truncate leading-relaxed flex-1",
+                        hasUnread ? "font-semibold text-slate-200" : "text-slate-400",
+                      ].join(" ")}
+                    >
+                      {conv.lastMessageContent}
+                    </p>
+                  </div>
                 </div>
               </button>
             );
@@ -96,6 +222,12 @@ export function ConversationList({
         ) : (
           <div className="p-6 text-center text-xs text-slate-500">
             Chưa có cuộc hội thoại nào.
+          </div>
+        )}
+
+        {isLoadingMore && (
+          <div className="p-3 text-center text-xs text-slate-400">
+            <span className="animate-spin inline-block mr-1">⏳</span> Đang tải thêm cuộc trò chuyện...
           </div>
         )}
       </div>

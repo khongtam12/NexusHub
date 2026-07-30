@@ -49,6 +49,9 @@ export function InboxPageFeature() {
 
   const [realConversations, setRealConversations] = useState<ConversationListItem[]>([]);
   const [isLoadingConversations, setIsLoadingConversations] = useState(true);
+  const [convPage, setConvPage] = useState(0);
+  const [convHasMore, setConvHasMore] = useState(false);
+  const [isLoadingMoreConvs, setIsLoadingMoreConvs] = useState(false);
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoadingMessages, setIsLoadingMessages] = useState(true);
@@ -109,13 +112,15 @@ export function InboxPageFeature() {
     let isMounted = true;
 
     conversationService
-      .getAllConversationsByAgentId(currentAgentId)
-      .then((data) => {
+      .getConversationsPaged(currentAgentId, 0, 15)
+      .then((res) => {
         if (!isMounted) return;
-        setRealConversations(data);
+        setRealConversations(res.conversations);
+        setConvHasMore(res.hasMore);
+        setConvPage(0);
 
-        if (data.length > 0) {
-          const first = data[0];
+        if (res.conversations.length > 0) {
+          const first = res.conversations[0];
           setSelectedConvId((prev) => (prev.startsWith("conv-") ? first.id : prev));
           setSelectedCard((prev) => (prev === "messenger" ? toCardChannel(first.channelType) : prev));
         }
@@ -176,13 +181,12 @@ export function InboxPageFeature() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCard, selectedConvId]);
 
-  // Scroll xuống cuối khi lần đầu tải tin nhắn
+  // Scroll xuống cuối khi lần đầu tải tin nhắn hoặc khi có tin nhắn mới xuất hiện
   useEffect(() => {
     if (!isLoadingMessages && messages.length > 0) {
-      messagesEndRef.current?.scrollIntoView({ behavior: "instant" });
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoadingMessages]);
+  }, [messages.length, isLoadingMessages]);
 
   // Hàm load thêm tin nhắn CŨ HƠN bằng Cursor (before_id = ID tin nhắn đầu tiên hiện tại)
   const loadMoreMessages = useCallback(async () => {
@@ -328,35 +332,33 @@ export function InboxPageFeature() {
     setMessages((prev) => [...prev, newMsg]);
 
     setRealConversations((prevList) => {
-      if (prevList.length === 0) {
-        return [
-          {
-            id: targetConvId,
-            contactName: selectedConversation?.contactName || "Pham My D",
-            channelType: selectedCard,
-            lastMessageContent: displayContent,
-            lastMessageSentAt: newMsg.sent_at || new Date().toISOString(),
-            lastMessageSenderType: "AGENT",
-            status: "AGENT_HANDLED",
-          },
-        ];
+      const convIndex = prevList.findIndex((c) => c.id === targetConvId || c.id === selectedConvId);
+      const nowIso = newMsg.sent_at || new Date().toISOString();
+
+      if (convIndex !== -1) {
+        const targetConv = prevList[convIndex];
+        const updatedConv = {
+          ...targetConv,
+          lastMessageContent: displayContent,
+          lastMessageSentAt: nowIso,
+          lastMessageSenderType: "AGENT",
+        };
+        const rest = prevList.filter((_, idx) => idx !== convIndex);
+        return [updatedConv, ...rest];
       }
 
-      const targetId =
-        selectedConvId && !selectedConvId.startsWith("conv-")
-          ? selectedConvId
-          : prevList[0]?.id;
-
-      return prevList.map((conv) =>
-        conv.id === targetId || conv.id === targetConvId
-          ? {
-            ...conv,
-            lastMessageContent: displayContent,
-            lastMessageSentAt: newMsg.sent_at || new Date().toISOString(),
-            lastMessageSenderType: "AGENT",
-          }
-          : conv
-      );
+      return [
+        {
+          id: targetConvId,
+          contactName: selectedConversation?.contactName || "Khách hàng",
+          channelType: selectedCard,
+          lastMessageContent: displayContent,
+          lastMessageSentAt: nowIso,
+          lastMessageSenderType: "AGENT",
+          status: "AGENT_HANDLED",
+        },
+        ...prevList,
+      ];
     });
   };
 
@@ -366,6 +368,16 @@ export function InboxPageFeature() {
     setSelectedConvId(convId);
     setSelectedConversation(null);
     setMessages([]);
+
+    // Tự động reset unreadCount = 0 trong state cục bộ ngay lập tức
+    setRealConversations((prev) =>
+      prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
+    );
+
+    // Gửi API đánh dấu đã đọc xuống Backend
+    conversationService.markAsRead(convId).catch((err) => {
+      console.error("Lỗi đánh dấu đã đọc:", err);
+    });
   };
 
   useWebSocket({
@@ -375,22 +387,28 @@ export function InboxPageFeature() {
       console.log("📥 [InboxPage] Realtime Event Received:", payload);
       if (payload.type === "message.created" && payload.data) {
         const incomingData = payload.data;
+        const targetId = payload.scopeId || incomingData.conversationId || incomingData.conversation_id;
+
         // A. Cập nhật mảng tin nhắn nếu đang chọn đúng cuộc hội thoại
-        if (payload.scopeId === selectedConvId || selectedConvId.startsWith("conv-")) {
+        if (targetId === selectedConvId) {
           setMessages((prev) => {
-            // Bỏ qua tin nhắn AGENT vừa gửi để tránh bị nhân đôi (Echo), vì handleSendMessage đã chủ động thêm tin nhắn đầy đủ file/attachment vào giao diện
-            if (incomingData.senderType === "AGENT" || incomingData.senderId === user?.id) {
+            const incomingMsgId = incomingData.messageId || incomingData.id;
+            // Nếu tin nhắn đã có trong danh sách giao diện thì bỏ qua để tránh trùng lặp
+            if (incomingMsgId && prev.some((m) => m.id === incomingMsgId)) {
               return prev;
             }
-            if (prev.some((m) => m.id === incomingData.messageId)) return prev;
+
+            const senderType = incomingData.senderType || incomingData.sender_type || "CUSTOMER";
+            const isOutbound = senderType === "AGENT" || incomingData.senderId === user?.id;
+
             return [
               ...prev,
               {
-                id: incomingData.messageId || `msg-${Date.now()}`,
-                conversation_id: incomingData.conversationId,
-                content: incomingData.content,
-                sender_type: incomingData.senderType,
-                direction: incomingData.senderType === "AGENT" ? "OUTBOUND" : "INBOUND",
+                id: incomingMsgId || `msg-${Date.now()}`,
+                conversation_id: targetId,
+                content: incomingData.content || incomingData.text || "",
+                sender_type: senderType,
+                direction: isOutbound ? "OUTBOUND" : "INBOUND",
                 sender_id: incomingData.senderId || "system",
                 delivery_status: "SENT",
                 sent_at: payload.timestamp || new Date().toISOString(),
@@ -399,23 +417,41 @@ export function InboxPageFeature() {
             ];
           });
         }
-        // B. Cập nhật lastMessage danh sách bên trái
-        setRealConversations((prevList) => {
-          const targetId =
-            payload.scopeId && !payload.scopeId.startsWith("conv-")
-              ? payload.scopeId
-              : prevList[0]?.id;
 
-          return prevList.map((conv) =>
-            conv.id === targetId || conv.id === payload.scopeId
-              ? {
-                ...conv,
-                lastMessageContent: incomingData.content,
-                lastMessageSentAt: payload.timestamp || new Date().toISOString(),
-                lastMessageSenderType: incomingData.senderType || "CUSTOMER",
-              }
-              : conv
-          );
+        // B. Cập nhật lastMessage, unreadCount & ĐẨY CUỘC HỘI THOẠI LÊN ĐẦU DANH SÁCH BÊN TRÁI (INDEX 0)
+        setRealConversations((prevList) => {
+          const convIndex = prevList.findIndex((c) => c.id === targetId);
+          const nowIso = payload.timestamp || new Date().toISOString();
+          const isCurrentSelected = targetId === selectedConvId;
+
+          if (convIndex !== -1) {
+            const targetConv = prevList[convIndex];
+            const updatedConv = {
+              ...targetConv,
+              lastMessageContent: incomingData.content,
+              lastMessageSentAt: nowIso,
+              lastMessageSenderType: incomingData.senderType || "CUSTOMER",
+              unreadCount: isCurrentSelected
+                ? 0
+                : (targetConv.unreadCount || 0) + (incomingData.senderType !== "AGENT" ? 1 : 0),
+            };
+            const rest = prevList.filter((_, idx) => idx !== convIndex);
+            return [updatedConv, ...rest];
+          }
+
+          return [
+            {
+              id: targetId,
+              contactName: incomingData.senderName || "Khách hàng mới",
+              channelType: incomingData.channelType || "messenger",
+              lastMessageContent: incomingData.content,
+              lastMessageSentAt: nowIso,
+              lastMessageSenderType: incomingData.senderType || "CUSTOMER",
+              unreadCount: incomingData.senderType !== "AGENT" ? 1 : 0,
+              status: "PENDING_AGENT",
+            },
+            ...prevList,
+          ];
         });
       }
 
@@ -552,6 +588,46 @@ export function InboxPageFeature() {
     });
   };
 
+  const handleMarkAsRead = (convId: string) => {
+    setRealConversations((prev) =>
+      prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
+    );
+
+    conversationService.markAsRead(convId).catch((err) => {
+      console.error("Lỗi đánh dấu đã đọc:", err);
+    });
+  };
+
+  const handleMarkAsUnread = (convId: string) => {
+    setRealConversations((prev) =>
+      prev.map((c) => (c.id === convId ? { ...c, unreadCount: 1 } : c))
+    );
+
+    conversationService.markAsUnread(convId).catch((err) => {
+      console.error("Lỗi đánh dấu chưa đọc:", err);
+    });
+  };
+
+  const handleLoadMoreConversations = useCallback(async () => {
+    if (isLoadingMoreConvs || !convHasMore) return;
+    setIsLoadingMoreConvs(true);
+    const nextPage = convPage + 1;
+    try {
+      const res = await conversationService.getConversationsPaged(currentAgentId, nextPage, 15);
+      setRealConversations((prev) => {
+        const existingIds = new Set(prev.map((c) => c.id));
+        const newConvs = res.conversations.filter((c) => !existingIds.has(c.id));
+        return [...prev, ...newConvs];
+      });
+      setConvHasMore(res.hasMore);
+      setConvPage(nextPage);
+    } catch {
+      // Ignore
+    } finally {
+      setIsLoadingMoreConvs(false);
+    }
+  }, [isLoadingMoreConvs, convHasMore, convPage, currentAgentId]);
+
   // Lấy thông tin cuộc hội thoại đang chọn (từ danh sách realConversations hoặc từ API detail)
   const activeConversation = useMemo(() => {
     const found = realConversations.find((c) => c.id === selectedConvId);
@@ -570,7 +646,12 @@ export function InboxPageFeature() {
           selectedConvId={selectedConvId}
           conversations={realConversations}
           isLoading={isLoadingConversations}
+          hasMore={convHasMore}
+          isLoadingMore={isLoadingMoreConvs}
+          onLoadMore={handleLoadMoreConversations}
           onSelectCard={handleSelectCard}
+          onMarkAsRead={handleMarkAsRead}
+          onMarkAsUnread={handleMarkAsUnread}
           formatTimestamp={formatTimestamp}
         />
 
