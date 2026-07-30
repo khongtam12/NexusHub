@@ -40,6 +40,9 @@ public class Conversation {
     private String lastMessageContent;
     private LocalDateTime lastMessageSentAt;
     private String lastMessageSenderType;
+    @Column(name = "unread_count", nullable = false)
+    private  Integer unreadCount=0;
+
 
     @Version
     private int version;

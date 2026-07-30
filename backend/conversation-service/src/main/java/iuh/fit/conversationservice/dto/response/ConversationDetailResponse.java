@@ -34,4 +34,5 @@ public class ConversationDetailResponse {
     private Boolean isSpam;
     private String lastReadMessageId;
     private LocalDateTime lastHandoffAt;
+    private Integer unreadCount;
 }
