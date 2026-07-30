@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"log"
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
@@ -41,10 +42,20 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 			SenderType:     string(msg.SenderType),
 			SentAt:         msg.SentAt,
 		}
-		_ = redisPkg.PublishMessageCreated(context.Background(), s.rdb, event)
+		if msg.Reply.OriginalMessageID != "" {
+			event.Reply = &msg.Reply
+		}
+		if err := redisPkg.PublishMessageCreated(context.Background(), s.rdb, event); err != nil {
+			log.Printf("Failed to publish message created event to Redis: %v", err)
+		}
 	}()
 
 	if s.realtime != nil {
+		var replyPtr *domain.Reply
+		if msg.Reply.OriginalMessageID != "" {
+			replyPtr = &msg.Reply
+		}
+
 		s.realtime.BroadcastMessageCreated(
 			msg.ID,
 			msg.ConversationID,
@@ -52,6 +63,7 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 			msg.Content,
 			string(msg.SenderType),
 			msg.SenderID,
+			replyPtr,
 		)
 	}
 	return msg, nil

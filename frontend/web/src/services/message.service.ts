@@ -22,6 +22,15 @@ export interface Reaction {
   created_at?: string;
 }
 
+export interface Reply {
+  original_message_id: string;
+  sender_id: string;
+  sender_name?: string;
+  message_type: string;
+  content: string;
+  attachments?: Attachment[];
+}
+
 export const getReactionUserName = (r: Record<string, unknown>): string => {
   const name = r.user_name || r.username || r.UserName;
   return name && typeof name === "string" && name.trim() !== ""
@@ -44,6 +53,7 @@ export interface Message {
   sender_avatar?: string;
   message_type: MessageType;
   content: string;
+  reply?: Reply;
   payload?: Record<string, unknown>;
   channel_message_id?: string;
   attachments?: Attachment[];
@@ -243,6 +253,7 @@ export class MessageService {
       sender_name: payload.sender_name || "Bạn (Agent)",
       message_type: payload.message_type || "TEXT",
       content: payload.content || "",
+      reply: payload.reply,
       attachments: payload.attachments || [],
       delivery_status: "SENT",
       sent_at: new Date().toISOString(),
@@ -256,6 +267,7 @@ export class MessageService {
         direction: newMessage.direction,
         message_type: newMessage.message_type,
         content: newMessage.content,
+        reply: newMessage.reply,
         attachments: newMessage.attachments,
         delivery_status: newMessage.delivery_status,
       });
@@ -266,6 +278,7 @@ export class MessageService {
           return {
             ...newMessage,
             ...resData.data,
+            reply: resData.data.reply || newMessage.reply,
             sender_name: newMessage.sender_name,
           };
         }

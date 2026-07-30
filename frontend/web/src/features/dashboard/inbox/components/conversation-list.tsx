@@ -86,14 +86,10 @@ export function ConversationList({
       <div className="flex items-center justify-between border-b border-white/5 px-4 py-3">
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold">{user?.name || "Agent"}</span>
-          <span className="rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-medium text-emerald-400">
-            {conversations.length > 0 ? `${conversations.length} Open` : "4 Open"}
-          </span>
+
         </div>
         <div className="flex gap-2">
-          <button className="text-slate-400 hover:text-white text-xs" title="Refresh">
-            🔄
-          </button>
+
           <button className="text-slate-400 hover:text-white text-xs">Last activity ▾</button>
         </div>
       </div>

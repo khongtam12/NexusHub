@@ -63,6 +63,12 @@ export function InboxPageFeature() {
   // Active Image Modal ID (cho phép mở xem tất cả ảnh trong toàn bộ lịch sử cuộc trò chuyện)
   const [activeModalImageId, setActiveModalImageId] = useState<string | null>(null);
 
+  // Tin nhắn đang được chọn để Trả lời (Reply / Quote)
+  const [replyingToMessage, setReplyingToMessage] = useState<Message | null>(null);
+
+  // ID của tin nhắn đang được Highlight khi người dùng click vào trích dẫn reply
+  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(null);
+
   // Tổng hợp tất cả hình ảnh có trong toàn bộ cuộc hội thoại hiện tại
   const allConversationImages = useMemo(() => {
     const s3BaseUrl = process.env.NEXT_PUBLIC_S3_BASE_URL;
@@ -167,7 +173,7 @@ export function InboxPageFeature() {
     return () => {
       isMounted = false;
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCard, selectedConvId]);
 
   // Scroll xuống cuối khi lần đầu tải tin nhắn
@@ -175,7 +181,7 @@ export function InboxPageFeature() {
     if (!isLoadingMessages && messages.length > 0) {
       messagesEndRef.current?.scrollIntoView({ behavior: "instant" });
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoadingMessages]);
 
   // Hàm load thêm tin nhắn CŨ HƠN bằng Cursor (before_id = ID tin nhắn đầu tiên hiện tại)
@@ -302,10 +308,23 @@ export function InboxPageFeature() {
       sender_name: user?.name || "Tám Khổng (Agent)",
       message_type: attachments.length > 0 ? "MEDIA" : "TEXT",
       content: displayContent,
+      reply: replyingToMessage
+        ? {
+          original_message_id: replyingToMessage.id,
+          sender_id: replyingToMessage.sender_id,
+          sender_name:
+            replyingToMessage.sender_name ||
+            (replyingToMessage.direction === "INBOUND" ? "Khách hàng" : "Agent"),
+          message_type: replyingToMessage.message_type,
+          content: replyingToMessage.content,
+          attachments: replyingToMessage.attachments,
+        }
+        : undefined,
       attachments: attachments.length > 0 ? attachments : undefined,
       delivery_status: "READ",
     });
 
+    setReplyingToMessage(null);
     setMessages((prev) => [...prev, newMsg]);
 
     setRealConversations((prevList) => {
@@ -434,18 +453,18 @@ export function InboxPageFeature() {
         );
         const updatedReactions = hasReacted
           ? currentReactions.filter(
-              (r) => !(r.user_id === userId && r.emoji === emoji)
-            )
+            (r) => !(r.user_id === userId && r.emoji === emoji)
+          )
           : [
-              ...currentReactions,
-              {
-                emoji,
-                user_id: userId,
-                user_name: userName,
-                user_avatar: userAvatar,
-                created_at: new Date().toISOString(),
-              },
-            ];
+            ...currentReactions,
+            {
+              emoji,
+              user_id: userId,
+              user_name: userName,
+              user_avatar: userAvatar,
+              created_at: new Date().toISOString(),
+            },
+          ];
         return { ...msg, reactions: updatedReactions };
       })
     );
@@ -468,9 +487,74 @@ export function InboxPageFeature() {
     }
   };
 
+  // Hàm di chuyển (Scroll) & Highlight tới tin nhắn gốc khi nhấp vào tin nhắn trích dẫn (Reply)
+  const handleJumpToQuotedMessage = async (targetMessageId: string) => {
+    if (!targetMessageId) return;
+
+    let currentMessagesList = [...messages];
+    let targetFound = currentMessagesList.some((m) => m.id === targetMessageId);
+    let currentHasMore = hasMore;
+
+    const conversationId = selectedConvId || `conv-${selectedCard}`;
+
+    // Nếu tin nhắn gốc chưa có trong danh sách hiển thị hiện tại -> Tải thêm trong vòng lặp cho đến khi tìm thấy
+    if (!targetFound && currentHasMore) {
+      setIsLoadingMore(true);
+      let keepLoading = true;
+
+      while (keepLoading && currentHasMore) {
+        const oldestId = currentMessagesList[0]?.id;
+        if (!oldestId) break;
+
+        try {
+          const result = await messageService.getMessagesByConversation(
+            conversationId,
+            20,
+            oldestId
+          );
+
+          if (result.messages.length > 0) {
+            currentMessagesList = [...result.messages, ...currentMessagesList];
+            currentHasMore = result.hasMore;
+
+            if (result.messages.some((m) => m.id === targetMessageId)) {
+              targetFound = true;
+              keepLoading = false;
+            }
+          } else {
+            currentHasMore = false;
+            keepLoading = false;
+          }
+        } catch {
+          keepLoading = false;
+        }
+      }
+
+      setMessages(currentMessagesList);
+      setHasMore(currentHasMore);
+      setIsLoadingMore(false);
+    }
+
+    // Cuộn mượt mà đến tin nhắn mục tiêu và kích hoạt hiệu ứng Highlight
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        const el = document.getElementById(`msg-${targetMessageId}`);
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "center" });
+          setHighlightedMessageId(targetMessageId);
+
+          // Tự động gỡ hiệu ứng highlight sau 2.5s
+          setTimeout(() => {
+            setHighlightedMessageId(null);
+          }, 2500);
+        }
+      }, 150);
+    });
+  };
+
   return (
-    <div className="flex flex-col h-full w-full overflow-hidden bg-[#090a0d] text-white" style={{ zoom: 0.9 }}>
-      <div className="grid h-full min-h-0 w-full flex-1 grid-cols-1 divide-x divide-white/5 lg:grid-cols-[220px_300px_1fr_300px]">
+    <div className="flex flex-col h-full w-full overflow-hidden bg-[#090a0d] text-white" >
+      <div className="grid h-full min-h-0 w-full flex-1 grid-cols-1 divide-x divide-white/5 lg:grid-cols-[200px_250px_1fr_250px]">
         <InboxSidebar inboxCategory={inboxCategory} onSelectCategory={setInboxCategory} />
 
         <ConversationList
@@ -499,6 +583,11 @@ export function InboxPageFeature() {
           formatTimestamp={formatTimestamp}
           onOpenImageModal={(imageId) => setActiveModalImageId(imageId)}
           onToggleReaction={handleToggleReaction}
+          onReplyMessage={(msg) => setReplyingToMessage(msg)}
+          onSelectQuotedMessage={handleJumpToQuotedMessage}
+          highlightedMessageId={highlightedMessageId}
+          replyingToMessage={replyingToMessage}
+          onCancelReply={() => setReplyingToMessage(null)}
           currentUserId={user?.id || currentAgentId}
         />
 
