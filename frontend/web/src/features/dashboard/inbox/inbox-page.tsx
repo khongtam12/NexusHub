@@ -16,6 +16,9 @@ import { ChatStream } from "./components/chat-stream";
 import { InboxDetailsSidebar } from "./components/inbox-details-sidebar";
 import { ImageModal } from "./components/image-modal";
 import { useWebSocket } from "@/hooks/use-websocket";
+import { useSoundNotification } from "@/hooks/use-sound-notification";
+import { useBrowserNotification } from "@/hooks/use-browser-notification";
+import { MessageToastProvider, useMessageToast } from "@/components/notifications/message-toast-provider";
 
 function formatTimestamp(isoString?: string) {
   if (!isoString) return "";
@@ -36,9 +39,17 @@ function toCardChannel(channelType?: string): CardChannel {
   return "messenger";
 }
 
-export function InboxPageFeature() {
+function InboxPageContent() {
   const { user } = useAuthStore();
   const currentAgentId = user?.agentId || user?.id || "agent-777";
+
+  const { isMuted, toggleMute, playChime } = useSoundNotification();
+  const { permission, isPermissionGranted, requestPermission, sendBrowserNotification } = useBrowserNotification();
+  const { showToast } = useMessageToast();
+
+  useEffect(() => {
+    requestPermission();
+  }, [requestPermission]);
 
   const [selectedCard, setSelectedCard] = useState<CardChannel>("messenger");
   const [selectedConvId, setSelectedConvId] = useState<string>("conv-messenger");
@@ -388,6 +399,9 @@ export function InboxPageFeature() {
       if (payload.type === "message.created" && payload.data) {
         const incomingData = payload.data;
         const targetId = payload.scopeId || incomingData.conversationId || incomingData.conversation_id;
+        const senderType = incomingData.senderType || incomingData.sender_type || "CUSTOMER";
+        const content = incomingData.content || incomingData.text || "";
+        const isAgentSender = senderType === "AGENT" || incomingData.senderId === user?.id;
 
         // A. Cập nhật mảng tin nhắn nếu đang chọn đúng cuộc hội thoại
         if (targetId === selectedConvId) {
@@ -398,17 +412,14 @@ export function InboxPageFeature() {
               return prev;
             }
 
-            const senderType = incomingData.senderType || incomingData.sender_type || "CUSTOMER";
-            const isOutbound = senderType === "AGENT" || incomingData.senderId === user?.id;
-
             return [
               ...prev,
               {
                 id: incomingMsgId || `msg-${Date.now()}`,
                 conversation_id: targetId,
-                content: incomingData.content || incomingData.text || "",
+                content: content,
                 sender_type: senderType,
-                direction: isOutbound ? "OUTBOUND" : "INBOUND",
+                direction: isAgentSender ? "OUTBOUND" : "INBOUND",
                 sender_id: incomingData.senderId || "system",
                 delivery_status: "SENT",
                 sent_at: payload.timestamp || new Date().toISOString(),
@@ -444,15 +455,46 @@ export function InboxPageFeature() {
               id: targetId,
               contactName: incomingData.senderName || "Khách hàng mới",
               channelType: incomingData.channelType || "messenger",
-              lastMessageContent: incomingData.content,
+              lastMessageContent: content,
               lastMessageSentAt: nowIso,
-              lastMessageSenderType: incomingData.senderType || "CUSTOMER",
-              unreadCount: incomingData.senderType !== "AGENT" ? 1 : 0,
+              lastMessageSenderType: senderType,
+              unreadCount: !isAgentSender ? 1 : 0,
               status: "PENDING_AGENT",
             },
             ...prevList,
           ];
         });
+
+        // C. Phát Âm thanh, Toast Popup và Browser Push Notification cho tin nhắn từ Khách hàng
+        if (!isAgentSender) {
+          playChime();
+
+          const targetConv = realConversations.find(
+            (c) => c.id === targetId || (targetId && c.id.toLowerCase() === targetId.toLowerCase())
+          );
+          const contactName = targetConv?.contactName || incomingData.senderName || "Khách hàng mới";
+          const messageSnippet = content || "Có tin nhắn mới";
+
+          if (targetId !== selectedConvId || document.hidden) {
+            showToast({
+              conversationId: targetId,
+              contactName,
+              content: messageSnippet,
+              channelType: incomingData.channelType || targetConv?.channelType,
+            });
+
+            sendBrowserNotification(
+              `Tin nhắn mới từ ${contactName}`,
+              {
+                body: messageSnippet,
+                tag: targetId,
+              },
+              () => {
+                handleSelectCard(toCardChannel(incomingData.channelType || targetConv?.channelType), targetId);
+              }
+            );
+          }
+        }
       }
 
       // 💥 Xử lý sự kiện Realtime Thả Cảm xúc (Message Reaction Updated)
@@ -636,7 +678,22 @@ export function InboxPageFeature() {
   }, [realConversations, selectedConvId, selectedConversation]);
 
   return (
-    <div className="flex flex-col h-full w-full overflow-hidden bg-[#090a0d] text-white" >
+    <div className="flex flex-col h-full w-full overflow-hidden bg-[#090a0d] text-white">
+      {permission !== "granted" && (
+        <div className="flex items-center justify-between px-4 py-2 bg-sky-500/10 border-b border-sky-500/20 text-xs text-sky-300 shrink-0">
+          <div className="flex items-center gap-2">
+            <span>🔔</span>
+            <span>Bật thông báo Trình duyệt để nhận Thông báo Desktop ở góc dưới màn hình Windows khi có tin nhắn mới từ khách hàng.</span>
+          </div>
+          <button
+            onClick={requestPermission}
+            className="px-3 py-1 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold rounded-lg transition text-[11px]"
+          >
+            Bật thông báo ngay
+          </button>
+        </div>
+      )}
+
       <div className="grid h-full min-h-0 w-full flex-1 grid-cols-1 divide-x divide-white/5 lg:grid-cols-[200px_250px_1fr_250px]">
         <InboxSidebar inboxCategory={inboxCategory} onSelectCategory={setInboxCategory} />
 
@@ -703,5 +760,13 @@ export function InboxPageFeature() {
         />
       </div>
     </div>
+  );
+}
+
+export function InboxPageFeature() {
+  return (
+    <MessageToastProvider>
+      <InboxPageContent />
+    </MessageToastProvider>
   );
 }
