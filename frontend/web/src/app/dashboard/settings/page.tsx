@@ -1,3 +1,4 @@
+import { WebWidgetSettings } from "@/features/dashboard/settings/components/channels/WebWidgetSettings";
 import { GeneralSettings } from "@/features/dashboard/settings/components/general-settings";
 import { TeammatesSettings } from "@/features/dashboard/settings/components/teammates/teammates-settings";
 
@@ -18,6 +19,10 @@ export default async function SettingsPage({ searchParams }: PageProps) {
   if (tab === "teammates") {
     return <TeammatesSettings />;
   }
+  if (tab === "web-widget") {
+    return <WebWidgetSettings />;
+  }
+
 
   // Convert tab key to Title Case for visual presentation
   const tabTitle = tab

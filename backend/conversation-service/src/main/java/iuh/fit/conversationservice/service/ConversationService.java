@@ -218,4 +218,23 @@ public class ConversationService {
         }
         conversationRepository.save(conversation);
     }
+    @Transactional
+    public String getOrCreateActiveConversation(String contactId, String channelType) {
+        List<Conversation> activeList = conversationRepository.findActiveConversationsByContactId(contactId);
+        if (!activeList.isEmpty()) {
+            return activeList.get(0).getId();
+        }
+        LocalDateTime now = LocalDateTime.now();
+        Conversation newConv = Conversation.builder()
+                .contactId(contactId)
+                .channelType(channelType != null ? channelType : "WEB_WIDGET")
+                .status(ConversationStatus.PENDING_AGENT) // Chờ agent tiếp nhận
+                .unreadCount(0)
+                .isSpam(false)
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+        Conversation saved = conversationRepository.save(newConv);
+        return saved.getId();
+    }
 }

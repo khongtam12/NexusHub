@@ -1,0 +1,57 @@
+import { apiClient } from "./api";
+
+export interface ChannelConfig {
+  title?: string;
+  primaryColor?: string;
+  logoUrl?: string;
+  welcomeMessage?: string;
+}
+
+export interface CreateChannelPayload {
+  tenantId?: string;
+  channelType: "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER";
+  displayName: string;
+  config: ChannelConfig;
+}
+
+export interface ChannelResponse {
+  id: string;
+  tenantId: string;
+  channelType: "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER";
+  displayName: string;
+  config: ChannelConfig | any;
+  isActive: boolean;
+  embedScriptSnippet: string;
+}
+
+export class ChannelService {
+
+  async createChannel(payload: CreateChannelPayload): Promise<ChannelResponse> {
+    const response = await apiClient.post<ChannelResponse>("/channels", payload);
+
+    return response.data;
+  }
+
+
+  async getChannelsByTenant(tenantId: string): Promise<ChannelResponse[]> {
+    const response = await apiClient.get<ChannelResponse[]>(`/channels/tenant/${tenantId}`);
+    console.log("Channels:", response.data);
+    return response.data;
+  }
+
+  async toggleChannelStatus(id: string): Promise<ChannelResponse> {
+    const response = await apiClient.patch<ChannelResponse>(`/channels/${id}/toggle`);
+    return response.data;
+  }
+
+  async updateChannel(id: string, payload: { displayName?: string; config?: ChannelConfig; isActive?: boolean }): Promise<ChannelResponse> {
+    const response = await apiClient.put<ChannelResponse>(`/channels/${id}`, payload);
+    return response.data;
+  }
+
+  async deleteChannel(id: string): Promise<void> {
+    await apiClient.delete(`/channels/${id}`);
+  }
+}
+
+export const channelService = new ChannelService();
