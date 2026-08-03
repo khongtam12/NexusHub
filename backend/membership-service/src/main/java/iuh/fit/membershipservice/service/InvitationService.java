@@ -28,8 +28,8 @@ import java.util.List;
 @Slf4j
 @Service
 public class InvitationService {
-    @Value("${url:http://localhost:3000/accept-invite}")
-    private String url;
+    @Value("${frontend.invite-url:http://localhost:3000/accept-invite}")
+    private String inviteUrl;
     private final InvitationRepository invitationRepository;
     private final RabbitTemplate rabbitTemplate;
     private final IdentityClient identityClient;
@@ -87,7 +87,7 @@ public class InvitationService {
             TenantInvitationCreatedEvent event = TenantInvitationCreatedEvent.builder()
                     .tenantId(invitation.getTenantId())
                     .email(invitation.getEmail())
-                    .inviteLink(url + "?token=" + token)
+                    .inviteLink(inviteUrl + "?token=" + token)
                     .invitedBy(invitation.getInvitedBy())
                     .nameInvited(rq.getNameInvited())
                     .build();

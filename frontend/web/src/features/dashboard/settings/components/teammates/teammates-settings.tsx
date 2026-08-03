@@ -205,7 +205,7 @@ export function TeammatesSettings() {
   const lastActiveTenantId = useAuthStore((state) => state.user?.lastActiveTenantId);
   const [activeTenantId, setActiveTenantId] = useState<string>(() => {
     if (typeof window !== "undefined") {
-      return localStorage.getItem("activeWorkspaceId") || lastActiveTenantId;
+      return localStorage.getItem("activeWorkspaceId") || lastActiveTenantId || "TE0000000002";
     }
     return lastActiveTenantId || "TE0000000002";
   });

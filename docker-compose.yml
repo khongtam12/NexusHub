@@ -1,0 +1,299 @@
+version: "3.8"
+
+networks:
+  nexushub-net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  mongo_data:
+  redis_data:
+  rabbitmq_data:
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: nexushub-postgres
+    restart: always
+    mem_limit: 1g
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+    ports:
+      - "${POSTGRES_PORT}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d
+    networks:
+      - nexushub-net
+
+  mongodb:
+    image: mongo:7.0
+    container_name: nexushub-mongo
+    restart: always
+    mem_limit: 1g
+    ports:
+      - "${MONGODB_PORT}:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - nexushub-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: nexushub-redis
+    restart: always
+    mem_limit: 256m
+    ports:
+      - "${REDIS_PORT}:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - nexushub-net
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: nexushub-rabbitmq
+    restart: always
+    mem_limit: 512m
+    ports:
+      - "${RABBITMQ_PORT}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - nexushub-net
+
+  api-gateway:
+    build:
+      context: ./backend/api-gateway
+      dockerfile: Dockerfile
+    container_name: nexushub-api-gateway
+    restart: always
+    mem_limit: 768m
+    ports:
+      - "${GATEWAY_PORT}:8080"
+    environment:
+      JWT_SIGNER_KEY: ${JWT_SIGNER_KEY}
+      IDENTITY_SERVICE_BASE_URL: ${IDENTITY_SERVICE_BASE_URL}
+      WORKSPACE_SERVICE_BASE_URL: ${WORKSPACE_SERVICE_BASE_URL}
+      MEMBERSHIP_SERVICE_BASE_URL: ${MEMBERSHIP_SERVICE_BASE_URL}
+      CHANNEL_SERVICE_BASE_URL: ${CHANNEL_SERVICE_BASE_URL}
+      NOTIFICATION_SERVICE_BASE_URL: ${NOTIFICATION_SERVICE_BASE_URL}
+      CONVERSATION_SERVICE_BASE_URL: ${CONVERSATION_SERVICE_BASE_URL}
+      MESSAGE_SERVICE_BASE_URL: ${MESSAGE_SERVICE_BASE_URL}
+      STORAGE_SERVICE_BASE_URL: ${STORAGE_SERVICE_BASE_URL}
+      WS_MESSAGE_SERVICE_URL: ${WS_MESSAGE_SERVICE_URL}
+      WEB_BASE_URL: ${WEB_BASE_URL}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+    depends_on:
+      - redis
+    networks:
+      - nexushub-net
+
+  identity-service:
+    build:
+      context: ./backend/identity-service
+      dockerfile: Dockerfile
+    container_name: nexushub-identity-service
+    restart: always
+    mem_limit: 768m
+    ports:
+      - "${IDENTITY_PORT}:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/identity-service
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      JWT_SIGNER_KEY: ${JWT_SIGNER_KEY}
+      MEMBERSHIP_SERVICE_BASE_URL: ${MEMBERSHIP_SERVICE_BASE_URL}
+    depends_on:
+      - postgres
+    networks:
+      - nexushub-net
+
+  workspace-service:
+    build:
+      context: ./backend/workspace-service
+      dockerfile: Dockerfile
+    container_name: nexushub-workspace-service
+    restart: always
+    mem_limit: 768m
+    ports:
+      - "${WORKSPACE_PORT}:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/workspace-service
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      MEMBERSHIP_SERVICE_BASE_URL: ${MEMBERSHIP_SERVICE_BASE_URL}
+    depends_on:
+      - postgres
+    networks:
+      - nexushub-net
+
+  membership-service:
+    build:
+      context: ./backend/membership-service
+      dockerfile: Dockerfile
+    container_name: nexushub-membership-service
+    restart: always
+    mem_limit: 768m
+    ports:
+      - "${MEMBERSHIP_PORT}:8083"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/membership-service
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      IDENTITY_SERVICE_BASE_URL: ${IDENTITY_SERVICE_BASE_URL}
+      FRONTEND_INVITE_URL: ${FRONTEND_INVITE_URL}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+    depends_on:
+      - postgres
+      - rabbitmq
+      - redis
+    networks:
+      - nexushub-net
+
+  channel-service:
+    build:
+      context: ./backend/channel-service
+      dockerfile: Dockerfile
+    container_name: nexushub-channel-service
+    restart: always
+    mem_limit: 768m
+    ports:
+      - "${CHANNEL_PORT}:8084"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/channel-service
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      CONTACT_SERVICE_BASE_URL: ${CONTACT_SERVICE_BASE_URL}
+      MESSAGE_SERVICE_BASE_URL: ${MESSAGE_SERVICE_BASE_URL}
+      CONVERSATION_SERVICE_BASE_URL: ${CONVERSATION_SERVICE_BASE_URL}
+    depends_on:
+      - postgres
+    networks:
+      - nexushub-net
+
+  notification-service:
+    build:
+      context: ./backend/notification-service
+      dockerfile: Dockerfile
+    container_name: nexushub-notification-service
+    restart: always
+    mem_limit: 768m
+    ports:
+      - "${NOTIFICATION_PORT}:8085"
+    environment:
+      MONGO_URI: ${MONGO_URI_NOTIFICATION}
+      MAIL_USERNAME: ${MAIL_USERNAME}
+      MAIL_PASSWORD: ${MAIL_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+    depends_on:
+      - mongodb
+      - rabbitmq
+    networks:
+      - nexushub-net
+
+  conversation-service:
+    build:
+      context: ./backend/conversation-service
+      dockerfile: Dockerfile
+    container_name: nexushub-conversation-service
+    restart: always
+    mem_limit: 768m
+    ports:
+      - "${CONVERSATION_PORT}:8086"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/conversation-service
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      CONTACT_SERVICE_BASE_URL: ${CONTACT_SERVICE_BASE_URL}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - nexushub-net
+
+  message-service:
+    build:
+      context: ./backend/message-service
+      dockerfile: Dockerfile
+    container_name: nexushub-message-service
+    restart: always
+    mem_limit: 384m
+    ports:
+      - "${MESSAGE_PORT}:8087"
+    environment:
+      PORT: 8087
+      MONGO_URI: ${MONGO_URI_MESSAGE}
+      MONGO_DB_NAME: ${MONGO_DB_NAME}
+      REDIS_ADDR: ${REDIS_ADDR}
+    depends_on:
+      - mongodb
+      - redis
+    networks:
+      - nexushub-net
+
+  storage-service:
+    build:
+      context: ./backend/storage-service
+      dockerfile: Dockerfile
+    container_name: nexushub-storage-service
+    restart: always
+    mem_limit: 256m
+    ports:
+      - "${STORAGE_PORT}:8088"
+    networks:
+      - nexushub-net
+
+  contact-service:
+    build:
+      context: ./backend/contact-service
+      dockerfile: Dockerfile
+    container_name: nexushub-contact-service
+    restart: always
+    mem_limit: 768m
+    ports:
+      - "${CONTACT_PORT}:8089"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/contact-service
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+    depends_on:
+      - postgres
+    networks:
+      - nexushub-net
+
+  web:
+    build:
+      context: ./frontend/web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL}
+        NEXT_PUBLIC_S3_BASE_URL: ${NEXT_PUBLIC_S3_BASE_URL}
+    container_name: nexushub-web
+    restart: always
+    mem_limit: 1g
+    ports:
+      - "${WEB_PORT}:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL}
+      NEXT_PUBLIC_S3_BASE_URL: ${NEXT_PUBLIC_S3_BASE_URL}
+    depends_on:
+      - api-gateway
+    networks:
+      - nexushub-net

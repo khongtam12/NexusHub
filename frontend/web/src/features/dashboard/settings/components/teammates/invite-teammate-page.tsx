@@ -120,10 +120,11 @@ export function InviteTeammatePage() {
   const handleSelectAllModule = (moduleKey: string, targetChecked: boolean) => {
     const mod = schemas.find((m) => m?.key === moduleKey);
     if (!mod || !Array.isArray(mod.permissions)) return;
+    const permissions = mod.permissions;
 
     setSelectedPermissions((prev) => {
       const updated = { ...prev };
-      mod.permissions.forEach((p) => {
+      permissions.forEach((p) => {
         updated[p.key] = targetChecked;
       });
       return updated;
