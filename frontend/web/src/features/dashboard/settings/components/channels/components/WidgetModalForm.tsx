@@ -1,0 +1,288 @@
+"use client";
+
+import React, { useState } from "react";
+import { Sparkles, X, Upload, Loader2 } from "lucide-react";
+import { storageService } from "@/services/storage.service";
+import { toast } from "@/components/ui/toast";
+import { WidgetLivePreview } from "./WidgetLivePreview";
+
+interface WidgetModalFormProps {
+  isOpen: boolean;
+  editingChannelId: string | null;
+  initialDisplayName: string;
+  initialTitle: string;
+  initialPrimaryColor: string;
+  initialLogoUrl: string;
+  initialWelcomeMessage: string;
+  onClose: () => void;
+  onSaveSuccess: (data: {
+    displayName: string;
+    title: string;
+    primaryColor: string;
+    logoUrl: string;
+    welcomeMessage: string;
+  }) => Promise<void>;
+}
+
+export function WidgetModalForm({
+  isOpen,
+  editingChannelId,
+  initialDisplayName,
+  initialTitle,
+  initialPrimaryColor,
+  initialLogoUrl,
+  initialWelcomeMessage,
+  onClose,
+  onSaveSuccess,
+}: WidgetModalFormProps) {
+  const [displayName, setDisplayName] = useState(initialDisplayName);
+  const [title, setTitle] = useState(initialTitle);
+  const [primaryColor, setPrimaryColor] = useState(initialPrimaryColor);
+  const [logoUrl, setLogoUrl] = useState(initialLogoUrl);
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [welcomeMessage, setWelcomeMessage] = useState(initialWelcomeMessage);
+  const [isSaving, setIsSaving] = useState(false);
+  const [errors, setErrors] = useState<{ displayName?: string; title?: string }>({});
+
+  if (!isOpen) return null;
+
+  const presetColors = ["#f97316", "#3b82f6", "#10b981", "#8b5cf6", "#ec4899", "#6366f1"];
+
+  const handleLogoFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setLogoFile(file);
+    setLogoUrl(URL.createObjectURL(file));
+  };
+
+  const handleSubmit = async () => {
+    const newErrors: { displayName?: string; title?: string } = {};
+
+    if (!displayName.trim()) {
+      newErrors.displayName = "Vui lòng nhập tên kênh nội bộ!";
+    }
+
+    if (!title.trim()) {
+      newErrors.title = "Vui lòng nhập tiêu đề khung chat!";
+    }
+
+    if (Object.keys(newErrors).length > 0) {
+      setErrors(newErrors);
+      toast.warning("Vui lòng bổ sung đầy đủ các thông tin bắt buộc!");
+      return;
+    }
+
+    setErrors({});
+
+    try {
+      setIsSaving(true);
+      let finalLogoUrl = logoUrl;
+
+      if (logoFile) {
+        const res = await storageService.uploadViaPresignedUrl(logoFile);
+        if (res && res.url) {
+          finalLogoUrl = res.url;
+        }
+      }
+
+      await onSaveSuccess({
+        displayName,
+        title,
+        primaryColor,
+        logoUrl: finalLogoUrl,
+        welcomeMessage,
+      });
+
+      onClose();
+    } catch (err: any) {
+      console.error("Lỗi khi lưu kênh:", err);
+      toast.error(err.message || "Lưu kênh thất bại, vui lòng thử lại!");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto animate-in fade-in duration-200">
+      <div className="bg-[#14151b] border border-slate-800 rounded-2xl max-w-4xl w-full grid grid-cols-1 md:grid-cols-2 overflow-hidden shadow-2xl">
+        {/* CỘT TRÁI: FORM NHẬP THÔNG TIN */}
+        <div className="p-6 space-y-4 border-r border-slate-800">
+          <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+            <h3 className="font-bold text-sm text-white flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-orange-400" />
+              <span>{editingChannelId ? "Chỉnh Sửa Kênh Web Widget" : "Khởi Tạo Kênh Web Widget"}</span>
+            </h3>
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-slate-500 hover:text-slate-300 p-1 text-xs cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div>
+            <label className="text-xs text-slate-400 block mb-1 font-medium">
+              Tên Kênh Nội Bộ <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              placeholder="VD: Website Bán Hàng Chi Nhánh 1"
+              value={displayName}
+              onChange={(e) => {
+                setDisplayName(e.target.value);
+                if (errors.displayName) setErrors((prev) => ({ ...prev, displayName: undefined }));
+              }}
+              className={`w-full bg-[#090a0d] border rounded-xl p-2.5 text-xs text-white outline-none transition ${
+                errors.displayName
+                  ? "border-rose-500 focus:border-rose-500 ring-1 ring-rose-500/30 bg-rose-500/5"
+                  : "border-slate-800 focus:border-orange-500"
+              }`}
+            />
+            {errors.displayName && (
+              <p className="text-rose-400 text-[11px] mt-1.5 flex items-center gap-1 font-medium animate-in fade-in duration-150">
+                {errors.displayName}
+              </p>
+            )}
+          </div>
+
+          <div>
+            <label className="text-xs text-slate-400 block mb-1 font-medium">
+              Tiêu Đề Khung Chat (Hiển thị khách thấy) <span className="text-rose-500">*</span>
+            </label>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }));
+              }}
+              className={`w-full bg-[#090a0d] border rounded-xl p-2.5 text-xs text-white outline-none transition ${
+                errors.title
+                  ? "border-rose-500 focus:border-rose-500 ring-1 ring-rose-500/30 bg-rose-500/5"
+                  : "border-slate-800 focus:border-orange-500"
+              }`}
+            />
+            {errors.title && (
+              <p className="text-rose-400 text-[11px] mt-1.5 flex items-center gap-1 font-medium animate-in fade-in duration-150">
+                {errors.title}
+              </p>
+            )}
+          </div>
+
+          {/* CHỌN LOGO TỪ MÁY TÍNH */}
+          <div>
+            <label className="text-xs text-slate-400 block mb-1 font-medium">Logo Thương Hiệu (Tải từ máy)</label>
+            <div className="flex items-center gap-3">
+              <label className="flex-1 cursor-pointer bg-[#090a0d] border border-slate-800 hover:border-orange-500/80 rounded-xl p-2.5 text-xs text-slate-300 flex items-center justify-between transition">
+                <span className="truncate flex items-center gap-2">
+                  <Upload className="w-3.5 h-3.5 text-orange-400 shrink-0" />
+                  <span>
+                    {logoFile ? `Đã chọn: ${logoFile.name}` : logoUrl ? "Đã cập nhật logo" : "Chọn tệp logo từ máy..."}
+                  </span>
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={isSaving}
+                  onChange={handleLogoFileSelect}
+                  className="hidden"
+                />
+              </label>
+
+              {logoUrl && (
+                <div className="flex items-center gap-2">
+                  <img
+                    src={logoUrl}
+                    alt="Logo Preview"
+                    className="w-9 h-9 rounded-full object-cover border border-slate-700 shadow-md"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLogoUrl("");
+                      setLogoFile(null);
+                    }}
+                    className="text-xs text-rose-400 hover:text-rose-300 p-1 cursor-pointer"
+                    title="Xóa logo"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* BẢNG CHỌN MÀU (COLOR PICKER) */}
+          <div>
+            <label className="text-xs text-slate-400 block mb-2 font-medium">Màu Sắc Chủ Đạo (Theme Color)</label>
+            <div className="flex items-center gap-2.5 mb-2">
+              {presetColors.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  onClick={() => setPrimaryColor(c)}
+                  className={`w-7 h-7 rounded-full transition transform hover:scale-110 cursor-pointer ${
+                    primaryColor === c ? "ring-2 ring-white scale-110 shadow-lg" : ""
+                  }`}
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+              <input
+                type="color"
+                value={primaryColor}
+                onChange={(e) => setPrimaryColor(e.target.value)}
+                className="w-8 h-8 rounded-lg border-none cursor-pointer bg-transparent"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs text-slate-400 block mb-1 font-medium font-medium">Lời Chào Mặc Định</label>
+            <textarea
+              rows={2}
+              value={welcomeMessage}
+              onChange={(e) => setWelcomeMessage(e.target.value)}
+              className="w-full bg-[#090a0d] border border-slate-800 rounded-xl p-2.5 text-xs text-white outline-none focus:border-orange-500 transition"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 bg-slate-800 text-xs rounded-xl hover:bg-slate-700 text-slate-300 transition cursor-pointer"
+            >
+              Hủy Bỏ
+            </button>
+            <button
+              type="button"
+              onClick={handleSubmit}
+              disabled={isSaving}
+              className="px-5 py-2 bg-orange-500 hover:bg-orange-600 disabled:opacity-50 font-semibold text-xs rounded-xl flex items-center gap-2 shadow-lg shadow-orange-500/20 active:scale-95 transition cursor-pointer"
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Đang lưu...</span>
+                </>
+              ) : (
+                <span>{editingChannelId ? "Lưu Cập Nhật" : "Lưu & Tạo Kênh"}</span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* CỘT PHẢI: LIVE PREVIEW */}
+        <WidgetLivePreview
+          displayName={displayName}
+          title={title}
+          primaryColor={primaryColor}
+          logoUrl={logoUrl}
+          welcomeMessage={welcomeMessage}
+        />
+      </div>
+    </div>
+  );
+}

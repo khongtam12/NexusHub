@@ -340,7 +340,12 @@ function InboxPageContent() {
     });
 
     setReplyingToMessage(null);
-    setMessages((prev) => [...prev, newMsg]);
+    setMessages((prev) => {
+      if (newMsg?.id && prev.some((m) => m.id === newMsg.id)) {
+        return prev;
+      }
+      return [...prev, newMsg];
+    });
 
     setRealConversations((prevList) => {
       const convIndex = prevList.findIndex((c) => c.id === targetConvId || c.id === selectedConvId);

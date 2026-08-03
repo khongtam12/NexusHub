@@ -2,7 +2,11 @@ package iuh.fit.channelservice.model;
 
 import jakarta.persistence.*;
 import lombok.*;
-import org.springframework.boot.jackson.autoconfigure.JacksonProperties;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import java.util.Map;
+
 @Getter
 @Setter
 @Builder
@@ -27,8 +31,9 @@ public class TenantChannel {
     @Column(name = "display_name", nullable = false)
     private String displayName;
 
-    @Column(columnDefinition = "jsonb")
-    private String config;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "config", columnDefinition = "jsonb")
+    private Map<String, Object> config;
 
     @Column(name = "is_active", nullable = false)
     private boolean isActive;

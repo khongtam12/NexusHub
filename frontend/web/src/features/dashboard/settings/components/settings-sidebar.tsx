@@ -71,14 +71,29 @@ export function SettingsSidebar() {
         { id: "brands", name: "Brands", tabKey: "brands", icon: "brands" },
         { id: "security", name: "Security", tabKey: "security", icon: "security", badge: "⚠️" },
         { id: "multilingual", name: "Multilingual", tabKey: "multilingual", icon: "multilingual" },
+
       ],
     },
     { name: "Subscription" },
-    { name: "Channels" },
+    {
+      name: "Channels", items: [
+        { id: "web-widget", name: "Web Widget", tabKey: "web-widget" },
+        { id: "whatsapp", name: "WhatsApp", tabKey: "whatsapp" },
+        { id: "facebook", name: "Facebook", tabKey: "facebook" },
+        { id: "instagram", name: "Instagram", tabKey: "instagram" },
+        { id: "telegram", name: "Telegram", tabKey: "telegram" },
+        { id: "viber", name: "Viber", tabKey: "viber" },
+        { id: "tiktok", name: "TikTok", tabKey: "tiktok" },
+        { id: "line", name: "Line", tabKey: "line" },
+        { id: "wechat", name: "WeChat", tabKey: "wechat" },
+      ]
+    },
+
     { name: "Inbox" },
     { name: "AI & Automation" },
     { name: "Integrations" },
     { name: "Data" },
+
   ];
 
   return (

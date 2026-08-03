@@ -1,0 +1,219 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { channelService, ChannelResponse } from "@/services/channel.service";
+import { useAuthStore } from "@/stores/auth-store";
+import { toast } from "@/components/ui/toast";
+import { ConfirmModal } from "@/components/ui/confirm-modal";
+import { Plus, Globe, MessageSquare, Loader2 } from "lucide-react";
+
+import { ChannelCard } from "./components/ChannelCard";
+import { WidgetModalForm } from "./components/WidgetModalForm";
+import { CodeSnippetModal } from "./components/CodeSnippetModal";
+
+export function WebWidgetSettings() {
+    const user = useAuthStore((state) => state.user);
+    const tenantId = user?.lastActiveTenantId;
+
+    const [channels, setChannels] = useState<ChannelResponse[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+
+    // State Modal & Action Target
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [editingChannel, setEditingChannel] = useState<ChannelResponse | null>(null);
+    const [selectedSnippet, setSelectedSnippet] = useState<string | null>(null);
+    const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+
+    // Load danh sách kênh từ DB
+    useEffect(() => {
+        if (tenantId) {
+            loadChannels();
+        }
+    }, [tenantId]);
+
+    const loadChannels = async () => {
+        try {
+            setIsLoading(true);
+            if (!tenantId) return;
+            const data = await channelService.getChannelsByTenant(tenantId);
+            setChannels(data);
+        } catch (err: any) {
+            console.error("Lỗi lấy danh sách kênh:", err);
+        } finally {
+            setIsLoading(false);
+        }
+    };
+
+    // Bật / Tắt trạng thái kênh qua API
+    const handleToggleStatus = async (id: string) => {
+        try {
+            const updated = await channelService.toggleChannelStatus(id);
+            setChannels((prev) => prev.map((c) => (c.id === id ? updated : c)));
+            const isNowActive = updated.isActive ?? (updated as any).active;
+            toast.success(isNowActive ? "Đã BẬT kênh kết nối thành công" : "Đã TẮT (tạm dừng) kênh kết nối");
+        } catch (err: any) {
+            console.error("Lỗi chuyển trạng thái kênh:", err);
+            toast.error("Không thể thay đổi trạng thái kênh!");
+        }
+    };
+
+    // Mở Modal Tạo Mới
+    const handleOpenCreateModal = () => {
+        setEditingChannel(null);
+        setIsModalOpen(true);
+    };
+
+    // Mở Modal Chỉnh Sửa
+    const handleOpenEditModal = (ch: ChannelResponse) => {
+        setEditingChannel(ch);
+        setIsModalOpen(true);
+    };
+
+    // Xử lý Lưu Kênh (Tạo mới hoặc Cập nhật)
+    const handleSaveChannel = async (formData: {
+        displayName: string;
+        title: string;
+        primaryColor: string;
+        logoUrl: string;
+        welcomeMessage: string;
+    }) => {
+        if (editingChannel) {
+            // API Update
+            const updatedChannel = await channelService.updateChannel(editingChannel.id, {
+                displayName: formData.displayName,
+                config: {
+                    title: formData.title,
+                    primaryColor: formData.primaryColor,
+                    logoUrl: formData.logoUrl,
+                    welcomeMessage: formData.welcomeMessage,
+                },
+            });
+
+            setChannels((prev) => prev.map((c) => (c.id === editingChannel.id ? updatedChannel : c)));
+            toast.success("Đã cập nhật cấu hình kênh thành công");
+        } else {
+            // API Create
+            const createdChannel = await channelService.createChannel({
+                tenantId: tenantId,
+                channelType: "WEB_WIDGET",
+                displayName: formData.displayName,
+                config: {
+                    title: formData.title,
+                    primaryColor: formData.primaryColor,
+                    logoUrl: formData.logoUrl,
+                    welcomeMessage: formData.welcomeMessage,
+                },
+            });
+
+            setChannels([createdChannel, ...channels]);
+            toast.success("Tạo Kênh Web Widget mới thành công");
+        }
+    };
+
+    // Xử lý Xóa Kênh
+    const handleConfirmDelete = async () => {
+        if (!deleteTargetId) return;
+        try {
+            await channelService.deleteChannel(deleteTargetId);
+            setChannels((prev) => prev.filter((c) => c.id !== deleteTargetId));
+            toast.success("Đã xóa kênh kết nối thành công");
+        } catch (err: any) {
+            console.error("Lỗi xóa kênh:", err);
+            toast.error("Xóa kênh thất bại, vui lòng thử lại!");
+        } finally {
+            setDeleteTargetId(null);
+        }
+    };
+
+    return (
+        <div className="p-8 max-w-6xl space-y-6 text-white">
+            {/* Header Trang Cấu Hình */}
+            <div className="flex items-center justify-between">
+                <div>
+                    <h2 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                        <span>Quản Lý Kênh Web Widget</span>
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-1">
+                        Tự do cấu hình thương hiệu, màu sắc, logo và nhúng bong bóng chat vào website của bạn.
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    onClick={handleOpenCreateModal}
+                    className="px-4 py-2 bg-orange-500 hover:bg-orange-600 font-semibold text-xs rounded-xl transition flex items-center gap-2 shadow-lg shadow-orange-500/20 active:scale-95 cursor-pointer"
+                >
+                    <Plus className="w-4 h-4" />
+                    <span>Tạo Kênh Web Widget Mới</span>
+                </button>
+            </div>
+
+            {/* Danh sách Kênh */}
+            {isLoading ? (
+                <div className="p-12 text-center text-xs text-slate-400 flex flex-col items-center justify-center gap-3">
+                    <Loader2 className="w-6 h-6 animate-spin text-orange-500" />
+                    <span>Đang tải danh sách kênh kết nối...</span>
+                </div>
+            ) : channels.length === 0 ? (
+                <div className="p-12 text-center border border-dashed border-slate-800 rounded-2xl space-y-3 bg-[#14151b]/40 backdrop-blur-sm">
+                    <div className="mx-auto w-12 h-12 rounded-2xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400">
+                        <MessageSquare className="w-6 h-6" />
+                    </div>
+                    <p className="text-sm text-slate-200 font-medium">Chưa có kênh Web Widget nào được tạo</p>
+                    <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                        Khởi tạo kênh Web Widget đầu tiên để tiếp nhận và chăm sóc khách hàng trực tiếp trên website của bạn.
+                    </p>
+                    <button
+                        type="button"
+                        onClick={handleOpenCreateModal}
+                        className="mt-2 px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white font-semibold text-xs rounded-xl transition inline-flex items-center gap-2 shadow-md cursor-pointer"
+                    >
+                        <Plus className="w-4 h-4" />
+                        <span>Tạo Kênh Đầu Tiên</span>
+                    </button>
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {channels.map((ch) => (
+                        <ChannelCard
+                            key={ch.id}
+                            channel={ch}
+                            onToggleStatus={handleToggleStatus}
+                            onEdit={handleOpenEditModal}
+                            onShowSnippet={setSelectedSnippet}
+                            onDelete={setDeleteTargetId}
+                        />
+                    ))}
+                </div>
+            )}
+
+            {/* Modal Form Cấu Hình Kênh */}
+            <WidgetModalForm
+                key={editingChannel ? editingChannel.id : "create"}
+                isOpen={isModalOpen}
+                editingChannelId={editingChannel ? editingChannel.id : null}
+                initialDisplayName={editingChannel?.displayName || ""}
+                initialTitle={editingChannel?.config?.title || "Hỗ Trợ Khách Hàng"}
+                initialPrimaryColor={editingChannel?.config?.primaryColor || "#f97316"}
+                initialLogoUrl={editingChannel?.config?.logoUrl || ""}
+                initialWelcomeMessage={editingChannel?.config?.welcomeMessage || "Xin chào! Chúng tôi có thể giúp gì cho bạn?"}
+                onClose={() => setIsModalOpen(false)}
+                onSaveSuccess={handleSaveChannel}
+            />
+
+            {/* Modal Snippet Mã Nhúng */}
+            <CodeSnippetModal snippet={selectedSnippet} onClose={() => setSelectedSnippet(null)} />
+
+            {/* Modal Xác Nhận Xóa Kênh */}
+            <ConfirmModal
+                isOpen={!!deleteTargetId}
+                title="Xác Nhận Xóa Kênh Kết Nối?"
+                description="Hành động này sẽ xóa hoàn toàn kênh khỏi hệ thống và ngừng tiếp nhận tin nhắn từ Web Widget. Bạn có chắc chắn muốn tiếp tục?"
+                confirmText="Xóa Kênh"
+                cancelText="Hủy Bỏ"
+                variant="danger"
+                onClose={() => setDeleteTargetId(null)}
+                onConfirm={handleConfirmDelete}
+            />
+        </div>
+    );
+}

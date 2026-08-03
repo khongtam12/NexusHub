@@ -5,6 +5,7 @@ import iuh.fit.conversationservice.dto.response.ApiResponse;
 import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
 import iuh.fit.conversationservice.dto.response.ConversationListResponse;
 import iuh.fit.conversationservice.service.ConversationService;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -48,5 +49,13 @@ public class ConversationController {
     public ApiResponse<Void> markAsUnRead(@PathVariable String id) {
         conversationService.markAsUnRead(id);
         return ApiResponse.success(null);
+    }
+    @PostMapping("/public/active")
+    public ResponseEntity<String> getOrCreateActiveConversation(
+            @RequestParam String contactId,
+            @RequestParam(required = false, defaultValue = "WEB_WIDGET") String channelType
+    ) {
+        String conversationId = conversationService.getOrCreateActiveConversation(contactId, channelType);
+        return ResponseEntity.ok(conversationId);
     }
 }

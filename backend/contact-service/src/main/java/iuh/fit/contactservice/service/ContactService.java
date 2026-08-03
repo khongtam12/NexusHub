@@ -1,23 +1,29 @@
 package iuh.fit.contactservice.service;
 
+import iuh.fit.contactservice.dto.request.CreateGuestContactRequest;
 import iuh.fit.contactservice.dto.response.ContactResponse;
 import iuh.fit.contactservice.mapper.ContactMapper;
-import iuh.fit.contactservice.model.Contact;
+import iuh.fit.contactservice.model.*;
+import iuh.fit.contactservice.repository.ChannelRepository;
 import iuh.fit.contactservice.repository.ContactRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class ContactService {
     private final ContactRepository contactRepository;
     private final ContactMapper contactMapper;
+    private final ChannelRepository channelRepository;
 
-    public ContactService(ContactRepository contactRepository, ContactMapper contactMapper) {
+    public ContactService(ContactRepository contactRepository, ContactMapper contactMapper,
+            ChannelRepository channelRepository) {
         this.contactRepository = contactRepository;
         this.contactMapper = contactMapper;
+        this.channelRepository = channelRepository;
     }
 
     @Transactional(readOnly = true)
@@ -35,5 +41,51 @@ public class ContactService {
         return contactRepository.findByIdIn(ids.stream().toList()).stream()
                 .map(contactMapper::toContactResponse)
                 .toList();
+    }
+
+    @Transactional
+    public String getOrCreateGuestContact(CreateGuestContactRequest request) {
+        Optional<Contact> existing = contactRepository.findByTenantAndChannelUser(
+                request.getTenantId(),
+                ChannelType.WEB_WIDGET,
+                request.getGuestId());
+        if (existing.isPresent()) {
+            Contact contact = existing.get();
+            String newName=request.getName();
+            if (newName != null && !newName.isBlank()
+                    && !"Khách hàng vãng lai".equalsIgnoreCase(newName)
+                    && !"Khách vãng lai".equalsIgnoreCase(newName)) {
+
+                if("Khách hàng vãng lại".equalsIgnoreCase(contact.getName())
+                        ||"Khách vãng lai".equalsIgnoreCase(contact.getName())
+                        || newName.equalsIgnoreCase(contact.getName()))
+                  {
+                    contact.setName(newName);
+                    contactRepository.save(contact);
+                      System.out.println(" [contact-service] Đã tự động cập nhật tên Contact thành: " + newName);
+
+                  }
+            }
+
+
+            return contact.getId();
+        }
+        Contact newContact = Contact.builder()
+                .tenantId(request.getTenantId())
+                .name(request.getName() != null ? request.getName() : "Khách hàng vãng lai")
+                .type(ContactType.GUEST)
+                .status(ContactStatus.ACTIVE)
+                .build();
+        ContactChannel channelMapping = ContactChannel.builder()
+                .channelType(ChannelType.WEB_WIDGET)
+                .externalUserId(request.getGuestId())
+                .contact(newContact)
+                .build();
+        newContact.getChannels().add(channelMapping);
+        Contact savedContact = contactRepository.save(newContact);
+        channelRepository.save(channelMapping);
+        System.out.println("saved contact: " + savedContact.getId());
+        return savedContact.getId();
+
     }
 }
