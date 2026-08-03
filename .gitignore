@@ -1,0 +1,43 @@
+# ====================================================
+# NEXUSHUB GITIGNORE CONFIGURATION
+# ====================================================
+
+# 1. Environment Secrets (CRITICAL: Never commit real passwords)
+.env
+.env.local
+.env.production
+*.env.local
+
+# 2. Build & Output Directories
+target/
+bin/
+out/
+build/
+dist/
+.next/
+.turbo/
+
+# 3. Dependencies
+node_modules/
+.pnpm-store/
+
+# 4. IDE & Editor files
+.idea/
+.vscode/
+*.swp
+*.swo
+*.iml
+.project
+.classpath
+.settings/
+
+# 5. OS & Temporary files
+.DS_Store
+Thumbs.db
+*.log
+tmp/
+temp/
+
+# 6. Docker & Local Data
+postgres_data/
+mongo_data/
