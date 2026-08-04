@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Xác thực tài khoản</title>
+</head>
+<body style="font-family: Arial, sans-serif; background-color: #f4f5f7; padding: 20px;">
+<div style="max-width: 500px; margin: 0 auto; background: #ffffff; padding: 30px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05);">
+    <h2 style="color: #111827; text-align: center;">Mã xác thực tài khoản NexusHub</h2>
+    <p style="color: #4b5563; font-size: 15px;">Xin chào <b th:text="${name}">Bạn</b>,</p>
+    <p style="color: #4b5563; font-size: 15px;">Cảm ơn bạn đã đăng ký tài khoản! Mã xác thực (OTP) của bạn là:</p>
+
+    <div style="text-align: center; margin: 25px 0;">
+        <span style="font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #4f46e5; background: #eef2ff; padding: 12px 24px; border-radius: 8px; border: 1px dashed #6366f1;" th:text="${otpCode}">123456</span>
+    </div>
+
+    <p style="color: #6b7280; font-size: 13px; text-align: center;">Mã này có hiệu lực trong vòng <b>5 phút</b>. Vui lòng không chia sẻ mã này với bất kỳ ai.</p>
+</div>
+</body>
+</html>

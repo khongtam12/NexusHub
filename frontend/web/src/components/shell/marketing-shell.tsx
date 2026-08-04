@@ -49,6 +49,13 @@ export function MarketingHeader() {
           </button>
           <button
             type="button"
+            onClick={() => router.push("/register")}
+            className="hidden rounded-full border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-300 hover:text-slate-950 sm:inline-flex"
+          >
+            Register
+          </button>
+          <button
+            type="button"
             onClick={() => router.push("/dashboard")}
             className="hidden rounded-full border border-slate-200 px-4 py-2 text-sm font-medium text-slate-700 transition hover:border-slate-300 hover:text-slate-950 sm:inline-flex"
           >

@@ -1,4 +1,4 @@
-package iuh.fit.identityservice.dto.event;
+package iuh.fit.notificationservice.dto.event;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

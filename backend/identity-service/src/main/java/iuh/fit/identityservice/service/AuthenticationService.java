@@ -6,22 +6,26 @@ import com.nimbusds.jose.crypto.MACVerifier;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import iuh.fit.identityservice.client.MembershipClient;
-import iuh.fit.identityservice.dto.request.AuthenticationRequest;
-import iuh.fit.identityservice.dto.request.ChangePasswordRequest;
-import iuh.fit.identityservice.dto.request.RegisterRequest;
+import iuh.fit.identityservice.client.WorkSpaceClient;
+import iuh.fit.identityservice.dto.event.SendOtpEvent;
+import iuh.fit.identityservice.dto.request.*;
 import iuh.fit.identityservice.dto.response.AuthenticationResponse;
+import iuh.fit.identityservice.dto.response.TenantResponse;
 import iuh.fit.identityservice.dto.response.UserDTO;
 import iuh.fit.identityservice.mapper.UserMapper;
 import iuh.fit.identityservice.exception.AppException;
 import iuh.fit.identityservice.exception.ErrorCode;
+import iuh.fit.identityservice.model.OtpVerification;
 import iuh.fit.identityservice.model.User;
 import iuh.fit.identityservice.model.UserRefreshToken;
 import iuh.fit.identityservice.model.enums.UserStatus;
+import iuh.fit.identityservice.repository.OtpVerificationRepository;
 import iuh.fit.identityservice.repository.UserRefreshTokenRepository;
 import iuh.fit.identityservice.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.NonFinal;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -29,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.text.ParseException;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -44,14 +49,15 @@ public class AuthenticationService {
     private final UserRefreshTokenRepository refreshTokenRepository;
     private final PasswordEncoder passwordEncoder;
     private final MembershipClient membershipClient;
+    private final WorkSpaceClient workSpaceClient;
+    private final OtpVerificationRepository otpVerificationRepository;
+    private final RabbitTemplate rabbitTemplate;
     @NonFinal
     @Value("${jwt.signer-key}")
     protected String JWT_SIGNER_KEY;
 
     private static final long ACCESS_TOKEN_MINUTES = 15;
     private static final long REFRESH_TOKEN_DAYS = 7;
-
-
 
     public AuthenticationResponse authenticate(AuthenticationRequest request) {
         User user = userRepository.findUserByEmail(request.getEmail())
@@ -76,7 +82,6 @@ public class AuthenticationService {
                 .build();
     }
 
-
     @Transactional
     public UserDTO register(RegisterRequest request) {
         if (userRepository.findUserByEmail(request.getEmail()).isPresent()) {
@@ -88,12 +93,99 @@ public class AuthenticationService {
                 .password(passwordEncoder.encode(request.getPassword()))
                 .firstName(request.getFirstName())
                 .lastName(request.getLastName())
+                .status(UserStatus.PENDING_VERIFICATION)
                 .build();
 
-        user = userRepository.save(user);
+        user = userRepository.saveAndFlush(user);
+
+        String tenantName = (request.getCompanyName() != null && !request.getCompanyName().isBlank())
+                ? request.getCompanyName()
+                : (user.getFirstName() + " " + user.getLastName()).trim() + "'s Workspace";
+
+        TenantDTO dto = TenantDTO.builder()
+                .creatorUserId(user.getId())
+                .name(tenantName)
+                .maxAgents(request.getMaxAgents() != null ? request.getMaxAgents() : 5)
+                .build();
+        TenantResponse tenant = workSpaceClient.createTenant(dto);
+        try {
+            CreateTenantMemberRequest rq = CreateTenantMemberRequest.builder()
+                    .userId(user.getId())
+                    .tenantId(tenant.getId())
+                    .joinedAt(LocalDateTime.now())
+                    .build();
+            membershipClient.create(rq);
+        } catch (Exception e) {
+            log.warn(
+                    "Notice: Member creation call in identity-service (already created by workspace-service or handled): {}",
+                    e.getMessage());
+        }
+
+        // Sinh mã OTP và gửi email xác thực qua RabbitMQ
+        generateAndSendOtp(user.getEmail(), user.getFirstName());
+
         return UserMapper.toUserDTO(user);
     }
 
+    @Transactional
+    public AuthenticationResponse verifyOtp(VerifyOtpRequest request) {
+        OtpVerification otp = otpVerificationRepository
+                .findByEmailAndOtpCodeAndIsUsedFalse(request.getEmail(), request.getOtpCode())
+                .orElseThrow(() -> new AppException(ErrorCode.INVALID_OTP));
+        if (otp.getExpiryTime().isBefore(LocalDateTime.now())) {
+            throw new AppException(ErrorCode.INVALID_OTP);
+        }
+        otp.setUsed(true);
+        otpVerificationRepository.save(otp);
+
+        User user = userRepository.findUserByEmail(request.getEmail())
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+        user.setStatus(UserStatus.ACTIVE);
+        userRepository.save(user);
+
+        String accessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES);
+        String refreshToken = generateRefreshTokenAndSave(user);
+
+        return AuthenticationResponse.builder()
+                .accessToken(accessToken)
+                .refreshToken(refreshToken)
+                .userId(user.getId())
+                .authenticated(true)
+                .build();
+    }
+
+    private void generateAndSendOtp(String email, String firstName) {
+        String otpCode = String.format("%06d", new SecureRandom().nextInt(1000000));
+        OtpVerification otp = OtpVerification.builder()
+                .email(email)
+                .otpCode(otpCode)
+                .expiryTime(LocalDateTime.now().plusMinutes(5))
+                .isUsed(false)
+                .build();
+        otpVerificationRepository.save(otp);
+
+        SendOtpEvent event = SendOtpEvent.builder()
+                .email(email)
+                .otpCode(otpCode)
+                .name(firstName != null ? firstName : "Bạn")
+                .build();
+        try {
+            rabbitTemplate.convertAndSend("auth.otp", event);
+            System.out.println("Đã gửi OTP tới {}: " + email);
+        } catch (Exception e) {
+            log.error("Lỗi khi gửi sự kiện OTP qua RabbitMQ:{}", e.getMessage());
+        }
+
+    }
+
+    public void resendOtp(ResendOtpRequest request) {
+        User user = userRepository.findUserByEmail(request.getEmail())
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+        if (user.getStatus() == UserStatus.ACTIVE) {
+            throw new IllegalStateException("Tài khoản đã xác thực trước đó");
+        }
+        generateAndSendOtp(user.getEmail(), user.getFirstName());
+    }
 
     public UserDTO getCurrentUser(String token) throws JOSEException, ParseException {
         JWTClaimsSet claims = verifyAccessToken(token);
@@ -114,7 +206,6 @@ public class AuthenticationService {
         return dto;
     }
 
-
     @Transactional
     public AuthenticationResponse refreshToken(String rawRefreshToken) throws JOSEException, ParseException {
         JWTClaimsSet claims = verifyRefreshToken(rawRefreshToken);
@@ -132,7 +223,8 @@ public class AuthenticationService {
         }
 
         if (storedToken.getRevokedAt() != null) {
-            // Token đã bị thu hồi => có thể bị tấn công replay, thu hồi tất cả token của user
+            // Token đã bị thu hồi => có thể bị tấn công replay, thu hồi tất cả token của
+            // user
             log.warn("Refresh token replay detected for user: {}", userId);
             refreshTokenRepository.revokeAllByUserId(userId);
             throw new AppException(ErrorCode.UNAUTHENTICATED);
@@ -160,7 +252,6 @@ public class AuthenticationService {
                 .build();
     }
 
-
     @Transactional
     public void logout(String rawRefreshToken) {
         try {
@@ -174,7 +265,6 @@ public class AuthenticationService {
             log.warn("Logout error (token may already be invalid): {}", e.getMessage());
         }
     }
-
 
     @Transactional
     public void changePassword(String accessToken, ChangePasswordRequest request) throws JOSEException, ParseException {
@@ -206,7 +296,6 @@ public class AuthenticationService {
         user.setLastActiveTenantId(tenantId);
         userRepository.save(user);
     }
-
 
     public JWTClaimsSet verifyAccessToken(String token) throws JOSEException, ParseException {
         return verifyToken(token);
@@ -261,7 +350,6 @@ public class AuthenticationService {
         }
     }
 
-
     @Transactional
     protected String generateRefreshTokenAndSave(User user) {
         String jti = UUID.randomUUID().toString();
@@ -310,7 +398,5 @@ public class AuthenticationService {
             throw new RuntimeException("Hash error", e);
         }
     }
-
-
 
 }

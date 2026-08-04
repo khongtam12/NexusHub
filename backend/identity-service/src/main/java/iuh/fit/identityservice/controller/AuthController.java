@@ -1,8 +1,6 @@
 package iuh.fit.identityservice.controller;
 
-import iuh.fit.identityservice.dto.request.AuthenticationRequest;
-import iuh.fit.identityservice.dto.request.ChangePasswordRequest;
-import iuh.fit.identityservice.dto.request.RegisterRequest;
+import iuh.fit.identityservice.dto.request.*;
 import iuh.fit.identityservice.dto.response.ApiResponse;
 import iuh.fit.identityservice.dto.response.AuthenticationResponse;
 import iuh.fit.identityservice.dto.response.UserDTO;
@@ -58,7 +56,42 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created(authService.register(request)));
     }
+    @PostMapping("/verify-otp")
+    public ResponseEntity<?> verifyOtp(@RequestBody VerifyOtpRequest request,HttpServletResponse response) {
+        try {
+            AuthenticationResponse authRes = authService.verifyOtp(request);
+            CookieUtil.setAuthCookies(response, authRes);
+            return ResponseEntity.ok(ApiResponse.success(Map.of(
+                    "userId",authRes.getUserId(),
+                    "authenticated", true
+            )));
+        }catch (AppException e){
+            return ResponseEntity.badRequest().body(ApiResponse.builder()
+                    .status(e.getErrorCode().getCode())
+                    .message(e.getErrorCode().getMessage())
+                    .build()
+            );
+        }catch (Exception e){
+            return ResponseEntity.internalServerError().body(ApiResponse.builder().status(500)
+                    .message("Xác thực OTP thất bại. Vui lòng thử lại sau")
+            .build());
+        }
 
+    }
+    @PostMapping("/resend-otp")
+    public ResponseEntity<?> resendOtp(@RequestBody ResendOtpRequest request){
+        try {
+            authService.resendOtp(request);
+            return ResponseEntity.ok(ApiResponse.success("Mã OTP mới đã được gửi đến email của bạn."));
+
+        }catch (Exception e){
+            return ResponseEntity.badRequest().body(ApiResponse.builder()
+                    .status(400)
+                    .message(e.getMessage())
+                    .build()
+            );
+        }
+}
 
     @GetMapping("/me")
     public ResponseEntity<?> getCurrentUser(

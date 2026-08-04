@@ -16,7 +16,8 @@ public enum EmailTemplateType {
     WELCOME("welcome"),
 
     /** (Dự phòng tương lai) Yêu cầu đặt lại mật khẩu */
-    PASSWORD_RESET("password-reset");
+    PASSWORD_RESET("password-reset"),
+    OTP_VERIFICATION("otp-verification");
 
     private final String templateName;
 

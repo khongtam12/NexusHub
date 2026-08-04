@@ -42,6 +42,11 @@ public class MemberService {
 
     @Transactional
     public TenantMember create(CreateTenantMemberRequest request) {
+        Optional<TenantMember> existing = memberRepository.findByTenantIdAndUserId(request.getTenantId(), request.getUserId());
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+
         TenantMember tenantMember = TenantMember.builder()
                 .tenantId(request.getTenantId())
                 .userId(request.getUserId())

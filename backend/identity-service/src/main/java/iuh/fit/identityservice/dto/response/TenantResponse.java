@@ -1,4 +1,4 @@
-package iuh.fit.workspaceservice.dto.response;
+package iuh.fit.identityservice.dto.response;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
