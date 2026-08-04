@@ -59,8 +59,9 @@ function LoginForm() {
       <header className="flex w-full items-center justify-between px-6 py-5 md:px-[60px]">
         <div className="flex items-center">
           <div
-            className="flex h-9 w-9 items-center justify-center rounded-lg bg-black text-white"
+            className="cursor-pointer flex h-9 w-9 items-center justify-center rounded-lg bg-black text-white"
             aria-label="Intercom Logo"
+            onClick={() => router.push("/")}
           >
             <svg viewBox="0 0 32 32" className="h-6 w-6 fill-current">
               <path d="M6 8h2v16H6zm4-3h2v22h-2zm4 6h2v10h-2zm4-3h2v16h-2zm4 6h2v10h-2zm4-3h2v22h-2z" />

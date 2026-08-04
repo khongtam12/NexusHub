@@ -13,4 +13,6 @@ public class RegisterRequest {
     private String password;
     private String firstName;
     private String lastName;
+    private Integer maxAgents;
+    private String companyName;
 }
