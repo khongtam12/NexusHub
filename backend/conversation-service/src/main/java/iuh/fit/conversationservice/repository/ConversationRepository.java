@@ -16,4 +16,6 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
     Page<Conversation> findByAssignedAgentIdOrderByLastMessageSentAtDesc(String assignedAgentId, Pageable pageable);
     @Query("SELECT c FROM Conversation c WHERE c.contactId = :contactId AND c.status != 'RESOLVED' ORDER BY c.createdAt DESC")
     List<Conversation> findActiveConversationsByContactId(@Param("contactId") String contactId);
+    
+    long countByAssignedAgentIdAndStatusNot(String assignedAgentId, iuh.fit.conversationservice.model.ConversationStatus status);
 }

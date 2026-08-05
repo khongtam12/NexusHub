@@ -21,6 +21,29 @@ export interface ConversationListItem {
 
 }
 
+export interface CreateTeamInboxRequest {
+  userId: string;
+  tenantId: string;
+  name: string;
+  description: string;
+  assignmentMethod: string;
+  ignoreAwayStatus: boolean;
+  maxAssignmentLimit: number;
+  isDefault: boolean;
+  memberIds: string[];
+  channelIds: string[];
+  officeHoursEnabled?: boolean;
+  workingDays?: string;
+  startTime?: string;
+  endTime?: string;
+  timezone?: string;
+  outOfOfficeMessage?: string;
+  replyTimeEnabled?: boolean;
+  expectedReplyTime?: string;
+}
+
+
+
 export interface ConversationDetailItem extends ConversationListItem {
   contactEmail?: string;
   contactPhone?: string;
@@ -115,6 +138,11 @@ export class ConversationService {
   async markAsUnread(conversationId: string): Promise<void> {
     await apiClient.put(`/conversations/${conversationId}/unread`);
   }
+  async createTeamInbox(request: CreateTeamInboxRequest): Promise<void> {
+    await apiClient.post("/team-inboxes", request);
+
+  }
+
 }
 
 export const conversationService = new ConversationService();

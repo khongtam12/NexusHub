@@ -60,7 +60,7 @@ function SidebarRow({
         "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition",
         active
           ? "bg-white/10 text-white shadow-[0_0_0_1px_rgba(255,255,255,0.05)]"
-          : "text-slate-400 hover:bg-white/5 hover:text-white",
+          : " hover:bg-white/5 hover:text-white",
       ].join(" ")}
       aria-current={active ? "page" : undefined}
       title={label}
@@ -90,8 +90,8 @@ export function DashboardSidebar() {
   const cachedUser = useAuthStore((state) => state.user);
   const displayName = cachedUser
     ? [cachedUser.firstName, cachedUser.lastName].filter(Boolean).join(" ") ||
-      cachedUser.name ||
-      cachedUser.email
+    cachedUser.name ||
+    cachedUser.email
     : "User";
 
   // Workspace integration
@@ -166,7 +166,7 @@ export function DashboardSidebar() {
       if (storedWorkspaces) {
         try {
           setWorkspaces(JSON.parse(storedWorkspaces));
-        } catch (e) {}
+        } catch (e) { }
       }
       if (storedActiveId) {
         setActiveWorkspaceId(storedActiveId);
@@ -316,161 +316,161 @@ export function DashboardSidebar() {
                 ].join(" ")}
                 style={{ minWidth: 260 }}
               >
-                  {/* User info header */}
-                  <div className="flex items-center gap-3 px-4 py-4 border-b border-white/8 rounded-t-2xl">
-                    <div className="h-9 w-9 rounded-full bg-slate-600 flex items-center justify-center shrink-0">
-                      <svg fill="currentColor" viewBox="0 0 24 24" className="h-5 w-5 text-slate-300">
-                        <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z" />
-                      </svg>
-                    </div>
-                    <span className="text-[15px] font-semibold text-white">{displayName}</span>
+                {/* User info header */}
+                <div className="flex items-center gap-3 px-4 py-4 border-b border-white/8 rounded-t-2xl">
+                  <div className="h-9 w-9 rounded-full bg-slate-600 flex items-center justify-center shrink-0">
+                    <svg fill="currentColor" viewBox="0 0 24 24" className="h-5 w-5 text-slate-300">
+                      <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z" />
+                    </svg>
                   </div>
+                  <span className="text-[15px] font-semibold text-white">{displayName}</span>
+                </div>
 
-                  {/* Away mode */}
-                  <div className="flex items-center justify-between px-4 py-3.5 border-b border-white/8">
-                    <span className="text-[14px] font-medium text-white">Away mode</span>
-                    <button
-                      type="button"
-                      onClick={() => setAwayMode((v) => !v)}
+                {/* Away mode */}
+                <div className="flex items-center justify-between px-4 py-3.5 border-b border-white/8">
+                  <span className="text-[14px] font-medium text-white">Away mode</span>
+                  <button
+                    type="button"
+                    onClick={() => setAwayMode((v) => !v)}
+                    className={[
+                      "relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200",
+                      awayMode ? "bg-slate-400" : "bg-slate-700",
+                    ].join(" ")}
+                    role="switch"
+                    aria-checked={awayMode}
+                  >
+                    <span
                       className={[
-                        "relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200",
-                        awayMode ? "bg-slate-400" : "bg-slate-700",
+                        "inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-200",
+                        awayMode ? "translate-x-6" : "translate-x-1",
                       ].join(" ")}
-                      role="switch"
-                      aria-checked={awayMode}
+                    />
+                  </button>
+                </div>
+
+                {/* Theme / Language / Workspace */}
+                <div className="border-b border-white/8">
+                  {[
+                    { label: "Theme", value: "Match system" },
+                    { label: "Language", value: "English (US)" },
+                  ].map((item) => (
+                    <button
+                      key={item.label}
+                      type="button"
+                      className="flex w-full items-center justify-between px-4 py-3 text-[14px] text-white hover:bg-white/5 transition"
                     >
-                      <span
-                        className={[
-                          "inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-200",
-                          awayMode ? "translate-x-6" : "translate-x-1",
-                        ].join(" ")}
-                      />
+                      <span>
+                        <span className="font-medium">{item.label}:</span>{" "}
+                        <span className="text-slate-400">{item.value}</span>
+                      </span>
+                      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-4 w-4 text-slate-500">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                      </svg>
                     </button>
-                  </div>
+                  ))}
 
-                  {/* Theme / Language / Workspace */}
-                  <div className="border-b border-white/8">
-                    {[
-                      { label: "Theme", value: "Match system" },
-                      { label: "Language", value: "English (US)" },
-                    ].map((item) => (
-                      <button
-                        key={item.label}
-                        type="button"
-                        className="flex w-full items-center justify-between px-4 py-3 text-[14px] text-white hover:bg-white/5 transition"
-                      >
-                        <span>
-                          <span className="font-medium">{item.label}:</span>{" "}
-                          <span className="text-slate-400">{item.value}</span>
-                        </span>
-                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-4 w-4 text-slate-500">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                        </svg>
-                      </button>
-                    ))}
-
-                    {/* Workspace trigger & sub-popover */}
-                    <div
-                      className="relative"
-                      onMouseEnter={() => setWorkspaceSubmenuOpen(true)}
-                      onMouseLeave={() => setWorkspaceSubmenuOpen(false)}
-                    >
-                      <button
-                        type="button"
-                        className={[
-                          "flex w-full items-center justify-between px-4 py-3 text-[14px] text-white hover:bg-white/5 transition",
-                          workspaceSubmenuOpen ? "bg-white/5" : ""
-                        ].join(" ")}
-                      >
-                        <span>
-                          <span className="font-medium">Workspace:</span>{" "}
-                          <span className="text-slate-400">{activeWorkspace.name}</span>
-                        </span>
-                        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-4 w-4 text-slate-500">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                        </svg>
-                      </button>
-
-                      {/* Workspace Submenu Popover — Opens to the right */}
-                      <div
-                        className={[
-                          "absolute bottom-0 left-[272px] z-[300] w-[220px] rounded-2xl border border-white/10 bg-[#12141a] py-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.8)]",
-                          "transition-all duration-150 ease-out",
-                          workspaceSubmenuOpen
-                            ? "opacity-100 translate-x-0 visible pointer-events-auto"
-                            : "opacity-0 translate-x-2 invisible pointer-events-none"
-                        ].join(" ")}
-                      >
-                        {workspaces.map((ws) => (
-                          <button
-                            key={ws.id}
-                            type="button"
-                            onClick={() => {
-                              setActiveWorkspaceId(ws.id);
-                              localStorage.setItem("activeWorkspaceId", ws.id);
-                              setWorkspaceSubmenuOpen(false);
-                              // Persist active workspace to backend & trigger global workspace-changed event
-                              authService.updateActiveTenant(ws.id);
-                              window.dispatchEvent(new Event("workspace-changed"));
-                            }}
-                            className="flex w-full items-center justify-between px-4 py-2 text-left text-[14px] text-white hover:bg-white/5 transition"
-                          >
-                            <span className={activeWorkspaceId === ws.id ? "font-semibold text-white" : "text-slate-300"}>
-                              {ws.name}
-                            </span>
-                            {activeWorkspaceId === ws.id && (
-                              <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-4 w-4 text-orange-500 shrink-0">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-                              </svg>
-                            )}
-                          </button>
-                        ))}
-
-                        <div className="my-1 border-t border-white/8" />
-
-                        <Link
-                          href="/workspace/new"
-                          onClick={() => {
-                            setWorkspaceSubmenuOpen(false);
-                            setProfileOpen(false);
-                          }}
-                          className="block w-full px-4 py-2 text-left text-[14px] text-[#ff7a59] font-medium hover:bg-white/5 hover:text-[#ff9278] transition"
-                        >
-                          Add a new workspace...
-                        </Link>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Help links */}
-                  <div className="border-b border-white/8 py-1">
-                    {[
-                      "Help Center",
-                      "Community Forum",
-                      "Status page",
-                      "Terms & policies",
-                    ].map((item) => (
-                      <button
-                        key={item}
-                        type="button"
-                        className="block w-full px-4 py-2.5 text-left text-[14px] text-slate-300 hover:bg-white/5 hover:text-white transition"
-                      >
-                        {item}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Log out */}
-                  <div className="py-1 rounded-b-2xl">
+                  {/* Workspace trigger & sub-popover */}
+                  <div
+                    className="relative"
+                    onMouseEnter={() => setWorkspaceSubmenuOpen(true)}
+                    onMouseLeave={() => setWorkspaceSubmenuOpen(false)}
+                  >
                     <button
                       type="button"
-                      onClick={handleLogout}
-                      className="block w-full px-4 py-3 text-left text-[14px] text-slate-300 hover:bg-white/5 hover:text-red-400 transition"
+                      className={[
+                        "flex w-full items-center justify-between px-4 py-3 text-[14px] text-white hover:bg-white/5 transition",
+                        workspaceSubmenuOpen ? "bg-white/5" : ""
+                      ].join(" ")}
                     >
-                      Log out
+                      <span>
+                        <span className="font-medium">Workspace:</span>{" "}
+                        <span className="text-slate-400">{activeWorkspace.name}</span>
+                      </span>
+                      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-4 w-4 text-slate-500">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                      </svg>
                     </button>
+
+                    {/* Workspace Submenu Popover — Opens to the right */}
+                    <div
+                      className={[
+                        "absolute bottom-0 left-[272px] z-[300] w-[220px] rounded-2xl border border-white/10 bg-[#12141a] py-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.8)]",
+                        "transition-all duration-150 ease-out",
+                        workspaceSubmenuOpen
+                          ? "opacity-100 translate-x-0 visible pointer-events-auto"
+                          : "opacity-0 translate-x-2 invisible pointer-events-none"
+                      ].join(" ")}
+                    >
+                      {workspaces.map((ws) => (
+                        <button
+                          key={ws.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveWorkspaceId(ws.id);
+                            localStorage.setItem("activeWorkspaceId", ws.id);
+                            setWorkspaceSubmenuOpen(false);
+                            // Persist active workspace to backend & trigger global workspace-changed event
+                            authService.updateActiveTenant(ws.id);
+                            window.dispatchEvent(new Event("workspace-changed"));
+                          }}
+                          className="flex w-full items-center justify-between px-4 py-2 text-left text-[14px] text-white hover:bg-white/5 transition"
+                        >
+                          <span className={activeWorkspaceId === ws.id ? "font-semibold text-white" : "text-slate-300"}>
+                            {ws.name}
+                          </span>
+                          {activeWorkspaceId === ws.id && (
+                            <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-4 w-4 text-orange-500 shrink-0">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+                            </svg>
+                          )}
+                        </button>
+                      ))}
+
+                      <div className="my-1 border-t border-white/8" />
+
+                      <Link
+                        href="/workspace/new"
+                        onClick={() => {
+                          setWorkspaceSubmenuOpen(false);
+                          setProfileOpen(false);
+                        }}
+                        className="block w-full px-4 py-2 text-left text-[14px] text-[#ff7a59] font-medium hover:bg-white/5 hover:text-[#ff9278] transition"
+                      >
+                        Add a new workspace...
+                      </Link>
+                    </div>
                   </div>
                 </div>
+
+                {/* Help links */}
+                <div className="border-b border-white/8 py-1">
+                  {[
+                    "Help Center",
+                    "Community Forum",
+                    "Status page",
+                    "Terms & policies",
+                  ].map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      className="block w-full px-4 py-2.5 text-left text-[14px] text-slate-300 hover:bg-white/5 hover:text-white transition"
+                    >
+                      {item}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Log out */}
+                <div className="py-1 rounded-b-2xl">
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="block w-full px-4 py-3 text-left text-[14px] text-slate-300 hover:bg-white/5 hover:text-red-400 transition"
+                  >
+                    Log out
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
         </div>

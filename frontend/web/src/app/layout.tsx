@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "AI Helpdesk",
-  description: "Intercom-style AI support workspace",
+  title: "Nexus Hub",
+  description: "NexusHub-style AI support workspace",
 };
 
 export default function RootLayout({

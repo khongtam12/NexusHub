@@ -1,5 +1,6 @@
-package iuh.fit.channelservice.model;
+package iuh.fit.conversationservice.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
@@ -12,12 +13,12 @@ import java.time.LocalDateTime;
 @ToString
 @Entity
 @Table(
-        name = "tenant_inbox_channel_mappings",
+        name = "team_inbox_channel_mappings",
         uniqueConstraints = {
                 @UniqueConstraint(columnNames = {"inbox_id", "channel_id"})
         }
 )
-public class TenantInboxChannelMapping {
+public class TeamInboxChannelMapping {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -27,8 +28,11 @@ public class TenantInboxChannelMapping {
     @Column(name = "tenant_id", nullable = false)
     private String tenantId;
 
-    @Column(name = "inbox_id", nullable = false)
-    private String inboxId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "inbox_id", nullable = false)
+    @JsonIgnore
+    @ToString.Exclude
+    private TeamInbox inbox;
 
     @Column(name = "channel_id", nullable = false)
     private String channelId;

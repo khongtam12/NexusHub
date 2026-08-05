@@ -1,5 +1,6 @@
-package iuh.fit.channelservice.model;
+package iuh.fit.conversationservice.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDateTime;
@@ -12,12 +13,12 @@ import java.time.LocalDateTime;
 @ToString
 @Entity
 @Table(
-        name = "tenant_inbox_members",
+        name = "team_inbox_members",
         uniqueConstraints = {
                 @UniqueConstraint(columnNames = {"inbox_id", "member_id"})
         }
 )
-public class TenantInboxMember {
+public class TeamInboxMember {
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -27,14 +28,26 @@ public class TenantInboxMember {
     @Column(name = "tenant_id", nullable = false)
     private String tenantId;
 
-    @Column(name = "inbox_id", nullable = false)
-    private String inboxId;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "inbox_id", nullable = false)
+    @JsonIgnore
+    @ToString.Exclude
+    private TeamInbox inbox;
+
 
     @Column(name = "member_id", nullable = false)
-    private String memberId; // TenantMember id from membership-service
+    private String memberId;
 
-    @Column(name = "role_in_inbox")
-    private String roleInInbox; // e.g. AGENT, MANAGER
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role_in_inbox", nullable = false)
+    @Builder.Default
+    @JsonIgnore
+    private InboxRole roleInInbox = InboxRole.AGENT;
+
+
+    @Column(name = "round_robin_order")
+    private Integer roundRobinOrder;
 
     @Column(name = "is_primary", nullable = false)
     private boolean isPrimary;

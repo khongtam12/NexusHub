@@ -15,7 +15,7 @@ export function SettingsLayout({ children }: { children: ReactNode }) {
       </Suspense>
       
       {/* Right panel: settings content slot */}
-      <div className="flex-1 h-full flex flex-col overflow-hidden bg-[#090a0d]">
+      <div className="flex-1 h-full flex flex-col overflow-y-auto bg-[#090a0d]">
         {children}
       </div>
     </div>
