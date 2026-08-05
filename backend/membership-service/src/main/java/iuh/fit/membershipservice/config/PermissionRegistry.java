@@ -50,18 +50,18 @@ public class PermissionRegistry {
                 .icon("settings")
                 .controlType("CHECKBOX_LIST")
                 .permissions(List.of(
-                    new PermissionItemDto("settings:general", "Can manage general and security settings", null, false),
-                    new PermissionItemDto("settings:teammates", "Can manage teammates, seats and permissions", null, false),
-                    new PermissionItemDto("settings:profile_own", "Can edit own profile", null, false),
-                    new PermissionItemDto("settings:profile_others", "Can edit other teammates' profiles", null, false),
-                    new PermissionItemDto("settings:teams", "Can manage teams", null, false),
-                    new PermissionItemDto("settings:status", "Can change status", null, false),
-                    new PermissionItemDto("settings:messenger", "Can manage Messenger settings", null, false),
-                    new PermissionItemDto("settings:billing", "Can manage Billing settings", null, false),
-                    new PermissionItemDto("settings:usage_alerts", "Can manage usage alerts", null, false),
-                    new PermissionItemDto("settings:hard_limits", "Can manage hard limits", null, false),
-                    new PermissionItemDto("settings:proactive_support", "Can manage Proactive Support settings", null, false),
-                    new PermissionItemDto("settings:sender_domain", "Can edit sender domain", null, false)
+                    PermissionItemDto.builder().key("settings:general").label("Can manage general and security settings").indented(false).liteAllowed(false).build(),
+                    PermissionItemDto.builder().key("settings:teammates").label("Can manage teammates, seats and permissions").indented(false).liteAllowed(false).build(),
+                    PermissionItemDto.builder().key("settings:profile_own").label("Can edit own profile").indented(false).liteAllowed(true).build(),
+                    PermissionItemDto.builder().key("settings:profile_others").label("Can edit other teammates' profiles").indented(false).liteAllowed(false).build(),
+                    PermissionItemDto.builder().key("settings:teams").label("Can manage teams").indented(false).liteAllowed(false).build(),
+                    PermissionItemDto.builder().key("settings:status").label("Can change status").indented(false).liteAllowed(true).build(),
+                    PermissionItemDto.builder().key("settings:messenger").label("Can manage Messenger settings").indented(false).liteAllowed(false).build(),
+                    PermissionItemDto.builder().key("settings:billing").label("Can manage Billing settings").indented(false).liteAllowed(false).build(),
+                    PermissionItemDto.builder().key("settings:usage_alerts").label("Can manage usage alerts").indented(false).liteAllowed(false).build(),
+                    PermissionItemDto.builder().key("settings:hard_limits").label("Can manage hard limits").indented(false).liteAllowed(false).build(),
+                    PermissionItemDto.builder().key("settings:proactive_support").label("Can manage Proactive Support settings").indented(false).liteAllowed(false).build(),
+                    PermissionItemDto.builder().key("settings:sender_domain").label("Can edit sender domain").indented(false).liteAllowed(false).build()
                 ))
                 .build(),
 
@@ -73,13 +73,13 @@ public class PermissionRegistry {
                 .icon("lock")
                 .controlType("CHECKBOX_LIST")
                 .permissions(List.of(
-                    new PermissionItemDto("data:workspace", "Can manage workspace data", null, false),
-                    new PermissionItemDto("data:access_lists", "Can access people, companies, and account lists", null, false),
-                    new PermissionItemDto("data:profiles", "Can access lead and user profile pages", null, false),
-                    new PermissionItemDto("data:export", "Can export Lead, User, Company data", null, false),
-                    new PermissionItemDto("data:import", "Can import contacts, companies and tickets", null, false),
-                    new PermissionItemDto("data:tags", "Can manage tags", null, false),
-                    new PermissionItemDto("data:team_details", "Can view all teammate and team details", null, false)
+                    PermissionItemDto.builder().key("data:workspace").label("Can manage workspace data").indented(false).liteAllowed(false).build(),
+                    PermissionItemDto.builder().key("data:access_lists").label("Can access people, companies, and account lists").indented(false).liteAllowed(true).build(),
+                    PermissionItemDto.builder().key("data:profiles").label("Can access lead and user profile pages").indented(false).liteAllowed(true).build(),
+                    PermissionItemDto.builder().key("data:export").label("Can export Lead, User, Company data").indented(false).liteAllowed(false).build(),
+                    PermissionItemDto.builder().key("data:import").label("Can import contacts, companies and tickets").indented(false).liteAllowed(false).build(),
+                    PermissionItemDto.builder().key("data:tags").label("Can manage tags").indented(false).liteAllowed(false).build(),
+                    PermissionItemDto.builder().key("data:team_details").label("Can view all teammate and team details").indented(false).liteAllowed(true).build()
                 ))
                 .build(),
 

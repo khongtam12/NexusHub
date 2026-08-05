@@ -1,6 +1,7 @@
 import { WebWidgetSettings } from "@/features/dashboard/settings/components/channels/WebWidgetSettings";
 import { GeneralSettings } from "@/features/dashboard/settings/components/general-settings";
 import { TeammatesSettings } from "@/features/dashboard/settings/components/teammates/teammates-settings";
+import { TeamInboxSettings } from "@/features/dashboard/settings/components/inbox/team-inbox-settings";
 
 interface PageProps {
   searchParams: Promise<{
@@ -21,6 +22,9 @@ export default async function SettingsPage({ searchParams }: PageProps) {
   }
   if (tab === "web-widget") {
     return <WebWidgetSettings />;
+  }
+  if (tab === "team-inbox") {
+    return <TeamInboxSettings />;
   }
 
 

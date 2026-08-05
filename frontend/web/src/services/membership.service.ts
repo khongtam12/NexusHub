@@ -5,6 +5,8 @@ export interface PermissionItem {
   label: string;
   category?: string; // e.g., "Conversations", "Views", "Phone", "Macros"
   indented?: boolean;
+  liteAllowed?: boolean; // Tự động đánh dấu quyền tương thích với Lite Seat từ Backend/Schema API
+  readOnly?: boolean;
 }
 
 export interface ModulePermissionSchema {

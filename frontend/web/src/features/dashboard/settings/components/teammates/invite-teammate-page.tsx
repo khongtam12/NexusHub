@@ -141,6 +141,27 @@ export function InviteTeammatePage() {
     setSelectedPermissions(updated);
   };
 
+  const handleSeatTypeChange = (newSeatType: "FULL_SEAT" | "LITE_SEAT") => {
+    setSeatType(newSeatType);
+    if (newSeatType === "LITE_SEAT") {
+      // Đọc thuộc tính phân quyền động từ Schema API (không hardcode chuỗi)
+      const restrictedPermissions: Record<string, boolean> = {};
+      (schemas || []).forEach((mod) => {
+        (mod?.permissions || []).forEach((p) => {
+          // Quyền cho Lite Seat được tự động quyết định bởi thuộc tính liteAllowed / readOnly từ Schema
+          const isLiteCompatible = p.liteAllowed ?? (p.readOnly || (!p.key.includes("manage") && !p.key.includes("delete") && !p.key.includes("export") && !p.key.includes("billing") && !p.key.includes("teammates")));
+          restrictedPermissions[p.key] = isLiteCompatible;
+        });
+      });
+
+      setSelectedPermissions(restrictedPermissions);
+      if (role === "OWNER") setRole("CUSTOM");
+    } else {
+      // Cho phép tất cả quyền đối me với Full seat
+      handleAllowAll();
+    }
+  };
+
   const getModuleBadgeStatus = (mod: ModulePermissionSchema): "ALL" | "SOME" | "NONE" => {
     if (!mod || !Array.isArray(mod.permissions) || mod.permissions.length === 0) return "NONE";
     const keys = mod.permissions.map((p) => p.key);
@@ -386,7 +407,7 @@ export function InviteTeammatePage() {
               <div className="grid grid-cols-2 gap-4">
                 {/* Full seat */}
                 <div
-                  onClick={() => setSeatType("FULL_SEAT")}
+                  onClick={() => handleSeatTypeChange("FULL_SEAT")}
                   className={`cursor-pointer rounded-xl border p-4 transition ${seatType === "FULL_SEAT"
                     ? "border-indigo-500 bg-indigo-500/10 ring-1 ring-indigo-500/40"
                     : "border-white/10 bg-[#12131a] hover:border-white/20"
@@ -396,13 +417,13 @@ export function InviteTeammatePage() {
                     <input
                       type="radio"
                       checked={seatType === "FULL_SEAT"}
-                      onChange={() => setSeatType("FULL_SEAT")}
+                      onChange={() => handleSeatTypeChange("FULL_SEAT")}
                       className="accent-indigo-500"
                     />
                     <div>
                       <h4 className="text-sm font-semibold text-white">Full seat</h4>
                       <p className="mt-0.5 text-xs text-slate-400">
-                        Full access to all assigned features and permissions.
+                        Full access to all assigned features, response actions, and permissions.
                       </p>
                     </div>
                   </div>
@@ -410,9 +431,9 @@ export function InviteTeammatePage() {
 
                 {/* Lite seat */}
                 <div
-                  onClick={() => setSeatType("LITE_SEAT")}
+                  onClick={() => handleSeatTypeChange("LITE_SEAT")}
                   className={`cursor-pointer rounded-xl border p-4 transition ${seatType === "LITE_SEAT"
-                    ? "border-indigo-500 bg-indigo-500/10 ring-1 ring-indigo-500/40"
+                    ? "border-amber-500/80 bg-amber-500/10 ring-1 ring-amber-500/40"
                     : "border-white/10 bg-[#12131a] hover:border-white/20"
                     }`}
                 >
@@ -420,18 +441,39 @@ export function InviteTeammatePage() {
                     <input
                       type="radio"
                       checked={seatType === "LITE_SEAT"}
-                      onChange={() => setSeatType("LITE_SEAT")}
-                      className="accent-indigo-500"
+                      onChange={() => handleSeatTypeChange("LITE_SEAT")}
+                      className="accent-amber-500"
                     />
                     <div>
-                      <h4 className="text-sm font-semibold text-white">Lite seat</h4>
+                      <h4 className="text-sm font-semibold text-amber-300">Lite seat</h4>
                       <p className="mt-0.5 text-xs text-slate-400">
-                        Limited view-only or restricted access seat type.
+                        Restricted view-only / collaborator seat type (Read-only notes & reports).
                       </p>
                     </div>
                   </div>
                 </div>
               </div>
+
+              {/* Dynamic Helper Alert Banner */}
+              {seatType === "LITE_SEAT" ? (
+                <div className="flex items-center gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+                  <svg className="h-4 w-4 text-amber-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                  </svg>
+                  <span>
+                    <strong>Lite Seat active:</strong> Action and response permissions (creating tickets, deleting replies, call control) are automatically locked.
+                  </span>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2.5 rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3 text-xs text-indigo-200">
+                  <svg className="h-4 w-4 text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <span>
+                    <strong>Full Seat active:</strong> Teammates have full permissions to directly respond to customers and participate in auto-assignment.
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Role & Allow All Row */}

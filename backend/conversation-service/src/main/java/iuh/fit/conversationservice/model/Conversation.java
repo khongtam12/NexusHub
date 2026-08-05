@@ -22,6 +22,9 @@ public class Conversation {
 
     private String contactId;
     private String channelType;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "inbox_id")
+    private TeamInbox inbox;
 
     @Enumerated(EnumType.STRING)
     private ConversationStatus status;

@@ -38,5 +38,14 @@ public class ModulePermissionSchemaDto {
         private String label;       // VD: "Can manage general and security settings"
         private String category;    // VD: "Conversations", "Views", "Phone", "Macros"
         private Boolean indented;   // true nếu là Child Permission (thụt lề icon └)
+        private Boolean liteAllowed;// true nếu quyền này tương thích với Lite Seat
+
+        public PermissionItemDto(String key, String label, String category, Boolean indented) {
+            this(key, label, category, indented, false);
+        }
+
+        public PermissionItemDto(String key, String label) {
+            this(key, label, null, false, false);
+        }
     }
 }

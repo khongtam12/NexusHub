@@ -89,7 +89,15 @@ export function SettingsSidebar() {
       ]
     },
 
-    { name: "Inbox" },
+    {
+      name: "Inbox", items: [
+        { id: "team-inbox", name: "Team Inboxes", tabKey: "team-inbox" },
+        { id: "assignments", name: "Assignmets", tabKey: "assignments" },
+        { id: "macros", name: "Macros", tabKey: "macros" },
+        { id: "tickets", name: "Tickets", tabKey: "tickets" },
+        { id: "slas", name: "SLAs", tabKey: "slas" }
+      ]
+    },
     { name: "AI & Automation" },
     { name: "Integrations" },
     { name: "Data" },
@@ -107,7 +115,7 @@ export function SettingsSidebar() {
       <div className="flex-1 overflow-y-auto px-3 py-1 space-y-1">
         <Link
           href="/dashboard"
-          className="flex items-center gap-3 rounded-xl px-3 py-2 text-[14px] font-medium text-slate-400 hover:bg-white/5 hover:text-white transition duration-150"
+          className="flex items-center gap-3 rounded-xl px-3 py-2 text-[14px] font-medium  hover:bg-white/5 hover:text-white transition duration-150"
         >
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-slate-500">
             <polyline points="15 18 9 12 15 6" />
@@ -125,10 +133,10 @@ export function SettingsSidebar() {
               <button
                 type="button"
                 onClick={() => toggleGroup(group.name)}
-                className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-[14px] font-semibold text-slate-300 hover:bg-white/5 hover:text-white transition"
+                className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-[14px] font-semibold  hover:bg-white/5 hover:text-white transition"
               >
                 <span>{group.name}</span>
-                <span className="text-slate-500">
+                <span className="">
                   <svg
                     viewBox="0 0 24 24"
                     fill="none"
@@ -138,7 +146,7 @@ export function SettingsSidebar() {
                     strokeLinejoin="round"
                     className={[
                       "h-3.5 w-3.5 transition-transform duration-200",
-                      isOpen ? "rotate-90 text-slate-300" : "rotate-0",
+                      isOpen ? "rotate-90 " : "rotate-0",
                     ].join(" ")}
                   >
                     <polyline points="9 18 15 12 9 6" />
@@ -164,7 +172,7 @@ export function SettingsSidebar() {
                           "flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] transition duration-150 relative",
                           isActive
                             ? "bg-white/10 text-white font-medium shadow-[0_0_0_1px_rgba(255,255,255,0.05)]"
-                            : "text-slate-400 hover:bg-white/5 hover:text-white",
+                            : " hover:bg-white/5 hover:text-white",
                         ].join(" ")}
                       >
                         {item.icon && (
