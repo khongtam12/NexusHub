@@ -28,16 +28,48 @@ public class BalancedAssignmentStrategy implements AssignmentStrategy {
 
     @Override
     public Optional<String> selectAgent(TeamInbox inbox, Conversation conversation) {
-        List<TeamInboxMember> members = memberRepository.findByInboxId(inbox.getId())
+        List<TeamInboxMember> allMembers = memberRepository.findByInboxId(inbox.getId())
                 .stream()
                 .filter(m -> iuh.fit.conversationservice.model.InboxRole.AGENT.equals(m.getRoleInInbox()))
                 .toList();
 
-        if (members.isEmpty()) {
+        if (allMembers.isEmpty()) {
             return Optional.empty();
         }
 
-        return members.stream()
+        int maxLimit = (inbox.getMaxAssignmentLimit() != null && inbox.getMaxAssignmentLimit() > 0)
+                ? inbox.getMaxAssignmentLimit()
+                : Integer.MAX_VALUE; // Nếu maxLimit = 0 nghĩa là không giới hạn
+
+        List<TeamInboxMember> availablePrimaryMembers = allMembers.stream()
+                .filter(TeamInboxMember::isPrimary)
+                .filter(m -> {
+                    long activeConversations = conversationRepository.countByAssignedAgentIdAndStatusNot(
+                            m.getMemberId(), ConversationStatus.RESOLVED);
+                    return activeConversations < maxLimit; // 👈 CHƯA QUÁ TẢI
+                })
+                .toList();
+
+        if (!availablePrimaryMembers.isEmpty()) {
+            return availablePrimaryMembers.stream()
+                    .min(Comparator.comparingLong(m ->
+                            conversationRepository.countByAssignedAgentIdAndStatusNot(m.getMemberId(), ConversationStatus.RESOLVED)))
+                    .map(TeamInboxMember::getMemberId);
+        }
+
+        List<TeamInboxMember> secondaryMembers = allMembers.stream()
+                .filter(m -> !m.isPrimary())
+                .toList();
+
+        if (!secondaryMembers.isEmpty()) {
+            return secondaryMembers.stream()
+                    .min(Comparator.comparingLong(m ->
+                            conversationRepository.countByAssignedAgentIdAndStatusNot(m.getMemberId(), ConversationStatus.RESOLVED)))
+                    .map(TeamInboxMember::getMemberId);
+        }
+
+        return allMembers.stream()
+                .filter(TeamInboxMember::isPrimary)
                 .min(Comparator.comparingLong(m ->
                         conversationRepository.countByAssignedAgentIdAndStatusNot(m.getMemberId(), ConversationStatus.RESOLVED)))
                 .map(TeamInboxMember::getMemberId);

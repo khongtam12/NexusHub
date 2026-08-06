@@ -314,6 +314,7 @@ export function TeamInboxSettings() {
       maxAssignmentLimit: assignmentMethod === "BALANCED" ? maxAssignmentLimit : 0,
       isDefault: false,
       memberIds: primaryTeammates.map((tm) => tm.id),
+      secondaryMemberIds: secondaryTeammates.map((tm) => tm.id),
       channelIds: [],
       officeHoursEnabled: officeHours.enabled,
       workingDays: officeHours.days.join(","),
