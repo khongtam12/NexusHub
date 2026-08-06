@@ -33,6 +33,7 @@
   </component>
   <component name="JavacSettings">
     <option name="ADDITIONAL_OPTIONS_OVERRIDE">
+      <module name="api-gateway" options="-parameters" />
       <module name="channel-service" options="-parameters" />
       <module name="contact-service" options="-parameters" />
       <module name="conversation-service" options="-parameters" />

@@ -1,9 +1,6 @@
 package iuh.fit.conversationservice.strategy;
 
-import iuh.fit.conversationservice.model.AssignmentMethod;
-import iuh.fit.conversationservice.model.Conversation;
-import iuh.fit.conversationservice.model.TeamInbox;
-import iuh.fit.conversationservice.model.TeamInboxMember;
+import iuh.fit.conversationservice.model.*;
 import iuh.fit.conversationservice.repository.TeamInboxMemberRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -31,7 +28,7 @@ public class RoundRobinAssignmentStrategy implements AssignmentStrategy {
     public Optional<String> selectAgent(TeamInbox inbox, Conversation conversation) {
         List<TeamInboxMember> members = memberRepository.findByInboxId(inbox.getId())
                 .stream()
-                .filter(m -> iuh.fit.conversationservice.model.InboxRole.AGENT.equals(m.getRoleInInbox()))
+                .filter(m -> InboxRole.AGENT.equals(m.getRoleInInbox()))
                 .sorted(Comparator.comparing(m -> m.getRoundRobinOrder() != null ? m.getRoundRobinOrder() : 0))
                 .toList();
 

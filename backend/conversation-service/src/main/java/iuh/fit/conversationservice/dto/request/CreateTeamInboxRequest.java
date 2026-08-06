@@ -20,6 +20,7 @@ public class CreateTeamInboxRequest {
     private Integer maxAssignmentLimit;
     private boolean isDefault;
     private List<String> memberIds;
+    private List<String> secondaryMemberIds;
     private List<String> channelIds;
 
     // Office Hours Configuration

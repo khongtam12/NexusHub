@@ -31,6 +31,7 @@ export interface CreateTeamInboxRequest {
   maxAssignmentLimit: number;
   isDefault: boolean;
   memberIds: string[];
+  secondaryMemberIds?: string[];
   channelIds: string[];
   officeHoursEnabled?: boolean;
   workingDays?: string;

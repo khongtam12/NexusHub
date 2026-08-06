@@ -73,6 +73,23 @@ public class TeamInboxService {
                 team.getMembers().add(member);
             }
         }
+        if (teamInbox.getSecondaryMemberIds() != null && !teamInbox.getSecondaryMemberIds().isEmpty()) {
+            for (String memberId : teamInbox.getSecondaryMemberIds()) {
+                if (memberId.equals(teamInbox.getUserId())) {
+                    continue;
+                }
+                TeamInboxMember member = TeamInboxMember.builder()
+                        .tenantId(teamInbox.getTenantId())
+                        .memberId(memberId)
+                        .inbox(team)
+                        .isPrimary(false)
+                        .roleInInbox(InboxRole.AGENT)
+                        .roundRobinOrder(order++)
+                        .build();
+                team.getMembers().add(member);
+            }
+        }
+
 
         if (teamInbox.getChannelIds() != null && !teamInbox.getChannelIds().isEmpty()) {
             for (String channelId : teamInbox.getChannelIds()) {
