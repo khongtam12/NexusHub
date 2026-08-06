@@ -6,7 +6,7 @@ COPY src ./src
 RUN mvn package -DskipTests
 RUN find target -maxdepth 1 -name "*.jar" ! -name "original-*.jar" -exec cp {} app.jar \;
 
-FROM eclipse-temurin:17-jre-alpine
+FROM eclipse-temurin:17-alpine
 WORKDIR /app
 COPY --from=builder /app/app.jar app.jar
 EXPOSE 8089
