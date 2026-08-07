@@ -1,6 +1,14 @@
 import { apiClient, ApiError } from "./api";
 import { useAuthStore } from "@/stores/auth-store";
 
+export const MembershipRole = {
+  OWNER: "OWNER",
+  ADMIN: "ADMIN",
+  AGENT: "AGENT",
+  MEMBER: "MEMBER",
+  CUSTOM: "CUSTOM",
+};
+
 export interface User {
   id: string;
   email: string;
@@ -12,6 +20,7 @@ export interface User {
   avatarUrl?: string;
   lastActiveTenantId?: string;
   agentId?: string;
+  tenantRole?: string;
 }
 
 interface LoginBody {
@@ -34,6 +43,7 @@ type CurrentUserDto = {
   status?: string;
   lastActiveTenantId?: string;
   agentId?: string;
+  tenantRole?: string;
 };
 
 class AuthService {
@@ -93,7 +103,8 @@ class AuthService {
         status: dto.status,
         name: [dto.firstName, dto.lastName].filter(Boolean).join(" ") || dto.email,
         lastActiveTenantId: dto.lastActiveTenantId,
-        agentId: dto.agentId || dto.id, // Use agentId or fallback to id
+        agentId: dto.agentId || dto.id,
+        tenantRole: dto.tenantRole
       };
 
       useAuthStore.getState().setUser(user);

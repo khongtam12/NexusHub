@@ -44,6 +44,14 @@ public class MemberController {
         return ResponseEntity.ok(memberships);
     }
 
+    @GetMapping("/tenant/{tenantId}/user/{userId}/detail")
+    public ResponseEntity<TenantMember> getMemberDetail(
+            @PathVariable String tenantId,
+            @PathVariable String userId) {
+        TenantMember member = memberService.getMemberByTenantIdAndUserId(tenantId, userId);
+        return ResponseEntity.ok(member);
+    }
+
 
     @GetMapping("/tenant/{tenantId}")
     public ResponseEntity<List<TeammateResponse>> getTeammatesByTenant(

@@ -1,7 +1,8 @@
 "use client";
 
+import { TeamInboxItem, conversationService } from "@/services/conversation.service";
+import { useAuthStore } from "@/stores/auth-store";
 import { useState, useRef, useEffect } from "react";
-import { INBOX_OPTIONS } from "./teammates.types";
 
 interface InboxDropdownProps {
   id: string;
@@ -10,8 +11,24 @@ interface InboxDropdownProps {
 }
 
 export function InboxDropdown({ id, selected, onChange }: InboxDropdownProps) {
+  const user = useAuthStore(state => state.user);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const [inboxOption, setInboxOptions] = useState<TeamInboxItem[]>([]);
+
+  useEffect(() => {
+    const fetchInboxOption = async () => {
+      const tenantId = user?.lastActiveTenantId || (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") || "" : "");
+      if (!tenantId) return;
+      try {
+        const response = await conversationService.getInboxesByTenant(tenantId);
+        setInboxOptions(Array.isArray(response) ? response : []);
+      } catch (error) {
+        console.error("Failed to fetch team inboxes:", error);
+      }
+    };
+    fetchInboxOption();
+  }, [user?.lastActiveTenantId]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -35,9 +52,9 @@ export function InboxDropdown({ id, selected, onChange }: InboxDropdownProps) {
     selected.length === 0
       ? "Select inboxes"
       : selected
-          .map((s) => INBOX_OPTIONS.find((o) => o.id === s)?.label)
-          .filter(Boolean)
-          .join(", ");
+        .map((s) => inboxOption.find((o) => o.id === s)?.name)
+        .filter(Boolean)
+        .join(", ");
 
   return (
     <div ref={ref} className="relative inline-block">
@@ -63,7 +80,7 @@ export function InboxDropdown({ id, selected, onChange }: InboxDropdownProps) {
 
       {open && (
         <div className="absolute left-0 top-full z-50 mt-1.5 w-48 rounded-xl border border-white/10 bg-[#16181f] py-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.6)]">
-          {INBOX_OPTIONS.map((opt) => {
+          {inboxOption.map((opt) => {
             const isChecked = selected.includes(opt.id);
             return (
               <button
@@ -86,7 +103,7 @@ export function InboxDropdown({ id, selected, onChange }: InboxDropdownProps) {
                     </svg>
                   )}
                 </span>
-                {opt.label}
+                {opt.name}
               </button>
             );
           })}

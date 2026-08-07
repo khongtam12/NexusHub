@@ -61,6 +61,12 @@ export interface ConversationPageResult {
   totalElements?: number;
 }
 
+export interface TeamInboxItem {
+  id: string;
+  name: string;
+}
+
+
 type ConversationPageApiResponse = {
   data: {
     conversations: ConversationListItem[];
@@ -143,6 +149,11 @@ export class ConversationService {
     await apiClient.post("/team-inboxes", request);
 
   }
+  async getInboxesByTenant(tenantId: string): Promise<TeamInboxItem[]> {
+    const response = await apiClient.get(`/team-inboxes/tenant/${tenantId}`);
+    return response.data;
+  }
+
 
 }
 

@@ -7,6 +7,8 @@ import { StatusBadge } from "./status-badge";
 import { NewTeammateDropdown } from "./new-teammate-dropdown";
 import { membershipService, Teammate } from "@/services/membership.service";
 import { useAuthStore } from "@/stores/auth-store";
+import { InvitedTab } from "./invited-tab";
+import { RolesTab } from "./roles-tab";
 
 const TABLE_COLUMNS = [
   { key: "name", label: "Name", hint: false, sortable: true },
@@ -398,152 +400,183 @@ export function TeammatesSettings() {
           ))}
         </div>
 
-        {/* Filter Row with Intercom Options */}
-        <div className="mx-6 mt-4 flex flex-wrap items-center gap-2">
-          {/* Search Input */}
-          <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
-              <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-4 w-4">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-            </span>
-            <input
-              type="text"
-              id="search-teammates"
-              placeholder="Search teammates"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-9 w-44 rounded-xl border border-white/8 bg-white/5 pl-9 pr-4 text-sm text-white outline-none placeholder:text-slate-500 transition focus:border-orange-500/40 focus:ring-1 focus:ring-orange-500/20"
-            />
+        {(activeTab === "invited" || activeTab === "Invited") && (
+          <div className="mx-6 mb-6">
+            <InvitedTab />
           </div>
+        )}
 
-          {/* Filter 1: Status */}
-          <FilterDropdown
-            label="Status"
-            value={statusFilter}
-            onChange={setStatusFilter}
-            options={[
-              { value: "Any", label: "Any" },
-              { value: "__HEADER_STATUS__", label: "Status", header: true },
-              { value: "Active", label: "Active" },
-              { value: "Away", label: "Away" },
-              { value: "Away & reassigning", label: "Away & reassigning" },
-            ]}
-          />
-
-          {/* Filter 2: Seat */}
-          <FilterDropdown
-            label="Seat"
-            value={seatFilter}
-            onChange={setSeatFilter}
-            options={[
-              { value: "Any", label: "Any" },
-              { value: "__HEADER_SEATS__", label: "Seats", header: true },
-              { value: "Lite", label: "Lite" },
-              { value: "Full", label: "Full" },
-            ]}
-          />
-
-          {/* Filter 3: Team Inbox */}
-          <FilterDropdown
-            label="Team inbox"
-            value={inboxFilter}
-            onChange={setInboxFilter}
-            options={[
-              { value: "Any", label: "Any" },
-              { value: "No team inbox", label: "No team inbox" },
-              { value: "Team inboxes", label: "Team inboxes" },
-            ]}
-          />
-
-          {/* Filter 4: Copilot Access */}
-          <FilterDropdown
-            label="Copilot access"
-            value={copilotFilter}
-            onChange={setCopilotFilter}
-            options={[
-              { value: "Any", label: "Any" },
-              { value: "Unlimited", label: "Unlimited" },
-              { value: "Included", label: "Included" },
-              { value: "Off", label: "Off" },
-            ]}
-          />
-
-          {/* Filter 5: Alias */}
-          <FilterDropdown
-            label="Alias"
-            value={aliasFilter}
-            onChange={setAliasFilter}
-            options={[
-              { value: "Any", label: "Any" },
-              { value: "Off", label: "Off" },
-              { value: "On", label: "On" },
-            ]}
-          />
-        </div>
-
-        {/* Table */}
-        <div className="mx-6 mb-6 mt-4">
-          <div className="mb-3 flex items-center gap-3">
-            <span className="text-sm font-bold text-white">
-              {teammates.length} teammate{teammates.length !== 1 ? "s" : ""}
-            </span>
-            <button
-              type="button"
-              onClick={handleExportCSV}
-              className="flex items-center gap-1.5 rounded-xl border border-white/8 bg-white/5 px-3 py-1 text-xs font-medium text-slate-400 hover:bg-white/8 hover:text-white transition"
-            >
-              <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-3.5 w-3.5">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
-              Export CSV
-            </button>
+        {(activeTab === "roles" || activeTab === "Roles") && (
+          <div className="mx-6 mb-6 mt-4">
+            <RolesTab />
           </div>
+        )}
 
-          <div className="overflow-hidden rounded-t-xl border border-white/5 bg-[#0e0f15]">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-white/5 bg-[#12131a]">
-                  {TABLE_COLUMNS.map((col) => (
-                    <th key={col.key} className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                      <span className="flex items-center gap-1">
-                        {col.label}
-                        {col.hint && (
-                          <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-slate-700 text-[9px] text-slate-600">?</span>
-                        )}
-                        {col.sortable && (
-                          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-3 w-3 text-slate-600">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
-                          </svg>
-                        )}
-                      </span>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/4">
-                {isLoading ? (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-12 text-center text-sm text-slate-400">
-                      <div className="flex items-center justify-center gap-2">
-                        <div className="h-4 w-4 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
-                        <span>Loading teammates from workspace...</span>
-                      </div>
-                    </td>
-                  </tr>
-                ) : teammates.length === 0 ? (
-                  <tr>
-                    <td colSpan={8} className="px-4 py-12 text-center text-sm text-slate-500">
-                      No teammates found
-                    </td>
-                  </tr>
-                ) : (
-                  teammates.map((tm) => <TeammateRow key={tm.id} tm={tm} />)
-                )}
-              </tbody>
-            </table>
+        {(activeTab === "scim" || activeTab === "SCIM Provisioning") && (
+          <div className="mx-6 mb-6 mt-4 rounded-xl border border-white/5 bg-[#12131a] p-4 text-xs text-slate-400">
+            <div className="flex items-center gap-2 text-slate-300">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-500/20 text-blue-400 font-bold text-[10px]">i</span>
+              <span>To manage SCIM groups, enable SCIM and exclude your account in provisioning settings.</span>
+            </div>
           </div>
-        </div>
+        )}
+
+        {(activeTab === "logs" || activeTab === "Activity logs") && (
+          <div className="mx-6 mb-6 mt-4 flex h-64 flex-col items-center justify-center text-xs text-slate-400">
+            <span>No activity logs recorded for this period</span>
+          </div>
+        )}
+
+        {(activeTab === "teammates" || activeTab === "Teammates") && (
+          <>
+            {/* Filter Row with Intercom Options */}
+            <div className="mx-6 mt-4 flex flex-wrap items-center gap-2">
+              {/* Search Input */}
+              <div className="relative">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
+                  <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-4 w-4">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                </span>
+                <input
+                  type="text"
+                  id="search-teammates"
+                  placeholder="Search teammates"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  className="h-9 w-44 rounded-xl border border-white/8 bg-white/5 pl-9 pr-4 text-sm text-white outline-none placeholder:text-slate-500 transition focus:border-orange-500/40 focus:ring-1 focus:ring-orange-500/20"
+                />
+              </div>
+
+              {/* Filter 1: Status */}
+              <FilterDropdown
+                label="Status"
+                value={statusFilter}
+                onChange={setStatusFilter}
+                options={[
+                  { value: "Any", label: "Any" },
+                  { value: "__HEADER_STATUS__", label: "Status", header: true },
+                  { value: "Active", label: "Active" },
+                  { value: "Away", label: "Away" },
+                  { value: "Away & reassigning", label: "Away & reassigning" },
+                ]}
+              />
+
+              {/* Filter 2: Seat */}
+              <FilterDropdown
+                label="Seat"
+                value={seatFilter}
+                onChange={setSeatFilter}
+                options={[
+                  { value: "Any", label: "Any" },
+                  { value: "__HEADER_SEATS__", label: "Seats", header: true },
+                  { value: "Lite", label: "Lite" },
+                  { value: "Full", label: "Full" },
+                ]}
+              />
+
+              {/* Filter 3: Team Inbox */}
+              <FilterDropdown
+                label="Team inbox"
+                value={inboxFilter}
+                onChange={setInboxFilter}
+                options={[
+                  { value: "Any", label: "Any" },
+                  { value: "No team inbox", label: "No team inbox" },
+                  { value: "Team inboxes", label: "Team inboxes" },
+                ]}
+              />
+
+              {/* Filter 4: Copilot Access */}
+              <FilterDropdown
+                label="Copilot access"
+                value={copilotFilter}
+                onChange={setCopilotFilter}
+                options={[
+                  { value: "Any", label: "Any" },
+                  { value: "Unlimited", label: "Unlimited" },
+                  { value: "Included", label: "Included" },
+                  { value: "Off", label: "Off" },
+                ]}
+              />
+
+              {/* Filter 5: Alias */}
+              <FilterDropdown
+                label="Alias"
+                value={aliasFilter}
+                onChange={setAliasFilter}
+                options={[
+                  { value: "Any", label: "Any" },
+                  { value: "Off", label: "Off" },
+                  { value: "On", label: "On" },
+                ]}
+              />
+            </div>
+
+            {/* Table */}
+            <div className="mx-6 mb-6 mt-4">
+              <div className="mb-3 flex items-center gap-3">
+                <span className="text-sm font-bold text-white">
+                  {teammates.length} teammate{teammates.length !== 1 ? "s" : ""}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleExportCSV}
+                  className="flex items-center gap-1.5 rounded-xl border border-white/8 bg-white/5 px-3 py-1 text-xs font-medium text-slate-400 hover:bg-white/8 hover:text-white transition"
+                >
+                  <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-3.5 w-3.5">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
+                  Export CSV
+                </button>
+              </div>
+
+              <div className="overflow-hidden rounded-t-xl border border-white/5 bg-[#0e0f15]">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="border-b border-white/5 bg-[#12131a]">
+                      {TABLE_COLUMNS.map((col) => (
+                        <th key={col.key} className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                          <span className="flex items-center gap-1">
+                            {col.label}
+                            {col.hint && (
+                              <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full border border-slate-700 text-[9px] text-slate-600">?</span>
+                            )}
+                            {col.sortable && (
+                              <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-3 w-3 text-slate-600">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" />
+                              </svg>
+                            )}
+                          </span>
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/4">
+                    {isLoading ? (
+                      <tr>
+                        <td colSpan={8} className="px-4 py-12 text-center text-sm text-slate-400">
+                          <div className="flex items-center justify-center gap-2">
+                            <div className="h-4 w-4 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
+                            <span>Loading teammates from workspace...</span>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : teammates.length === 0 ? (
+                      <tr>
+                        <td colSpan={8} className="px-4 py-12 text-center text-sm text-slate-500">
+                          No teammates found
+                        </td>
+                      </tr>
+                    ) : (
+                      teammates.map((tm) => <TeammateRow key={tm.id} tm={tm} />)
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

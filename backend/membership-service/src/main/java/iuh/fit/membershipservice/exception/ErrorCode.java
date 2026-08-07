@@ -7,7 +7,14 @@ public enum ErrorCode {
     INVALID_TOKEN(401, "Invalid invitation token"),
     USER_NOT_FOUND(404, "User not found with this email"),
     UNCATEGORIZED_EXCEPTION(500, "Lỗi hệ thống, vui lòng thử lại"),
-    INVALID_KEY(400, "Key không hợp lệ");
+    INVALID_KEY(400, "Key không hợp lệ"),
+    INVALID_INVITATION(400,"Inval"),
+    MEMBER_NOT_EXISTED(400,"Member not existed"),
+    UNAUTHORIZED(403, "Unauthorized"),
+    ROLE_ALREADY_EXISTS(409, "Role already exists"),
+    ROLE_NOT_FOUND(404, "Role not found"),
+    CANNOT_DELETE_SYSTEM_ROLE(400, "Cannot delete system role");
+
     private final int code;
     private final String message;
 

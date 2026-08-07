@@ -52,4 +52,8 @@ public class TenantMember {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "custom_permissions", columnDefinition = "jsonb")
     private Map<String, Object> customPermissions;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "custom_role_id")
+    private TenantCustomRole customRole;
 }

@@ -7,6 +7,7 @@ import {
   InvitationRequest,
   ModulePermissionSchema,
   PermissionItem,
+  CustomRole,
   membershipService,
 } from "@/services/membership.service";
 import { useAuthStore } from "@/stores/auth-store";
@@ -22,7 +23,9 @@ export function InviteTeammatePage() {
   const [primaryInboxes, setPrimaryInboxes] = useState<string[]>([]);
   const [secondaryInboxes, setSecondaryInboxes] = useState<string[]>([]);
   const [seatType, setSeatType] = useState<"FULL_SEAT" | "LITE_SEAT">("FULL_SEAT");
-  const [role, setRole] = useState<"OWNER" | "AGENT" | "CUSTOM">("CUSTOM");
+  const [role, setRole] = useState<"OWNER" | "ADMIN" | "AGENT" | "MEMBER" | "CUSTOM">("CUSTOM");
+  const [customRoles, setCustomRoles] = useState<CustomRole[]>([]);
+  const [customRoleId, setCustomRoleId] = useState<string>("");
 
   // Selected Permissions: Map of permissionKey -> boolean
   const [selectedPermissions, setSelectedPermissions] = useState<Record<string, boolean>>({});
@@ -32,7 +35,23 @@ export function InviteTeammatePage() {
   const [schemas, setSchemas] = useState<ModulePermissionSchema[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Kiểm tra quyền của người dùng hiện tại trong Workspace: Chỉ OWNER và ADMIN mới được truy cập trang mời
+  const currentUserRole = useAuthStore.getState().user?.tenantRole || "OWNER";
+  const canInvite = currentUserRole === "OWNER" || currentUserRole === "ADMIN";
+
   useEffect(() => {
+    if (!canInvite) {
+      router.replace("/dashboard/settings?tab=teammates");
+      return;
+    }
+
+    const activeTenantId = useAuthStore.getState().user?.lastActiveTenantId || "";
+    if (activeTenantId) {
+      membershipService.getCustomRoles(activeTenantId).then((roles) => {
+        setCustomRoles(roles || []);
+      }).catch(err => console.error("Failed to load custom roles:", err));
+    }
+
     membershipService.getPermissionSchema().then((data) => {
       const validData = Array.isArray(data) ? data : [];
       setSchemas(validData);
@@ -155,10 +174,47 @@ export function InviteTeammatePage() {
       });
 
       setSelectedPermissions(restrictedPermissions);
-      if (role === "OWNER") setRole("CUSTOM");
+      setRole("CUSTOM");
     } else {
       // Cho phép tất cả quyền đối me với Full seat
       handleAllowAll();
+    }
+  };
+
+  const handleRoleChange = (newRole: "OWNER" | "ADMIN" | "AGENT" | "MEMBER" | "CUSTOM") => {
+    setRole(newRole);
+
+    if (newRole === "OWNER") {
+      // Owner: Toàn quyền hệ thống
+      handleAllowAll();
+    } else if (newRole === "ADMIN") {
+      // Admin: Quản trị hệ thống (trừ Billing & Xóa Workspace)
+      const perms: Record<string, boolean> = {};
+      (schemas || []).forEach((mod) => {
+        (mod?.permissions || []).forEach((p) => {
+          perms[p.key] = !p.key.includes("billing") && !p.key.includes("delete_workspace");
+        });
+      });
+      setSelectedPermissions(perms);
+    } else if (newRole === "AGENT") {
+      // Agent: Tập trung xử lý cuộc chat & xem Contact
+      const perms: Record<string, boolean> = {};
+      (schemas || []).forEach((mod) => {
+        (mod?.permissions || []).forEach((p) => {
+          const isAgentPerm = p.key.includes("read") || p.key.includes("reply") || p.key.includes("conversation") || p.key.includes("contact");
+          perms[p.key] = isAgentPerm;
+        });
+      });
+      setSelectedPermissions(perms);
+    } else if (newRole === "MEMBER") {
+      // Member: Quyền xem cơ bản (Read-only)
+      const perms: Record<string, boolean> = {};
+      (schemas || []).forEach((mod) => {
+        (mod?.permissions || []).forEach((p) => {
+          perms[p.key] = p.readOnly ?? (p.key.includes("read") || p.key.includes("view"));
+        });
+      });
+      setSelectedPermissions(perms);
     }
   };
 
@@ -202,6 +258,7 @@ export function InviteTeammatePage() {
         nameInvited: useAuthStore.getState().user?.name || "",
         seatType,
         role,
+        customRoleId: customRoleId || undefined,
         customPermissions: customPermsPayload,
       };
 
@@ -484,23 +541,95 @@ export function InviteTeammatePage() {
                     Role
                   </label>
                   <select
-                    value={role}
-                    onChange={(e) => setRole(e.target.value as any)}
-                    className="mt-2 rounded-lg border border-white/10 bg-[#12131a] px-3.5 py-2 text-xs font-semibold text-white outline-none focus:border-indigo-500/50"
+                    value={customRoleId || role}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === "CUSTOM") {
+                        setCustomRoleId("");
+                        setRole("CUSTOM");
+                        return;
+                      }
+
+                      const foundRole = customRoles.find((r) => r.id === val);
+                      if (foundRole) {
+                        setCustomRoleId(foundRole.id);
+                        if (foundRole.name === "Owner") setRole("OWNER");
+                        else if (foundRole.name === "Admin") setRole("ADMIN");
+                        else if (foundRole.name === "Agent / Teammate" || foundRole.name === "Agent") setRole("AGENT");
+                        else setRole("CUSTOM");
+
+                        if (foundRole.permissions) {
+                          const newPerms: Record<string, boolean> = {};
+                          schemas.forEach((mod) => {
+                            const modConfig = foundRole.permissions?.[mod.key];
+                            const perms = mod.permissions || [];
+                            if (modConfig?.access === "ALL") {
+                              perms.forEach((p) => (newPerms[p.key] = true));
+                            } else if (modConfig?.access === "SOME" && Array.isArray(modConfig.granted)) {
+                              perms.forEach((p) => {
+                                newPerms[p.key] = modConfig.granted.includes(p.key);
+                              });
+                            } else {
+                              perms.forEach((p) => (newPerms[p.key] = false));
+                            }
+                          });
+                          setSelectedPermissions(newPerms);
+                        }
+                      } else {
+                        setCustomRoleId("");
+                        handleRoleChange(val as any);
+                      }
+                    }}
+                    disabled={seatType === "LITE_SEAT"}
+                    className={`mt-2 rounded-lg border border-white/10 bg-[#12131a] px-3.5 py-2 text-xs font-semibold text-white outline-none focus:border-indigo-500/50 ${
+                      seatType === "LITE_SEAT" ? "opacity-60 cursor-not-allowed" : ""
+                    }`}
                   >
                     <option value="CUSTOM">Custom Permissions</option>
-                    <option value="AGENT">Agent</option>
-                    <option value="OWNER">Owner</option>
+                    {seatType !== "LITE_SEAT" && (
+                      <>
+                        {customRoles.filter((r) => r.isSystem).length > 0 && (
+                          <optgroup label="System Roles">
+                            {customRoles
+                              .filter((r) => r.isSystem)
+                              .filter((r) => r.name !== "Owner" || currentUserRole === "OWNER")
+                              .map((sRole) => (
+                                <option key={sRole.id} value={sRole.id}>
+                                  {sRole.name}
+                                </option>
+                              ))}
+                          </optgroup>
+                        )}
+                        {customRoles.filter((r) => !r.isSystem).length > 0 && (
+                          <optgroup label="Custom Roles">
+                            {customRoles
+                              .filter((r) => !r.isSystem)
+                              .map((cRole) => (
+                                <option key={cRole.id} value={cRole.id}>
+                                  {cRole.name}
+                                </option>
+                              ))}
+                          </optgroup>
+                        )}
+                      </>
+                    )}
                   </select>
+                  {seatType === "LITE_SEAT" && (
+                    <p className="mt-1 text-[11px] text-amber-400/90 font-medium">
+                      * Lite Seat được cố định ở Custom Permissions (quyền rút gọn).
+                    </p>
+                  )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleAllowAll}
-                  className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white"
-                >
-                  Allow all
-                </button>
+                {seatType !== "LITE_SEAT" && (
+                  <button
+                    type="button"
+                    onClick={handleAllowAll}
+                    className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white"
+                  >
+                    Allow all
+                  </button>
+                )}
               </div>
             </div>
 

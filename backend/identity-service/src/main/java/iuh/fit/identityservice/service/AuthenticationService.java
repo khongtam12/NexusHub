@@ -196,12 +196,19 @@ public class AuthenticationService {
         UserDTO dto = UserMapper.toUserDTO(user);
         try {
             if (user.getLastActiveTenantId() != null) {
-                String agentId = membershipClient.getAgentByUserIdAndTenantId(userId, user.getLastActiveTenantId());
-                dto.setAgentId(agentId);
+                Map<String, Object> memberDetail = membershipClient.getMemberDetail(user.getLastActiveTenantId(), userId);
+                if (memberDetail != null) {
+                    if (memberDetail.get("id") != null) {
+                        dto.setAgentId(String.valueOf(memberDetail.get("id")));
+                    }
+                    if (memberDetail.get("role") != null) {
+                        String memberRole = String.valueOf(memberDetail.get("role"));
+                        dto.setTenantRole(memberRole);
+                    }
+                }
             }
         } catch (Exception e) {
-            log.warn("Could not fetch agentId from membership-service for userId={}: {}", userId, e.getMessage());
-
+            log.warn("Could not fetch memberDetail from membership-service for userId={}: {}", userId, e.getMessage());
         }
         return dto;
     }

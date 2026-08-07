@@ -1,14 +1,20 @@
 package iuh.fit.membershipservice.service;
 
+import iuh.fit.membershipservice.client.ConversationClient;
 import iuh.fit.membershipservice.client.IdentityClient;
 import iuh.fit.membershipservice.dto.event.TenantInvitationCreatedEvent;
+import iuh.fit.membershipservice.dto.request.AssignMemberInboxesRequest;
 import iuh.fit.membershipservice.dto.request.InvitationRequest;
+import iuh.fit.membershipservice.dto.response.TenantInvitationResponse;
 import iuh.fit.membershipservice.dto.response.UserResponse;
 import iuh.fit.membershipservice.exception.AppException;
 import iuh.fit.membershipservice.exception.ErrorCode;
+import iuh.fit.membershipservice.mapper.TenantInvitationMapper;
 import iuh.fit.membershipservice.model.*;
 import iuh.fit.membershipservice.repository.InvitationRepository;
 import iuh.fit.membershipservice.repository.MemberRepository;
+import iuh.fit.membershipservice.repository.TenantCustomRoleRepository;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
@@ -24,9 +30,11 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class InvitationService {
     @Value("${frontend.invite-url:http://localhost:3000/accept-invite}")
     private String inviteUrl;
@@ -34,16 +42,9 @@ public class InvitationService {
     private final RabbitTemplate rabbitTemplate;
     private final IdentityClient identityClient;
     private final MemberRepository memberRepository;
-
-    public InvitationService(InvitationRepository invitationRepository,
-                             RabbitTemplate rabbitTemplate,
-                             IdentityClient identityClient,
-                             MemberRepository memberRepository) {
-        this.invitationRepository = invitationRepository;
-        this.rabbitTemplate = rabbitTemplate;
-        this.identityClient = identityClient;
-        this.memberRepository = memberRepository;
-    }
+    private final ConversationClient conversationClient;
+    private final TenantInvitationMapper tenantInvitationMapper;
+    private final TenantCustomRoleRepository tenantCustomRoleRepository;
 
     public void sendInvitation(InvitationRequest rq) throws NoSuchAlgorithmException {
         List<String> targetEmails = new ArrayList<>();
@@ -54,7 +55,8 @@ public class InvitationService {
         }
 
         for (String email : targetEmails) {
-            if (email == null || email.isBlank()) continue;
+            if (email == null || email.isBlank())
+                continue;
             sendSingleInvitation(rq, email.trim());
         }
     }
@@ -69,6 +71,16 @@ public class InvitationService {
         invitation.setCustomPermissions(rq.getCustomPermissions());
         invitation.setStatus(TenantInvitationStatus.PENDING);
         invitation.setExpiresAt(LocalDateTime.now().plusHours(24));
+        invitation.setPrimaryInbox(rq.getPrimaryInbox());
+        invitation.setSecondaryInbox(rq.getSecondaryInbox());
+
+        if (rq.getCustomRoleId() != null && !rq.getCustomRoleId().isBlank()) {
+            TenantCustomRole customRole = tenantCustomRoleRepository.findById(rq.getCustomRoleId()).orElse(null);
+            if (customRole != null) {
+                invitation.setCustomRole(customRole);
+
+            }
+        }
 
         SecureRandom random = new SecureRandom();
         byte[] randomBytes = new byte[32];
@@ -94,7 +106,9 @@ public class InvitationService {
             rabbitTemplate.convertAndSend("tenant.invitations", event);
             log.info("Sent invitation event to RabbitMQ successfully for email={}", email);
         } catch (Exception e) {
-            log.warn("Could not send RabbitMQ event (RabbitMQ offline or queue missing). Invitation is saved to DB. Exception: {}", e.getMessage());
+            log.warn(
+                    "Could not send RabbitMQ event (RabbitMQ offline or queue missing). Invitation is saved to DB. Exception: {}",
+                    e.getMessage());
         }
     }
 
@@ -111,7 +125,8 @@ public class InvitationService {
                     return new AppException(ErrorCode.INVITATION_NOT_FOUND);
                 });
 
-        log.debug("Found invitation id={}, status={}, expiresAt={}", invitation.getId(), invitation.getStatus(), invitation.getExpiresAt());
+        log.debug("Found invitation id={}, status={}, expiresAt={}", invitation.getId(), invitation.getStatus(),
+                invitation.getExpiresAt());
 
         if (invitation.getExpiresAt().isBefore(LocalDateTime.now())) {
             log.warn("Invitation EXPIRED: expiresAt={}, now={}", invitation.getExpiresAt(), LocalDateTime.now());
@@ -136,18 +151,84 @@ public class InvitationService {
                 .userId(user.getId())
                 .role(invitation.getRole())
                 .seatType(invitation.getSeatType())
+                .customRole(invitation.getCustomRole())
                 .customPermissions(invitation.getCustomPermissions())
                 .status(MembershipStatus.ACTIVE)
                 .joinedAt(LocalDateTime.now())
                 .build();
-        memberRepository.save(tenantMember);
+        TenantMember tenant = memberRepository.save(tenantMember);
 
         invitation.setStatus(TenantInvitationStatus.ACCEPTED);
         invitation.setAcceptedAt(LocalDateTime.now());
         invitation.setAcceptedBy(user.getId());
         invitationRepository.save(invitation);
+        AssignMemberInboxesRequest assign = AssignMemberInboxesRequest.builder()
+                .agentId(tenant.getId())
+                .tenantId(invitation.getTenantId())
+                .primaryInbox(invitation.getPrimaryInbox())
+                .secondaryInbox(invitation.getSecondaryInbox())
+                .build();
+        conversationClient.assignMemberToInboxes(assign);
 
         log.info("Invitation accepted: tenantId={}, userId={}", invitation.getTenantId(), user.getId());
         return invitation.getTenantId();
+    }
+
+    public List<TenantInvitationResponse> getPendingInvitationsByTenantId(String tenantId, String agentId) {
+        if (agentId != null && !agentId.isBlank()) {
+            TenantMember currentMember = memberRepository.findById(agentId)
+                    .orElseGet(() -> memberRepository.findByTenantIdAndUserId(tenantId, agentId).orElse(null));
+            if (currentMember != null && currentMember.getRole() != MembershipRole.OWNER
+                    && currentMember.getRole() != MembershipRole.ADMIN) {
+                throw new AppException(ErrorCode.UNAUTHORIZED);
+            }
+        }
+
+        List<TenantInvitation> list = invitationRepository.findByTenantIdAndStatus(tenantId,
+                TenantInvitationStatus.PENDING);
+
+        return list.stream().map(m -> tenantInvitationMapper.toTenantInvitationResponse(m)).toList();
+    }
+
+    @Transactional
+    public void resendInvitation(String invitationId) throws NoSuchAlgorithmException {
+        TenantInvitation invitation = invitationRepository.findById(invitationId)
+                .orElseThrow(() -> new AppException(ErrorCode.INVITATION_NOT_FOUND));
+        if (invitation.getStatus() != TenantInvitationStatus.PENDING) {
+            throw new AppException(ErrorCode.INVALID_INVITATION);
+        }
+        SecureRandom random = new SecureRandom();
+        byte[] randomBytes = new byte[32];
+        random.nextBytes(randomBytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
+
+        MessageDigest.getInstance("SHA-256");
+        byte[] digest = MessageDigest.getInstance("SHA-256").digest(token.getBytes(StandardCharsets.UTF_8));
+        String tokenHash = HexFormat.of().formatHex(digest);
+
+        invitation.setTokenHash(tokenHash);
+
+        invitation.setExpiresAt(LocalDateTime.now().plusHours(24));
+        invitationRepository.save(invitation);
+        try {
+            TenantInvitationCreatedEvent event = TenantInvitationCreatedEvent.builder()
+                    .tenantId(invitation.getTenantId())
+                    .email(invitation.getEmail())
+                    .inviteLink(inviteUrl + "?token=" + token)
+                    .invitedBy(invitation.getInvitedBy())
+                    .build();
+            rabbitTemplate.convertAndSend("tenant.invitation.exchange", "tenant.invitation.routingKey", event);
+            log.info("Resent invitation email event successfully for email={}", invitation.getEmail());
+        } catch (Exception e) {
+            log.error("Failed to send RabbitMQ resend invitation event: {}", e.getMessage());
+        }
+    }
+
+    @Transactional
+    public void revokeInvitation(String invitationId) {
+        TenantInvitation invitation = invitationRepository.findById(invitationId)
+                .orElseThrow(() -> new AppException(ErrorCode.INVITATION_NOT_FOUND));
+        invitationRepository.delete(invitation);
+        log.info("Revoked invitationId={} for email={}", invitationId, invitation.getEmail());
     }
 }

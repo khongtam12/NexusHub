@@ -492,7 +492,7 @@ export function DashboardSidebar() {
             <div className="flex items-center gap-3 overflow-hidden">
               <div className="text-left">
                 <div className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-1.5">
-                  AI Helpdesk
+                  NexusHub
                   <span className="rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-bold text-sky-400">PRO</span>
                 </div>
                 <div className="text-xs text-slate-500">Intercom support workspace</div>

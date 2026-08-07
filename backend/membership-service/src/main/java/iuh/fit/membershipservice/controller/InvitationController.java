@@ -1,11 +1,14 @@
 package iuh.fit.membershipservice.controller;
 
 import iuh.fit.membershipservice.dto.request.InvitationRequest;
+import iuh.fit.membershipservice.dto.response.TenantInvitationResponse;
+import iuh.fit.membershipservice.model.TenantInvitation;
 import iuh.fit.membershipservice.service.InvitationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.NoSuchAlgorithmException;
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -28,4 +31,23 @@ public class InvitationController {
         String tenantId = invitationService.acceptInvitation(token);
         return ResponseEntity.ok(Map.of("tenantId", tenantId));
     }
+    @GetMapping("/tenant/{tenantId}/pending")
+    public ResponseEntity<List<TenantInvitationResponse>> getPendingInvitations(
+            @PathVariable String tenantId,
+            @RequestParam(required = false) String agentId) {
+        List<TenantInvitationResponse> list = invitationService
+                .getPendingInvitationsByTenantId(tenantId, agentId);
+        return ResponseEntity.ok(list);
+    }
+    @PostMapping("/{invitationId}/resend")
+    public ResponseEntity<String> resendInvitation(@PathVariable String invitationId) throws NoSuchAlgorithmException {
+        invitationService.resendInvitation(invitationId);
+        return ResponseEntity.ok("Resent successfully");
+    }
+    @DeleteMapping("/{invitationId}")
+    public ResponseEntity<String> revokeInvitation(@PathVariable String invitationId) {
+        invitationService.revokeInvitation(invitationId);
+        return ResponseEntity.ok("Revoked successfully");
+    }
+
 }

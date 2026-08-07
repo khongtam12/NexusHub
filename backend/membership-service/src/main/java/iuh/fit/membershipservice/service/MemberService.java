@@ -32,8 +32,9 @@ public class MemberService {
     private final ObjectMapper objectMapper;
 
     public MemberService(MemberRepository memberRepository,
-                         StringRedisTemplate redisTemplate,
-                         IdentityClient identityClient) {
+            StringRedisTemplate redisTemplate,
+            IdentityClient identityClient
+         ) {
         this.memberRepository = memberRepository;
         this.redisTemplate = redisTemplate;
         this.identityClient = identityClient;
@@ -42,7 +43,8 @@ public class MemberService {
 
     @Transactional
     public TenantMember create(CreateTenantMemberRequest request) {
-        Optional<TenantMember> existing = memberRepository.findByTenantIdAndUserId(request.getTenantId(), request.getUserId());
+        Optional<TenantMember> existing = memberRepository.findByTenantIdAndUserId(request.getTenantId(),
+                request.getUserId());
         if (existing.isPresent()) {
             return existing.get();
         }
@@ -57,9 +59,12 @@ public class MemberService {
 
         return memberRepository.save(tenantMember);
     }
+
     public String getAgentByUserIdAndTenantId(String userId, String tenantId) {
-        if (userId == null) return null;
-        if (tenantId == null) return userId;
+        if (userId == null)
+            return null;
+        if (tenantId == null)
+            return userId;
 
         TenantMember member = memberRepository.findByTenantIdAndUserId(tenantId, userId)
                 .orElse(null);
@@ -71,9 +76,10 @@ public class MemberService {
         return memberRepository.findByUserId(userId);
     }
 
-    /**
-     * API lấy danh sách thành viên trong Tenant hỗ trợ tìm kiếm và lọc theo nhiều tiêu chí (Status, Seat, Copilot, Query...)
-     */
+    public TenantMember getMemberByTenantIdAndUserId(String tenantId, String userId) {
+        return memberRepository.findByTenantIdAndUserId(tenantId, userId).orElse(null);
+    }
+
     public List<TeammateResponse> getTeammatesByTenant(
             String tenantId,
             String query,
@@ -140,33 +146,40 @@ public class MemberService {
                 })
                 // 4. Lọc theo Query Search (Tên hoặc Email)
                 .filter(t -> {
-                    if (query == null || query.isBlank()) return true;
+                    if (query == null || query.isBlank())
+                        return true;
                     String q = query.trim().toLowerCase();
                     return (t.getName() != null && t.getName().toLowerCase().contains(q)) ||
-                           (t.getEmail() != null && t.getEmail().toLowerCase().contains(q));
+                            (t.getEmail() != null && t.getEmail().toLowerCase().contains(q));
                 })
                 // 5. Lọc theo Copilot Access
                 .filter(t -> {
-                    if (copilotAccess == null || copilotAccess.isBlank() || "ANY".equalsIgnoreCase(copilotAccess)) return true;
+                    if (copilotAccess == null || copilotAccess.isBlank() || "ANY".equalsIgnoreCase(copilotAccess))
+                        return true;
                     return copilotAccess.equalsIgnoreCase(t.getCopilotAccess());
                 })
                 // 6. Lọc theo Alias
                 .filter(t -> {
-                    if (alias == null || alias.isBlank() || "ANY".equalsIgnoreCase(alias)) return true;
+                    if (alias == null || alias.isBlank() || "ANY".equalsIgnoreCase(alias))
+                        return true;
                     return t.getAlias() != null && t.getAlias().toLowerCase().contains(alias.trim().toLowerCase());
                 })
                 .collect(Collectors.toList());
     }
 
     private String resolveCopilotAccess(TenantMember member) {
-        if (member.getRole() == MembershipRole.OWNER) return "Unlimited";
+        if (member.getRole() == MembershipRole.OWNER)
+            return "Unlimited";
         if (member.getCustomPermissions() != null) {
             Object copilotNode = member.getCustomPermissions().get("copilot");
             if (copilotNode instanceof Map) {
                 Object access = ((Map<?, ?>) copilotNode).get("access");
-                if ("UNLIMITED_USAGE".equals(access)) return "Unlimited";
-                if ("INCLUDED_USAGE".equals(access)) return "Included";
-                if ("OFF".equals(access)) return "Off";
+                if ("UNLIMITED_USAGE".equals(access))
+                    return "Unlimited";
+                if ("INCLUDED_USAGE".equals(access))
+                    return "Included";
+                if ("OFF".equals(access))
+                    return "Off";
             }
         }
         return "Unlimited";
@@ -198,7 +211,8 @@ public class MemberService {
     }
 
     /**
-     * Tra cứu DB khi Cache Miss, chuyển customPermissions thành JSON String và nạp lại vào Redis Cache.
+     * Tra cứu DB khi Cache Miss, chuyển customPermissions thành JSON String và nạp
+     * lại vào Redis Cache.
      */
     public String getMemberPermissionsJson(String tenantId, String userId) {
         String cacheKey = "perm:" + tenantId + ":" + userId;
@@ -217,18 +231,18 @@ public class MemberService {
             // Nếu là OWNER -> Mặc định có toàn bộ quyền
             if (member.getRole() == MembershipRole.OWNER) {
                 permsMap = Map.of(
-                    "settings", Map.of("access", "ALL"),
-                    "inbox", Map.of("access", "ALL"),
-                    "reports", Map.of("access", "ALL"),
-                    "knowledge", Map.of("access", "ALL"),
-                    "data_security", Map.of("access", "ALL")
-                );
+                        "settings", Map.of("access", "ALL"),
+                        "inbox", Map.of("access", "ALL"),
+                        "reports", Map.of("access", "ALL"),
+                        "knowledge", Map.of("access", "ALL"),
+                        "data_security", Map.of("access", "ALL"));
+            } else if ((permsMap == null || permsMap.isEmpty()) && member.getCustomRole() != null) {
+                permsMap = member.getCustomRole().getPermissions();
             } else if (permsMap == null || permsMap.isEmpty()) {
                 // Default Agent fallback
                 permsMap = Map.of(
-                    "inbox", Map.of("access", "ALL"),
-                    "knowledge", Map.of("access", "ALL")
-                );
+                        "inbox", Map.of("access", "ALL"),
+                        "knowledge", Map.of("access", "ALL"));
             }
 
             String jsonPermissions = objectMapper.writeValueAsString(permsMap);

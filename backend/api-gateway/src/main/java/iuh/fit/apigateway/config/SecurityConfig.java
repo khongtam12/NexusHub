@@ -65,7 +65,12 @@ public class SecurityConfig {
                                                                 "/api/v1/conversations",
                                                                 "/api/v1/notifications/**",
                                                                 "/api/v1/messages",
-                                                                "/api/v1/storage/**")
+                                                                "/api/v1/storage/**",
+                                                        "/api/v1/team-inboxes/tenant/{tenantId}",
+                                                        "/api/v1/member/invitation/tenant/{tenantId}/pending",
+                                                        "/api/v1/member/invitation/{invitationId}/resend",
+                                                        "/api/v1/member/invitation/{invitationId}"
+                                                        )
                                                 .hasAuthority("SCOPE_USER")
                                                 .pathMatchers("")
                                                 .hasAuthority("SCOPE_SUPPORT_ADMIN")

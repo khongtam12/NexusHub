@@ -1,5 +1,6 @@
 package iuh.fit.conversationservice.controller;
 
+import iuh.fit.conversationservice.dto.request.AssignMemberInboxesRequest;
 import iuh.fit.conversationservice.dto.request.CreateTeamInboxRequest;
 import iuh.fit.conversationservice.model.TeamInbox;
 import iuh.fit.conversationservice.service.TeamInboxService;
@@ -22,4 +23,12 @@ public class TeamInboxController {
     public ResponseEntity<?> getInboxesByTenant(@PathVariable String tenantId) {
         return ResponseEntity.ok(teamInboxService.getInboxesByTenantId(tenantId));
     }
+    @PostMapping("/members/assign")
+    public ResponseEntity<?> assignMemberToInboxes(@RequestBody AssignMemberInboxesRequest request){
+        teamInboxService.createTeamInboxMember(request);
+        return ResponseEntity.ok().build();
+
+    }
+
+
 }

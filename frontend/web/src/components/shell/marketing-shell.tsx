@@ -16,7 +16,7 @@ export function MarketingHeader() {
           </span>
           <span className="leading-tight">
             <span className="block text-sm font-semibold tracking-wide text-slate-950">
-              AI Helpdesk
+              NexusHub
             </span>
             <span className="block text-xs text-slate-500">
               Intercom-inspired workspace
@@ -84,7 +84,7 @@ export function MarketingFooter() {
               AI
             </span>
             <div>
-              <div className="text-sm font-semibold text-slate-950">AI Helpdesk</div>
+              <div className="text-sm font-semibold text-slate-950">NexusHub</div>
               <div className="text-sm text-slate-500">Built for AI-first customer support.</div>
             </div>
           </div>

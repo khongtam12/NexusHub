@@ -18,6 +18,9 @@ public class AuthorizationService {
 
         // 2. Nếu không có customPermissions -> Dùng quyền mặc định của AGENT
         Map<String, Object> customPerms = member.getCustomPermissions();
+        if ((customPerms == null || customPerms.isEmpty()) && member.getCustomRole() != null) {
+            customPerms = member.getCustomRole().getPermissions();
+        }
         if (customPerms == null || !customPerms.containsKey(moduleKey)) {
             return true; // Mặc định Agent có quyền cơ bản
         }
