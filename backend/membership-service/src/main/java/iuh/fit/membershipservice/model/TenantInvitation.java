@@ -57,8 +57,18 @@ public class TenantInvitation {
     @Enumerated(EnumType.STRING)
     @Column(name = "seat_type")
     private SeatType seatType;
+    @Column(name = "primary_inbox")
+    private String primaryInbox;
+
+    @Column(name = "secondary_inbox")
+    private String secondaryInbox;
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "custom_permissions", columnDefinition = "jsonb")
     private Map<String, Object> customPermissions;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "custom_role_id")
+    private TenantCustomRole customRole;
+
 
 }

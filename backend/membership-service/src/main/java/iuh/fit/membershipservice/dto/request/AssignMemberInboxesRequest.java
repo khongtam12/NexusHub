@@ -1,4 +1,4 @@
-package iuh.fit.conversationservice.dto.request;
+package iuh.fit.membershipservice.dto.request;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

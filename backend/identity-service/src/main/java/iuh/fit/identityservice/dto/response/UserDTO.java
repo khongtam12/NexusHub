@@ -20,4 +20,5 @@ public class UserDTO {
     UserStatus status;
     String lastActiveTenantId;
     String agentId;
+    String tenantRole;
 }

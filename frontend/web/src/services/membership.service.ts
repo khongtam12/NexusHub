@@ -28,12 +28,27 @@ export interface InvitationRequest {
   secondaryInbox?: string;
   nameInvited?: string;
   seatType?: "FULL_SEAT" | "LITE_SEAT";
-  role?: "OWNER" | "AGENT" | "CUSTOM";
+  role?: "OWNER" | "ADMIN" | "AGENT" | "MEMBER" | "CUSTOM";
+  customRoleId?: string;
   customPermissions?: Record<string, any>;
 }
 
 export interface AcceptInvitationResponse {
   tenantId: string;
+}
+
+export interface PendingInvitation {
+  id: string;
+  tenantId: string;
+  email: string;
+  invitedBy: string;
+  role: "OWNER" | "ADMIN" | "AGENT" | "MEMBER" | "CUSTOM";
+  seatType: "FULL_SEAT" | "LITE_SEAT";
+  status: "PENDING" | "ACCEPTED" | "EXPIRED";
+  customRoleId?: string;
+  customRoleName?: string;
+  expiresAt: string;
+  createdAt?: string;
 }
 
 export interface Teammate {
@@ -276,6 +291,52 @@ class MembershipService {
     const response = await apiClient.get<Teammate[]>(url);
     return response.data;
   }
+
+  async getPendingInvitations(tenantId: string, agentId?: string): Promise<PendingInvitation[]> {
+    const query = agentId ? `?agentId=${encodeURIComponent(agentId)}` : "";
+    const response = await apiClient.get<PendingInvitation[]>(
+      `/member/invitation/tenant/${tenantId}/pending${query}`
+    );
+    return response.data || [];
+  }
+
+  async resendInvitation(invitationId: string): Promise<void> {
+    await apiClient.post(`/member/invitation/${invitationId}/resend`);
+  }
+
+  async revokeInvitation(invitationId: string): Promise<void> {
+    await apiClient.delete(`/member/invitation/${invitationId}`);
+  }
+
+  async getCustomRoles(tenantId: string): Promise<CustomRole[]> {
+    const response = await apiClient.get<CustomRole[]>(`/member/roles/tenant/${tenantId}`);
+    return response.data || [];
+  }
+
+  async createCustomRole(tenantId: string, payload: CreateCustomRolePayload): Promise<CustomRole> {
+    const response = await apiClient.post<CustomRole>(`/member/roles/tenant/${tenantId}`, payload);
+    return response.data;
+  }
+
+  async deleteCustomRole(roleId: string): Promise<void> {
+    await apiClient.delete(`/member/roles/${roleId}`);
+  }
+}
+
+export interface CustomRole {
+  id: string;
+  name: string;
+  description?: string;
+  permissions?: Record<string, any>;
+  memberCount?: number;
+  isSystem?: boolean;
+  createdAt?: string;
+}
+
+export interface CreateCustomRolePayload {
+  name: string;
+  description?: string;
+  permissions?: Record<string, any>;
 }
 
 export const membershipService = new MembershipService();

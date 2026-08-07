@@ -114,4 +114,8 @@ public class TeamInbox {
     protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();
     }
+
+    public TeamInbox(String id) {
+        this.id = id;
+    }
 }

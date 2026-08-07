@@ -33,7 +33,8 @@ public class MemberService {
 
     public MemberService(MemberRepository memberRepository,
                          StringRedisTemplate redisTemplate,
-                         IdentityClient identityClient) {
+                         IdentityClient identityClient
+                         ) {
         this.memberRepository = memberRepository;
         this.redisTemplate = redisTemplate;
         this.identityClient = identityClient;
@@ -69,6 +70,10 @@ public class MemberService {
 
     public List<TenantMember> getMembershipsByUserId(String userId) {
         return memberRepository.findByUserId(userId);
+    }
+
+    public TenantMember getMemberByTenantIdAndUserId(String tenantId, String userId) {
+        return memberRepository.findByTenantIdAndUserId(tenantId, userId).orElse(null);
     }
 
     /**
@@ -223,6 +228,8 @@ public class MemberService {
                     "knowledge", Map.of("access", "ALL"),
                     "data_security", Map.of("access", "ALL")
                 );
+            } else if ((permsMap == null || permsMap.isEmpty()) && member.getCustomRole() != null) {
+                permsMap = member.getCustomRole().getPermissions();
             } else if (permsMap == null || permsMap.isEmpty()) {
                 // Default Agent fallback
                 permsMap = Map.of(

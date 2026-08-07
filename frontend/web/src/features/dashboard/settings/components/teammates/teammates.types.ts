@@ -21,18 +21,12 @@ export interface Teammate {
 
 export const TEAMMATES_TABS = [
   { id: "teammates", label: "Teammates" },
-  { id: "invited",   label: "Invited" },
-  { id: "roles",     label: "Roles" },
-  { id: "scim",      label: "SCIM Provisioning" },
-  { id: "logs",      label: "Activity logs" },
+  { id: "invited", label: "Invited" },
+  { id: "roles", label: "Roles" },
+  { id: "scim", label: "SCIM Provisioning" },
+  { id: "logs", label: "Activity logs" },
 ] as const;
 
-export const INBOX_OPTIONS = [
-  { id: "inbox-1", label: "Support" },
-  { id: "inbox-2", label: "Sales" },
-  { id: "inbox-3", label: "Engineering" },
-  { id: "inbox-4", label: "Billing" },
-] as const;
 
 export const MOCK_TEAMMATES: Teammate[] = [
   {

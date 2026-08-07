@@ -15,12 +15,13 @@ import java.util.Map;
 public class InvitationRequest {
     private String tenantId;
     private String invitedBy;
-    private String email;          // Single email (backward compatibility)
-    private List<String> emails;   // Batch emails list
+    private String email; // Single email (backward compatibility)
+    private List<String> emails; // Batch emails list
     private String primaryInbox;
     private String secondaryInbox;
     private String nameInvited;
     private MembershipRole role;
     private SeatType seatType;
+    private String customRoleId;
     private Map<String, Object> customPermissions;
 }

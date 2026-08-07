@@ -84,9 +84,7 @@ public class AuthorizationFilter implements WebFilter {
                 });
     }
 
-    /**
-     * Truy vấn DB ở membership-service khi Cache Miss và nạp lại vào Redis với TTL 30 phút.
-     */
+
     private Mono<String> fetchAndCachePermissions(String tenantId, String userId, String cacheKey) {
         return webClient.get()
                 .uri(uriBuilder -> uriBuilder

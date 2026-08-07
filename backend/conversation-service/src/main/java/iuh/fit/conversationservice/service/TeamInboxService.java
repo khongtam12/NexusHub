@@ -1,7 +1,11 @@
 package iuh.fit.conversationservice.service;
 
+import iuh.fit.conversationservice.dto.request.AssignMemberInboxesRequest;
 import iuh.fit.conversationservice.dto.request.CreateTeamInboxRequest;
+import iuh.fit.conversationservice.dto.response.TenantInboxResponse;
+import iuh.fit.conversationservice.mapper.TenantInboxMapper;
 import iuh.fit.conversationservice.model.*;
+import iuh.fit.conversationservice.repository.TeamInboxMemberRepository;
 import iuh.fit.conversationservice.repository.TeamInboxRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -10,11 +14,14 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class TeamInboxService {
     private final TeamInboxRepository teamInboxRepository;
+    private final TenantInboxMapper tenantInboxMapper;
+    private final TeamInboxMemberRepository teamInboxMemberRepository;
 
     @Transactional
     public TeamInbox save(CreateTeamInboxRequest teamInbox) {
@@ -104,7 +111,36 @@ public class TeamInboxService {
         return teamInboxRepository.save(team);
     }
 
-    public List<TeamInbox> getInboxesByTenantId(String tenantId) {
-        return teamInboxRepository.findByTenantIdAndIsArchivedFalse(tenantId);
+    public List<TenantInboxResponse> getInboxesByTenantId(String tenantId) {
+       List<TeamInbox> list= teamInboxRepository.findByTenantIdAndIsArchivedFalse(tenantId);
+       return list.stream().map(inbox-> tenantInboxMapper.toTenantInboxResponse(inbox)).toList();
+
+
+
+    }
+    public void createTeamInboxMember(AssignMemberInboxesRequest teamInbox) {
+        if (teamInbox.getPrimaryInbox() != null && !teamInbox.getPrimaryInbox().isBlank()) {
+            TeamInboxMember memberPri = TeamInboxMember.builder()
+                    .memberId(teamInbox.getAgentId())
+                    .inbox(TeamInbox.builder().id(teamInbox.getPrimaryInbox()).build())
+                    .roleInInbox(InboxRole.AGENT)
+                    .roundRobinOrder(0)
+                    .isPrimary(true)
+                    .tenantId(teamInbox.getTenantId())
+                    .build();
+            teamInboxMemberRepository.save(memberPri);
+        }
+
+        if (teamInbox.getSecondaryInbox() != null && !teamInbox.getSecondaryInbox().isBlank()) {
+            TeamInboxMember memberSec = TeamInboxMember.builder()
+                    .memberId(teamInbox.getAgentId())
+                    .inbox(TeamInbox.builder().id(teamInbox.getSecondaryInbox()).build())
+                    .roleInInbox(InboxRole.AGENT)
+                    .roundRobinOrder(0)
+                    .isPrimary(false)
+                    .tenantId(teamInbox.getTenantId())
+                    .build();
+            teamInboxMemberRepository.save(memberSec);
+        }
     }
 }

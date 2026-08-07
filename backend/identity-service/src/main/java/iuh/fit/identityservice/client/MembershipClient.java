@@ -8,11 +8,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-@FeignClient(name = "membership-service",url = "${member.service.base-url}")
+@FeignClient(name = "membership-service", url = "${member.service.base-url:http://localhost:8083}")
 public interface MembershipClient {
 
     @GetMapping("/api/v1/member/agent")
     String getAgentByUserIdAndTenantId(@RequestParam("userId") String userId, @RequestParam("tenantId") String tenantId);
+
+    @GetMapping("/api/v1/member/tenant/{tenantId}/user/{userId}/detail")
+    Map<String, Object> getMemberDetail(@PathVariable("tenantId") String tenantId, @PathVariable("userId") String userId);
     @PostMapping("/api/v1/member")
     Optional<?> create(@RequestBody CreateTenantMemberRequest request);
 
