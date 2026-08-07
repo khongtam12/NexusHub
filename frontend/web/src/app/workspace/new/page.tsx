@@ -68,7 +68,7 @@ export default function CreateWorkspacePage() {
             </svg>
           </div>
           <span className="text-[15px] font-semibold text-white/80 tracking-tight">
-            AI Helpdesk
+            NexusHub
           </span>
         </div>
 
@@ -277,7 +277,7 @@ export default function CreateWorkspacePage() {
 
             {/* Legal text */}
             <p className="mt-5 text-center text-[12px] leading-relaxed text-slate-600">
-              By creating a workspace, you agree to AI Helpdesk&apos;s{" "}
+              By creating a workspace, you agree to NexusHub&apos;s{" "}
               <Link
                 href="#"
                 className="text-slate-400 underline underline-offset-2 hover:text-slate-300 transition"

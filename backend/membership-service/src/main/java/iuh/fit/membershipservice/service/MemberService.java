@@ -33,7 +33,7 @@ public class MemberService {
 
     public MemberService(MemberRepository memberRepository,
             StringRedisTemplate redisTemplate,
-            IdentityClient identityClient,
+            IdentityClient identityClient
          ) {
         this.memberRepository = memberRepository;
         this.redisTemplate = redisTemplate;
