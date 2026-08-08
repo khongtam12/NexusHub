@@ -200,6 +200,11 @@ public class ConversationService {
         return "Khach hang" + (contactId != null && !contactId.isBlank() ? " " + contactId : "");
     }
     @Transactional
+    public int reassignContactId(String oldContactId, String newContactId) {
+        return conversationRepository.reassignContactId(oldContactId, newContactId);
+    }
+
+    @Transactional
     public void markAsRead(String id) {
         Conversation conversation = conversationRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
