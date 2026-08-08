@@ -181,6 +181,7 @@ services:
       CONTACT_SERVICE_BASE_URL: ${CONTACT_SERVICE_BASE_URL}
       MESSAGE_SERVICE_BASE_URL: ${MESSAGE_SERVICE_BASE_URL}
       CONVERSATION_SERVICE_BASE_URL: ${CONVERSATION_SERVICE_BASE_URL}
+      SCRIPT_EMBEDING: ${SCRIPT_EMBEDING}
     depends_on:
       - postgres
     networks:
@@ -269,6 +270,11 @@ services:
     mem_limit: 256m
     ports:
       - "${STORAGE_PORT}:8088"
+    environment:
+      AWS_ACCESS_KEY: ${AWS_ACCESS_KEY}
+      AWS_SECRET_KEY: ${AWS_SECRET_KEY}
+      AWS_REGION: ${AWS_REGION}
+      AWS_BUCKET: ${AWS_BUCKET}
     networks:
       - nexushub-net
 
