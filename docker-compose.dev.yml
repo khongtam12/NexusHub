@@ -1,0 +1,104 @@
+volumes:
+  maven_repo:
+  go_build_cache:
+
+services:
+  api-gateway:
+    build:
+      target: dev
+    mem_limit: 1200m
+    volumes:
+      - ./backend/api-gateway:/app
+      - /app/target
+      - maven_repo:/root/.m2
+
+  identity-service:
+    build:
+      target: dev
+    mem_limit: 1200m
+    volumes:
+      - ./backend/identity-service:/app
+      - /app/target
+      - maven_repo:/root/.m2
+
+  workspace-service:
+    build:
+      target: dev
+    mem_limit: 1200m
+    volumes:
+      - ./backend/workspace-service:/app
+      - /app/target
+      - maven_repo:/root/.m2
+
+  membership-service:
+    build:
+      target: dev
+    mem_limit: 1200m
+    volumes:
+      - ./backend/membership-service:/app
+      - /app/target
+      - maven_repo:/root/.m2
+
+  channel-service:
+    build:
+      target: dev
+    mem_limit: 1200m
+    volumes:
+      - ./backend/channel-service:/app
+      - /app/target
+      - maven_repo:/root/.m2
+
+  notification-service:
+    build:
+      target: dev
+    mem_limit: 1200m
+    volumes:
+      - ./backend/notification-service:/app
+      - /app/target
+      - maven_repo:/root/.m2
+
+  conversation-service:
+    build:
+      target: dev
+    mem_limit: 1200m
+    volumes:
+      - ./backend/conversation-service:/app
+      - /app/target
+      - maven_repo:/root/.m2
+
+  storage-service:
+    build:
+      target: dev
+    mem_limit: 1200m
+    volumes:
+      - ./backend/storage-service:/app
+      - /app/target
+      - maven_repo:/root/.m2
+
+  contact-service:
+    build:
+      target: dev
+    mem_limit: 1200m
+    volumes:
+      - ./backend/contact-service:/app
+      - /app/target
+      - maven_repo:/root/.m2
+
+  message-service:
+    build:
+      target: dev
+    mem_limit: 1g
+    environment:
+      GOFLAGS: -p=2
+    volumes:
+      - ./backend/message-service:/src
+      - go_build_cache:/root/.cache/go-build
+
+  web:
+    build:
+      target: dev
+    mem_limit: 1g
+    volumes:
+      - ./frontend/web:/app
+      - /app/node_modules
+      - /app/.next

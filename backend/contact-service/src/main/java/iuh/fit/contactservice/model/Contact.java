@@ -20,20 +20,24 @@ import java.util.List;
 })
 public class Contact {
     @Id
+
     @GeneratedValue(strategy = GenerationType.UUID)
+
     private String id;
 
     @Column(name = "tenant_id", nullable = false)
+
     private String tenantId;
 
     private String name;
-    private String email;
-    private String phone;
-    private String avatarUrl;
-    private String company;
 
-    @Column(columnDefinition = "TEXT")
-    private String notes;
+    private String email;
+
+    private String phone;
+
+    private String avatarUrl;
+    
+    private String company;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -47,6 +51,11 @@ public class Contact {
     @OneToMany(mappedBy = "contact", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<ContactChannel> channels = new ArrayList<>();
+
+    @JsonIgnoreProperties("contact")
+    @OneToMany(mappedBy = "contact", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private List<ContactNote> notes = new ArrayList<>();
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

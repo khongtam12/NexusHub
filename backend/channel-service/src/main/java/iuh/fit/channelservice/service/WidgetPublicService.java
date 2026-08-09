@@ -55,6 +55,7 @@ public class WidgetPublicService {
                 .tenantId(channel.getTenantId())
                 .guestId(request.getGuestId())
                 .name(guestName)
+                .channelType(channel.getChannelType())
                 .build();
         String contactId = contactClient.getOrCreateGuestContact(contactReq);
         System.out.println("contactId: " + contactId);
@@ -93,6 +94,7 @@ public class WidgetPublicService {
                 .tenantId(channel.getTenantId())
                 .guestId(guestId)
                 .name("Khách vãng lai")
+                .channelType(channel.getChannelType())
                 .build();
         String contactId = contactClient.getOrCreateGuestContact(contactReq);
 
