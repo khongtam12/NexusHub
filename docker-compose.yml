@@ -167,8 +167,6 @@ services:
     container_name: nexushub-channel-service
     restart: always
     mem_limit: 768m
-    ports:
-      - "${CHANNEL_PORT}:8084"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/channel-service
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
@@ -211,8 +209,6 @@ services:
     container_name: nexushub-conversation-service
     restart: always
     mem_limit: 768m
-    ports:
-      - "${CONVERSATION_PORT}:8086"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/conversation-service
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
@@ -233,8 +229,6 @@ services:
     container_name: nexushub-message-service
     restart: always
     mem_limit: 384m
-    ports:
-      - "${MESSAGE_PORT}:8087"
     environment:
       PORT: 8087
       MONGO_URI: ${MONGO_URI_MESSAGE}
@@ -265,8 +259,6 @@ services:
     container_name: nexushub-contact-service
     restart: always
     mem_limit: 768m
-    ports:
-      - "${CONTACT_PORT}:8089"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/contact-service
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}

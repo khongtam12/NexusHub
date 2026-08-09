@@ -1,6 +1,7 @@
 package iuh.fit.conversationservice.controller;
 
 import iuh.fit.conversationservice.dto.request.ConversationRequest;
+import iuh.fit.conversationservice.dto.request.UpdateConversationStatusRequest;
 import iuh.fit.conversationservice.dto.response.ApiResponse;
 import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
 import iuh.fit.conversationservice.dto.response.ConversationListResponse;
@@ -39,6 +40,12 @@ public class ConversationController {
             return ApiResponse.success(conversationService.getConversationsByAgentIdPaged(agentId, page, size));
         }
         return ApiResponse.success(conversationService.getAllConversationsByAgentId(agentId));
+    }
+    @PatchMapping("/{id}/status")
+    public ApiResponse<ConversationDetailResponse> updateStatus(
+            @PathVariable String id,
+            @RequestBody UpdateConversationStatusRequest rq) {
+        return ApiResponse.success(conversationService.updateStatus(id, rq));
     }
     @PutMapping("/{id}/read")
     public ApiResponse<Void> markAsRead(@PathVariable String id) {

@@ -37,6 +37,7 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 
 	go func() {
 		event := dto.MessageCreateEvent{
+			ID:             msg.ID,
 			ConversationID: msg.ConversationID,
 			Content:        msg.Content,
 			SenderType:     string(msg.SenderType),

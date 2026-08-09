@@ -7,6 +7,7 @@ import (
 )
 
 type MessageCreateEvent struct {
+	ID             string        `json:"id"`
 	ConversationID string        `json:"conversationId"`
 	Content        string        `json:"content"`
 	SenderType     string        `json:"senderType"`
