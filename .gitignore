@@ -43,4 +43,4 @@ postgres_data/
 mongo_data/
 
 # 7. Planning docs (ai-service) - working notes, not meant to be versioned
-backend/ai-service/*.md
+backend/ai-service/docs/
