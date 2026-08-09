@@ -41,3 +41,6 @@ temp/
 # 6. Docker & Local Data
 postgres_data/
 mongo_data/
+
+# 7. Planning docs (ai-service) - working notes, not meant to be versioned
+backend/ai-service/*.md
