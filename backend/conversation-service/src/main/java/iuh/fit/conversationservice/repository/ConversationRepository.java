@@ -10,9 +10,12 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ConversationRepository extends JpaRepository<Conversation, String> {
+    Optional<Conversation> findByIdAndTenantId(String id, String tenantId);
+
     List<Conversation> findByAssignedAgentId(String assignedAgentId);
     Page<Conversation> findByAssignedAgentIdOrderByLastMessageSentAtDesc(String assignedAgentId, Pageable pageable);
     @Query("SELECT c FROM Conversation c WHERE c.contactId = :contactId AND c.status != 'RESOLVED' ORDER BY c.createdAt DESC")

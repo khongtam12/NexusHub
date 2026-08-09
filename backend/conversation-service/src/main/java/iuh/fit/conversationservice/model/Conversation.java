@@ -21,6 +21,7 @@ public class Conversation {
     private String id;
 
     private String contactId;
+    private String tenantId;
     private String channelType;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "inbox_id")
@@ -43,8 +44,9 @@ public class Conversation {
     private String lastMessageContent;
     private LocalDateTime lastMessageSentAt;
     private String lastMessageSenderType;
+    @Builder.Default
     @Column(name = "unread_count", nullable = false)
-    private  Integer unreadCount=0;
+    private Integer unreadCount = 0;
 
 
     @Version

@@ -49,8 +49,9 @@ public class ContactController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<ContactResponse> getContactById(@PathVariable String id) {
-        ContactResponse contact = contactService.getContactById(id);
+    public ResponseEntity<ContactResponse> getContactById(@PathVariable String id,
+            @RequestHeader("X-Tenant-Id") String tenantId) {
+        ContactResponse contact = contactService.getContactById(id, tenantId);
         return contact == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(contact);
     }
 

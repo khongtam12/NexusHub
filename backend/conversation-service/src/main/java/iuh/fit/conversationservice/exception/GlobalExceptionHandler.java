@@ -2,6 +2,8 @@ package iuh.fit.conversationservice.exception;
 
 
 import iuh.fit.conversationservice.dto.response.ApiResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -12,8 +14,11 @@ import java.util.Objects;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
     @ExceptionHandler(value = Exception.class)
     ResponseEntity<ApiResponse<?>> handlingException(Exception exception) {
+        log.error("Unhandled exception", exception);
         return ResponseEntity.badRequest().body(
                 ApiResponse.builder()
                         .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())

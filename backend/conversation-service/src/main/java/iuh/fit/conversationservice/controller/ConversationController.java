@@ -27,8 +27,9 @@ public class ConversationController {
     }
 
     @GetMapping("/{id}")
-    public ApiResponse<ConversationDetailResponse> getConversationById(@PathVariable String id) {
-        return ApiResponse.success(conversationService.getConversationById(id));
+    public ApiResponse<ConversationDetailResponse> getConversationById(@PathVariable String id,
+            @RequestHeader("X-Tenant-Id") String tenantId) {
+        return ApiResponse.success(conversationService.getConversationById(id, tenantId));
     }
 
     @GetMapping

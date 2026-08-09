@@ -57,6 +57,7 @@ public class ConversationService {
 
         Conversation conversation = Conversation.builder()
                 .contactId(rq.getContactId())
+                .tenantId(resolveTenantIdOfContact(rq.getContactId()))
                 .channelType(rq.getChannelType())
                 .status(initialStatus)
                 .assignedAgentId(hasAgent ? rq.getAssignedAgentId() : null)
@@ -95,13 +96,26 @@ public class ConversationService {
         return enrichConversationDetailResponse(saved, contactMap);
     }
 
-    public ConversationDetailResponse getConversationById(String conversationId) {
-        Conversation conversation = conversationRepository.findById(conversationId)
+    public ConversationDetailResponse getConversationById(String conversationId, String tenantId) {
+        Conversation conversation = conversationRepository.findByIdAndTenantId(conversationId, tenantId)
                 .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
 
         Map<String, ContactResponse> contactMap = contactServiceClient.getContactsByIds(
                 conversation.getContactId() == null ? List.of() : List.of(conversation.getContactId()));
         return enrichConversationDetailResponse(conversation, contactMap);
+    }
+
+    /**
+     * Tenant của conversation không đến từ request (client không được tin cậy để tự khai) mà
+     * suy ra từ contact sở hữu nó — contact-service là nguồn sự thật duy nhất cho tenant_id.
+     */
+    private String resolveTenantIdOfContact(String contactId) {
+        if (contactId == null || contactId.isBlank()) {
+            return null;
+        }
+        Map<String, ContactResponse> contactMap = fetchContactMap(Set.of(contactId));
+        ContactResponse contact = contactMap.get(contactId);
+        return contact == null ? null : contact.getTenantId();
     }
 
     @Transactional
@@ -278,6 +292,7 @@ public class ConversationService {
         LocalDateTime now = LocalDateTime.now();
         Conversation newConv = Conversation.builder()
                 .contactId(contactId)
+                .tenantId(resolveTenantIdOfContact(contactId))
                 .channelType(channelType != null ? channelType : "WEB_WIDGET")
                 .status(ConversationStatus.PENDING_AGENT) // Chờ agent tiếp nhận
                 .unreadCount(0)
