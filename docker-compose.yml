@@ -6,7 +6,6 @@ networks:
 
 volumes:
   postgres_data_v18:
-  mongo_data:
   redis_data:
   rabbitmq_data:
 
@@ -25,18 +24,6 @@ services:
     volumes:
       - postgres_data_v18:/var/lib/postgresql
       - ./docker/postgres/init:/docker-entrypoint-initdb.d
-    networks:
-      - nexushub-net
-
-  mongodb:
-    image: mongo:7.0
-    container_name: nexushub-mongo
-    restart: always
-    mem_limit: 1g
-    ports:
-      - "${MONGODB_PORT}:27017"
-    volumes:
-      - mongo_data:/data/db
     networks:
       - nexushub-net
 
@@ -211,7 +198,6 @@ services:
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
     depends_on:
-      - mongodb
       - rabbitmq
     networks:
       - nexushub-net
@@ -256,7 +242,6 @@ services:
       MONGO_DB_NAME: ${MONGO_DB_NAME}
       REDIS_ADDR: ${REDIS_ADDR}
     depends_on:
-      - mongodb
       - redis
     networks:
       - nexushub-net
