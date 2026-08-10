@@ -69,7 +69,10 @@ public class SecurityConfig {
                                                         "/api/v1/team-inboxes/tenant/{tenantId}",
                                                         "/api/v1/member/invitation/tenant/{tenantId}/pending",
                                                         "/api/v1/member/invitation/{invitationId}/resend",
-                                                        "/api/v1/member/invitation/{invitationId}"
+                                                        "/api/v1/member/invitation/{invitationId}",
+                                                        "/api/v1/tenant/{tenantId}/settings",
+                                                        "/api/v1/tenant/{tenantId}"
+
                                                         )
                                                 .hasAuthority("SCOPE_USER")
                                                 .pathMatchers("")

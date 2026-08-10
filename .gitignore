@@ -41,3 +41,13 @@ temp/
 # 6. Docker & Local Data
 postgres_data/
 mongo_data/
+
+# 7. Impeccable Ephemeral & Local Files (DO NOT COMMIT TEMP FILES)
+# impeccable-ignore-start
+.impeccable/config.local.json
+.impeccable/hook.cache.json
+.impeccable/hook.pending.json
+.impeccable/*.png
+.impeccable/live/
+# impeccable-ignore-end
+

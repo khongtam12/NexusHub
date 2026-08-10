@@ -229,9 +229,9 @@ export function ChatStream({
       <div className="border-t border-white/5 p-3 bg-[#0d1017] shrink-0 relative">
         {/* Active Reply Preview Banner */}
         {replyingToMessage && (
-          <div className="flex items-center justify-between p-2 mb-2 rounded-xl bg-[#1c2230] border-l-4 border-sky-400 border border-white/10 text-xs text-white shadow-lg animate-in fade-in duration-150">
+          <div className="flex items-center justify-between p-2 mb-2 rounded-xl bg-[#1c2230] border border-indigo-500/30 text-xs text-white shadow-lg animate-in fade-in duration-150">
             <div className="flex flex-col truncate pr-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-sky-300">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-300">
                 <span>💬</span>
                 <span>Đang trả lời {replyingToMessage.sender_name || "khách hàng"}</span>
               </div>
