@@ -692,7 +692,7 @@ function InboxPageContent() {
           </div>
           <button
             onClick={requestPermission}
-            className="px-3 py-1 bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold rounded-lg transition text-[11px]"
+            className="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg transition text-[11px]"
           >
             Bật thông báo ngay
           </button>

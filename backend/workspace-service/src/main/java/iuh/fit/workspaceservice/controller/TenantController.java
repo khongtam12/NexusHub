@@ -1,6 +1,8 @@
 package iuh.fit.workspaceservice.controller;
 
+import iuh.fit.workspaceservice.dto.WorkspaceConfigDto;
 import iuh.fit.workspaceservice.dto.request.TenantDTO;
+import iuh.fit.workspaceservice.dto.request.UpdateWorkspaceSettingsRequest;
 import iuh.fit.workspaceservice.dto.response.ApiResponse;
 import iuh.fit.workspaceservice.dto.response.TenantResponse;
 import iuh.fit.workspaceservice.mapper.TenantMapper;
@@ -39,4 +41,22 @@ public class TenantController {
                 .collect(Collectors.toList());
         return ResponseEntity.ok(ApiResponse.success(response));
     }
+    @GetMapping("/{tenantId}/settings")
+    public ResponseEntity<WorkspaceConfigDto> getSettings(@PathVariable String tenantId) {
+        return ResponseEntity.ok(tenantService.getWorkspaceSettings(tenantId));
+    }
+    @PutMapping("/{tenantId}/settings")
+    public ResponseEntity<WorkspaceConfigDto> updateSettings(
+            @PathVariable String tenantId,
+            @RequestBody UpdateWorkspaceSettingsRequest request) {
+        return ResponseEntity.ok(tenantService.updateWorkspaceSettings(tenantId, request));
+    }
+    @DeleteMapping("/{tenantId}")
+    public ResponseEntity<Void> deleteWorkspace(
+            @PathVariable String tenantId,
+            @RequestParam String confirmName) {
+        tenantService.deleteWorkspace(tenantId, confirmName);
+        return ResponseEntity.noContent().build();
+    }
+
 }

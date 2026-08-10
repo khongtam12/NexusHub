@@ -3,6 +3,7 @@ package iuh.fit.workspaceservice.model;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -29,8 +30,18 @@ public class Tenant {
     @Column(nullable = false)
     private String name;
 
+    @Column(name = "customer_facing_name")
+    private String customerFacingName;
+
+    @Builder.Default
+    @Column(name = "timezone", columnDefinition = "varchar(255) default 'Asia/Ho_Chi_Minh'")
+    private String timezone = "Asia/Ho_Chi_Minh";
+
     @Column(nullable = false, unique = true)
     private String slug;
+
+    @Column(name = "app_id", unique = true, length = 20)
+    private String appId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -47,6 +58,30 @@ public class Tenant {
 
     @Column(nullable = false)
     private Integer maxKbSizeMb;
+
+    @Builder.Default
+    @Column(name = "enable_companies", columnDefinition = "boolean default true")
+    private boolean enableCompanies = true;
+    @Builder.Default
+    @Column(name = "prevent_company_updates", columnDefinition = "boolean default false")
+    private boolean preventCompanyUpdates = false;
+    @Builder.Default
+    @Column(name = "enable_test_workspace", columnDefinition = "boolean default false")
+    private boolean enableTestWorkspace = false;
+    @Builder.Default
+    @Column(name = "show_attribution", columnDefinition = "boolean default true")
+    private boolean showAttribution = true;
+    @Builder.Default
+    @Column(name = "disable_team_mentions", columnDefinition = "boolean default false")
+    private boolean disableTeamMentions = false;
+    @Builder.Default
+    @Column(name = "hide_csat_scores", columnDefinition = "boolean default false")
+    private boolean hideCsatScores = false;
+    @Builder.Default
+    @Column(name = "deleted", columnDefinition = "boolean default false")
+    private boolean deleted = false;
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
 
     @OneToMany(
             mappedBy = "tenant",
