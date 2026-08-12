@@ -91,4 +91,13 @@ public class ConversationController {
         }
         return ApiResponse.success(conversationService.getUnassignedConversations(tenantId));
     }
+
+    @GetMapping("/inbox/{inboxId}")
+    public ApiResponse<?> getConversationsByInbox(
+            @PathVariable String inboxId,
+            @RequestParam String tenantId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(defaultValue = "15") int size) {
+        return ApiResponse.success(conversationService.getConversationsByInbox(tenantId, inboxId, page, size));
+    }
 }

@@ -207,6 +207,50 @@ public class ConversationService {
         return "Khach hang" + (contactId != null && !contactId.isBlank() ? " " + contactId : "");
     }
 
+    public Object getConversationsByInbox(String tenantId, String inboxId, Integer page, int size) {
+        if (page != null) {
+            Pageable pageable = PageRequest.of(page, size);
+            Page<Conversation> conversationPage = (tenantId != null && !tenantId.isBlank())
+                    ? conversationRepository.findByTenantIdAndInboxIdPaged(tenantId, inboxId, pageable)
+                    : conversationRepository.findByInboxIdPaged(inboxId, pageable);
+
+            Set<String> contactIds = conversationPage.getContent().stream()
+                    .map(Conversation::getContactId)
+                    .filter(id -> id != null && !id.isBlank())
+                    .collect(Collectors.toSet());
+
+            final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+            List<ConversationListResponse> content = conversationPage.getContent().stream()
+                    .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                    .collect(Collectors.toList());
+
+            return ConversationPageResponse.builder()
+                    .conversations(content)
+                    .page(conversationPage.getNumber())
+                    .size(conversationPage.getSize())
+                    .totalElements(conversationPage.getTotalElements())
+                    .totalPages(conversationPage.getTotalPages())
+                    .hasMore(!conversationPage.isLast())
+                    .build();
+        }
+
+        List<Conversation> conversations = (tenantId != null && !tenantId.isBlank())
+                ? conversationRepository.findByTenantIdAndInboxId(tenantId, inboxId)
+                : conversationRepository.findByInboxId(inboxId);
+
+        Set<String> contactIds = conversations.stream()
+                .map(Conversation::getContactId)
+                .filter(id -> id != null && !id.isBlank())
+                .collect(Collectors.toSet());
+
+        final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+        return conversations.stream()
+                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                .collect(Collectors.toList());
+    }
+
     @Transactional
     public void markAsRead(String id) {
         Conversation conversation = conversationRepository.findById(id)
@@ -228,13 +272,15 @@ public class ConversationService {
     }
 
     @Transactional
-    public String getOrCreateActiveConversation(String contactId, String channelType, String tenantId, String channelId) {
+    public String getOrCreateActiveConversation(String contactId, String channelType, String tenantId,
+            String channelId) {
         List<Conversation> activeList = conversationRepository.findActiveConversationsByContactId(contactId);
         if (!activeList.isEmpty()) {
             Conversation existing = activeList.get(0);
             boolean needSave = false;
 
-            if ((existing.getTenantId() == null || existing.getTenantId().isBlank()) && tenantId != null && !tenantId.isBlank()) {
+            if ((existing.getTenantId() == null || existing.getTenantId().isBlank()) && tenantId != null
+                    && !tenantId.isBlank()) {
                 existing.setTenantId(tenantId);
                 needSave = true;
             }
@@ -303,8 +349,9 @@ public class ConversationService {
     @Transactional
     public String createOrRouteConversation(String tenantId, String channelId, String customerContactId,
             String channelType) {
-        System.out.println("tenantId="+tenantId+" channelId="+channelId+" customerContactId="+customerContactId+" channelType="+channelType);
-        
+        System.out.println("tenantId=" + tenantId + " channelId=" + channelId + " customerContactId="
+                + customerContactId + " channelType=" + channelType);
+
         List<Conversation> activeList = conversationRepository.findActiveConversationsByContactId(customerContactId);
         if (!activeList.isEmpty()) {
             return activeList.get(0).getId();

@@ -183,21 +183,22 @@ export class ConversationService {
     size = 15
   ): Promise<ConversationPageResult> {
     try {
-      const res = await apiClient.get<any>(
+      const res = await apiClient.get<ConversationPageApiResponse>(
         `/conversations/tenant/${tenantId}/unassigned?page=${page}&size=${size}`
       );
 
       const payload = res.data?.data;
       if (payload) {
-        const list = Array.isArray(payload) ? payload : (payload.conversations || payload.content || []);
-        const hasMore = payload.hasMore !== undefined ? payload.hasMore : (payload.last === false);
-        const pageNum = payload.page !== undefined ? payload.page : (payload.number || 0);
+        const isArray = Array.isArray(payload);
+        const list = isArray ? payload : (payload.conversations || []);
+        const hasMore = !isArray && payload.hasMore !== undefined ? payload.hasMore : false;
+        const pageNum = !isArray && payload.page !== undefined ? payload.page : 0;
 
         return {
           conversations: list,
           hasMore: hasMore,
           page: pageNum,
-          totalElements: payload.totalElements,
+          totalElements: !isArray ? payload.totalElements : list.length,
         };
       }
     } catch (err) {
@@ -212,6 +213,37 @@ export class ConversationService {
       : `/conversations/sidebar-summary/members/${memberId}`;
     const response = await apiClient.get(url);
     return response.data;
+  }
+
+  async getConversationsByInboxPaged(
+    inboxId: string,
+    tenantId: string,
+    page = 0,
+    size = 15
+  ): Promise<ConversationPageResult> {
+    try {
+      const res = await apiClient.get<ConversationPageApiResponse>(
+        `/conversations/inbox/${inboxId}?tenantId=${tenantId}&page=${page}&size=${size}`
+      );
+
+      const payload = res.data?.data;
+      if (payload) {
+        const isArray = Array.isArray(payload);
+        const list = isArray ? payload : (payload.conversations || []);
+        const hasMore = !isArray && payload.hasMore !== undefined ? payload.hasMore : false;
+        const pageNum = !isArray && payload.page !== undefined ? payload.page : 0;
+
+        return {
+          conversations: list,
+          hasMore: hasMore,
+          page: pageNum,
+          totalElements: !isArray ? payload.totalElements : list.length,
+        };
+      }
+    } catch (err) {
+      console.error("Error fetching conversations by inbox:", err);
+    }
+    return { conversations: [], hasMore: false, page: 0 };
   }
 }
 

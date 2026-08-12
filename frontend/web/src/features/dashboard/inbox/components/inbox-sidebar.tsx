@@ -127,8 +127,8 @@ export function InboxSidebar({ inboxCategory, onSelectCategory, user }: InboxSid
                       key={team.id}
                       label={team.name}
                       count={team.unreadCount}
-                      isActive={inboxCategory === team.name}
-                      onClick={() => onSelectCategory(team.name)}
+                      isActive={inboxCategory === `inbox:${team.id}` || inboxCategory === team.name}
+                      onClick={() => onSelectCategory(`inbox:${team.id}`)}
                       icon="🏢"
                     />
                   ))}

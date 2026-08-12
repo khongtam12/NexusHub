@@ -7,6 +7,7 @@ import {
   conversationService,
   ConversationDetailItem,
   ConversationListItem,
+  ConversationPageResult,
 } from "@/services/conversation.service";
 import { useAuthStore } from "@/stores/auth-store";
 
@@ -126,10 +127,18 @@ function InboxPageContent() {
     setIsLoadingConversations(true);
 
     const isUnassigned = inboxCategory === "Unassigned" || inboxCategory.toLowerCase().includes("unassigned");
+    const isTeamInbox = inboxCategory.startsWith("inbox:");
 
-    const fetchPromise = isUnassigned && tenantId
-      ? conversationService.getUnassignedConversationsPaged(tenantId, 0, 15)
-      : conversationService.getConversationsPaged(currentAgentId, 0, 15);
+    let fetchPromise;
+
+    if (isTeamInbox) {
+      const inboxId = inboxCategory.replace("inbox:", "");
+      fetchPromise = conversationService.getConversationsByInboxPaged(inboxId, tenantId, 0, 15);
+    } else if (isUnassigned && tenantId) {
+      fetchPromise = conversationService.getUnassignedConversationsPaged(tenantId, 0, 15);
+    } else {
+      fetchPromise = conversationService.getConversationsPaged(currentAgentId, 0, 15);
+    }
 
     fetchPromise
       .then((res) => {
@@ -670,13 +679,20 @@ function InboxPageContent() {
     setIsLoadingMoreConvs(true);
     const nextPage = convPage + 1;
     try {
-      const res = (inboxCategory === "Unassigned" && tenantId)
-        ? await conversationService.getUnassignedConversationsPaged(tenantId, nextPage, 15)
-        : await conversationService.getConversationsPaged(currentAgentId, nextPage, 15);
+      let res: ConversationPageResult;
+
+      if (inboxCategory.startsWith("inbox:")) {
+        const inboxId = inboxCategory.replace("inbox:", "");
+        res = await conversationService.getConversationsByInboxPaged(inboxId, tenantId, nextPage, 15);
+      } else if (inboxCategory === "Unassigned" && tenantId) {
+        res = await conversationService.getUnassignedConversationsPaged(tenantId, nextPage, 15);
+      } else {
+        res = await conversationService.getConversationsPaged(currentAgentId, nextPage, 15);
+      }
 
       setRealConversations((prev) => {
         const existingIds = new Set(prev.map((c) => c.id));
-        const newConvs = res.conversations.filter((c) => !existingIds.has(c.id));
+        const newConvs = res.conversations.filter((c: ConversationListItem) => !existingIds.has(c.id));
         return [...prev, ...newConvs];
       });
       setConvHasMore(res.hasMore);

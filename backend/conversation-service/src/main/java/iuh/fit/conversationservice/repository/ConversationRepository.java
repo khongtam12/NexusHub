@@ -28,10 +28,10 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
     @Query("SELECT COUNT(c) FROM Conversation c WHERE c.inbox.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT'")
     int countUnassignedByTenantId(@Param("tenantId") String tenantId);
 
-    @Query("SELECT c FROM Conversation c WHERE c.inbox.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT' ORDER BY c.createdAt DESC")
+    @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT' ORDER BY c.createdAt DESC")
     List<Conversation> findUnassignedConversationsByTenantId(@Param("tenantId") String tenantId);
 
-    @Query("SELECT c FROM Conversation c WHERE c.inbox.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT' ORDER BY c.createdAt DESC")
+    @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT' ORDER BY c.createdAt DESC")
     Page<Conversation> findUnassignedConversationsByTenantId(@Param("tenantId") String tenantId, Pageable pageable);
 
     @Query("SELECT COUNT(c) FROM Conversation c WHERE c.status != 'RESOLVED'")
@@ -39,4 +39,16 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
 
     @Query("SELECT COUNT(c) FROM Conversation c WHERE c.status = 'BOT_HANDLED'")
     int countNeedsTeammateInput();
+
+    @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.inbox.id = :inboxId ORDER BY c.createdAt DESC")
+    List<Conversation> findByTenantIdAndInboxId(@Param("tenantId") String tenantId, @Param("inboxId") String inboxId);
+
+    @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.inbox.id = :inboxId ORDER BY c.createdAt DESC")
+    Page<Conversation> findByTenantIdAndInboxIdPaged(@Param("tenantId") String tenantId, @Param("inboxId") String inboxId, Pageable pageable);
+
+    @Query("SELECT c FROM Conversation c WHERE c.inbox.id = :inboxId ORDER BY c.createdAt DESC")
+    List<Conversation> findByInboxId(@Param("inboxId") String inboxId);
+
+    @Query("SELECT c FROM Conversation c WHERE c.inbox.id = :inboxId ORDER BY c.createdAt DESC")
+    Page<Conversation> findByInboxIdPaged(@Param("inboxId") String inboxId, Pageable pageable);
 }
