@@ -29,11 +29,35 @@ export function InviteTeammatePage() {
 
   // Selected Permissions: Map of permissionKey -> boolean
   const [selectedPermissions, setSelectedPermissions] = useState<Record<string, boolean>>({});
+  const [selectedModuleValues, setSelectedModuleValues] = useState<Record<string, string>>({});
   // Accordion Expand State: Map of moduleKey -> boolean
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>({});
   // Schema State
   const [schemas, setSchemas] = useState<ModulePermissionSchema[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  type StructuredPermissionValue = {
+    access: string;
+    granted?: string[];
+  };
+
+  const isStructuredModule = (mod: ModulePermissionSchema) =>
+    (mod.controlType && mod.controlType !== "CHECKBOX_LIST") || (mod.permissions || []).length === 0;
+
+  const getDefaultModuleValue = (mod: ModulePermissionSchema) => {
+    if (mod.options && mod.options.length > 0) {
+      return mod.options[0].value;
+    }
+    if (mod.key === "conversation_access") return "ALL_CONVERSATIONS";
+    if (mod.key === "copilot") return "OFF";
+    return "";
+  };
+
+  const getModuleValueLabel = (mod: ModulePermissionSchema, value?: string) => {
+    const currentValue = value || getDefaultModuleValue(mod);
+    const matched = (mod.options || []).find((opt) => opt.value === currentValue);
+    return matched?.label || currentValue || "Not set";
+  };
 
   // Kiểm tra quyền của người dùng hiện tại trong Workspace: Chỉ OWNER và ADMIN mới được truy cập trang mời
   const currentUserRole = useAuthStore.getState().user?.tenantRole || "OWNER";
@@ -59,10 +83,14 @@ export function InviteTeammatePage() {
       // Default: Expand first 4 modules, collapse rest
       const initialExpand: Record<string, boolean> = {};
       const initialSelected: Record<string, boolean> = {};
+      const initialModuleValues: Record<string, string> = {};
 
       validData.forEach((mod, idx) => {
         if (!mod) return;
         initialExpand[mod.key] = idx < 4;
+        if (isStructuredModule(mod)) {
+          initialModuleValues[mod.key] = getDefaultModuleValue(mod);
+        }
         (mod.permissions || []).forEach((p) => {
           initialSelected[p.key] = true;
         });
@@ -70,8 +98,9 @@ export function InviteTeammatePage() {
 
       setExpandedModules(initialExpand);
       setSelectedPermissions(initialSelected);
+      setSelectedModuleValues(initialModuleValues);
     });
-  }, []);
+  }, [canInvite, router]);
 
   // Multi-email tag helper handlers
   const addEmailsFromText = (text: string) => {
@@ -235,13 +264,20 @@ export function InviteTeammatePage() {
 
     try {
       // Build structured custom permissions JSON
-      const customPermsPayload: Record<string, any> = {};
+      const customPermsPayload: Record<string, StructuredPermissionValue> = {};
       schemas.forEach((mod) => {
-        const status = getModuleBadgeStatus(mod);
         const grantedKeys = (mod.permissions || [])
           .map((p) => p.key)
           .filter((k) => selectedPermissions[k]);
 
+        if (isStructuredModule(mod)) {
+          customPermsPayload[mod.key] = {
+            access: selectedModuleValues[mod.key] || getDefaultModuleValue(mod),
+          };
+          return;
+        }
+
+        const status = getModuleBadgeStatus(mod);
         customPermsPayload[mod.key] = {
           access: status,
           granted: grantedKeys,
@@ -560,9 +596,15 @@ export function InviteTeammatePage() {
 
                         if (foundRole.permissions) {
                           const newPerms: Record<string, boolean> = {};
+                          const newModuleValues: Record<string, string> = {};
                           schemas.forEach((mod) => {
                             const modConfig = foundRole.permissions?.[mod.key];
                             const perms = mod.permissions || [];
+                            if (isStructuredModule(mod)) {
+                              newModuleValues[mod.key] = modConfig?.access || getDefaultModuleValue(mod);
+                              return;
+                            }
+
                             if (modConfig?.access === "ALL") {
                               perms.forEach((p) => (newPerms[p.key] = true));
                             } else if (modConfig?.access === "SOME" && Array.isArray(modConfig.granted)) {
@@ -574,10 +616,14 @@ export function InviteTeammatePage() {
                             }
                           });
                           setSelectedPermissions(newPerms);
+                          setSelectedModuleValues((prev) => ({
+                            ...prev,
+                            ...newModuleValues,
+                          }));
                         }
                       } else {
                         setCustomRoleId("");
-                        handleRoleChange(val as any);
+        handleRoleChange(val as "OWNER" | "ADMIN" | "AGENT" | "MEMBER" | "CUSTOM");
                       }
                     }}
                     disabled={seatType === "LITE_SEAT"}
@@ -638,10 +684,12 @@ export function InviteTeammatePage() {
               {(schemas || []).map((mod) => {
                 if (!mod) return null;
                 const perms = Array.isArray(mod.permissions) ? mod.permissions : [];
+                const structuredModule = isStructuredModule(mod);
                 const status = getModuleBadgeStatus(mod);
                 const isExpanded = expandedModules[mod.key];
                 const allKeys = perms.map((p) => p.key);
                 const isAllChecked = allKeys.length > 0 && allKeys.every((k) => selectedPermissions[k]);
+                const moduleValue = selectedModuleValues[mod.key] || getDefaultModuleValue(mod);
 
                 // Group permissions by Category (e.g. Inbox categories)
                 const categories: Record<string, PermissionItem[]> = {};
@@ -672,18 +720,22 @@ export function InviteTeammatePage() {
                         <span
                           className={[
                             "rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition",
-                            status === "ALL"
+                            structuredModule
                               ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
-                              : status === "SOME"
-                                ? "bg-blue-500/20 text-blue-300 border border-blue-500/30"
-                                : "bg-slate-800 text-slate-400 border border-slate-700",
+                              : status === "ALL"
+                                ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
+                                : status === "SOME"
+                                  ? "bg-blue-500/20 text-blue-300 border border-blue-500/30"
+                                  : "bg-slate-800 text-slate-400 border border-slate-700",
                           ].join(" ")}
                         >
-                          {status === "ALL"
-                            ? "All permissions"
-                            : status === "SOME"
-                              ? "Some permissions"
-                              : "No permissions"}
+                          {structuredModule
+                            ? getModuleValueLabel(mod, moduleValue)
+                            : status === "ALL"
+                              ? "All permissions"
+                              : status === "SOME"
+                                ? "Some permissions"
+                                : "No permissions"}
                         </span>
 
                         <svg

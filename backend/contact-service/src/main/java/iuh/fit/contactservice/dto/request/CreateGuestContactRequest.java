@@ -11,4 +11,5 @@ public class CreateGuestContactRequest {
     private String tenantId;
     private String guestId;
     private String name;
+    private String channelType;
 }

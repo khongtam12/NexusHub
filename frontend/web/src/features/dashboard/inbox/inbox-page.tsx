@@ -119,21 +119,31 @@ function InboxPageContent() {
     return list;
   }, [messages]);
 
+  const tenantId = user?.lastActiveTenantId || (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") || "" : "");
+
   useEffect(() => {
     let isMounted = true;
+    setIsLoadingConversations(true);
 
-    conversationService
-      .getConversationsPaged(currentAgentId, 0, 15)
+    const isUnassigned = inboxCategory === "Unassigned" || inboxCategory.toLowerCase().includes("unassigned");
+
+    const fetchPromise = isUnassigned && tenantId
+      ? conversationService.getUnassignedConversationsPaged(tenantId, 0, 15)
+      : conversationService.getConversationsPaged(currentAgentId, 0, 15);
+
+    fetchPromise
       .then((res) => {
         if (!isMounted) return;
-        setRealConversations(res.conversations);
+        setRealConversations(res.conversations || []);
         setConvHasMore(res.hasMore);
         setConvPage(0);
 
-        if (res.conversations.length > 0) {
+        if (res.conversations && res.conversations.length > 0) {
           const first = res.conversations[0];
-          setSelectedConvId((prev) => (prev.startsWith("conv-") ? first.id : prev));
-          setSelectedCard((prev) => (prev === "messenger" ? toCardChannel(first.channelType) : prev));
+          setSelectedConvId(first.id);
+          setSelectedCard(toCardChannel(first.channelType));
+        } else {
+          setRealConversations([]);
         }
 
         setIsLoadingConversations(false);
@@ -145,7 +155,7 @@ function InboxPageContent() {
     return () => {
       isMounted = false;
     };
-  }, [currentAgentId]);
+  }, [currentAgentId, tenantId, inboxCategory]);
 
   useEffect(() => {
     let isMounted = true;
@@ -660,7 +670,10 @@ function InboxPageContent() {
     setIsLoadingMoreConvs(true);
     const nextPage = convPage + 1;
     try {
-      const res = await conversationService.getConversationsPaged(currentAgentId, nextPage, 15);
+      const res = (inboxCategory === "Unassigned" && tenantId)
+        ? await conversationService.getUnassignedConversationsPaged(tenantId, nextPage, 15)
+        : await conversationService.getConversationsPaged(currentAgentId, nextPage, 15);
+
       setRealConversations((prev) => {
         const existingIds = new Set(prev.map((c) => c.id));
         const newConvs = res.conversations.filter((c) => !existingIds.has(c.id));
@@ -673,7 +686,7 @@ function InboxPageContent() {
     } finally {
       setIsLoadingMoreConvs(false);
     }
-  }, [isLoadingMoreConvs, convHasMore, convPage, currentAgentId]);
+  }, [isLoadingMoreConvs, convHasMore, convPage, currentAgentId, tenantId, inboxCategory]);
 
   // Lấy thông tin cuộc hội thoại đang chọn (từ danh sách realConversations hoặc từ API detail)
   const activeConversation = useMemo(() => {
@@ -699,8 +712,8 @@ function InboxPageContent() {
         </div>
       )}
 
-      <div className="grid h-full min-h-0 w-full flex-1 grid-cols-1 divide-x divide-white/5 lg:grid-cols-[200px_250px_1fr_250px]">
-        <InboxSidebar inboxCategory={inboxCategory} onSelectCategory={setInboxCategory} />
+      <div className="grid h-full min-h-0 w-full flex-1 grid-cols-1 divide-x divide-white/5 lg:grid-cols-[240px_250px_1fr_250px]">
+        <InboxSidebar inboxCategory={inboxCategory} onSelectCategory={setInboxCategory} user={user || undefined} />
 
         <ConversationList
           user={user}

@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class ConversationRequest {
+    private String tenantId;
     private String channelType;
     private String assignedAgentId;
     private String contactId;

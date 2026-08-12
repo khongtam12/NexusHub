@@ -1,16 +1,16 @@
 package iuh.fit.conversationservice.service;
 
 import iuh.fit.conversationservice.client.ContactServiceClient;
-import iuh.fit.conversationservice.dto.response.ContactResponse;
+import iuh.fit.conversationservice.dto.response.*;
 import iuh.fit.conversationservice.dto.request.ConversationRequest;
-import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
-import iuh.fit.conversationservice.dto.response.ConversationListResponse;
 import iuh.fit.conversationservice.exception.AppException;
 import iuh.fit.conversationservice.exception.ErrorCode;
 import iuh.fit.conversationservice.mapper.ConversationMapper;
 import iuh.fit.conversationservice.model.*;
 import iuh.fit.conversationservice.repository.ConversationRepository;
-import iuh.fit.conversationservice.dto.response.ConversationPageResponse;
+import iuh.fit.conversationservice.repository.TeamInboxChannelMappingRepository;
+import iuh.fit.conversationservice.repository.TeamInboxRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -23,19 +23,25 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 public class ConversationService {
     private final ConversationRepository conversationRepository;
     private final ConversationMapper conversationMapper;
     private final ContactServiceClient contactServiceClient;
+    private final TeamInboxRepository teamInboxRepository;
+    private final TeamInboxChannelMappingRepository teamInboxChannelMappingRepository;
 
     public ConversationService(
             ConversationRepository conversationRepository,
             ConversationMapper conversationMapper,
-            ContactServiceClient contactServiceClient) {
+            ContactServiceClient contactServiceClient, TeamInboxRepository teamInboxRepository,
+            TeamInboxChannelMappingRepository teamInboxChannelMappingRepository) {
         this.conversationRepository = conversationRepository;
         this.conversationMapper = conversationMapper;
         this.contactServiceClient = contactServiceClient;
+        this.teamInboxRepository = teamInboxRepository;
+        this.teamInboxChannelMappingRepository = teamInboxChannelMappingRepository;
     }
 
     @Transactional
@@ -48,6 +54,7 @@ public class ConversationService {
         StateTrigger trigger = hasAgent ? StateTrigger.AGENT_TAKE_OVER : StateTrigger.CUSTOMER_NEW_MESSAGE;
 
         Conversation conversation = Conversation.builder()
+                .tenantId(rq.getTenantId())
                 .contactId(rq.getContactId())
                 .channelType(rq.getChannelType())
                 .status(initialStatus)
@@ -199,6 +206,7 @@ public class ConversationService {
     private String resolveFallbackContactName(String contactId) {
         return "Khach hang" + (contactId != null && !contactId.isBlank() ? " " + contactId : "");
     }
+
     @Transactional
     public void markAsRead(String id) {
         Conversation conversation = conversationRepository.findById(id)
@@ -218,23 +226,156 @@ public class ConversationService {
         }
         conversationRepository.save(conversation);
     }
+
     @Transactional
-    public String getOrCreateActiveConversation(String contactId, String channelType) {
+    public String getOrCreateActiveConversation(String contactId, String channelType, String tenantId, String channelId) {
         List<Conversation> activeList = conversationRepository.findActiveConversationsByContactId(contactId);
         if (!activeList.isEmpty()) {
-            return activeList.get(0).getId();
+            Conversation existing = activeList.get(0);
+            boolean needSave = false;
+
+            if ((existing.getTenantId() == null || existing.getTenantId().isBlank()) && tenantId != null && !tenantId.isBlank()) {
+                existing.setTenantId(tenantId);
+                needSave = true;
+            }
+
+            if (existing.getInbox() == null && channelId != null && !channelId.isBlank()) {
+                TeamInbox mappedInbox = teamInboxChannelMappingRepository.findByChannelId(channelId)
+                        .map(TeamInboxChannelMapping::getInbox)
+                        .orElseGet(() -> teamInboxRepository.findByTenantIdAndIsDefaultTrue(tenantId).orElse(null));
+                if (mappedInbox != null) {
+                    existing.setInbox(mappedInbox);
+                    needSave = true;
+                }
+            }
+
+            if (existing.getUnreadCount() == null) {
+                existing.setUnreadCount(0);
+                needSave = true;
+            }
+
+            if (needSave) {
+                conversationRepository.save(existing);
+            }
+            return existing.getId();
         }
+
         LocalDateTime now = LocalDateTime.now();
+
+        TeamInbox targetInbox = null;
+        if (channelId != null && !channelId.isBlank()) {
+            targetInbox = teamInboxChannelMappingRepository.findByChannelId(channelId)
+                    .map(TeamInboxChannelMapping::getInbox)
+                    .orElseGet(() -> teamInboxRepository.findByTenantIdAndIsDefaultTrue(tenantId).orElse(null));
+        } else if (tenantId != null && !tenantId.isBlank()) {
+            targetInbox = teamInboxRepository.findByTenantIdAndIsDefaultTrue(tenantId).orElse(null);
+        }
+
         Conversation newConv = Conversation.builder()
+                .tenantId(tenantId)
                 .contactId(contactId)
                 .channelType(channelType != null ? channelType : "WEB_WIDGET")
-                .status(ConversationStatus.PENDING_AGENT) // Chờ agent tiếp nhận
+                .inbox(targetInbox)
+                .status(ConversationStatus.PENDING_AGENT)
                 .unreadCount(0)
                 .isSpam(false)
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
+
         Conversation saved = conversationRepository.save(newConv);
         return saved.getId();
+    }
+
+    public InboxSidebarSummaryResponse getSidebarSummary(String memberId, String tenantId) {
+        InboxSidebarSummaryResponse summary = new InboxSidebarSummaryResponse();
+        summary.addCount("assignedToMe", conversationRepository.countAssignedToMe(memberId));
+        summary.addCount("unassigned",
+                tenantId != null ? conversationRepository.countUnassignedByTenantId(tenantId) : 0);
+        summary.addCount("allConversations", conversationRepository.countAllActive());
+        summary.addCount("needsInput", conversationRepository.countNeedsTeammateInput());
+        summary.addCount("slaWarning", 2);
+
+        summary.setTeamInboxes(teamInboxRepository.findByMemberIdAndIsArchivedFalse(memberId));
+        return summary;
+    }
+
+    @Transactional
+    public String createOrRouteConversation(String tenantId, String channelId, String customerContactId,
+            String channelType) {
+        System.out.println("tenantId="+tenantId+" channelId="+channelId+" customerContactId="+customerContactId+" channelType="+channelType);
+        
+        List<Conversation> activeList = conversationRepository.findActiveConversationsByContactId(customerContactId);
+        if (!activeList.isEmpty()) {
+            return activeList.get(0).getId();
+        }
+
+        String finalChannelType = (channelType != null && !channelType.isBlank()) ? channelType : "WEB_WIDGET";
+
+        TeamInbox targetInbox = teamInboxChannelMappingRepository.findByChannelId(channelId)
+                .map(mapping -> mapping.getInbox())
+                .orElseGet(() -> {
+                    log.warn("⚠️ No mapping found for channelId={}. Routing to General/Default Inbox for tenantId={}",
+                            channelId, tenantId);
+                    return teamInboxRepository.findByTenantIdAndIsDefaultTrue(tenantId)
+                            .orElse(null);
+                });
+
+        Conversation conversation = Conversation.builder()
+                .tenantId(tenantId)
+                .contactId(customerContactId)
+                .channelType(finalChannelType)
+                .status(ConversationStatus.PENDING_AGENT)
+                .inbox(targetInbox)
+                .createdAt(LocalDateTime.now())
+                .updatedAt(LocalDateTime.now())
+                .build();
+        Conversation savedConversation = conversationRepository.save(conversation);
+        log.info("🎯 Successfully routed Conversation id={} to Inbox={}",
+                savedConversation.getId(),
+                targetInbox != null ? targetInbox.getName() : "Unassigned");
+        return savedConversation.getId();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ConversationListResponse> getUnassignedConversations(String tenantId) {
+        List<Conversation> conversations = conversationRepository.findUnassignedConversationsByTenantId(tenantId);
+        Set<String> contactIds = conversations.stream()
+                .map(Conversation::getContactId)
+                .filter(id -> id != null && !id.isBlank())
+                .collect(Collectors.toSet());
+
+        final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+        return conversations.stream()
+                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public ConversationPageResponse getUnassignedConversationsPaged(String tenantId, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<Conversation> conversationPage = conversationRepository.findUnassignedConversationsByTenantId(tenantId,
+                pageable);
+
+        Set<String> contactIds = conversationPage.getContent().stream()
+                .map(Conversation::getContactId)
+                .filter(id -> id != null && !id.isBlank())
+                .collect(Collectors.toSet());
+
+        final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+        List<ConversationListResponse> content = conversationPage.getContent().stream()
+                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                .collect(Collectors.toList());
+
+        return ConversationPageResponse.builder()
+                .conversations(content)
+                .hasMore(conversationPage.hasNext())
+                .page(conversationPage.getNumber())
+                .size(conversationPage.getSize())
+                .totalElements(conversationPage.getTotalElements())
+                .totalPages(conversationPage.getTotalPages())
+                .build();
     }
 }

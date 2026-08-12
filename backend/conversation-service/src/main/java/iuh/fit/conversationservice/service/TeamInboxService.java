@@ -5,9 +5,11 @@ import iuh.fit.conversationservice.dto.request.CreateTeamInboxRequest;
 import iuh.fit.conversationservice.dto.response.TenantInboxResponse;
 import iuh.fit.conversationservice.mapper.TenantInboxMapper;
 import iuh.fit.conversationservice.model.*;
+import iuh.fit.conversationservice.repository.TeamInboxChannelMappingRepository;
 import iuh.fit.conversationservice.repository.TeamInboxMemberRepository;
 import iuh.fit.conversationservice.repository.TeamInboxRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,10 +20,31 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class TeamInboxService {
     private final TeamInboxRepository teamInboxRepository;
     private final TenantInboxMapper tenantInboxMapper;
     private final TeamInboxMemberRepository teamInboxMemberRepository;
+    private final TeamInboxChannelMappingRepository mappingRepository;
+
+    @Transactional
+    public void mapChannelToInbox(String tenantId, String inboxId, String channelId) {
+        if (inboxId == null || inboxId.isBlank() || channelId == null || channelId.isBlank()) return;
+
+        TeamInbox teamInbox = teamInboxRepository.findById(inboxId)
+                .orElseThrow(() -> new IllegalArgumentException("Team Inbox không tồn tại với ID: " + inboxId));
+
+        mappingRepository.findByChannelId(channelId).ifPresent(mappingRepository::delete);
+
+        TeamInboxChannelMapping mapping = TeamInboxChannelMapping.builder()
+                .tenantId(tenantId)
+                .channelId(channelId)
+                .inbox(teamInbox)
+                .build();
+
+        mappingRepository.save(mapping);
+        log.info("Mapped channelId={} to inboxId={} for tenantId={}", channelId, inboxId, tenantId);
+    }
 
     @Transactional
     public TeamInbox save(CreateTeamInboxRequest teamInbox) {
@@ -116,6 +139,11 @@ public class TeamInboxService {
        return list.stream().map(inbox-> tenantInboxMapper.toTenantInboxResponse(inbox)).toList();
 
 
+
+    }
+    public List<TenantInboxResponse> getAllInboxesByMemberId(String memberId) {
+        List<TenantInboxResponse> list= teamInboxRepository.findByMemberIdAndIsArchivedFalse(memberId);
+        return list;
 
     }
     public void createTeamInboxMember(AssignMemberInboxesRequest teamInbox) {

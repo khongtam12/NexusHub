@@ -1,10 +1,11 @@
 (function () {
-  const scriptTag = document.currentScript || document.querySelector('script[data-channel-id]');
-  const channelId = scriptTag ? scriptTag.getAttribute('data-channel-id') : null;
-  if (!channelId) return;
-
+  const currentScript = document.currentScript || document.querySelector('script[src*="widget.js"]');
+  const scriptTag = currentScript;
+  const appId = currentScript ? currentScript.getAttribute('data-app-id') : '';
+  const channelId = currentScript ? currentScript.getAttribute('data-channel-id') : '';
+  const targetId = channelId || appId;
   // Tự động trích xuất Server Host từ thẻ script nhúng (Tự linh hoạt giữa Local và Production)
-  const scriptSrc = scriptTag ? scriptTag.src : '';
+  const scriptSrc = currentScript ? currentScript.src : '';
   const scriptUrl = new URL(scriptSrc || 'http://localhost:8080', window.location.href);
   const API_BASE_URL = `${scriptUrl.origin}/api/v1`;
 
@@ -14,8 +15,8 @@
     localStorage.setItem('nexushub_widget_guest_id', guestId);
   }
 
-  let externalName = scriptTag.getAttribute('data-user-name')
-  let externalEmail = scriptTag.getAttribute('data-user-email')
+  let externalName = currentScript ? currentScript.getAttribute('data-user-name') : null;
+  let externalEmail = currentScript ? currentScript.getAttribute('data-user-email') : null;
 
 
   let cmsUser = null;
@@ -119,7 +120,7 @@
 
 
   // Gọi API lấy cấu hình & trạng thái kênh từ Backend
-  fetch(`${API_BASE_URL}/public/widget/config/${channelId}`)
+  fetch(`${API_BASE_URL}/public/widget/config/${targetId}`)
     .then(res => {
       if (!res.ok) throw new Error('Không lấy được cấu hình kênh');
       return res.json();
@@ -293,7 +294,7 @@
 
     const loadMessages = async () => {
       try {
-        const res = await fetch(`${API_BASE_URL}/public/widget/messages/${channelId}/${guestId}`);
+        const res = await fetch(`${API_BASE_URL}/public/widget/messages/${targetId}/${guestId}`);
         if (!res.ok) return;
         const result = await res.json();
 
@@ -359,7 +360,8 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            channelId: channelId,
+            channelId: targetId,
+            appId: appId,
             guestId: guestId,
             guestName: finalGuestName,
             guestEmail: guestEmail,

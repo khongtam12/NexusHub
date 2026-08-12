@@ -20,6 +20,9 @@ import java.util.Map;
 @Component
 public class AuthorizationFilter implements WebFilter {
 
+    private static final org.slf4j.Logger log =
+            org.slf4j.LoggerFactory.getLogger(AuthorizationFilter.class);
+
     private final ReactiveStringRedisTemplate redisTemplate;
     private final WebClient webClient;
     private final ObjectMapper objectMapper;
@@ -114,7 +117,9 @@ public class AuthorizationFilter implements WebFilter {
     }
 
     private boolean isPublicPath(String path) {
-        return path.startsWith("/api/v1/auth") ||
+        return path.startsWith("/ws") ||
+               path.startsWith("/api/v1/public") ||
+               path.startsWith("/api/v1/auth") ||
                path.startsWith("/api/v1/member/invitation/accept") ||
                path.startsWith("/api/v1/permissions");
     }
@@ -123,28 +128,33 @@ public class AuthorizationFilter implements WebFilter {
      * THẨM ĐỊNH QUYỀN ĐỘNG (GENERIC AUTHORIZATION EVALUATOR)
      */
     private boolean isForbiddenPath(String path, String jsonPermissions) {
-        if (jsonPermissions == null || jsonPermissions.isBlank() || jsonPermissions.equals("{}")) {
-            return false;
-        }
-
         String moduleKey = resolveModuleKey(path);
         if (moduleKey == null) {
             return false;
+        }
+
+        if (jsonPermissions == null || jsonPermissions.isBlank() || jsonPermissions.equals("{}")) {
+            log.warn("Access DENIED for path={} (module={}) because permissions are unavailable", path, moduleKey);
+            return true;
         }
 
         try {
             JsonNode root = objectMapper.readTree(jsonPermissions);
             JsonNode moduleNode = root.get(moduleKey);
 
-            if (moduleNode != null) {
-                String access = moduleNode.path("access").asText("");
-                if ("NONE".equalsIgnoreCase(access) || "OFF".equalsIgnoreCase(access)) {
-                    log.warn("Access DENIED for path={} (module={}) due to access={}", path, moduleKey, access);
-                    return true; // Bị CẤM!
-                }
+            if (moduleNode == null || moduleNode.isNull()) {
+                log.warn("Access DENIED for path={} (module={}) because module permission is missing", path, moduleKey);
+                return true;
+            }
+
+            String access = moduleNode.path("access").asText("");
+            if ("NONE".equalsIgnoreCase(access) || "OFF".equalsIgnoreCase(access)) {
+                log.warn("Access DENIED for path={} (module={}) due to access={}", path, moduleKey, access);
+                return true; // Bị CẤM!
             }
         } catch (Exception e) {
             log.error("Error parsing permissions JSON for path={}", path, e);
+            return true;
         }
 
         return false;

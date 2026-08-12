@@ -1,16 +1,20 @@
 "use client";
 
-import React, { useState } from "react";
-import { Sparkles, X, Upload, Loader2 } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Sparkles, X, Upload, Loader2, Inbox, Globe } from "lucide-react";
 import { storageService } from "@/services/storage.service";
 import { toast } from "@/components/ui/toast";
 import { WidgetLivePreview } from "./WidgetLivePreview";
+import { useAuthStore } from "@/stores/auth-store";
+import { conversationService, TeamInboxItem } from "@/services/conversation.service";
 
 interface WidgetModalFormProps {
   isOpen: boolean;
   editingChannelId: string | null;
   initialDisplayName: string;
   initialTitle: string;
+  initialDomain?: string;
+  initialTargetInboxId?: string;
   initialPrimaryColor: string;
   initialLogoUrl: string;
   initialWelcomeMessage: string;
@@ -18,6 +22,8 @@ interface WidgetModalFormProps {
   onSaveSuccess: (data: {
     displayName: string;
     title: string;
+    domain: string;
+    targetInboxId: string;
     primaryColor: string;
     logoUrl: string;
     welcomeMessage: string;
@@ -29,21 +35,35 @@ export function WidgetModalForm({
   editingChannelId,
   initialDisplayName,
   initialTitle,
+  initialDomain = "",
+  initialTargetInboxId = "",
   initialPrimaryColor,
   initialLogoUrl,
   initialWelcomeMessage,
   onClose,
   onSaveSuccess,
 }: WidgetModalFormProps) {
+  const user = useAuthStore((state) => state.user);
+  const tenantId = user?.lastActiveTenantId;
   const [displayName, setDisplayName] = useState(initialDisplayName);
   const [title, setTitle] = useState(initialTitle);
+  const [domain, setDomain] = useState(initialDomain);
+
   const [primaryColor, setPrimaryColor] = useState(initialPrimaryColor);
   const [logoUrl, setLogoUrl] = useState(initialLogoUrl);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [welcomeMessage, setWelcomeMessage] = useState(initialWelcomeMessage);
   const [isSaving, setIsSaving] = useState(false);
+  const [targetInboxId, setTargetInboxId] = useState(initialTargetInboxId);
+  const [teamInboxes, setTeamInboxes] = useState<TeamInboxItem[]>([]);
   const [errors, setErrors] = useState<{ displayName?: string; title?: string }>({});
-
+  useEffect(() => {
+    if (tenantId && isOpen) {
+      conversationService.getInboxesByTenant(tenantId)
+        .then((data) => setTeamInboxes(data))
+        .catch((err) => console.error("Lỗi lấy danh sách Team Inboxes:", err));
+    }
+  }, [tenantId, isOpen]);
   if (!isOpen) return null;
 
   const presetColors = ["#f97316", "#3b82f6", "#10b981", "#8b5cf6", "#ec4899", "#6366f1"];
@@ -76,7 +96,12 @@ export function WidgetModalForm({
     setErrors({});
 
     try {
-      setIsSaving(true);
+      const cleanDomain = domain
+        .split(",")
+        .map((d) => d.trim().replace(/^(https?:\/\/)?(www\.)?/, "").split("/")[0].toLowerCase())
+        .filter(Boolean)
+        .join(", ");
+
       let finalLogoUrl = logoUrl;
 
       if (logoFile) {
@@ -89,8 +114,10 @@ export function WidgetModalForm({
       await onSaveSuccess({
         displayName,
         title,
+        domain: cleanDomain,
+        targetInboxId,
         primaryColor,
-        logoUrl: finalLogoUrl,
+        logoUrl,
         welcomeMessage,
       });
 
@@ -134,17 +161,50 @@ export function WidgetModalForm({
                 setDisplayName(e.target.value);
                 if (errors.displayName) setErrors((prev) => ({ ...prev, displayName: undefined }));
               }}
-              className={`w-full bg-[#090a0d] border rounded-xl p-2.5 text-xs text-white outline-none transition ${
-                errors.displayName
-                  ? "border-rose-500 focus:border-rose-500 ring-1 ring-rose-500/30 bg-rose-500/5"
-                  : "border-slate-800 focus:border-orange-500"
-              }`}
+              className={`w-full bg-[#090a0d] border rounded-xl p-2.5 text-xs text-white outline-none transition ${errors.displayName
+                ? "border-rose-500 focus:border-rose-500 ring-1 ring-rose-500/30 bg-rose-500/5"
+                : "border-slate-800 focus:border-orange-500"
+                }`}
             />
             {errors.displayName && (
               <p className="text-rose-400 text-[11px] mt-1.5 flex items-center gap-1 font-medium animate-in fade-in duration-150">
                 {errors.displayName}
               </p>
             )}
+          </div>
+          {/* Ô NHẬP DOMAIN WEBSITE (XÁC THỰC TENANT_DOMAIN) */}
+          <div>
+            <label className="text-xs text-slate-400 block mb-1 flex items-center gap-1 font-medium">
+              <Globe className="w-3.5 h-3.5 text-orange-400" />
+              <span>Domain Website Nhúng (Có thể nhập nhiều tên miền cách nhau bởi dấu phẩy)</span>
+            </label>
+            <input
+              type="text"
+              placeholder="mycompany.com, shop.mycompany.com"
+              value={domain}
+              onChange={(e) => setDomain(e.target.value)}
+              className="w-full bg-[#090a0d] border border-slate-800 rounded-xl p-2.5 text-xs text-white outline-none focus:border-orange-500 font-mono"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">Tất cả tên miền sẽ tự động được lưu và xác thực vào bảng tenant_domain.</p>
+          </div>
+          {/* DROPDOWN CHỌN HÒM THƯ PHÒNG BAN (TEAM_INBOX_CHANNEL_MAPPINGS) */}
+          <div>
+            <label className="text-xs text-slate-400 block mb-1 flex items-center gap-1">
+              <Inbox className="w-3.5 h-3.5 text-orange-400" />
+              <span>Hòm Thư Phòng Ban Tiếp Nhận</span>
+            </label>
+            <select
+              value={targetInboxId}
+              onChange={(e) => setTargetInboxId(e.target.value)}
+              className="w-full bg-[#090a0d] border border-slate-800 rounded-xl p-2.5 text-xs text-white outline-none focus:border-orange-500"
+            >
+              <option value="">-- Mặc định (General / Unassigned Inbox) --</option>
+              {teamInboxes.map((inbox) => (
+                <option key={inbox.id} value={inbox.id}>
+                  {inbox.name} ({inbox.name || "Phòng ban"})
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
@@ -158,11 +218,10 @@ export function WidgetModalForm({
                 setTitle(e.target.value);
                 if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }));
               }}
-              className={`w-full bg-[#090a0d] border rounded-xl p-2.5 text-xs text-white outline-none transition ${
-                errors.title
-                  ? "border-rose-500 focus:border-rose-500 ring-1 ring-rose-500/30 bg-rose-500/5"
-                  : "border-slate-800 focus:border-orange-500"
-              }`}
+              className={`w-full bg-[#090a0d] border rounded-xl p-2.5 text-xs text-white outline-none transition ${errors.title
+                ? "border-rose-500 focus:border-rose-500 ring-1 ring-rose-500/30 bg-rose-500/5"
+                : "border-slate-800 focus:border-orange-500"
+                }`}
             />
             {errors.title && (
               <p className="text-rose-400 text-[11px] mt-1.5 flex items-center gap-1 font-medium animate-in fade-in duration-150">
@@ -223,9 +282,8 @@ export function WidgetModalForm({
                   key={c}
                   type="button"
                   onClick={() => setPrimaryColor(c)}
-                  className={`w-7 h-7 rounded-full transition transform hover:scale-110 cursor-pointer ${
-                    primaryColor === c ? "ring-2 ring-white scale-110 shadow-lg" : ""
-                  }`}
+                  className={`w-7 h-7 rounded-full transition transform hover:scale-110 cursor-pointer ${primaryColor === c ? "ring-2 ring-white scale-110 shadow-lg" : ""
+                    }`}
                   style={{ backgroundColor: c }}
                 />
               ))}

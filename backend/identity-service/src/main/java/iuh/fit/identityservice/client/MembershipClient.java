@@ -2,6 +2,7 @@ package iuh.fit.identityservice.client;
 
 import iuh.fit.identityservice.dto.request.CreateTenantMemberRequest;
 import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -12,12 +13,18 @@ import java.util.Optional;
 public interface MembershipClient {
 
     @GetMapping("/api/v1/member/agent")
-    String getAgentByUserIdAndTenantId(@RequestParam("userId") String userId, @RequestParam("tenantId") String tenantId);
+    String getAgentByUserIdAndTenantId(@RequestParam("userId") String userId,
+            @RequestParam("tenantId") String tenantId);
 
     @GetMapping("/api/v1/member/tenant/{tenantId}/user/{userId}/detail")
-    Map<String, Object> getMemberDetail(@PathVariable("tenantId") String tenantId, @PathVariable("userId") String userId);
+    Map<String, Object> getMemberDetail(@PathVariable("tenantId") String tenantId,
+            @PathVariable("userId") String userId);
+
     @PostMapping("/api/v1/member")
     Optional<?> create(@RequestBody CreateTenantMemberRequest request);
 
-
+    @GetMapping("api/v1/member/permissions/user")
+    String getMemberPermissionsJson(
+            @RequestParam String tenantId,
+            @RequestParam String userId);
 }
