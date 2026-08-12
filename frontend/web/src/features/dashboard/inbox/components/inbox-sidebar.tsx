@@ -1,85 +1,220 @@
 "use client";
 
+import React, { useState, useMemo, useEffect, useRef } from "react";
+import { Can } from "@/components/auth/can";
+import { UserPermissionState } from "@/hooks/use-permissions";
+import { conversationService, SidebarSummaryResponse, TeamInboxItem } from "@/services/conversation.service";
+import { useAuthStore } from "@/stores/auth-store";
+import { SIDEBAR_SECTIONS } from "../config/sidebar-config";
+
 interface InboxSidebarProps {
   inboxCategory: string;
   onSelectCategory: (category: string) => void;
+  user?: UserPermissionState;
 }
 
-export function InboxSidebar({ inboxCategory, onSelectCategory }: InboxSidebarProps) {
+export function InboxSidebar({ inboxCategory, onSelectCategory, user }: InboxSidebarProps) {
+  const [searchQuery, setSearchQuery] = useState("");
+  const [summaryData, setSummaryData] = useState<SidebarSummaryResponse | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const currentUser = useAuthStore((state) => state.user);
+
+  // Trạng thái đóng/mở section
+  const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({
+    myWorkspace: false,
+    serviceQueue: false,
+    views: false,
+    teamInboxes: false,
+    management: false,
+  });
+
+  const toggleSection = (key: string) => {
+    setCollapsedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  useEffect(() => {
+    const memberId = currentUser?.agentId || currentUser?.id;
+    if (!memberId) return;
+
+    const tenantId = currentUser?.lastActiveTenantId;
+
+    const fetchSummary = async () => {
+      try {
+        const data = await conversationService.getSidebarSummary(memberId, tenantId);
+        setSummaryData(data);
+      } catch (error) {
+        console.error("Failed to fetch sidebar summary:", error);
+      }
+    };
+    fetchSummary();
+  }, [currentUser?.agentId, currentUser?.id, currentUser?.lastActiveTenantId]);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const matchesQuery = (label: string) => {
+    if (!normalizedQuery) return true;
+    return label.toLowerCase().includes(normalizedQuery);
+  };
+
   return (
-    <section className="flex flex-col bg-[#0c0d11] p-3 overflow-y-auto no-scrollbar">
+    <section className="flex flex-col bg-[#090a0d] border-r border-white/5 p-3 overflow-y-auto no-scrollbar w-full shrink-0 text-slate-300 min-w-0">
+      {/* Header & Search Bar với Ctrl+K */}
       <div className="flex items-center justify-between px-2 pb-3 pt-1">
-        <div className="text-lg font-bold tracking-tight text-white">Inbox</div>
-        <button className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-lg hover:bg-white/20 transition">
-          +
-        </button>
+        <h2 className="text-base font-bold text-white truncate">Inbox</h2>
+        <button className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 cursor-pointer">+</button>
       </div>
 
-      {/* Search box */}
-      <div className="relative mb-4 px-2">
+      <div className="relative mb-4 px-1">
         <input
+          ref={searchInputRef}
           type="text"
-          placeholder="Search..."
-          className="w-full rounded-xl bg-white/5 border border-white/5 pl-8 pr-3 py-1.5 text-xs placeholder-slate-500 outline-none focus:border-white/10"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search inbox views..."
+          className="w-full rounded-xl bg-white/5 border border-white/8 pl-8 pr-12 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500/50"
         />
-        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 text-xs">⌕</span>
+        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs pointer-events-none">⌕</span>
       </div>
 
-      {/* Categories */}
-      <div className="space-y-0.5 mb-6">
-        {[
-          { name: "Your inbox", count: "4" },
-          { name: "Mentions", count: "0" },
-          { name: "Created by you", count: "0" },
-          { name: "All", count: "4" },
-          { name: "Unassigned", count: "0" },
-          { name: "Spam", count: "0" },
-        ].map((cat) => (
-          <button
-            key={cat.name}
-            onClick={() => onSelectCategory(cat.name)}
-            className={[
-              "flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors",
-              inboxCategory === cat.name
-                ? "bg-white/10 text-white"
-                : " hover:bg-white/5 hover:text-white",
-            ].join(" ")}
-          >
-            <span>{cat.name}</span>
-            {cat.count && (
-              <span className="rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] text-slate-400">
-                {cat.count}
-              </span>
-            )}
-          </button>
+      <div className="space-y-4 min-w-0">
+        {/* LẶP TỰ ĐỘNG THEO TẤT CẢ CÁC SECTION TRONG FILE CONFIG */}
+        {SIDEBAR_SECTIONS.map((section) => (
+          <Can key={section.key} permission={section.permission || "inbox:view_assigned_to_me"} user={user}>
+            <div className="space-y-0.5 min-w-0">
+              <SectionHeader
+                title={section.title}
+                isCollapsed={collapsedSections[section.key]}
+                onToggle={() => toggleSection(section.key)}
+              />
+
+              {!collapsedSections[section.key] && (
+                <div className="space-y-0.5 animate-in fade-in duration-150 min-w-0">
+                  {section.items
+                    .filter((item) => matchesQuery(item.label))
+                    .map((item) => (
+                      <Can key={item.id} permission={item.permission} user={user}>
+                        <SidebarNavItem
+                          label={item.label}
+                          count={item.countKey ? summaryData?.counts?.[item.countKey] || 0 : undefined}
+                          isActive={inboxCategory === item.id}
+                          onClick={() => onSelectCategory(item.id)}
+                          icon={item.icon}
+                          badgeColor={item.badgeColor}
+                        />
+                      </Can>
+                    ))}
+                </div>
+              )}
+            </div>
+          </Can>
         ))}
+
+        {/* NHÓM HỘP THƯ NHÓM (TEAM INBOXES - LẤY ĐỘNG TỪ BACKEND) */}
+        <Can permission="inbox:view_team_inboxes" user={user}>
+          <div className="space-y-0.5 min-w-0">
+            <SectionHeader
+              title="Team Inboxes"
+              isCollapsed={collapsedSections.teamInboxes}
+              onToggle={() => toggleSection("teamInboxes")}
+              actionButton={<button className="hover:text-white transition cursor-pointer px-1">+</button>}
+            />
+
+            {!collapsedSections.teamInboxes && (
+              <div className="space-y-0.5 animate-in fade-in duration-150 min-w-0">
+                {(summaryData?.teamInboxes || [])
+                  .filter((t: TeamInboxItem) => matchesQuery(t.name))
+                  .map((team: TeamInboxItem) => (
+                    <SidebarNavItem
+                      key={team.id}
+                      label={team.name}
+                      count={team.unreadCount}
+                      isActive={inboxCategory === `inbox:${team.id}` || inboxCategory === team.name}
+                      onClick={() => onSelectCategory(`inbox:${team.id}`)}
+                      icon="🏢"
+                    />
+                  ))}
+              </div>
+            )}
+          </div>
+        </Can>
       </div>
-
-      {/* Groups list accordions */}
-      <div className="space-y-4 text-xs font-semibold">
-        <div>
-          <div className="flex items-center justify-between px-3 pb-1 hover:text-white cursor-pointer group">
-            <span className="text-[10px] uppercase tracking-wider">Service Queue</span>
-            <span className="opacity-0 group-hover:opacity-100 transition-opacity">+</span>
-          </div>
-          <div className="space-y-0.5 pl-3">
-            {["All conversations", "Resolved", "Needs teammate input", "Escalated & Handoff", "Pending"].map((sub) => (
-              <button key={sub} className="block w-full py-1 text-left hover:text-white transition">
-                • {sub}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div>
-          <div className="flex items-center justify-between px-3 pb-1 hover:text-white cursor-pointer group">
-            <span className="text-[10px] uppercase tracking-wider">Team inboxes</span>
-            <span>+</span>
-          </div>
-        </div>
-      </div>
-
-
     </section>
+  );
+}
+
+// ----------------------------------------------------------------------
+// Component con 1: Tiêu đề Nhóm có tính năng Đóng/Mở (Collapsible Header)
+// ----------------------------------------------------------------------
+interface SectionHeaderProps {
+  title: string;
+  isCollapsed: boolean;
+  onToggle: () => void;
+  actionButton?: React.ReactNode;
+}
+
+function SectionHeader({ title, isCollapsed, onToggle, actionButton }: SectionHeaderProps) {
+  return (
+    <div className="flex items-center justify-between px-2 py-1 text-slate-500 hover:text-slate-300 transition cursor-pointer select-none group min-w-0">
+      <button
+        type="button"
+        onClick={onToggle}
+        className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider focus:outline-none cursor-pointer truncate min-w-0"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          className={`h-3 w-3 shrink-0 transition-transform duration-200 ${isCollapsed ? "-rotate-90 text-slate-600" : "rotate-0 text-slate-400"}`}
+        >
+          <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+        </svg>
+        <span className="truncate">{title}</span>
+      </button>
+
+      {actionButton}
+    </div>
+  );
+}
+
+
+interface SidebarNavItemProps {
+  label: string;
+  count?: number;
+  isActive: boolean;
+  onClick: () => void;
+  icon?: string;
+  badgeColor?: string;
+}
+
+function SidebarNavItem({
+  label,
+  count,
+  isActive,
+  onClick,
+  icon,
+  badgeColor = "bg-white/5 text-slate-400 border border-white/5",
+}: SidebarNavItemProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      title={label}
+      className={[
+        "flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs font-medium transition-all duration-200 ease-out cursor-pointer min-w-0 active:scale-[0.98]",
+        isActive
+          ? "bg-indigo-600/15 text-indigo-300 font-semibold  border-indigo-500/30 shadow-sm shadow-indigo-500/10"
+          : "hover:bg-white/5 hover:text-white hover:translate-x-0.5 text-slate-300",
+      ].join(" ")}
+    >
+      <div className="flex items-center gap-2 truncate min-w-0">
+        {icon && <span className="text-[11px] shrink-0">{icon}</span>}
+        <span className="truncate">{label}</span>
+      </div>
+      {typeof count === "number" && count > 0 && (
+        <span className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold shrink-0 ml-1 ${badgeColor}`}>
+          {count}
+        </span>
+      )}
+    </button>
   );
 }

@@ -3,12 +3,10 @@ package iuh.fit.conversationservice.controller;
 import iuh.fit.conversationservice.dto.request.ConversationRequest;
 import iuh.fit.conversationservice.dto.response.ApiResponse;
 import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
-import iuh.fit.conversationservice.dto.response.ConversationListResponse;
+import iuh.fit.conversationservice.dto.response.InboxSidebarSummaryResponse;
 import iuh.fit.conversationservice.service.ConversationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/conversations")
@@ -40,22 +38,66 @@ public class ConversationController {
         }
         return ApiResponse.success(conversationService.getAllConversationsByAgentId(agentId));
     }
+
     @PutMapping("/{id}/read")
     public ApiResponse<Void> markAsRead(@PathVariable String id) {
         conversationService.markAsRead(id);
         return ApiResponse.success(null);
     }
+
     @PutMapping("/{id}/unread")
     public ApiResponse<Void> markAsUnRead(@PathVariable String id) {
         conversationService.markAsUnRead(id);
         return ApiResponse.success(null);
     }
+
     @PostMapping("/public/active")
     public ResponseEntity<String> getOrCreateActiveConversation(
             @RequestParam String contactId,
-            @RequestParam(required = false, defaultValue = "WEB_WIDGET") String channelType
-    ) {
-        String conversationId = conversationService.getOrCreateActiveConversation(contactId, channelType);
+            @RequestParam(required = false, defaultValue = "WEB_WIDGET") String channelType,
+            @RequestParam(value = "tenantId", required = false) String tenantId,
+            @RequestParam(value = "channelId", required = false) String channelId
+            ) {
+        String conversationId = conversationService.getOrCreateActiveConversation(contactId, channelType, tenantId, channelId);
         return ResponseEntity.ok(conversationId);
+    }
+
+    @GetMapping("/sidebar-summary/members/{memberId}")
+    public ResponseEntity<InboxSidebarSummaryResponse> getSidebarSummary(
+            @PathVariable("memberId") String memberId,
+            @RequestParam(required = false) String tenantId) {
+        InboxSidebarSummaryResponse summary = conversationService.getSidebarSummary(memberId, tenantId);
+        return ResponseEntity.ok(summary);
+    }
+
+    @GetMapping("/unassigned")
+    public ApiResponse<?> getUnassignedConversations(
+            @RequestParam String tenantId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(defaultValue = "15") int size) {
+        if (page != null) {
+            return ApiResponse.success(conversationService.getUnassignedConversationsPaged(tenantId, page, size));
+        }
+        return ApiResponse.success(conversationService.getUnassignedConversations(tenantId));
+    }
+
+    @GetMapping("/tenant/{tenantId}/unassigned")
+    public ApiResponse<?> getUnassignedConversationsByTenant(
+            @PathVariable String tenantId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(defaultValue = "15") int size) {
+        if (page != null) {
+            return ApiResponse.success(conversationService.getUnassignedConversationsPaged(tenantId, page, size));
+        }
+        return ApiResponse.success(conversationService.getUnassignedConversations(tenantId));
+    }
+
+    @GetMapping("/inbox/{inboxId}")
+    public ApiResponse<?> getConversationsByInbox(
+            @PathVariable String inboxId,
+            @RequestParam String tenantId,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(defaultValue = "15") int size) {
+        return ApiResponse.success(conversationService.getConversationsByInbox(tenantId, inboxId, page, size));
     }
 }

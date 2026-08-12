@@ -13,10 +13,10 @@ public interface ContactRepository extends JpaRepository<Contact, String> {
     List<Contact> findByIdIn(List<String> ids);
 
     Contact findByTenantIdAndId(String tenantId, String id);
+
     @Query("SELECT c FROM Contact c JOIN c.channels cc WHERE c.tenantId = :tenantId AND cc.channelType = :channelType AND cc.externalUserId = :externalUserId")
     Optional<Contact> findByTenantAndChannelUser(
             @Param("tenantId") String tenantId,
             @Param("channelType") ChannelType channelType,
-            @Param("externalUserId") String externalUserId
-    );
+            @Param("externalUserId") String externalUserId);
 }

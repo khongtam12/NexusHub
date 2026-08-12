@@ -33,8 +33,7 @@ public class MemberService {
 
     public MemberService(MemberRepository memberRepository,
             StringRedisTemplate redisTemplate,
-            IdentityClient identityClient
-         ) {
+            IdentityClient identityClient) {
         this.memberRepository = memberRepository;
         this.redisTemplate = redisTemplate;
         this.identityClient = identityClient;
@@ -231,6 +230,7 @@ public class MemberService {
             // Nếu là OWNER -> Mặc định có toàn bộ quyền
             if (member.getRole() == MembershipRole.OWNER) {
                 permsMap = Map.of(
+                        "conversation_access", Map.of("access", "ALL_CONVERSATIONS"),
                         "settings", Map.of("access", "ALL"),
                         "inbox", Map.of("access", "ALL"),
                         "reports", Map.of("access", "ALL"),
@@ -241,6 +241,7 @@ public class MemberService {
             } else if (permsMap == null || permsMap.isEmpty()) {
                 // Default Agent fallback
                 permsMap = Map.of(
+                        "conversation_access", Map.of("access", "ALL_CONVERSATIONS"),
                         "inbox", Map.of("access", "ALL"),
                         "knowledge", Map.of("access", "ALL"));
             }
