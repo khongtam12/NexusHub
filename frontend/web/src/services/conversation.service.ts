@@ -207,6 +207,96 @@ export class ConversationService {
     return { conversations: [], hasMore: false, page: 0 };
   }
 
+  async getResolvedConversationsPaged(
+    tenantId: string,
+    page = 0,
+    size = 15
+  ): Promise<ConversationPageResult> {
+    try {
+      const res = await apiClient.get<ConversationPageApiResponse>(
+        `/conversations/tenant/${tenantId}/resolved?page=${page}&size=${size}`
+      );
+
+      const payload = res.data?.data;
+      if (payload) {
+        const isArray = Array.isArray(payload);
+        const list = isArray ? payload : (payload.conversations || []);
+        const hasMore = !isArray && payload.hasMore !== undefined ? payload.hasMore : false;
+        const pageNum = !isArray && payload.page !== undefined ? payload.page : 0;
+
+        return {
+          conversations: list,
+          hasMore: hasMore,
+          page: pageNum,
+          totalElements: !isArray ? payload.totalElements : list.length,
+        };
+      }
+    } catch (err) {
+      console.error("Error fetching resolved conversations:", err);
+    }
+    return { conversations: [], hasMore: false, page: 0 };
+  }
+
+  async getSpamConversationsPaged(
+    tenantId: string,
+    page = 0,
+    size = 15
+  ): Promise<ConversationPageResult> {
+    try {
+      const res = await apiClient.get<ConversationPageApiResponse>(
+        `/conversations/tenant/${tenantId}/spam?page=${page}&size=${size}`
+      );
+
+      const payload = res.data?.data;
+      if (payload) {
+        const isArray = Array.isArray(payload);
+        const list = isArray ? payload : (payload.conversations || []);
+        const hasMore = !isArray && payload.hasMore !== undefined ? payload.hasMore : false;
+        const pageNum = !isArray && payload.page !== undefined ? payload.page : 0;
+
+        return {
+          conversations: list,
+          hasMore: hasMore,
+          page: pageNum,
+          totalElements: !isArray ? payload.totalElements : list.length,
+        };
+      }
+    } catch (err) {
+      console.error("Error fetching spam conversations:", err);
+    }
+    return { conversations: [], hasMore: false, page: 0 };
+  }
+
+  async getActiveConversationsPaged(
+    tenantId: string,
+    page = 0,
+    size = 15
+  ): Promise<ConversationPageResult> {
+    try {
+      const res = await apiClient.get<ConversationPageApiResponse>(
+        `/conversations/tenant/${tenantId}/active?page=${page}&size=${size}`
+      );
+
+      const payload = res.data?.data;
+      if (payload) {
+        const isArray = Array.isArray(payload);
+        const list = isArray ? payload : (payload.conversations || []);
+        const hasMore = !isArray && payload.hasMore !== undefined ? payload.hasMore : false;
+        const pageNum = !isArray && payload.page !== undefined ? payload.page : 0;
+
+        return {
+          conversations: list,
+          hasMore: hasMore,
+          page: pageNum,
+          totalElements: !isArray ? payload.totalElements : list.length,
+        };
+      }
+    } catch (err) {
+      console.error("Error fetching active conversations:", err);
+    }
+    return { conversations: [], hasMore: false, page: 0 };
+  }
+
   async getSidebarSummary(memberId: string, tenantId?: string): Promise<SidebarSummaryResponse> {
     const url = tenantId
       ? `/conversations/sidebar-summary/members/${memberId}?tenantId=${tenantId}`
