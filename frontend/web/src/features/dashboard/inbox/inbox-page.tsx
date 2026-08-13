@@ -127,6 +127,9 @@ function InboxPageContent() {
     setIsLoadingConversations(true);
 
     const isUnassigned = inboxCategory === "Unassigned" || inboxCategory.toLowerCase().includes("unassigned");
+    const isResolved = inboxCategory === "Resolved" || inboxCategory.toLowerCase().includes("resolved");
+    const isSpam = inboxCategory === "Spam" || inboxCategory.toLowerCase().includes("spam");
+    const isAll = inboxCategory === "All" || inboxCategory.toLowerCase() === "all";
     const isTeamInbox = inboxCategory.startsWith("inbox:");
 
     let fetchPromise;
@@ -136,6 +139,12 @@ function InboxPageContent() {
       fetchPromise = conversationService.getConversationsByInboxPaged(inboxId, tenantId, 0, 15);
     } else if (isUnassigned && tenantId) {
       fetchPromise = conversationService.getUnassignedConversationsPaged(tenantId, 0, 15);
+    } else if (isResolved && tenantId) {
+      fetchPromise = conversationService.getResolvedConversationsPaged(tenantId, 0, 15);
+    } else if (isSpam && tenantId) {
+      fetchPromise = conversationService.getSpamConversationsPaged(tenantId, 0, 15);
+    } else if (isAll && tenantId) {
+      fetchPromise = conversationService.getActiveConversationsPaged(tenantId, 0, 15);
     } else {
       fetchPromise = conversationService.getConversationsPaged(currentAgentId, 0, 15);
     }
@@ -684,8 +693,14 @@ function InboxPageContent() {
       if (inboxCategory.startsWith("inbox:")) {
         const inboxId = inboxCategory.replace("inbox:", "");
         res = await conversationService.getConversationsByInboxPaged(inboxId, tenantId, nextPage, 15);
-      } else if (inboxCategory === "Unassigned" && tenantId) {
+      } else if ((inboxCategory === "Unassigned" || inboxCategory.toLowerCase().includes("unassigned")) && tenantId) {
         res = await conversationService.getUnassignedConversationsPaged(tenantId, nextPage, 15);
+      } else if ((inboxCategory === "Resolved" || inboxCategory.toLowerCase().includes("resolved")) && tenantId) {
+        res = await conversationService.getResolvedConversationsPaged(tenantId, nextPage, 15);
+      } else if ((inboxCategory === "Spam" || inboxCategory.toLowerCase().includes("spam")) && tenantId) {
+        res = await conversationService.getSpamConversationsPaged(tenantId, nextPage, 15);
+      } else if ((inboxCategory === "All" || inboxCategory.toLowerCase() === "all") && tenantId) {
+        res = await conversationService.getActiveConversationsPaged(tenantId, nextPage, 15);
       } else {
         res = await conversationService.getConversationsPaged(currentAgentId, nextPage, 15);
       }

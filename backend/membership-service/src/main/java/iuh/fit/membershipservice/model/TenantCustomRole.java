@@ -1,5 +1,7 @@
 package iuh.fit.membershipservice.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -17,6 +19,7 @@ import java.util.Map;
 @Builder
 @Entity
 @Table(name = "tenant_custom_role")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class TenantCustomRole {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -36,6 +39,7 @@ public class TenantCustomRole {
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
+    @JsonIgnore
     @Builder.Default
     @OneToMany(mappedBy = "customRole")
     private List<TenantMember> members = new ArrayList<>();

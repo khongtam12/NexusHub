@@ -34,8 +34,8 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
     @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT' ORDER BY c.createdAt DESC")
     Page<Conversation> findUnassignedConversationsByTenantId(@Param("tenantId") String tenantId, Pageable pageable);
 
-    @Query("SELECT COUNT(c) FROM Conversation c WHERE c.status != 'RESOLVED'")
-    int countAllActive();
+    @Query("SELECT COUNT(c) FROM Conversation c WHERE c.status != 'RESOLVED' and c.tenantId = :tenantId")
+    int countAllActive(@Param("tenantId") String tenantId);
 
     @Query("SELECT COUNT(c) FROM Conversation c WHERE c.status = 'BOT_HANDLED'")
     int countNeedsTeammateInput();
@@ -51,4 +51,13 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
 
     @Query("SELECT c FROM Conversation c WHERE c.inbox.id = :inboxId ORDER BY c.createdAt DESC")
     Page<Conversation> findByInboxIdPaged(@Param("inboxId") String inboxId, Pageable pageable);
+    @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId and c.status='RESOLVED' ORDER BY c.createdAt DESC")
+    Page<Conversation> findByTenantIdAndStatus_Resolved(@Param("tenantId") String tenantId, Pageable pageable);
+
+    @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId and c.isSpam = true ORDER BY c.createdAt DESC")
+    Page<Conversation> findByTenantIdAndisSpam(@Param("tenantId") String tenantId, Pageable pageable);
+
+    @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId and c.status != 'RESOLVED' ORDER BY c.createdAt DESC")
+    Page<Conversation> getAllConversationActive(@Param("tenantId") String tenantId, Pageable pageable);
+
 }

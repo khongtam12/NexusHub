@@ -96,8 +96,33 @@ public class ConversationController {
     public ApiResponse<?> getConversationsByInbox(
             @PathVariable String inboxId,
             @RequestParam String tenantId,
-            @RequestParam(required = false) Integer page,
+            @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
         return ApiResponse.success(conversationService.getConversationsByInbox(tenantId, inboxId, page, size));
     }
+
+    @GetMapping("/tenant/{tenantId}/resolved")
+    public ApiResponse<?> getResolvedConversationsByTenant(
+            @PathVariable String tenantId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size) {
+        return ApiResponse.success(conversationService.getConvesationResolved(tenantId, page, size));
+    }
+
+    @GetMapping("/tenant/{tenantId}/spam")
+    public ApiResponse<?> getIsSpamConversationsByTenant(
+            @PathVariable String tenantId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size) {
+        return ApiResponse.success(conversationService.getConvesationIsSpam(tenantId, page, size));
+    }
+
+    @GetMapping("/tenant/{tenantId}/active")
+    public ApiResponse<?> getAllConversationsActive(
+            @PathVariable String tenantId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size) {
+        return ApiResponse.success(conversationService.getAllConvesationActive(tenantId, page, size));
+    }
+
 }

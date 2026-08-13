@@ -338,7 +338,7 @@ public class ConversationService {
         summary.addCount("assignedToMe", conversationRepository.countAssignedToMe(memberId));
         summary.addCount("unassigned",
                 tenantId != null ? conversationRepository.countUnassignedByTenantId(tenantId) : 0);
-        summary.addCount("allConversations", conversationRepository.countAllActive());
+        summary.addCount("allConversations", conversationRepository.countAllActive(tenantId));
         summary.addCount("needsInput", conversationRepository.countNeedsTeammateInput());
         summary.addCount("slaWarning", 2);
 
@@ -425,4 +425,83 @@ public class ConversationService {
                 .totalPages(conversationPage.getTotalPages())
                 .build();
     }
+    @Transactional(readOnly = true)
+    public ConversationPageResponse getConvesationResolved(String tenantId, int page, int size) {
+        Pageable pageable=PageRequest.of(page, size);
+        Page<Conversation> conversationPage=conversationRepository.findByTenantIdAndStatus_Resolved(tenantId,pageable);
+
+        Set<String> contactIds = conversationPage.getContent().stream()
+                .map(Conversation::getContactId)
+                .filter(id -> id != null && !id.isBlank())
+                .collect(Collectors.toSet());
+
+        final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+        List<ConversationListResponse> content = conversationPage.getContent().stream()
+                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                .collect(Collectors.toList());
+
+        return ConversationPageResponse.builder()
+                .conversations(content)
+                .hasMore(conversationPage.hasNext())
+                .page(conversationPage.getNumber())
+                .size(conversationPage.getSize())
+                .totalElements(conversationPage.getTotalElements())
+                .totalPages(conversationPage.getTotalPages())
+                .build();
+    }
+
+    @Transactional(readOnly = true)
+    public ConversationPageResponse getConvesationIsSpam(String tenantId, int page, int size) {
+        Pageable pageable=PageRequest.of(page, size);
+        Page<Conversation> conversationPage=conversationRepository.findByTenantIdAndisSpam(tenantId,pageable);
+
+        Set<String> contactIds = conversationPage.getContent().stream()
+                .map(Conversation::getContactId)
+                .filter(id -> id != null && !id.isBlank())
+                .collect(Collectors.toSet());
+
+        final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+        List<ConversationListResponse> content = conversationPage.getContent().stream()
+                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                .collect(Collectors.toList());
+
+        return ConversationPageResponse.builder()
+                .conversations(content)
+                .hasMore(conversationPage.hasNext())
+                .page(conversationPage.getNumber())
+                .size(conversationPage.getSize())
+                .totalElements(conversationPage.getTotalElements())
+                .totalPages(conversationPage.getTotalPages())
+                .build();
+    }
+    @Transactional(readOnly = true)
+    public ConversationPageResponse getAllConvesationActive(String tenantId, int page, int size) {
+        Pageable pageable=PageRequest.of(page, size);
+        Page<Conversation> conversationPage=conversationRepository.getAllConversationActive(tenantId,pageable);
+
+        Set<String> contactIds = conversationPage.getContent().stream()
+                .map(Conversation::getContactId)
+                .filter(id -> id != null && !id.isBlank())
+                .collect(Collectors.toSet());
+
+        final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+        List<ConversationListResponse> content = conversationPage.getContent().stream()
+                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                .collect(Collectors.toList());
+
+        return ConversationPageResponse.builder()
+                .conversations(content)
+                .hasMore(conversationPage.hasNext())
+                .page(conversationPage.getNumber())
+                .size(conversationPage.getSize())
+                .totalElements(conversationPage.getTotalElements())
+                .totalPages(conversationPage.getTotalPages())
+                .build();
+    }
+
+
+
 }
