@@ -65,6 +65,10 @@ function InboxPageContent() {
   const [convHasMore, setConvHasMore] = useState(false);
   const [isLoadingMoreConvs, setIsLoadingMoreConvs] = useState(false);
 
+  // Kéo dãn độ rộng sidebar Details (Min: 200px, Max: 600px, Default: 280px)
+  const [detailsWidth, setDetailsWidth] = useState<number>(280);
+  const [isResizingDetails, setIsResizingDetails] = useState<boolean>(false);
+
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoadingMessages, setIsLoadingMessages] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -138,7 +142,7 @@ function InboxPageContent() {
       const inboxId = inboxCategory.replace("inbox:", "");
       fetchPromise = conversationService.getConversationsByInboxPaged(inboxId, tenantId, 0, 15);
     } else if (isUnassigned && tenantId) {
-      fetchPromise = conversationService.getUnassignedConversationsPaged(tenantId, 0, 15);
+      fetchPromise = conversationService.getUnassignedConversationsPaged(tenantId, currentAgentId, 0, 15);
     } else if (isResolved && tenantId) {
       fetchPromise = conversationService.getResolvedConversationsPaged(tenantId, 0, 15);
     } else if (isSpam && tenantId) {
@@ -694,7 +698,7 @@ function InboxPageContent() {
         const inboxId = inboxCategory.replace("inbox:", "");
         res = await conversationService.getConversationsByInboxPaged(inboxId, tenantId, nextPage, 15);
       } else if ((inboxCategory === "Unassigned" || inboxCategory.toLowerCase().includes("unassigned")) && tenantId) {
-        res = await conversationService.getUnassignedConversationsPaged(tenantId, nextPage, 15);
+        res = await conversationService.getUnassignedConversationsPaged(tenantId, currentAgentId, nextPage, 15);
       } else if ((inboxCategory === "Resolved" || inboxCategory.toLowerCase().includes("resolved")) && tenantId) {
         res = await conversationService.getResolvedConversationsPaged(tenantId, nextPage, 15);
       } else if ((inboxCategory === "Spam" || inboxCategory.toLowerCase().includes("spam")) && tenantId) {
@@ -718,6 +722,37 @@ function InboxPageContent() {
       setIsLoadingMoreConvs(false);
     }
   }, [isLoadingMoreConvs, convHasMore, convPage, currentAgentId, tenantId, inboxCategory]);
+
+  const handleAssignAgent = async (targetAgentId: string | null) => {
+    if (!selectedConvId) return;
+    const updated = await conversationService.assignAgent(selectedConvId, targetAgentId);
+    if (updated) {
+      setRealConversations((prev) =>
+        prev.map((c) => (c.id === selectedConvId ? { ...c, assignedAgentId: targetAgentId || undefined } : c))
+      );
+    }
+  };
+
+  // Sự kiện Kéo dãn độ rộng Sidebar Details
+  const handleMouseDownDetailsResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizingDetails(true);
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      const newWidth = window.innerWidth - moveEvent.clientX;
+      const clamped = Math.max(200, Math.min(600, newWidth));
+      setDetailsWidth(clamped);
+    };
+
+    const handleMouseUp = () => {
+      setIsResizingDetails(false);
+      document.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseup", handleMouseUp);
+    };
+
+    document.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("mouseup", handleMouseUp);
+  };
 
   // Lấy thông tin cuộc hội thoại đang chọn (từ danh sách realConversations hoặc từ API detail)
   const activeConversation = useMemo(() => {
@@ -743,7 +778,11 @@ function InboxPageContent() {
         </div>
       )}
 
-      <div className="grid h-full min-h-0 w-full flex-1 grid-cols-1 divide-x divide-white/5 lg:grid-cols-[240px_250px_1fr_250px]">
+      <div
+        className={`grid h-full min-h-0 w-full flex-1 divide-x divide-white/5 overflow-hidden ${isResizingDetails ? "select-none cursor-col-resize" : ""
+          }`}
+        style={{ gridTemplateColumns: `240px 250px 1fr ${detailsWidth}px` }}
+      >
         <InboxSidebar inboxCategory={inboxCategory} onSelectCategory={setInboxCategory} user={user || undefined} />
 
         <ConversationList
@@ -789,7 +828,12 @@ function InboxPageContent() {
           detailsTab={detailsTab}
           onSelectTab={setDetailsTab}
           selectedCard={selectedCard}
-          selectedConversation={selectedConversation}
+          selectedConversation={activeConversation}
+          currentUserId={user?.id || currentAgentId}
+          tenantId={tenantId}
+          onAssignAgent={handleAssignAgent}
+          onMouseDownResize={handleMouseDownDetailsResize}
+          style={{ width: `${detailsWidth}px` }}
         />
 
         {/* Conversation-Wide Image Viewer Modal */}

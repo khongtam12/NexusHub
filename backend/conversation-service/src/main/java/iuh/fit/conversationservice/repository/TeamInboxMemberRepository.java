@@ -13,4 +13,6 @@ public interface TeamInboxMemberRepository extends JpaRepository<TeamInboxMember
     List<TeamInboxMember> findByTenantIdAndMemberId(String tenantId, String memberId);
     Optional<TeamInboxMember> findByInboxIdAndMemberId(String inboxId, String memberId);
     void deleteByInboxIdAndMemberId(String inboxId, String memberId);
+
+    List<TeamInboxMember> findByTenantId(String tenantId);
 }

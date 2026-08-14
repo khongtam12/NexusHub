@@ -162,6 +162,10 @@ public class ConversationService {
         } else {
             response.setContactName(resolveFallbackContactName(conversation.getContactId()));
         }
+        if (conversation.getInbox() != null) {
+            response.setInboxId(conversation.getInbox().getId());
+            response.setInboxName(conversation.getInbox().getName());
+        }
 
         return response;
     }
@@ -184,6 +188,10 @@ public class ConversationService {
             response.setContactName(resolveFallbackContactName(conversation.getContactId()));
         }
 
+        if (conversation.getInbox() != null) {
+            response.setInboxId(conversation.getInbox().getId());
+            response.setInboxName(conversation.getInbox().getName());
+        }
         return response;
     }
 
@@ -400,10 +408,15 @@ public class ConversationService {
     }
 
     @Transactional(readOnly = true)
-    public ConversationPageResponse getUnassignedConversationsPaged(String tenantId, int page, int size) {
+    public ConversationPageResponse getUnassignedConversationsPaged(String tenantId,String memberId, int page, int size) {
         Pageable pageable = PageRequest.of(page, size);
-        Page<Conversation> conversationPage = conversationRepository.findUnassignedConversationsByTenantId(tenantId,
-                pageable);
+        Page<Conversation> conversationPage;
+        if (memberId != null && !memberId.isBlank()) {
+            conversationPage = conversationRepository.findUnassignedConversationsByTenantIdAndMemberId(tenantId, memberId, pageable);
+        } else {
+            // Nếu không có memberId (Admin/Owner xem toàn bộ Workspace)
+            conversationPage = conversationRepository.findUnassignedConversationsByTenantId(tenantId, pageable);
+        }
 
         Set<String> contactIds = conversationPage.getContent().stream()
                 .map(Conversation::getContactId)
@@ -500,6 +513,28 @@ public class ConversationService {
                 .totalElements(conversationPage.getTotalElements())
                 .totalPages(conversationPage.getTotalPages())
                 .build();
+    }
+    @Transactional
+    public ConversationDetailResponse assignAgent(String conversationId, String agentId) {
+        Conversation conversation =conversationRepository.findById(conversationId).orElseThrow(()->new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+        LocalDateTime now = LocalDateTime.now();
+        conversation.setAssignedAgentId(agentId);
+        conversation.setUpdatedAt(now);
+        if(agentId != null && !agentId.isBlank()) {
+            if(conversation.getStatus()==ConversationStatus.PENDING_AGENT||conversation.getStatus()==ConversationStatus.BOT_HANDLED){
+                conversation.setStatus(ConversationStatus.AGENT_HANDLED);
+            }
+
+        }else {
+            conversation.setStatus(ConversationStatus.PENDING_AGENT);
+        }
+        Conversation saved=conversationRepository.save(conversation);
+        Map<String, ContactResponse> contactMap = fetchContactMap(
+                saved.getContactId() == null ? Set.of() : Set.of(saved.getContactId())
+        );
+        return enrichConversationDetailResponse(saved, contactMap);
+
+
     }
 
 

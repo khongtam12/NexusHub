@@ -86,6 +86,17 @@ public class MemberService {
             SeatType seatType,
             String copilotAccess,
             String alias) {
+        return getTeammatesByTenant(tenantId, query, status, seatType, copilotAccess, alias, 100);
+    }
+
+    public List<TeammateResponse> getTeammatesByTenant(
+            String tenantId,
+            String query,
+            MembershipStatus status,
+            SeatType seatType,
+            String copilotAccess,
+            String alias,
+            int limit) {
 
         List<TenantMember> members = memberRepository.findByTenantId(tenantId);
 
@@ -128,6 +139,7 @@ public class MemberService {
                             .id(m.getId())
                             .tenantId(m.getTenantId())
                             .userId(m.getUserId())
+                            .agentId(m.getUserId())
                             .name(name)
                             .email(email)
                             .avatarUrl(user != null ? user.getAvatarUrl() : null)
@@ -163,6 +175,7 @@ public class MemberService {
                         return true;
                     return t.getAlias() != null && t.getAlias().toLowerCase().contains(alias.trim().toLowerCase());
                 })
+                .limit(limit > 0 ? limit : 100)
                 .collect(Collectors.toList());
     }
 

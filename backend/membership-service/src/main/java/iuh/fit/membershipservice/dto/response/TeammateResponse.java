@@ -20,6 +20,7 @@ public class TeammateResponse {
     private String id;                // TenantMember ID
     private String tenantId;
     private String userId;
+    private String agentId;           // Agent ID (usually userId or memberId)
     private String name;              // Tên hiển thị (VD: "Tám Khổng")
     private String email;             // Email (VD: "khongtam53@gmail.com")
     private String avatarUrl;         // Ảnh đại diện

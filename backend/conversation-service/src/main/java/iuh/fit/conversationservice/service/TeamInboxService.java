@@ -1,7 +1,10 @@
 package iuh.fit.conversationservice.service;
 
+import iuh.fit.conversationservice.client.MembershipClient;
 import iuh.fit.conversationservice.dto.request.AssignMemberInboxesRequest;
 import iuh.fit.conversationservice.dto.request.CreateTeamInboxRequest;
+import iuh.fit.conversationservice.dto.response.TeamInboxMemberResponse;
+import iuh.fit.conversationservice.dto.response.TeammateClientResponse;
 import iuh.fit.conversationservice.dto.response.TenantInboxResponse;
 import iuh.fit.conversationservice.mapper.TenantInboxMapper;
 import iuh.fit.conversationservice.model.*;
@@ -15,7 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
@@ -26,6 +32,7 @@ public class TeamInboxService {
     private final TenantInboxMapper tenantInboxMapper;
     private final TeamInboxMemberRepository teamInboxMemberRepository;
     private final TeamInboxChannelMappingRepository mappingRepository;
+    private final MembershipClient membershipClient;
 
     @Transactional
     public void mapChannelToInbox(String tenantId, String inboxId, String channelId) {
@@ -170,5 +177,92 @@ public class TeamInboxService {
                     .build();
             teamInboxMemberRepository.save(memberSec);
         }
+    }
+    @Transactional(readOnly = true)
+    public List<TeamInboxMemberResponse> getMembersByInboxId(String inboxId, String memberId) {
+        List<TeamInboxMember> members = teamInboxMemberRepository.findByInboxId(inboxId);
+
+        if (memberId != null && !memberId.isBlank()) {
+            Optional<TeamInboxMember> requester = teamInboxMemberRepository.findByInboxIdAndMemberId(inboxId, memberId);
+            log.info("Member {} requested members for inbox {}, roleInInbox={}",
+                    memberId, inboxId, requester.map(r -> r.getRoleInInbox().name()).orElse("NONE"));
+        }
+
+        String tenantId = members.stream()
+                .map(TeamInboxMember::getTenantId)
+                .filter(t -> t != null && !t.isBlank())
+                .findFirst()
+                .orElse(null);
+
+        Map<String, TeammateClientResponse> teammateMap = fetchTeammatesMap(tenantId);
+
+        return members.stream()
+                .map(m -> {
+                    TeammateClientResponse teammate = teammateMap.get(m.getMemberId());
+                    return TeamInboxMemberResponse.builder()
+                            .memberId(m.getMemberId())
+                            .roleInInbox(m.getRoleInInbox() != null ? m.getRoleInInbox().name() : "AGENT")
+                            .isPrimary(m.isPrimary())
+                            .name(teammate != null ? teammate.getName() : null)
+                            .email(teammate != null ? teammate.getEmail() : null)
+                            .avatarUrl(teammate != null ? teammate.getAvatarUrl() : null)
+                            .build();
+                })
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<TeamInboxMemberResponse> getMembersByTenantAndAgentId(String tenantId, String agentId) {
+        List<TeamInboxMember> memberList = teamInboxMemberRepository.findByTenantIdAndMemberId(tenantId, agentId);
+        List<TeamInboxMember> resultMembers = new ArrayList<>();
+
+        if (!memberList.isEmpty()) {
+            Optional<TeamInboxMember> managerRecord = memberList.stream()
+                    .filter(m -> m.getRoleInInbox() == InboxRole.MANAGER && m.getInbox() != null)
+                    .findFirst();
+
+            if (managerRecord.isPresent()) {
+                resultMembers = teamInboxMemberRepository.findByInboxId(managerRecord.get().getInbox().getId());
+            } else {
+                resultMembers = teamInboxMemberRepository.findByTenantId(tenantId);
+            }
+        } else {
+            resultMembers = teamInboxMemberRepository.findByTenantId(tenantId);
+        }
+
+        Map<String, TeammateClientResponse> teammateMap = fetchTeammatesMap(tenantId);
+
+        return resultMembers.stream()
+                .map(m -> {
+                    TeammateClientResponse teammate = teammateMap.get(m.getMemberId());
+                    return TeamInboxMemberResponse.builder()
+                            .memberId(m.getMemberId())
+                            .roleInInbox(m.getRoleInInbox() != null ? m.getRoleInInbox().name() : "AGENT")
+                            .isPrimary(m.isPrimary())
+                            .name(teammate != null ? teammate.getName() : null)
+                            .email(teammate != null ? teammate.getEmail() : null)
+                            .avatarUrl(teammate != null ? teammate.getAvatarUrl() : null)
+                            .build();
+                })
+                .collect(Collectors.toList());
+    }
+
+    private Map<String, TeammateClientResponse> fetchTeammatesMap(String tenantId) {
+        Map<String, TeammateClientResponse> teammateMap = new HashMap<>();
+        if (tenantId != null && !tenantId.isBlank()) {
+            try {
+                List<TeammateClientResponse> teammates = membershipClient.getTeammatesByTenant(tenantId);
+                if (teammates != null) {
+                    for (TeammateClientResponse t : teammates) {
+                        if (t.getAgentId() != null) teammateMap.put(t.getAgentId(), t);
+                        if (t.getUserId() != null) teammateMap.put(t.getUserId(), t);
+                        if (t.getId() != null) teammateMap.put(t.getId(), t);
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Could not fetch teammate details from membership-service for tenantId={}: {}", tenantId, e.getMessage());
+            }
+        }
+        return teammateMap;
     }
 }

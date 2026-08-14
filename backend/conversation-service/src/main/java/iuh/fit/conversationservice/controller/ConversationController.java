@@ -1,5 +1,6 @@
 package iuh.fit.conversationservice.controller;
 
+import iuh.fit.conversationservice.dto.request.AssignAgentRequest;
 import iuh.fit.conversationservice.dto.request.ConversationRequest;
 import iuh.fit.conversationservice.dto.response.ApiResponse;
 import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
@@ -73,10 +74,11 @@ public class ConversationController {
     @GetMapping("/unassigned")
     public ApiResponse<?> getUnassignedConversations(
             @RequestParam String tenantId,
+            @RequestParam(required = false) String memberId,
             @RequestParam(required = false) Integer page,
             @RequestParam(defaultValue = "15") int size) {
         if (page != null) {
-            return ApiResponse.success(conversationService.getUnassignedConversationsPaged(tenantId, page, size));
+            return ApiResponse.success(conversationService.getUnassignedConversationsPaged(tenantId, memberId,page, size));
         }
         return ApiResponse.success(conversationService.getUnassignedConversations(tenantId));
     }
@@ -84,12 +86,10 @@ public class ConversationController {
     @GetMapping("/tenant/{tenantId}/unassigned")
     public ApiResponse<?> getUnassignedConversationsByTenant(
             @PathVariable String tenantId,
+            @RequestParam(required = false) String memberId,
             @RequestParam(required = false) Integer page,
             @RequestParam(defaultValue = "15") int size) {
-        if (page != null) {
-            return ApiResponse.success(conversationService.getUnassignedConversationsPaged(tenantId, page, size));
-        }
-        return ApiResponse.success(conversationService.getUnassignedConversations(tenantId));
+      return   ApiResponse.success(conversationService.getUnassignedConversationsPaged(tenantId, memberId, page, size));
     }
 
     @GetMapping("/inbox/{inboxId}")
@@ -124,5 +124,12 @@ public class ConversationController {
             @RequestParam(defaultValue = "15") int size) {
         return ApiResponse.success(conversationService.getAllConvesationActive(tenantId, page, size));
     }
+    @PutMapping("/{id}/assign")
+    public ApiResponse<ConversationDetailResponse> assignAgent(
+            @PathVariable String id,
+            @RequestBody AssignAgentRequest request) {
+        return ApiResponse.success(conversationService.assignAgent(id, request.getAgentId()));
+    }
+
 
 }

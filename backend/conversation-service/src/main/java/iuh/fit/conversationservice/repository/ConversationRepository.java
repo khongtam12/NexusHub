@@ -60,4 +60,9 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
     @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId and c.status != 'RESOLVED' ORDER BY c.createdAt DESC")
     Page<Conversation> getAllConversationActive(@Param("tenantId") String tenantId, Pageable pageable);
 
+    @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT' AND (c.inbox IS NULL OR c.inbox.id IN (SELECT tm.inbox.id FROM TeamInboxMember tm WHERE tm.memberId = :memberId)) ORDER BY c.createdAt DESC")
+    Page<Conversation> findUnassignedConversationsByTenantIdAndMemberId(
+            @Param("tenantId") String tenantId,
+            @Param("memberId") String memberId,
+            Pageable pageable);
 }
