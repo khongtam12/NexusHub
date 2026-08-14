@@ -35,4 +35,9 @@ public class ConversationDetailResponse {
     private String lastReadMessageId;
     private LocalDateTime lastHandoffAt;
     private Integer unreadCount;
+    private String lastMessageContent;
+    private LocalDateTime lastMessageSentAt;
+    private String lastMessageSenderType;
+    private String inboxId;
+    private String inboxName;
 }

@@ -99,16 +99,12 @@ const STATUS_CONFIG: Record<Status, StatusConfig> = {
 export default function AcceptInvitePage() {
     const router = useRouter();
     const searchParams = useSearchParams();
-    const [status, setStatus] = useState<Status>("loading");
+    const token = searchParams.get("token") ?? "";
+    const [status, setStatus] = useState<Status>(() => (token ? "loading" : "not_found"));
     const [tenantId, setTenantId] = useState<string | null>(null);
 
     useEffect(() => {
-        const token = searchParams.get("token");
-
-        if (!token) {
-            setStatus("not_found");
-            return;
-        }
+        if (!token) return;
 
         membershipService
             .acceptInvitation(token)
@@ -124,10 +120,7 @@ export default function AcceptInvitePage() {
                     if (err.status === 404) {
                         const msg = err.message?.toLowerCase() ?? "";
                         if (msg.includes("user")) {
-                            const inviteToken = searchParams.get("token") ?? "";
-                            router.replace(
-                                `/register?inviteToken=${encodeURIComponent(inviteToken)}`
-                            );
+                            router.replace(`/register?inviteToken=${encodeURIComponent(token)}`);
                             return;
                         }
                         setStatus("not_found");
@@ -145,7 +138,7 @@ export default function AcceptInvitePage() {
                     setStatus("error");
                 }
             });
-    }, [searchParams, router]);
+    }, [token, router]);
 
     const config = STATUS_CONFIG[status];
 
@@ -231,7 +224,7 @@ const styles: Record<string, React.CSSProperties> = {
         alignItems: "center",
         justifyContent: "center",
         background: "#080710",
-        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+        fontFamily: "var(--app-font-sans)",
         padding: "24px",
         overflow: "hidden",
     },
@@ -363,7 +356,7 @@ const styles: Record<string, React.CSSProperties> = {
     },
     badgeCode: {
         color: "rgba(255,255,255,0.7)",
-        fontFamily: "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace",
+        fontFamily: "var(--app-font-mono)",
         fontSize: "12px",
     },
 };

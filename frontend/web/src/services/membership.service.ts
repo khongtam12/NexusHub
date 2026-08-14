@@ -55,6 +55,7 @@ export interface Teammate {
   id: string;
   tenantId: string;
   userId: string;
+  agentId?: string;
   name: string;
   email: string;
   avatarUrl?: string;
@@ -76,6 +77,7 @@ export interface GetTeammatesParams {
   seatType?: string;
   copilotAccess?: string;
   alias?: string;
+  limit?: number;
 }
 
 export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
@@ -285,6 +287,7 @@ class MembershipService {
       if (params.seatType) queryParams.append("seatType", params.seatType);
       if (params.copilotAccess) queryParams.append("copilotAccess", params.copilotAccess);
       if (params.alias) queryParams.append("alias", params.alias);
+      if (params.limit !== undefined) queryParams.append("limit", params.limit.toString());
     }
     const queryString = queryParams.toString();
     const url = `/member/tenant/${tenantId}${queryString ? `?${queryString}` : ""}`;

@@ -60,9 +60,10 @@ public class MemberController {
             @RequestParam(required = false) MembershipStatus status,
             @RequestParam(required = false) SeatType seatType,
             @RequestParam(required = false) String copilotAccess,
-            @RequestParam(required = false) String alias) {
+            @RequestParam(required = false) String alias,
+            @RequestParam(defaultValue = "10") int limit) {
         List<TeammateResponse> teammates = memberService.getTeammatesByTenant(
-                tenantId, query, status, seatType, copilotAccess, alias);
+                tenantId, query, status, seatType, copilotAccess, alias, limit);
         return ResponseEntity.ok(teammates);
     }
 

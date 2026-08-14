@@ -10,12 +10,7 @@ import { useAuthStore } from "@/stores/auth-store";
 export function useActiveWorkspace(): string {
   const lastActiveTenantId = useAuthStore((state) => state.user?.lastActiveTenantId);
 
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(() => {
-    if (typeof window !== "undefined") {
-      return localStorage.getItem("activeWorkspaceId") || lastActiveTenantId || "";
-    }
-    return lastActiveTenantId || "";
-  });
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(lastActiveTenantId || "");
 
   useEffect(() => {
     const syncWorkspace = () => {

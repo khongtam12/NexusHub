@@ -15,7 +15,7 @@ export default function AcceptInviteLayout({ children }: { children: React.React
                 justifyContent: "center",
                 background: "linear-gradient(135deg, #0f0f23 0%, #1a1a3e 50%, #0f0f23 100%)",
                 color: "rgba(255,255,255,0.6)",
-                fontFamily: "Inter, sans-serif",
+                fontFamily: "var(--app-font-sans)",
                 fontSize: "16px",
             }}>
                 Đang tải...

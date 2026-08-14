@@ -37,8 +37,10 @@ export function InvitedTab() {
   };
 
   useEffect(() => {
-    fetchPendingInvitations();
-  }, [tenantId]);
+    void (async () => {
+      await fetchPendingInvitations();
+    })();
+  }, [tenantId, agentId]);
 
   const handleResend = async (id: string) => {
     try {

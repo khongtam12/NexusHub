@@ -102,7 +102,7 @@ export default function CreateWorkspacePage() {
 
             <h1
               className="mb-5 text-[38px] font-semibold leading-tight tracking-tight text-white"
-              style={{ fontFamily: 'Georgia, Cambria, "Times New Roman", Times, serif' }}
+              style={{ fontFamily: "var(--app-font-serif)" }}
             >
               Create a new workspace
             </h1>

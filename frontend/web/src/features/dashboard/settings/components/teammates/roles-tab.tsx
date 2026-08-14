@@ -34,7 +34,9 @@ export function RolesTab() {
   };
 
   useEffect(() => {
-    fetchRoles();
+    void (async () => {
+      await fetchRoles();
+    })();
   }, [tenantId]);
 
   const handleDelete = async () => {

@@ -55,7 +55,66 @@ function InboxPageContent() {
   const [selectedCard, setSelectedCard] = useState<CardChannel>("messenger");
   const [selectedConvId, setSelectedConvId] = useState<string>("conv-messenger");
   const [selectedConversation, setSelectedConversation] = useState<ConversationDetailItem | null>(null);
-  const [inboxCategory, setInboxCategory] = useState("Your inbox");
+
+  const [inboxCategory, setInboxCategoryState] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const workspaceId = localStorage.getItem("activeWorkspaceId") || "global";
+        const primary = localStorage.getItem(`nexushub:active-inbox-category:${workspaceId}`);
+        const legacy = localStorage.getItem("nexushub:inbox-category");
+        if (primary) return primary;
+        if (legacy) return legacy;
+      } catch {
+        // Fallback to default
+      }
+    }
+    return "Your inbox";
+  });
+
+  const setInboxCategory = useCallback((category: string) => {
+    setInboxCategoryState(category);
+    if (typeof window !== "undefined") {
+      try {
+        const workspaceId = localStorage.getItem("activeWorkspaceId") || "global";
+        localStorage.setItem(`nexushub:active-inbox-category:${workspaceId}`, category);
+
+        // Dọn dẹp tất cả các key cũ thừa thãi trong LocalStorage
+        localStorage.removeItem("nexushub:inbox-category");
+        Object.keys(localStorage).forEach((k) => {
+          if (k.startsWith("nexushub:inbox-category")) {
+            localStorage.removeItem(k);
+          }
+        });
+      } catch {
+        // Ignore storage error
+      }
+    }
+  }, []);
+
+  // Dọn dẹp tự động các key rác cũ trong LocalStorage khi mount
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const workspaceId = localStorage.getItem("activeWorkspaceId") || "global";
+        const primary = localStorage.getItem(`nexushub:active-inbox-category:${workspaceId}`);
+        const legacy = localStorage.getItem("nexushub:inbox-category");
+
+        if (!primary && legacy) {
+          localStorage.setItem(`nexushub:active-inbox-category:${workspaceId}`, legacy);
+        }
+
+        localStorage.removeItem("nexushub:inbox-category");
+        Object.keys(localStorage).forEach((k) => {
+          if (k.startsWith("nexushub:inbox-category")) {
+            localStorage.removeItem(k);
+          }
+        });
+      } catch {
+        // Ignore
+      }
+    }
+  }, []);
+
   const [replyText, setReplyText] = useState("");
   const [detailsTab, setDetailsTab] = useState<"details" | "copilot">("details");
 
@@ -64,6 +123,11 @@ function InboxPageContent() {
   const [convPage, setConvPage] = useState(0);
   const [convHasMore, setConvHasMore] = useState(false);
   const [isLoadingMoreConvs, setIsLoadingMoreConvs] = useState(false);
+  const [realtimeRefreshKey, setRealtimeRefreshKey] = useState(0);
+
+  // Kéo dãn độ rộng sidebar Details (Min: 200px, Max: 600px, Default: 280px)
+  const [detailsWidth, setDetailsWidth] = useState<number>(280);
+  const [isResizingDetails, setIsResizingDetails] = useState<boolean>(false);
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoadingMessages, setIsLoadingMessages] = useState(true);
@@ -138,7 +202,7 @@ function InboxPageContent() {
       const inboxId = inboxCategory.replace("inbox:", "");
       fetchPromise = conversationService.getConversationsByInboxPaged(inboxId, tenantId, 0, 15);
     } else if (isUnassigned && tenantId) {
-      fetchPromise = conversationService.getUnassignedConversationsPaged(tenantId, 0, 15);
+      fetchPromise = conversationService.getUnassignedConversationsPaged(tenantId, currentAgentId, 0, 15);
     } else if (isResolved && tenantId) {
       fetchPromise = conversationService.getResolvedConversationsPaged(tenantId, 0, 15);
     } else if (isSpam && tenantId) {
@@ -157,9 +221,14 @@ function InboxPageContent() {
         setConvPage(0);
 
         if (res.conversations && res.conversations.length > 0) {
-          const first = res.conversations[0];
-          setSelectedConvId(first.id);
-          setSelectedCard(toCardChannel(first.channelType));
+          setSelectedConvId((prevId) => {
+            if (prevId && res.conversations.some((c) => c.id === prevId)) {
+              return prevId;
+            }
+            const first = res.conversations[0];
+            setSelectedCard(toCardChannel(first.channelType));
+            return first.id;
+          });
         } else {
           setRealConversations([]);
         }
@@ -425,7 +494,7 @@ function InboxPageContent() {
   };
 
   useWebSocket({
-    userId: user?.id,
+    userId: user?.id || user?.agentId || currentAgentId,
     selectedConvId,
     onEvent: (payload) => {
       console.log("📥 [InboxPage] Realtime Event Received:", payload);
@@ -526,6 +595,95 @@ function InboxPageContent() {
                 handleSelectCard(toCardChannel(incomingData.channelType || targetConv?.channelType), targetId);
               }
             );
+          }
+        }
+      }
+
+      // 💥 Xử lý sự kiện Realtime Cập nhật Cuộc hội thoại (Inbox Changed, Assigned Agent, Status Changed) - In-place state update không giật lag UI
+      if (payload.type === "conversation.updated" && payload.data) {
+        const updatedData = payload.data;
+        const targetConvId = payload.scopeId || updatedData.id || updatedData.conversationId;
+
+        if (targetConvId) {
+          // 1. Kích hoạt re-fetch số đếm badge ở sidebar (chạy ngầm, không reload danh sách)
+          setRealtimeRefreshKey((prev) => prev + 1);
+
+          // 2. Cập nhật mượt tại chỗ (In-place state mutation) mảng realConversations
+          setRealConversations((prev) => {
+            const isTeamInboxView = inboxCategory.startsWith("inbox:");
+            const currentViewInboxId = inboxCategory.replace("inbox:", "");
+            const isUnassignedView = inboxCategory === "Unassigned" || inboxCategory.toLowerCase().includes("unassigned");
+            const isAssignedToMeView = inboxCategory === "Your inbox" || inboxCategory === "Assigned to me";
+
+            const convIndex = prev.findIndex((c) => c.id === targetConvId);
+
+            // Trường hợp 1: Cuộc hội thoại ĐÃ CÓ trong danh sách hiện tại
+            if (convIndex !== -1) {
+              const existing = prev[convIndex];
+              const newInboxId = updatedData.inboxId !== undefined ? updatedData.inboxId : existing.inboxId;
+              const newInboxName = updatedData.inboxName !== undefined ? updatedData.inboxName : existing.inboxName;
+              const newAssignedAgentId = updatedData.assignedAgentId !== undefined ? updatedData.assignedAgentId : existing.assignedAgentId;
+              const newStatus = updatedData.status !== undefined ? updatedData.status : existing.status;
+
+              // Nếu cuộc hội thoại vừa bị chuyển sang Team Inbox khác -> lọc bỏ mượt khỏi danh sách này
+              if (isTeamInboxView && newInboxId && newInboxId !== currentViewInboxId) {
+                return prev.filter((c) => c.id !== targetConvId);
+              }
+              // Nếu thuộc Unassigned view nhưng đã được gán agent -> lọc bỏ mượt
+              if (isUnassignedView && newAssignedAgentId) {
+                return prev.filter((c) => c.id !== targetConvId);
+              }
+              // Nếu thuộc Assigned to me view nhưng đã gán cho agent khác -> lọc bỏ mượt
+              if (isAssignedToMeView && newAssignedAgentId && newAssignedAgentId !== currentAgentId) {
+                return prev.filter((c) => c.id !== targetConvId);
+              }
+
+              // Cập nhật thuộc tính tại chỗ không reload UI
+              return prev.map((c) =>
+                c.id === targetConvId
+                  ? {
+                    ...c,
+                    inboxId: newInboxId,
+                    inboxName: newInboxName,
+                    assignedAgentId: newAssignedAgentId,
+                    status: newStatus,
+                  }
+                  : c
+              );
+            }
+
+            // Trường hợp 2: Cuộc hội thoại CHƯA CÓ trong danh sách nhưng VỪA ĐƯỢC CHUYỂN VÀO view này từ người khác
+            const matchesTeamInbox = isTeamInboxView && updatedData.inboxId === currentViewInboxId;
+            const matchesAssignedToMe = isAssignedToMeView && updatedData.assignedAgentId === currentAgentId;
+            const matchesUnassigned = isUnassignedView && (!updatedData.assignedAgentId || updatedData.assignedAgentId === "");
+
+            if (matchesTeamInbox || matchesAssignedToMe || matchesUnassigned) {
+              // Tải nhẹ 1 chi tiết cuộc hội thoại này từ API và chèn lên đầu danh sách (không bật loading skeleton)
+              conversationService.getConversationById(targetConvId).then((item) => {
+                if (item) {
+                  setRealConversations((currentList) => {
+                    if (currentList.some((c) => c.id === item.id)) return currentList;
+                    return [item, ...currentList];
+                  });
+                }
+              });
+            }
+
+            return prev;
+          });
+
+          // 3. Nếu cuộc hội thoại đang mở ở khung chat chính -> cập nhật tại chỗ
+          if (targetConvId === selectedConvId) {
+            setSelectedConversation((prev) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                inboxId: updatedData.inboxId !== undefined ? updatedData.inboxId : prev.inboxId,
+                inboxName: updatedData.inboxName !== undefined ? updatedData.inboxName : prev.inboxName,
+                assignedAgentId: updatedData.assignedAgentId !== undefined ? updatedData.assignedAgentId : prev.assignedAgentId,
+                status: updatedData.status !== undefined ? updatedData.status : prev.status,
+              };
+            });
           }
         }
       }
@@ -694,7 +852,7 @@ function InboxPageContent() {
         const inboxId = inboxCategory.replace("inbox:", "");
         res = await conversationService.getConversationsByInboxPaged(inboxId, tenantId, nextPage, 15);
       } else if ((inboxCategory === "Unassigned" || inboxCategory.toLowerCase().includes("unassigned")) && tenantId) {
-        res = await conversationService.getUnassignedConversationsPaged(tenantId, nextPage, 15);
+        res = await conversationService.getUnassignedConversationsPaged(tenantId, currentAgentId, nextPage, 15);
       } else if ((inboxCategory === "Resolved" || inboxCategory.toLowerCase().includes("resolved")) && tenantId) {
         res = await conversationService.getResolvedConversationsPaged(tenantId, nextPage, 15);
       } else if ((inboxCategory === "Spam" || inboxCategory.toLowerCase().includes("spam")) && tenantId) {
@@ -718,6 +876,55 @@ function InboxPageContent() {
       setIsLoadingMoreConvs(false);
     }
   }, [isLoadingMoreConvs, convHasMore, convPage, currentAgentId, tenantId, inboxCategory]);
+
+  const handleAssignAgent = async (targetAgentId: string | null) => {
+    if (!selectedConvId) return;
+    const updated = await conversationService.assignAgent(selectedConvId, targetAgentId);
+    if (updated) {
+      setRealConversations((prev) =>
+        prev.map((c) => (c.id === selectedConvId ? { ...c, assignedAgentId: targetAgentId || undefined } : c))
+      );
+      setRealtimeRefreshKey((prev) => prev + 1);
+    }
+  };
+
+  const handleChangeTeamInbox = async (targetInboxId: string) => {
+    if (!selectedConvId) return;
+    const updated = await conversationService.changeConversationInbox(selectedConvId, targetInboxId);
+    if (updated) {
+      setRealConversations((prev) => {
+        const isTeamInboxView = inboxCategory.startsWith("inbox:");
+        const currentViewInboxId = inboxCategory.replace("inbox:", "");
+        if (isTeamInboxView && currentViewInboxId !== targetInboxId) {
+          return prev.filter((c) => c.id !== selectedConvId);
+        }
+        return prev.map((c) => (c.id === selectedConvId ? { ...c, inboxId: targetInboxId, inboxName: updated.inboxName } : c));
+      });
+      setSelectedConversation(updated);
+      setRealtimeRefreshKey((prev) => prev + 1);
+    }
+  };
+
+  // Sự kiện Kéo dãn độ rộng Sidebar Details
+  const handleMouseDownDetailsResize = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsResizingDetails(true);
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      const newWidth = window.innerWidth - moveEvent.clientX;
+      const clamped = Math.max(200, Math.min(600, newWidth));
+      setDetailsWidth(clamped);
+    };
+
+    const handleMouseUp = () => {
+      setIsResizingDetails(false);
+      document.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseup", handleMouseUp);
+    };
+
+    document.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("mouseup", handleMouseUp);
+  };
 
   // Lấy thông tin cuộc hội thoại đang chọn (từ danh sách realConversations hoặc từ API detail)
   const activeConversation = useMemo(() => {
@@ -743,8 +950,12 @@ function InboxPageContent() {
         </div>
       )}
 
-      <div className="grid h-full min-h-0 w-full flex-1 grid-cols-1 divide-x divide-white/5 lg:grid-cols-[240px_250px_1fr_250px]">
-        <InboxSidebar inboxCategory={inboxCategory} onSelectCategory={setInboxCategory} user={user || undefined} />
+      <div
+        className={`grid h-full min-h-0 w-full flex-1 divide-x divide-white/5 overflow-hidden ${isResizingDetails ? "select-none cursor-col-resize" : ""
+          }`}
+        style={{ gridTemplateColumns: `240px 250px 1fr ${detailsWidth}px` }}
+      >
+        <InboxSidebar inboxCategory={inboxCategory} onSelectCategory={setInboxCategory} user={user || undefined} realtimeRefreshKey={realtimeRefreshKey} />
 
         <ConversationList
           user={user}
@@ -789,7 +1000,13 @@ function InboxPageContent() {
           detailsTab={detailsTab}
           onSelectTab={setDetailsTab}
           selectedCard={selectedCard}
-          selectedConversation={selectedConversation}
+          selectedConversation={activeConversation}
+          currentUserId={user?.id || currentAgentId}
+          tenantId={tenantId}
+          onAssignAgent={handleAssignAgent}
+          onChangeTeamInbox={handleChangeTeamInbox}
+          onMouseDownResize={handleMouseDownDetailsResize}
+          style={{ width: `${detailsWidth}px` }}
         />
 
         {/* Conversation-Wide Image Viewer Modal */}

@@ -1,7 +1,9 @@
-import { apiClient } from "./api";
+import { apiClient, ApiResponse } from "./api";
 
 export interface ConversationListItem {
   id: string;
+  inboxId?: string;
+  inboxName?: string;
   contactId?: string;
   contactName?: string;
   contactAvatarUrl?: string;
@@ -67,11 +69,24 @@ export interface TeamInboxItem {
   unreadCount?: number;
 }
 
+export interface TeamInboxMemberItem {
+  memberId: string;
+  roleInInbox: string;
+  isPrimary: boolean;
+  id?: string;
+  userId?: string;
+  name?: string;
+  email?: string;
+  avatarUrl?: string;
+}
+
 export interface SidebarSummaryResponse {
   counts: Record<string, number>;
   teamInboxes: TeamInboxItem[];
 }
-
+export interface ChangeConversationInboxRequest {
+  inboxId: string;
+}
 
 type ConversationPageApiResponse = {
   data: {
@@ -87,6 +102,7 @@ type ConversationPageApiResponse = {
 type ConversationDetailApiResponse = {
   data: ConversationDetailItem;
 };
+
 
 export class ConversationService {
   async getAllConversationsByAgentId(agentId: string): Promise<ConversationListItem[]> {
@@ -179,14 +195,15 @@ export class ConversationService {
 
   async getUnassignedConversationsPaged(
     tenantId: string,
+    memberId?: string,
     page = 0,
     size = 15
   ): Promise<ConversationPageResult> {
     try {
-      const res = await apiClient.get<ConversationPageApiResponse>(
-        `/conversations/tenant/${tenantId}/unassigned?page=${page}&size=${size}`
-      );
-
+      const url = memberId
+        ? `/conversations/tenant/${tenantId}/unassigned?memberId=${memberId}&page=${page}&size=${size}`
+        : `/conversations/tenant/${tenantId}/unassigned?page=${page}&size=${size}`;
+      const res = await apiClient.get<ConversationPageApiResponse>(url);
       const payload = res.data?.data;
       if (payload) {
         const isArray = Array.isArray(payload);
@@ -335,6 +352,51 @@ export class ConversationService {
     }
     return { conversations: [], hasMore: false, page: 0 };
   }
+
+
+  async assignAgent(
+    conversationId: string,
+    agentId: string | null
+  ): Promise<ConversationDetailItem | null> {
+    try {
+      const res = await apiClient.put<ApiResponse<ConversationDetailItem>>(
+        `/conversations/${conversationId}/assign`,
+        { agentId }
+      );
+      return res.data?.data || null;
+    } catch (err) {
+      console.error("Lỗi gán nhân viên xử lý cuộc hội thoại:", err);
+      return null;
+    }
+  }
+
+  async getMembersByInboxId(inboxId: string, memberId?: string): Promise<TeamInboxMemberItem[]> {
+    try {
+      if (!inboxId) return [];
+      const query = memberId ? `?memberId=${encodeURIComponent(memberId)}` : "";
+      const res = await apiClient.get<TeamInboxMemberItem[]>(`/team-inboxes/${inboxId}/members${query}`);
+      return res.data || [];
+    } catch (err) {
+      console.error("Lỗi lấy danh sách thành viên theo inbox:", err);
+      return [];
+    }
+  }
+  async changeConversationInbox(
+    conversationId: string,
+    inboxId: string
+  ): Promise<ConversationDetailItem | null> {
+    try {
+      const res = await apiClient.put<ApiResponse<ConversationDetailItem>>(
+        `/conversations/${conversationId}/inbox`,
+        { inboxId } satisfies ChangeConversationInboxRequest
+      );
+      return res.data?.data || null;
+    } catch (err) {
+      console.error("Lỗi đổi team inbox của cuộc hội thoại:", err);
+      return null;
+    }
+  }
+
 }
 
 export const conversationService = new ConversationService();
