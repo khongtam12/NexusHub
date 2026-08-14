@@ -11,9 +11,10 @@ interface InboxSidebarProps {
   inboxCategory: string;
   onSelectCategory: (category: string) => void;
   user?: UserPermissionState;
+  realtimeRefreshKey?: number;
 }
 
-export function InboxSidebar({ inboxCategory, onSelectCategory, user }: InboxSidebarProps) {
+export function InboxSidebar({ inboxCategory, onSelectCategory, user, realtimeRefreshKey }: InboxSidebarProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [summaryData, setSummaryData] = useState<SidebarSummaryResponse | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -47,7 +48,7 @@ export function InboxSidebar({ inboxCategory, onSelectCategory, user }: InboxSid
       }
     };
     fetchSummary();
-  }, [currentUser?.agentId, currentUser?.id, currentUser?.lastActiveTenantId]);
+  }, [currentUser?.agentId, currentUser?.id, currentUser?.lastActiveTenantId, realtimeRefreshKey]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const matchesQuery = (label: string) => {
@@ -153,18 +154,18 @@ interface SectionHeaderProps {
 
 function SectionHeader({ title, isCollapsed, onToggle, actionButton }: SectionHeaderProps) {
   return (
-    <div className="flex items-center justify-between px-2 py-1 text-slate-500 hover:text-slate-300 transition cursor-pointer select-none group min-w-0">
+    <div className="flex items-center justify-between px-2 py-1 text-slate-400 hover:text-slate-200 transition cursor-pointer select-none group min-w-0">
       <button
         type="button"
         onClick={onToggle}
-        className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider focus:outline-none cursor-pointer truncate min-w-0"
+        className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider focus:outline-none cursor-pointer truncate min-w-0"
       >
         <svg
           viewBox="0 0 24 24"
           fill="none"
           stroke="currentColor"
           strokeWidth="2.5"
-          className={`h-3 w-3 shrink-0 transition-transform duration-200 ${isCollapsed ? "-rotate-90 text-slate-600" : "rotate-0 text-slate-400"}`}
+          className={`h-3 w-3 shrink-0 transition-transform duration-200 ${isCollapsed ? "-rotate-90 text-slate-500" : "rotate-0 text-slate-400"}`}
         >
           <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
         </svg>
@@ -211,7 +212,7 @@ function SidebarNavItem({
         <span className="truncate">{label}</span>
       </div>
       {typeof count === "number" && count > 0 && (
-        <span className={`rounded-full px-1.5 py-0.2 text-[10px] font-bold shrink-0 ml-1 ${badgeColor}`}>
+        <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums shrink-0 ml-1 ${badgeColor}`}>
           {count}
         </span>
       )}

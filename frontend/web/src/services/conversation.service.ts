@@ -84,7 +84,9 @@ export interface SidebarSummaryResponse {
   counts: Record<string, number>;
   teamInboxes: TeamInboxItem[];
 }
-
+export interface ChangeConversationInboxRequest {
+  inboxId: string;
+}
 
 type ConversationPageApiResponse = {
   data: {
@@ -100,6 +102,7 @@ type ConversationPageApiResponse = {
 type ConversationDetailApiResponse = {
   data: ConversationDetailItem;
 };
+
 
 export class ConversationService {
   async getAllConversationsByAgentId(agentId: string): Promise<ConversationListItem[]> {
@@ -376,6 +379,21 @@ export class ConversationService {
     } catch (err) {
       console.error("Lỗi lấy danh sách thành viên theo inbox:", err);
       return [];
+    }
+  }
+  async changeConversationInbox(
+    conversationId: string,
+    inboxId: string
+  ): Promise<ConversationDetailItem | null> {
+    try {
+      const res = await apiClient.put<ApiResponse<ConversationDetailItem>>(
+        `/conversations/${conversationId}/inbox`,
+        { inboxId } satisfies ChangeConversationInboxRequest
+      );
+      return res.data?.data || null;
+    } catch (err) {
+      console.error("Lỗi đổi team inbox của cuộc hội thoại:", err);
+      return null;
     }
   }
 

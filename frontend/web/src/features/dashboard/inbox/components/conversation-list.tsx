@@ -123,13 +123,13 @@ export function ConversationList({
                     </span>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-slate-500">
+                      <span className="text-[10px] text-slate-400 font-medium tabular-nums">
                         {formatTimestamp(conv.lastMessageSentAt)}
                       </span>
 
                       {/* Badge đếm số tin nhắn chưa đọc */}
                       {hasUnread && (
-                        <span className="flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-sky-500 text-[10px] font-extrabold text-white shadow-md animate-in zoom-in duration-150">
+                        <span className="flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-sky-500 text-[10px] font-extrabold text-white shadow-md tabular-nums animate-in zoom-in duration-150">
                           {conv.unreadCount! > 99 ? "99+" : conv.unreadCount}
                         </span>
                       )}

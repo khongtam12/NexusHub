@@ -182,11 +182,11 @@ export function AssigneePopover({
                       🏢 Other Teammates
                     </div>
                     {otherWorkspaceTeammates.map((t) => {
-                      const isAssigned = currentAssignedId === (t.userId || t.id);
+                      const isAssigned = currentAssignedId === (t.agentId || t.userId || t.id);
                       return (
                         <button
                           key={t.id}
-                          onClick={() => onSelectAgent(t.userId || t.id)}
+                          onClick={() => onSelectAgent(t.agentId || t.userId || t.id)}
                           className="w-full px-3 py-2 text-left hover:bg-white/[0.06] active:bg-white/10 flex items-center justify-between transition group"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">

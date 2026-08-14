@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export function useBrowserNotification() {
   const [permission, setPermission] = useState<NotificationPermission>("default");
 
   useEffect(() => {
     if (typeof window !== "undefined" && "Notification" in window) {
+      // Sync browser permission after hydration without changing SSR output.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setPermission(Notification.permission);
     }
   }, []);

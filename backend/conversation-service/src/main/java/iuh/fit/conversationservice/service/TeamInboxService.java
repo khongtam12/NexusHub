@@ -1,5 +1,6 @@
 package iuh.fit.conversationservice.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.conversationservice.client.MembershipClient;
 import iuh.fit.conversationservice.dto.request.AssignMemberInboxesRequest;
 import iuh.fit.conversationservice.dto.request.CreateTeamInboxRequest;
@@ -8,6 +9,7 @@ import iuh.fit.conversationservice.dto.response.TeammateClientResponse;
 import iuh.fit.conversationservice.dto.response.TenantInboxResponse;
 import iuh.fit.conversationservice.mapper.TenantInboxMapper;
 import iuh.fit.conversationservice.model.*;
+import iuh.fit.conversationservice.repository.ConversationOutboxRepository;
 import iuh.fit.conversationservice.repository.TeamInboxChannelMappingRepository;
 import iuh.fit.conversationservice.repository.TeamInboxMemberRepository;
 import iuh.fit.conversationservice.repository.TeamInboxRepository;
@@ -16,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -33,7 +36,7 @@ public class TeamInboxService {
     private final TeamInboxMemberRepository teamInboxMemberRepository;
     private final TeamInboxChannelMappingRepository mappingRepository;
     private final MembershipClient membershipClient;
-
+    private final ConversationOutboxRepository conversationOutboxRepository;
     @Transactional
     public void mapChannelToInbox(String tenantId, String inboxId, String channelId) {
         if (inboxId == null || inboxId.isBlank() || channelId == null || channelId.isBlank()) return;
@@ -50,6 +53,38 @@ public class TeamInboxService {
                 .build();
 
         mappingRepository.save(mapping);
+
+        Map<String, Object> data = new HashMap<>();
+        data.put("eventName", "inbox.mapped");
+        data.put("inboxId", inboxId);
+        data.put("channelId", channelId);
+        data.put("tenantId", tenantId);
+
+        Map<String, Object> event = new HashMap<>();
+        event.put("type", "inbox.updated");
+        event.put("scope", "inbox");
+        event.put("scopeId", inboxId);
+        event.put("workspaceId", tenantId);
+        event.put("timestamp", Instant.now().toString());
+        event.put("data", data);
+
+        ConversationOutboxEvent outboxEvent = ConversationOutboxEvent.builder()
+                .tenantId(tenantId)
+                .aggregateType("inbox")
+                .aggregateId(inboxId)
+                .workspaceId(tenantId)
+                .eventType("inbox.updated")
+                .exchange("redis")
+                .routingKey("conversation:realtime-topic")
+                .payload(toJson(event))
+                .status(ConversationOutboxStatus.PENDING)
+                .attempts(0)
+                .maxAttempts(5)
+                .createdAt(LocalDateTime.now())
+                .nextRetryAt(LocalDateTime.now())
+                .build();
+
+        conversationOutboxRepository.save(outboxEvent);
         log.info("Mapped channelId={} to inboxId={} for tenantId={}", channelId, inboxId, tenantId);
     }
 
@@ -264,5 +299,12 @@ public class TeamInboxService {
             }
         }
         return teammateMap;
+    }
+    private String toJson(Map<String, Object> event) {
+        try {
+            return new ObjectMapper().writeValueAsString(event);
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to serialize realtime event", e);
+        }
     }
 }

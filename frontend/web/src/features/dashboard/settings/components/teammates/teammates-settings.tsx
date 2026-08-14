@@ -221,7 +221,6 @@ export function TeammatesSettings() {
       }
     };
 
-    syncWorkspace();
     window.addEventListener("workspace-changed", syncWorkspace);
     window.addEventListener("storage", syncWorkspace);
     return () => {
@@ -242,7 +241,7 @@ export function TeammatesSettings() {
     if (!activeTenantId) return;
     try {
       setIsLoading(true);
-      const params: any = {};
+      const params: Record<string, string> = {};
       if (search.trim()) params.query = search.trim();
       if (statusFilter === "Active") params.status = "ACTIVE";
       if (seatFilter === "Full") params.seatType = "FULL_SEAT";
@@ -265,7 +264,9 @@ export function TeammatesSettings() {
   };
 
   useEffect(() => {
-    loadTeammates();
+    void (async () => {
+      await loadTeammates();
+    })();
   }, [activeTenantId, search, statusFilter, seatFilter, copilotFilter, aliasFilter]);
 
   const handleExportCSV = () => {
@@ -335,7 +336,7 @@ export function TeammatesSettings() {
             <div>
               <h2 className="text-lg font-bold text-white">Invite your teammates to Intercom</h2>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
-                You can add them one by one or upload many with a CSV file. You'll also be able to set up their permissions and roles.
+                You can add them one by one or upload many with a CSV file. You&apos;ll also be able to set up their permissions and roles.
               </p>
             </div>
             <button

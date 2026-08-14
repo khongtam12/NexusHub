@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef, useMemo, useCallback } from "react";
-import { ConversationDetailItem, conversationService, TeamInboxMemberItem } from "@/services/conversation.service";
-import { membershipService, Teammate } from "@/services/membership.service";
+import { ConversationDetailItem, conversationService, TeamInboxItem, TeamInboxMemberItem } from "@/services/conversation.service"; import { membershipService, Teammate } from "@/services/membership.service";
 import { usePermissions } from "@/hooks/use-permissions";
 import { Check, UserX, Search } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
@@ -19,6 +18,7 @@ interface InboxDetailsSidebarProps {
   style?: React.CSSProperties;
   className?: string;
   onMouseDownResize?: (e: React.MouseEvent) => void;
+  onChangeTeamInbox?: (inboxId: string) => void | Promise<void>;
 }
 
 export function InboxDetailsSidebar({
@@ -32,13 +32,16 @@ export function InboxDetailsSidebar({
   style,
   className = "",
   onMouseDownResize,
+  onChangeTeamInbox,
 }: InboxDetailsSidebarProps) {
   const { isSuperAdmin, userRole } = usePermissions();
   const [teammates, setTeammates] = useState<Teammate[]>([]);
   const [isAssigning, setIsAssigning] = useState(false);
   const [isAssignMenuOpen, setIsAssignMenuOpen] = useState(false);
+  const [isTeamInboxMenuOpen, setIsTeamInboxMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-
+  const [teamInboxes, setTeamInboxes] = useState<TeamInboxItem[]>([]);
+  const [isChangingInbox, setIsChangingInbox] = useState(false);
   // Section Accordion State
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     links: true,
@@ -49,6 +52,7 @@ export function InboxDetailsSidebar({
   });
   const user = useAuthStore((s) => s.user);
   const menuRef = useRef<HTMLDivElement>(null);
+  const teamInboxMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (tenantId) {
@@ -63,20 +67,39 @@ export function InboxDetailsSidebar({
     }
   }, [tenantId]);
 
-  // Click outside listener cho Assign Popover Menu
+  // Click outside listener cho Assign Popover Menu & Team Inbox Dropdown Menu
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setIsAssignMenuOpen(false);
       }
+      if (teamInboxMenuRef.current && !teamInboxMenuRef.current.contains(event.target as Node)) {
+        setIsTeamInboxMenuOpen(false);
+      }
     };
-    if (isAssignMenuOpen) {
+    if (isAssignMenuOpen || isTeamInboxMenuOpen) {
       document.addEventListener("mousedown", handleClickOutside);
     }
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
-  }, [isAssignMenuOpen]);
+  }, [isAssignMenuOpen, isTeamInboxMenuOpen]);
+
+  useEffect(() => {
+    if (tenantId) {
+      conversationService
+        .getInboxesByTenant(tenantId)
+        .then((res) => {
+          setTeamInboxes(res || []);
+        })
+        .catch((err) => {
+          console.error("Error fetching team inboxes:", err);
+        });
+    }
+  }, [tenantId]);
+
+
+
 
   const toggleSection = useCallback((sectionKey: string) => {
     setOpenSections((prev) => ({ ...prev, [sectionKey]: !prev[sectionKey] }));
@@ -96,7 +119,15 @@ export function InboxDetailsSidebar({
   const currentInboxId = selectedConversation?.inboxId;
   const currentInboxName = selectedConversation?.inboxName || "Current Inbox";
   const activeMemberId = user?.agentId || currentUserId || user?.id;
-
+  const handleSelectTeamInbox = useCallback(async (inboxId: string) => {
+    if (!onChangeTeamInbox || !inboxId || inboxId === currentInboxId) return;
+    setIsChangingInbox(true);
+    try {
+      await onChangeTeamInbox(inboxId);
+    } finally {
+      setIsChangingInbox(false);
+    }
+  }, [onChangeTeamInbox, currentInboxId]);
   // Nạp danh sách thành viên thuộc hòm thư hiện tại của cuộc trò chuyện
   useEffect(() => {
 
@@ -282,12 +313,86 @@ export function InboxDetailsSidebar({
               </button>
             </div>
 
-            <div className="flex items-center justify-between text-[11px]">
+            <div className="flex items-center justify-between text-[11px] gap-2">
               <span className="text-slate-400 font-medium">Team Inbox</span>
-              <div className="flex items-center gap-1.5 text-slate-200 font-medium">
-                <span>🛰️</span>
-                <span>ABC</span>
-              </div>
+
+              {isManagerOrAdmin ? (
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setIsTeamInboxMenuOpen(!isTeamInboxMenuOpen)}
+                    disabled={!onChangeTeamInbox || isChangingInbox || teamInboxes.length === 0}
+                    className="flex items-center gap-1.5 px-2.5 py-1 bg-white/[0.04] hover:bg-white/[0.08] active:scale-[0.98] rounded-lg border border-white/10 transition text-slate-200 font-medium text-[11px] max-w-[180px] truncate disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    <span>🏢</span>
+                    <span className="truncate">{currentInboxName || "No team inbox"}</span>
+                    <span className="text-[9px] text-slate-400 ml-0.5">▼</span>
+                  </button>
+
+                  {isTeamInboxMenuOpen && (
+                    <div
+                      ref={teamInboxMenuRef}
+                      className="absolute right-0 top-full mt-1 w-52 rounded-xl bg-[#181924] border border-white/10 shadow-2xl shadow-black/80 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100 divide-y divide-white/5"
+                    >
+                      <div className="px-2.5 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
+                        Select Team Inbox
+                      </div>
+                      <div className="py-1 max-h-48 overflow-y-auto no-scrollbar space-y-0.5 px-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSelectTeamInbox("");
+                            setIsTeamInboxMenuOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-left text-[11px] transition cursor-pointer ${
+                            !currentInboxId
+                              ? "bg-sky-500/20 text-sky-300 font-bold"
+                              : "text-slate-300 hover:bg-white/5 hover:text-white"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 truncate">
+                            <span>⚪</span>
+                            <span className="truncate">No team inbox</span>
+                          </div>
+                          {!currentInboxId && <Check className="w-3.5 h-3.5 text-sky-400 shrink-0" />}
+                        </button>
+
+                        {teamInboxes.map((inbox) => {
+                          const isSelected = currentInboxId === inbox.id;
+                          return (
+                            <button
+                              key={inbox.id}
+                              type="button"
+                              onClick={() => {
+                                handleSelectTeamInbox(inbox.id);
+                                setIsTeamInboxMenuOpen(false);
+                              }}
+                              className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-left text-[11px] transition cursor-pointer ${
+                                isSelected
+                                  ? "bg-sky-500/20 text-sky-300 font-bold"
+                                  : "text-slate-300 hover:bg-white/5 hover:text-white"
+                              }`}
+                            >
+                              <div className="flex items-center gap-2 truncate">
+                                <span>🏢</span>
+                                <span className="truncate">{inbox.name}</span>
+                              </div>
+                              {isSelected && <Check className="w-3.5 h-3.5 text-sky-400 shrink-0" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5 text-slate-200 font-medium">
+                  <span>🏢</span>
+                  <span className="truncate max-w-[180px]">
+                    {currentInboxName}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Sleek Intercom / HubSpot Style Popover Assign Menu Component */}
@@ -296,7 +401,7 @@ export function InboxDetailsSidebar({
                 menuRef={menuRef}
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
-                currentUserId={currentUserId}
+                currentUserId={currentAgentId}
                 currentUserName={currentUserName}
                 currentUserAvatar={currentUserAvatar}
                 currentAssignedId={currentAssignedId}

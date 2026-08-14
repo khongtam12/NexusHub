@@ -1,6 +1,8 @@
 package iuh.fit.conversationservice.controller;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import iuh.fit.conversationservice.dto.request.AssignAgentRequest;
+import iuh.fit.conversationservice.dto.request.ChangeConversationInboxRequest;
 import iuh.fit.conversationservice.dto.request.ConversationRequest;
 import iuh.fit.conversationservice.dto.response.ApiResponse;
 import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
@@ -19,7 +21,7 @@ public class ConversationController {
     }
 
     @PostMapping
-    public ApiResponse<ConversationDetailResponse> createConversation(@RequestBody ConversationRequest rq) {
+    public ApiResponse<ConversationDetailResponse> createConversation(@RequestBody ConversationRequest rq) throws JsonProcessingException {
         ConversationDetailResponse response = conversationService.createConversation(rq);
         return ApiResponse.created(response);
     }
@@ -41,13 +43,13 @@ public class ConversationController {
     }
 
     @PutMapping("/{id}/read")
-    public ApiResponse<Void> markAsRead(@PathVariable String id) {
+    public ApiResponse<Void> markAsRead(@PathVariable String id) throws JsonProcessingException {
         conversationService.markAsRead(id);
         return ApiResponse.success(null);
     }
 
     @PutMapping("/{id}/unread")
-    public ApiResponse<Void> markAsUnRead(@PathVariable String id) {
+    public ApiResponse<Void> markAsUnRead(@PathVariable String id) throws JsonProcessingException {
         conversationService.markAsUnRead(id);
         return ApiResponse.success(null);
     }
@@ -129,6 +131,12 @@ public class ConversationController {
             @PathVariable String id,
             @RequestBody AssignAgentRequest request) {
         return ApiResponse.success(conversationService.assignAgent(id, request.getAgentId()));
+    }
+    @PutMapping("/{id}/inbox")
+    public ApiResponse<ConversationDetailResponse> changeConversationInbox(
+            @PathVariable String id,
+            @RequestBody ChangeConversationInboxRequest request) {
+        return ApiResponse.success(conversationService.changeConversationInbox(id, request.getInboxId()));
     }
 
 
