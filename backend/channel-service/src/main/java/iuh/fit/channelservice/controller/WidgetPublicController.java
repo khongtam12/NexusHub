@@ -9,6 +9,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/v1/public/widget")
 @RequiredArgsConstructor
@@ -50,4 +52,27 @@ public class WidgetPublicController {
             return ResponseEntity.internalServerError().body("Lỗi hệ thống: " + e.getMessage());
         }
     }
+
+    @PostMapping("/messages/{messageId}/reactions")
+    public ResponseEntity<?> toggleReaction(@PathVariable String messageId, @RequestBody Map<String, Object> request) {
+        try {
+            widgetPublicService.toggleReaction(messageId, request);
+            return ResponseEntity.ok().build();
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body("Lỗi thả cảm xúc: " + e.getMessage());
+        }
+    }
+
+    @PostMapping("/presigned-url")
+    public ResponseEntity<?> getWidgetPresignedUrl(@RequestBody iuh.fit.channelservice.dto.request.WidgetPresignedUrlRequest request) {
+        try {
+            Map<String, Object> response = widgetPublicService.generateWidgetPresignedUrl(request);
+            return ResponseEntity.ok(response);
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body("Lỗi hệ thống khi tạo Presigned URL: " + e.getMessage());
+        }
+    }
+
 }

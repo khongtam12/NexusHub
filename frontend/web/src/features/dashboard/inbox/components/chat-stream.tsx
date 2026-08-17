@@ -97,6 +97,29 @@ export function ChatStream({
     }
   };
 
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+
+    const pastedFiles: File[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.type && item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          const ext = item.type.split("/")[1] || "png";
+          const renamedFile = new File([file], `screenshot_${Date.now()}.${ext}`, { type: item.type });
+          pastedFiles.push(renamedFile);
+        }
+      }
+    }
+
+    if (pastedFiles.length > 0) {
+      e.preventDefault();
+      setCurrentFiles((prev) => [...prev, ...pastedFiles]);
+    }
+  };
+
   const handleRemoveFile = (index: number) => {
     setCurrentFiles((prev) => prev.filter((_, i) => i !== index));
   };
@@ -121,6 +144,25 @@ export function ChatStream({
     }
   };
 
+  const channelType = selectedConversation?.channelType || selectedCard;
+  const normalizedChannel = (channelType || "messenger").toLowerCase();
+  
+  let channelIcon = "💬";
+  let channelLabel = "Messenger";
+  let channelStyle = "bg-sky-500/15 text-sky-400 border-sky-500/20";
+
+  if (normalizedChannel === "email") {
+    channelIcon = "✉️"; channelLabel = "Email"; channelStyle = "bg-indigo-500/15 text-indigo-400 border-indigo-500/20";
+  } else if (normalizedChannel === "whatsapp") {
+    channelIcon = "📞"; channelLabel = "WhatsApp"; channelStyle = "bg-emerald-500/15 text-emerald-400 border-emerald-500/20";
+  } else if (normalizedChannel === "phone" || normalizedChannel === "sms") {
+    channelIcon = "☎️"; channelLabel = "Phone/SMS"; channelStyle = "bg-rose-500/15 text-rose-400 border-rose-500/20";
+  } else if (normalizedChannel.includes("zalo")) {
+    channelIcon = "📱"; channelLabel = "Zalo"; channelStyle = "bg-blue-500/15 text-blue-400 border-blue-500/20";
+  } else if (normalizedChannel.includes("widget") || normalizedChannel.includes("web")) {
+    channelIcon = "🌐"; channelLabel = "Web Widget"; channelStyle = "bg-teal-500/15 text-teal-400 border-teal-500/20";
+  }
+
   return (
     <section className="flex flex-col bg-[#141822] overflow-hidden">
       <div className="flex items-center justify-between border-b border-white/5 px-6 py-3.5 bg-[#171b26] shrink-0">
@@ -131,8 +173,13 @@ export function ChatStream({
             </span>
             <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
           </div>
-          <span className="text-[10px] bg-sky-500/10 border border-sky-500/20 text-sky-400 px-2 py-0.5 rounded-full font-medium">
-            Live Thread
+
+          <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-medium flex items-center gap-1.5 border ${channelStyle}`}>
+            <span>{channelIcon}</span>
+            <span>{channelLabel}</span>
+            {selectedConversation?.inboxName && (
+              <span className="opacity-80 font-normal">• 🏢 {selectedConversation.inboxName}</span>
+            )}
           </span>
         </div>
 
@@ -211,6 +258,7 @@ export function ChatStream({
                 message={msg}
                 showSenderHeader={showSenderHeader}
                 showAvatar={showAvatar}
+                contactAvatarUrl={selectedConversation?.contactAvatarUrl}
                 formatTimestamp={formatTimestamp}
                 onOpenImageModal={onOpenImageModal}
                 onToggleReaction={onToggleReaction}
@@ -338,6 +386,7 @@ export function ChatStream({
                 handleSend();
               }
             }}
+            onPaste={handlePaste}
             placeholder="Nhập câu trả lời... (Nhấn Enter để gửi)"
             rows={2}
             className="w-full bg-transparent p-1 text-xs placeholder-slate-500 outline-none resize-none text-white leading-relaxed no-scrollbar"

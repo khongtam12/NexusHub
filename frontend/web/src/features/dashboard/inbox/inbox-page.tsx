@@ -502,8 +502,13 @@ function InboxPageContent() {
         const incomingData = payload.data;
         const targetId = payload.scopeId || incomingData.conversationId || incomingData.conversation_id;
         const senderType = incomingData.senderType || incomingData.sender_type || "CUSTOMER";
-        const content = incomingData.content || incomingData.text || "";
+        const rawContent = incomingData.content || incomingData.text || "";
+        const attachments = incomingData.attachments || [];
+        const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
         const isAgentSender = senderType === "AGENT" || incomingData.senderId === user?.id;
+
+        const displayContent = rawContent || (hasAttachments ? (attachments.some((a: any) => (a.mime_type || a.mimeType || '').startsWith('image/') || /\.(png|jpg|jpeg|gif|webp)$/i.test(a.file_name || a.fileName || a.file_url || a.fileUrl || '')) ? '[Hình ảnh]' : '[Tệp đính kèm]') : '');
+        const msgType = incomingData.messageType || incomingData.message_type || (hasAttachments ? "MEDIA" : "TEXT");
 
         // A. Cập nhật mảng tin nhắn nếu đang chọn đúng cuộc hội thoại
         if (targetId === selectedConvId) {
@@ -519,13 +524,15 @@ function InboxPageContent() {
               {
                 id: incomingMsgId || `msg-${Date.now()}`,
                 conversation_id: targetId,
-                content: content,
+                content: displayContent,
                 sender_type: senderType,
                 direction: isAgentSender ? "OUTBOUND" : "INBOUND",
                 sender_id: incomingData.senderId || "system",
                 delivery_status: "SENT",
                 sent_at: payload.timestamp || new Date().toISOString(),
-                message_type: "TEXT",
+                message_type: msgType,
+                attachments: attachments,
+                reply: incomingData.reply,
               },
             ];
           });
@@ -541,7 +548,7 @@ function InboxPageContent() {
             const targetConv = prevList[convIndex];
             const updatedConv = {
               ...targetConv,
-              lastMessageContent: incomingData.content,
+              lastMessageContent: displayContent,
               lastMessageSentAt: nowIso,
               lastMessageSenderType: incomingData.senderType || "CUSTOMER",
               unreadCount: isCurrentSelected
@@ -557,7 +564,7 @@ function InboxPageContent() {
               id: targetId,
               contactName: incomingData.senderName || "Khách hàng mới",
               channelType: incomingData.channelType || "messenger",
-              lastMessageContent: content,
+              lastMessageContent: displayContent,
               lastMessageSentAt: nowIso,
               lastMessageSenderType: senderType,
               unreadCount: !isAgentSender ? 1 : 0,
@@ -575,7 +582,7 @@ function InboxPageContent() {
             (c) => c.id === targetId || (targetId && c.id.toLowerCase() === targetId.toLowerCase())
           );
           const contactName = targetConv?.contactName || incomingData.senderName || "Khách hàng mới";
-          const messageSnippet = content || "Có tin nhắn mới";
+          const messageSnippet = displayContent || rawContent || "Có tin nhắn mới";
 
           if (targetId !== selectedConvId || document.hidden) {
             showToast({

@@ -63,7 +63,9 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 			msg.Content,
 			string(msg.SenderType),
 			msg.SenderID,
+			string(msg.MessageType),
 			replyPtr,
+			msg.Attachments,
 		)
 	}
 	return msg, nil
@@ -81,7 +83,6 @@ func (s *messageService) GetConversationMessages(ctx context.Context, conversati
 
 	nextCursor := ""
 	if hasMore && len(messages) > 0 {
-		// Do mảng đã được đảo ngược (cũ nhất ở vị trí 0), con trỏ tiếp theo sẽ là ID tin nhắn cũ nhất này
 		nextCursor = messages[0].ID
 	}
 

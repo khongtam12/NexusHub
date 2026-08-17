@@ -57,6 +57,8 @@
   let currentConvId = null;
   let pingInterval = null;
   let reconnectTimer = null;
+  let replyingTo = null;
+  let selectedFilesToUpload = [];
 
   function initWebSocket(convId) {
     if (!convId) return;
@@ -108,9 +110,17 @@
           const content = msgData.content || msgData.text || '';
 
           if (senderType && senderType !== 'CUSTOMER') {
-            appendMessageUI(content, 'AGENT');
+            appendMessageUI(msgData, 'AGENT');
           }
         }
+        if (payload.type === 'message.reaction_updated' && payload.data) {
+          const { messageId, reactions } = payload.data;
+          const container = document.getElementById(`nh-reactions-${messageId}`);
+          if (container) {
+            renderReactionPills(container, reactions);
+          }
+        }
+
       } catch (err) {
         console.error('[NexusHub Widget] Lỗi xử lý tin nhắn realtime:', err);
       }
@@ -133,18 +143,133 @@
     };
   }
 
+  function renderReactionPills(container, reactions) {
+    if (!container || !Array.isArray(reactions)) return;
+    container.innerHTML = '';
 
-  function appendMessageUI(text, senderType) {
+    const emojiCounts = {};
+    reactions.forEach(r => {
+      const emoji = typeof r === 'string' ? r : (r.emoji || r.icon);
+      if (emoji) {
+        emojiCounts[emoji] = (emojiCounts[emoji] || 0) + (r.count || 1);
+      }
+    });
+
+    Object.keys(emojiCounts).forEach(emoji => {
+      const pill = document.createElement('span');
+      pill.className = 'nh-reaction-pill';
+      pill.textContent = `${emoji} ${emojiCounts[emoji]}`;
+      container.appendChild(pill);
+    });
+  }
+
+  function appendMessageUI(msgObj, defaultSenderType = 'CUSTOMER') {
     const msgList = document.getElementById('nh-msg-list');
     if (!msgList) return;
-    const msgDiv = document.createElement('div');
-    const isUser = senderType === 'CUSTOMER';
-    msgDiv.className = `nh-msg ${isUser ? 'nh-msg-user' : 'nh-msg-agent'}`;
-    msgDiv.textContent = text;
 
-    msgList.appendChild(msgDiv);
+    const text = typeof msgObj === 'string' ? msgObj : msgObj.content;
+    const senderType = msgObj.senderType || msgObj.sender_type || defaultSenderType;
+    const isUser = senderType === 'CUSTOMER';
+    const msgId = msgObj.id || msgObj.messageId || 'msg_' + Date.now();
+
+    const wrapper = document.createElement('div');
+    wrapper.className = `nh-msg-wrapper ${isUser ? 'nh-wrapper-user' : 'nh-wrapper-agent'}`;
+    wrapper.setAttribute('data-msg-id', msgId);
+
+    // 1. Khối Action Hover (Thả Emoji & Reply)
+    wrapper.innerHTML = `
+    <div class="nh-msg-actions">
+      <button class="nh-action-btn nh-emoji-trigger" title="Thả cảm xúc">😊</button>
+      <button class="nh-action-btn nh-reply-btn" title="Trả lời">↩</button>
+      <div class="nh-emoji-picker">
+        <span class="nh-emoji-item" data-emoji="👍">👍</span>
+        <span class="nh-emoji-item" data-emoji="❤️">❤️</span>
+        <span class="nh-emoji-item" data-emoji="😂">😂</span>
+        <span class="nh-emoji-item" data-emoji="😮">😮</span>
+        <span class="nh-emoji-item" data-emoji="😢">😢</span>
+        <span class="nh-emoji-item" data-emoji="🙏">🙏</span>
+      </div>
+    </div>
+  `;
+
+    const msgDiv = document.createElement('div');
+    msgDiv.className = `nh-msg ${isUser ? 'nh-msg-user' : 'nh-msg-agent'}`;
+
+    // 2. Render Quote nếu tin nhắn là dạng Reply
+    if (msgObj.reply && msgObj.reply.content) {
+      const quoteDiv = document.createElement('div');
+      quoteDiv.className = 'nh-msg-reply-quote';
+      quoteDiv.textContent = `${msgObj.reply.sender_name || 'Người dùng'}: ${msgObj.reply.content}`;
+      msgDiv.appendChild(quoteDiv);
+    }
+
+    // 3. Render Nội dung chữ
+    if (text) {
+      const textNode = document.createElement('div');
+      textNode.textContent = text;
+      msgDiv.appendChild(textNode);
+    }
+
+    // 4. Render File / Ảnh đính kèm
+    if (msgObj.attachments && msgObj.attachments.length > 0) {
+      msgObj.attachments.forEach(att => {
+        const isImg = att.mime_type?.startsWith('image/') || /\.(png|jpg|jpeg|gif|webp)$/i.test(att.file_name || '');
+        if (isImg) {
+          const img = document.createElement('img');
+          img.src = att.file_url;
+          img.style.cssText = 'max-width: 100%; border-radius: 8px; margin-top: 6px; display: block;';
+          msgDiv.appendChild(img);
+        } else {
+          const fileLink = document.createElement('a');
+          fileLink.href = att.file_url;
+          fileLink.target = '_blank';
+          fileLink.textContent = `📎 ${att.file_name}`;
+          fileLink.style.cssText = 'color: #38bdf8; text-decoration: underline; font-size: 12px; display: block; margin-top: 4px;';
+          msgDiv.appendChild(fileLink);
+        }
+      });
+    }
+
+    // 5. Container chứa Reaction Pills
+    const reactionContainer = document.createElement('div');
+    reactionContainer.className = 'nh-reactions-container';
+    reactionContainer.id = `nh-reactions-${msgId}`;
+    msgDiv.appendChild(reactionContainer);
+
+    if (msgObj.reactions && Array.isArray(msgObj.reactions)) {
+      renderReactionPills(reactionContainer, msgObj.reactions);
+    }
+
+    wrapper.appendChild(msgDiv);
+    msgList.appendChild(wrapper);
     msgList.scrollTop = msgList.scrollHeight;
+
+    // Gán sự kiện Click cho nút Reply
+    wrapper.querySelector('.nh-reply-btn').onclick = () => {
+      const container = document.getElementById('nh-reply-container');
+      const textElem = document.getElementById('nh-reply-preview-text');
+      replyingTo = { id: msgId, senderName: isUser ? 'Bạn' : 'Hỗ trợ', content: text };
+      if (textElem) textElem.textContent = `Đang trả lời (${replyingTo.senderName}): ${text}`;
+      if (container) container.style.display = 'flex';
+    };
+
+    // Gán sự kiện Click chọn Emoji
+    wrapper.querySelectorAll('.nh-emoji-item').forEach(item => {
+      item.onclick = async () => {
+        const emoji = item.getAttribute('data-emoji');
+        try {
+          await fetch(`${API_BASE_URL}/public/widget/messages/${msgId}/reactions`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ emoji: emoji, userId: guestId })
+          });
+        } catch (e) {
+          console.error('Lỗi thả cảm xúc:', e);
+        }
+      };
+    });
   }
+
 
 
 
@@ -181,6 +306,62 @@
     widgetContainer.id = 'nexushub-widget-root';
     widgetContainer.innerHTML = `
         <style>
+        /* Styling cho Reply Preview Bar */
+.nh-reply-bar {
+  padding: 6px 12px; background: #1e293b; border-top: 1px solid #334155;
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 12px; color: #94a3b8; border-left: 3px solid ${primaryColor};
+}
+.nh-reply-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 280px; }
+
+/* Trích dẫn tin nhắn cũ trong Message Box */
+.nh-msg-reply-quote {
+  font-size: 11px; padding: 4px 8px; border-left: 2px solid rgba(255,255,255,0.5);
+  background: rgba(0,0,0,0.2); border-radius: 4px; margin-bottom: 4px; color: #cbd5e1;
+}
+
+/* Nút bấm Hover Action (Reply & Reaction) */
+.nh-msg-wrapper { position: relative; display: flex; flex-direction: column; max-width: 80%; margin-bottom: 6px; }
+.nh-wrapper-user { align-self: flex-end; }
+.nh-wrapper-agent { align-self: flex-start; }
+
+.nh-msg-actions {
+  display: none; position: absolute; top: -14px;
+  background: #1e293b; border: 1px solid #475569; border-radius: 12px; padding: 2px 6px; gap: 4px; z-index: 10;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+}
+.nh-wrapper-user .nh-msg-actions { left: 4px; }
+.nh-wrapper-agent .nh-msg-actions { right: 4px; }
+.nh-msg-wrapper:hover .nh-msg-actions { display: flex; align-items: center; }
+
+.nh-action-btn { background: none; border: none; color: #cbd5e1; cursor: pointer; font-size: 12px; padding: 2px 4px; }
+.nh-action-btn:hover { color: #fff; }
+
+/* Emoji Picker Popup */
+.nh-emoji-picker {
+  display: none; position: absolute; bottom: 100%; margin-bottom: 4px;
+  background: #0f172a; border: 1px solid #475569; border-radius: 20px; padding: 4px 8px; gap: 6px; z-index: 20;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.5); white-space: nowrap;
+}
+.nh-wrapper-user .nh-emoji-picker { right: 0; }
+.nh-wrapper-agent .nh-emoji-picker { left: 0; }
+
+/* Cầu nối hover giữa Action Bar và Emoji Picker để không bị ngắt hover khi di chuyển chuột */
+.nh-emoji-picker::after {
+  content: ''; position: absolute; top: 100%; left: 0; right: 0; height: 12px;
+}
+
+.nh-msg-actions:hover .nh-emoji-picker, .nh-emoji-picker:hover { display: flex; }
+.nh-emoji-item { cursor: pointer; font-size: 14px; transition: transform 0.1s; }
+.nh-emoji-item:hover { transform: scale(1.3); }
+
+/* Danh sách Reaction Pill bên dưới tin nhắn */
+.nh-reactions-container { display: flex; gap: 4px; margin-top: 4px; flex-wrap: wrap; }
+.nh-reaction-pill {
+  background: #1e293b; border: 1px solid #334155; border-radius: 10px;
+  padding: 1px 6px; font-size: 11px; color: #cbd5e1; display: flex; align-items: center; gap: 2px;
+}
+
           #nexushub-widget-btn {
             position: fixed; bottom: 24px; right: 24px; z-index: 99999;
             width: 56px; height: 56px; border-radius: 50%;
@@ -297,10 +478,17 @@
           <div class="nh-messages" id="nh-msg-list">
             <div class="nh-msg nh-msg-agent">${welcomeMsg}</div>
           </div>
-          <div class="nh-footer">
-            <input type="text" class="nh-input" id="nh-input-field" placeholder="Nhập tin nhắn..." />
-            <button class="nh-send-btn" id="nh-send-btn">Gửi</button>
-          </div>
+        <div id="nh-reply-container" style="display:none;" class="nh-reply-bar">
+  <div class="nh-reply-text" id="nh-reply-preview-text">Đang trả lời...</div>
+  <button id="nh-cancel-reply-btn" style="background:none;border:none;color:#94a3b8;cursor:pointer;">✕</button>
+</div>
+<div class="nh-footer">
+  <button id="nh-attach-btn" title="Đính kèm file" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:18px;">📎</button>
+  <input type="file" id="nh-file-input" style="display:none;" multiple />
+  <input type="text" class="nh-input" id="nh-input-field" placeholder="Nhập tin nhắn..." />
+  <button class="nh-send-btn" id="nh-send-btn">Gửi</button>
+</div>
+
         </div>
       `;
 
@@ -313,6 +501,11 @@
     const inputField = document.getElementById('nh-input-field');
     const msgList = document.getElementById('nh-msg-list');
     const dismissPrechatBtn = document.getElementById('nh-dismiss-prechat-btn');
+    const replyContainer = document.getElementById('nh-reply-container');
+    const replyPreviewText = document.getElementById('nh-reply-preview-text');
+    const cancelReplyBtn = document.getElementById('nh-cancel-reply-btn');
+    const attachBtn = document.getElementById('nh-attach-btn');
+    const fileInput = document.getElementById('nh-file-input');
 
     if (dismissPrechatBtn) {
       dismissPrechatBtn.onclick = () => {
@@ -321,6 +514,50 @@
         localStorage.setItem('nexushub_widget_dismiss_prechat', 'true');
       };
     }
+    cancelReplyBtn.onclick = () => {
+      replyingTo = null;
+      selectedFilesToUpload = [];
+      fileInput.value = '';
+      replyContainer.style.display = 'none';
+    };
+    attachBtn.onclick = () => fileInput.click();
+
+    // Lưu danh sách File đã chọn (Chưa upload) để chờ bấm Gửi mới upload qua Presigned URL
+    fileInput.onchange = (e) => {
+      const files = Array.from(e.target.files);
+      if (!files.length) return;
+      selectedFilesToUpload.push(...files);
+
+      if (replyContainer && replyPreviewText) {
+        replyPreviewText.textContent = `📎 Đã chọn ${selectedFilesToUpload.length} tệp: ${selectedFilesToUpload.map(f => f.name).join(', ')}`;
+        replyContainer.style.display = 'flex';
+      }
+    };
+
+    // Hỗ trợ dán ảnh chụp màn hình trực tiếp từ Clipboard (Ctrl + V)
+    inputField.onpaste = (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const pastedFiles = [];
+      for (const item of items) {
+        if (item.type && item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            const ext = item.type.split('/')[1] || 'png';
+            const renamedFile = new File([file], `screenshot_${Date.now()}.${ext}`, { type: item.type });
+            pastedFiles.push(renamedFile);
+          }
+        }
+      }
+      if (pastedFiles.length > 0) {
+        e.preventDefault();
+        selectedFilesToUpload.push(...pastedFiles);
+        if (replyContainer && replyPreviewText) {
+          replyPreviewText.textContent = `📎 Đã chọn ${selectedFilesToUpload.length} tệp: ${selectedFilesToUpload.map(f => f.name).join(', ')}`;
+          replyContainer.style.display = 'flex';
+        }
+      }
+    };
 
     const loadMessages = async () => {
       try {
@@ -337,11 +574,14 @@
         if (Array.isArray(msgListArray) && msgListArray.length > 0) {
           msgList.innerHTML = '';
           msgListArray.forEach(msg => {
-            const msgDiv = document.createElement('div');
-            const isUser = msg.sender_type === 'CUSTOMER';
-            msgDiv.className = `nh-msg ${isUser ? 'nh-msg-user' : 'nh-msg-agent'}`;
-            msgDiv.textContent = msg.content;
-            msgList.appendChild(msgDiv);
+            appendMessageUI({
+              id: msg.id || msg._id || msg.messageId,
+              content: msg.content,
+              senderType: msg.sender_type || msg.senderType,
+              reply: msg.reply,
+              attachments: msg.attachments,
+              reactions: msg.reactions
+            });
           });
         } else {
           msgList.innerHTML = `<div class="nh-msg nh-msg-agent">${welcomeMsg}</div>`;
@@ -364,8 +604,74 @@
     const sendMessage = async () => {
       const inputField = document.getElementById('nh-input-field');
       const text = inputField.value.trim();
-      if (!text) return;
+      if (!text && selectedFilesToUpload.length === 0) return;
 
+      // 1. Upload trực tiếp tất cả file đã chọn lên AWS S3 qua Presigned URL khi bấm Gửi
+      let uploadedAttachments = [];
+      if (selectedFilesToUpload.length > 0) {
+        sendBtn.disabled = true;
+        sendBtn.textContent = '...';
+        try {
+          const uploadPromises = selectedFilesToUpload.map(async (file) => {
+            const timestamp = Date.now();
+            const cleanFileName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
+            const key = `chat/attachments/${timestamp}_${cleanFileName}`;
+            const contentType = file.type || "application/octet-stream";
+
+            // a) Gọi API an toàn của Widget ở Channel Service để lấy Presigned URL
+            const presignedRes = await fetch(`${API_BASE_URL}/public/widget/presigned-url`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                channelId: targetId,
+                fileName: file.name,
+                fileSize: file.size,
+                contentType: contentType
+              })
+            });
+
+            if (!presignedRes.ok) {
+              const errText = await presignedRes.text();
+              throw new Error(errText || 'Không lấy được Presigned URL');
+            }
+            const presignedData = await presignedRes.json();
+
+            const uploadUrl = presignedData.uploadUrl || (presignedData.data && presignedData.data.uploadUrl);
+            const fileUrl = presignedData.fileUrl || (presignedData.data && presignedData.data.fileUrl);
+
+            // b) Upload trực tiếp file từ Trình duyệt lên S3 bằng PUT Request
+            const putRes = await fetch(uploadUrl, {
+              method: 'PUT',
+              headers: { 'Content-Type': contentType },
+              body: file
+            });
+            if (!putRes.ok) throw new Error(`Direct S3 upload failed with status ${putRes.status}`);
+
+
+            return {
+              id: key,
+              file_name: file.name,
+              file_url: fileUrl,
+              file_size_byte: file.size,
+              mime_type: contentType
+            };
+          });
+
+          uploadedAttachments = await Promise.all(uploadPromises);
+        } catch (err) {
+          console.error('[Widget] Lỗi tải file trực tiếp lên S3:', err);
+          alert('Tải file thất bại! Vui lòng thử lại.');
+          sendBtn.disabled = false;
+          sendBtn.textContent = 'Gửi';
+          return;
+        } finally {
+          sendBtn.disabled = false;
+          sendBtn.textContent = 'Gửi';
+        }
+      }
+
+      selectedFilesToUpload = [];
+      fileInput.value = '';
 
       const nameInput = document.getElementById('nh-input-name');
       const emailInput = document.getElementById('nh-input-email');
@@ -382,24 +688,49 @@
         if (preChatForm) preChatForm.style.display = 'none';
       }
       const finalGuestName = guestName || 'Khách vãng lai';
-
-      appendMessageUI(text, 'CUSTOMER');
+      const messagePayload = {
+        channelId: targetId,
+        appId: appId,
+        guestId: guestId,
+        guestName: finalGuestName,
+        guestEmail: guestEmail,
+        content: text,
+        messageType: uploadedAttachments.length > 0 ? 'MEDIA' : 'TEXT',
+        reply: replyingTo ? {
+          original_message_id: replyingTo.id,
+          sender_name: replyingTo.senderName,
+          content: replyingTo.content
+        } : null,
+        attachments: uploadedAttachments.length > 0 ? uploadedAttachments : null
+      };
+      const tempId = 'temp_' + Date.now();
+      appendMessageUI({
+        id: tempId,
+        content: text,
+        senderType: 'CUSTOMER',
+        reply: messagePayload.reply,
+        attachments: messagePayload.attachments
+      });
       inputField.value = '';
+      replyingTo = null;
+      replyContainer.style.display = 'none';
       try {
         const res = await fetch(`${API_BASE_URL}/public/widget/messages`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            channelId: targetId,
-            appId: appId,
-            guestId: guestId,
-            guestName: finalGuestName,
-            guestEmail: guestEmail,
-            content: text
-          })
+          body: JSON.stringify(messagePayload)
         });
         if (res.ok) {
           const data = await res.json();
+          const realMsgId = data.messageId || data.id;
+          if (realMsgId) {
+            const tempElem = document.querySelector(`[data-msg-id="${tempId}"]`);
+            if (tempElem) {
+              tempElem.setAttribute('data-msg-id', realMsgId);
+              const reactionBox = tempElem.querySelector('.nh-reactions-container');
+              if (reactionBox) reactionBox.id = `nh-reactions-${realMsgId}`;
+            }
+          }
           if (data.conversationId) initWebSocket(data.conversationId);
         }
       } catch (err) {

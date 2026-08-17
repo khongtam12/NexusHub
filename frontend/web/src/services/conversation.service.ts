@@ -129,6 +129,7 @@ export class ConversationService {
       );
 
       const payload = res.data?.data;
+
       if (payload && !Array.isArray(payload) && Array.isArray(payload.conversations)) {
         return {
           conversations: payload.conversations,
@@ -334,6 +335,7 @@ export class ConversationService {
       );
 
       const payload = res.data?.data;
+      console.log("Con:", payload)
       if (payload) {
         const isArray = Array.isArray(payload);
         const list = isArray ? payload : (payload.conversations || []);
