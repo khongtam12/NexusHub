@@ -24,12 +24,16 @@ func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspa
 		WorkspaceID: workspaceID,
 		Timestamp:   time.Now(),
 		Data: map[string]any{
-			"messageId":      msgID,
-			"content":        content,
-			"senderType":     senderType,
-			"senderId":       senderID,
-			"conversationId": conversationID,
-			"reply":          reply,
+			"messageId":       msgID,
+			"id":              msgID,
+			"content":         content,
+			"senderType":      senderType,
+			"sender_type":     senderType,
+			"senderId":        senderID,
+			"sender_id":       senderID,
+			"conversationId":  conversationID,
+			"conversation_id": conversationID,
+			"reply":           reply,
 		},
 	}
 

@@ -53,13 +53,26 @@
     }
   };
 
-  let ws = null
+  let ws = null;
   let currentConvId = null;
+  let pingInterval = null;
+  let reconnectTimer = null;
 
   function initWebSocket(convId) {
-    if (!convId || ws && ws.readyState === WebSocket.OPEN && currentConvId === convId) {
+    if (!convId) return;
+
+    // Nếu đã kết nối đúng phòng thì không tạo kết nối mới
+    if (ws && ws.readyState === WebSocket.OPEN && currentConvId === convId) {
       return;
     }
+
+    // Đóng kết nối cũ nếu có trước khi mở kết nối mới
+    if (ws) {
+      try { ws.close(); } catch (e) { }
+    }
+    if (pingInterval) clearInterval(pingInterval);
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+
     currentConvId = convId;
 
     const wsUrl = API_BASE_URL.replace(/^http:/, 'ws:')
@@ -67,13 +80,22 @@
       .replace(/\/api\/v1\/?$/, '') + `/ws?userId=${guestId}`;
 
     ws = new WebSocket(wsUrl);
-    ws.onopen = () => {
-      console.log(' [Widget] Đã kết nối Realtime WebSocket');
 
+    ws.onopen = () => {
+      console.log('[NexusHub Widget] Đã kết nối Realtime WebSocket');
+
+      // Subscribe phòng chat của cuộc hội thoại
       ws.send(JSON.stringify({
         action: 'subscribe',
         topics: [`conversation:${convId}`]
       }));
+
+      // Gửi Ping định kỳ giữ connection (Heartbeat)
+      pingInterval = setInterval(() => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ action: 'ping' }));
+        }
+      }, 30000);
     };
 
     ws.onmessage = (event) => {
@@ -81,28 +103,36 @@
         const payload = JSON.parse(event.data);
         if (payload.type === 'message.created' && payload.data) {
           const msgData = payload.data;
-          if (msgData.senderType !== 'CUSTOMER') {
-            appendMessageUI(msgData.content, 'AGENT');
+          // Chuẩn hóa kiểm tra loại người gửi (hỗ trợ cả camelCase và snake_case)
+          const senderType = (msgData.senderType || msgData.sender_type || '').toUpperCase();
+          const content = msgData.content || msgData.text || '';
+
+          if (senderType && senderType !== 'CUSTOMER') {
+            appendMessageUI(content, 'AGENT');
           }
         }
       } catch (err) {
-        console.log('Lỗi xử lý tin nhắn realtime:', err);
+        console.error('[NexusHub Widget] Lỗi xử lý tin nhắn realtime:', err);
       }
-
     };
 
+    ws.onclose = (e) => {
+      console.warn('[NexusHub Widget] Ngắt kết nối Realtime WebSocket. Sẽ tự động kết nối lại sau 3s...', e.reason);
+      if (pingInterval) clearInterval(pingInterval);
 
-    const pingInterval = setInterval(() => {
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ action: 'ping' }));
-      } else {
-        clearInterval(pingInterval);
-      }
-    }, 30000);
-    ws.onclose = () => {
-      console.warn('[Widget] Ngắt kết nối Realtime WebSocket');
+      // Tự động kết nối lại sau 3 giây
+      reconnectTimer = setTimeout(() => {
+        if (currentConvId) {
+          initWebSocket(currentConvId);
+        }
+      }, 3000);
+    };
+
+    ws.onerror = (err) => {
+      console.error('[NexusHub Widget] Lỗi kết nối WebSocket:', err);
     };
   }
+
 
   function appendMessageUI(text, senderType) {
     const msgList = document.getElementById('nh-msg-list');
@@ -252,7 +282,7 @@
             </div>
             <button id="nh-close-btn" style="background:none;border:none;color:#ffffff;cursor:pointer;font-size:16px;">✕</button>
           </div>
-          ${(!guestName && !localStorage.getItem('nexushub_widget_dismiss_prechat')) ? `
+          ${(!guestName && localStorage.getItem('nexushub_widget_dismiss_prechat') !== 'true') ? `
           <div id="nh-prechat-form" class="nh-prechat-card">
             <div class="nh-prechat-title" style="display:flex;justify-content:space-between;align-items:center;">
               <span>Giới thiệu thông tin để nhận hỗ trợ tốt hơn:</span>
