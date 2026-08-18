@@ -117,7 +117,7 @@ function LoginForm() {
           <div className="rounded-[20px] border border-slate-100 bg-white p-8 px-9 shadow-[0_8px_40px_rgba(0,0,0,0.03)]">
             <h1
               className="mb-8 text-center font-serif text-[32px] font-normal tracking-tight text-[#111111]"
-              style={{ fontFamily: 'Georgia, Cambria, "Times New Roman", Times, serif' }}
+              style={{ fontFamily: "var(--app-font-serif)" }}
             >
               Sign in to your account
             </h1>

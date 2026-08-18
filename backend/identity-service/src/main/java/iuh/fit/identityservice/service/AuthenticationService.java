@@ -1,5 +1,7 @@
 package iuh.fit.identityservice.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.*;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jose.crypto.MACVerifier;
@@ -12,6 +14,7 @@ import iuh.fit.identityservice.dto.request.*;
 import iuh.fit.identityservice.dto.response.AuthenticationResponse;
 import iuh.fit.identityservice.dto.response.TenantResponse;
 import iuh.fit.identityservice.dto.response.UserDTO;
+import iuh.fit.identityservice.dto.response.WorkspaceConfigDto;
 import iuh.fit.identityservice.mapper.UserMapper;
 import iuh.fit.identityservice.exception.AppException;
 import iuh.fit.identityservice.exception.ErrorCode;
@@ -52,12 +55,14 @@ public class AuthenticationService {
     private final WorkSpaceClient workSpaceClient;
     private final OtpVerificationRepository otpVerificationRepository;
     private final RabbitTemplate rabbitTemplate;
+    private final ObjectMapper objectMapper;
     @NonFinal
     @Value("${jwt.signer-key}")
     protected String JWT_SIGNER_KEY;
 
     private static final long ACCESS_TOKEN_MINUTES = 15;
     private static final long REFRESH_TOKEN_DAYS = 7;
+
 
     public AuthenticationResponse authenticate(AuthenticationRequest request) {
         User user = userRepository.findUserByEmail(request.getEmail())
@@ -194,23 +199,90 @@ public class AuthenticationService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
         UserDTO dto = UserMapper.toUserDTO(user);
-        try {
-            if (user.getLastActiveTenantId() != null) {
+        dto.setConversationAccess("ALL_CONVERSATIONS");
+
+        if (user.getLastActiveTenantId() != null) {
+            try {
+                WorkspaceConfigDto workspaceDetail = workSpaceClient.getSettings(user.getLastActiveTenantId());
+                log.info("Fetched workspaceDetail for tenantId={}: {}", user.getLastActiveTenantId(), workspaceDetail);
+
+                if (workspaceDetail != null && workspaceDetail.getAppId() != null) {
+                    dto.setAppId(workspaceDetail.getAppId());
+                }
+            } catch (Exception e) {
+                log.warn("Could not fetch workspaceDetail from workspace-service for tenantId={}: {}",
+                        user.getLastActiveTenantId(), e.getMessage());
+            }
+            try {
+
                 Map<String, Object> memberDetail = membershipClient.getMemberDetail(user.getLastActiveTenantId(), userId);
                 if (memberDetail != null) {
                     if (memberDetail.get("id") != null) {
                         dto.setAgentId(String.valueOf(memberDetail.get("id")));
                     }
                     if (memberDetail.get("role") != null) {
-                        String memberRole = String.valueOf(memberDetail.get("role"));
-                        dto.setTenantRole(memberRole);
+                        dto.setTenantRole(String.valueOf(memberDetail.get("role")));
                     }
                 }
+
+                String permissionsJson = membershipClient.getMemberPermissionsJson(user.getLastActiveTenantId(), userId);
+                if (permissionsJson != null && !permissionsJson.isBlank()) {
+                    dto.setPermissions(Collections.singletonList(permissionsJson));
+                } else {
+                    dto.setPermissions(Collections.emptyList());
+                }
+                dto.setConversationAccess(resolveConversationAccess(memberDetail, permissionsJson));
+            } catch (Exception e) {
+                log.warn("Could not fetch memberDetail or permissions from membership-service for userId={}: {}", userId, e.getMessage());
+                dto.setConversationAccess("ALL_CONVERSATIONS");
+                dto.setPermissions(Collections.emptyList());
             }
-        } catch (Exception e) {
-            log.warn("Could not fetch memberDetail from membership-service for userId={}: {}", userId, e.getMessage());
         }
+
         return dto;
+    }
+
+    private String resolveConversationAccess(Map<String, Object> memberDetail, String permissionsJson) {
+        if (memberDetail != null) {
+            Object memberConversationAccess = memberDetail.get("conversationAccess");
+            if (memberConversationAccess != null) {
+                String value = String.valueOf(memberConversationAccess).trim();
+                if (!value.isBlank()) {
+                    return value;
+                }
+            }
+        }
+
+        String derivedAccess = extractConversationAccessFromPermissions(permissionsJson);
+        return derivedAccess != null ? derivedAccess : "ALL_CONVERSATIONS";
+    }
+
+    private String extractConversationAccessFromPermissions(String permissionsJson) {
+        if (permissionsJson == null || permissionsJson.isBlank()) {
+            return null;
+        }
+
+        try {
+            JsonNode root = objectMapper.readTree(permissionsJson);
+            JsonNode conversationNode = root.get("conversation_access");
+            if (conversationNode == null || conversationNode.isNull()) {
+                return null;
+            }
+
+            String access = conversationNode.path("access").asText("");
+            return isValidConversationAccess(access) ? access : null;
+        } catch (Exception e) {
+            log.debug("Unable to derive conversationAccess from permissions JSON: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private boolean isValidConversationAccess(String access) {
+        return "ALL_CONVERSATIONS".equals(access)
+                || "ASSIGNED_TO_THEM_ONLY".equals(access)
+                || "ASSIGNED_TO_THEIR_TEAMS_ONLY".equals(access)
+                || "ALL_EXCEPT_ASSIGNED_TO".equals(access)
+                || "MENTIONS_OR_URL_ONLY".equals(access);
     }
 
     @Transactional

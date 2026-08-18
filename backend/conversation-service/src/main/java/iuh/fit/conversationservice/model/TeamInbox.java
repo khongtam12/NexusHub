@@ -71,6 +71,11 @@ public class TeamInbox {
 
     @Column(name = "expected_reply_time")
     private String expectedReplyTime;
+    
+    @Column(name = "self_assign_on_reply")
+    @Builder.Default
+    private Boolean selfAssignOnReply = true;
+
 
     @Column(name = "created_by")
     private String createdBy;

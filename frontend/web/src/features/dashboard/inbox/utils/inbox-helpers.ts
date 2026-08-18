@@ -1,0 +1,187 @@
+import { ConversationListItem } from "@/services/conversation.service";
+import {
+  CardChannel,
+  InboxCategory,
+  InboxCategoryInfo,
+  InboxPresetCategoryId,
+} from "../types/inbox.types";
+
+export function formatTimestamp(isoString?: string): string {
+  if (!isoString) return "";
+  const date = new Date(isoString);
+  if (isNaN(date.getTime())) return isoString;
+  const hours = date.getHours().toString().padStart(2, "0");
+  const minutes = date.getMinutes().toString().padStart(2, "0");
+  const day = date.getDate().toString().padStart(2, "0");
+  const month = (date.getMonth() + 1).toString().padStart(2, "0");
+  return `${hours}:${minutes} (${day}/${month})`;
+}
+
+export function toCardChannel(channelType?: string): CardChannel {
+  const normalized = (channelType || "messenger").toLowerCase();
+  if (normalized === "email") return "email";
+  if (normalized === "whatsapp") return "whatsapp";
+  if (normalized === "phone") return "phone";
+  return "messenger";
+}
+
+export const DEFAULT_INBOX_CATEGORY: InboxCategory = {
+  kind: "preset",
+  id: "assigned_to_me",
+};
+
+const PRESET_LABEL_TO_ID: Record<string, InboxPresetCategoryId> = {
+  "your inbox": "assigned_to_me",
+  "assigned to me": "assigned_to_me",
+  mentions: "mentions",
+  "created by you": "created_by_you",
+  unassigned: "unassigned",
+  "needs teammate input": "needs_teammate_input",
+  "escalated & handoff": "escalated_handoff",
+  pending: "pending_snoozed",
+  "pending & snoozed": "pending_snoozed",
+  messenger: "messenger",
+  email: "email",
+  "whatsapp & social": "whatsapp",
+  whatsapp: "whatsapp",
+  "phone & sms": "phone",
+  phone: "phone",
+  "all": "all_conversations",
+  "all conversations": "all_conversations",
+  "sla warning": "sla_warning",
+  resolved: "resolved",
+  "resolved & archived": "resolved",
+  spam: "spam",
+  "spam & trash": "spam",
+};
+
+export function isInboxCategory(value: unknown): value is InboxCategory {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      "kind" in value &&
+      "id" in value &&
+      ((value as InboxCategory).kind === "preset" || (value as InboxCategory).kind === "team")
+  );
+}
+
+export function isSameInboxCategory(a: InboxCategory, b: InboxCategory): boolean {
+  return a.kind === b.kind && a.id === b.id;
+}
+
+export function getInboxCategoryStorageValue(category: InboxCategory): string {
+  return JSON.stringify(category);
+}
+
+export function parseInboxCategory(rawValue: string | null | undefined): InboxCategory | null {
+  if (!rawValue) return null;
+
+  try {
+    const parsed = JSON.parse(rawValue);
+    if (isInboxCategory(parsed)) {
+      return parsed;
+    }
+  } catch {
+    // Not JSON, fall through to legacy string parsing.
+  }
+
+  const raw = rawValue.trim();
+  const normalized = raw.toLowerCase();
+
+  if (normalized.startsWith("inbox:")) {
+    return {
+      kind: "team",
+      id: raw.slice("inbox:".length),
+    };
+  }
+
+  const presetId = PRESET_LABEL_TO_ID[normalized];
+  if (presetId) {
+    return {
+      kind: "preset",
+      id: presetId,
+    };
+  }
+
+  return null;
+}
+
+export function getInboxCategoryInfo(category: InboxCategory): InboxCategoryInfo {
+  const raw = category.kind === "team" ? `team:${category.id}` : `preset:${category.id}`;
+  const normalized = raw.trim().toLowerCase();
+  const isTeamInbox = category.kind === "team";
+
+  return {
+    raw,
+    normalized,
+    teamInboxId: isTeamInbox ? category.id : null,
+    isTeamInbox,
+    isAssignedToMe: category.kind === "preset" && category.id === "assigned_to_me",
+    isUnassigned: category.kind === "preset" && category.id === "unassigned",
+    isResolved: category.kind === "preset" && category.id === "resolved",
+    isSpam: category.kind === "preset" && category.id === "spam",
+    isAll: category.kind === "preset" && category.id === "all_conversations",
+  };
+}
+
+export function conversationMatchesInboxView(
+  conversation: Partial<ConversationListItem>,
+  view: InboxCategoryInfo,
+  currentAgentId: string
+): boolean {
+  const status = (conversation.status || "").toUpperCase();
+  const assignedAgentId = conversation.assignedAgentId || "";
+  const inboxId = conversation.inboxId || "";
+  const isSpam = Boolean(conversation.isSpam) || status === "SPAM";
+
+  if (view.isTeamInbox) {
+    return Boolean(view.teamInboxId) && inboxId === view.teamInboxId;
+  }
+
+  if (view.isAssignedToMe) {
+    return assignedAgentId === currentAgentId;
+  }
+
+  if (view.isUnassigned) {
+    return !assignedAgentId;
+  }
+
+  if (view.isResolved) {
+    return status === "RESOLVED";
+  }
+
+  if (view.isSpam) {
+    return isSpam;
+  }
+
+  if (view.isAll) {
+    return status !== "RESOLVED" && !isSpam;
+  }
+
+  return true;
+}
+
+export function reconcileConversationInVisibleList(
+  prevList: ConversationListItem[],
+  conversationId: string,
+  view: InboxCategoryInfo,
+  currentAgentId: string,
+  updater: (current: ConversationListItem | undefined) => ConversationListItem | null
+): ConversationListItem[] {
+  const current = prevList.find((item) => item.id === conversationId);
+  const next = updater(current);
+
+  if (!next) {
+    return prevList.filter((item) => item.id !== conversationId);
+  }
+
+  if (!conversationMatchesInboxView(next, view, currentAgentId)) {
+    return prevList.filter((item) => item.id !== conversationId);
+  }
+
+  if (current) {
+    return prevList.map((item) => (item.id === conversationId ? next : item));
+  }
+
+  return [next, ...prevList];
+}

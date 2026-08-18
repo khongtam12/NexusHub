@@ -1,8 +1,11 @@
 package iuh.fit.conversationservice.strategy;
 
 import iuh.fit.conversationservice.model.*;
+import iuh.fit.conversationservice.repository.ConversationRepository;
 import iuh.fit.conversationservice.repository.TeamInboxMemberRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
@@ -11,14 +14,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
-
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class RoundRobinAssignmentStrategy implements AssignmentStrategy {
 
     private final TeamInboxMemberRepository memberRepository;
-    private final Map<String, AtomicInteger> pointerMap = new ConcurrentHashMap<>();
-
+    private final ConversationRepository conversationRepository;
+    private final StringRedisTemplate redisTemplate;
+    // Prefix cho Redis key lưu con trỏ xoay vòng
+    private static final String RR_POINTER_PREFIX = "assignment:rr:pointer:";
     @Override
     public AssignmentMethod getMethod() {
         return AssignmentMethod.ROUND_ROBIN;
@@ -36,9 +41,31 @@ public class RoundRobinAssignmentStrategy implements AssignmentStrategy {
             return Optional.empty();
         }
 
-        AtomicInteger pointer = pointerMap.computeIfAbsent(inbox.getId(), id -> new AtomicInteger(0));
-        int index = Math.abs(pointer.getAndIncrement() % members.size());
+        int maxLimit = (inbox.getMaxAssignmentLimit() != null && inbox.getMaxAssignmentLimit() > 0)
+                ? inbox.getMaxAssignmentLimit()
+                : Integer.MAX_VALUE;
 
-        return Optional.of(members.get(index).getMemberId());
+        String redisKey = RR_POINTER_PREFIX + inbox.getId();
+        Long pointer = redisTemplate.opsForValue().increment(redisKey);
+        if (pointer == null) pointer = 0L;
+
+        int size = members.size();
+        for (int attempt = 0; attempt < size; attempt++) {
+            int index = (int) (Math.abs(pointer + attempt) % size);
+            TeamInboxMember candidate = members.get(index);
+
+
+            long activeCount = conversationRepository.countByAssignedAgentIdAndInboxIdAndStatusNot(
+                    candidate.getMemberId(), inbox.getId(), ConversationStatus.RESOLVED);
+            if (activeCount < maxLimit) {
+                log.info("RoundRobin selected agent={} for inbox={} (active={}/max={})",
+                        candidate.getMemberId(), inbox.getId(), activeCount, maxLimit);
+                return Optional.of(candidate.getMemberId());
+            }
+        }
+
+        // Tất cả Agent đều đã đầy tải
+        log.warn("RoundRobin: All agents at capacity for inbox={}", inbox.getId());
+        return Optional.empty();
     }
 }

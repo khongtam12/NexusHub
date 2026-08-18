@@ -5,6 +5,13 @@ import axios, {
 } from "axios";
 import { useAuthStore } from "@/stores/auth-store";
 
+// ─── ApiResponse Wrapper ───
+export interface ApiResponse<T> {
+  code?: number;
+  message?: string;
+  data: T;
+}
+
 // ─── ApiError: Giữ backward-compatible với codebase hiện tại ───
 export class ApiError extends Error {
   status: number;

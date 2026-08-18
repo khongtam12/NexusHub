@@ -248,7 +248,7 @@ export function ImageModal({
             </button>
             <button
               onClick={onClose}
-              className="h-7 w-7 hover:bg-red-600 rounded-lg flex items-center justify-center text-slate-400 hover:text-white transition font-bold"
+              className="h-7 w-7 hover:bg-red-500/80 rounded-lg flex items-center justify-center text-white transition font-bold"
               title="Đóng (Esc)"
             >
               <IconX />

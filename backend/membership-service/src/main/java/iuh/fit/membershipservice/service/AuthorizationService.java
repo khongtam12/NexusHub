@@ -11,6 +11,10 @@ import java.util.Map;
 public class AuthorizationService {
 
     public boolean hasPermission(TenantMember member, String moduleKey, String actionKey) {
+        if (member == null) {
+            return false;
+        }
+
         // 1. Owner luôn có toàn bộ quyền
         if (member.getRole() == MembershipRole.OWNER) {
             return true;
@@ -21,12 +25,19 @@ public class AuthorizationService {
         if ((customPerms == null || customPerms.isEmpty()) && member.getCustomRole() != null) {
             customPerms = member.getCustomRole().getPermissions();
         }
-        if (customPerms == null || !customPerms.containsKey(moduleKey)) {
-            return true; // Mặc định Agent có quyền cơ bản
+        if (customPerms == null || customPerms.isEmpty()) {
+            customPerms = Map.of(
+                    "conversation_access", Map.of("access", "ALL_CONVERSATIONS"),
+                    "inbox", Map.of("access", "ALL"),
+                    "knowledge", Map.of("access", "ALL"));
         }
 
         // 3. Đọc dữ liệu cài đặt từ JSON của Module đó
         Object configObj = customPerms.get(moduleKey);
+        if (configObj == null) {
+            return false;
+        }
+
         if (configObj instanceof Map<?, ?> moduleConfig) {
             Object accessLevel = moduleConfig.get("access");
 
@@ -44,6 +55,6 @@ public class AuthorizationService {
             }
         }
 
-        return true;
+        return false;
     }
 }

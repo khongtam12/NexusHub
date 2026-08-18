@@ -98,18 +98,18 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
 }) => {
   const isPremiumUnlocked = planTier === "ADVANCED" || planTier === "EXPERT";
   return (
-    <div className="rounded-xl border-1 border-orange-900 bg-[#1c1e28] p-6 md:p-7 shadow-[0_0_25px_rgba(249,115,22,0.1)] space-y-6">
+    <div className="rounded-xl border border-indigo-500/20 bg-[#1c1e28] p-6 md:p-7 shadow-[0_0_25px_rgba(99,102,241,0.08)] space-y-6">
       {/* Card Top Title Row */}
       <div className={`flex items-center justify-between transition-all ${isCardExpanded ? "border-b border-white/10 pb-4" : "pb-0"}`}>
         <div className="flex items-center gap-2.5">
-          <span className="flex h-5 w-5 items-center justify-center rounded bg-emerald-500 text-slate-950 font-bold text-xs">
+          <span className="flex h-5 w-5 items-center justify-center rounded bg-emerald-500 text-emerald-950 font-extrabold text-xs">
             ✓
           </span>
           <input
             type="text"
             value={inboxName}
             onChange={(e) => setInboxName(e.target.value)}
-            className="bg-transparent text-sm md:text-base font-bold text-white outline-none focus:border-b border-orange-500 transition"
+            className="bg-transparent text-sm md:text-base font-bold text-white outline-none focus:border-b border-indigo-500 transition"
           />
         </div>
 
@@ -186,7 +186,7 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
                 <button
                   type="button"
                   onClick={() => setIgnoreAwayStatus(!ignoreAwayStatus)}
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${ignoreAwayStatus ? "bg-orange-500" : "bg-slate-700"}`}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${ignoreAwayStatus ? "bg-indigo-600" : "bg-slate-700"}`}
                 >
                   <span
                     className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${ignoreAwayStatus ? "translate-x-4" : "translate-x-0"}`}

@@ -2,7 +2,11 @@ package iuh.fit.identityservice.client;
 
 import iuh.fit.identityservice.dto.request.TenantDTO;
 import iuh.fit.identityservice.dto.response.TenantResponse;
+import iuh.fit.identityservice.dto.response.WorkspaceConfigDto;
 import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 
@@ -10,4 +14,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 public interface WorkSpaceClient {
     @PostMapping("/api/v1/tenant")
     TenantResponse createTenant(@RequestBody TenantDTO dto);
+
+    @GetMapping("/api/v1/tenant/{tenantId}/settings")
+    WorkspaceConfigDto getSettings(@PathVariable("tenantId") String tenantId);
 }

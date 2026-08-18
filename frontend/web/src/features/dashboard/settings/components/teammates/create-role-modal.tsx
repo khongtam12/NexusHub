@@ -17,6 +17,24 @@ export function CreateRoleModal({ isOpen, tenantId, onClose, onSuccess }: Create
   const [loading, setLoading] = useState(false);
   const [schemas, setSchemas] = useState<ModulePermissionSchema[]>([]);
   const [selectedPermissions, setSelectedPermissions] = useState<Record<string, boolean>>({});
+  const [selectedModuleValues, setSelectedModuleValues] = useState<Record<string, string>>({});
+
+  const isStructuredModule = (mod: ModulePermissionSchema) =>
+    (mod.controlType && mod.controlType !== "CHECKBOX_LIST") || (mod.permissions || []).length === 0;
+
+  const getDefaultModuleValue = (mod: ModulePermissionSchema) => {
+    if (mod.options && mod.options.length > 0) {
+      return mod.options[0].value;
+    }
+    if (mod.key === "conversation_access") return "ALL_CONVERSATIONS";
+    if (mod.key === "copilot") return "OFF";
+    return "";
+  };
+
+  type StructuredPermissionValue = {
+    access: string;
+    granted?: string[];
+  };
 
   useEffect(() => {
     if (isOpen) {
@@ -26,12 +44,17 @@ export function CreateRoleModal({ isOpen, tenantId, onClose, onSuccess }: Create
 
         // Pre-select basic permissions
         const initialMap: Record<string, boolean> = {};
+        const initialModuleValues: Record<string, string> = {};
         validData.forEach((mod) => {
+          if (isStructuredModule(mod)) {
+            initialModuleValues[mod.key] = getDefaultModuleValue(mod);
+          }
           (mod.permissions || []).forEach((perm) => {
             initialMap[perm.key] = true;
           });
         });
         setSelectedPermissions(initialMap);
+        setSelectedModuleValues(initialModuleValues);
       }).catch(err => {
         console.error("Failed to load permission schema:", err);
       });
@@ -72,9 +95,16 @@ export function CreateRoleModal({ isOpen, tenantId, onClose, onSuccess }: Create
       setLoading(true);
 
       // Build structured permissions JSON
-      const permissionsJson: Record<string, any> = {};
+      const permissionsJson: Record<string, StructuredPermissionValue> = {};
       schemas.forEach((mod) => {
         const perms = mod.permissions || [];
+        if (isStructuredModule(mod)) {
+          permissionsJson[mod.key] = {
+            access: selectedModuleValues[mod.key] || getDefaultModuleValue(mod),
+          };
+          return;
+        }
+
         const grantedKeys = perms
           .filter((p) => selectedPermissions[p.key])
           .map((p) => p.key);
@@ -106,6 +136,12 @@ export function CreateRoleModal({ isOpen, tenantId, onClose, onSuccess }: Create
     } finally {
       setLoading(false);
     }
+  };
+
+  const getStructuredModuleLabel = (mod: ModulePermissionSchema) => {
+    const value = selectedModuleValues[mod.key] || getDefaultModuleValue(mod);
+    const matchedOption = (mod.options || []).find((opt) => opt.value === value);
+    return matchedOption?.label || value || "Not set";
   };
 
   return (
@@ -175,33 +211,58 @@ export function CreateRoleModal({ isOpen, tenantId, onClose, onSuccess }: Create
               {schemas.map((mod) => {
                 const perms = mod.permissions || [];
                 const selectedCount = perms.filter((p) => selectedPermissions[p.key]).length;
+                const structuredModule = isStructuredModule(mod);
                 return (
                   <div key={mod.key} className="rounded-xl border border-white/5 bg-white/[0.02] p-3 space-y-2">
                     <div className="flex items-center justify-between">
                       <h5 className="text-xs font-semibold text-orange-300">{mod.name}</h5>
-                      <span className="text-[10px] text-slate-500">{selectedCount}/{perms.length} granted</span>
+                      <span className="text-[10px] text-slate-500">
+                        {structuredModule ? getStructuredModuleLabel(mod) : `${selectedCount}/${perms.length} granted`}
+                      </span>
                     </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                      {perms.map((perm) => (
-                        <label
-                          key={perm.key}
-                          className="flex items-start gap-2 rounded-lg border border-white/5 bg-white/[0.02] p-2 hover:bg-white/5 cursor-pointer transition"
+                    {structuredModule ? (
+                      <div className="space-y-2">
+                        <p className="text-[11px] text-slate-400">{mod.description || "Choose a value for this permission."}</p>
+                        <select
+                          value={selectedModuleValues[mod.key] || getDefaultModuleValue(mod)}
+                          onChange={(e) =>
+                            setSelectedModuleValues((prev) => ({
+                              ...prev,
+                              [mod.key]: e.target.value,
+                            }))
+                          }
+                          className="w-full rounded-lg border border-white/10 bg-[#0f1117] px-3 py-2 text-xs text-white outline-none focus:border-orange-500"
                         >
-                          <input
-                            type="checkbox"
-                            checked={!!selectedPermissions[perm.key]}
-                            onChange={() => togglePermission(perm.key)}
-                            className="mt-0.5 rounded border-white/20 bg-slate-800 text-orange-500 focus:ring-0 focus:ring-offset-0"
-                          />
-                          <div>
-                            <div className="text-[11px] font-medium text-slate-200">{perm.label}</div>
-                            {perm.category && (
-                              <div className="text-[10px] text-slate-500 leading-tight">{perm.category}</div>
-                            )}
-                          </div>
-                        </label>
-                      ))}
-                    </div>
+                          {(mod.options || []).map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        {perms.map((perm) => (
+                          <label
+                            key={perm.key}
+                            className="flex items-start gap-2 rounded-lg border border-white/5 bg-white/[0.02] p-2 hover:bg-white/5 cursor-pointer transition"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={!!selectedPermissions[perm.key]}
+                              onChange={() => togglePermission(perm.key)}
+                              className="mt-0.5 rounded border-white/20 bg-slate-800 text-orange-500 focus:ring-0 focus:ring-offset-0"
+                            />
+                            <div>
+                              <div className="text-[11px] font-medium text-slate-200">{perm.label}</div>
+                              {perm.category && (
+                                <div className="text-[10px] text-slate-500 leading-tight">{perm.category}</div>
+                              )}
+                            </div>
+                          </label>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })}

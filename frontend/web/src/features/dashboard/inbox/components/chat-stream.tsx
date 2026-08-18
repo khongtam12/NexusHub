@@ -18,6 +18,7 @@ const EmojiPicker = dynamic(() => import("emoji-picker-react"), {
 
 interface ChatStreamProps {
   selectedCard: string;
+  selectedConvId: string;
   selectedConversation: ConversationDetailItem | null;
   messages: Message[];
   isLoadingMessages: boolean;
@@ -51,6 +52,7 @@ const QUICK_REPLIES = [
 
 export function ChatStream({
   selectedCard,
+  selectedConvId,
   selectedConversation,
   messages,
   isLoadingMessages,
@@ -97,6 +99,29 @@ export function ChatStream({
     }
   };
 
+  const handlePaste = (e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+
+    const pastedFiles: File[] = [];
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.type && item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          const ext = item.type.split("/")[1] || "png";
+          const renamedFile = new File([file], `screenshot_${Date.now()}.${ext}`, { type: item.type });
+          pastedFiles.push(renamedFile);
+        }
+      }
+    }
+
+    if (pastedFiles.length > 0) {
+      e.preventDefault();
+      setCurrentFiles((prev) => [...prev, ...pastedFiles]);
+    }
+  };
+
   const handleRemoveFile = (index: number) => {
     setCurrentFiles((prev) => prev.filter((_, i) => i !== index));
   };
@@ -121,6 +146,49 @@ export function ChatStream({
     }
   };
 
+  const channelType = selectedConversation?.channelType || selectedCard;
+  const normalizedChannel = (channelType || "messenger").toLowerCase();
+
+  let channelIcon = "💬";
+  let channelLabel = "Messenger";
+  let channelStyle = "bg-sky-500/15 text-sky-400 border-sky-500/20";
+
+  if (normalizedChannel === "email") {
+    channelIcon = "✉️"; channelLabel = "Email"; channelStyle = "bg-indigo-500/15 text-indigo-400 border-indigo-500/20";
+  } else if (normalizedChannel === "whatsapp") {
+    channelIcon = "📞"; channelLabel = "WhatsApp"; channelStyle = "bg-emerald-500/15 text-emerald-400 border-emerald-500/20";
+  } else if (normalizedChannel === "phone" || normalizedChannel === "sms") {
+    channelIcon = "☎️"; channelLabel = "Phone/SMS"; channelStyle = "bg-rose-500/15 text-rose-400 border-rose-500/20";
+  } else if (normalizedChannel.includes("zalo")) {
+    channelIcon = "📱"; channelLabel = "Zalo"; channelStyle = "bg-blue-500/15 text-blue-400 border-blue-500/20";
+  } else if (normalizedChannel.includes("widget") || normalizedChannel.includes("web")) {
+    channelIcon = "🌐"; channelLabel = "Web Widget"; channelStyle = "bg-teal-500/15 text-teal-400 border-teal-500/20";
+  }
+
+  if (!selectedConvId) {
+    return (
+      <section className="flex flex-col bg-[#141822] overflow-hidden">
+        <div className="flex items-center justify-between border-b border-white/5 px-6 py-3.5 bg-[#171b26] shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-sm capitalize">Chưa chọn cuộc trò chuyện</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-1 items-center justify-center px-6">
+          <div className="max-w-md    px-6 py-8 text-center">
+
+            <h3 className="text-base font-semibold text-white">Chọn một cuộc trò chuyện</h3>
+            <p className="mt-2 text-xs leading-5 text-slate-400">
+              Để bắt đầu đọc và trả lời tin nhắn, hãy chọn một hội thoại từ danh sách bên trái.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="flex flex-col bg-[#141822] overflow-hidden">
       <div className="flex items-center justify-between border-b border-white/5 px-6 py-3.5 bg-[#171b26] shrink-0">
@@ -131,8 +199,13 @@ export function ChatStream({
             </span>
             <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
           </div>
-          <span className="text-[10px] bg-sky-500/10 border border-sky-500/20 text-sky-400 px-2 py-0.5 rounded-full font-medium">
-            Live Thread
+
+          <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-medium flex items-center gap-1.5 border ${channelStyle}`}>
+            <span>{channelIcon}</span>
+            <span>{channelLabel}</span>
+            {selectedConversation?.inboxName && (
+              <span className="opacity-80 font-normal">• 🏢 {selectedConversation.inboxName}</span>
+            )}
           </span>
         </div>
 
@@ -211,6 +284,7 @@ export function ChatStream({
                 message={msg}
                 showSenderHeader={showSenderHeader}
                 showAvatar={showAvatar}
+                contactAvatarUrl={selectedConversation?.contactAvatarUrl}
                 formatTimestamp={formatTimestamp}
                 onOpenImageModal={onOpenImageModal}
                 onToggleReaction={onToggleReaction}
@@ -229,9 +303,9 @@ export function ChatStream({
       <div className="border-t border-white/5 p-3 bg-[#0d1017] shrink-0 relative">
         {/* Active Reply Preview Banner */}
         {replyingToMessage && (
-          <div className="flex items-center justify-between p-2 mb-2 rounded-xl bg-[#1c2230] border-l-4 border-sky-400 border border-white/10 text-xs text-white shadow-lg animate-in fade-in duration-150">
+          <div className="flex items-center justify-between p-2 mb-2 rounded-xl bg-[#1c2230] border border-indigo-500/30 text-xs text-white shadow-lg animate-in fade-in duration-150">
             <div className="flex flex-col truncate pr-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-sky-300">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-300">
                 <span>💬</span>
                 <span>Đang trả lời {replyingToMessage.sender_name || "khách hàng"}</span>
               </div>
@@ -338,6 +412,7 @@ export function ChatStream({
                 handleSend();
               }
             }}
+            onPaste={handlePaste}
             placeholder="Nhập câu trả lời... (Nhấn Enter để gửi)"
             rows={2}
             className="w-full bg-transparent p-1 text-xs placeholder-slate-500 outline-none resize-none text-white leading-relaxed no-scrollbar"

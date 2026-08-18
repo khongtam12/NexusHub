@@ -1,3 +1,4 @@
+import { ConversationAccessScope } from "@/hooks/use-permissions";
 import { apiClient, ApiError } from "./api";
 import { useAuthStore } from "@/stores/auth-store";
 
@@ -20,7 +21,10 @@ export interface User {
   avatarUrl?: string;
   lastActiveTenantId?: string;
   agentId?: string;
+  appId?: string;
   tenantRole?: string;
+  conversationAccess?: ConversationAccessScope;
+  permissions?: string[];
 }
 
 interface LoginBody {
@@ -44,6 +48,9 @@ type CurrentUserDto = {
   lastActiveTenantId?: string;
   agentId?: string;
   tenantRole?: string;
+  appId?: string;
+  conversationAccess?: ConversationAccessScope;
+  permissions?: string[];
 };
 
 class AuthService {
@@ -93,6 +100,7 @@ class AuthService {
 
       const dto = response.data?.data;
       if (!dto) return null;
+      console.log("user", dto)
 
       const user: User = {
         id: dto.id,
@@ -104,7 +112,10 @@ class AuthService {
         name: [dto.firstName, dto.lastName].filter(Boolean).join(" ") || dto.email,
         lastActiveTenantId: dto.lastActiveTenantId,
         agentId: dto.agentId || dto.id,
-        tenantRole: dto.tenantRole
+        tenantRole: dto.tenantRole,
+        appId: dto.appId,
+        conversationAccess: dto.conversationAccess,
+        permissions: dto.permissions || [],
       };
 
       useAuthStore.getState().setUser(user);

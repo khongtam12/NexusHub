@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "react";
 
-export interface RealtimeEventPayload {
+export interface RealtimeEventPayload<T = any> {
     type: string;
     scope: string;
     scopeId: string;
     workspaceId?: string;
     timestamp: string;
-    data: any;
+    data: T;
 }
 
 interface UseWebSocketOptions {
@@ -35,11 +35,16 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
     const socketRef = useRef<WebSocket | null>(null);
     const prevConvIdRef = useRef<string | undefined>(undefined);
     const onEventRef = useRef(onEvent);
+    const selectedConvIdRef = useRef<string | undefined>(selectedConvId);
 
     // Luôn giữ ref callback mới nhất để không bị dính Stale Closure trong WebSocket listener
     useEffect(() => {
         onEventRef.current = onEvent;
     }, [onEvent]);
+
+    useEffect(() => {
+        selectedConvIdRef.current = selectedConvId;
+    }, [selectedConvId]);
 
     useEffect(() => {
         if (!userId) return;
@@ -53,9 +58,10 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
             console.log("🟢 [useWebSocket] Connected to Realtime Gateway!");
 
             const initialTopics = ["conversations"];
-            if (selectedConvId && !selectedConvId.startsWith("conv-")) {
-                initialTopics.push(`conversation:${selectedConvId}`);
-                prevConvIdRef.current = selectedConvId;
+            const currentConvId = selectedConvIdRef.current;
+            if (currentConvId && !currentConvId.startsWith("conv-")) {
+                initialTopics.push(`conversation:${currentConvId}`);
+                prevConvIdRef.current = currentConvId;
             }
 
             socket.send(
@@ -123,8 +129,4 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
             socket.addEventListener("open", handleSubscribe, { once: true });
         }
     }, [selectedConvId]);
-
-    return {
-        socket: socketRef.current,
-    };
 }

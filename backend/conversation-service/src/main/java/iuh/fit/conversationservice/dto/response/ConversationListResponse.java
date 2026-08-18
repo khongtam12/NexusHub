@@ -32,5 +32,7 @@ public class ConversationListResponse {
     private LocalDateTime lastMessageSentAt;
     private String lastMessageSenderType;
     private Integer unreadCount;
+    private String inboxId;
+    private String inboxName;
 
 }

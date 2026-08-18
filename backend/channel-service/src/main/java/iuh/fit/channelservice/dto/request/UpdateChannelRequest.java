@@ -12,6 +12,8 @@ import java.util.Map;
 @AllArgsConstructor
 public class UpdateChannelRequest {
     private String displayName;
+    private String domain;
+    private String targetInboxId;
     private Map<String, Object> config;
     private Boolean isActive;
 }

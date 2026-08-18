@@ -3,6 +3,9 @@ package iuh.fit.channelservice.dto.request;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 
+import java.util.List;
+import java.util.Map;
+
 @Getter
 @Setter
 @Builder
@@ -25,8 +28,14 @@ public class SaveMessageRequest {
     private String direction;
 
     @JsonProperty("message_type")
-    private String messageType; 
+    private String messageType;
 
     @JsonProperty("content")
     private String content;
+    @JsonProperty("reply")
+    private Map<String, Object> reply;
+
+    @JsonProperty("attachments")
+    private List<Map<String, Object>> attachments;
+
 }

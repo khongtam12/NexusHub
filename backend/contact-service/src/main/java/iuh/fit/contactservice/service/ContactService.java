@@ -190,28 +190,34 @@ public class ContactService {
 
     @Transactional
     public String getOrCreateGuestContact(CreateGuestContactRequest request) {
+        ChannelType targetChannelType = ChannelType.WEB_WIDGET;
+        if (request.getChannelType() != null && !request.getChannelType().isBlank()) {
+            try {
+                targetChannelType = ChannelType.valueOf(request.getChannelType().toUpperCase());
+            } catch (Exception ignored) {
+            }
+        }
+
         Optional<Contact> existing = contactRepository.findByTenantAndChannelUser(
                 request.getTenantId(),
-                request.getChannelType(),
+                targetChannelType,
                 request.getGuestId());
         if (existing.isPresent()) {
             Contact contact = existing.get();
-            String newName=request.getName();
+            String newName = request.getName();
             if (newName != null && !newName.isBlank()
                     && !"Khách hàng vãng lai".equalsIgnoreCase(newName)
                     && !"Khách vãng lai".equalsIgnoreCase(newName)) {
 
-                if("Khách hàng vãng lại".equalsIgnoreCase(contact.getName())
-                        ||"Khách vãng lai".equalsIgnoreCase(contact.getName())
-                        || newName.equalsIgnoreCase(contact.getName()))
-                  {
+                if ("Khách hàng vãng lai".equalsIgnoreCase(contact.getName())
+                        || "Khách vãng lai".equalsIgnoreCase(contact.getName())
+                        || newName.equalsIgnoreCase(contact.getName())) {
                     contact.setName(newName);
                     contactRepository.save(contact);
-                      System.out.println(" [contact-service] Đã tự động cập nhật tên Contact thành: " + newName);
+                    System.out.println(" [contact-service] Đã tự động cập nhật tên Contact thành: " + newName);
 
-                  }
+                }
             }
-
 
             return contact.getId();
         }
@@ -222,7 +228,7 @@ public class ContactService {
                 .status(ContactStatus.ACTIVE)
                 .build();
         ContactChannel channelMapping = ContactChannel.builder()
-                .channelType(request.getChannelType())
+                .channelType(targetChannelType)
                 .externalUserId(request.getGuestId())
                 .contact(newContact)
                 .build();

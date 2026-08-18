@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Code, X, Check, Copy, UserCheck, Globe, FileCode } from "lucide-react";
 import { toast } from "@/components/ui/toast";
+import { useAuthStore } from "@/stores/auth-store";
 
 interface CodeSnippetModalProps {
   snippet: string | null;
@@ -12,17 +13,25 @@ interface CodeSnippetModalProps {
 export function CodeSnippetModal({ snippet, onClose }: CodeSnippetModalProps) {
   const [activeTab, setActiveTab] = useState<"basic" | "sdk" | "nocode">("basic");
   const [copied, setCopied] = useState(false);
+  const user = useAuthStore((state) => state.user);
 
+  const appId = user?.appId || "YOUR_APP_ID";
   if (!snippet) return null;
 
-  // Trích xuất channelId từ đoạn snippet script tag (nếu có)
+  // Trích xuất channelId và appId từ snippet hoặc fallback
   const channelIdMatch = snippet.match(/data-channel-id="([^"]+)"/);
-  const channelId = channelIdMatch ? channelIdMatch[1] : "YOUR_CHANNEL_ID";
+  const snippetAppIdMatch = snippet.match(/data-app-id="([^"]+)"/);
+  const channelId = channelIdMatch ? channelIdMatch[1] : "";
+  const effectiveAppId = snippetAppIdMatch ? snippetAppIdMatch[1] : appId;
+
+  const defaultAppIdSnippet = snippet.includes("data-app-id=") && snippet.includes("data-channel-id=")
+    ? snippet
+    : `<script src="http://localhost:8080/widget.js" data-app-id="${effectiveAppId}" data-channel-id="${channelId}"></script>`;
 
   const sdkCode = `// Gọi hàm này sau khi người dùng Đăng nhập thành công trên website của bạn:\nif (window.NexusHub) {\n  window.NexusHub('identify', {\n    name: currentUser.fullName,  // Ví dụ: "Nguyễn Văn A"\n    email: currentUser.email     // Ví dụ: "nguyenvana@gmail.com"\n  });\n}`;
 
   const currentCopyText =
-    activeTab === "basic" ? snippet : activeTab === "sdk" ? sdkCode : snippet;
+    activeTab === "basic" ? defaultAppIdSnippet : activeTab === "sdk" ? sdkCode : defaultAppIdSnippet;
 
   const handleCopy = () => {
     navigator.clipboard.writeText(currentCopyText);
@@ -34,7 +43,7 @@ export function CodeSnippetModal({ snippet, onClose }: CodeSnippetModalProps) {
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
       <div className="bg-[#14151b] border border-slate-800 rounded-2xl p-6 max-w-xl w-full space-y-4 shadow-2xl text-white">
-        
+
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
           <h3 className="font-bold text-sm flex items-center gap-2">
@@ -55,11 +64,10 @@ export function CodeSnippetModal({ snippet, onClose }: CodeSnippetModalProps) {
           <button
             type="button"
             onClick={() => setActiveTab("basic")}
-            className={`flex-1 py-1.5 px-3 text-xs rounded-lg font-medium transition cursor-pointer flex items-center justify-center gap-1.5 ${
-              activeTab === "basic"
-                ? "bg-orange-500 text-white shadow-md"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/60"
-            }`}
+            className={`flex-1 py-1.5 px-3 text-xs rounded-lg font-medium transition cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "basic"
+              ? "bg-orange-500 text-white shadow-md"
+              : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+              }`}
           >
             <FileCode className="w-3.5 h-3.5" />
             <span>1. Mã Nhúng Cơ Bản</span>
@@ -68,11 +76,10 @@ export function CodeSnippetModal({ snippet, onClose }: CodeSnippetModalProps) {
           <button
             type="button"
             onClick={() => setActiveTab("sdk")}
-            className={`flex-1 py-1.5 px-3 text-xs rounded-lg font-medium transition cursor-pointer flex items-center justify-center gap-1.5 ${
-              activeTab === "sdk"
-                ? "bg-orange-500 text-white shadow-md"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/60"
-            }`}
+            className={`flex-1 py-1.5 px-3 text-xs rounded-lg font-medium transition cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "sdk"
+              ? "bg-orange-500 text-white shadow-md"
+              : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+              }`}
           >
             <UserCheck className="w-3.5 h-3.5" />
             <span>2. Đồng Bộ Đăng Nhập (SDK)</span>
@@ -81,11 +88,10 @@ export function CodeSnippetModal({ snippet, onClose }: CodeSnippetModalProps) {
           <button
             type="button"
             onClick={() => setActiveTab("nocode")}
-            className={`flex-1 py-1.5 px-3 text-xs rounded-lg font-medium transition cursor-pointer flex items-center justify-center gap-1.5 ${
-              activeTab === "nocode"
-                ? "bg-orange-500 text-white shadow-md"
-                : "text-slate-400 hover:text-white hover:bg-slate-800/60"
-            }`}
+            className={`flex-1 py-1.5 px-3 text-xs rounded-lg font-medium transition cursor-pointer flex items-center justify-center gap-1.5 ${activeTab === "nocode"
+              ? "bg-orange-500 text-white shadow-md"
+              : "text-slate-400 hover:text-white hover:bg-slate-800/60"
+              }`}
           >
             <Globe className="w-3.5 h-3.5" />
             <span>3. WordPress / No-Code</span>
@@ -101,7 +107,7 @@ export function CodeSnippetModal({ snippet, onClose }: CodeSnippetModalProps) {
               <code className="text-orange-400 font-mono bg-orange-500/10 px-1 py-0.5 rounded">&lt;/body&gt;</code> trên trang web của bạn:
             </p>
             <pre className="bg-[#090a0d] p-3.5 rounded-xl text-xs font-mono text-emerald-400 overflow-x-auto border border-slate-800/80 leading-relaxed whitespace-pre-wrap">
-              {snippet}
+              {defaultAppIdSnippet}
             </pre>
           </div>
         )}

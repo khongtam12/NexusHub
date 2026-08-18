@@ -21,17 +21,44 @@ const SEARCH_DEBOUNCE_DELAY = 500;
 const DEFAULT_PRIMARY_TEAMMATES: TeammateItem[] = [
 ];
 
+function readSavedTeamInboxSettings(tenantId: string) {
+  if (typeof window === "undefined" || !tenantId) {
+    return null;
+  }
+
+  const savedData = localStorage.getItem(`team_inbox_settings_${tenantId}`);
+  if (!savedData) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(savedData) as {
+      inboxName?: string;
+      assignmentMethod?: AssignmentMethod;
+      ignoreAwayStatus?: boolean;
+      skillRouting?: boolean;
+      maxAssignmentLimit?: number;
+      primaryTeammates?: TeammateItem[];
+      secondaryTeammates?: TeammateItem[];
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function TeamInboxSettings() {
   const user = useAuthStore((state) => state.user);
   const [showBanner, setShowBanner] = useState(true);
+  const tenantId = user?.lastActiveTenantId || (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") || "" : "");
+  const savedSettings = readSavedTeamInboxSettings(tenantId);
 
   // Form & Subscription State
   const [planTier, setPlanTier] = useState<"ESSENTIAL" | "ADVANCED" | "EXPERT">("ESSENTIAL");
-  const [inboxName, setInboxName] = useState("Untitled Team inbox");
-  const [assignmentMethod, setAssignmentMethod] = useState<AssignmentMethod>("ROUND_ROBIN");
-  const [ignoreAwayStatus, setIgnoreAwayStatus] = useState(false);
-  const [skillRouting, setSkillRouting] = useState(false);
-  const [maxAssignmentLimit, setMaxAssignmentLimit] = useState<number>(0);
+  const [inboxName, setInboxName] = useState(() => savedSettings?.inboxName ?? "Untitled Team inbox");
+  const [assignmentMethod, setAssignmentMethod] = useState<AssignmentMethod>(() => savedSettings?.assignmentMethod ?? "ROUND_ROBIN");
+  const [ignoreAwayStatus, setIgnoreAwayStatus] = useState(() => savedSettings?.ignoreAwayStatus ?? false);
+  const [skillRouting, setSkillRouting] = useState(() => savedSettings?.skillRouting ?? false);
+  const [maxAssignmentLimit, setMaxAssignmentLimit] = useState<number>(() => savedSettings?.maxAssignmentLimit ?? 0);
   const [isCardExpanded, setIsCardExpanded] = useState(true);
 
   const [officeHours, setOfficeHours] = useState<OfficeHoursConfig>({
@@ -49,8 +76,8 @@ export function TeamInboxSettings() {
   });
 
   // Teammates State
-  const [primaryTeammates, setPrimaryTeammates] = useState<TeammateItem[]>(DEFAULT_PRIMARY_TEAMMATES);
-  const [secondaryTeammates, setSecondaryTeammates] = useState<TeammateItem[]>([]);
+  const [primaryTeammates, setPrimaryTeammates] = useState<TeammateItem[]>(() => savedSettings?.primaryTeammates ?? DEFAULT_PRIMARY_TEAMMATES);
+  const [secondaryTeammates, setSecondaryTeammates] = useState<TeammateItem[]>(() => savedSettings?.secondaryTeammates ?? []);
 
   // Primary Search State
   const [searchPrimaryText, setSearchPrimaryText] = useState("");
@@ -82,31 +109,8 @@ export function TeamInboxSettings() {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  // Restore Form State on mount
-  useEffect(() => {
-    const tenantId = user?.lastActiveTenantId || (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") || "" : "");
-    if (!tenantId) return;
-
-    const savedData = localStorage.getItem(`team_inbox_settings_${tenantId}`);
-    if (savedData) {
-      try {
-        const parsed = JSON.parse(savedData);
-        if (parsed.inboxName) setInboxName(parsed.inboxName);
-        if (parsed.assignmentMethod) setAssignmentMethod(parsed.assignmentMethod);
-        if (parsed.ignoreAwayStatus !== undefined) setIgnoreAwayStatus(parsed.ignoreAwayStatus);
-        if (parsed.skillRouting !== undefined) setSkillRouting(parsed.skillRouting);
-        if (parsed.maxAssignmentLimit !== undefined) setMaxAssignmentLimit(parsed.maxAssignmentLimit);
-        if (parsed.primaryTeammates) setPrimaryTeammates(parsed.primaryTeammates);
-        if (parsed.secondaryTeammates) setSecondaryTeammates(parsed.secondaryTeammates);
-      } catch (err) {
-        console.error("Failed to restore saved team inbox settings:", err);
-      }
-    }
-  }, [user]);
-
   // Persist Form State to localStorage
   useEffect(() => {
-    const tenantId = user?.lastActiveTenantId || (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") || "" : "");
     if (!tenantId) return;
 
     const stateToSave = {
@@ -119,14 +123,7 @@ export function TeamInboxSettings() {
       secondaryTeammates,
     };
     localStorage.setItem(`team_inbox_settings_${tenantId}`, JSON.stringify(stateToSave));
-  }, [inboxName, assignmentMethod, ignoreAwayStatus, skillRouting, maxAssignmentLimit, primaryTeammates, secondaryTeammates, user]);
-
-  // Reset maxAssignmentLimit when method changes away from BALANCED
-  useEffect(() => {
-    if (assignmentMethod !== "BALANCED") {
-      setMaxAssignmentLimit(0);
-    }
-  }, [assignmentMethod]);
+  }, [tenantId, inboxName, assignmentMethod, ignoreAwayStatus, skillRouting, maxAssignmentLimit, primaryTeammates, secondaryTeammates]);
 
   // Close search dropdowns when clicking outside
   useEffect(() => {
@@ -331,9 +328,18 @@ export function TeamInboxSettings() {
       await conversationService.createTeamInbox(request);
       showToast(`Team inbox "${inboxName}" saved successfully!`);
       resetForm();
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const message =
+        typeof error === "object" && error !== null
+          ? "response" in error &&
+            typeof (error as { response?: { data?: { message?: string } } }).response?.data?.message === "string"
+            ? (error as { response: { data: { message: string } } }).response.data.message
+            : error instanceof Error
+              ? error.message
+              : "Unknown error"
+          : "Unknown error";
       console.error("Failed to save team inbox:", error);
-      showToast(`Failed to save team inbox: ${error?.response?.data?.message || error?.message || "Unknown error"}`);
+      showToast(`Failed to save team inbox: ${message}`);
     } finally {
       setIsSaving(false);
     }

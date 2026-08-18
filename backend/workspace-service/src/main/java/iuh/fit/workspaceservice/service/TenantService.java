@@ -1,17 +1,24 @@
 package iuh.fit.workspaceservice.service;
 
 import iuh.fit.workspaceservice.client.MembershipClient;
+import iuh.fit.workspaceservice.dto.WorkspaceConfigDto;
 import iuh.fit.workspaceservice.dto.request.CreateTenantMemberRequest;
 import iuh.fit.workspaceservice.dto.request.TenantDTO;
+import iuh.fit.workspaceservice.dto.request.UpdateWorkspaceSettingsRequest;
+import iuh.fit.workspaceservice.mapper.TenantMapper;
 import iuh.fit.workspaceservice.model.Tenant;
 import iuh.fit.workspaceservice.model.TenantMemberResponse;
 import iuh.fit.workspaceservice.model.TenantMode;
 import iuh.fit.workspaceservice.model.TenantStatus;
 import iuh.fit.workspaceservice.repository.TenantRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
 
 import java.text.Normalizer;
 import java.time.LocalDateTime;
@@ -21,16 +28,98 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
-
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class TenantService {
     private final TenantRepository tenantRepository;
     private final MembershipClient membershipClient;
+    private final StringRedisTemplate redisTemplate;
+    private  final ObjectMapper objectMapper;
+    private final TenantMapper tenantMapper;
+    private static final String REDIS_CONFIG_PREFIX = "ws:config:";
 
-    public TenantService(TenantRepository tenantRepository, MembershipClient membershipClient) {
-        this.tenantRepository = tenantRepository;
-        this.membershipClient = membershipClient;
+    public WorkspaceConfigDto getWorkspaceSettings(String tenantId) {
+        String cacheKey = REDIS_CONFIG_PREFIX + tenantId;
+        try{
+            String cacheJson=redisTemplate.opsForValue().get(cacheKey);
+            if(cacheJson !=null && !cacheJson.isEmpty()){
+                WorkspaceConfigDto cachedDto = objectMapper.readValue(cacheJson, WorkspaceConfigDto.class);
+                if (cachedDto.getAppId() != null && !cachedDto.getAppId().isBlank()) {
+                    return cachedDto;
+                }
+            }
+        } catch (Exception e) {
+            log.warn("Redis read error for key {}: {}", cacheKey, e.getMessage());
+        }
+        Tenant tenant=tenantRepository.findById(tenantId).orElseThrow(() -> new RuntimeException("Workspace not found"));
+        if (tenant.getAppId() == null || tenant.getAppId().isBlank()) {
+            tenant.setAppId(generateAppId());
+            tenant = tenantRepository.save(tenant);
+        }
+        WorkspaceConfigDto dto=tenantMapper.toWorkspaceConfigDto(tenant);
+        cacheConfig(cacheKey, dto);
+        return dto;
     }
+    @Transactional
+    public WorkspaceConfigDto updateWorkspaceSettings(String tenantId, UpdateWorkspaceSettingsRequest request) {
+        Tenant tenant = tenantRepository.findById(tenantId)
+                .orElseThrow(() -> new RuntimeException("Workspace not found"));
+        if (request.getName() != null && !request.getName().isBlank()) {
+            tenant.setName(request.getName());
+        }
+        if (request.getCustomerFacingName() != null) {
+            tenant.setCustomerFacingName(request.getCustomerFacingName());
+        }
+        if (request.getTimezone() != null && !request.getTimezone().isBlank()) {
+            tenant.setTimezone(request.getTimezone());
+        }
+        if (request.getEnableCompanies() != null) {
+            tenant.setEnableCompanies(request.getEnableCompanies());
+        }
+        if (request.getPreventCompanyUpdates() != null) {
+            tenant.setPreventCompanyUpdates(request.getPreventCompanyUpdates());
+        }
+        if (request.getEnableTestWorkspace() != null) {
+            tenant.setEnableTestWorkspace(request.getEnableTestWorkspace());
+        }
+        if (request.getShowAttribution() != null) {
+            tenant.setShowAttribution(request.getShowAttribution());
+        }
+        if (request.getDisableTeamMentions() != null) {
+            tenant.setDisableTeamMentions(request.getDisableTeamMentions());
+        }
+        if (request.getHideCsatScores() != null) {
+            tenant.setHideCsatScores(request.getHideCsatScores());
+        }
+        Tenant saved = tenantRepository.save(tenant);
+        WorkspaceConfigDto dto = tenantMapper.toWorkspaceConfigDto(saved);
+        cacheConfig(REDIS_CONFIG_PREFIX + tenantId, dto);
+        return dto;
+    }
+    @Transactional
+    public void deleteWorkspace(String tenantId, String confirmName) {
+        Tenant tenant = tenantRepository.findById(tenantId)
+                .orElseThrow(() -> new RuntimeException("Workspace not found"));
+        if (!tenant.getName().equalsIgnoreCase(confirmName.trim())) {
+            throw new IllegalArgumentException("Confirmation name does not match workspace name");
+        }
+        tenant.setDeleted(true);
+        tenant.setDeletedAt(LocalDateTime.now().plusDays(14));
+        tenantRepository.save(tenant);
+        // Clear Redis Cache
+        redisTemplate.delete(REDIS_CONFIG_PREFIX + tenantId);
+    }
+
+private void cacheConfig(String cacheKey, WorkspaceConfigDto dto) {
+        try{
+            String json=objectMapper.writeValueAsString(dto);
+            redisTemplate.opsForValue().set(cacheKey,json);
+
+        }catch (Exception e) {
+            log.error("Failed to cache workspace config to Redis", e);
+        }
+}
 
     @Transactional
     public Tenant save(TenantDTO tenant) {
@@ -54,6 +143,7 @@ public class TenantService {
         // KHÔNG gán id thủ công vì @GeneratedValue(strategy = GenerationType.UUID) trong Tenant.java sẽ tự động sinh id khi save
         tenantEntity.setName(tenant.getName());
         tenantEntity.setSlug(slugify(tenant.getName()) + "-" + UUID.randomUUID().toString().substring(0, 8));
+        tenantEntity.setAppId(generateAppId());
         tenantEntity.setStatus(TenantStatus.ACTIVE);
         tenantEntity.setActiveMode(TenantMode.RAG_MODE);
         tenantEntity.setMaxAgents(tenant.getMaxAgents() == null ? 5 : tenant.getMaxAgents());
@@ -101,6 +191,10 @@ public class TenantService {
         } catch (Exception ex) {
             throw new IllegalStateException("Failed to retrieve tenants for user ID: " + userId, ex);
         }
+    }
+
+    private String generateAppId() {
+        return UUID.randomUUID().toString().replace("-", "").substring(0, 9).toLowerCase();
     }
 
     private String slugify(String value) {

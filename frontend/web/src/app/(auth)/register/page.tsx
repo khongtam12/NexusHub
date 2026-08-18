@@ -9,7 +9,7 @@ export default function RegisterRoutePage() {
             <div style={{
                 minHeight: "100vh", display: "flex",
                 alignItems: "center", justifyContent: "center",
-                background: "#fff", color: "#888", fontFamily: "Inter, sans-serif"
+                background: "#fff", color: "#888", fontFamily: "var(--app-font-sans)"
             }}>
                 Đang tải...
             </div>
