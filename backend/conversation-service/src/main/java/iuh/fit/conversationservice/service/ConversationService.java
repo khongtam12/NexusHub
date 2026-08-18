@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.conversationservice.client.ContactServiceClient;
 import iuh.fit.conversationservice.dto.response.*;
 import iuh.fit.conversationservice.dto.request.ConversationRequest;
+import iuh.fit.conversationservice.dto.request.UpdateConversationStatusRequest;
 import iuh.fit.conversationservice.exception.AppException;
 import iuh.fit.conversationservice.exception.ErrorCode;
 import iuh.fit.conversationservice.mapper.ConversationMapper;
@@ -30,6 +31,13 @@ import java.util.stream.Collectors;
 @Service
 @AllArgsConstructor
 public class ConversationService {
+
+        // Cho phep rat hep o v0.1 - chi dung 1 canh ai-service can (chuyen giao cho agent khi bot
+        // khong du tin cay). Khong mo rong tuy tien: cac trigger khac (AGENT_TAKE_OVER,
+        // AGENT_RESOLVE, ...) da co cho set rieng, khong nen di qua endpoint chung nay.
+        private static final Map<ConversationStatus, Set<ConversationStatus>> ALLOWED_STATUS_TRANSITIONS = Map.of(
+                        ConversationStatus.BOT_HANDLED, Set.of(ConversationStatus.PENDING_AGENT));
+
         private final ConversationRepository conversationRepository;
         private final ConversationMapper conversationMapper;
         private final ContactServiceClient contactServiceClient;
@@ -50,7 +58,7 @@ public class ConversationService {
                 StateTrigger trigger = hasAgent ? StateTrigger.AGENT_TAKE_OVER : StateTrigger.CUSTOMER_NEW_MESSAGE;
 
                 Conversation conversation = Conversation.builder()
-                                .tenantId(rq.getTenantId())
+                                .tenantId(resolveTenantIdOfContact(rq.getContactId()))
                                 .contactId(rq.getContactId())
                                 .channelType(rq.getChannelType())
                                 .status(initialStatus)
@@ -130,6 +138,64 @@ public class ConversationService {
                 Map<String, ContactResponse> contactMap = contactServiceClient.getContactsByIds(
                                 conversation.getContactId() == null ? List.of() : List.of(conversation.getContactId()));
                 return enrichConversationDetailResponse(conversation, contactMap);
+        }
+
+        public ConversationDetailResponse getConversationById(String conversationId, String tenantId) {
+                Conversation conversation = conversationRepository.findByIdAndTenantId(conversationId, tenantId)
+                                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+
+                Map<String, ContactResponse> contactMap = contactServiceClient.getContactsByIds(
+                                conversation.getContactId() == null ? List.of() : List.of(conversation.getContactId()));
+                return enrichConversationDetailResponse(conversation, contactMap);
+        }
+
+        // Tenant cua conversation khong den tu request (client khong duoc tin cay de tu khai) ma
+        // suy ra tu contact so huu no - contact-service la nguon su that duy nhat cho tenant_id.
+        private String resolveTenantIdOfContact(String contactId) {
+                if (contactId == null || contactId.isBlank()) {
+                        return null;
+                }
+                Map<String, ContactResponse> contactMap = fetchContactMap(Set.of(contactId));
+                ContactResponse contact = contactMap.get(contactId);
+                return contact == null ? null : contact.getTenantId();
+        }
+
+        @Transactional
+        public ConversationDetailResponse updateStatus(String conversationId, UpdateConversationStatusRequest rq) {
+                Conversation conversation = conversationRepository.findById(conversationId)
+                                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+
+                ConversationStatus fromStatus = conversation.getStatus();
+                ConversationStatus toStatus = rq.getToStatus();
+
+                if (toStatus == null || fromStatus == toStatus
+                                || !ALLOWED_STATUS_TRANSITIONS.getOrDefault(fromStatus, Set.of()).contains(toStatus)) {
+                        throw new AppException(ErrorCode.INVALID_STATUS_TRANSITION);
+                }
+
+                LocalDateTime now = LocalDateTime.now();
+
+                ConversationStateTransition transition = ConversationStateTransition.builder()
+                                .conversation(conversation)
+                                .fromStatus(fromStatus)
+                                .toStatus(toStatus)
+                                .trigger(rq.getTrigger())
+                                .reason(rq.getReason())
+                                .timestamp(now)
+                                .build();
+
+                conversation.getStateTransitions().add(transition);
+                conversation.setStatus(toStatus);
+                conversation.setUpdatedAt(now);
+                if (toStatus == ConversationStatus.PENDING_AGENT) {
+                        conversation.setLastHandoffAt(now);
+                }
+
+                Conversation saved = conversationRepository.save(conversation);
+
+                Map<String, ContactResponse> contactMap = contactServiceClient.getContactsByIds(
+                                saved.getContactId() == null ? List.of() : List.of(saved.getContactId()));
+                return enrichConversationDetailResponse(saved, contactMap);
         }
 
         private Map<String, ContactResponse> fetchContactMap(Set<String> contactIds) {
