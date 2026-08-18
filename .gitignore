@@ -28,6 +28,7 @@ __pycache__/
 # 4. IDE & Editor files
 .idea/
 .vscode/
+.agents/
 *.swp
 *.swo
 *.iml
