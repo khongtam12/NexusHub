@@ -51,11 +51,24 @@ class RouterInput(BaseModel):
     open_tasks: list[OpenTask]
     bot_version_id: UUID
     router_examples: list[RouterExample]
+    # tool_code -> JSON Schema (schema-v0.1.md §3.2 ToolDefinition.param_schema).
+    # Missing from the original contract — Router can't validate/complete
+    # slots without it (found planning build-plan task 3.2, 2026-08-18).
+    tool_param_schemas: dict[str, dict[str, Any]] = {}
 
 
 class RoutedTask(BaseModel):
     id: str
     task: str | None = None
+    # track=info's topic/paraphrase — present in design-criteria.md §5's own
+    # canonical Router output example (`"query": "chính sách hoàn tiền giữa
+    # kỳ"`) but missing from this shape until now. Without it, info tasks
+    # carry no identifying content at all (task is always null for info),
+    # which starves check_coverage() of anything to reason about — found
+    # 2026-08-18 testing build-plan task 3.2: the decorrelated coverage
+    # checker saw a bare "INFO" label and flagged the whole message as
+    # uncovered even though it had been routed correctly.
+    query: str | None = None
     track: Track
     tier: int | None = None
     params: dict[str, Any] | None = None
@@ -76,6 +89,17 @@ class Signals(BaseModel):
 class RouterOutput(BaseModel):
     tasks: list[RoutedTask]
     coverage: Coverage
+    signals: Signals
+
+
+class RouteResult(BaseModel):
+    """Output of router.py::route() alone — NOT the full RouterOutput.
+    Coverage is deliberately absent: §5.4 requires it come from a second,
+    decorrelated call (router.py::check_coverage()) that never sees this
+    step's reasoning. Combining RouteResult + Coverage into a RouterOutput
+    is the caller's job (Orchestrator, Phase 4), not router.py's."""
+
+    tasks: list[RoutedTask]
     signals: Signals
 
 
@@ -188,6 +212,11 @@ class VerifyBOutput(BaseModel):
 class VerifyCInput(BaseModel):
     query: str
     top_chunk_rerank_score: float
+    # ConfidenceThreshold(signal_scope=ANSWERABILITY).threshold_value for the
+    # active bot_version (schema-v0.1.md §3.6) — caller's job to look up
+    # (DB in prod, seed_data.confidence_thresholds in v0.1 demo); verify_c
+    # itself must stay a pure function, not reach into config on its own.
+    threshold: float
     generated_answer_variants: list[str] | None = None
 
 
