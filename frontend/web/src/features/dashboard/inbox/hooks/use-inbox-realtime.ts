@@ -1,0 +1,243 @@
+import { useWebSocket } from "@/hooks/use-websocket";
+import { useSoundNotification } from "@/hooks/use-sound-notification";
+import { useBrowserNotification } from "@/hooks/use-browser-notification";
+import { useMessageToast } from "@/components/notifications/message-toast-provider";
+import { conversationService, ConversationListItem } from "@/services/conversation.service";
+import { Attachment, Message } from "@/services/message.service";
+import { CardChannel, InboxCategoryInfo } from "../types/inbox.types";
+import { toCardChannel, reconcileConversationInVisibleList, conversationMatchesInboxView } from "../utils/inbox-helpers";
+
+interface UseInboxRealtimeOptions {
+  userId: string;
+  currentAgentId: string;
+  selectedConvId: string;
+  inboxView: InboxCategoryInfo;
+  setMessages: React.Dispatch<React.SetStateAction<Message[]>>;
+  setRealConversations: React.Dispatch<React.SetStateAction<ConversationListItem[]>>;
+  setSelectedConversation: React.Dispatch<React.SetStateAction<any>>;
+  setRealtimeRefreshKey: React.Dispatch<React.SetStateAction<number>>;
+  handleSelectCard: (channel: CardChannel, convId: string) => void;
+}
+
+export function useInboxRealtime({
+  userId,
+  currentAgentId,
+  selectedConvId,
+  inboxView,
+  setMessages,
+  setRealConversations,
+  setSelectedConversation,
+  setRealtimeRefreshKey,
+  handleSelectCard,
+}: UseInboxRealtimeOptions) {
+  const { playChime } = useSoundNotification();
+  const { sendBrowserNotification } = useBrowserNotification();
+  const { showToast } = useMessageToast();
+
+  useWebSocket({
+    userId,
+    selectedConvId,
+    onEvent: (payload) => {
+      console.log("⚡ [InboxPage] Realtime Event Received:", payload);
+
+      if (payload.type === "message.created" && payload.data) {
+        const incomingData = payload.data;
+        const targetId = payload.scopeId || incomingData.conversationId || incomingData.conversation_id;
+        const senderType = incomingData.senderType || incomingData.sender_type || "CUSTOMER";
+        const rawContent = incomingData.content || incomingData.text || "";
+        const attachments = (incomingData.attachments || []) as Attachment[];
+        const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
+        const isAgentSender = senderType === "AGENT" || incomingData.senderId === userId;
+        const nowIso = payload.timestamp || new Date().toISOString();
+
+        const displayContent =
+          rawContent ||
+          (hasAttachments
+            ? attachments.some(
+                (a) =>
+                  a.mime_type.startsWith("image/") ||
+                  /\.(png|jpg|jpeg|gif|webp)$/i.test(a.file_name || a.file_url || "")
+              )
+              ? "[Hình ảnh]"
+              : "[Tệp đính kèm]"
+            : "");
+        const msgType = incomingData.messageType || incomingData.message_type || (hasAttachments ? "MEDIA" : "TEXT");
+
+        if (targetId === selectedConvId) {
+          setMessages((prev) => {
+            const incomingMsgId = incomingData.messageId || incomingData.id;
+            if (incomingMsgId && prev.some((m) => m.id === incomingMsgId)) {
+              return prev;
+            }
+
+            return [
+              ...prev,
+              {
+                id: incomingMsgId || `msg-${Date.now()}`,
+                conversation_id: targetId,
+                content: displayContent,
+                sender_type: senderType,
+                direction: isAgentSender ? "OUTBOUND" : "INBOUND",
+                sender_id: incomingData.senderId || "system",
+                delivery_status: "SENT",
+                sent_at: nowIso,
+                message_type: msgType,
+                attachments,
+                reply: incomingData.reply,
+              },
+            ];
+          });
+        }
+
+        setRealConversations((prevList) => {
+          if (!prevList.some((c) => c.id === targetId)) {
+            return prevList;
+          }
+
+          return reconcileConversationInVisibleList(prevList, targetId, inboxView, currentAgentId, (current) => {
+            if (!current) return null;
+            return {
+              ...current,
+              lastMessageContent: displayContent,
+              lastMessageSentAt: nowIso,
+              lastMessageSenderType: senderType,
+              unreadCount:
+                targetId === selectedConvId
+                  ? 0
+                  : (current.unreadCount || 0) + (senderType !== "AGENT" ? 1 : 0),
+            };
+          });
+        });
+
+        // If conversation is new and not in list yet, fetch item
+        setRealConversations((currentList) => {
+          if (!currentList.some((c) => c.id === targetId)) {
+            conversationService.getConversationById(targetId).then((item) => {
+              if (!item || !conversationMatchesInboxView(item, inboxView, currentAgentId)) return;
+
+              setRealConversations((updatedList) =>
+                reconcileConversationInVisibleList(updatedList, item.id, inboxView, currentAgentId, (current) => ({
+                  ...(current || item),
+                  ...item,
+                  lastMessageContent: displayContent,
+                  lastMessageSentAt: nowIso,
+                  lastMessageSenderType: senderType,
+                  unreadCount:
+                    targetId === selectedConvId
+                      ? 0
+                      : Math.max(1, item.unreadCount || current?.unreadCount || 0),
+                }))
+              );
+            });
+          }
+          return currentList;
+        });
+
+        if (!isAgentSender) {
+          playChime();
+
+          setRealConversations((currentList) => {
+            const targetConv = currentList.find(
+              (c) => c.id === targetId || (targetId && c.id.toLowerCase() === targetId.toLowerCase())
+            );
+            const contactName = targetConv?.contactName || incomingData.senderName || "Khách hàng mới";
+            const messageSnippet = displayContent || rawContent || "Có tin nhắn mới";
+
+            if (targetId !== selectedConvId || document.hidden) {
+              showToast({
+                conversationId: targetId,
+                contactName,
+                content: messageSnippet,
+                channelType: incomingData.channelType || targetConv?.channelType,
+              });
+
+              sendBrowserNotification(
+                `Tin nhắn mới từ ${contactName}`,
+                {
+                  body: messageSnippet,
+                  tag: targetId,
+                },
+                () => {
+                  handleSelectCard(toCardChannel(incomingData.channelType || targetConv?.channelType), targetId);
+                }
+              );
+            }
+            return currentList;
+          });
+        }
+      }
+
+      if (payload.type === "conversation.updated" && payload.data) {
+        const updatedData = payload.data;
+        const targetConvId = payload.scopeId || updatedData.id || updatedData.conversationId;
+
+        if (targetConvId) {
+          setRealtimeRefreshKey((prev) => prev + 1);
+
+          setRealConversations((prev) => {
+            const nextList = reconcileConversationInVisibleList(prev, targetConvId, inboxView, currentAgentId, (current) => {
+              if (!current) return null;
+
+              return {
+                ...current,
+                inboxId: updatedData.inboxId !== undefined ? updatedData.inboxId : current.inboxId,
+                inboxName: updatedData.inboxName !== undefined ? updatedData.inboxName : current.inboxName,
+                assignedAgentId:
+                  updatedData.assignedAgentId !== undefined ? updatedData.assignedAgentId : current.assignedAgentId,
+                status: updatedData.status !== undefined ? updatedData.status : current.status,
+                isSpam: updatedData.isSpam !== undefined ? updatedData.isSpam : current.isSpam,
+                lastMessageContent:
+                  updatedData.lastMessageContent !== undefined ? updatedData.lastMessageContent : current.lastMessageContent,
+                lastMessageSentAt:
+                  updatedData.lastMessageSentAt !== undefined ? updatedData.lastMessageSentAt : current.lastMessageSentAt,
+                lastMessageSenderType:
+                  updatedData.lastMessageSenderType !== undefined
+                    ? updatedData.lastMessageSenderType
+                    : current.lastMessageSenderType,
+                unreadCount: updatedData.unreadCount !== undefined ? updatedData.unreadCount : current.unreadCount,
+              };
+            });
+
+            if (!prev.some((c) => c.id === targetConvId) && conversationMatchesInboxView(updatedData, inboxView, currentAgentId)) {
+              conversationService.getConversationById(targetConvId).then((item) => {
+                if (!item || !conversationMatchesInboxView(item, inboxView, currentAgentId)) return;
+
+                setRealConversations((currentList) =>
+                  reconcileConversationInVisibleList(currentList, item.id, inboxView, currentAgentId, (current) => ({
+                    ...(current || item),
+                    ...item,
+                  }))
+                );
+              });
+            }
+
+            return nextList;
+          });
+
+          if (targetConvId === selectedConvId) {
+            setSelectedConversation((prev: any) => {
+              if (!prev) return prev;
+              return {
+                ...prev,
+                inboxId: updatedData.inboxId !== undefined ? updatedData.inboxId : prev.inboxId,
+                inboxName: updatedData.inboxName !== undefined ? updatedData.inboxName : prev.inboxName,
+                assignedAgentId:
+                  updatedData.assignedAgentId !== undefined ? updatedData.assignedAgentId : prev.assignedAgentId,
+                status: updatedData.status !== undefined ? updatedData.status : prev.status,
+              };
+            });
+          }
+        }
+      }
+
+      if (payload.type === "message.reaction_updated" && payload.data) {
+        const { messageId, reactions } = payload.data;
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === messageId ? { ...msg, reactions: reactions || [] } : msg
+          )
+        );
+      }
+    },
+  });
+}

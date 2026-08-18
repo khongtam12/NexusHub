@@ -164,7 +164,12 @@ public class PermissionRegistry {
                 .icon("inbox")
                 .controlType("CHECKBOX_LIST")
                 .permissions(List.of(
-                    // Category: Conversations
+                        // Trong danh mục Conversations của module inbox:
+                        new PermissionItemDto("inbox:view_service_queue", "Can view Service Queue (Unassigned, Pending...)", "Conversations", false),
+                        new PermissionItemDto("inbox:view_management", "Can view Management dashboard (All conversations, SLA Warning...)", "Conversations", false),
+                        new PermissionItemDto("inbox:view_team_inboxes", "Can view Team Inboxes", "Conversations", false),
+                        new PermissionItemDto("inbox:view_assigned_to_me", "Can view Assigned to me conversations", "Conversations", false),
+                        // Category: Conversations
                     new PermissionItemDto("inbox:create_conv", "Can create conversations", "Conversations", false),
                     new PermissionItemDto("inbox:reassign_ownership", "Can reassign conversations and edit lead or user ownership", "Conversations", false),
                     new PermissionItemDto("inbox:reassign_away", "Can reassign conversations when going away", "Conversations", false),

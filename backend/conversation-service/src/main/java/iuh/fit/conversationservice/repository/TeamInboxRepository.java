@@ -1,7 +1,10 @@
 package iuh.fit.conversationservice.repository;
 
+import iuh.fit.conversationservice.dto.response.TenantInboxResponse;
 import iuh.fit.conversationservice.model.TeamInbox;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -11,4 +14,18 @@ import java.util.Optional;
 public interface TeamInboxRepository extends JpaRepository<TeamInbox, String> {
     List<TeamInbox> findByTenantIdAndIsArchivedFalse(String tenantId);
     Optional<TeamInbox> findByTenantIdAndIsDefaultTrue(String tenantId);
+    @Query("SELECT new iuh.fit.conversationservice.dto.response.TenantInboxResponse(" +
+            "  t.id, " +
+            "  t.name, " +
+            "  COALESCE(SUM(c.unreadCount), 0L) " +
+            ") " +
+            "FROM TeamInbox t " +
+            "JOIN t.members m " +
+            "LEFT JOIN Conversation c ON c.inbox = t " +
+            "WHERE t.isArchived = false AND m.memberId = :memberId " +
+            "GROUP BY t.id, t.name")
+    List<TenantInboxResponse> findByMemberIdAndIsArchivedFalse(@Param("memberId") String memberId);
+
+
+
 }

@@ -2,6 +2,8 @@ import { apiClient } from "./api";
 
 export interface ChannelConfig {
   title?: string;
+  domain?: string;
+  targetInboxId?: string;
   primaryColor?: string;
   logoUrl?: string;
   welcomeMessage?: string;
@@ -11,6 +13,8 @@ export interface CreateChannelPayload {
   tenantId?: string;
   channelType: "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER";
   displayName: string;
+  domain?: string;
+  targetInboxId?: string;
   config: ChannelConfig;
 }
 
@@ -44,7 +48,7 @@ export class ChannelService {
     return response.data;
   }
 
-  async updateChannel(id: string, payload: { displayName?: string; config?: ChannelConfig; isActive?: boolean }): Promise<ChannelResponse> {
+  async updateChannel(id: string, payload: { displayName?: string; domain?: string; targetInboxId?: string; config?: ChannelConfig; isActive?: boolean }): Promise<ChannelResponse> {
     const response = await apiClient.put<ChannelResponse>(`/channels/${id}`, payload);
     return response.data;
   }

@@ -1,245 +1,941 @@
 package iuh.fit.conversationservice.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.conversationservice.client.ContactServiceClient;
-import iuh.fit.conversationservice.dto.response.ContactResponse;
+import iuh.fit.conversationservice.dto.response.*;
 import iuh.fit.conversationservice.dto.request.ConversationRequest;
-import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
-import iuh.fit.conversationservice.dto.response.ConversationListResponse;
 import iuh.fit.conversationservice.exception.AppException;
 import iuh.fit.conversationservice.exception.ErrorCode;
 import iuh.fit.conversationservice.mapper.ConversationMapper;
 import iuh.fit.conversationservice.model.*;
-import iuh.fit.conversationservice.repository.ConversationRepository;
-import iuh.fit.conversationservice.dto.response.ConversationPageResponse;
+import iuh.fit.conversationservice.repository.*;
+import iuh.fit.conversationservice.strategy.AssignmentStrategyFactory;
+import lombok.AllArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import org.springframework.data.redis.core.StringRedisTemplate;
+
+import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
+@AllArgsConstructor
 public class ConversationService {
-    private final ConversationRepository conversationRepository;
-    private final ConversationMapper conversationMapper;
-    private final ContactServiceClient contactServiceClient;
+        private final ConversationRepository conversationRepository;
+        private final ConversationMapper conversationMapper;
+        private final ContactServiceClient contactServiceClient;
+        private final TeamInboxRepository teamInboxRepository;
+        private final TeamInboxChannelMappingRepository teamInboxChannelMappingRepository;
+        private static final String CONVERSATION_REALTIME_TOPIC = "conversation:realtime-topic";
+        private final ConversationOutboxRepository conversationOutboxRepository;
+        private final TeamInboxMemberRepository teamInboxMemberRepository;
+        private final ObjectMapper objectMapper;
+        private final AssignmentStrategyFactory assignmentStrategyFactory;
+        @Transactional
+        public ConversationDetailResponse createConversation(ConversationRequest rq) throws JsonProcessingException {
+                LocalDateTime now = LocalDateTime.now();
 
-    public ConversationService(
-            ConversationRepository conversationRepository,
-            ConversationMapper conversationMapper,
-            ContactServiceClient contactServiceClient) {
-        this.conversationRepository = conversationRepository;
-        this.conversationMapper = conversationMapper;
-        this.contactServiceClient = contactServiceClient;
-    }
+                boolean hasAgent = rq.getAssignedAgentId() != null && !rq.getAssignedAgentId().trim().isEmpty();
+                ConversationStatus initialStatus = hasAgent ? ConversationStatus.AGENT_HANDLED
+                                : ConversationStatus.PENDING_AGENT;
+                StateTrigger trigger = hasAgent ? StateTrigger.AGENT_TAKE_OVER : StateTrigger.CUSTOMER_NEW_MESSAGE;
 
-    @Transactional
-    public ConversationDetailResponse createConversation(ConversationRequest rq) {
-        LocalDateTime now = LocalDateTime.now();
+                Conversation conversation = Conversation.builder()
+                                .tenantId(rq.getTenantId())
+                                .contactId(rq.getContactId())
+                                .channelType(rq.getChannelType())
+                                .status(initialStatus)
+                                .assignedAgentId(hasAgent ? rq.getAssignedAgentId() : null)
+                                .createdAt(now)
+                                .updatedAt(now)
+                                .isSpam(false)
+                                .build();
 
-        boolean hasAgent = rq.getAssignedAgentId() != null && !rq.getAssignedAgentId().trim().isEmpty();
-        ConversationStatus initialStatus = hasAgent ? ConversationStatus.AGENT_HANDLED
-                : ConversationStatus.PENDING_AGENT;
-        StateTrigger trigger = hasAgent ? StateTrigger.AGENT_TAKE_OVER : StateTrigger.CUSTOMER_NEW_MESSAGE;
+                ConversationStateTransition transition = ConversationStateTransition.builder()
+                                .conversation(conversation)
+                                .fromStatus(null)
+                                .toStatus(initialStatus)
+                                .trigger(trigger)
+                                .reason("Khoi tao cuoc hoi thoai moi")
+                                .timestamp(now)
+                                .build();
 
-        Conversation conversation = Conversation.builder()
-                .contactId(rq.getContactId())
-                .channelType(rq.getChannelType())
-                .status(initialStatus)
-                .assignedAgentId(hasAgent ? rq.getAssignedAgentId() : null)
-                .createdAt(now)
-                .updatedAt(now)
-                .isSpam(false)
-                .build();
+                if (hasAgent) {
+                        ConversationAssignment assignment = ConversationAssignment.builder()
+                                        .stateTransition(transition)
+                                        .agentId(rq.getAssignedAgentId())
+                                        .status(AssignmentStatus.ACTIVE)
+                                        .assignedAt(now)
+                                        .reason("Gan Agent truc tiep khi khoi tao")
+                                        .build();
 
-        ConversationStateTransition transition = ConversationStateTransition.builder()
-                .conversation(conversation)
-                .fromStatus(null)
-                .toStatus(initialStatus)
-                .trigger(trigger)
-                .reason("Khoi tao cuoc hoi thoai moi")
-                .timestamp(now)
-                .build();
+                        transition.getAssignments().add(assignment);
+                }
 
-        if (hasAgent) {
-            ConversationAssignment assignment = ConversationAssignment.builder()
-                    .stateTransition(transition)
-                    .agentId(rq.getAssignedAgentId())
-                    .status(AssignmentStatus.ACTIVE)
-                    .assignedAt(now)
-                    .reason("Gan Agent truc tiep khi khoi tao")
-                    .build();
+                conversation.getStateTransitions().add(transition);
 
-            transition.getAssignments().add(assignment);
+                Conversation saved = conversationRepository.save(conversation);
+                Map<String, Object> data = new HashMap<>();
+                data.put("eventName", "conversation.created");
+                data.put("conversationId", saved.getId());
+                data.put("contactId", saved.getContactId());
+                data.put("channelType", saved.getChannelType());
+                data.put("inboxId", saved.getInbox() != null ? saved.getInbox().getId() : null);
+                data.put("status", saved.getStatus() != null ? saved.getStatus().name() : null);
+
+                Map<String, Object> event = new HashMap<>();
+                event.put("type", "conversation.created");
+                event.put("scope", "conversation");
+                event.put("scopeId", saved.getId());
+                event.put("workspaceId", saved.getTenantId());
+                event.put("timestamp", Instant.now().toString());
+                event.put("data", data);
+
+                conversationOutboxRepository.save(
+                        ConversationOutboxEvent.builder()
+                                .tenantId(saved.getTenantId())
+                                .aggregateType("conversation")
+                                .aggregateId(saved.getId())
+                                .workspaceId(saved.getTenantId())
+                                .eventType("conversation.created")
+                                .exchange("redis")
+                                .routingKey("conversation:realtime-topic")
+                                .payload(objectMapper.writeValueAsString(event))
+                                .status(ConversationOutboxStatus.PENDING)
+                                .attempts(0)
+                                .maxAttempts(5)
+                                .createdAt(LocalDateTime.now())
+                                .nextRetryAt(LocalDateTime.now())
+                                .build()
+                );
+
+                Map<String, ContactResponse> contactMap = contactServiceClient.getContactsByIds(
+                                saved.getContactId() == null ? List.of() : List.of(saved.getContactId()));
+                return enrichConversationDetailResponse(saved, contactMap);
         }
 
-        conversation.getStateTransitions().add(transition);
+        public ConversationDetailResponse getConversationById(String conversationId) {
+                Conversation conversation = conversationRepository.findById(conversationId)
+                                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
 
-        Conversation saved = conversationRepository.save(conversation);
-
-        Map<String, ContactResponse> contactMap = contactServiceClient.getContactsByIds(
-                saved.getContactId() == null ? List.of() : List.of(saved.getContactId()));
-        return enrichConversationDetailResponse(saved, contactMap);
-    }
-
-    public ConversationDetailResponse getConversationById(String conversationId) {
-        Conversation conversation = conversationRepository.findById(conversationId)
-                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
-
-        Map<String, ContactResponse> contactMap = contactServiceClient.getContactsByIds(
-                conversation.getContactId() == null ? List.of() : List.of(conversation.getContactId()));
-        return enrichConversationDetailResponse(conversation, contactMap);
-    }
-
-    private Map<String, ContactResponse> fetchContactMap(Set<String> contactIds) {
-        try {
-            return contactServiceClient.getContactsByIds(contactIds);
-        } catch (Exception e) {
-            return Map.of();
-        }
-    }
-
-    public List<ConversationListResponse> getAllConversationsByAgentId(String agentId) {
-        List<Conversation> conversations = conversationRepository.findByAssignedAgentId(agentId);
-        Set<String> contactIds = conversations.stream()
-                .map(Conversation::getContactId)
-                .filter(id -> id != null && !id.isBlank())
-                .collect(Collectors.toSet());
-
-        final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
-
-        return conversations.stream()
-                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
-                .collect(Collectors.toList());
-    }
-
-    public ConversationPageResponse getConversationsByAgentIdPaged(String agentId, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size);
-        Page<Conversation> conversationPage = conversationRepository
-                .findByAssignedAgentIdOrderByLastMessageSentAtDesc(agentId, pageable);
-
-        Set<String> contactIds = conversationPage.getContent().stream()
-                .map(Conversation::getContactId)
-                .filter(id -> id != null && !id.isBlank())
-                .collect(Collectors.toSet());
-
-        final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
-
-        List<ConversationListResponse> content = conversationPage.getContent().stream()
-                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
-                .collect(Collectors.toList());
-
-        return ConversationPageResponse.builder()
-                .conversations(content)
-                .hasMore(conversationPage.hasNext())
-                .page(conversationPage.getNumber())
-                .size(conversationPage.getSize())
-                .totalElements(conversationPage.getTotalElements())
-                .totalPages(conversationPage.getTotalPages())
-                .build();
-    }
-
-    private ConversationListResponse enrichConversationListResponse(Conversation conversation,
-            Map<String, ContactResponse> contactMap) {
-        ConversationListResponse response = conversationMapper.toConversationListResponse(conversation);
-        ContactResponse contact = contactMap.get(conversation.getContactId());
-
-        if (contact != null) {
-            response.setContactName(resolveContactName(contact));
-            response.setContactAvatarUrl(contact.getAvatarUrl());
-        } else {
-            response.setContactName(resolveFallbackContactName(conversation.getContactId()));
+                Map<String, ContactResponse> contactMap = contactServiceClient.getContactsByIds(
+                                conversation.getContactId() == null ? List.of() : List.of(conversation.getContactId()));
+                return enrichConversationDetailResponse(conversation, contactMap);
         }
 
-        return response;
-    }
-
-    private ConversationDetailResponse enrichConversationDetailResponse(Conversation conversation,
-            Map<String, ContactResponse> contactMap) {
-        ConversationDetailResponse response = conversationMapper.toConversationDetailResponse(conversation);
-        ContactResponse contact = contactMap.get(conversation.getContactId());
-
-        if (contact != null) {
-            response.setContactName(resolveContactName(contact));
-            response.setContactEmail(contact.getEmail());
-            response.setContactPhone(contact.getPhone());
-            response.setContactAvatarUrl(contact.getAvatarUrl());
-            response.setContactCompany(contact.getCompany());
-            response.setContactType(contact.getType());
-            response.setContactStatus(contact.getStatus());
-            response.setContactLastActivityAt(contact.getLastActivityAt());
-        } else {
-            response.setContactName(resolveFallbackContactName(conversation.getContactId()));
+        private Map<String, ContactResponse> fetchContactMap(Set<String> contactIds) {
+                try {
+                        return contactServiceClient.getContactsByIds(contactIds);
+                } catch (Exception e) {
+                        return Map.of();
+                }
         }
 
-        return response;
-    }
+        public List<ConversationListResponse> getAllConversationsByAgentId(String agentId) {
+                List<Conversation> conversations = conversationRepository.findByAssignedAgentId(agentId);
+                Set<String> contactIds = conversations.stream()
+                                .map(Conversation::getContactId)
+                                .filter(id -> id != null && !id.isBlank())
+                                .collect(Collectors.toSet());
 
-    private String resolveContactName(ContactResponse contact) {
-        if (contact.getName() != null && !contact.getName().isBlank()) {
-            return contact.getName();
+                final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+                return conversations.stream()
+                                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                                .collect(Collectors.toList());
         }
 
-        if (contact.getEmail() != null && !contact.getEmail().isBlank()) {
-            return contact.getEmail();
+        public ConversationPageResponse getConversationsByAgentIdPaged(String agentId, int page, int size) {
+                Pageable pageable = PageRequest.of(page, size);
+                Page<Conversation> conversationPage = conversationRepository
+                                .findByAssignedAgentIdOrderByLastMessageSentAtDesc(agentId, pageable);
+
+                Set<String> contactIds = conversationPage.getContent().stream()
+                                .map(Conversation::getContactId)
+                                .filter(id -> id != null && !id.isBlank())
+                                .collect(Collectors.toSet());
+
+                final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+                List<ConversationListResponse> content = conversationPage.getContent().stream()
+                                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                                .collect(Collectors.toList());
+
+                return ConversationPageResponse.builder()
+                                .conversations(content)
+                                .hasMore(conversationPage.hasNext())
+                                .page(conversationPage.getNumber())
+                                .size(conversationPage.getSize())
+                                .totalElements(conversationPage.getTotalElements())
+                                .totalPages(conversationPage.getTotalPages())
+                                .build();
         }
 
-        if (contact.getPhone() != null && !contact.getPhone().isBlank()) {
-            return contact.getPhone();
+        private ConversationListResponse enrichConversationListResponse(Conversation conversation,
+                        Map<String, ContactResponse> contactMap) {
+                ConversationListResponse response = conversationMapper.toConversationListResponse(conversation);
+                ContactResponse contact = contactMap.get(conversation.getContactId());
+
+                if (contact != null) {
+                        response.setContactName(resolveContactName(contact));
+                        response.setContactAvatarUrl(contact.getAvatarUrl());
+                } else {
+                        response.setContactName(resolveFallbackContactName(conversation.getContactId()));
+                }
+                if (conversation.getInbox() != null) {
+                        response.setInboxId(conversation.getInbox().getId());
+                        response.setInboxName(conversation.getInbox().getName());
+                }
+
+                return response;
         }
 
-        return resolveFallbackContactName(contact.getId());
-    }
+        private ConversationDetailResponse enrichConversationDetailResponse(Conversation conversation,
+                        Map<String, ContactResponse> contactMap) {
+                ConversationDetailResponse response = conversationMapper.toConversationDetailResponse(conversation);
+                ContactResponse contact = contactMap.get(conversation.getContactId());
 
-    private String resolveFallbackContactName(String contactId) {
-        return "Khach hang" + (contactId != null && !contactId.isBlank() ? " " + contactId : "");
-    }
-    @Transactional
-    public int reassignContactId(String oldContactId, String newContactId) {
-        return conversationRepository.reassignContactId(oldContactId, newContactId);
-    }
+                if (contact != null) {
+                        response.setContactName(resolveContactName(contact));
+                        response.setContactEmail(contact.getEmail());
+                        response.setContactPhone(contact.getPhone());
+                        response.setContactAvatarUrl(contact.getAvatarUrl());
+                        response.setContactCompany(contact.getCompany());
+                        response.setContactType(contact.getType());
+                        response.setContactStatus(contact.getStatus());
+                        response.setContactLastActivityAt(contact.getLastActivityAt());
+                } else {
+                        response.setContactName(resolveFallbackContactName(conversation.getContactId()));
+                }
 
-    @Transactional
-    public void markAsRead(String id) {
-        Conversation conversation = conversationRepository.findById(id)
-                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
-
-        conversation.setUnreadCount(0);
-        conversationRepository.save(conversation);
-    }
-
-    @Transactional
-    public void markAsUnRead(String id) {
-        Conversation conversation = conversationRepository.findById(id)
-                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
-
-        if (conversation.getUnreadCount() == null || conversation.getUnreadCount() <= 0) {
-            conversation.setUnreadCount(1);
+                if (conversation.getInbox() != null) {
+                        response.setInboxId(conversation.getInbox().getId());
+                        response.setInboxName(conversation.getInbox().getName());
+                }
+                return response;
         }
-        conversationRepository.save(conversation);
-    }
-    @Transactional
-    public String getOrCreateActiveConversation(String contactId, String channelType) {
-        List<Conversation> activeList = conversationRepository.findActiveConversationsByContactId(contactId);
-        if (!activeList.isEmpty()) {
-            return activeList.get(0).getId();
+
+        private String resolveContactName(ContactResponse contact) {
+                if (contact.getName() != null && !contact.getName().isBlank()) {
+                        return contact.getName();
+                }
+
+                if (contact.getEmail() != null && !contact.getEmail().isBlank()) {
+                        return contact.getEmail();
+                }
+
+                if (contact.getPhone() != null && !contact.getPhone().isBlank()) {
+                        return contact.getPhone();
+                }
+
+                return resolveFallbackContactName(contact.getId());
         }
-        LocalDateTime now = LocalDateTime.now();
-        Conversation newConv = Conversation.builder()
-                .contactId(contactId)
-                .channelType(channelType != null ? channelType : "WEB_WIDGET")
-                .status(ConversationStatus.PENDING_AGENT) // Chờ agent tiếp nhận
-                .unreadCount(0)
-                .isSpam(false)
-                .createdAt(now)
-                .updatedAt(now)
-                .build();
-        Conversation saved = conversationRepository.save(newConv);
-        return saved.getId();
-    }
+
+        private String resolveFallbackContactName(String contactId) {
+                return "Khach hang" + (contactId != null && !contactId.isBlank() ? " " + contactId : "");
+        }
+
+        @Transactional
+        public int reassignContactId(String oldContactId, String newContactId) {
+                return conversationRepository.reassignContactId(oldContactId, newContactId);
+        }
+
+        public Object getConversationsByInbox(String tenantId, String inboxId, Integer page, int size) {
+                if (page != null) {
+                        Pageable pageable = PageRequest.of(page, size);
+                        Page<Conversation> conversationPage = (tenantId != null && !tenantId.isBlank())
+                                        ? conversationRepository.findByTenantIdAndInboxIdPaged(tenantId, inboxId,
+                                                        pageable)
+                                        : conversationRepository.findByInboxIdPaged(inboxId, pageable);
+
+                        Set<String> contactIds = conversationPage.getContent().stream()
+                                        .map(Conversation::getContactId)
+                                        .filter(id -> id != null && !id.isBlank())
+                                        .collect(Collectors.toSet());
+
+                        final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+                        List<ConversationListResponse> content = conversationPage.getContent().stream()
+                                        .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                                        .collect(Collectors.toList());
+
+                        return ConversationPageResponse.builder()
+                                        .conversations(content)
+                                        .page(conversationPage.getNumber())
+                                        .size(conversationPage.getSize())
+                                        .totalElements(conversationPage.getTotalElements())
+                                        .totalPages(conversationPage.getTotalPages())
+                                        .hasMore(!conversationPage.isLast())
+                                        .build();
+                }
+
+                List<Conversation> conversations = (tenantId != null && !tenantId.isBlank())
+                                ? conversationRepository.findByTenantIdAndInboxId(tenantId, inboxId)
+                                : conversationRepository.findByInboxId(inboxId);
+
+                Set<String> contactIds = conversations.stream()
+                                .map(Conversation::getContactId)
+                                .filter(id -> id != null && !id.isBlank())
+                                .collect(Collectors.toSet());
+
+                final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+                return conversations.stream()
+                                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                                .collect(Collectors.toList());
+        }
+
+        @Transactional
+        public void markAsRead(String id) throws JsonProcessingException {
+                Conversation conversation = conversationRepository.findById(id)
+                        .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+
+                conversation.setUnreadCount(0);
+                Conversation saved = conversationRepository.save(conversation);
+
+                Map<String, Object> data = new HashMap<>();
+                data.put("eventName", "read_state.changed");
+                data.putAll(buildConversationSummaryPayload(saved));
+                data.put("unreadCount", 0);
+
+                Map<String, Object> event = new HashMap<>();
+                event.put("type", "conversation.updated");
+                event.put("scope", "conversation");
+                event.put("scopeId", saved.getId());
+                event.put("workspaceId", saved.getTenantId());
+                event.put("timestamp", Instant.now().toString());
+                event.put("data", data);
+
+                conversationOutboxRepository.save(
+                        ConversationOutboxEvent.builder()
+                                .tenantId(saved.getTenantId())
+                                .aggregateType("conversation")
+                                .aggregateId(saved.getId())
+                                .workspaceId(saved.getTenantId())
+                                .eventType("conversation.updated")
+                                .exchange("redis")
+                                .routingKey("conversation:realtime-topic")
+                                .payload(objectMapper.writeValueAsString(event))
+                                .status(ConversationOutboxStatus.PENDING)
+                                .attempts(0)
+                                .maxAttempts(5)
+                                .createdAt(LocalDateTime.now())
+                                .nextRetryAt(LocalDateTime.now())
+                                .build()
+                );
+        }
+
+        @Transactional
+        public void markAsUnRead(String id) throws JsonProcessingException {
+                Conversation conversation = conversationRepository.findById(id)
+                        .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+
+                if (conversation.getUnreadCount() == null || conversation.getUnreadCount() <= 0) {
+                        conversation.setUnreadCount(1);
+                }
+
+                Conversation saved = conversationRepository.save(conversation);
+
+                Map<String, Object> data = new HashMap<>();
+                data.put("eventName", "read_state.changed");
+                data.putAll(buildConversationSummaryPayload(saved));
+                data.put("unreadCount", saved.getUnreadCount());
+
+                Map<String, Object> event = new HashMap<>();
+                event.put("type", "conversation.updated");
+                event.put("scope", "conversation");
+                event.put("scopeId", saved.getId());
+                event.put("workspaceId", saved.getTenantId());
+                event.put("timestamp", Instant.now().toString());
+                event.put("data", data);
+
+                conversationOutboxRepository.save(
+                        ConversationOutboxEvent.builder()
+                                .tenantId(saved.getTenantId())
+                                .aggregateType("conversation")
+                                .aggregateId(saved.getId())
+                                .workspaceId(saved.getTenantId())
+                                .eventType("conversation.updated")
+                                .exchange("redis")
+                                .routingKey("conversation:realtime-topic")
+                                .payload(objectMapper.writeValueAsString(event))
+                                .status(ConversationOutboxStatus.PENDING)
+                                .attempts(0)
+                                .maxAttempts(5)
+                                .createdAt(LocalDateTime.now())
+                                .nextRetryAt(LocalDateTime.now())
+                                .build()
+                );
+        }
+
+        @Transactional
+        public String getOrCreateActiveConversation(String contactId, String channelType, String tenantId,
+                        String channelId) {
+                List<Conversation> activeList = conversationRepository.findActiveConversationsByContactId(contactId);
+                if (!activeList.isEmpty()) {
+                        Conversation existing = activeList.get(0);
+                        boolean needSave = false;
+
+                        if ((existing.getTenantId() == null || existing.getTenantId().isBlank()) && tenantId != null
+                                        && !tenantId.isBlank()) {
+                                existing.setTenantId(tenantId);
+                                needSave = true;
+                        }
+
+                        if (existing.getInbox() == null && channelId != null && !channelId.isBlank()) {
+                                TeamInbox mappedInbox = teamInboxChannelMappingRepository.findByChannelId(channelId)
+                                                .map(TeamInboxChannelMapping::getInbox)
+                                                .orElseGet(() -> teamInboxRepository
+                                                                .findByTenantIdAndIsDefaultTrue(tenantId).orElse(null));
+                                if (mappedInbox != null) {
+                                        existing.setInbox(mappedInbox);
+                                        needSave = true;
+                                }
+                        }
+
+                        if (existing.getUnreadCount() == null) {
+                                existing.setUnreadCount(0);
+                                needSave = true;
+                        }
+
+                        if (needSave) {
+                                conversationRepository.save(existing);
+                        }
+                        return existing.getId();
+                }
+
+                LocalDateTime now = LocalDateTime.now();
+
+                TeamInbox targetInbox = null;
+                if (channelId != null && !channelId.isBlank()) {
+                        targetInbox = teamInboxChannelMappingRepository.findByChannelId(channelId)
+                                        .map(TeamInboxChannelMapping::getInbox)
+                                        .orElseGet(() -> teamInboxRepository.findByTenantIdAndIsDefaultTrue(tenantId)
+                                                        .orElse(null));
+                } else if (tenantId != null && !tenantId.isBlank()) {
+                        targetInbox = teamInboxRepository.findByTenantIdAndIsDefaultTrue(tenantId).orElse(null);
+                }
+
+                Conversation newConv = Conversation.builder()
+                                .tenantId(tenantId)
+                                .contactId(contactId)
+                                .channelType(channelType != null ? channelType : "WEB_WIDGET")
+                                .inbox(targetInbox)
+                                .status(ConversationStatus.PENDING_AGENT)
+                                .unreadCount(0)
+                                .isSpam(false)
+                                .createdAt(now)
+                                .updatedAt(now)
+                                .build();
+
+                Conversation saved = conversationRepository.save(newConv);
+                autoAssignIfPossible(saved);
+                return saved.getId();
+        }
+
+        public InboxSidebarSummaryResponse getSidebarSummary(String memberId, String tenantId) {
+                InboxSidebarSummaryResponse summary = new InboxSidebarSummaryResponse();
+                summary.addCount("assignedToMe", conversationRepository.countAssignedToMe(memberId));
+                summary.addCount("unassigned",
+                                tenantId != null ? conversationRepository.countUnassignedByTenantId(tenantId) : 0);
+                summary.addCount("allConversations", conversationRepository.countAllActive(tenantId));
+                summary.addCount("needsInput", conversationRepository.countNeedsTeammateInput());
+                summary.addCount("slaWarning", 2);
+
+                summary.setTeamInboxes(teamInboxRepository.findByMemberIdAndIsArchivedFalse(memberId));
+                return summary;
+        }
+
+        @Transactional
+        public String createOrRouteConversation(String tenantId, String channelId, String customerContactId,
+                        String channelType) {
+                System.out.println("tenantId=" + tenantId + " channelId=" + channelId + " customerContactId="
+                                + customerContactId + " channelType=" + channelType);
+
+                List<Conversation> activeList = conversationRepository
+                                .findActiveConversationsByContactId(customerContactId);
+                if (!activeList.isEmpty()) {
+                        return activeList.get(0).getId();
+                }
+
+                String finalChannelType = (channelType != null && !channelType.isBlank()) ? channelType : "WEB_WIDGET";
+
+                TeamInbox targetInbox = teamInboxChannelMappingRepository.findByChannelId(channelId)
+                                .map(mapping -> mapping.getInbox())
+                                .orElseGet(() -> {
+                                        log.warn("⚠️ No mapping found for channelId={}. Routing to General/Default Inbox for tenantId={}",
+                                                        channelId, tenantId);
+                                        return teamInboxRepository.findByTenantIdAndIsDefaultTrue(tenantId)
+                                                        .orElse(null);
+                                });
+
+                Conversation conversation = Conversation.builder()
+                                .tenantId(tenantId)
+                                .contactId(customerContactId)
+                                .channelType(finalChannelType)
+                                .status(ConversationStatus.PENDING_AGENT)
+                                .inbox(targetInbox)
+                                .createdAt(LocalDateTime.now())
+                                .updatedAt(LocalDateTime.now())
+                                .build();
+                Conversation savedConversation = conversationRepository.save(conversation);
+                log.info("🎯 Successfully routed Conversation id={} to Inbox={}",
+                                savedConversation.getId(),
+                                targetInbox != null ? targetInbox.getName() : "Unassigned");
+                return savedConversation.getId();
+        }
+
+        @Transactional(readOnly = true)
+        public List<ConversationListResponse> getUnassignedConversations(String tenantId) {
+                List<Conversation> conversations = conversationRepository
+                                .findUnassignedConversationsByTenantId(tenantId);
+                Set<String> contactIds = conversations.stream()
+                                .map(Conversation::getContactId)
+                                .filter(id -> id != null && !id.isBlank())
+                                .collect(Collectors.toSet());
+
+                final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+                return conversations.stream()
+                                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                                .collect(Collectors.toList());
+        }
+
+        @Transactional(readOnly = true)
+        public ConversationPageResponse getUnassignedConversationsPaged(String tenantId, String memberId, int page,
+                        int size) {
+                Pageable pageable = PageRequest.of(page, size);
+                Page<Conversation> conversationPage;
+                if (memberId != null && !memberId.isBlank()) {
+                        conversationPage = conversationRepository.findUnassignedConversationsByTenantIdAndMemberId(
+                                        tenantId,
+                                        memberId, pageable);
+                } else {
+                        // Nếu không có memberId (Admin/Owner xem toàn bộ Workspace)
+                        conversationPage = conversationRepository.findUnassignedConversationsByTenantId(tenantId,
+                                        pageable);
+                }
+
+                Set<String> contactIds = conversationPage.getContent().stream()
+                                .map(Conversation::getContactId)
+                                .filter(id -> id != null && !id.isBlank())
+                                .collect(Collectors.toSet());
+
+                final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+                List<ConversationListResponse> content = conversationPage.getContent().stream()
+                                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                                .collect(Collectors.toList());
+
+                return ConversationPageResponse.builder()
+                                .conversations(content)
+                                .hasMore(conversationPage.hasNext())
+                                .page(conversationPage.getNumber())
+                                .size(conversationPage.getSize())
+                                .totalElements(conversationPage.getTotalElements())
+                                .totalPages(conversationPage.getTotalPages())
+                                .build();
+        }
+
+        @Transactional(readOnly = true)
+        public ConversationPageResponse getConvesationResolved(String tenantId, int page, int size) {
+                Pageable pageable = PageRequest.of(page, size);
+                Page<Conversation> conversationPage = conversationRepository.findByTenantIdAndStatus_Resolved(tenantId,
+                                pageable);
+
+                Set<String> contactIds = conversationPage.getContent().stream()
+                                .map(Conversation::getContactId)
+                                .filter(id -> id != null && !id.isBlank())
+                                .collect(Collectors.toSet());
+
+                final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+                List<ConversationListResponse> content = conversationPage.getContent().stream()
+                                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                                .collect(Collectors.toList());
+
+                return ConversationPageResponse.builder()
+                                .conversations(content)
+                                .hasMore(conversationPage.hasNext())
+                                .page(conversationPage.getNumber())
+                                .size(conversationPage.getSize())
+                                .totalElements(conversationPage.getTotalElements())
+                                .totalPages(conversationPage.getTotalPages())
+                                .build();
+        }
+
+        @Transactional(readOnly = true)
+        public ConversationPageResponse getConvesationIsSpam(String tenantId, int page, int size) {
+                Pageable pageable = PageRequest.of(page, size);
+                Page<Conversation> conversationPage = conversationRepository.findByTenantIdAndisSpam(tenantId,
+                                pageable);
+
+                Set<String> contactIds = conversationPage.getContent().stream()
+                                .map(Conversation::getContactId)
+                                .filter(id -> id != null && !id.isBlank())
+                                .collect(Collectors.toSet());
+
+                final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+                List<ConversationListResponse> content = conversationPage.getContent().stream()
+                                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                                .collect(Collectors.toList());
+
+                return ConversationPageResponse.builder()
+                                .conversations(content)
+                                .hasMore(conversationPage.hasNext())
+                                .page(conversationPage.getNumber())
+                                .size(conversationPage.getSize())
+                                .totalElements(conversationPage.getTotalElements())
+                                .totalPages(conversationPage.getTotalPages())
+                                .build();
+        }
+
+        @Transactional(readOnly = true)
+        public ConversationPageResponse getAllConvesationActive(String tenantId, int page, int size) {
+                Pageable pageable = PageRequest.of(page, size);
+                Page<Conversation> conversationPage = conversationRepository.getAllConversationActive(tenantId,
+                                pageable);
+
+                Set<String> contactIds = conversationPage.getContent().stream()
+                                .map(Conversation::getContactId)
+                                .filter(id -> id != null && !id.isBlank())
+                                .collect(Collectors.toSet());
+
+                final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+                List<ConversationListResponse> content = conversationPage.getContent().stream()
+                                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                                .collect(Collectors.toList());
+
+                return ConversationPageResponse.builder()
+                                .conversations(content)
+                                .hasMore(conversationPage.hasNext())
+                                .page(conversationPage.getNumber())
+                                .size(conversationPage.getSize())
+                                .totalElements(conversationPage.getTotalElements())
+                                .totalPages(conversationPage.getTotalPages())
+                                .build();
+        }
+
+        @Transactional
+        public ConversationDetailResponse assignAgent(String conversationId, String agentId) {
+                Conversation conversation = conversationRepository.findById(conversationId)
+                        .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+
+                String previousAssignedAgentId = conversation.getAssignedAgentId();
+                LocalDateTime dbNow = LocalDateTime.now();
+                Instant eventNow = Instant.now();
+
+                conversation.setAssignedAgentId(agentId);
+                conversation.setUpdatedAt(dbNow);
+
+                if (agentId != null && !agentId.isBlank()) {
+                        if (conversation.getStatus() == ConversationStatus.PENDING_AGENT
+                                || conversation.getStatus() == ConversationStatus.BOT_HANDLED) {
+                                conversation.setStatus(ConversationStatus.AGENT_HANDLED);
+                        }
+                } else {
+                        conversation.setStatus(ConversationStatus.PENDING_AGENT);
+                }
+
+                Conversation saved = conversationRepository.save(conversation);
+
+                Map<String, Object> eventPayload = new HashMap<>();
+                eventPayload.put("eventName", "assignee.changed");
+                eventPayload.putAll(buildConversationSummaryPayload(saved));
+                eventPayload.put("previousAssignedAgentId", previousAssignedAgentId);
+                eventPayload.put("assignedAgentId", saved.getAssignedAgentId());
+                eventPayload.put("status", saved.getStatus() != null ? saved.getStatus().name() : null);
+
+                Map<String, Object> realtimeEvent = new HashMap<>();
+                realtimeEvent.put("type", "conversation.updated");
+                realtimeEvent.put("scope", "conversation");
+                realtimeEvent.put("scopeId", saved.getId());
+                realtimeEvent.put("workspaceId", saved.getTenantId());
+                realtimeEvent.put("timestamp", eventNow.toString());
+                realtimeEvent.put("data", eventPayload);
+
+                try {
+                        String payloadJson = objectMapper.writeValueAsString(realtimeEvent);
+
+                        ConversationOutboxEvent outboxEvent = ConversationOutboxEvent.builder()
+                                .tenantId(saved.getTenantId())
+                                .aggregateType("conversation")
+                                .aggregateId(saved.getId())
+                                .workspaceId(saved.getTenantId())
+                                .eventType("conversation.updated")
+                                .exchange("redis")
+                                .routingKey(CONVERSATION_REALTIME_TOPIC)
+                                .payload(payloadJson)
+                                .status(ConversationOutboxStatus.PENDING)
+                                .attempts(0)
+                                .maxAttempts(5)
+                                .createdAt(dbNow)
+                                .nextRetryAt(dbNow)
+                                .build();
+
+                        conversationOutboxRepository.save(outboxEvent);
+                } catch (Exception e) {
+                        throw new RuntimeException("Failed to create outbox event for conversationId=" + conversationId, e);
+                }
+
+                Map<String, ContactResponse> contactMap = fetchContactMap(
+                        saved.getContactId() == null ? Set.of() : Set.of(saved.getContactId())
+                );
+                return enrichConversationDetailResponse(saved, contactMap);
+        }
+        @Transactional
+        public ConversationDetailResponse markAsResolved(String id) throws JsonProcessingException {
+                Conversation conversation = conversationRepository.findById(id)
+                        .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+
+                conversation.setStatus(ConversationStatus.RESOLVED);
+                conversation.setUpdatedAt(LocalDateTime.now());
+                conversation.setClosedAt(LocalDateTime.now());
+
+                Conversation saved = conversationRepository.save(conversation);
+
+                Map<String, Object> data = new HashMap<>();
+                data.put("eventName", "status.changed");
+                data.putAll(buildConversationSummaryPayload(saved));
+                data.put("status", saved.getStatus().name());
+
+                Map<String, Object> event = new HashMap<>();
+                event.put("type", "conversation.updated");
+                event.put("scope", "conversation");
+                event.put("scopeId", saved.getId());
+                event.put("workspaceId", saved.getTenantId());
+                event.put("timestamp", Instant.now().toString());
+                event.put("data", data);
+
+                conversationOutboxRepository.save(
+                        ConversationOutboxEvent.builder()
+                                .tenantId(saved.getTenantId())
+                                .aggregateType("conversation")
+                                .aggregateId(saved.getId())
+                                .workspaceId(saved.getTenantId())
+                                .eventType("conversation.updated")
+                                .exchange("redis")
+                                .routingKey("conversation:realtime-topic")
+                                .payload(objectMapper.writeValueAsString(event))
+                                .status(ConversationOutboxStatus.PENDING)
+                                .attempts(0)
+                                .maxAttempts(5)
+                                .createdAt(LocalDateTime.now())
+                                .nextRetryAt(LocalDateTime.now())
+                                .build()
+                );
+
+                return enrichConversationDetailResponse(saved, fetchContactMap(
+                        saved.getContactId() == null ? Set.of() : Set.of(saved.getContactId())
+                ));
+        }
+        @Transactional
+        public ConversationDetailResponse markAsSpam(String id) throws JsonProcessingException {
+                Conversation conversation = conversationRepository.findById(id)
+                        .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+
+                conversation.setIsSpam(true);
+                conversation.setUpdatedAt(LocalDateTime.now());
+
+                Conversation saved = conversationRepository.save(conversation);
+
+                Map<String, Object> data = new HashMap<>();
+                data.put("eventName", "status.changed");
+                data.putAll(buildConversationSummaryPayload(saved));
+                data.put("status", "SPAM");
+
+                Map<String, Object> event = new HashMap<>();
+                event.put("type", "conversation.updated");
+                event.put("scope", "conversation");
+                event.put("scopeId", saved.getId());
+                event.put("workspaceId", saved.getTenantId());
+                event.put("timestamp", Instant.now().toString());
+                event.put("data", data);
+
+                conversationOutboxRepository.save(
+                        ConversationOutboxEvent.builder()
+                                .tenantId(saved.getTenantId())
+                                .aggregateType("conversation")
+                                .aggregateId(saved.getId())
+                                .workspaceId(saved.getTenantId())
+                                .eventType("conversation.updated")
+                                .exchange("redis")
+                                .routingKey("conversation:realtime-topic")
+                                .payload(objectMapper.writeValueAsString(event))
+                                .status(ConversationOutboxStatus.PENDING)
+                                .attempts(0)
+                                .maxAttempts(5)
+                                .createdAt(LocalDateTime.now())
+                                .nextRetryAt(LocalDateTime.now())
+                                .build()
+                );
+
+                return enrichConversationDetailResponse(saved, fetchContactMap(
+                        saved.getContactId() == null ? Set.of() : Set.of(saved.getContactId())
+                ));
+        }
+        @Transactional
+        public ConversationDetailResponse changeConversationInbox(String conversationId, String inboxId) {
+                if (inboxId == null || inboxId.isBlank()) {
+                        throw new AppException(ErrorCode.INVALID_REQUEST);
+                }
+
+                Conversation conversation = conversationRepository.findById(conversationId)
+                        .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+
+                String previousInboxId = conversation.getInbox() != null ? conversation.getInbox().getId() : null;
+                if (inboxId.equals(previousInboxId)) {
+                        return enrichConversationDetailResponse(
+                                conversation,
+                                fetchContactMap(conversation.getContactId() == null ? Set.of() : Set.of(conversation.getContactId()))
+                        );
+                }
+
+                TeamInbox newInbox = teamInboxRepository.findById(inboxId)
+                        .orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST));
+
+                if (newInbox.isArchived()) {
+                        throw new AppException(ErrorCode.INVALID_REQUEST);
+                }
+
+                if (conversation.getTenantId() != null && newInbox.getTenantId() != null
+                        && !conversation.getTenantId().equals(newInbox.getTenantId())) {
+                        throw new AppException(ErrorCode.INVALID_REQUEST);
+                }
+
+                String previousAssignedAgentId = conversation.getAssignedAgentId();
+                LocalDateTime now = LocalDateTime.now();
+
+                conversation.setInbox(newInbox);
+                conversation.setLastHandoffAt(now);
+                conversation.setUpdatedAt(now);
+
+                boolean assigneeStillValid = previousAssignedAgentId != null
+                        && !previousAssignedAgentId.isBlank()
+                        && teamInboxMemberRepository.findByInboxIdAndMemberId(newInbox.getId(), previousAssignedAgentId).isPresent();
+
+                if (!assigneeStillValid) {
+                        conversation.setAssignedAgentId(null);
+                        if (conversation.getStatus() != ConversationStatus.RESOLVED) {
+                                conversation.setStatus(ConversationStatus.PENDING_AGENT);
+                        }
+                } else if (conversation.getStatus() == ConversationStatus.PENDING_AGENT
+                        || conversation.getStatus() == ConversationStatus.BOT_HANDLED) {
+                        conversation.setStatus(ConversationStatus.AGENT_HANDLED);
+                }
+
+                Conversation saved = conversationRepository.save(conversation);
+
+                Map<String, Object> eventPayload = new HashMap<>();
+                eventPayload.put("eventName", "conversation.inbox_changed");
+                eventPayload.putAll(buildConversationSummaryPayload(saved));
+                eventPayload.put("previousInboxId", previousInboxId);
+                eventPayload.put("previousAssignedAgentId", previousAssignedAgentId);
+                eventPayload.put("assignedAgentId", saved.getAssignedAgentId());
+                eventPayload.put("status", saved.getStatus() != null ? saved.getStatus().name() : null);
+
+                Map<String, Object> realtimeEvent = new HashMap<>();
+                realtimeEvent.put("type", "conversation.updated");
+                realtimeEvent.put("scope", "conversation");
+                realtimeEvent.put("scopeId", saved.getId());
+                realtimeEvent.put("workspaceId", saved.getTenantId());
+                realtimeEvent.put("timestamp", Instant.now().toString());
+                realtimeEvent.put("data", eventPayload);
+
+                try {
+                        ConversationOutboxEvent outboxEvent = ConversationOutboxEvent.builder()
+                                .tenantId(saved.getTenantId())
+                                .aggregateType("conversation")
+                                .aggregateId(saved.getId())
+                                .workspaceId(saved.getTenantId())
+                                .eventType("conversation.updated")
+                                .exchange("redis")
+                                .routingKey(CONVERSATION_REALTIME_TOPIC)
+                                .payload(objectMapper.writeValueAsString(realtimeEvent))
+                                .status(ConversationOutboxStatus.PENDING)
+                                .attempts(0)
+                                .maxAttempts(5)
+                                .createdAt(now)
+                                .nextRetryAt(now)
+                                .build();
+
+                        conversationOutboxRepository.save(outboxEvent);
+                } catch (Exception e) {
+                        throw new RuntimeException("Failed to create inbox change outbox event for conversationId=" + conversationId, e);
+                }
+
+                return enrichConversationDetailResponse(
+                        saved,
+                        fetchContactMap(saved.getContactId() == null ? Set.of() : Set.of(saved.getContactId()))
+                );
+        }
+
+        private Map<String, Object> buildConversationSummaryPayload(Conversation conversation) {
+                Map<String, Object> payload = new HashMap<>();
+                payload.put("conversationId", conversation.getId());
+                payload.put("contactId", conversation.getContactId());
+                payload.put("channelType", conversation.getChannelType());
+                payload.put("status", conversation.getStatus() != null ? conversation.getStatus().name() : null);
+                payload.put("assignedAgentId", conversation.getAssignedAgentId());
+                payload.put("createdAt", conversation.getCreatedAt());
+                payload.put("updatedAt", conversation.getUpdatedAt());
+                payload.put("closedAt", conversation.getClosedAt());
+                payload.put("isSpam", conversation.getIsSpam());
+                payload.put("lastReadMessageId", conversation.getLastReadMessageId());
+                payload.put("lastHandoffAt", conversation.getLastHandoffAt());
+                payload.put("lastMessageContent", conversation.getLastMessageContent());
+                payload.put("lastMessageSentAt", conversation.getLastMessageSentAt());
+                payload.put("lastMessageSenderType", conversation.getLastMessageSenderType());
+                payload.put("unreadCount", conversation.getUnreadCount());
+                payload.put("inboxId", conversation.getInbox() != null ? conversation.getInbox().getId() : null);
+                payload.put("inboxName", conversation.getInbox() != null ? conversation.getInbox().getName() : null);
+                return payload;
+        }
+
+
+        private void autoAssignIfPossible(Conversation conversation) {
+                TeamInbox inbox = conversation.getInbox();
+                if (inbox == null) {
+                        log.debug("No inbox assigned, skipping auto-assignment for conversation={}", conversation.getId());
+                        return;
+                }
+
+                AssignmentMethod method = inbox.getAssignmentMethod();
+                if (method == null || method == AssignmentMethod.MANUAL) {
+                        log.debug("Inbox {} uses MANUAL assignment, skipping", inbox.getId());
+                        return;
+                }
+
+                try {
+                        var strategy = assignmentStrategyFactory.getStrategy(method);
+                        Optional<String> agentId = strategy.selectAgent(inbox, conversation);
+
+                        if (agentId.isPresent()) {
+                                conversation.setAssignedAgentId(agentId.get());
+                                conversation.setStatus(ConversationStatus.AGENT_HANDLED);
+                                conversationRepository.save(conversation);
+                                log.info("Auto-assigned conversation {} to agent {} via {}",
+                                        conversation.getId(), agentId.get(), method);
+                        } else {
+                                log.info(" No available agent for conversation {} via {}, staying PENDING_AGENT",
+                                        conversation.getId(), method);
+                        }
+                } catch (Exception e) {
+                        log.error("Failed to auto-assign conversation {}: {}", conversation.getId(), e.getMessage());
+                }
+        }
+
+
+
 }

@@ -52,6 +52,9 @@ func main() {
 	realtimeSvc := service.NewRealtimeService(hub)
 	svc := service.NewMessageService(repo, rdb, realtimeSvc)
 
+	subscriber := service.NewConversationEventSubscriber(rdb, realtimeSvc)
+	go subscriber.Run(context.Background())
+
 	r := gin.Default()
 
 	// Health check endpoint

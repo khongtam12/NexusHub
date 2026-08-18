@@ -33,8 +33,7 @@ public class MemberService {
 
     public MemberService(MemberRepository memberRepository,
             StringRedisTemplate redisTemplate,
-            IdentityClient identityClient
-         ) {
+            IdentityClient identityClient) {
         this.memberRepository = memberRepository;
         this.redisTemplate = redisTemplate;
         this.identityClient = identityClient;
@@ -87,6 +86,17 @@ public class MemberService {
             SeatType seatType,
             String copilotAccess,
             String alias) {
+        return getTeammatesByTenant(tenantId, query, status, seatType, copilotAccess, alias, 100);
+    }
+
+    public List<TeammateResponse> getTeammatesByTenant(
+            String tenantId,
+            String query,
+            MembershipStatus status,
+            SeatType seatType,
+            String copilotAccess,
+            String alias,
+            int limit) {
 
         List<TenantMember> members = memberRepository.findByTenantId(tenantId);
 
@@ -129,6 +139,7 @@ public class MemberService {
                             .id(m.getId())
                             .tenantId(m.getTenantId())
                             .userId(m.getUserId())
+                            .agentId(m.getUserId())
                             .name(name)
                             .email(email)
                             .avatarUrl(user != null ? user.getAvatarUrl() : null)
@@ -164,6 +175,7 @@ public class MemberService {
                         return true;
                     return t.getAlias() != null && t.getAlias().toLowerCase().contains(alias.trim().toLowerCase());
                 })
+                .limit(limit > 0 ? limit : 100)
                 .collect(Collectors.toList());
     }
 
@@ -231,6 +243,7 @@ public class MemberService {
             // Nếu là OWNER -> Mặc định có toàn bộ quyền
             if (member.getRole() == MembershipRole.OWNER) {
                 permsMap = Map.of(
+                        "conversation_access", Map.of("access", "ALL_CONVERSATIONS"),
                         "settings", Map.of("access", "ALL"),
                         "inbox", Map.of("access", "ALL"),
                         "reports", Map.of("access", "ALL"),
@@ -241,6 +254,7 @@ public class MemberService {
             } else if (permsMap == null || permsMap.isEmpty()) {
                 // Default Agent fallback
                 permsMap = Map.of(
+                        "conversation_access", Map.of("access", "ALL_CONVERSATIONS"),
                         "inbox", Map.of("access", "ALL"),
                         "knowledge", Map.of("access", "ALL"));
             }

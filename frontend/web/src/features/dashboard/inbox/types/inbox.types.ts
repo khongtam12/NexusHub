@@ -1,0 +1,44 @@
+import { CardChannel } from "../components/conversation-list";
+
+export type { CardChannel };
+
+export type InboxCategoryKind = "preset" | "team";
+
+export type InboxPresetCategoryId =
+  | "assigned_to_me"
+  | "mentions"
+  | "created_by_you"
+  | "unassigned"
+  | "needs_teammate_input"
+  | "escalated_handoff"
+  | "pending_snoozed"
+  | "messenger"
+  | "email"
+  | "whatsapp"
+  | "phone"
+  | "all_conversations"
+  | "sla_warning"
+  | "resolved"
+  | "spam";
+
+export type InboxCategory =
+  | {
+      kind: "preset";
+      id: InboxPresetCategoryId;
+    }
+  | {
+      kind: "team";
+      id: string;
+    };
+
+export type InboxCategoryInfo = {
+  raw: string;
+  normalized: string;
+  teamInboxId: string | null;
+  isTeamInbox: boolean;
+  isAssignedToMe: boolean;
+  isUnassigned: boolean;
+  isResolved: boolean;
+  isSpam: boolean;
+  isAll: boolean;
+};

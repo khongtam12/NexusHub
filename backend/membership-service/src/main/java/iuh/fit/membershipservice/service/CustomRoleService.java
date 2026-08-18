@@ -11,7 +11,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
@@ -19,18 +21,37 @@ public class CustomRoleService {
     private final TenantCustomRoleRepository customRoleRepository;
 
     public List<CustomRoleResponse> getCustomRolesByTenantId(String tenantId) {
+        Map<String, CustomRoleResponse> uniqueRoles = new LinkedHashMap<>();
 
-        return customRoleRepository.findAllRolesForTenant(tenantId).stream()
-                .map(r -> CustomRoleResponse.builder()
-                        .id(r.getId())
-                        .name(r.getName())
-                        .description(r.getDescription())
-                        .permissions(r.getPermissions())
-                        .memberCount(r.getMembers() != null ? r.getMembers().size() : 0)
-                        .isSystem(r.isSystem())
-                        .createdAt(r.getCreatedAt())
-                        .build())
-                .toList();
+        customRoleRepository.findAllRolesForTenant(tenantId).forEach(r -> {
+            String key = resolveRoleKey(r);
+            uniqueRoles.putIfAbsent(key, toResponse(r));
+        });
+
+        return uniqueRoles.values().stream().toList();
+    }
+
+    private CustomRoleResponse toResponse(TenantCustomRole role) {
+        return CustomRoleResponse.builder()
+                .id(role.getId())
+                .name(role.getName())
+                .description(role.getDescription())
+                .permissions(role.getPermissions())
+                .memberCount(role.getMembers() != null ? role.getMembers().size() : 0)
+                .isSystem(role.isSystem())
+                .createdAt(role.getCreatedAt())
+                .build();
+    }
+
+    private String resolveRoleKey(TenantCustomRole role) {
+        if (role.isSystem()) {
+            String nameUpper = role.getName() != null ? role.getName().trim().toUpperCase() : "";
+            if ("SYS_OWNER".equals(role.getId()) || nameUpper.contains("OWNER")) return "SYSTEM:OWNER";
+            if ("SYS_ADMIN".equals(role.getId()) || nameUpper.contains("ADMIN")) return "SYSTEM:ADMIN";
+            if ("SYS_AGENT".equals(role.getId()) || nameUpper.contains("AGENT") || nameUpper.contains("TEAMMATE")) return "SYSTEM:AGENT";
+            return "SYSTEM:" + (role.getName() != null ? role.getName().toUpperCase() : role.getId());
+        }
+        return "CUSTOM:" + role.getId();
     }
 
     @Transactional

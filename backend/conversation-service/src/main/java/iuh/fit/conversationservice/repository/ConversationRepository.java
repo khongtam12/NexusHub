@@ -1,6 +1,8 @@
 package iuh.fit.conversationservice.repository;
 
+import iuh.fit.conversationservice.dto.projection.AgentWorkloadProjection;
 import iuh.fit.conversationservice.model.Conversation;
+import iuh.fit.conversationservice.model.ConversationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,13 +16,80 @@ import java.util.List;
 @Repository
 public interface ConversationRepository extends JpaRepository<Conversation, String> {
     List<Conversation> findByAssignedAgentId(String assignedAgentId);
+
     Page<Conversation> findByAssignedAgentIdOrderByLastMessageSentAtDesc(String assignedAgentId, Pageable pageable);
+
     @Query("SELECT c FROM Conversation c WHERE c.contactId = :contactId AND c.status != 'RESOLVED' ORDER BY c.createdAt DESC")
     List<Conversation> findActiveConversationsByContactId(@Param("contactId") String contactId);
 
-    long countByAssignedAgentIdAndStatusNot(String assignedAgentId, iuh.fit.conversationservice.model.ConversationStatus status);
+    long countByAssignedAgentIdAndStatusNot(String assignedAgentId,
+                                            iuh.fit.conversationservice.model.ConversationStatus status);
 
     @Modifying
     @Query("UPDATE Conversation c SET c.contactId = :newContactId WHERE c.contactId = :oldContactId")
     int reassignContactId(@Param("oldContactId") String oldContactId, @Param("newContactId") String newContactId);
+
+    @Query("SELECT COUNT(c) FROM Conversation c WHERE c.assignedAgentId = :memberId AND c.status = 'AGENT_HANDLED'")
+    int countAssignedToMe(@Param("memberId") String memberId);
+
+    @Query("SELECT COUNT(c) FROM Conversation c WHERE c.inbox.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT'")
+    int countUnassignedByTenantId(@Param("tenantId") String tenantId);
+
+    @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT' ORDER BY c.createdAt DESC")
+    List<Conversation> findUnassignedConversationsByTenantId(@Param("tenantId") String tenantId);
+
+    @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT' ORDER BY c.createdAt DESC")
+    Page<Conversation> findUnassignedConversationsByTenantId(@Param("tenantId") String tenantId, Pageable pageable);
+
+    @Query("SELECT COUNT(c) FROM Conversation c WHERE c.status != 'RESOLVED' and c.tenantId = :tenantId")
+    int countAllActive(@Param("tenantId") String tenantId);
+
+    @Query("SELECT COUNT(c) FROM Conversation c WHERE c.status = 'BOT_HANDLED'")
+    int countNeedsTeammateInput();
+
+    @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.inbox.id = :inboxId ORDER BY c.createdAt DESC")
+    List<Conversation> findByTenantIdAndInboxId(@Param("tenantId") String tenantId, @Param("inboxId") String inboxId);
+
+    @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.inbox.id = :inboxId ORDER BY c.createdAt DESC")
+    Page<Conversation> findByTenantIdAndInboxIdPaged(@Param("tenantId") String tenantId, @Param("inboxId") String inboxId, Pageable pageable);
+
+    @Query("SELECT c FROM Conversation c WHERE c.inbox.id = :inboxId ORDER BY c.createdAt DESC")
+    List<Conversation> findByInboxId(@Param("inboxId") String inboxId);
+
+    @Query("SELECT c FROM Conversation c WHERE c.inbox.id = :inboxId ORDER BY c.createdAt DESC")
+    Page<Conversation> findByInboxIdPaged(@Param("inboxId") String inboxId, Pageable pageable);
+
+    @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId and c.status='RESOLVED' ORDER BY c.createdAt DESC")
+    Page<Conversation> findByTenantIdAndStatus_Resolved(@Param("tenantId") String tenantId, Pageable pageable);
+
+    @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId and c.isSpam = true ORDER BY c.createdAt DESC")
+    Page<Conversation> findByTenantIdAndisSpam(@Param("tenantId") String tenantId, Pageable pageable);
+
+    @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId and c.status != 'RESOLVED' ORDER BY c.createdAt DESC")
+    Page<Conversation> getAllConversationActive(@Param("tenantId") String tenantId, Pageable pageable);
+
+    @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT' AND (c.inbox IS NULL OR c.inbox.id IN (SELECT tm.inbox.id FROM TeamInboxMember tm WHERE tm.memberId = :memberId)) ORDER BY c.createdAt DESC")
+    Page<Conversation> findUnassignedConversationsByTenantIdAndMemberId(
+            @Param("tenantId") String tenantId,
+            @Param("memberId") String memberId,
+            Pageable pageable);
+
+    @Query("SELECT c.assignedAgentId AS agentId, COUNT(c) AS activeCount " +
+            "FROM Conversation c " +
+            "WHERE c.assignedAgentId IN :agentIds AND c.status <> iuh.fit.conversationservice.model.ConversationStatus.RESOLVED " +
+            "GROUP BY c.assignedAgentId")
+    List<AgentWorkloadProjection> countActiveByAgentIds(@Param("agentIds") List<String> agentIds);
+
+    long countByAssignedAgentIdAndInboxIdAndStatusNot(
+            String assignedAgentId,
+            String inboxId,
+           ConversationStatus status);
+    @Query("SELECT c.assignedAgentId as agentId, COUNT(c) as count " +
+            "FROM Conversation c " +
+            "WHERE c.assignedAgentId IN :agentIds AND c.inbox.id = :inboxId AND c.status <> 'RESOLVED' " +
+            "GROUP BY c.assignedAgentId")
+    List<AgentWorkloadProjection> countActiveConversationsByAgentIdsAndInbox(
+            @Param("agentIds") List<String> agentIds,
+            @Param("inboxId") String inboxId);
+
 }

@@ -34,7 +34,9 @@ export function RolesTab() {
   };
 
   useEffect(() => {
-    fetchRoles();
+    void (async () => {
+      await fetchRoles();
+    })();
   }, [tenantId]);
 
   const handleDelete = async () => {
@@ -52,16 +54,22 @@ export function RolesTab() {
 
   const isSystemRole = (r: CustomRole) =>
     r.isSystem === true ||
-    (r as any).system === true ||
     r.id === "SYS_OWNER" ||
     r.id === "SYS_ADMIN" ||
-    r.id === "SYS_AGENT" ||
-    r.name === "Owner" ||
-    r.name === "Admin" ||
-    r.name === "Agent / Teammate";
+    r.id === "SYS_AGENT";
 
-  const systemRoles = allRoles.filter(isSystemRole);
-  const customRolesList = allRoles.filter((r) => !isSystemRole(r));
+  const dedupeRoles = (roles: CustomRole[]) => {
+    const seen = new Set<string>();
+    return roles.filter((role) => {
+      const key = role.id || role.name;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  };
+
+  const systemRoles = dedupeRoles(allRoles.filter(isSystemRole));
+  const customRolesList = dedupeRoles(allRoles.filter((r) => !isSystemRole(r)));
 
   return (
     <div className="space-y-6">

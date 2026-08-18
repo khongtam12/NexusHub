@@ -34,8 +34,7 @@ public class AuthorizationFilter implements WebFilter {
             "/api/v1/outbound", "outbound",
             "/api/v1/operator", "operator",
             "/api/v1/apps", "apps_integrations",
-            "/api/v1/data", "data_security"
-    );
+            "/api/v1/data", "data_security");
 
     public AuthorizationFilter(
             ReactiveStringRedisTemplate redisTemplate,
@@ -65,12 +64,14 @@ public class AuthorizationFilter implements WebFilter {
                     log.warn("Redis read error for key={}: {}. Falling back to DB.", cacheKey, e.getMessage());
                     return Mono.empty();
                 })
-                // 2. CACHE MISS: Dùng Mono.defer để chỉ gọi fetchAndCachePermissions khi thực sự rỗng
+                // 2. CACHE MISS: Dùng Mono.defer để chỉ gọi fetchAndCachePermissions khi thực
+                // sự rỗng
                 .switchIfEmpty(Mono.defer(() -> fetchAndCachePermissions(tenantId, userId, cacheKey)))
                 .flatMap(jsonPermissions -> {
                     // 3. Thẩm định quyền ĐỘNG dựa trên JSON
                     if (isForbiddenPath(path, jsonPermissions)) {
-                        log.warn("Blocking forbidden request for path={}, tenantId={}, userId={}", path, tenantId, userId);
+                        log.warn("Blocking forbidden request for path={}, tenantId={}, userId={}", path, tenantId,
+                                userId);
                         exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
                         return exchange.getResponse().setComplete();
                     }
@@ -79,11 +80,11 @@ public class AuthorizationFilter implements WebFilter {
                 })
                 .onErrorResume(e -> {
                     log.error("Unhandled error in AuthorizationFilter for path={}: {}", path, e.getMessage(), e);
-                    // Fail-safe: Nếu filter gặp lỗi bất ngờ, cho phép request trôi tiếp thay vì trả 500
+                    // Fail-safe: Nếu filter gặp lỗi bất ngờ, cho phép request trôi tiếp thay vì trả
+                    // 500
                     return chain.filter(exchange);
                 });
     }
-
 
     private Mono<String> fetchAndCachePermissions(String tenantId, String userId, String cacheKey) {
         return webClient.get()
@@ -114,37 +115,44 @@ public class AuthorizationFilter implements WebFilter {
     }
 
     private boolean isPublicPath(String path) {
-        return path.startsWith("/api/v1/auth") ||
-               path.startsWith("/api/v1/member/invitation/accept") ||
-               path.startsWith("/api/v1/permissions");
+        return path.startsWith("/ws") ||
+                path.startsWith("/api/v1/public") ||
+                path.startsWith("/api/v1/auth") ||
+                path.startsWith("/api/v1/member/invitation/accept") ||
+                path.startsWith("/api/v1/permissions");
     }
 
     /**
      * THẨM ĐỊNH QUYỀN ĐỘNG (GENERIC AUTHORIZATION EVALUATOR)
      */
     private boolean isForbiddenPath(String path, String jsonPermissions) {
-        if (jsonPermissions == null || jsonPermissions.isBlank() || jsonPermissions.equals("{}")) {
-            return false;
-        }
-
         String moduleKey = resolveModuleKey(path);
         if (moduleKey == null) {
             return false;
+        }
+
+        if (jsonPermissions == null || jsonPermissions.isBlank() || jsonPermissions.equals("{}")) {
+            log.warn("Access DENIED for path={} (module={}) because permissions are unavailable", path, moduleKey);
+            return true;
         }
 
         try {
             JsonNode root = objectMapper.readTree(jsonPermissions);
             JsonNode moduleNode = root.get(moduleKey);
 
-            if (moduleNode != null) {
-                String access = moduleNode.path("access").asText("");
-                if ("NONE".equalsIgnoreCase(access) || "OFF".equalsIgnoreCase(access)) {
-                    log.warn("Access DENIED for path={} (module={}) due to access={}", path, moduleKey, access);
-                    return true; // Bị CẤM!
-                }
+            if (moduleNode == null || moduleNode.isNull()) {
+                log.warn("Access DENIED for path={} (module={}) because module permission is missing", path, moduleKey);
+                return true;
+            }
+
+            String access = moduleNode.path("access").asText("");
+            if ("NONE".equalsIgnoreCase(access) || "OFF".equalsIgnoreCase(access)) {
+                log.warn("Access DENIED for path={} (module={}) due to access={}", path, moduleKey, access);
+                return true; // Bị CẤM!
             }
         } catch (Exception e) {
             log.error("Error parsing permissions JSON for path={}", path, e);
+            return true;
         }
 
         return false;

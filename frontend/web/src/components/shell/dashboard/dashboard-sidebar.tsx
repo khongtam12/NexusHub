@@ -99,27 +99,6 @@ export function DashboardSidebar() {
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>("");
   const [workspaceSubmenuOpen, setWorkspaceSubmenuOpen] = useState(false);
 
-  useEffect(() => {
-    // Initial quick load from localStorage to prevent layout flash
-    const storedWorkspaces = localStorage.getItem("workspaces");
-    const storedActiveId = localStorage.getItem("activeWorkspaceId");
-
-    if (storedWorkspaces) {
-      try {
-        const parsed = JSON.parse(storedWorkspaces);
-        setWorkspaces(parsed);
-        if (storedActiveId && parsed.some((w: { id: string }) => w.id === storedActiveId)) {
-          setActiveWorkspaceId(storedActiveId);
-        } else if (parsed.length > 0) {
-          setActiveWorkspaceId(parsed[0].id);
-          localStorage.setItem("activeWorkspaceId", parsed[0].id);
-        }
-      } catch (e) {
-        // Safe check
-      }
-    }
-  }, []);
-
   // Fetch workspaces from the backend dynamically when the user logs in / profile loads
   useEffect(() => {
     if (!cachedUser?.id) return;
@@ -156,7 +135,7 @@ export function DashboardSidebar() {
     };
 
     fetchWorkspaces();
-  }, [cachedUser?.id, router]);
+  }, [cachedUser?.id, cachedUser?.lastActiveTenantId, router]);
 
   // Listen to storage events so changes in the standalone page reflect here immediately if they are open in different tabs
   useEffect(() => {
@@ -166,7 +145,9 @@ export function DashboardSidebar() {
       if (storedWorkspaces) {
         try {
           setWorkspaces(JSON.parse(storedWorkspaces));
-        } catch (e) { }
+        } catch {
+          // Ignore malformed storage
+        }
       }
       if (storedActiveId) {
         setActiveWorkspaceId(storedActiveId);

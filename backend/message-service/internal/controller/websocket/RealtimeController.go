@@ -1,7 +1,12 @@
 package websocket
 
 import (
+	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"iuh.fit/message-service/internal/realtime"
@@ -18,21 +23,67 @@ func NewRealtimeController(r *gin.Engine, hub *realtime.Hub) {
 }
 
 func (h *RealtimeController) HandleWebSocket(c *gin.Context) {
-	// Ví dụ đơn giản: lấy userID từ query, sau này thay bằng token/cookie auth
-	userID := c.Query("userId")
-	if userID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "userId is required"})
-		return
+	appID := c.Query("appId")
+	channelID := c.Query("channelId")
+	originHeader := c.Request.Header.Get("Origin")
+
+	// 1. Kiểm tra tham số định danh
+	if appID == "" && channelID == "" {
+		userID := c.Query("userId")
+		if userID == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Yêu cầu cung cấp appId, channelId hoặc userId!"})
+			return
+		}
+		appID = userID
 	}
 
+	// 2. 🛡️ KIỂM TRA BẢO MẬT ORIGIN (Anti-Spoofing Check)
+	if appID != "" && originHeader != "" {
+		isValidDomain := verifyDomainWithWorkspaceService(appID, originHeader)
+		if !isValidDomain {
+			log.Printf("❌ Rejected WebSocket connection from unverified Origin=%s for appId=%s", originHeader, appID)
+			c.JSON(http.StatusForbidden, gin.H{"error": "Tên miền chưa được xác thực cho Workspace này!"})
+			return
+		}
+	}
+
+	// 3. Upgrade WebSocket Connection
 	conn, err := realtime.Upgrade(c.Writer, c.Request)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"message": "failed to upgrade websocket"})
 		return
 	}
 
-	client := realtime.NewClient(h.hub, conn, userID)
-
+	client := realtime.NewClient(h.hub, conn, appID)
 	go client.WritePump()
 	client.ReadPump()
+}
+
+// verifyDomainWithWorkspaceService gọi REST API sang workspace-service để verify domain
+func verifyDomainWithWorkspaceService(appID string, origin string) bool {
+	if origin == "" || strings.Contains(origin, "localhost") || strings.Contains(origin, "127.0.0.1") {
+		return true
+	}
+
+	baseURL := os.Getenv("WORKSPACE_SERVICE_URL")
+	if baseURL == "" {
+		port := os.Getenv("WORKSPACE_SERVICE_PORT")
+		if port == "" {
+			port = "8082"
+		}
+		baseURL = fmt.Sprintf("http://localhost:%s", port)
+	}
+
+	url := fmt.Sprintf("%s/api/v1/domains/verify-origin?appId=%s&origin=%s", baseURL, appID, origin)
+
+	resp, err := http.Get(url)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		return false
+	}
+	defer resp.Body.Close()
+	var isVerified bool
+	if err := json.NewDecoder(resp.Body).Decode(&isVerified); err != nil {
+		return false
+	}
+	return isVerified
 }

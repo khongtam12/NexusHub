@@ -5,6 +5,8 @@ import iuh.fit.identityservice.model.enums.UserStatus;
 import lombok.*;
 import lombok.experimental.FieldDefaults;
 
+import java.util.List;
+
 @Data
 @Builder
 @NoArgsConstructor
@@ -21,4 +23,7 @@ public class UserDTO {
     String lastActiveTenantId;
     String agentId;
     String tenantRole;
+    String conversationAccess;
+   String appId;
+    List<String> permissions;
 }

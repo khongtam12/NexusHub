@@ -20,6 +20,71 @@ interface ConversationListProps {
   formatTimestamp: (isoString?: string) => string;
 }
 
+interface ChannelMeta {
+  icon: string;
+  label: string;
+  badgeBg: string;
+  textColor: string;
+  containerStyle: string;
+}
+
+function getChannelMeta(channelType?: string): ChannelMeta {
+  const normalized = (channelType || "messenger").toLowerCase();
+  if (normalized === "email") {
+    return {
+      icon: "✉️",
+      label: "Email",
+      badgeBg: "bg-indigo-600",
+      textColor: "text-indigo-400",
+      containerStyle: "bg-indigo-500/15 text-indigo-400 border border-indigo-500/20",
+    };
+  }
+  if (normalized === "whatsapp") {
+    return {
+      icon: "📞",
+      label: "WhatsApp",
+      badgeBg: "bg-emerald-600",
+      textColor: "text-emerald-400",
+      containerStyle: "bg-emerald-500/15 text-emerald-400 border border-emerald-500/20",
+    };
+  }
+  if (normalized === "phone" || normalized === "sms") {
+    return {
+      icon: "☎️",
+      label: "Phone/SMS",
+      badgeBg: "bg-rose-600",
+      textColor: "text-rose-400",
+      containerStyle: "bg-rose-500/15 text-rose-400 border border-rose-500/20",
+    };
+  }
+  if (normalized.includes("zalo")) {
+    return {
+      icon: "📱",
+      label: "Zalo",
+      badgeBg: "bg-blue-600",
+      textColor: "text-blue-400",
+      containerStyle: "bg-blue-500/15 text-blue-400 border border-blue-500/20",
+    };
+  }
+  if (normalized.includes("widget") || normalized.includes("web")) {
+    return {
+      icon: "🌐",
+      label: "Web Widget",
+      badgeBg: "bg-teal-600",
+      textColor: "text-teal-400",
+      containerStyle: "bg-teal-500/15 text-teal-400 border border-teal-500/20",
+    };
+  }
+  // Default: Messenger
+  return {
+    icon: "💬",
+    label: "Messenger",
+    badgeBg: "bg-sky-600",
+    textColor: "text-sky-400",
+    containerStyle: "bg-sky-500/15 text-sky-400 border border-sky-500/20",
+  };
+}
+
 function toCardChannel(channelType?: string): CardChannel {
   const normalized = (channelType || "messenger").toLowerCase();
   if (normalized === "email") return "email";
@@ -76,17 +141,8 @@ export function ConversationList({
           conversations.map((conv) => {
             const isSelected = selectedConvId === conv.id;
             const channel = toCardChannel(conv.channelType);
-            const icon =
-              channel === "email" ? "✉️" : channel === "whatsapp" ? "📞" : channel === "phone" ? "☎️" : "💬";
-            const color =
-              channel === "email"
-                ? "bg-indigo-500"
-                : channel === "whatsapp"
-                  ? "bg-green-500"
-                  : channel === "phone"
-                    ? "bg-rose-500"
-                    : "bg-sky-500";
-
+            const meta = getChannelMeta(conv.channelType);
+            const contactName = conv.contactName || conv.contactId || "Khách hàng";
             const hasUnread = !!(conv.unreadCount && conv.unreadCount > 0);
 
             return (
@@ -94,7 +150,7 @@ export function ConversationList({
                 key={conv.id}
                 onClick={() => onSelectCard(channel, conv.id)}
                 className={[
-                  "w-full text-left p-4 transition-colors flex items-start gap-3.5 group relative",
+                  "w-full text-left p-3.5 transition-colors flex items-start gap-3 group relative",
                   isSelected
                     ? "bg-white/5 border-l-2 border-sky-500"
                     : hasUnread
@@ -102,14 +158,29 @@ export function ConversationList({
                       : "hover:bg-white/2 border-l-2 border-transparent",
                 ].join(" ")}
               >
-                <div
-                  className={[
-                    "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-lg font-bold shadow-sm relative",
-                    color,
-                  ].join(" ")}
-                >
-                  {icon}
-                </div>
+                {/* 🖼️ Avatar thật (kèm Sub-Badge) hoặc Icon Kênh Thương Hiệu 38x38px */}
+                {conv.contactAvatarUrl ? (
+                  <div className="relative shrink-0 h-9 w-9">
+                    <img
+                      src={conv.contactAvatarUrl}
+                      alt={contactName}
+                      className="h-9 w-9 rounded-xl object-cover border border-white/10"
+                    />
+                    <span
+                      className={`absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full text-[9px] text-white shadow-md border border-[#11141b] ${meta.badgeBg}`}
+                      title={meta.label}
+                    >
+                      {meta.icon}
+                    </span>
+                  </div>
+                ) : (
+                  <div
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold shadow-sm ${meta.containerStyle}`}
+                    title={meta.label}
+                  >
+                    {meta.icon}
+                  </div>
+                )}
 
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1.5">
@@ -123,13 +194,13 @@ export function ConversationList({
                     </span>
 
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="text-[10px] text-slate-500">
+                      <span className="text-[10px] text-slate-400 font-medium tabular-nums">
                         {formatTimestamp(conv.lastMessageSentAt)}
                       </span>
 
                       {/* Badge đếm số tin nhắn chưa đọc */}
                       {hasUnread && (
-                        <span className="flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-sky-500 text-[10px] font-extrabold text-white shadow-md animate-in zoom-in duration-150">
+                        <span className="flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-sky-500 text-[10px] font-extrabold text-white shadow-md tabular-nums animate-in zoom-in duration-150">
                           {conv.unreadCount! > 99 ? "99+" : conv.unreadCount}
                         </span>
                       )}
@@ -212,7 +283,7 @@ export function ConversationList({
                         hasUnread ? "font-semibold text-slate-200" : "text-slate-400",
                       ].join(" ")}
                     >
-                      {conv.lastMessageContent}
+                      {conv.lastMessageContent || "Chưa có tin nhắn"}
                     </p>
                   </div>
                 </div>

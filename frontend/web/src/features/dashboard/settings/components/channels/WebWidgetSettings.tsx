@@ -73,6 +73,8 @@ export function WebWidgetSettings() {
     const handleSaveChannel = async (formData: {
         displayName: string;
         title: string;
+        domain?: string;
+        targetInboxId?: string;
         primaryColor: string;
         logoUrl: string;
         welcomeMessage: string;
@@ -81,8 +83,12 @@ export function WebWidgetSettings() {
             // API Update
             const updatedChannel = await channelService.updateChannel(editingChannel.id, {
                 displayName: formData.displayName,
+                domain: formData.domain,
+                targetInboxId: formData.targetInboxId,
                 config: {
                     title: formData.title,
+                    domain: formData.domain,
+                    targetInboxId: formData.targetInboxId,
                     primaryColor: formData.primaryColor,
                     logoUrl: formData.logoUrl,
                     welcomeMessage: formData.welcomeMessage,
@@ -97,8 +103,12 @@ export function WebWidgetSettings() {
                 tenantId: tenantId,
                 channelType: "WEB_WIDGET",
                 displayName: formData.displayName,
+                domain: formData.domain,
+                targetInboxId: formData.targetInboxId,
                 config: {
                     title: formData.title,
+                    domain: formData.domain,
+                    targetInboxId: formData.targetInboxId,
                     primaryColor: formData.primaryColor,
                     logoUrl: formData.logoUrl,
                     welcomeMessage: formData.welcomeMessage,
@@ -108,6 +118,8 @@ export function WebWidgetSettings() {
             setChannels([createdChannel, ...channels]);
             toast.success("Tạo Kênh Web Widget mới thành công");
         }
+        setIsModalOpen(false);
+        setEditingChannel(null);
     };
 
     // Xử lý Xóa Kênh
@@ -193,6 +205,8 @@ export function WebWidgetSettings() {
                 editingChannelId={editingChannel ? editingChannel.id : null}
                 initialDisplayName={editingChannel?.displayName || ""}
                 initialTitle={editingChannel?.config?.title || "Hỗ Trợ Khách Hàng"}
+                initialDomain={editingChannel?.config?.domain || ""}
+                initialTargetInboxId={editingChannel?.config?.targetInboxId || ""}
                 initialPrimaryColor={editingChannel?.config?.primaryColor || "#f97316"}
                 initialLogoUrl={editingChannel?.config?.logoUrl || ""}
                 initialWelcomeMessage={editingChannel?.config?.welcomeMessage || "Xin chào! Chúng tôi có thể giúp gì cho bạn?"}

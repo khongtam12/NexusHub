@@ -19,6 +19,7 @@ interface MessageBubbleProps {
   showSenderHeader?: boolean;
   showAvatar?: boolean;
   currentUserId?: string;
+  contactAvatarUrl?: string;
 }
 
 const QUICK_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "😡"];
@@ -45,6 +46,7 @@ export function MessageBubble({
   showSenderHeader = true,
   showAvatar = true,
   currentUserId,
+  contactAvatarUrl,
 }: MessageBubbleProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedImgIndex, setSelectedImgIndex] = useState(0);
@@ -53,6 +55,8 @@ export function MessageBubble({
   const isCustomer = message.sender_type === "CUSTOMER" || message.direction === "INBOUND";
   const isBot = message.sender_type === "BOT";
   const isAgent = message.sender_type === "AGENT" || message.direction === "OUTBOUND";
+
+  const customerAvatar = message.sender_avatar || contactAvatarUrl;
 
   const hasAttachments = message.attachments && message.attachments.length > 0;
   const shouldShowContent =
@@ -117,9 +121,9 @@ export function MessageBubble({
       {/* Customer Avatar */}
       {isCustomer &&
         (showAvatar ? (
-          <div className="h-8 w-8 shrink-0 rounded-full border border-slate-700 bg-slate-800 overflow-hidden flex items-center justify-center text-xs font-bold text-slate-200">
-            {message.sender_avatar ? (
-              <img src={message.sender_avatar} alt="Customer" className="h-full w-full object-cover" />
+          <div className="h-8 w-8 shrink-0 rounded-full border border-white/10 bg-slate-800 overflow-hidden flex items-center justify-center text-xs font-bold text-slate-200 shadow-sm">
+            {customerAvatar ? (
+              <img src={customerAvatar} alt="Customer" className="h-full w-full object-cover" />
             ) : (
               "👤"
             )}
@@ -131,7 +135,7 @@ export function MessageBubble({
       {/* Bot Avatar */}
       {isBot &&
         (showAvatar ? (
-          <div className="h-8 w-8 shrink-0 rounded-full border border-indigo-500/40 bg-gradient-to-r from-indigo-600 to-purple-600 flex items-center justify-center text-xs font-bold text-white shadow-md">
+          <div className="h-8 w-8 shrink-0 rounded-full border border-indigo-500/40 bg-indigo-600 flex items-center justify-center text-xs font-bold text-white shadow-md">
             🤖
           </div>
         ) : (
@@ -208,9 +212,9 @@ export function MessageBubble({
               onSelectQuotedMessage?.(message.reply.original_message_id)
             }
             title="Nhấn để cuộn đến tin nhắn gốc"
-            className="mb-2.5 p-2.5 rounded-xl bg-black/30 hover:bg-black/50 border-l-4 border-sky-400 border border-white/10 text-xs shadow-inner cursor-pointer transition-all duration-200 group/quote active:scale-[0.98]"
+            className="mb-2.5 p-2.5 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/30 text-xs shadow-inner cursor-pointer transition-all duration-200 group/quote active:scale-[0.98]"
           >
-            <div className="font-bold text-[11px] text-sky-300 mb-0.5 flex items-center justify-between gap-1">
+            <div className="font-bold text-[11px] text-indigo-300 mb-0.5 flex items-center justify-between gap-1">
               <span>{message.reply.sender_name || "Tin nhắn gốc"}</span>
 
             </div>
