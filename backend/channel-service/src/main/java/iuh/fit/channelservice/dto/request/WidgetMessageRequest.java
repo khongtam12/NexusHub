@@ -1,7 +1,9 @@
 package iuh.fit.channelservice.dto.request;
 
-
 import lombok.*;
+
+import java.util.List;
+import java.util.Map;
 
 @Getter
 @Setter
@@ -15,4 +17,7 @@ public class WidgetMessageRequest {
     private String guestName;
     private String guestEmail;
     private String content;
+    private String messageType;
+    private Map<String, Object> reply;
+    private List<Map<String, Object>> attachments;
 }

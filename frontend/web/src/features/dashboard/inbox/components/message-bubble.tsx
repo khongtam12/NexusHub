@@ -19,6 +19,7 @@ interface MessageBubbleProps {
   showSenderHeader?: boolean;
   showAvatar?: boolean;
   currentUserId?: string;
+  contactAvatarUrl?: string;
 }
 
 const QUICK_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "😡"];
@@ -45,6 +46,7 @@ export function MessageBubble({
   showSenderHeader = true,
   showAvatar = true,
   currentUserId,
+  contactAvatarUrl,
 }: MessageBubbleProps) {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedImgIndex, setSelectedImgIndex] = useState(0);
@@ -53,6 +55,8 @@ export function MessageBubble({
   const isCustomer = message.sender_type === "CUSTOMER" || message.direction === "INBOUND";
   const isBot = message.sender_type === "BOT";
   const isAgent = message.sender_type === "AGENT" || message.direction === "OUTBOUND";
+
+  const customerAvatar = message.sender_avatar || contactAvatarUrl;
 
   const hasAttachments = message.attachments && message.attachments.length > 0;
   const shouldShowContent =
@@ -117,9 +121,9 @@ export function MessageBubble({
       {/* Customer Avatar */}
       {isCustomer &&
         (showAvatar ? (
-          <div className="h-8 w-8 shrink-0 rounded-full border border-slate-700 bg-slate-800 overflow-hidden flex items-center justify-center text-xs font-bold text-slate-200">
-            {message.sender_avatar ? (
-              <img src={message.sender_avatar} alt="Customer" className="h-full w-full object-cover" />
+          <div className="h-8 w-8 shrink-0 rounded-full border border-white/10 bg-slate-800 overflow-hidden flex items-center justify-center text-xs font-bold text-slate-200 shadow-sm">
+            {customerAvatar ? (
+              <img src={customerAvatar} alt="Customer" className="h-full w-full object-cover" />
             ) : (
               "👤"
             )}

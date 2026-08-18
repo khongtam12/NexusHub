@@ -82,6 +82,15 @@ public class Tenant {
     private boolean deleted = false;
     @Column(name = "deleted_at")
     private LocalDateTime deletedAt;
+    @Builder.Default
+    @Column(name = "show_teammate_presence", columnDefinition = "boolean default true")
+    private Boolean showTeammatePresence = true;
+    @Builder.Default
+    @Column(name = "auto_away_enabled", columnDefinition = "boolean default true")
+    private Boolean autoAwayEnabled = true;
+    @Builder.Default
+    @Column(name = "auto_away_inactivity_minutes", columnDefinition = "int default 15")
+    private Integer autoAwayInactivityMinutes = 15;
 
     @OneToMany(
             mappedBy = "tenant",

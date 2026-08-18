@@ -17,4 +17,6 @@ public interface MessageClient {
 
     @GetMapping("/api/v1/messages/conversation/{conversationId}")
     Map<String, Object> getConversationMessages(@PathVariable("conversationId") String conversationId);
+    @PostMapping("/api/v1/messages/{messageId}/reactions")
+    Map<String, Object> toggleReaction(@PathVariable("messageId") String messageId, @RequestBody Map<String, Object> body);
 }

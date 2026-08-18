@@ -9,7 +9,7 @@ import { COMPANY_SIZE_OPTIONS } from "@/services/workspace.service";
 
 // Thương hiệu đối tác tin dùng (Dành cho Cột Phải - Bước 1)
 const TRUSTED_LOGOS = [
-    "ANTHROP\\C",
+    "ANTHROPIC",
     "RIOT GAMES",
     "ATLASSIAN",
     "miro",
@@ -188,7 +188,7 @@ export function RegisterForm() {
                 otpCode: code,
             });
 
-            // Tự động Đăng nhập sau khi xác thực thành công
+            // Tự động đăng nhập sau khi xác thực thành công
             await authService.login({ email, password });
 
             // Nếu có Lời mời tham gia Workspace -> Tự động Chấp nhận
@@ -264,7 +264,7 @@ export function RegisterForm() {
                             {/* Banner Lời mời */}
                             {inviteToken && (
                                 <div className="mb-5 rounded-xl bg-indigo-50 border border-indigo-100 p-3.5 text-[12px] text-indigo-700 font-medium text-center">
-                                    🎉 Bạn nhận được lời mời tham gia workspace. Hoàn tất đăng ký để tiếp tục.
+                                    📩 Bạn nhận được lời mời tham gia workspace. Hoàn tất đăng ký để tiếp tục.
                                 </div>
                             )}
 
@@ -431,7 +431,7 @@ export function RegisterForm() {
                                             Set up your workspace
                                         </h1>
                                         <p className="mt-1 text-[13px] text-slate-500">
-                                            Add your company name — it appears on customer-facing surfaces. You can change it later.
+                                            Add your company name as it appears on customer-facing surfaces. You can change it later.
                                         </p>
                                     </div>
 
@@ -516,7 +516,7 @@ export function RegisterForm() {
                                             <span className="font-semibold text-slate-900">{email}</span>
                                         </p>
                                         <p className="mt-1 text-[11px] text-slate-400">
-                                            Open your email client — It may take up to a minute to arrive.
+                                            Open your email client. It may take up to a minute to arrive.
                                         </p>
                                     </div>
 
@@ -536,7 +536,7 @@ export function RegisterForm() {
                                             rel="noreferrer"
                                             className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-slate-700 hover:bg-slate-50 transition"
                                         >
-                                            <span>📫</span> Open Outlook
+                                            <span>📧</span> Open Outlook
                                         </a>
                                     </div>
 

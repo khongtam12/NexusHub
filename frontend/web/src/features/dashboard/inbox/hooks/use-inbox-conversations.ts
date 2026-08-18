@@ -1,0 +1,245 @@
+import { useState, useEffect, useCallback, useMemo } from "react";
+import {
+  conversationService,
+  ConversationDetailItem,
+  ConversationListItem,
+  ConversationPageResult,
+} from "@/services/conversation.service";
+import { CardChannel, InboxCategory, InboxCategoryInfo } from "../types/inbox.types";
+import { toCardChannel, reconcileConversationInVisibleList } from "../utils/inbox-helpers";
+
+interface UseInboxConversationsOptions {
+  inboxCategory: InboxCategory;
+  inboxView: InboxCategoryInfo;
+  currentAgentId: string;
+  tenantId: string;
+}
+
+export function useInboxConversations({
+  inboxCategory,
+  inboxView,
+  currentAgentId,
+  tenantId,
+}: UseInboxConversationsOptions) {
+  const [selectedCard, setSelectedCard] = useState<CardChannel>("messenger");
+  const [selectedConvId, setSelectedConvId] = useState<string>("");
+  const [selectedConversation, setSelectedConversation] = useState<ConversationDetailItem | null>(null);
+
+  const [realConversations, setRealConversations] = useState<ConversationListItem[]>([]);
+  const [isLoadingConversations, setIsLoadingConversations] = useState(true);
+  const [convPage, setConvPage] = useState(0);
+  const [convHasMore, setConvHasMore] = useState(false);
+  const [isLoadingMoreConvs, setIsLoadingMoreConvs] = useState(false);
+  const [realtimeRefreshKey, setRealtimeRefreshKey] = useState(0);
+
+  // Fetch initial conversations list when category, agentId, or tenantId changes
+  useEffect(() => {
+    let isMounted = true;
+    setIsLoadingConversations(true);
+    setSelectedConvId("");
+    setSelectedConversation(null);
+
+    let fetchPromise: Promise<ConversationPageResult>;
+
+    if (inboxCategory.kind === "team") {
+      fetchPromise = conversationService.getConversationsByInboxPaged(inboxCategory.id, tenantId, 0, 15);
+    } else if (inboxCategory.id === "unassigned" && tenantId) {
+      fetchPromise = conversationService.getUnassignedConversationsPaged(tenantId, currentAgentId, 0, 15);
+    } else if (inboxCategory.id === "resolved" && tenantId) {
+      fetchPromise = conversationService.getResolvedConversationsPaged(tenantId, 0, 15);
+    } else if (inboxCategory.id === "spam" && tenantId) {
+      fetchPromise = conversationService.getSpamConversationsPaged(tenantId, 0, 15);
+    } else if (inboxCategory.id === "all_conversations" && tenantId) {
+      fetchPromise = conversationService.getActiveConversationsPaged(tenantId, 0, 15);
+    } else {
+      fetchPromise = conversationService.getConversationsPaged(currentAgentId, 0, 15);
+    }
+
+    fetchPromise
+      .then((res) => {
+        if (!isMounted) return;
+        setRealConversations(res.conversations || []);
+        setConvHasMore(res.hasMore);
+        setConvPage(0);
+
+        if (res.conversations && res.conversations.length > 0) {
+          if (inboxView.isAssignedToMe) {
+            const first = res.conversations[0];
+            setSelectedCard(toCardChannel(first.channelType));
+            setSelectedConvId(first.id);
+          }
+        } else {
+          setRealConversations([]);
+        }
+
+        setIsLoadingConversations(false);
+      })
+      .catch(() => {
+        if (isMounted) setIsLoadingConversations(false);
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [currentAgentId, tenantId, inboxCategory]);
+
+  // Fetch detail for selected conversation
+  useEffect(() => {
+    let isMounted = true;
+
+    if (!selectedConvId || selectedConvId.startsWith("conv-")) {
+      return;
+    }
+
+    conversationService.getConversationById(selectedConvId).then((data) => {
+      if (isMounted) {
+        setSelectedConversation(data);
+      }
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [selectedConvId]);
+
+  const activeConversation = useMemo(() => {
+    const found = realConversations.find((c) => c.id === selectedConvId);
+    if (found) return found;
+    return selectedConversation;
+  }, [realConversations, selectedConvId, selectedConversation]);
+
+  const handleSelectCard = useCallback((channel: CardChannel, convId: string) => {
+    if (selectedConvId === convId) return;
+    setSelectedCard(channel);
+    setSelectedConvId(convId);
+    setSelectedConversation(null);
+
+    setRealConversations((prev) =>
+      prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
+    );
+
+    conversationService.markAsRead(convId).catch((err) => {
+      console.error("Lỗi đánh dấu đã đọc:", err);
+    });
+  }, [selectedConvId]);
+
+  const handleMarkAsRead = useCallback((convId: string) => {
+    setRealConversations((prev) =>
+      prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
+    );
+
+    conversationService.markAsRead(convId).catch((err) => {
+      console.error("Lỗi đánh dấu đã đọc:", err);
+    });
+  }, []);
+
+  const handleMarkAsUnread = useCallback((convId: string) => {
+    setRealConversations((prev) =>
+      prev.map((c) => (c.id === convId ? { ...c, unreadCount: 1 } : c))
+    );
+
+    conversationService.markAsUnread(convId).catch((err) => {
+      console.error("Lỗi đánh dấu chưa đọc:", err);
+    });
+  }, []);
+
+  const handleLoadMoreConversations = useCallback(async () => {
+    if (isLoadingMoreConvs || !convHasMore) return;
+    setIsLoadingMoreConvs(true);
+    const nextPage = convPage + 1;
+    try {
+      let res: ConversationPageResult;
+
+      if (inboxCategory.kind === "team") {
+        res = await conversationService.getConversationsByInboxPaged(inboxCategory.id, tenantId, nextPage, 15);
+      } else if (inboxCategory.id === "unassigned" && tenantId) {
+        res = await conversationService.getUnassignedConversationsPaged(tenantId, currentAgentId, nextPage, 15);
+      } else if (inboxCategory.id === "resolved" && tenantId) {
+        res = await conversationService.getResolvedConversationsPaged(tenantId, nextPage, 15);
+      } else if (inboxCategory.id === "spam" && tenantId) {
+        res = await conversationService.getSpamConversationsPaged(tenantId, nextPage, 15);
+      } else if (inboxCategory.id === "all_conversations" && tenantId) {
+        res = await conversationService.getActiveConversationsPaged(tenantId, nextPage, 15);
+      } else {
+        res = await conversationService.getConversationsPaged(currentAgentId, nextPage, 15);
+      }
+
+      setRealConversations((prev) => {
+        const existingIds = new Set(prev.map((c) => c.id));
+        const newConvs = res.conversations.filter((c: ConversationListItem) => !existingIds.has(c.id));
+        return [...prev, ...newConvs];
+      });
+      setConvHasMore(res.hasMore);
+      setConvPage(nextPage);
+    } catch {
+      // Ignore
+    } finally {
+      setIsLoadingMoreConvs(false);
+    }
+  }, [isLoadingMoreConvs, convHasMore, convPage, currentAgentId, tenantId, inboxCategory]);
+
+  const handleAssignAgent = useCallback(async (targetAgentId: string | null) => {
+    if (!selectedConvId) return;
+    const updated = await conversationService.assignAgent(selectedConvId, targetAgentId);
+    if (updated) {
+      setRealConversations((prev) =>
+        reconcileConversationInVisibleList(prev, selectedConvId, inboxView, currentAgentId, (current) =>
+          current
+            ? {
+                ...current,
+                assignedAgentId: targetAgentId || undefined,
+                status: updated.status || current.status,
+              }
+            : null
+        )
+      );
+      setRealtimeRefreshKey((prev) => prev + 1);
+    }
+  }, [selectedConvId, inboxView, currentAgentId]);
+
+  const handleChangeTeamInbox = useCallback(async (targetInboxId: string) => {
+    if (!selectedConvId) return;
+    const updated = await conversationService.changeConversationInbox(selectedConvId, targetInboxId);
+    if (updated) {
+      setRealConversations((prev) => {
+        return reconcileConversationInVisibleList(prev, selectedConvId, inboxView, currentAgentId, (current) =>
+          current
+            ? {
+                ...current,
+                inboxId: targetInboxId,
+                inboxName: updated.inboxName,
+                assignedAgentId: updated.assignedAgentId,
+                status: updated.status || current.status,
+                isSpam: updated.isSpam,
+              }
+            : null
+        );
+      });
+      setSelectedConversation(updated);
+      setRealtimeRefreshKey((prev) => prev + 1);
+    }
+  }, [selectedConvId, inboxView, currentAgentId]);
+
+  return {
+    selectedCard,
+    setSelectedCard,
+    selectedConvId,
+    setSelectedConvId,
+    selectedConversation,
+    setSelectedConversation,
+    activeConversation,
+    realConversations,
+    setRealConversations,
+    isLoadingConversations,
+    convHasMore,
+    isLoadingMoreConvs,
+    realtimeRefreshKey,
+    setRealtimeRefreshKey,
+    handleSelectCard,
+    handleMarkAsRead,
+    handleMarkAsUnread,
+    handleLoadMoreConversations,
+    handleAssignAgent,
+    handleChangeTeamInbox,
+  };
+}
