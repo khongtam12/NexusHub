@@ -2,6 +2,8 @@ package iuh.fit.identityservice.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
+import com.google.api.client.googleapis.auth.oauth2.GoogleIdTokenVerifier;
 import com.nimbusds.jose.*;
 import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jose.crypto.MACVerifier;
@@ -56,6 +58,7 @@ public class AuthenticationService {
     private final OtpVerificationRepository otpVerificationRepository;
     private final RabbitTemplate rabbitTemplate;
     private final ObjectMapper objectMapper;
+    private final GoogleIdTokenVerifier googleIdTokenVerifier;
     @NonFinal
     @Value("${jwt.signer-key}")
     protected String JWT_SIGNER_KEY;
@@ -103,16 +106,32 @@ public class AuthenticationService {
 
         user = userRepository.saveAndFlush(user);
 
-        String tenantName = (request.getCompanyName() != null && !request.getCompanyName().isBlank())
-                ? request.getCompanyName()
+        TenantResponse tenant = createDefaultWorkspaceFor(user, request.getCompanyName(), request.getMaxAgents());
+        user.setLastActiveTenantId(tenant.getId());
+        userRepository.save(user);
+
+        // Sinh mã OTP và gửi email xác thực qua RabbitMQ
+        generateAndSendOtp(user.getEmail(), user.getFirstName());
+
+        return UserMapper.toUserDTO(user);
+    }
+
+    /**
+     * Tạo workspace + gán user làm thành viên, dùng cho đăng ký thủ công (register) —
+     * nơi form đã thu thập companyName/companySize trước khi gọi API. Đăng ký qua Google
+     * không thu thập được thông tin này nên KHÔNG gọi method này (xem authenticateWithGoogle).
+     */
+    private TenantResponse createDefaultWorkspaceFor(User user, String companyName, Integer maxAgents) {
+        String tenantName = (companyName != null && !companyName.isBlank())
+                ? companyName
                 : (user.getFirstName() + " " + user.getLastName()).trim() + "'s Workspace";
 
         TenantDTO dto = TenantDTO.builder()
                 .creatorUserId(user.getId())
                 .name(tenantName)
-                .maxAgents(request.getMaxAgents() != null ? request.getMaxAgents() : 5)
+                .maxAgents(maxAgents != null ? maxAgents : 5)
                 .build();
-        TenantResponse tenant = workSpaceClient.createTenant(dto);
+        TenantResponse tenant = workSpaceClient.createTenant(dto).getData();
         try {
             CreateTenantMemberRequest rq = CreateTenantMemberRequest.builder()
                     .userId(user.getId())
@@ -125,11 +144,92 @@ public class AuthenticationService {
                     "Notice: Member creation call in identity-service (already created by workspace-service or handled): {}",
                     e.getMessage());
         }
+        return tenant;
+    }
 
-        // Sinh mã OTP và gửi email xác thực qua RabbitMQ
-        generateAndSendOtp(user.getEmail(), user.getFirstName());
+    /**
+     * Đăng nhập/đăng ký bằng Google ID token (Google Identity Services, xác thực phía client).
+     * Không đổi shape của AuthenticationResponse — dùng chung generateToken/generateRefreshTokenAndSave
+     * với luồng đăng nhập thường để CookieUtil/FE xử lý y hệt nhau.
+     */
+    @Transactional
+    public AuthenticationResponse authenticateWithGoogle(GoogleLoginRequest request) {
+        GoogleIdToken idToken;
+        try {
+            idToken = googleIdTokenVerifier.verify(request.getIdToken());
+        } catch (Exception e) {
+            log.warn("Google ID token verify error: {}", e.getMessage());
+            throw new AppException(ErrorCode.GOOGLE_TOKEN_INVALID);
+        }
+        if (idToken == null) {
+            throw new AppException(ErrorCode.GOOGLE_TOKEN_INVALID);
+        }
 
-        return UserMapper.toUserDTO(user);
+        GoogleIdToken.Payload payload = idToken.getPayload();
+        if (!Boolean.TRUE.equals(payload.getEmailVerified())) {
+            throw new AppException(ErrorCode.GOOGLE_EMAIL_NOT_VERIFIED);
+        }
+
+        String googleId = payload.getSubject();
+        String email = payload.getEmail();
+        String firstName = (String) payload.get("given_name");
+        String lastName = (String) payload.get("family_name");
+        String picture = (String) payload.get("picture");
+
+        User existing = userRepository.findByGoogleId(googleId)
+                .or(() -> userRepository.findUserByEmail(email))
+                .orElse(null);
+
+        if (existing != null && existing.getStatus() == UserStatus.SUSPENDED) {
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
+
+        User user;
+
+        if (existing != null) {
+            user = existing;
+            boolean changed = false;
+            if (user.getGoogleId() == null) {
+                user.setGoogleId(googleId);
+                changed = true;
+            }
+            if (user.getAvatarUrl() == null && picture != null) {
+                user.setAvatarUrl(picture);
+                changed = true;
+            }
+            if (user.getStatus() == UserStatus.PENDING_VERIFICATION) {
+                user.setStatus(UserStatus.ACTIVE);
+                changed = true;
+            }
+            if (changed) {
+                user = userRepository.save(user);
+            }
+        } else {
+            // User Google hoàn toàn mới: chỉ tạo tài khoản, KHÔNG tự tạo workspace mặc định.
+            // Không có company name/company size để đặt tên tử tế như luồng register() thu thập
+            // qua form — cứ đăng nhập thẳng vào dashboard sẽ mất bước setup này. Để lastActiveTenantId
+            // trống, FE (login-page.tsx) sẽ tự điều hướng user sang /workspace/new để họ tự chọn.
+            user = User.builder()
+                    .email(email)
+                    .password(passwordEncoder.encode(UUID.randomUUID().toString()))
+                    .googleId(googleId)
+                    .firstName(firstName)
+                    .lastName(lastName)
+                    .avatarUrl(picture)
+                    .status(UserStatus.ACTIVE)
+                    .build();
+            user = userRepository.saveAndFlush(user);
+        }
+
+        String accessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES);
+        String refreshToken = generateRefreshTokenAndSave(user);
+
+        return AuthenticationResponse.builder()
+                .userId(user.getId())
+                .token(accessToken)
+                .refreshToken(refreshToken)
+                .authenticated(true)
+                .build();
     }
 
     @Transactional

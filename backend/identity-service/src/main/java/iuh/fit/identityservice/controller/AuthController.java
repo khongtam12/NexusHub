@@ -22,6 +22,7 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthenticationService authService;
+    private final CookieUtil cookieUtil;
 
 
     @PostMapping("/login")
@@ -29,7 +30,7 @@ public class AuthController {
                                    HttpServletResponse response) {
         try {
             AuthenticationResponse authRes = authService.authenticate(request);
-            CookieUtil.setAuthCookies(response, authRes);
+            cookieUtil.setAuthCookies(response, authRes);
             return ResponseEntity.ok(ApiResponse.success(Map.of(
                     "userId", authRes.getUserId(),
                     "authenticated", authRes.isAuthenticated()
@@ -51,6 +52,35 @@ public class AuthController {
     }
 
 
+    @PostMapping("/google")
+    public ResponseEntity<?> loginWithGoogle(@RequestBody GoogleLoginRequest request,
+                                              HttpServletResponse response) {
+        try {
+            AuthenticationResponse authRes = authService.authenticateWithGoogle(request);
+            cookieUtil.setAuthCookies(response, authRes);
+            return ResponseEntity.ok(ApiResponse.success(Map.of(
+                    "userId", authRes.getUserId(),
+                    "authenticated", authRes.isAuthenticated()
+            )));
+        } catch (AppException e) {
+            ErrorCode errorCode = e.getErrorCode();
+            HttpStatus status = (errorCode == ErrorCode.UNAUTHENTICATED
+                    || errorCode == ErrorCode.GOOGLE_TOKEN_INVALID
+                    || errorCode == ErrorCode.GOOGLE_EMAIL_NOT_VERIFIED)
+                    ? HttpStatus.UNAUTHORIZED : HttpStatus.BAD_REQUEST;
+            return ResponseEntity.status(status).body(ApiResponse.builder()
+                    .status(errorCode.getCode())
+                    .message(errorCode.getMessage())
+                    .build());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.builder()
+                    .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
+                    .message("Đăng nhập Google thất bại, vui lòng thử lại sau")
+                    .build());
+        }
+    }
+
+
     @PostMapping("/register")
     public ResponseEntity<ApiResponse<UserDTO>> register(@RequestBody RegisterRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -60,7 +90,7 @@ public class AuthController {
     public ResponseEntity<?> verifyOtp(@RequestBody VerifyOtpRequest request,HttpServletResponse response) {
         try {
             AuthenticationResponse authRes = authService.verifyOtp(request);
-            CookieUtil.setAuthCookies(response, authRes);
+            cookieUtil.setAuthCookies(response, authRes);
             return ResponseEntity.ok(ApiResponse.success(Map.of(
                     "userId",authRes.getUserId(),
                     "authenticated", true
@@ -137,19 +167,19 @@ public class AuthController {
 
         try {
             AuthenticationResponse authRes = authService.refreshToken(refreshToken);
-            CookieUtil.setAuthCookies(response, authRes);
+            cookieUtil.setAuthCookies(response, authRes);
             return ResponseEntity.ok(ApiResponse.success(Map.of(
                     "userId", authRes.getUserId(),
                     "authenticated", authRes.isAuthenticated()
             )));
         } catch (AppException e) {
-            CookieUtil.clearAuthCookies(response);
+            cookieUtil.clearAuthCookies(response);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
                     .status(e.getErrorCode().getCode())
                     .message(e.getErrorCode().getMessage())
                     .build());
         } catch (Exception e) {
-            CookieUtil.clearAuthCookies(response);
+            cookieUtil.clearAuthCookies(response);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.builder()
                     .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
                     .message("Làm mới token thất bại")
@@ -166,7 +196,7 @@ public class AuthController {
         if (refreshToken != null && !refreshToken.isBlank()) {
             authService.logout(refreshToken);
         }
-        CookieUtil.clearAuthCookies(response);
+        cookieUtil.clearAuthCookies(response);
         return ResponseEntity.ok(ApiResponse.success("Đăng xuất thành công"));
     }
 

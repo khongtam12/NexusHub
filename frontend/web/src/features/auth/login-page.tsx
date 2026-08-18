@@ -1,9 +1,12 @@
 "use client";
 
-import { useState, Suspense } from "react";
+import { useState, useCallback, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Script from "next/script";
 
 import { authService } from "@/services/auth.service";
+
+const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
 type LoginError = {
   data?: {
@@ -50,12 +53,67 @@ function LoginForm() {
     }
   };
 
-  const handleGoogleSignIn = async () => {
-    setError("Google Sign-In chưa được hỗ trợ. Vui lòng đăng nhập bằng email và mật khẩu.");
-  };
+  const handleGoogleCredential = useCallback(
+    async (response: GoogleCredentialResponse) => {
+      setError("");
+      setLoading(true);
+      try {
+        const user = await authService.loginWithGoogle(response.credential);
+        // User Google lần đầu chưa có workspace nào (backend cố ý không tự tạo, xem
+        // AuthenticationService.authenticateWithGoogle) — cho họ tự đặt tên/company size
+        // giống hệt bước 3-4 của luồng đăng ký thủ công, thay vì âm thầm dùng tên mặc định.
+        if (!user.lastActiveTenantId) {
+          router.push("/workspace/new");
+        } else {
+          router.push(redirectUrl);
+        }
+      } catch (err: unknown) {
+        const backendError = err as LoginError;
+        const backendMsg =
+          backendError.data?.message ||
+          backendError.message ||
+          "Đăng nhập Google thất bại. Vui lòng thử lại.";
+        setError(backendMsg);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [router, redirectUrl]
+  );
+
+  const googleButtonRef = useRef<HTMLDivElement>(null);
+
+  // Dùng renderButton (popup OAuth cổ điển) thay vì prompt()/One Tap — prompt() phụ thuộc 1 request
+  // trạng thái qua cookie bên thứ 3 tới accounts.google.com mà trình duyệt hiện đại chặn mặc định,
+  // khiến One Tap fail âm thầm hoặc báo nhầm lỗi "origin not allowed". renderButton không có vấn đề này.
+  const initializeGoogle = useCallback(() => {
+    if (!GOOGLE_CLIENT_ID || !window.google?.accounts?.id || !googleButtonRef.current) return;
+
+    window.google.accounts.id.initialize({
+      client_id: GOOGLE_CLIENT_ID,
+      callback: handleGoogleCredential,
+    });
+
+    const width = Math.min(googleButtonRef.current.clientWidth || 350, 400);
+    window.google.accounts.id.renderButton(googleButtonRef.current, {
+      theme: "filled_black",
+      size: "large",
+      shape: "pill",
+      text: "signin_with",
+      logo_alignment: "left",
+      width,
+    });
+  }, [handleGoogleCredential]);
 
   return (
     <div className="flex min-h-screen flex-col bg-white font-sans antialiased text-slate-800">
+      {GOOGLE_CLIENT_ID && (
+        <Script
+          src="https://accounts.google.com/gsi/client"
+          strategy="afterInteractive"
+          onLoad={initializeGoogle}
+        />
+      )}
       <header className="flex w-full items-center justify-between px-6 py-5 md:px-[60px]">
         <div className="flex items-center">
           <div
@@ -114,7 +172,16 @@ function LoginForm() {
             )}
           </div>
 
-          <div className="rounded-[20px] border border-slate-100 bg-white p-8 px-9 shadow-[0_8px_40px_rgba(0,0,0,0.03)]">
+          <div className="relative rounded-[20px] border border-slate-100 bg-white p-8 px-9 shadow-[0_8px_40px_rgba(0,0,0,0.03)]">
+            {loading && (
+              <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-[20px] bg-white/85 backdrop-blur-[1px]">
+                <svg className="h-7 w-7 animate-spin text-slate-900" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                </svg>
+                <span className="text-[13px] font-medium text-slate-500">Đang đăng nhập...</span>
+              </div>
+            )}
             <h1
               className="mb-8 text-center font-serif text-[32px] font-normal tracking-tight text-[#111111]"
               style={{ fontFamily: "var(--app-font-serif)" }}
@@ -128,20 +195,15 @@ function LoginForm() {
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={handleGoogleSignIn}
-              disabled={loading}
-              className="flex w-full cursor-pointer items-center justify-center gap-3 rounded-full bg-[#111111] py-3.5 text-[14px] font-semibold text-white shadow-sm transition hover:bg-[#222222] active:bg-[#000000]"
-            >
-              <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24">
-                <path fill="#ea4335" d="M12 5.04c1.66 0 3.2.57 4.38 1.69l3.27-3.27C17.67 1.54 14.98 0 12 0 7.35 0 3.37 2.67 1.48 6.56l3.86 3C6.26 6.94 8.91 5.04 12 5.04z" />
-                <path fill="#4285f4" d="M23.49 12.27c0-.81-.07-1.59-.2-2.36H12v4.51h6.46c-.29 1.48-1.14 2.73-2.4 3.56l3.77 2.92c2.2-2.03 3.66-5.02 3.66-8.63z" />
-                <path fill="#fbbc05" d="M5.34 14.28c-.25-.74-.39-1.53-.39-2.35 0-.82.14-1.61.39-2.35L1.48 6.56C.54 8.2.01 10.04.01 12s.53 3.8 1.47 5.44l3.86-3.16z" />
-                <path fill="#34a853" d="M12 24c3.24 0 5.97-1.07 7.96-2.91l-3.77-2.92c-1.05.7-2.39 1.13-4.19 1.13-3.09 0-5.74-1.9-6.66-4.52l-3.86 3C3.37 21.33 7.35 24 12 24z" />
-              </svg>
-              <span>Sign in with Google</span>
-            </button>
+            <div
+              ref={googleButtonRef}
+              className={`flex w-full justify-center ${loading ? "pointer-events-none opacity-60" : ""}`}
+            />
+            {!GOOGLE_CLIENT_ID && (
+              <p className="mt-2 text-center text-[11px] text-slate-400">
+                Google Sign-In chưa được cấu hình (thiếu NEXT_PUBLIC_GOOGLE_CLIENT_ID).
+              </p>
+            )}
 
             <div className="relative my-7 flex items-center justify-center">
               <div className="w-full border-t border-slate-100" />
@@ -244,14 +306,14 @@ function LoginForm() {
 
             <div className="mt-6 text-center">
               <a
-                href="#"
+                href="/register"
                 onClick={(e) => {
                   e.preventDefault();
-                  alert("Redirecting to SAML single sign-on...");
+                  router.push("/register");
                 }}
                 className="text-xs text-slate-400 hover:text-slate-700 hover:underline"
               >
-                Sign in with SAML SSO
+                Don&apos;t have an account? Register
               </a>
             </div>
           </div>

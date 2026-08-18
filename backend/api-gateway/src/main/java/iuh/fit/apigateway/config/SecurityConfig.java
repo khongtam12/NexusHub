@@ -20,6 +20,7 @@ import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 import org.springframework.web.server.WebFilter;
 
 import javax.crypto.spec.SecretKeySpec;
+import java.util.Arrays;
 import java.util.List;
 
 @Configuration
@@ -27,11 +28,17 @@ public class SecurityConfig {
         @Value("${jwt.signer-key}")
         private String SECRET;
 
+        // Dev mặc định: localhost:3000/5173/5174. Production: set qua env CORS_ALLOWED_ORIGINS
+        // (danh sách domain FE, phân tách bằng dấu phẩy) — không cần sửa code.
+        @Value("${app.cors.allowed-origins}")
+        private String allowedOrigins;
+
         @Bean
         @Order(1)
         public SecurityWebFilterChain publicFilterChain(ServerHttpSecurity http) {
                 return http.securityMatcher(pathMatchers(
                                 "/api/v1/auth/login",
+                                "/api/v1/auth/google",
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/verify-otp",
                                 "/api/v1/auth/resend-otp",
@@ -127,11 +134,10 @@ public class SecurityConfig {
         public CorsConfigurationSource corsConfigurationSource() {
                 CorsConfiguration config = new CorsConfiguration();
 
-                config.setAllowedOriginPatterns(List.of(
-                                "*",
-                                "http://localhost:5173",
-                                "http://localhost:5174",
-                                "http://localhost:3000"));
+                config.setAllowedOriginPatterns(Arrays.stream(allowedOrigins.split(","))
+                                .map(String::trim)
+                                .filter(origin -> !origin.isBlank())
+                                .toList());
                 config.setAllowedMethods(List.of("*"));
                 config.setAllowedHeaders(List.of("*"));
                 config.setExposedHeaders(List.of("Set-Cookie", "Authorization"));

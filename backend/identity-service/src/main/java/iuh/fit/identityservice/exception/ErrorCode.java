@@ -14,6 +14,8 @@ public enum ErrorCode {
     USEREMAIL_EXISTED(1010, "Email đã tồn tại"),
     OTP_NOT_VERIFIED(1011, "Email chưa được xác thực OTP"),
     PASSWORD_INCORRECT(1012, "Mật khẩu hiện tại không chính xác"),
+    GOOGLE_TOKEN_INVALID(1013, "Token Google không hợp lệ hoặc đã hết hạn"),
+    GOOGLE_EMAIL_NOT_VERIFIED(1014, "Email Google chưa được xác thực"),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

@@ -2,9 +2,12 @@ package iuh.fit.identityservice.util;
 
 import iuh.fit.identityservice.dto.response.AuthenticationResponse;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
+import org.springframework.stereotype.Component;
 
+@Component
 public class CookieUtil {
 
     // Access token: 15 phút
@@ -13,52 +16,69 @@ public class CookieUtil {
     // Refresh token: 7 ngày
     private static final long REFRESH_TOKEN_MAX_AGE = 7 * 24 * 60 * 60;
 
+    // Dev mặc định: secure=false, sameSite=Lax, domain trống (host-only cookie).
+    // Production: set qua env COOKIE_SECURE / COOKIE_SAME_SITE / COOKIE_DOMAIN — không cần sửa code.
+    @Value("${app.cookie.secure:false}")
+    private boolean cookieSecure;
+
+    @Value("${app.cookie.same-site:Lax}")
+    private String cookieSameSite;
+
+    @Value("${app.cookie.domain:}")
+    private String cookieDomain;
+
     /**
      * Ghi access_token và refresh_token vào HttpOnly Cookie.
      */
-    public static void setAuthCookies(HttpServletResponse response, AuthenticationResponse authRes) {
-        ResponseCookie accessCookie = ResponseCookie.from("access_token", authRes.getToken())
+    public void setAuthCookies(HttpServletResponse response, AuthenticationResponse authRes) {
+        ResponseCookie.ResponseCookieBuilder accessBuilder = ResponseCookie.from("access_token", authRes.getToken())
                 .httpOnly(true)
-                .secure(false) // false để hoạt động trên HTTP localhost (dev)
-                .sameSite("Lax") // Lax cho phép gửi cookie cross-site trong same-origin
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
                 .path("/")
-                .maxAge(ACCESS_TOKEN_MAX_AGE)
-                .build();
+                .maxAge(ACCESS_TOKEN_MAX_AGE);
+        applyDomain(accessBuilder);
 
-        ResponseCookie refreshCookie = ResponseCookie.from("refresh_token", authRes.getRefreshToken())
+        ResponseCookie.ResponseCookieBuilder refreshBuilder = ResponseCookie.from("refresh_token", authRes.getRefreshToken())
                 .httpOnly(true)
-                .secure(false) // false để hoạt động trên HTTP localhost (dev)
-                .sameSite("Lax")
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
                 .path("/api/v1/auth") // Thu hẹp path — chỉ gửi tới /auth/refresh & /auth/logout
-                .maxAge(REFRESH_TOKEN_MAX_AGE)
-                .build();
+                .maxAge(REFRESH_TOKEN_MAX_AGE);
+        applyDomain(refreshBuilder);
 
-        response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
-        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, accessBuilder.build().toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, refreshBuilder.build().toString());
     }
 
     /**
      * Xóa access_token và refresh_token khỏi trình duyệt bằng cách set maxAge=0.
      */
-    public static void clearAuthCookies(HttpServletResponse response) {
-        ResponseCookie accessCookie = ResponseCookie.from("access_token", "")
+    public void clearAuthCookies(HttpServletResponse response) {
+        ResponseCookie.ResponseCookieBuilder accessBuilder = ResponseCookie.from("access_token", "")
                 .httpOnly(true)
-                .secure(false)
-                .sameSite("Lax")
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
                 .path("/")
-                .maxAge(0)
-                .build();
+                .maxAge(0);
+        applyDomain(accessBuilder);
 
-        ResponseCookie refreshCookie = ResponseCookie.from("refresh_token", "")
+        ResponseCookie.ResponseCookieBuilder refreshBuilder = ResponseCookie.from("refresh_token", "")
                 .httpOnly(true)
-                .secure(false)
-                .sameSite("Lax")
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
                 .path("/api/v1/auth") // Phải khớp path khi set cookie, nếu không browser không xóa được
-                .maxAge(0)
-                .build();
+                .maxAge(0);
+        applyDomain(refreshBuilder);
 
-        response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
-        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, accessBuilder.build().toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, refreshBuilder.build().toString());
+    }
+
+    private void applyDomain(ResponseCookie.ResponseCookieBuilder builder) {
+        if (cookieDomain != null && !cookieDomain.isBlank()) {
+            builder.domain(cookieDomain);
+        }
     }
 
     /**
