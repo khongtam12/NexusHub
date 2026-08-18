@@ -8,6 +8,8 @@ volumes:
   postgres_data_v18:
   redis_data:
   rabbitmq_data:
+  qdrant_data:
+  opensearch_data:
 
 services:
   postgres:
@@ -49,6 +51,34 @@ services:
       - "${RABBITMQ_MANAGEMENT_PORT}:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - nexushub-net
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    container_name: nexushub-qdrant
+    restart: always
+    mem_limit: 1g
+    ports:
+      - "${QDRANT_PORT}:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      - nexushub-net
+
+  opensearch:
+    image: opensearchproject/opensearch:2.19.1
+    container_name: nexushub-opensearch
+    restart: always
+    mem_limit: 1g
+    environment:
+      discovery.type: single-node
+      plugins.security.disabled: "true"
+      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+    ports:
+      - "${OPENSEARCH_PORT}:9200"
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
     networks:
       - nexushub-net
 
@@ -283,6 +313,36 @@ services:
     depends_on:
       - postgres
       - rabbitmq
+    networks:
+      - nexushub-net
+
+  ai-service:
+    build:
+      context: ./backend/ai-service
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: nexushub-ai-service
+    restart: always
+    mem_limit: 1g
+    ports:
+      - "${AI_SERVICE_PORT}:8090"
+    environment:
+      PORT: 8090
+      REDIS_ADDR: ${REDIS_ADDR}
+      CONTACT_SERVICE_BASE_URL: ${CONTACT_SERVICE_BASE_URL}
+      CONVERSATION_SERVICE_BASE_URL: ${CONVERSATION_SERVICE_BASE_URL}
+      MESSAGE_SERVICE_BASE_URL: ${MESSAGE_SERVICE_BASE_URL}
+      CHANNEL_SERVICE_BASE_URL: ${CHANNEL_SERVICE_BASE_URL}
+      QDRANT_URL: http://qdrant:6333
+      OPENSEARCH_URL: http://opensearch:9200
+      MONGO_URI_TRACE: ${MONGO_URI_AI_SERVICE}
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+    depends_on:
+      - redis
+      - qdrant
+      - opensearch
     networks:
       - nexushub-net
 
