@@ -16,7 +16,7 @@ func NewRealtimeService(hub *realtime.Hub) *RealtimeService {
 	return &RealtimeService{hub: hub}
 }
 
-func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspaceID, content, senderType, senderID, messageType string, reply *domain.Reply, attachments []domain.Attachment) {
+func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspaceID, content, senderType, senderID, messageType string, reply *domain.Reply, attachments []domain.Attachment, isInternal bool, mentionedAgentIDs []string) {
 	event := dto.RealtimeEvent{
 		Type:        "message.created",
 		Scope:       "conversation",
@@ -24,24 +24,47 @@ func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspa
 		WorkspaceID: workspaceID,
 		Timestamp:   time.Now(),
 		Data: map[string]any{
-			"messageId":       msgID,
-			"id":              msgID,
-			"content":         content,
-			"senderType":      senderType,
-			"sender_type":     senderType,
-			"senderId":        senderID,
-			"sender_id":       senderID,
-			"conversationId":  conversationID,
-			"conversation_id": conversationID,
-			"messageType":     messageType,
-			"message_type":    messageType,
-			"reply":           reply,
-			"attachments":     attachments,
+			"messageId":          msgID,
+			"id":                 msgID,
+			"content":            content,
+			"senderType":         senderType,
+			"sender_type":        senderType,
+			"senderId":           senderID,
+			"sender_id":          senderID,
+			"conversationId":     conversationID,
+			"conversation_id":    conversationID,
+			"messageType":        messageType,
+			"message_type":       messageType,
+			"reply":              reply,
+			"attachments":        attachments,
+			"isInternal":         isInternal,
+			"is_internal":        isInternal,
+			"mentionedAgentIds":  mentionedAgentIDs,
 		},
 	}
 
 	s.hub.Broadcast("conversation:"+conversationID, event)
 	s.hub.Broadcast("conversations", event)
+	// Nếu là ghi chú nội bộ có @mention, phát thêm kênh mentions cho từng agent được tag
+	if isInternal && len(mentionedAgentIDs) > 0 {
+		for _, agentID := range mentionedAgentIDs {
+			if agentID == "" {
+				continue
+			}
+			s.hub.Broadcast("mentions:"+agentID, dto.RealtimeEvent{
+				Type:      "mention.created",
+				Scope:     "agent",
+				ScopeID:   agentID,
+				Timestamp: event.Timestamp,
+				Data: map[string]any{
+					"conversationId":    conversationID,
+					"messageId":         msgID,
+					"mentionedByAgent": senderID,
+					"content":           content,
+				},
+			})
+		}
+	}
 	if workspaceID != "" {
 		s.hub.Broadcast("workspace:"+workspaceID+":conversations", event)
 	}

@@ -43,6 +43,8 @@ export function useInboxConversations({
 
     if (inboxCategory.kind === "team") {
       fetchPromise = conversationService.getConversationsByInboxPaged(inboxCategory.id, tenantId, 0, 15);
+    } else if (inboxCategory.id === "mentions" && tenantId) {
+      fetchPromise = conversationService.getMentionedConversationsPaged(tenantId, currentAgentId, 0, 15);
     } else if (inboxCategory.id === "unassigned" && tenantId) {
       fetchPromise = conversationService.getUnassignedConversationsPaged(tenantId, currentAgentId, 0, 15);
     } else if (inboxCategory.id === "resolved" && tenantId) {
@@ -152,6 +154,8 @@ export function useInboxConversations({
 
       if (inboxCategory.kind === "team") {
         res = await conversationService.getConversationsByInboxPaged(inboxCategory.id, tenantId, nextPage, 15);
+      } else if (inboxCategory.id === "mentions" && tenantId) {
+        res = await conversationService.getMentionedConversationsPaged(tenantId, currentAgentId, nextPage, 15);
       } else if (inboxCategory.id === "unassigned" && tenantId) {
         res = await conversationService.getUnassignedConversationsPaged(tenantId, currentAgentId, nextPage, 15);
       } else if (inboxCategory.id === "resolved" && tenantId) {

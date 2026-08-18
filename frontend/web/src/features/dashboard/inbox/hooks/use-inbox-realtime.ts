@@ -54,14 +54,16 @@ export function useInboxRealtime({
           rawContent ||
           (hasAttachments
             ? attachments.some(
-                (a) =>
-                  a.mime_type.startsWith("image/") ||
-                  /\.(png|jpg|jpeg|gif|webp)$/i.test(a.file_name || a.file_url || "")
-              )
+              (a) =>
+                a.mime_type.startsWith("image/") ||
+                /\.(png|jpg|jpeg|gif|webp)$/i.test(a.file_name || a.file_url || "")
+            )
               ? "[Hình ảnh]"
               : "[Tệp đính kèm]"
             : "");
         const msgType = incomingData.messageType || incomingData.message_type || (hasAttachments ? "MEDIA" : "TEXT");
+
+        const isInternalMsg = Boolean(incomingData.isInternal || incomingData.is_internal);
 
         if (targetId === selectedConvId) {
           setMessages((prev) => {
@@ -77,13 +79,14 @@ export function useInboxRealtime({
                 conversation_id: targetId,
                 content: displayContent,
                 sender_type: senderType,
-                direction: isAgentSender ? "OUTBOUND" : "INBOUND",
+                direction: isInternalMsg ? "INTERNAL" : isAgentSender ? "OUTBOUND" : "INBOUND",
                 sender_id: incomingData.senderId || "system",
                 delivery_status: "SENT",
                 sent_at: nowIso,
                 message_type: msgType,
                 attachments,
                 reply: incomingData.reply,
+                is_internal: isInternalMsg,
               },
             ];
           });
@@ -237,6 +240,19 @@ export function useInboxRealtime({
             msg.id === messageId ? { ...msg, reactions: reactions || [] } : msg
           )
         );
+      }
+      if (payload.type === "mention.created" && payload.data) {
+        const data = payload.data;
+        if (data.mentionedAgentId === currentAgentId) {
+          playChime();
+          showToast({
+            conversationId: data.conversationId,
+            contactName: data.contactName || "Bạn được @mention",
+            content: data.preview || "Bạn vừa được nhắc đến trong ghi chú nội bộ",
+            channelType: data.channelType,
+          });
+          setRealtimeRefreshKey((prev) => prev + 1);
+        }
       }
     },
   });

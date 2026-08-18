@@ -182,6 +182,8 @@ function InboxPageContent() {
           replyingToMessage={replyingToMessage}
           onCancelReply={() => setReplyingToMessage(null)}
           currentUserId={user?.id || currentAgentId}
+          tenantId={tenantId}
+          currentUserRole={user?.tenantRole}
         />
 
         <InboxDetailsSidebar

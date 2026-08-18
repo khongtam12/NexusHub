@@ -37,12 +37,16 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 
 	go func() {
 		event := dto.MessageCreateEvent{
-			ConversationID: msg.ConversationID,
-			Content:        msg.Content,
-			SenderType:     string(msg.SenderType),
-			SenderID:       msg.SenderID,
-			SentAt:         msg.SentAt,
+			MessageID:         msg.ID,
+			ConversationID:    msg.ConversationID,
+			Content:           msg.Content,
+			SenderType:        string(msg.SenderType),
+			SenderID:          msg.SenderID,
+			SentAt:            msg.SentAt,
+			IsInternal:        msg.IsInternal,
+			MentionedAgentIDs: msg.MentionedAgentIDs,
 		}
+
 		if msg.Reply.OriginalMessageID != "" {
 			event.Reply = &msg.Reply
 		}
@@ -67,6 +71,8 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 			string(msg.MessageType),
 			replyPtr,
 			msg.Attachments,
+			msg.IsInternal,
+			msg.MentionedAgentIDs,
 		)
 	}
 	return msg, nil

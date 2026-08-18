@@ -138,6 +138,27 @@ public class ConversationController {
             @RequestBody ChangeConversationInboxRequest request) {
         return ApiResponse.success(conversationService.changeConversationInbox(id, request.getInboxId()));
     }
+    @GetMapping("/mentions")
+    public ApiResponse<?> getMentions(
+            @RequestParam String tenantId,
+            @RequestParam String agentId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size) {
+        return ApiResponse.success(conversationService.getMentions(tenantId, agentId, page, size));
+    }
+
+    @PutMapping("/mentions/{mentionId}/read")
+    public ApiResponse<Void> markMentionAsRead(@PathVariable String mentionId) {
+        conversationService.markMentionAsRead(mentionId);
+        return ApiResponse.success(null);
+    }
+
+    @GetMapping("/mentions/unread-count")
+    public ApiResponse<Long> getUnreadMentionCount(
+            @RequestParam String tenantId,
+            @RequestParam String agentId) {
+        return ApiResponse.success(conversationService.countUnreadMentions(tenantId, agentId));
+    }
 
 
 }

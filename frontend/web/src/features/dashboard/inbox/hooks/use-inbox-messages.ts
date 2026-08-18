@@ -13,6 +13,11 @@ interface UseInboxMessagesOptions {
   setRealConversations: React.Dispatch<React.SetStateAction<ConversationListItem[]>>;
 }
 
+interface SendMessageOptions {
+  isInternal?: boolean;
+  mentionedAgentIds?: string[];
+}
+
 export function useInboxMessages({
   selectedConvId,
   selectedConversation,
@@ -31,6 +36,8 @@ export function useInboxMessages({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const topSentinelRef = useRef<HTMLDivElement>(null);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [composerMode, setComposerMode] = useState<"reply" | "internal_note">("reply");
+  const [mentionedAgentIds, setMentionedAgentIds] = useState<string[]>([]);
 
   // Load 20 newest messages when selecting a new conversation
   useEffect(() => {
@@ -165,7 +172,7 @@ export function useInboxMessages({
     return list;
   }, [messages]);
 
-  const handleSendMessage = useCallback(async (filesToSend?: File[]) => {
+  const handleSendMessage = useCallback(async (filesToSend?: File[], options?: SendMessageOptions) => {
     const hasFiles = filesToSend && filesToSend.length > 0;
     if (!replyText.trim() && !hasFiles) return;
     if (!selectedConvId) return;
@@ -225,9 +232,9 @@ export function useInboxMessages({
 
     const newMsg = await messageService.sendMessage({
       conversation_id: targetConvId,
-      direction: "OUTBOUND",
+      direction: options?.isInternal ? "INTERNAL" : "OUTBOUND",
       sender_type: "AGENT",
-      sender_id: user?.id || "agent-current",
+      sender_id: currentAgentId || user?.id || "agent-current",
       sender_name: user?.name || "Tám Khổng (Agent)",
       message_type: attachments.length > 0 ? "MEDIA" : "TEXT",
       content: displayContent,
@@ -245,6 +252,8 @@ export function useInboxMessages({
         : undefined,
       attachments: attachments.length > 0 ? attachments : undefined,
       delivery_status: "READ",
+      is_internal: options?.isInternal ?? false,
+      mentioned_agent_ids: options?.mentionedAgentIds ?? [],
     });
 
     setReplyingToMessage(null);

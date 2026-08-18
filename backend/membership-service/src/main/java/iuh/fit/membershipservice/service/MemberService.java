@@ -139,7 +139,7 @@ public class MemberService {
                             .id(m.getId())
                             .tenantId(m.getTenantId())
                             .userId(m.getUserId())
-                            .agentId(m.getUserId())
+                            .agentId(m.getId())
                             .name(name)
                             .email(email)
                             .avatarUrl(user != null ? user.getAvatarUrl() : null)

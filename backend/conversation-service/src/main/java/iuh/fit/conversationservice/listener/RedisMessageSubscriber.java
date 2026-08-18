@@ -3,7 +3,9 @@ package iuh.fit.conversationservice.listener;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import iuh.fit.conversationservice.dto.event.MessageCreatedEvent;
 import iuh.fit.conversationservice.model.Conversation;
+import iuh.fit.conversationservice.model.ConversationMention;
 import iuh.fit.conversationservice.model.ConversationStatus;
+import iuh.fit.conversationservice.repository.ConversationMentionRepository;
 import iuh.fit.conversationservice.repository.ConversationRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -22,12 +24,14 @@ public class RedisMessageSubscriber implements MessageListener {
     private final ConversationRepository conversationRepository;
     private final ObjectMapper objectMapper = new ObjectMapper()
             .registerModule(new JavaTimeModule());
+    private final ConversationMentionRepository conversationMentionRepository;
 
-    @Value("${app.timezone:Asia/Ho_Chi_Minh}")
-    private String appTimezone;
+//    @Value("${app.timezone:Asia/Ho_Chi_Minh}")
+//    private String appTimezone;
 
-    public RedisMessageSubscriber(ConversationRepository conversationRepository) {
+    public RedisMessageSubscriber(ConversationRepository conversationRepository, ConversationMentionRepository conversationMentionRepository) {
         this.conversationRepository = conversationRepository;
+        this.conversationMentionRepository = conversationMentionRepository;
     }
 
     @Override
@@ -39,28 +43,64 @@ public class RedisMessageSubscriber implements MessageListener {
             // Tìm conversation và cập nhật lastMessage vào Postgres
             Conversation conv = conversationRepository.findById(event.getConversationId()).orElse(null);
             if (conv != null) {
-                ZoneId zoneId =ZoneId.of(appTimezone);
+                // Fix: Instant cần ZoneId để convert sang LocalDateTime
                 LocalDateTime localTime = event.getSentAt() != null
-                        ? event.getSentAt().atZoneSameInstant(zoneId).toLocalDateTime()
-                        : LocalDateTime.now(zoneId);
-                conv.setLastMessageContent(event.getContent());
-                conv.setLastMessageSentAt(localTime);
-                conv.setLastMessageSenderType(event.getSenderType());
-                conv.setUpdatedAt(LocalDateTime.now(zoneId));
-                conv.setUnreadCount(0);
+                        ? LocalDateTime.ofInstant(event.getSentAt(), ZoneId.of("UTC"))
+                        : LocalDateTime.now();
 
-                if ("AGENT".equals(event.getSenderType())
-                        && event.getSenderId() != null && !event.getSenderId().isBlank()
-                        && (conv.getAssignedAgentId() == null || conv.getAssignedAgentId().isBlank())) {
-                    conv.setAssignedAgentId(event.getSenderId());
-                    conv.setStatus(ConversationStatus.AGENT_HANDLED);
-                    log.info(" Self-assigned conversation {} to agent {} on reply",
-                            conv.getId(), event.getSenderId());
+                // Chỉ cập nhật lastMessage nếu không phải ghi chú nội bộ
+                if (!Boolean.TRUE.equals(event.getIsInternal())) {
+                    conv.setLastMessageContent(event.getContent());
+                    conv.setLastMessageSentAt(localTime);
+                    conv.setLastMessageSenderType(event.getSenderType());
+                    conv.setUpdatedAt(LocalDateTime.now());
+                    conv.setUnreadCount(0);
+
+                    if ("AGENT".equals(event.getSenderType())
+                            && event.getSenderId() != null && !event.getSenderId().isBlank()
+                            && (conv.getAssignedAgentId() == null || conv.getAssignedAgentId().isBlank())) {
+                        conv.setAssignedAgentId(event.getSenderId());
+                        conv.setStatus(ConversationStatus.AGENT_HANDLED);
+                        log.info("Self-assigned conversation {} to agent {} on reply",
+                                conv.getId(), event.getSenderId());
+                    }
+
+                    conversationRepository.save(conv);
+                    log.info("Successfully updated lastMessage for conversationId={}", event.getConversationId());
                 }
 
+                // Tạo bản ghi mention nếu là ghi chú nội bộ có @mention
+                if (Boolean.TRUE.equals(event.getIsInternal())
+                        && event.getMentionedAgentIds() != null
+                        && !event.getMentionedAgentIds().isEmpty()) {
 
-                conversationRepository.save(conv);
-                log.info("Successfully updated lastMessage for conversationId={}", event.getConversationId());
+                    log.info("Processing {} mentions for conversationId={}",
+                            event.getMentionedAgentIds().size(), event.getConversationId());
+
+                    for (String agentId : event.getMentionedAgentIds()) {
+                        if (agentId == null || agentId.isBlank()) continue;
+
+                        boolean exists = conversationMentionRepository
+                                .existsByMessageIdAndMentionedAgentId(event.getMessageId(), agentId);
+                        if (exists) {
+                            log.info("Mention already exists for messageId={} agentId={}", event.getMessageId(), agentId);
+                            continue;
+                        }
+
+                        ConversationMention mention = ConversationMention.builder()
+                                .tenantId(conv.getTenantId())
+                                .conversation(conv)
+                                .messageId(event.getMessageId())
+                                .mentionedAgentId(agentId)
+                                .mentionedByAgentId(event.getSenderId())
+                                .internal(true)
+                                .isRead(false)
+                                .build();
+
+                        conversationMentionRepository.save(mention);
+                        log.info("Saved ConversationMention for agentId={} in conversationId={}", agentId, event.getConversationId());
+                    }
+                }
             } else {
                 log.warn("Conversation not found for conversationId={}", event.getConversationId());
             }
