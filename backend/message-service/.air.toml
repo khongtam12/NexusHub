@@ -1,0 +1,18 @@
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  cmd = "go build -o ./tmp/message-service ./cmd"
+  bin = "./tmp/message-service"
+  full_bin = "./tmp/message-service"
+  include_ext = ["go"]
+  exclude_dir = ["tmp", "vendor"]
+  delay = 1000
+  poll = true
+  poll_interval = 1000
+
+[log]
+  time = false
+
+[misc]
+  clean_on_exit = true

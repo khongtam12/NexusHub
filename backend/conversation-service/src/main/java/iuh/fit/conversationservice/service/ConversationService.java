@@ -244,6 +244,11 @@ public class ConversationService {
                 return "Khach hang" + (contactId != null && !contactId.isBlank() ? " " + contactId : "");
         }
 
+        @Transactional
+        public int reassignContactId(String oldContactId, String newContactId) {
+                return conversationRepository.reassignContactId(oldContactId, newContactId);
+        }
+
         public Object getConversationsByInbox(String tenantId, String inboxId, Integer page, int size) {
                 if (page != null) {
                         Pageable pageable = PageRequest.of(page, size);

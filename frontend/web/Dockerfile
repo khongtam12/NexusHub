@@ -40,3 +40,18 @@ COPY --from=builder /app/node_modules ./node_modules
 EXPOSE 3000
 
 CMD ["npm", "run", "start"]
+
+FROM node:22-alpine AS dev
+
+WORKDIR /app
+
+ENV NODE_ENV=development
+ENV NEXT_TELEMETRY_DISABLED=1
+
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+
+EXPOSE 3000
+
+CMD ["npm", "run", "dev"]

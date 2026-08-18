@@ -6,6 +6,7 @@ import iuh.fit.conversationservice.model.ConversationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -23,6 +24,10 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
 
     long countByAssignedAgentIdAndStatusNot(String assignedAgentId,
                                             iuh.fit.conversationservice.model.ConversationStatus status);
+
+    @Modifying
+    @Query("UPDATE Conversation c SET c.contactId = :newContactId WHERE c.contactId = :oldContactId")
+    int reassignContactId(@Param("oldContactId") String oldContactId, @Param("newContactId") String newContactId);
 
     @Query("SELECT COUNT(c) FROM Conversation c WHERE c.assignedAgentId = :memberId AND c.status = 'AGENT_HANDLED'")
     int countAssignedToMe(@Param("memberId") String memberId);
