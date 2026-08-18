@@ -303,6 +303,7 @@ Tách khỏi `KBChunk` (trước đây gộp một bảng). **Lý do bắt buộ
 | `visibility` | ENUM(...) | No | **Denormalize từ document** — xem quy tắc bên dưới |
 | `owner_id` | UUID | Yes | Denormalize từ document |
 | `effective_from` / `effective_to` | TIMESTAMP | effective_to Yes | Denormalize từ document |
+| `authority_level` | ENUM(`OFFICIAL_POLICY, PRODUCT_DOC, FAQ, AGENT_TRANSCRIPT, EXTERNAL_CONTRIBUTED`) | No | Denormalize từ document — **thiếu ở bản đầu §5.2, bổ sung khi nối `app/pipeline/retrieval.py` (build-plan task 2.9, 2026-08-18)**: `api-contract-v0.1.md §4.4`/`§4.4b` (`RetrievedChunk`/`SafeChunk`) đều bắt buộc field này trên từng chunk cho §6.3 (thứ bậc thẩm quyền) — retrieval không join ngược về `KBDocument` được, nên phải denormalize giống 4 field kia |
 | `created_at` | TIMESTAMP | No | |
 
 **Quy tắc đồng bộ (quan trọng):** `KBDocument` là **nguồn sự thật** cho ACL + hiệu lực thời gian. `KBChunk` giữ **bản sao** của 4 field đó vì §6.1 đòi **pre-filter tại tầng index** (không phải post-filter) — vector store lọc theo metadata của chunk, không join được sang bảng cha. Mọi thay đổi ACL/hiệu lực trên document **phải cập nhật toàn bộ chunk con trong cùng một transaction**. Đây là đánh đổi có ý thức: chấp nhận denormalize để giữ được yêu cầu pre-filter.

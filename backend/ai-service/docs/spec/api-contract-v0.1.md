@@ -166,14 +166,15 @@ Mỗi mục là ranh giới module theo đúng sơ đồ §3/§4.1 `design-crite
 
 ### 4.2. Router (+ Coverage Check)
 
-- **Input:** `{ redacted_text, open_tasks: Task[](status ∈ {NEEDS_INFO,NEEDS_CONFIRM,BLOCKED_ON_DEP}, §5.5), bot_version_id, router_examples: RouterExample[](theo bot_version_id) }`
+- **Input:** `{ redacted_text, open_tasks: Task[](status ∈ {NEEDS_INFO,NEEDS_CONFIRM,BLOCKED_ON_DEP}, §5.5), bot_version_id, router_examples: RouterExample[](theo bot_version_id), tool_param_schemas: {tool_code: JSON Schema} }` — `tool_param_schemas` bổ sung lúc code task 3.2 (`build-plan-v0.1.md`, 2026-08-18): thiếu trong bản gốc, mà Router không validate/tính độ đầy đủ slot được nếu không có `ToolDefinition.param_schema` của từng tool trong tay.
 - **Output (đúng hình dạng đã chốt ở `design-criteria.md §5`, không đổi):**
   ```json
   { "tasks": [{"id","task"?,"track":"info|read|action","tier"?,"params"?,"depends_on":[],"confidence"}],
     "coverage": {"uncovered_spans": [], "status": "complete|partial"},
     "signals": {"sentiment": -1.0..1.0, "urgency": "LOW|MEDIUM|HIGH"} }
   ```
-- **Ràng buộc bắt buộc:** `track=action|read` → `task` phải thuộc taxonomy đóng (map 1-1 `ToolDefinition.tool_code`, §5.2). `track=info` → không có `task`, không cần intent. Coverage check là **pass riêng, decorrelated** (§5.4) — chỉ thấy `redacted_text` + `tasks` (không thấy reasoning) — về mặt hợp đồng nghĩa là 2 lời gọi model tách biệt, không phải 1 field phụ trong cùng 1 lời gọi.
+  Đây là hình dạng **cuối cùng**, không phải hình dạng trả về của riêng `router.py::route()`. Vì coverage phải đến từ lời gọi tách biệt (đoạn dưới), `route()` chỉ trả `{tasks, signals}` (kiểu `RouteResult`, `pipeline_io.py`); `check_coverage()` trả `Coverage` riêng; **ghép 2 kết quả lại thành `RouterOutput` là việc của Orchestrator (Phase 4)**, không phải của `router.py`.
+- **Ràng buộc bắt buộc:** `track=action|read` → `task` phải thuộc taxonomy đóng (map 1-1 `ToolDefinition.tool_code`, §5.2) **hoặc `"unknown"`** (router "biết mình không biết" — design-criteria §5.1) — ép bằng `enum` trong JSON schema của lời gọi model, không validate sau. `track=info` → không có `task`, không cần intent. `confidence` **không lấy tự khai từ model** (§5.7) — `route()` tự tính sau khi nhận task list thô từ model, từ 2 tín hiệu: độ đầy đủ slot bắt buộc (so với `tool_param_schemas`) và độ tương đồng embedding giữa `redacted_text` với `router_examples` gần nhất cùng `tool_code`. Coverage check là **pass riêng, decorrelated** (§5.4) — chỉ thấy `redacted_text` + `tasks` (không thấy reasoning) — về mặt hợp đồng nghĩa là 2 lời gọi model tách biệt, không phải 1 field phụ trong cùng 1 lời gọi.
 - **Trace:** router → `span_type=ROUTER`; coverage → `span_type=COVERAGE_CHECK` (span riêng, không gộp).
 - **Ghi entity:** kết quả tạo/patch `Task` (mỗi phần tử `tasks[]`) và cập nhật `Turn.coverage_status`/`uncovered_spans`.
 
@@ -242,7 +243,7 @@ Mỗi mục là ranh giới module theo đúng sơ đồ §3/§4.1 `design-crite
 - Trace: `span_type=VERIFY_B`, `model_used` bắt buộc (khác provider với generator).
 
 **Tầng C — tín hiệu ngoài (answerability + rerank score + self-consistency tuỳ tier):**
-- Input: `{ query, top_chunk_rerank_score, generated_answer_variants?: text[] }`
+- Input: `{ query, top_chunk_rerank_score, threshold, generated_answer_variants?: text[] }` — `threshold` bổ sung lúc code task 3.7 (`build-plan-v0.1.md`): `verify_c` phải là hàm thuần, không tự tra `ConfidenceThreshold`, nên caller (Orchestrator) truyền `threshold_value` của `signal_scope=ANSWERABILITY` (schema §3.6) vào thẳng.
 - Output: `{ answerable: bool, self_consistency_score?: float }`
 - Trace: `span_type=ANSWERABILITY`.
 
@@ -257,14 +258,14 @@ Mỗi mục là ranh giới module theo đúng sơ đồ §3/§4.1 `design-crite
 
 ### 4.8. Thang leo (Orchestrator, không phải module riêng — §8.1)
 
-- **Input:** `GateResult` từ bất kỳ bước nào ở trên trả `passed=false` hoặc verdict xấu (`UNSUPPORTED/CONFLICTING`, `answerable=false`, `DENIED_*`).
+- **Input:** `GateResult` từ bất kỳ bước nào ở trên trả `passed=false` hoặc verdict xấu (`UNSUPPORTED/CONFLICTING`, `answerable=false`, `DENIED_*`) — **cộng thêm** `track`, `clarification_count`, và `max_clarification_turns` (xác nhận lúc code task 1.3 + Giai đoạn A.1 `code-organization-refactor-v0.1.md`, 2026-08-18): hàm chọn nấc kế tiếp là stateless, không tự tra được `track` của task, đã hỏi lại bao nhiêu lượt, hay ngưỡng `≤N` lượt của tenant này là bao nhiêu — caller (Orchestrator) phải truyền cả 3 vào. `max_clarification_turns` đọc từ `BotVersion.runtime_limits.max_clarification_turns` (schema §3.1.2) — **không phải hằng số cố định `2`**; mặc định `2` chỉ áp dụng khi caller không truyền gì (khớp giá trị mặc định ở bảng §4.3 `design-criteria.md`). Cap `RETRY_REFORMULATE ≤2` **không** cần đếm ở đây — vòng lặp đó chạy *bên trong* Retrieval (§4.4 `max_reformulate`/`reformulate_count`), nên với thang leo nó chỉ là 1 nấc, thử đúng 1 lần mỗi lượt leo thang. "Thiếu slot" (điều kiện bật `CLARIFY`) đọc qua quy ước `GateResult.reason == "missing_slot"`.
 - **Output:** một trong `{RETRY_REFORMULATE(≤2, chỉ track=info), HEDGE, CLARIFY(≤2 lượt, chỉ khi thiếu slot), PARTIAL, HANDOFF}` — thứ tự cố định theo sơ đồ §8.1, mỗi nấc là fallback của nấc trên, không phải đường thẳng bắt buộc.
 - **Khi chạm `HANDOFF`:** đóng gói theo §8.3 (tóm tắt, task+trạng thái, truy vấn+nguồn đã lấy, dữ liệu API đã tra, lý do gate rớt, `bot_version_id`) → gửi bằng chính hợp đồng §3.5 (`direction=INTERNAL`) để agent thấy trong luồng, **đồng thời** (chỉ nếu `LIVE`) gọi §3.3 để chuyển `PENDING_AGENT`.
 - **Entity chạm:** `Task.status`, `Turn.status=HANDOFF_PENDING`.
 
 ### 4.9. Assembler + Render
 
-- **Input:** `{ tasks: [{task_id, status, result_or_hedge, citations[]}], uncovered_spans }`
+- **Input:** `{ tasks: [{task_id, status, result_or_hedge, citations: [{chunk_id, effective_to}]}], uncovered_spans }` — `citations[]` mang kèm `effective_to` (không chỉ id trơn) vì consistency check §6.8 phải tự kiểm "còn hiệu lực **sau khi ghép**", không tin lại kết quả `all_sources_in_date` đã tính ở §4.6 Tầng A lúc generate (giữa lúc đó và lúc ghép, task khác có thể chạy lâu hơn). Xác nhận lúc code task 1.2 (`build-plan-v0.1.md`).
 - **Consistency check — bắt buộc bằng code, không LLM cùng lớp (§6.8):** mọi task có mặt trong output đúng 1 lần · không 2 fact số mâu thuẫn · mọi citation còn hợp lệ+còn hiệu lực sau khi ghép · `uncovered_spans` được nêu tường minh.
 - **Render:** fact số/định danh **điền từ `ToolDefinition.response_schema` bằng template**, LLM chỉ viết câu nối (§6.5) — đây là ranh giới cứng trong hợp đồng, không phải gợi ý.
 - **Output:** `{ final_text, per_task_status_shown, citations_rendered[] }` → đây chính là `content` gửi ở §3.5.
