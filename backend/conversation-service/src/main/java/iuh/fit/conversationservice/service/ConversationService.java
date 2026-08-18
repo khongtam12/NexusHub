@@ -10,6 +10,7 @@ import iuh.fit.conversationservice.exception.ErrorCode;
 import iuh.fit.conversationservice.mapper.ConversationMapper;
 import iuh.fit.conversationservice.model.*;
 import iuh.fit.conversationservice.repository.*;
+import iuh.fit.conversationservice.strategy.AssignmentStrategyFactory;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -22,10 +23,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -41,6 +39,7 @@ public class ConversationService {
         private final ConversationOutboxRepository conversationOutboxRepository;
         private final TeamInboxMemberRepository teamInboxMemberRepository;
         private final ObjectMapper objectMapper;
+        private final AssignmentStrategyFactory assignmentStrategyFactory;
         @Transactional
         public ConversationDetailResponse createConversation(ConversationRequest rq) throws JsonProcessingException {
                 LocalDateTime now = LocalDateTime.now();
@@ -434,6 +433,7 @@ public class ConversationService {
                                 .build();
 
                 Conversation saved = conversationRepository.save(newConv);
+                autoAssignIfPossible(saved);
                 return saved.getId();
         }
 
@@ -897,5 +897,40 @@ public class ConversationService {
                 payload.put("inboxName", conversation.getInbox() != null ? conversation.getInbox().getName() : null);
                 return payload;
         }
+
+
+        private void autoAssignIfPossible(Conversation conversation) {
+                TeamInbox inbox = conversation.getInbox();
+                if (inbox == null) {
+                        log.debug("No inbox assigned, skipping auto-assignment for conversation={}", conversation.getId());
+                        return;
+                }
+
+                AssignmentMethod method = inbox.getAssignmentMethod();
+                if (method == null || method == AssignmentMethod.MANUAL) {
+                        log.debug("Inbox {} uses MANUAL assignment, skipping", inbox.getId());
+                        return;
+                }
+
+                try {
+                        var strategy = assignmentStrategyFactory.getStrategy(method);
+                        Optional<String> agentId = strategy.selectAgent(inbox, conversation);
+
+                        if (agentId.isPresent()) {
+                                conversation.setAssignedAgentId(agentId.get());
+                                conversation.setStatus(ConversationStatus.AGENT_HANDLED);
+                                conversationRepository.save(conversation);
+                                log.info("Auto-assigned conversation {} to agent {} via {}",
+                                        conversation.getId(), agentId.get(), method);
+                        } else {
+                                log.info(" No available agent for conversation {} via {}, staying PENDING_AGENT",
+                                        conversation.getId(), method);
+                        }
+                } catch (Exception e) {
+                        log.error("Failed to auto-assign conversation {}: {}", conversation.getId(), e.getMessage());
+                }
+        }
+
+
 
 }

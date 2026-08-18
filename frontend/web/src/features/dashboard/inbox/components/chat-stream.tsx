@@ -18,6 +18,7 @@ const EmojiPicker = dynamic(() => import("emoji-picker-react"), {
 
 interface ChatStreamProps {
   selectedCard: string;
+  selectedConvId: string;
   selectedConversation: ConversationDetailItem | null;
   messages: Message[];
   isLoadingMessages: boolean;
@@ -51,6 +52,7 @@ const QUICK_REPLIES = [
 
 export function ChatStream({
   selectedCard,
+  selectedConvId,
   selectedConversation,
   messages,
   isLoadingMessages,
@@ -146,7 +148,7 @@ export function ChatStream({
 
   const channelType = selectedConversation?.channelType || selectedCard;
   const normalizedChannel = (channelType || "messenger").toLowerCase();
-  
+
   let channelIcon = "💬";
   let channelLabel = "Messenger";
   let channelStyle = "bg-sky-500/15 text-sky-400 border-sky-500/20";
@@ -161,6 +163,30 @@ export function ChatStream({
     channelIcon = "📱"; channelLabel = "Zalo"; channelStyle = "bg-blue-500/15 text-blue-400 border-blue-500/20";
   } else if (normalizedChannel.includes("widget") || normalizedChannel.includes("web")) {
     channelIcon = "🌐"; channelLabel = "Web Widget"; channelStyle = "bg-teal-500/15 text-teal-400 border-teal-500/20";
+  }
+
+  if (!selectedConvId) {
+    return (
+      <section className="flex flex-col bg-[#141822] overflow-hidden">
+        <div className="flex items-center justify-between border-b border-white/5 px-6 py-3.5 bg-[#171b26] shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-sm capitalize">Chưa chọn cuộc trò chuyện</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-1 items-center justify-center px-6">
+          <div className="max-w-md    px-6 py-8 text-center">
+
+            <h3 className="text-base font-semibold text-white">Chọn một cuộc trò chuyện</h3>
+            <p className="mt-2 text-xs leading-5 text-slate-400">
+              Để bắt đầu đọc và trả lời tin nhắn, hãy chọn một hội thoại từ danh sách bên trái.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
   }
 
   return (

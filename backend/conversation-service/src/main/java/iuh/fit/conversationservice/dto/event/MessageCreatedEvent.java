@@ -11,5 +11,6 @@ public class MessageCreatedEvent {
     private String conversationId;
     private String content;
     private String senderType;
+    private String senderId;
     private OffsetDateTime sentAt;
 }

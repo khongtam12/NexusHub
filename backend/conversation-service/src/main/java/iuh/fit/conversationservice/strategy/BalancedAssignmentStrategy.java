@@ -1,19 +1,20 @@
 package iuh.fit.conversationservice.strategy;
 
-import iuh.fit.conversationservice.model.AssignmentMethod;
-import iuh.fit.conversationservice.model.Conversation;
-import iuh.fit.conversationservice.model.ConversationStatus;
-import iuh.fit.conversationservice.model.TeamInbox;
-import iuh.fit.conversationservice.model.TeamInboxMember;
+import iuh.fit.conversationservice.dto.projection.AgentWorkloadProjection;
+import iuh.fit.conversationservice.model.*;
 import iuh.fit.conversationservice.repository.ConversationRepository;
 import iuh.fit.conversationservice.repository.TeamInboxMemberRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class BalancedAssignmentStrategy implements AssignmentStrategy {
@@ -30,7 +31,7 @@ public class BalancedAssignmentStrategy implements AssignmentStrategy {
     public Optional<String> selectAgent(TeamInbox inbox, Conversation conversation) {
         List<TeamInboxMember> allMembers = memberRepository.findByInboxId(inbox.getId())
                 .stream()
-                .filter(m -> iuh.fit.conversationservice.model.InboxRole.AGENT.equals(m.getRoleInInbox()))
+                .filter(m -> InboxRole.AGENT.equals(m.getRoleInInbox()))
                 .toList();
 
         if (allMembers.isEmpty()) {
@@ -39,39 +40,59 @@ public class BalancedAssignmentStrategy implements AssignmentStrategy {
 
         int maxLimit = (inbox.getMaxAssignmentLimit() != null && inbox.getMaxAssignmentLimit() > 0)
                 ? inbox.getMaxAssignmentLimit()
-                : Integer.MAX_VALUE; // Nếu maxLimit = 0 nghĩa là không giới hạn
+                : Integer.MAX_VALUE;
 
-        List<TeamInboxMember> availablePrimaryMembers = allMembers.stream()
-                .filter(TeamInboxMember::isPrimary)
-                .filter(m -> {
-                    long activeConversations = conversationRepository.countByAssignedAgentIdAndStatusNot(
-                            m.getMemberId(), ConversationStatus.RESOLVED);
-                    return activeConversations < maxLimit; // 👈 CHƯA QUÁ TẢI
-                })
+        List<String> memberIds = allMembers.stream()
+                .map(TeamInboxMember::getMemberId)
                 .toList();
 
-        if (!availablePrimaryMembers.isEmpty()) {
-            return availablePrimaryMembers.stream()
-                    .min(Comparator.comparingLong(m ->
-                            conversationRepository.countByAssignedAgentIdAndStatusNot(m.getMemberId(), ConversationStatus.RESOLVED)))
-                    .map(TeamInboxMember::getMemberId);
+        Map<String, Long> workloadMap = conversationRepository
+                .countActiveConversationsByAgentIdsAndInbox(memberIds,inbox.getId())
+                .stream()
+                .collect(Collectors.toMap(
+                        AgentWorkloadProjection::getAgentId,
+                        AgentWorkloadProjection::getActiveCount
+                ));
+
+        Optional<String> primaryResult = findLeastLoadedAgent(
+                allMembers.stream().filter(TeamInboxMember::isPrimary).toList(),
+                workloadMap, maxLimit);
+
+        if (primaryResult.isPresent()) {
+            return primaryResult;
         }
 
-        List<TeamInboxMember> secondaryMembers = allMembers.stream()
-                .filter(m -> !m.isPrimary())
-                .toList();
+        Optional<String> secondaryResult = findLeastLoadedAgent(
+                allMembers.stream().filter(m -> !m.isPrimary()).toList(),
+                workloadMap, maxLimit);
 
-        if (!secondaryMembers.isEmpty()) {
-            return secondaryMembers.stream()
-                    .min(Comparator.comparingLong(m ->
-                            conversationRepository.countByAssignedAgentIdAndStatusNot(m.getMemberId(), ConversationStatus.RESOLVED)))
-                    .map(TeamInboxMember::getMemberId);
+        if (secondaryResult.isPresent()) {
+            return secondaryResult;
         }
 
-        return allMembers.stream()
-                .filter(TeamInboxMember::isPrimary)
-                .min(Comparator.comparingLong(m ->
-                        conversationRepository.countByAssignedAgentIdAndStatusNot(m.getMemberId(), ConversationStatus.RESOLVED)))
-                .map(TeamInboxMember::getMemberId);
+        log.warn("Balanced: All agents at capacity for inbox={}", inbox.getId());
+        return Optional.empty();
+    }
+
+
+    private Optional<String> findLeastLoadedAgent(
+            List<TeamInboxMember> members,
+            Map<String, Long> workloadMap,
+            int maxLimit) {
+
+        if (members.isEmpty()) {
+            return Optional.empty();
+        }
+
+        return members.stream()
+                .filter(m -> workloadMap.getOrDefault(m.getMemberId(), 0L) < maxLimit)
+                .min(Comparator.comparingLong(m -> workloadMap.getOrDefault(m.getMemberId(), 0L)))
+                .map(m -> {
+                    log.info("Balanced selected agent={} (active={}/max={})",
+                            m.getMemberId(),
+                            workloadMap.getOrDefault(m.getMemberId(), 0L),
+                            maxLimit);
+                    return m.getMemberId();
+                });
     }
 }

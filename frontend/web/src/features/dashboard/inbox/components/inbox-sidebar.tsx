@@ -5,11 +5,13 @@ import { Can } from "@/components/auth/can";
 import { UserPermissionState } from "@/hooks/use-permissions";
 import { conversationService, SidebarSummaryResponse, TeamInboxItem } from "@/services/conversation.service";
 import { useAuthStore } from "@/stores/auth-store";
+import { InboxCategory } from "../types/inbox.types";
+import { isSameInboxCategory } from "../utils/inbox-helpers";
 import { SIDEBAR_SECTIONS } from "../config/sidebar-config";
 
 interface InboxSidebarProps {
-  inboxCategory: string;
-  onSelectCategory: (category: string) => void;
+  inboxCategory: InboxCategory;
+  onSelectCategory: (category: InboxCategory) => void;
   user?: UserPermissionState;
   realtimeRefreshKey?: number;
 }
@@ -96,8 +98,8 @@ export function InboxSidebar({ inboxCategory, onSelectCategory, user, realtimeRe
                         <SidebarNavItem
                           label={item.label}
                           count={item.countKey ? summaryData?.counts?.[item.countKey] || 0 : undefined}
-                          isActive={inboxCategory === item.id}
-                          onClick={() => onSelectCategory(item.id)}
+                          isActive={isSameInboxCategory(inboxCategory, item.category)}
+                          onClick={() => onSelectCategory(item.category)}
                           icon={item.icon}
                           badgeColor={item.badgeColor}
                         />
@@ -128,8 +130,8 @@ export function InboxSidebar({ inboxCategory, onSelectCategory, user, realtimeRe
                       key={team.id}
                       label={team.name}
                       count={team.unreadCount}
-                      isActive={inboxCategory === `inbox:${team.id}` || inboxCategory === team.name}
-                      onClick={() => onSelectCategory(`inbox:${team.id}`)}
+                      isActive={inboxCategory.kind === "team" && inboxCategory.id === team.id}
+                      onClick={() => onSelectCategory({ kind: "team", id: team.id })}
                       icon="🏢"
                     />
                   ))}

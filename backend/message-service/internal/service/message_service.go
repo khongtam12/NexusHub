@@ -40,6 +40,7 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 			ConversationID: msg.ConversationID,
 			Content:        msg.Content,
 			SenderType:     string(msg.SenderType),
+			SenderID:       msg.SenderID,
 			SentAt:         msg.SentAt,
 		}
 		if msg.Reply.OriginalMessageID != "" {
