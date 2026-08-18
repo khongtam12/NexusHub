@@ -240,11 +240,16 @@ class GateResult(BaseModel):
 # --- 4.9. Assembler + Render ------------------------------------------------
 
 
+class CitationForAssembly(BaseModel):
+    chunk_id: UUID
+    effective_to: str | None = None
+
+
 class TaskResultForAssembly(BaseModel):
     task_id: UUID
     status: str
     result_or_hedge: str
-    citations: list[UUID] = []
+    citations: list[CitationForAssembly] = []
 
 
 class AssemblerInput(BaseModel):

@@ -20,6 +20,10 @@ dist/
 # 3. Dependencies
 node_modules/
 .pnpm-store/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
 
 # 4. IDE & Editor files
 .idea/
