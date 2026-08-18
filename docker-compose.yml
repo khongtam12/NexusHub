@@ -55,7 +55,7 @@ services:
       - nexushub-net
 
   qdrant:
-    image: qdrant/qdrant:v1.12.4
+    image: qdrant/qdrant:v1.19.0
     container_name: nexushub-qdrant
     restart: always
     mem_limit: 1g
@@ -73,7 +73,7 @@ services:
     mem_limit: 1g
     environment:
       discovery.type: single-node
-      plugins.security.disabled: "true"
+      DISABLE_SECURITY_PLUGIN: "true"
       OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
     ports:
       - "${OPENSEARCH_PORT}:9200"
@@ -335,10 +335,11 @@ services:
       CHANNEL_SERVICE_BASE_URL: ${CHANNEL_SERVICE_BASE_URL}
       QDRANT_URL: http://qdrant:6333
       OPENSEARCH_URL: http://opensearch:9200
-      MONGO_URI_TRACE: ${MONGO_URI_AI_SERVICE}
+      MONGO_URI_AI_SERVICE: ${MONGO_URI_AI_SERVICE}
       GEMINI_API_KEY: ${GEMINI_API_KEY}
       OPENAI_API_KEY: ${OPENAI_API_KEY}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      COHERE_API_KEY: ${COHERE_API_KEY}
     depends_on:
       - redis
       - qdrant

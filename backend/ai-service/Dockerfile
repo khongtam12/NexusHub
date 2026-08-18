@@ -14,6 +14,7 @@ WORKDIR /app
 
 COPY --from=builder /install /usr/local
 COPY app ./app
+COPY seed_data ./seed_data
 
 ENV PORT=8090
 EXPOSE 8090

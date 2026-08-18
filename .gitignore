@@ -20,10 +20,16 @@ dist/
 # 3. Dependencies
 node_modules/
 .pnpm-store/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
 
 # 4. IDE & Editor files
 .idea/
 .vscode/
+.agents/
+.gemini/
 *.swp
 *.swo
 *.iml
@@ -45,11 +51,5 @@ mongo_data/
 # 7. Planning docs (ai-service) - working notes, not meant to be versioned
 backend/ai-service/docs/
 
-# 8. Impeccable Ephemeral & Local Files (DO NOT COMMIT TEMP FILES)
-# impeccable-ignore-start
-.impeccable/config.local.json
-.impeccable/hook.cache.json
-.impeccable/hook.pending.json
-.impeccable/*.png
-.impeccable/live/
-# impeccable-ignore-end
+# 8. Impeccable Local Files (agent tooling, not project source)
+.impeccable/

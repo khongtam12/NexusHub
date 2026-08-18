@@ -1,3 +1,4 @@
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -16,11 +17,16 @@ class Settings(BaseSettings):
     qdrant_url: str = "http://qdrant:6333"
     opensearch_url: str = "http://opensearch:9200"
 
-    mongo_uri_trace: str = ""
+    # Repo convention is MONGO_URI_<SERVICE_NAME> (MONGO_URI_MESSAGE,
+    # MONGO_URI_NOTIFICATION); field stays mongo_uri_trace internally
+    # since that's what it actually holds (Trace collection, not the
+    # service's whole DB).
+    mongo_uri_trace: str = Field(default="", validation_alias="MONGO_URI_AI_SERVICE")
 
     gemini_api_key: str = ""
     openai_api_key: str = ""
     anthropic_api_key: str = ""
+    cohere_api_key: str = ""
 
 
 settings = Settings()
