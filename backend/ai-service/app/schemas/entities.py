@@ -120,6 +120,13 @@ class KBChunk(BaseModel):
     owner_id: UUID | None = None
     effective_from: datetime
     effective_to: datetime | None = None
+    # Denormalized from KBDocument, same reasoning as visibility/owner_id/
+    # effective_from/effective_to (schema-v0.1.md §5.2) — api-contract §4.4
+    # RetrievedChunk/§4.4b SafeChunk both require it per-chunk (design-criteria
+    # §6.3 thứ bậc thẩm quyền), so retrieval can't join back to KBDocument for
+    # it. Missing from the original §5.2 field list — gap found wiring
+    # build-plan task 2.9, fixed here rather than left implicit.
+    authority_level: AuthorityLevel
     created_at: datetime
 
 

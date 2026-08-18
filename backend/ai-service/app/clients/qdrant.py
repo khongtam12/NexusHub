@@ -2,21 +2,96 @@
 
 Filtering by tenant_id/visibility/owner_id/effective_to must be a payload
 pre-filter on the search call itself (§6.1) — never fetch-then-filter.
-Embedding model choice is still open (Milestone.md, secondary decisions not
-blocking Milestone 3 step 1) — search() left unimplemented until picked.
+
+Embedding model: Google `gemini-embedding-001`, 768 dims (Milestone.md mục
+1d) — smallest of the model's recommended MRL sizes (768/1536/3072), plenty
+for a demo-scale KB and keeps the collection small. Distance: cosine
+(matches how Gemini embeddings are meant to be compared).
+
+Signature note (extends the Phase 0 stub, kept in sync with api-contract
+§4.4/§6.1 by this comment): `search()` originally only took `tenant_id` —
+insufficient for the mandatory pre-filter, which also needs
+`visibility_allowed` and `now_ts` (effective_to check) and optionally
+`owner_id`. Same class of fix as build-plan tasks 1.2/1.3.
 """
 
-from qdrant_client import AsyncQdrantClient
+from __future__ import annotations
 
+from qdrant_client import AsyncQdrantClient, models
+
+from app.clients.llm_gateway import EMBEDDING_DIM
 from app.config import settings
 
+DISTANCE = models.Distance.COSINE
+
 client = AsyncQdrantClient(url=settings.qdrant_url)
+
+
+async def close() -> None:
+    """Called from app.main's lifespan on shutdown (Giai đoạn B.2,
+    phase4-orchestrator-plan-v0.1.md). Construction stays at module level
+    (unchanged from Phase 0/2) — qdrant-client opens no connection until the
+    first real call, so eager construction costs nothing; only *closing* on
+    shutdown was actually missing."""
+    await client.close()
+
+
+async def ensure_collection(collection_name: str) -> None:
+    """Create the collection if missing (idempotent) — used by the seed
+    script, task 2.4."""
+    if not await client.collection_exists(collection_name):
+        await client.create_collection(
+            collection_name=collection_name,
+            vectors_config=models.VectorParams(size=EMBEDDING_DIM, distance=DISTANCE),
+        )
+
+
+async def upsert_chunks(collection_name: str, points: list[models.PointStruct]) -> None:
+    await client.upsert(collection_name=collection_name, points=points, wait=True)
+
+
+def _visibility_filter(
+    tenant_id: str,
+    visibility_allowed: list[str],
+    now_ts: str,
+    owner_id: str | None,
+) -> models.Filter:
+    must: list[models.FieldCondition] = [
+        models.FieldCondition(key="tenant_id", match=models.MatchValue(value=tenant_id)),
+        models.FieldCondition(key="visibility", match=models.MatchAny(any=visibility_allowed)),
+    ]
+    if owner_id is not None:
+        must.append(
+            models.FieldCondition(key="owner_id", match=models.MatchValue(value=owner_id))
+        )
+    return models.Filter(
+        must=must,
+        # effective_to IS NULL (still in force) OR effective_to >= now
+        # (§6.3: resolved at query time, never from a stale snapshot).
+        should=[
+            models.IsNullCondition(is_null=models.PayloadField(key="effective_to")),
+            models.FieldCondition(key="effective_to", range=models.DatetimeRange(gte=now_ts)),
+        ],
+    )
 
 
 async def search(
     collection_name: str,
     query_vector: list[float],
     tenant_id: str,
+    visibility_allowed: list[str],
+    now_ts: str,
+    owner_id: str | None = None,
     limit: int = 10,
 ) -> list[dict]:
-    raise NotImplementedError
+    result = await client.query_points(
+        collection_name=collection_name,
+        query=query_vector,
+        query_filter=_visibility_filter(tenant_id, visibility_allowed, now_ts, owner_id),
+        limit=limit,
+        with_payload=True,
+    )
+    return [
+        {"id": str(point.id), "score": point.score, **(point.payload or {})}
+        for point in result.points
+    ]
