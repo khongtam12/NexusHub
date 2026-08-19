@@ -24,22 +24,22 @@ func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspa
 		WorkspaceID: workspaceID,
 		Timestamp:   time.Now(),
 		Data: map[string]any{
-			"messageId":          msgID,
-			"id":                 msgID,
-			"content":            content,
-			"senderType":         senderType,
-			"sender_type":        senderType,
-			"senderId":           senderID,
-			"sender_id":          senderID,
-			"conversationId":     conversationID,
-			"conversation_id":    conversationID,
-			"messageType":        messageType,
-			"message_type":       messageType,
-			"reply":              reply,
-			"attachments":        attachments,
-			"isInternal":         isInternal,
-			"is_internal":        isInternal,
-			"mentionedAgentIds":  mentionedAgentIDs,
+			"messageId":         msgID,
+			"id":                msgID,
+			"content":           content,
+			"senderType":        senderType,
+			"sender_type":       senderType,
+			"senderId":          senderID,
+			"sender_id":         senderID,
+			"conversationId":    conversationID,
+			"conversation_id":   conversationID,
+			"messageType":       messageType,
+			"message_type":      messageType,
+			"reply":             reply,
+			"attachments":       attachments,
+			"isInternal":        isInternal,
+			"is_internal":       isInternal,
+			"mentionedAgentIds": mentionedAgentIDs,
 		},
 	}
 
@@ -57,14 +57,15 @@ func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspa
 				ScopeID:   agentID,
 				Timestamp: event.Timestamp,
 				Data: map[string]any{
-					"conversationId":    conversationID,
-					"messageId":         msgID,
+					"conversationId":   conversationID,
+					"messageId":        msgID,
 					"mentionedByAgent": senderID,
-					"content":           content,
+					"content":          content,
 				},
 			})
 		}
 	}
+
 	if workspaceID != "" {
 		s.hub.Broadcast("workspace:"+workspaceID+":conversations", event)
 	}

@@ -243,7 +243,8 @@ export function useInboxRealtime({
       }
       if (payload.type === "mention.created" && payload.data) {
         const data = payload.data;
-        if (data.mentionedAgentId === currentAgentId) {
+        const mentionedAgentId = payload.scopeId || data.mentionedAgentId;
+        if (mentionedAgentId === currentAgentId) {
           playChime();
           showToast({
             conversationId: data.conversationId,
@@ -251,6 +252,25 @@ export function useInboxRealtime({
             content: data.preview || "Bạn vừa được nhắc đến trong ghi chú nội bộ",
             channelType: data.channelType,
           });
+
+          if (inboxView.isMentions) {
+            conversationService.getConversationById(data.conversationId).then((item) => {
+              if (!item) return;
+              setRealConversations((prev) => {
+                if (prev.some((c) => c.id === item.id)) {
+                  return prev.map((c) =>
+                    c.id === item.id ? { ...c, unreadCount: (c.unreadCount || 0) + 1 } : c
+                  );
+                }
+                const newItem: ConversationListItem = {
+                  ...item,
+                  unreadCount: 1,
+                };
+                return [newItem, ...prev];
+              });
+            });
+          }
+
           setRealtimeRefreshKey((prev) => prev + 1);
         }
       }

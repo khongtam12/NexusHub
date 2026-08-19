@@ -88,9 +88,8 @@ function InboxPageContent() {
     setRealConversations,
   });
 
-  // 4. Realtime WebSockets & Notifications
   useInboxRealtime({
-    userId: user?.id || user?.agentId || currentAgentId,
+    userId: currentAgentId,
     currentAgentId,
     selectedConvId,
     inboxView,

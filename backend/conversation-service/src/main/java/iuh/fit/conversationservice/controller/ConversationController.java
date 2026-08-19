@@ -160,5 +160,13 @@ public class ConversationController {
         return ApiResponse.success(conversationService.countUnreadMentions(tenantId, agentId));
     }
 
+    @PutMapping("/{id}/mentions/read")
+    public ApiResponse<Void> markConversationMentionsAsRead(
+            @PathVariable("id") String id,
+            @RequestParam String agentId) {
+        conversationService.markConversationMentionsAsRead(id, agentId);
+        return ApiResponse.success(null);
+    }
+
 
 }

@@ -964,4 +964,9 @@ public class ConversationService {
                                 agentId);
         }
 
+    @Transactional
+    public void markConversationMentionsAsRead(String conversationId, String mentionedAgentId) {
+        conversationMentionRepository.markConversationMentionsAsRead(conversationId, mentionedAgentId, LocalDateTime.now());
+    }
+
 }

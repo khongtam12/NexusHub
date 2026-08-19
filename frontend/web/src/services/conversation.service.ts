@@ -464,6 +464,14 @@ export class ConversationService {
       console.error("Lỗi đánh dấu mention đã đọc:", err);
     }
   }
+  async markConversationMentionsAsRead(conversationId: string, agentId: string): Promise<void> {
+    try {
+      await apiClient.put(`/conversations/${encodeURIComponent(conversationId)}/mentions/read?agentId=${encodeURIComponent(agentId)}`);
+    } catch (err) {
+      console.error("Lỗi đánh dấu tất cả mention của cuộc hội thoại đã đọc:", err);
+    }
+  }
+
 }
 
 export const conversationService = new ConversationService();
