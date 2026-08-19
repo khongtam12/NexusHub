@@ -84,6 +84,15 @@ services:
       - /app/target
       - maven_repo:/root/.m2
 
+  taxonomy-service:
+    build:
+      target: dev
+    mem_limit: 800m
+    volumes:
+      - ./backend/taxonomy-service:/app
+      - /app/target
+      - maven_repo:/root/.m2
+
   message-service:
     build:
       target: dev

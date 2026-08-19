@@ -3,9 +3,15 @@ package iuh.fit.contactservice.model;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
+import org.hibernate.type.SqlTypes;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Getter
 @Setter
@@ -36,8 +42,11 @@ public class Contact {
     private String phone;
 
     private String avatarUrl;
-    
-    private String company;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "company_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private Company company;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -60,6 +69,15 @@ public class Contact {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private LocalDateTime lastActivityAt;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "custom_attributes", columnDefinition = "jsonb")
+    @Builder.Default
+    private Map<String, Object> customAttributes = new HashMap<>();
+
+    @Column(name = "email_subscribed")
+    @Builder.Default
+    private boolean emailSubscribed = true;
 
     @PrePersist
     protected void onCreate() {

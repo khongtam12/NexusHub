@@ -51,8 +51,18 @@ const apiClient = axios.create({
 });
 
 // ─── Request Interceptor: Tự động gắn X-Tenant-Id ───
+// Uu tien "activeWorkspaceId" (localStorage, ghi DONG BO ngay luc bam doi
+// workspace) truoc "lastActiveTenantId" (Zustand store, chi cap nhat SAU KHI
+// authService.updateActiveTenant() - 2 network round-trip - resolve). Handler
+// doi workspace o dashboard-sidebar.tsx khong await lenh goi do, nen neu uu
+// tien lastActiveTenantId se co khoang trong vai tram ms (hoac mai mai neu
+// request loi) ma header gui tenant CU trong khi UI da hien tenant MOI. Dung
+// dung 1 thu tu uu tien nhu useActiveWorkspace() (hooks/use-active-workspace.ts)
+// dang dung cho ca app de tranh lech pha.
 apiClient.interceptors.request.use((config) => {
-  const tenantId = useAuthStore.getState().user?.lastActiveTenantId;
+  const tenantId =
+    (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") : null) ||
+    useAuthStore.getState().user?.lastActiveTenantId;
   if (tenantId) {
     config.headers["X-Tenant-Id"] = tenantId;
   }

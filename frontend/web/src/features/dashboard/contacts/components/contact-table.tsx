@@ -1,18 +1,43 @@
+"use client";
+
+import { Table, Tag, type TableColumnsType } from "antd";
 import type { ContactResponse } from "@/services/contact.service";
+import type { AttributeDefinitionResponse } from "@/services/attribute-definition.service";
 import { ContactAvatar } from "./contact-avatar";
 import { ContactStatusBadge } from "./contact-status-badge";
 import { ContactTypeBadge } from "./contact-type-badge";
 
-const TABLE_COLUMNS = ["Name", "Email", "Phone", "Company", "Type", "Status"];
+const CHANNEL_LABELS: Record<string, string> = {
+  WEB_WIDGET: "Web widget",
+  TELEGRAM: "Telegram",
+  FB_MESSENGER: "Messenger",
+  ZALO: "Zalo",
+  EMAIL: "Email",
+};
+
+function formatDate(value?: string | null): string {
+  if (!value) return "-";
+  return new Date(value).toLocaleDateString("vi-VN");
+}
 
 interface ContactTableProps {
   contacts: ContactResponse[];
   isLoading: boolean;
   onSelectContact: (id: string) => void;
   page: number;
-  totalPages: number;
+  pageSize: number;
   totalElements: number;
   onPageChange: (page: number) => void;
+  selectedRowKeys?: string[];
+  onSelectionChange?: (keys: string[]) => void;
+  visibleKeys: string[];
+  attributeColumns: AttributeDefinitionResponse[];
+}
+
+function renderAttributeValue(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "-";
+  if (typeof value === "boolean") return value ? "True" : "False";
+  return String(value);
 }
 
 export function ContactTable({
@@ -20,98 +45,113 @@ export function ContactTable({
   isLoading,
   onSelectContact,
   page,
-  totalPages,
+  pageSize,
   totalElements,
   onPageChange,
+  selectedRowKeys,
+  onSelectionChange,
+  visibleKeys,
+  attributeColumns,
 }: ContactTableProps) {
-  return (
-    <div>
-      <div className="overflow-hidden rounded-t-xl border border-white/5 bg-[#0e0f15]">
-        <table className="w-full text-left">
-          <thead>
-            <tr className="border-b border-white/5 bg-[#12131a]">
-              {TABLE_COLUMNS.map((col) => (
-                <th
-                  key={col}
-                  className="whitespace-nowrap px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500"
-                >
-                  {col}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-white/4">
-            {isLoading ? (
-              <tr>
-                <td colSpan={TABLE_COLUMNS.length} className="px-4 py-12 text-center text-sm text-slate-400">
-                  <div className="flex items-center justify-center gap-2">
-                    <div className="h-4 w-4 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
-                    <span>Loading contacts...</span>
-                  </div>
-                </td>
-              </tr>
-            ) : contacts.length === 0 ? (
-              <tr>
-                <td colSpan={TABLE_COLUMNS.length} className="px-4 py-12 text-center text-sm text-slate-500">
-                  No contacts found
-                </td>
-              </tr>
-            ) : (
-              contacts.map((contact) => (
-                <tr
-                  key={contact.id}
-                  onClick={() => onSelectContact(contact.id)}
-                  className="group cursor-pointer transition hover:bg-white/[0.025]"
-                >
-                  <td className="px-4 py-3.5">
-                    <div className="flex items-center gap-3">
-                      <ContactAvatar id={contact.id} name={contact.name} avatarUrl={contact.avatarUrl} size={36} />
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-white">{contact.name || "Unnamed contact"}</div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3.5 text-sm text-slate-300">{contact.email || "-"}</td>
-                  <td className="px-4 py-3.5 text-sm text-slate-300">{contact.phone || "-"}</td>
-                  <td className="px-4 py-3.5 text-sm text-slate-300">{contact.company || "-"}</td>
-                  <td className="px-4 py-3.5">
-                    <ContactTypeBadge type={contact.type} />
-                  </td>
-                  <td className="px-4 py-3.5">
-                    <ContactStatusBadge status={contact.status} />
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      {!isLoading && totalElements > 0 && (
-        <div className="flex items-center justify-between rounded-b-xl border border-t-0 border-white/5 bg-[#0e0f15] px-4 py-2.5">
-          <span className="text-xs text-slate-500">
-            Page {page + 1} of {Math.max(totalPages, 1)} · {totalElements} contact{totalElements !== 1 ? "s" : ""}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={page <= 0}
-              onClick={() => onPageChange(page - 1)}
-              className="rounded-lg border border-white/8 bg-white/5 px-3 py-1 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              disabled={page + 1 >= totalPages}
-              onClick={() => onPageChange(page + 1)}
-              className="rounded-lg border border-white/8 bg-white/5 px-3 py-1 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Next
-            </button>
-          </div>
+  const baseColumns: TableColumnsType<ContactResponse> = [
+    {
+      title: "Name",
+      key: "name",
+      render: (_, record) => (
+        <div className="flex items-center gap-3">
+          <ContactAvatar id={record.id} name={record.name} avatarUrl={record.avatarUrl} size={36} />
+          <span className="text-sm font-semibold text-white">{record.name || "Unnamed contact"}</span>
         </div>
-      )}
-    </div>
+      ),
+    },
+    { title: "Email", dataIndex: "email", key: "email", render: (value?: string) => value || "-" },
+    { title: "Phone", dataIndex: "phone", key: "phone", render: (value?: string) => value || "-" },
+    { title: "Company", dataIndex: "companyName", key: "company", render: (value?: string) => value || "-" },
+    { title: "Type", key: "type", render: (_, record) => <ContactTypeBadge type={record.type} /> },
+    { title: "Status", key: "status", render: (_, record) => <ContactStatusBadge status={record.status} /> },
+    {
+      title: "Tags",
+      key: "tags",
+      render: (_, record) =>
+        record.tags && record.tags.length > 0 ? (
+          <div className="flex flex-wrap gap-1">
+            {record.tags.map((tag) => (
+              <Tag key={tag.id} color={tag.color || undefined}>
+                {tag.name}
+              </Tag>
+            ))}
+          </div>
+        ) : (
+          "-"
+        ),
+    },
+    {
+      title: "Channels",
+      key: "channels",
+      render: (_, record) =>
+        record.channels && record.channels.length > 0
+          ? record.channels.map((c) => CHANNEL_LABELS[c.channelType] || c.channelType).join(", ")
+          : "-",
+    },
+    {
+      title: "Email subscribed",
+      key: "emailSubscribed",
+      render: (_, record) => (record.emailSubscribed ? "Yes" : "No"),
+    },
+    {
+      title: "Last activity",
+      key: "lastActivityAt",
+      render: (_, record) => formatDate(record.lastActivityAt),
+    },
+    {
+      title: "Created",
+      key: "createdAt",
+      render: (_, record) => formatDate(record.createdAt),
+    },
+  ];
+
+  const columns: TableColumnsType<ContactResponse> = [
+    baseColumns[0],
+    ...baseColumns.slice(1).filter((col) => visibleKeys.includes(String(col.key))),
+    ...attributeColumns
+      .filter((attr) => visibleKeys.includes(attr.key))
+      .map((attr) => ({
+        title: attr.label,
+        key: attr.key,
+        render: (_: unknown, record: ContactResponse) => renderAttributeValue(record.customAttributes?.[attr.key]),
+      })),
+  ];
+
+  return (
+    <Table<ContactResponse>
+      rowKey="id"
+      loading={isLoading}
+      dataSource={contacts}
+      rowSelection={
+        onSelectionChange
+          ? {
+              selectedRowKeys,
+              onChange: (keys) => onSelectionChange(keys as string[]),
+            }
+          : undefined
+      }
+      onRow={(record) => ({
+        onClick: (e) => {
+          if ((e.target as HTMLElement).closest(".ant-checkbox-wrapper")) return;
+          onSelectContact(record.id);
+        },
+        className: "cursor-pointer",
+      })}
+      pagination={{
+        current: page + 1,
+        pageSize,
+        total: totalElements,
+        showSizeChanger: false,
+        onChange: (nextPage) => onPageChange(nextPage - 1),
+      }}
+      locale={{ emptyText: "No contacts found" }}
+      columns={columns}
+      scroll={{ x: "max-content" }}
+    />
   );
 }
