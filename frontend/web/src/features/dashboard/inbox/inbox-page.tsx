@@ -88,9 +88,8 @@ function InboxPageContent() {
     setRealConversations,
   });
 
-  // 4. Realtime WebSockets & Notifications
   useInboxRealtime({
-    userId: user?.id || user?.agentId || currentAgentId,
+    userId: currentAgentId,
     currentAgentId,
     selectedConvId,
     inboxView,
@@ -182,6 +181,8 @@ function InboxPageContent() {
           replyingToMessage={replyingToMessage}
           onCancelReply={() => setReplyingToMessage(null)}
           currentUserId={user?.id || currentAgentId}
+          tenantId={tenantId}
+          currentUserRole={user?.tenantRole}
         />
 
         <InboxDetailsSidebar

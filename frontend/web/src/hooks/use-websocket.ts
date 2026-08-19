@@ -57,7 +57,7 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
         socket.onopen = () => {
             console.log("🟢 [useWebSocket] Connected to Realtime Gateway!");
 
-            const initialTopics = ["conversations"];
+            const initialTopics = ["conversations", `mentions:${userId}`];
             const currentConvId = selectedConvIdRef.current;
             if (currentConvId && !currentConvId.startsWith("conv-")) {
                 initialTopics.push(`conversation:${currentConvId}`);

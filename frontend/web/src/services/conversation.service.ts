@@ -103,6 +103,28 @@ type ConversationDetailApiResponse = {
   data: ConversationDetailItem;
 };
 
+export interface MentionResponse {
+  id: string;
+  messageId: string;
+  mentionedAgentId: string;
+  mentionedByAgentId: string;
+  isRead: boolean;
+  createdAt: string;
+  readAt: string;
+  preview: string;
+  unreadMentionCount: number;
+  conversation: ConvSummary;
+}
+export interface ConvSummary {
+  id: string;
+  contactId: string;
+  channelType: string;
+  lastMessageContent: string;
+  status: string;
+  inboxId: string;
+  assignedAgentId: string;
+  isSpam: boolean;
+}
 
 export class ConversationService {
   async getAllConversationsByAgentId(agentId: string): Promise<ConversationListItem[]> {
@@ -396,6 +418,79 @@ export class ConversationService {
     } catch (err) {
       console.error("Lỗi đổi team inbox của cuộc hội thoại:", err);
       return null;
+    }
+  }
+
+  async getMentionedConversationsPaged(
+    tenantId: string,
+    agentId: string,
+    page = 0,
+    size = 15
+  ): Promise<ConversationPageResult> {
+    try {
+      const res = await apiClient.get<ApiResponse<any>>(
+        `/conversations/mentions?tenantId=${encodeURIComponent(tenantId)}&agentId=${encodeURIComponent(agentId)}&page=${page}&size=${size}`
+      );
+      const pageData = res.data?.data;
+      const content = pageData?.content || [];
+      const hasMore = pageData ? !pageData.last : false;
+
+      const seenIds = new Set<string>();
+      const conversations: ConversationListItem[] = [];
+
+      for (const m of content) {
+        const conv = m.conversation;
+        if (!conv || seenIds.has(conv.id)) continue;
+        seenIds.add(conv.id);
+
+        conversations.push({
+          id: conv.id,
+          contactName: conv.contactName || conv.contactId || "Khách hàng",
+          contactAvatarUrl: conv.contactAvatarUrl || conv.contactAvatar,
+          channelType: conv.channelType || "messenger",
+          lastMessageContent: m.preview || "",
+          lastMessageSentAt: conv.lastMessageSentAt || m.createdAt,
+          lastMessageSenderType: conv.lastMessageSenderType || "AGENT",
+          unreadCount: m.unreadMentionCount !== undefined ? m.unreadMentionCount : (m.isRead ? 0 : 1),
+          status: conv.status,
+          inboxId: conv.inboxId || conv.inbox?.id,
+          inboxName: conv.inboxName || conv.inbox?.name,
+          assignedAgentId: conv.assignedAgentId,
+          isSpam: conv.isSpam,
+        });
+      }
+
+      return { conversations, hasMore, page };
+    } catch (err) {
+      console.error("Lỗi lấy danh sách đề cập (mentions):", err);
+      return { conversations: [], hasMore: false, page: 0 };
+    }
+  }
+
+  async getUnreadMentionCount(tenantId: string, agentId: string): Promise<number> {
+    try {
+      const res = await apiClient.get<ApiResponse<number>>(
+        `/conversations/mentions/unread-count?tenantId=${encodeURIComponent(tenantId)}&agentId=${encodeURIComponent(agentId)}`
+      );
+      return res.data?.data || 0;
+    } catch (err) {
+      console.error("Lỗi lấy số lượng mention chưa đọc:", err);
+      return 0;
+    }
+  }
+
+  async markMentionAsRead(mentionId: string): Promise<void> {
+    try {
+      await apiClient.put(`/conversations/mentions/${encodeURIComponent(mentionId)}/read`);
+    } catch (err) {
+      console.error("Lỗi đánh dấu mention đã đọc:", err);
+    }
+  }
+  async markConversationMentionsAsRead(conversationId: string, agentId: string): Promise<void> {
+    try {
+      await apiClient.put(`/conversations/${encodeURIComponent(conversationId)}/mentions/read?agentId=${encodeURIComponent(agentId)}`);
+    } catch (err) {
+      console.error("Lỗi đánh dấu tất cả mention của cuộc hội thoại đã đọc:", err);
     }
   }
 

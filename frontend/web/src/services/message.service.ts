@@ -62,6 +62,8 @@ export interface Message {
   sent_at: string;
   created_at?: string;
   updated_at?: string;
+  is_internal?: boolean;
+  mentioned_agent_ids?: string[];
 }
 
 export interface MessagePage {
@@ -118,6 +120,8 @@ export class MessageService {
       attachments: payload.attachments || [],
       delivery_status: "SENT",
       sent_at: new Date().toISOString(),
+      is_internal: payload.is_internal,
+      mentioned_agent_ids: payload.mentioned_agent_ids,
     };
 
     try {
@@ -131,7 +135,10 @@ export class MessageService {
         reply: newMessage.reply,
         attachments: newMessage.attachments,
         delivery_status: newMessage.delivery_status,
+        is_internal: payload.is_internal,
+        mentioned_agent_ids: payload.mentioned_agent_ids,
       });
+      console.log("mentionId:", payload.mentioned_agent_ids)
 
       if ((response.status === 200 || response.status === 201) && response.data) {
         const resData = response.data as { data?: Message };
