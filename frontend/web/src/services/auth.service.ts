@@ -80,6 +80,26 @@ class AuthService {
     return minimalUser;
   }
 
+  async loginWithGoogle(idToken: string): Promise<User> {
+    const response = await apiClient.post<BackendResponse<LoginBody>>(
+      "/auth/google",
+      { idToken }
+    );
+
+    const body = response.data;
+
+    if (!body?.data?.authenticated) {
+      throw new ApiError(401, body?.message || "Google authentication failed");
+    }
+
+    const user = await this.getCurrentUser();
+    if (!user) {
+      throw new ApiError(401, "Không lấy được thông tin người dùng");
+    }
+
+    return user;
+  }
+
   async logout(): Promise<void> {
     try {
       await apiClient.post("/auth/logout");

@@ -6,9 +6,10 @@ networks:
 
 volumes:
   postgres_data_v18:
-  mongo_data:
   redis_data:
   rabbitmq_data:
+  qdrant_data:
+  opensearch_data:
 
 services:
   postgres:
@@ -25,18 +26,6 @@ services:
     volumes:
       - postgres_data_v18:/var/lib/postgresql
       - ./docker/postgres/init:/docker-entrypoint-initdb.d
-    networks:
-      - nexushub-net
-
-  mongodb:
-    image: mongo:7.0
-    container_name: nexushub-mongo
-    restart: always
-    mem_limit: 1g
-    ports:
-      - "${MONGODB_PORT}:27017"
-    volumes:
-      - mongo_data:/data/db
     networks:
       - nexushub-net
 
@@ -65,6 +54,34 @@ services:
     networks:
       - nexushub-net
 
+  qdrant:
+    image: qdrant/qdrant:v1.19.0
+    container_name: nexushub-qdrant
+    restart: always
+    mem_limit: 1g
+    ports:
+      - "${QDRANT_PORT}:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      - nexushub-net
+
+  opensearch:
+    image: opensearchproject/opensearch:2.19.1
+    container_name: nexushub-opensearch
+    restart: always
+    mem_limit: 1g
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+    ports:
+      - "${OPENSEARCH_PORT}:9200"
+    volumes:
+      - opensearch_data:/usr/share/opensearch/data
+    networks:
+      - nexushub-net
+
   api-gateway:
     build:
       context: ./backend/api-gateway
@@ -90,6 +107,7 @@ services:
       WEB_BASE_URL: ${WEB_BASE_URL}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
     depends_on:
       - redis
     networks:
@@ -116,6 +134,10 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      COOKIE_SECURE: ${COOKIE_SECURE}
+      COOKIE_SAME_SITE: ${COOKIE_SAME_SITE}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN}
     depends_on:
       - postgres
       - rabbitmq
@@ -179,8 +201,6 @@ services:
     container_name: nexushub-channel-service
     restart: always
     mem_limit: 768m
-    ports:
-      - "${CHANNEL_PORT}:8084"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/channel-service
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
@@ -213,7 +233,6 @@ services:
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
     depends_on:
-      - mongodb
       - rabbitmq
     networks:
       - nexushub-net
@@ -226,8 +245,6 @@ services:
     container_name: nexushub-conversation-service
     restart: always
     mem_limit: 768m
-    ports:
-      - "${CONVERSATION_PORT}:8086"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/conversation-service
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
@@ -254,15 +271,12 @@ services:
     container_name: nexushub-message-service
     restart: always
     mem_limit: 384m
-    ports:
-      - "${MESSAGE_PORT}:8087"
     environment:
       PORT: 8087
       MONGO_URI: ${MONGO_URI_MESSAGE}
       MONGO_DB_NAME: ${MONGO_DB_NAME}
       REDIS_ADDR: ${REDIS_ADDR}
     depends_on:
-      - mongodb
       - redis
     networks:
       - nexushub-net
@@ -293,8 +307,6 @@ services:
     container_name: nexushub-contact-service
     restart: always
     mem_limit: 768m
-    ports:
-      - "${CONTACT_PORT}:8089"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/contact-service
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
@@ -309,6 +321,37 @@ services:
     networks:
       - nexushub-net
 
+  ai-service:
+    build:
+      context: ./backend/ai-service
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: nexushub-ai-service
+    restart: always
+    mem_limit: 1g
+    ports:
+      - "${AI_SERVICE_PORT}:8090"
+    environment:
+      PORT: 8090
+      REDIS_ADDR: ${REDIS_ADDR}
+      CONTACT_SERVICE_BASE_URL: ${CONTACT_SERVICE_BASE_URL}
+      CONVERSATION_SERVICE_BASE_URL: ${CONVERSATION_SERVICE_BASE_URL}
+      MESSAGE_SERVICE_BASE_URL: ${MESSAGE_SERVICE_BASE_URL}
+      CHANNEL_SERVICE_BASE_URL: ${CHANNEL_SERVICE_BASE_URL}
+      QDRANT_URL: http://qdrant:6333
+      OPENSEARCH_URL: http://opensearch:9200
+      MONGO_URI_AI_SERVICE: ${MONGO_URI_AI_SERVICE}
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      COHERE_API_KEY: ${COHERE_API_KEY}
+    depends_on:
+      - redis
+      - qdrant
+      - opensearch
+    networks:
+      - nexushub-net
+
   web:
     build:
       context: ./frontend/web
@@ -318,6 +361,7 @@ services:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
         NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL}
         NEXT_PUBLIC_S3_BASE_URL: ${NEXT_PUBLIC_S3_BASE_URL}
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID}
     container_name: nexushub-web
     restart: always
     mem_limit: 1g
@@ -327,6 +371,7 @@ services:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
       NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL}
       NEXT_PUBLIC_S3_BASE_URL: ${NEXT_PUBLIC_S3_BASE_URL}
+      NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID}
     depends_on:
       - api-gateway
     networks:

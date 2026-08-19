@@ -37,6 +37,7 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 
 	go func() {
 		event := dto.MessageCreateEvent{
+
 			MessageID:         msg.ID,
 			ConversationID:    msg.ConversationID,
 			Content:           msg.Content,
@@ -45,6 +46,9 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 			SentAt:            msg.SentAt,
 			IsInternal:        msg.IsInternal,
 			MentionedAgentIDs: msg.MentionedAgentIDs,
+			ID:             msg.ID,
+		
+
 		}
 
 		if msg.Reply.OriginalMessageID != "" {

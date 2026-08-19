@@ -42,8 +42,8 @@ public class ContactService {
     }
 
     @Transactional(readOnly = true)
-    public ContactResponse getContactById(String id) {
-        Contact contact = contactRepository.findById(id).orElse(null);
+    public ContactResponse getContactById(String id, String tenantId) {
+        Contact contact = contactRepository.findByTenantIdAndId(tenantId, id);
         return contact == null ? null : contactMapper.toContactResponse(contact);
     }
 

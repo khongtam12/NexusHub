@@ -120,6 +120,7 @@ apiClient.interceptors.response.use(
     // Không xử lý nếu: không phải 401, hoặc là auth endpoint, hoặc đã retry
     const isAuthEndpoint =
       originalRequest?.url?.includes("/auth/login") ||
+      originalRequest?.url?.includes("/auth/google") ||
       originalRequest?.url?.includes("/auth/refresh");
 
     if (
