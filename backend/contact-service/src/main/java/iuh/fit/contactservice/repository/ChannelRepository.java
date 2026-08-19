@@ -7,4 +7,6 @@ import java.util.List;
 
 public interface ChannelRepository extends JpaRepository<ContactChannel, String> {
     List<ContactChannel> findByContactId(String contactId);
+
+    List<ContactChannel> findByContactIdIn(List<String> contactIds);
 }

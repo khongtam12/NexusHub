@@ -1,27 +1,39 @@
 package iuh.fit.contactservice.service;
 
+import iuh.fit.contactservice.client.TaxonomyServiceClient;
+import iuh.fit.contactservice.dto.request.AssignTagRequest;
+import iuh.fit.contactservice.dto.request.BatchTagAssignmentRequest;
+import iuh.fit.contactservice.dto.request.BulkTargetRequest;
 import iuh.fit.contactservice.dto.request.CreateContactNoteRequest;
+import iuh.fit.contactservice.dto.request.CreateContactRequest;
 import iuh.fit.contactservice.dto.request.CreateGuestContactRequest;
 import iuh.fit.contactservice.dto.request.IdentifyContactRequest;
 import iuh.fit.contactservice.dto.request.UpdateContactRequest;
 import iuh.fit.contactservice.dto.response.ContactChannelResponse;
 import iuh.fit.contactservice.dto.response.ContactNoteResponse;
 import iuh.fit.contactservice.dto.response.ContactResponse;
+import iuh.fit.contactservice.dto.response.TagResponse;
 import iuh.fit.contactservice.event.ContactMergedEvent;
 import iuh.fit.contactservice.mapper.ContactMapper;
 import iuh.fit.contactservice.model.*;
 import iuh.fit.contactservice.repository.ChannelRepository;
+import iuh.fit.contactservice.repository.CompanyRepository;
 import iuh.fit.contactservice.repository.ContactNoteRepository;
 import iuh.fit.contactservice.repository.ContactRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 public class ContactService {
@@ -30,21 +42,37 @@ public class ContactService {
     private final ChannelRepository channelRepository;
     private final ContactNoteRepository contactNoteRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final TaxonomyServiceClient taxonomyServiceClient;
+    private final CompanyRepository companyRepository;
+    private final AttributeValueService attributeValueService;
+    private final SegmentService segmentService;
 
     public ContactService(ContactRepository contactRepository, ContactMapper contactMapper,
             ChannelRepository channelRepository, ContactNoteRepository contactNoteRepository,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher, TaxonomyServiceClient taxonomyServiceClient,
+            CompanyRepository companyRepository, AttributeValueService attributeValueService,
+            SegmentService segmentService) {
         this.contactRepository = contactRepository;
         this.contactMapper = contactMapper;
         this.channelRepository = channelRepository;
         this.contactNoteRepository = contactNoteRepository;
         this.eventPublisher = eventPublisher;
+        this.taxonomyServiceClient = taxonomyServiceClient;
+        this.companyRepository = companyRepository;
+        this.attributeValueService = attributeValueService;
+        this.segmentService = segmentService;
     }
 
     @Transactional(readOnly = true)
     public ContactResponse getContactById(String id, String tenantId) {
         Contact contact = contactRepository.findByTenantIdAndId(tenantId, id);
-        return contact == null ? null : contactMapper.toContactResponse(contact);
+        if (contact == null) {
+            return null;
+        }
+        ContactResponse response = contactMapper.toContactResponse(contact);
+        response.setChannels(loadChannelsFor(List.of(id)).getOrDefault(id, List.of()));
+        response.setTags(loadTagsFor(tenantId, List.of(id)).getOrDefault(id, List.of()));
+        return response;
     }
 
     @Transactional(readOnly = true)
@@ -53,20 +81,68 @@ public class ContactService {
             return List.of();
         }
 
-        return contactRepository.findByIdIn(ids.stream().toList()).stream()
-                .map(contactMapper::toContactResponse)
-                .toList();
+        List<Contact> contacts = contactRepository.findByIdIn(ids.stream().toList());
+        List<String> contactIds = contacts.stream().map(Contact::getId).toList();
+        Map<String, List<ContactChannelResponse>> channelsByContact = loadChannelsFor(contactIds);
+
+        // getContactsByIds khong nhan tenantId (dung cho goi Feign noi bo, xem
+        // ContactController) - contact co the thuoc nhieu tenant khac nhau, nen
+        // gom theo tenantId cua chinh tung contact truoc khi goi taxonomy-service.
+        Map<String, List<TagResponse>> tagsByContact = new HashMap<>();
+        Map<String, List<Contact>> byTenant = contacts.stream().collect(Collectors.groupingBy(Contact::getTenantId));
+        for (Map.Entry<String, List<Contact>> entry : byTenant.entrySet()) {
+            List<String> idsForTenant = entry.getValue().stream().map(Contact::getId).toList();
+            tagsByContact.putAll(loadTagsFor(entry.getKey(), idsForTenant));
+        }
+
+        return contacts.stream().map(contact -> {
+            ContactResponse response = contactMapper.toContactResponse(contact);
+            response.setChannels(channelsByContact.getOrDefault(contact.getId(), List.of()));
+            response.setTags(tagsByContact.getOrDefault(contact.getId(), List.of()));
+            return response;
+        }).toList();
     }
 
     @Transactional(readOnly = true)
     public Page<ContactResponse> searchContacts(String tenantId, ContactStatus status, ContactType type, String q, Pageable pageable) {
         String normalizedQuery = (q == null || q.isBlank()) ? null : q.trim();
-        return contactRepository.search(tenantId, status, type, normalizedQuery, pageable)
-                .map(contactMapper::toContactResponse);
+        Page<Contact> page = contactRepository.search(tenantId, status, type, normalizedQuery, pageable);
+        List<String> contactIds = page.getContent().stream().map(Contact::getId).toList();
+        Map<String, List<ContactChannelResponse>> channelsByContact = loadChannelsFor(contactIds);
+        Map<String, List<TagResponse>> tagsByContact = loadTagsFor(tenantId, contactIds);
+        return page.map(contact -> {
+            ContactResponse response = contactMapper.toContactResponse(contact);
+            response.setChannels(channelsByContact.getOrDefault(contact.getId(), List.of()));
+            response.setTags(tagsByContact.getOrDefault(contact.getId(), List.of()));
+            return response;
+        });
+    }
+
+    private Map<String, List<ContactChannelResponse>> loadChannelsFor(List<String> contactIds) {
+        if (contactIds.isEmpty()) {
+            return Map.of();
+        }
+        return channelRepository.findByContactIdIn(contactIds).stream()
+                .collect(Collectors.groupingBy(
+                        channel -> channel.getContact().getId(),
+                        Collectors.mapping(contactMapper::toContactChannelResponse, Collectors.toList())));
+    }
+
+    private Map<String, List<TagResponse>> loadTagsFor(String tenantId, List<String> contactIds) {
+        if (contactIds.isEmpty()) {
+            return Map.of();
+        }
+        BatchTagAssignmentRequest request = BatchTagAssignmentRequest.builder()
+                .tenantId(tenantId).entityType("CONTACT").entityIds(contactIds).build();
+        return taxonomyServiceClient.getTagsForEntities(request);
     }
 
     @Transactional(readOnly = true)
-    public List<ContactChannelResponse> getContactChannels(String contactId) {
+    public List<ContactChannelResponse> getContactChannels(String contactId, String tenantId) {
+        Contact contact = contactRepository.findByTenantIdAndId(tenantId, contactId);
+        if (contact == null) {
+            return null;
+        }
         return channelRepository.findByContactId(contactId).stream()
                 .map(contactMapper::toContactChannelResponse)
                 .toList();
@@ -80,8 +156,8 @@ public class ContactService {
     }
 
     @Transactional
-    public ContactResponse updateContact(String id, UpdateContactRequest request) {
-        Contact contact = contactRepository.findById(id).orElse(null);
+    public ContactResponse updateContact(String id, String tenantId, UpdateContactRequest request) {
+        Contact contact = contactRepository.findByTenantIdAndId(tenantId, id);
         if (contact == null) {
             return null;
         }
@@ -89,13 +165,13 @@ public class ContactService {
         if (request.getEmail() != null) contact.setEmail(request.getEmail());
         if (request.getPhone() != null) contact.setPhone(request.getPhone());
         if (request.getAvatarUrl() != null) contact.setAvatarUrl(request.getAvatarUrl());
-        if (request.getCompany() != null) contact.setCompany(request.getCompany());
+        if (request.getEmailSubscribed() != null) contact.setEmailSubscribed(request.getEmailSubscribed());
         return contactMapper.toContactResponse(contactRepository.save(contact));
     }
 
     @Transactional
-    public ContactNoteResponse addContactNote(String contactId, CreateContactNoteRequest request) {
-        Contact contact = contactRepository.findById(contactId).orElse(null);
+    public ContactNoteResponse addContactNote(String contactId, String tenantId, CreateContactNoteRequest request) {
+        Contact contact = contactRepository.findByTenantIdAndId(tenantId, contactId);
         if (contact == null) {
             return null;
         }
@@ -108,15 +184,19 @@ public class ContactService {
     }
 
     @Transactional(readOnly = true)
-    public List<ContactNoteResponse> getContactNotes(String contactId) {
+    public List<ContactNoteResponse> getContactNotes(String contactId, String tenantId) {
+        Contact contact = contactRepository.findByTenantIdAndId(tenantId, contactId);
+        if (contact == null) {
+            return null;
+        }
         return contactNoteRepository.findByContactIdOrderByCreatedAtDesc(contactId).stream()
                 .map(contactMapper::toContactNoteResponse)
                 .toList();
     }
 
     @Transactional
-    public ContactResponse identifyContact(String id, IdentifyContactRequest request) {
-        Contact contact = contactRepository.findById(id).orElse(null);
+    public ContactResponse identifyContact(String id, String tenantId, IdentifyContactRequest request) {
+        Contact contact = contactRepository.findByTenantIdAndId(tenantId, id);
         if (contact == null) {
             return null;
         }
@@ -180,11 +260,12 @@ public class ContactService {
     }
 
     @Transactional
-    public boolean deleteContact(String id) {
-        if (!contactRepository.existsById(id)) {
+    public boolean deleteContact(String id, String tenantId) {
+        Contact contact = contactRepository.findByTenantIdAndId(tenantId, id);
+        if (contact == null) {
             return false;
         }
-        contactRepository.deleteById(id);
+        contactRepository.delete(contact);
         return true;
     }
 
@@ -238,5 +319,189 @@ public class ContactService {
         System.out.println("saved contact: " + savedContact.getId());
         return savedContact.getId();
 
+    }
+
+    @Transactional
+    public ContactResponse updateContactAttributes(String id, String tenantId, Map<String, Object> incoming) {
+        Contact contact = contactRepository.findByTenantIdAndId(tenantId, id);
+        if (contact == null) {
+            return null;
+        }
+        if (incoming == null || incoming.isEmpty()) {
+            return contactMapper.toContactResponse(contact);
+        }
+
+        Map<String, Object> current = contact.getCustomAttributes();
+        if (current == null) {
+            current = new HashMap<>();
+            contact.setCustomAttributes(current);
+        }
+        attributeValueService.applyUpdates(tenantId, "CONTACT", current, incoming);
+        return contactMapper.toContactResponse(contactRepository.save(contact));
+    }
+
+    @Transactional
+    public ContactResponse linkCompany(String contactId, String tenantId, String companyId) {
+        Contact contact = contactRepository.findByTenantIdAndId(tenantId, contactId);
+        if (contact == null) {
+            return null;
+        }
+
+        if (companyId == null) {
+            contact.setCompany(null);
+        } else {
+            Company company = companyRepository.findByTenantIdAndId(tenantId, companyId);
+            if (company == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "Company not found or belongs to another tenant: " + companyId);
+            }
+            contact.setCompany(company);
+        }
+        return contactMapper.toContactResponse(contactRepository.save(contact));
+    }
+
+    @Transactional
+    public TagResponse assignTagToContact(String contactId, String tenantId, String tagId, String createdBy) {
+        Contact contact = contactRepository.findByTenantIdAndId(tenantId, contactId);
+        if (contact == null) {
+            return null;
+        }
+        AssignTagRequest request = AssignTagRequest.builder()
+                .entityType("CONTACT")
+                .entityId(contactId)
+                .createdBy(createdBy)
+                .build();
+        return taxonomyServiceClient.assignTag(tagId, tenantId, request);
+    }
+
+    @Transactional
+    public boolean unassignTagFromContact(String contactId, String tenantId, String tagId) {
+        Contact contact = contactRepository.findByTenantIdAndId(tenantId, contactId);
+        if (contact == null) {
+            return false;
+        }
+        taxonomyServiceClient.unassignTag(tagId, contactId, tenantId, "CONTACT");
+        return true;
+    }
+
+    @Transactional(readOnly = true)
+    public List<TagResponse> listContactTags(String contactId, String tenantId) {
+        Contact contact = contactRepository.findByTenantIdAndId(tenantId, contactId);
+        if (contact == null) {
+            return null;
+        }
+        return taxonomyServiceClient.listTagsForEntity(tenantId, "CONTACT", contactId);
+    }
+
+    /** Tao thu cong - tu choi ro rang (409) neu email da ton tai, khong tu merge im lang. */
+    @Transactional
+    public ContactResponse createContact(String tenantId, CreateContactRequest request) {
+        boolean hasIdentifyingTrait = (request.getEmail() != null && !request.getEmail().isBlank())
+                || (request.getPhone() != null && !request.getPhone().isBlank());
+        if (!hasIdentifyingTrait) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Contact requires email or phone");
+        }
+        if (request.getEmail() != null && !request.getEmail().isBlank()) {
+            Contact existing = contactRepository.findFirstByTenantIdAndEmail(tenantId, request.getEmail()).orElse(null);
+            if (existing != null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "A contact with this email already exists: " + existing.getId());
+            }
+        }
+        Company company = null;
+        if (request.getCompanyId() != null) {
+            company = companyRepository.findByTenantIdAndId(tenantId, request.getCompanyId());
+            if (company == null) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Company not found: " + request.getCompanyId());
+            }
+        }
+        Contact contact = Contact.builder()
+                .tenantId(tenantId).name(request.getName()).email(request.getEmail()).phone(request.getPhone())
+                .company(company).type(ContactType.IDENTIFIED).status(ContactStatus.ACTIVE).build();
+        return contactMapper.toContactResponse(contactRepository.save(contact));
+    }
+
+    private List<String> resolveBulkTargetIds(String tenantId, BulkTargetRequest request) {
+        if (request.getContactIds() != null && !request.getContactIds().isEmpty()) {
+            return request.getContactIds();
+        }
+        if (request.getSegmentId() != null) {
+            return segmentService.resolveContactIds(tenantId, request.getSegmentId());
+        }
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Either contactIds or segmentId must be provided");
+    }
+
+    @Transactional
+    public int bulkArchive(String tenantId, BulkTargetRequest request) {
+        return contactRepository.bulkUpdateStatus(tenantId, resolveBulkTargetIds(tenantId, request), ContactStatus.ARCHIVED);
+    }
+
+    @Transactional
+    public int bulkUnarchive(String tenantId, BulkTargetRequest request) {
+        return contactRepository.bulkUpdateStatus(tenantId, resolveBulkTargetIds(tenantId, request), ContactStatus.ACTIVE);
+    }
+
+    @Transactional
+    public int bulkSubscribe(String tenantId, BulkTargetRequest request) {
+        return contactRepository.bulkUpdateSubscription(tenantId, resolveBulkTargetIds(tenantId, request), true);
+    }
+
+    @Transactional
+    public int bulkUnsubscribe(String tenantId, BulkTargetRequest request) {
+        return contactRepository.bulkUpdateSubscription(tenantId, resolveBulkTargetIds(tenantId, request), false);
+    }
+
+    @Transactional
+    public int bulkAssignTag(String tenantId, String tagId, BulkTargetRequest request, String createdBy) {
+        List<String> ids = resolveBulkTargetIds(tenantId, request);
+        for (String id : ids) {
+            assignTagToContact(id, tenantId, tagId, createdBy);
+        }
+        return ids.size();
+    }
+
+    @Transactional
+    public int bulkUnassignTag(String tenantId, String tagId, BulkTargetRequest request) {
+        List<String> ids = resolveBulkTargetIds(tenantId, request);
+        for (String id : ids) {
+            unassignTagFromContact(id, tenantId, tagId);
+        }
+        return ids.size();
+    }
+
+    @Transactional(readOnly = true)
+    public void exportContacts(String tenantId, ContactStatus status, ContactType type, String q,
+            String segmentId, java.io.Writer writer) throws java.io.IOException {
+        List<Contact> contacts;
+        if (segmentId != null && !segmentId.isBlank()) {
+            contacts = contactRepository.findByIdIn(segmentService.resolveContactIds(tenantId, segmentId));
+        } else {
+            String normalizedQuery = (q == null || q.isBlank()) ? null : q.trim();
+            contacts = contactRepository.search(tenantId, status, type, normalizedQuery,
+                    org.springframework.data.domain.Pageable.unpaged()).getContent();
+        }
+
+        try (org.apache.commons.csv.CSVPrinter printer = new org.apache.commons.csv.CSVPrinter(writer,
+                org.apache.commons.csv.CSVFormat.DEFAULT.builder()
+                        .setHeader("id", "name", "email", "phone", "companyName", "status", "type", "createdAt")
+                        .build())) {
+            for (Contact contact : contacts) {
+                printer.printRecord(
+                        contact.getId(), contact.getName(), contact.getEmail(), exportPhoneAsText(contact.getPhone()),
+                        contact.getCompany() != null ? contact.getCompany().getName() : "",
+                        contact.getStatus(), contact.getType(), contact.getCreatedAt());
+            }
+        }
+    }
+
+    /**
+     * Excel tu dong doan cot toan chu so (dac biet co dau + o dau) la Number khi
+     * mo CSV bang double-click, lam mat dau + hoac so 0 dau. Dau nhay don o dau
+     * gia tri la quy uoc chuan de ep Excel hien thi nhu Text - Excel se an dau
+     * nhay nay di khi hien thi. ContactImportService.stripExcelTextPrefix() boc
+     * lai dau nhay nay khi doc file import de dam bao round-trip export->import.
+     */
+    private String exportPhoneAsText(String phone) {
+        return (phone == null || phone.isBlank()) ? phone : "'" + phone;
     }
 }
