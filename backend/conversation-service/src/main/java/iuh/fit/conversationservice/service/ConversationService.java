@@ -940,15 +940,15 @@ public class ConversationService {
                 }
         }
 
-        public Page<MentionResponse> getMentions(String tenantId, String agentId, int page, int size) {
-                Pageable pageable = PageRequest.of(page, size);
-                Page<ConversationMention> mentionPage = conversationMentionRepository
-                                .findByTenantIdAndMentionedAgentIdOrderByCreatedAtDesc(tenantId, agentId, pageable);
-                List<MentionResponse> dtos = mentionPage.getContent().stream()
-                                .map(MentionResponse::from)
-                                .collect(Collectors.toList());
-                return new PageImpl<>(dtos, pageable, mentionPage.getTotalElements());
-        }
+//        public Page<MentionResponse> getMentions(String tenantId, String agentId, int page, int size) {
+//                Pageable pageable = PageRequest.of(page, size);
+//                Page<ConversationMention> mentionPage = conversationMentionRepository
+//                                .findByTenantIdAndMentionedAgentIdOrderByCreatedAtDesc(tenantId, agentId, pageable);
+//                List<MentionResponse> dtos = mentionPage.getContent().stream()
+//                                .map(MentionResponse::from)
+//                                .collect(Collectors.toList());
+//                return new PageImpl<>(dtos, pageable, mentionPage.getTotalElements());
+//        }
 
         @Transactional
         public void markMentionAsRead(String mentionId) {
@@ -968,5 +968,21 @@ public class ConversationService {
     public void markConversationMentionsAsRead(String conversationId, String mentionedAgentId) {
         conversationMentionRepository.markConversationMentionsAsRead(conversationId, mentionedAgentId, LocalDateTime.now());
     }
+
+    public Page<MentionResponse> getMentions(String tenantId, String agentId, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<ConversationMention> mentionPage = conversationMentionRepository
+                .findByTenantIdAndMentionedAgentIdOrderByCreatedAtDesc(tenantId, agentId, pageable);
+        List<MentionResponse> dtos = mentionPage.getContent().stream()
+                .map(m -> {
+                    int count = conversationMentionRepository.countByConversationIdAndMentionedAgentIdAndIsReadFalse(m.getConversation().getId(), agentId);
+                    MentionResponse res = MentionResponse.from(m);
+                    res.setUnreadMentionCount(count);
+                    return res;
+                })
+                .collect(Collectors.toList());
+        return new PageImpl<>(dtos, pageable, mentionPage.getTotalElements());
+    }
+
 
 }

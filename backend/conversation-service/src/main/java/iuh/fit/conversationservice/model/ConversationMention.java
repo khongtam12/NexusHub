@@ -50,6 +50,9 @@ public class ConversationMention {
     @Builder.Default
     private Boolean isRead = false;
 
+    @Column(name = "preview", columnDefinition = "TEXT")
+    private String preview;
+
     @Column(name = "read_at")
     private LocalDateTime readAt;
 

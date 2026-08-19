@@ -18,8 +18,8 @@ public class MentionResponse {
     private Boolean isRead;
     private LocalDateTime createdAt;
     private LocalDateTime readAt;
-
-    // Thông tin conversation phẳng (không lồng entity gây vòng lặp Jackson / N+1)
+    private String preview;
+    private Integer unreadMentionCount;
     private ConvSummary conversation;
 
     @Getter
@@ -29,7 +29,7 @@ public class MentionResponse {
     @Builder
     public static class ConvSummary {
         private String id;
-        private String contactId;       // frontend tự resolve tên nếu cần
+        private String contactId;
         private String channelType;
         private String lastMessageContent;
         private String status;
@@ -59,6 +59,7 @@ public class MentionResponse {
                 .messageId(m.getMessageId())
                 .mentionedAgentId(m.getMentionedAgentId())
                 .mentionedByAgentId(m.getMentionedByAgentId())
+                .preview(m.getPreview())
                 .isRead(m.getIsRead())
                 .createdAt(m.getCreatedAt())
                 .readAt(m.getReadAt())

@@ -189,6 +189,9 @@ export function reconcileConversationInVisibleList(
   }
 
   if (current) {
+    if (view.isMentions) {
+      next.lastMessageContent = current.lastMessageContent;
+    }
     return prevList.map((item) => (item.id === conversationId ? next : item));
   }
 

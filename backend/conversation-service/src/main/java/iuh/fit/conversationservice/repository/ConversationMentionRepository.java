@@ -12,23 +12,24 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 
 public interface ConversationMentionRepository extends JpaRepository<ConversationMention, String> {
-    Page<ConversationMention> findByTenantIdAndMentionedAgentIdOrderByCreatedAtDesc(
-            String tenantId,
-            String mentionedAgentId,
-            Pageable pageable
-    );
+        Page<ConversationMention> findByTenantIdAndMentionedAgentIdOrderByCreatedAtDesc(
+                        String tenantId,
+                        String mentionedAgentId,
+                        Pageable pageable);
 
-    int countByTenantIdAndMentionedAgentIdAndIsReadFalse(String tenantId, String mentionedAgentId);
+        int countByTenantIdAndMentionedAgentIdAndIsReadFalse(String tenantId, String mentionedAgentId);
 
-    boolean existsByMessageIdAndMentionedAgentId(String messageId, String mentionedAgentId);
+        boolean existsByMessageIdAndMentionedAgentId(String messageId, String mentionedAgentId);
 
-    @Modifying
-    @Transactional
-    @Query("UPDATE ConversationMention m SET m.isRead = true, m.readAt = :readAt " +
-            "WHERE m.conversation.id = :conversationId AND m.mentionedAgentId = :mentionedAgentId AND m.isRead = false")
-    int markConversationMentionsAsRead(
-            @Param("conversationId") String conversationId,
-            @Param("mentionedAgentId") String mentionedAgentId,
-            @Param("readAt") LocalDateTime readAt
-    );
+        @Modifying
+        @Transactional
+        @Query("UPDATE ConversationMention m SET m.isRead = true, m.readAt = :readAt " +
+                        "WHERE m.conversation.id = :conversationId AND m.mentionedAgentId = :mentionedAgentId AND m.isRead = false")
+        int markConversationMentionsAsRead(
+                        @Param("conversationId") String conversationId,
+                        @Param("mentionedAgentId") String mentionedAgentId,
+                        @Param("readAt") LocalDateTime readAt);
+
+        int countByConversationIdAndMentionedAgentIdAndIsReadFalse(String conversationId, String mentionedAgentId);
+
 }

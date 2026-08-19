@@ -103,6 +103,28 @@ type ConversationDetailApiResponse = {
   data: ConversationDetailItem;
 };
 
+export interface MentionResponse {
+  id: string;
+  messageId: string;
+  mentionedAgentId: string;
+  mentionedByAgentId: string;
+  isRead: boolean;
+  createdAt: string;
+  readAt: string;
+  preview: string;
+  unreadMentionCount: number;
+  conversation: ConvSummary;
+}
+export interface ConvSummary {
+  id: string;
+  contactId: string;
+  channelType: string;
+  lastMessageContent: string;
+  status: string;
+  inboxId: string;
+  assignedAgentId: string;
+  isSpam: boolean;
+}
 
 export class ConversationService {
   async getAllConversationsByAgentId(agentId: string): Promise<ConversationListItem[]> {
@@ -426,10 +448,10 @@ export class ConversationService {
           contactName: conv.contactName || conv.contactId || "Khách hàng",
           contactAvatarUrl: conv.contactAvatarUrl || conv.contactAvatar,
           channelType: conv.channelType || "messenger",
-          lastMessageContent: conv.lastMessageContent || "",
+          lastMessageContent: m.preview || "",
           lastMessageSentAt: conv.lastMessageSentAt || m.createdAt,
           lastMessageSenderType: conv.lastMessageSenderType || "AGENT",
-          unreadCount: m.isRead ? 0 : 1,
+          unreadCount: m.unreadMentionCount !== undefined ? m.unreadMentionCount : (m.isRead ? 0 : 1),
           status: conv.status,
           inboxId: conv.inboxId || conv.inbox?.id,
           inboxName: conv.inboxName || conv.inbox?.name,

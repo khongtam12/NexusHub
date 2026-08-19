@@ -49,6 +49,7 @@ export function useInboxRealtime({
         const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
         const isAgentSender = senderType === "AGENT" || incomingData.senderId === userId;
         const nowIso = payload.timestamp || new Date().toISOString();
+        const mentionedAgentIds = (incomingData.mentionedAgentIds || incomingData.mentionedAgentIDs || []) as string[];
 
         const displayContent =
           rawContent ||
@@ -99,15 +100,19 @@ export function useInboxRealtime({
 
           return reconcileConversationInVisibleList(prevList, targetId, inboxView, currentAgentId, (current) => {
             if (!current) return null;
+            const isMentioningMe = isInternalMsg && mentionedAgentIds.includes(currentAgentId);
+            const shouldUpdateContent = !inboxView.isMentions || isMentioningMe;
             return {
               ...current,
-              lastMessageContent: displayContent,
+              lastMessageContent: shouldUpdateContent ? displayContent : current.lastMessageContent,
               lastMessageSentAt: nowIso,
               lastMessageSenderType: senderType,
               unreadCount:
                 targetId === selectedConvId
                   ? 0
-                  : (current.unreadCount || 0) + (senderType !== "AGENT" ? 1 : 0),
+                  : inboxView.isMentions
+                    ? (current.unreadCount || 0) + (isMentioningMe ? 1 : 0)
+                    : (current.unreadCount || 0) + (senderType !== "AGENT" ? 1 : 0),
             };
           });
         });
@@ -190,14 +195,18 @@ export function useInboxRealtime({
                 status: updatedData.status !== undefined ? updatedData.status : current.status,
                 isSpam: updatedData.isSpam !== undefined ? updatedData.isSpam : current.isSpam,
                 lastMessageContent:
-                  updatedData.lastMessageContent !== undefined ? updatedData.lastMessageContent : current.lastMessageContent,
+                  inboxView.isMentions
+                    ? current.lastMessageContent
+                    : (updatedData.lastMessageContent !== undefined ? updatedData.lastMessageContent : current.lastMessageContent),
                 lastMessageSentAt:
                   updatedData.lastMessageSentAt !== undefined ? updatedData.lastMessageSentAt : current.lastMessageSentAt,
                 lastMessageSenderType:
                   updatedData.lastMessageSenderType !== undefined
                     ? updatedData.lastMessageSenderType
                     : current.lastMessageSenderType,
-                unreadCount: updatedData.unreadCount !== undefined ? updatedData.unreadCount : current.unreadCount,
+                unreadCount: inboxView.isMentions
+                  ? current.unreadCount
+                  : (updatedData.unreadCount !== undefined ? updatedData.unreadCount : current.unreadCount),
               };
             });
 
@@ -259,11 +268,18 @@ export function useInboxRealtime({
               setRealConversations((prev) => {
                 if (prev.some((c) => c.id === item.id)) {
                   return prev.map((c) =>
-                    c.id === item.id ? { ...c, unreadCount: (c.unreadCount || 0) + 1 } : c
+                    c.id === item.id
+                      ? {
+                          ...c,
+                          lastMessageContent: data.content || c.lastMessageContent,
+                          unreadCount: (c.unreadCount || 0) + 1,
+                        }
+                      : c
                   );
                 }
                 const newItem: ConversationListItem = {
                   ...item,
+                  lastMessageContent: data.content || item.lastMessageContent || "",
                   unreadCount: 1,
                 };
                 return [newItem, ...prev];

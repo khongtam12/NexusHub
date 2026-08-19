@@ -93,6 +93,7 @@ public class RedisMessageSubscriber implements MessageListener {
                                 .messageId(event.getMessageId())
                                 .mentionedAgentId(agentId)
                                 .mentionedByAgentId(event.getSenderId())
+                                .preview(event.getContent())
                                 .internal(true)
                                 .isRead(false)
                                 .build();
