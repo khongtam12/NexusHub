@@ -43,6 +43,8 @@ export function useInboxConversations({
 
     if (inboxCategory.kind === "team") {
       fetchPromise = conversationService.getConversationsByInboxPaged(inboxCategory.id, tenantId, 0, 15);
+    } else if (inboxCategory.id === "mentions" && tenantId) {
+      fetchPromise = conversationService.getMentionedConversationsPaged(tenantId, currentAgentId, 0, 15);
     } else if (inboxCategory.id === "unassigned" && tenantId) {
       fetchPromise = conversationService.getUnassignedConversationsPaged(tenantId, currentAgentId, 0, 15);
     } else if (inboxCategory.id === "resolved" && tenantId) {
@@ -114,14 +116,24 @@ export function useInboxConversations({
     setSelectedConvId(convId);
     setSelectedConversation(null);
 
-    setRealConversations((prev) =>
-      prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
-    );
+    const targetConv = realConversations.find((c) => c.id === convId);
+    const isAssignee = targetConv?.assignedAgentId === currentAgentId;
+    const isUnassigned = !targetConv?.assignedAgentId;
+    if (isAssignee || isUnassigned) {
+      setRealConversations((prev) =>
+        prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
+      );
+      conversationService.markAsRead(convId).catch((err) => {
+        console.error("Lỗi đánh dấu đã đọc cuộc hội thoại:", err);
+      });
+    }
 
-    conversationService.markAsRead(convId).catch((err) => {
-      console.error("Lỗi đánh dấu đã đọc:", err);
-    });
-  }, [selectedConvId]);
+    if (currentAgentId) {
+      conversationService.markConversationMentionsAsRead(convId, currentAgentId).catch((err) => {
+        console.error("Lỗi đánh dấu các đề cập đã đọc:", err);
+      });
+    }
+  }, [selectedConvId, realConversations, currentAgentId]);
 
   const handleMarkAsRead = useCallback((convId: string) => {
     setRealConversations((prev) =>
@@ -152,6 +164,8 @@ export function useInboxConversations({
 
       if (inboxCategory.kind === "team") {
         res = await conversationService.getConversationsByInboxPaged(inboxCategory.id, tenantId, nextPage, 15);
+      } else if (inboxCategory.id === "mentions" && tenantId) {
+        res = await conversationService.getMentionedConversationsPaged(tenantId, currentAgentId, nextPage, 15);
       } else if (inboxCategory.id === "unassigned" && tenantId) {
         res = await conversationService.getUnassignedConversationsPaged(tenantId, currentAgentId, nextPage, 15);
       } else if (inboxCategory.id === "resolved" && tenantId) {
@@ -186,10 +200,10 @@ export function useInboxConversations({
         reconcileConversationInVisibleList(prev, selectedConvId, inboxView, currentAgentId, (current) =>
           current
             ? {
-                ...current,
-                assignedAgentId: targetAgentId || undefined,
-                status: updated.status || current.status,
-              }
+              ...current,
+              assignedAgentId: targetAgentId || undefined,
+              status: updated.status || current.status,
+            }
             : null
         )
       );
@@ -205,13 +219,13 @@ export function useInboxConversations({
         return reconcileConversationInVisibleList(prev, selectedConvId, inboxView, currentAgentId, (current) =>
           current
             ? {
-                ...current,
-                inboxId: targetInboxId,
-                inboxName: updated.inboxName,
-                assignedAgentId: updated.assignedAgentId,
-                status: updated.status || current.status,
-                isSpam: updated.isSpam,
-              }
+              ...current,
+              inboxId: targetInboxId,
+              inboxName: updated.inboxName,
+              assignedAgentId: updated.assignedAgentId,
+              status: updated.status || current.status,
+              isSpam: updated.isSpam,
+            }
             : null
         );
       });

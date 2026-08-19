@@ -76,7 +76,9 @@ public class Conversation {
     @OneToMany(mappedBy = "conversation", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @Builder.Default
     private List<ConversationStateTransition> stateTransitions = new ArrayList<>();
-
+    @OneToMany(mappedBy = "conversation", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @Builder.Default
+    private List<ConversationMention> mentions = new ArrayList<>();
     @PrePersist
     @PreUpdate
     public void ensureNonNullUnreadCount() {

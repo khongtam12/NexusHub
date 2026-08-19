@@ -15,6 +15,7 @@ import iuh.fit.conversationservice.strategy.AssignmentStrategyFactory;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -48,6 +49,8 @@ public class ConversationService {
         private final TeamInboxMemberRepository teamInboxMemberRepository;
         private final ObjectMapper objectMapper;
         private final AssignmentStrategyFactory assignmentStrategyFactory;
+        private final ConversationMentionRepository conversationMentionRepository;
+
         @Transactional
         public ConversationDetailResponse createConversation(ConversationRequest rq) throws JsonProcessingException {
                 LocalDateTime now = LocalDateTime.now();
@@ -109,22 +112,21 @@ public class ConversationService {
                 event.put("data", data);
 
                 conversationOutboxRepository.save(
-                        ConversationOutboxEvent.builder()
-                                .tenantId(saved.getTenantId())
-                                .aggregateType("conversation")
-                                .aggregateId(saved.getId())
-                                .workspaceId(saved.getTenantId())
-                                .eventType("conversation.created")
-                                .exchange("redis")
-                                .routingKey("conversation:realtime-topic")
-                                .payload(objectMapper.writeValueAsString(event))
-                                .status(ConversationOutboxStatus.PENDING)
-                                .attempts(0)
-                                .maxAttempts(5)
-                                .createdAt(LocalDateTime.now())
-                                .nextRetryAt(LocalDateTime.now())
-                                .build()
-                );
+                                ConversationOutboxEvent.builder()
+                                                .tenantId(saved.getTenantId())
+                                                .aggregateType("conversation")
+                                                .aggregateId(saved.getId())
+                                                .workspaceId(saved.getTenantId())
+                                                .eventType("conversation.created")
+                                                .exchange("redis")
+                                                .routingKey("conversation:realtime-topic")
+                                                .payload(objectMapper.writeValueAsString(event))
+                                                .status(ConversationOutboxStatus.PENDING)
+                                                .attempts(0)
+                                                .maxAttempts(5)
+                                                .createdAt(LocalDateTime.now())
+                                                .nextRetryAt(LocalDateTime.now())
+                                                .build());
 
                 Map<String, ContactResponse> contactMap = contactServiceClient.getContactsByIds(
                                 saved.getContactId() == null ? List.of() : List.of(saved.getContactId()));
@@ -307,7 +309,7 @@ public class ConversationService {
         }
 
         private String resolveFallbackContactName(String contactId) {
-                return "Khach hang" + (contactId != null && !contactId.isBlank() ? " " + contactId : "");
+                return "khach hang" + (contactId != null && !contactId.isBlank() ? " " + contactId : "");
         }
 
         @Transactional
@@ -363,7 +365,7 @@ public class ConversationService {
         @Transactional
         public void markAsRead(String id) throws JsonProcessingException {
                 Conversation conversation = conversationRepository.findById(id)
-                        .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+                                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
 
                 conversation.setUnreadCount(0);
                 Conversation saved = conversationRepository.save(conversation);
@@ -382,28 +384,27 @@ public class ConversationService {
                 event.put("data", data);
 
                 conversationOutboxRepository.save(
-                        ConversationOutboxEvent.builder()
-                                .tenantId(saved.getTenantId())
-                                .aggregateType("conversation")
-                                .aggregateId(saved.getId())
-                                .workspaceId(saved.getTenantId())
-                                .eventType("conversation.updated")
-                                .exchange("redis")
-                                .routingKey("conversation:realtime-topic")
-                                .payload(objectMapper.writeValueAsString(event))
-                                .status(ConversationOutboxStatus.PENDING)
-                                .attempts(0)
-                                .maxAttempts(5)
-                                .createdAt(LocalDateTime.now())
-                                .nextRetryAt(LocalDateTime.now())
-                                .build()
-                );
+                                ConversationOutboxEvent.builder()
+                                                .tenantId(saved.getTenantId())
+                                                .aggregateType("conversation")
+                                                .aggregateId(saved.getId())
+                                                .workspaceId(saved.getTenantId())
+                                                .eventType("conversation.updated")
+                                                .exchange("redis")
+                                                .routingKey("conversation:realtime-topic")
+                                                .payload(objectMapper.writeValueAsString(event))
+                                                .status(ConversationOutboxStatus.PENDING)
+                                                .attempts(0)
+                                                .maxAttempts(5)
+                                                .createdAt(LocalDateTime.now())
+                                                .nextRetryAt(LocalDateTime.now())
+                                                .build());
         }
 
         @Transactional
         public void markAsUnRead(String id) throws JsonProcessingException {
                 Conversation conversation = conversationRepository.findById(id)
-                        .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+                                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
 
                 if (conversation.getUnreadCount() == null || conversation.getUnreadCount() <= 0) {
                         conversation.setUnreadCount(1);
@@ -425,22 +426,21 @@ public class ConversationService {
                 event.put("data", data);
 
                 conversationOutboxRepository.save(
-                        ConversationOutboxEvent.builder()
-                                .tenantId(saved.getTenantId())
-                                .aggregateType("conversation")
-                                .aggregateId(saved.getId())
-                                .workspaceId(saved.getTenantId())
-                                .eventType("conversation.updated")
-                                .exchange("redis")
-                                .routingKey("conversation:realtime-topic")
-                                .payload(objectMapper.writeValueAsString(event))
-                                .status(ConversationOutboxStatus.PENDING)
-                                .attempts(0)
-                                .maxAttempts(5)
-                                .createdAt(LocalDateTime.now())
-                                .nextRetryAt(LocalDateTime.now())
-                                .build()
-                );
+                                ConversationOutboxEvent.builder()
+                                                .tenantId(saved.getTenantId())
+                                                .aggregateType("conversation")
+                                                .aggregateId(saved.getId())
+                                                .workspaceId(saved.getTenantId())
+                                                .eventType("conversation.updated")
+                                                .exchange("redis")
+                                                .routingKey("conversation:realtime-topic")
+                                                .payload(objectMapper.writeValueAsString(event))
+                                                .status(ConversationOutboxStatus.PENDING)
+                                                .attempts(0)
+                                                .maxAttempts(5)
+                                                .createdAt(LocalDateTime.now())
+                                                .nextRetryAt(LocalDateTime.now())
+                                                .build());
         }
 
         @Transactional
@@ -516,6 +516,8 @@ public class ConversationService {
                 summary.addCount("allConversations", conversationRepository.countAllActive(tenantId));
                 summary.addCount("needsInput", conversationRepository.countNeedsTeammateInput());
                 summary.addCount("slaWarning", 2);
+                summary.addCount("mentions",conversationMentionRepository.countByTenantIdAndMentionedAgentIdAndIsReadFalse(tenantId,memberId));
+
 
                 summary.setTeamInboxes(teamInboxRepository.findByMemberIdAndIsArchivedFalse(memberId));
                 return summary;
@@ -696,7 +698,7 @@ public class ConversationService {
         @Transactional
         public ConversationDetailResponse assignAgent(String conversationId, String agentId) {
                 Conversation conversation = conversationRepository.findById(conversationId)
-                        .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+                                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
 
                 String previousAssignedAgentId = conversation.getAssignedAgentId();
                 LocalDateTime dbNow = LocalDateTime.now();
@@ -707,7 +709,7 @@ public class ConversationService {
 
                 if (agentId != null && !agentId.isBlank()) {
                         if (conversation.getStatus() == ConversationStatus.PENDING_AGENT
-                                || conversation.getStatus() == ConversationStatus.BOT_HANDLED) {
+                                        || conversation.getStatus() == ConversationStatus.BOT_HANDLED) {
                                 conversation.setStatus(ConversationStatus.AGENT_HANDLED);
                         }
                 } else {
@@ -735,35 +737,36 @@ public class ConversationService {
                         String payloadJson = objectMapper.writeValueAsString(realtimeEvent);
 
                         ConversationOutboxEvent outboxEvent = ConversationOutboxEvent.builder()
-                                .tenantId(saved.getTenantId())
-                                .aggregateType("conversation")
-                                .aggregateId(saved.getId())
-                                .workspaceId(saved.getTenantId())
-                                .eventType("conversation.updated")
-                                .exchange("redis")
-                                .routingKey(CONVERSATION_REALTIME_TOPIC)
-                                .payload(payloadJson)
-                                .status(ConversationOutboxStatus.PENDING)
-                                .attempts(0)
-                                .maxAttempts(5)
-                                .createdAt(dbNow)
-                                .nextRetryAt(dbNow)
-                                .build();
+                                        .tenantId(saved.getTenantId())
+                                        .aggregateType("conversation")
+                                        .aggregateId(saved.getId())
+                                        .workspaceId(saved.getTenantId())
+                                        .eventType("conversation.updated")
+                                        .exchange("redis")
+                                        .routingKey(CONVERSATION_REALTIME_TOPIC)
+                                        .payload(payloadJson)
+                                        .status(ConversationOutboxStatus.PENDING)
+                                        .attempts(0)
+                                        .maxAttempts(5)
+                                        .createdAt(dbNow)
+                                        .nextRetryAt(dbNow)
+                                        .build();
 
                         conversationOutboxRepository.save(outboxEvent);
                 } catch (Exception e) {
-                        throw new RuntimeException("Failed to create outbox event for conversationId=" + conversationId, e);
+                        throw new RuntimeException("Failed to create outbox event for conversationId=" + conversationId,
+                                        e);
                 }
 
                 Map<String, ContactResponse> contactMap = fetchContactMap(
-                        saved.getContactId() == null ? Set.of() : Set.of(saved.getContactId())
-                );
+                                saved.getContactId() == null ? Set.of() : Set.of(saved.getContactId()));
                 return enrichConversationDetailResponse(saved, contactMap);
         }
+
         @Transactional
         public ConversationDetailResponse markAsResolved(String id) throws JsonProcessingException {
                 Conversation conversation = conversationRepository.findById(id)
-                        .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+                                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
 
                 conversation.setStatus(ConversationStatus.RESOLVED);
                 conversation.setUpdatedAt(LocalDateTime.now());
@@ -785,31 +788,30 @@ public class ConversationService {
                 event.put("data", data);
 
                 conversationOutboxRepository.save(
-                        ConversationOutboxEvent.builder()
-                                .tenantId(saved.getTenantId())
-                                .aggregateType("conversation")
-                                .aggregateId(saved.getId())
-                                .workspaceId(saved.getTenantId())
-                                .eventType("conversation.updated")
-                                .exchange("redis")
-                                .routingKey("conversation:realtime-topic")
-                                .payload(objectMapper.writeValueAsString(event))
-                                .status(ConversationOutboxStatus.PENDING)
-                                .attempts(0)
-                                .maxAttempts(5)
-                                .createdAt(LocalDateTime.now())
-                                .nextRetryAt(LocalDateTime.now())
-                                .build()
-                );
+                                ConversationOutboxEvent.builder()
+                                                .tenantId(saved.getTenantId())
+                                                .aggregateType("conversation")
+                                                .aggregateId(saved.getId())
+                                                .workspaceId(saved.getTenantId())
+                                                .eventType("conversation.updated")
+                                                .exchange("redis")
+                                                .routingKey("conversation:realtime-topic")
+                                                .payload(objectMapper.writeValueAsString(event))
+                                                .status(ConversationOutboxStatus.PENDING)
+                                                .attempts(0)
+                                                .maxAttempts(5)
+                                                .createdAt(LocalDateTime.now())
+                                                .nextRetryAt(LocalDateTime.now())
+                                                .build());
 
                 return enrichConversationDetailResponse(saved, fetchContactMap(
-                        saved.getContactId() == null ? Set.of() : Set.of(saved.getContactId())
-                ));
+                                saved.getContactId() == null ? Set.of() : Set.of(saved.getContactId())));
         }
+
         @Transactional
         public ConversationDetailResponse markAsSpam(String id) throws JsonProcessingException {
                 Conversation conversation = conversationRepository.findById(id)
-                        .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+                                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
 
                 conversation.setIsSpam(true);
                 conversation.setUpdatedAt(LocalDateTime.now());
@@ -830,27 +832,26 @@ public class ConversationService {
                 event.put("data", data);
 
                 conversationOutboxRepository.save(
-                        ConversationOutboxEvent.builder()
-                                .tenantId(saved.getTenantId())
-                                .aggregateType("conversation")
-                                .aggregateId(saved.getId())
-                                .workspaceId(saved.getTenantId())
-                                .eventType("conversation.updated")
-                                .exchange("redis")
-                                .routingKey("conversation:realtime-topic")
-                                .payload(objectMapper.writeValueAsString(event))
-                                .status(ConversationOutboxStatus.PENDING)
-                                .attempts(0)
-                                .maxAttempts(5)
-                                .createdAt(LocalDateTime.now())
-                                .nextRetryAt(LocalDateTime.now())
-                                .build()
-                );
+                                ConversationOutboxEvent.builder()
+                                                .tenantId(saved.getTenantId())
+                                                .aggregateType("conversation")
+                                                .aggregateId(saved.getId())
+                                                .workspaceId(saved.getTenantId())
+                                                .eventType("conversation.updated")
+                                                .exchange("redis")
+                                                .routingKey("conversation:realtime-topic")
+                                                .payload(objectMapper.writeValueAsString(event))
+                                                .status(ConversationOutboxStatus.PENDING)
+                                                .attempts(0)
+                                                .maxAttempts(5)
+                                                .createdAt(LocalDateTime.now())
+                                                .nextRetryAt(LocalDateTime.now())
+                                                .build());
 
                 return enrichConversationDetailResponse(saved, fetchContactMap(
-                        saved.getContactId() == null ? Set.of() : Set.of(saved.getContactId())
-                ));
+                                saved.getContactId() == null ? Set.of() : Set.of(saved.getContactId())));
         }
+
         @Transactional
         public ConversationDetailResponse changeConversationInbox(String conversationId, String inboxId) {
                 if (inboxId == null || inboxId.isBlank()) {
@@ -858,25 +859,25 @@ public class ConversationService {
                 }
 
                 Conversation conversation = conversationRepository.findById(conversationId)
-                        .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+                                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
 
                 String previousInboxId = conversation.getInbox() != null ? conversation.getInbox().getId() : null;
                 if (inboxId.equals(previousInboxId)) {
                         return enrichConversationDetailResponse(
-                                conversation,
-                                fetchContactMap(conversation.getContactId() == null ? Set.of() : Set.of(conversation.getContactId()))
-                        );
+                                        conversation,
+                                        fetchContactMap(conversation.getContactId() == null ? Set.of()
+                                                        : Set.of(conversation.getContactId())));
                 }
 
                 TeamInbox newInbox = teamInboxRepository.findById(inboxId)
-                        .orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST));
+                                .orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST));
 
                 if (newInbox.isArchived()) {
                         throw new AppException(ErrorCode.INVALID_REQUEST);
                 }
 
                 if (conversation.getTenantId() != null && newInbox.getTenantId() != null
-                        && !conversation.getTenantId().equals(newInbox.getTenantId())) {
+                                && !conversation.getTenantId().equals(newInbox.getTenantId())) {
                         throw new AppException(ErrorCode.INVALID_REQUEST);
                 }
 
@@ -888,8 +889,10 @@ public class ConversationService {
                 conversation.setUpdatedAt(now);
 
                 boolean assigneeStillValid = previousAssignedAgentId != null
-                        && !previousAssignedAgentId.isBlank()
-                        && teamInboxMemberRepository.findByInboxIdAndMemberId(newInbox.getId(), previousAssignedAgentId).isPresent();
+                                && !previousAssignedAgentId.isBlank()
+                                && teamInboxMemberRepository
+                                                .findByInboxIdAndMemberId(newInbox.getId(), previousAssignedAgentId)
+                                                .isPresent();
 
                 if (!assigneeStillValid) {
                         conversation.setAssignedAgentId(null);
@@ -897,7 +900,7 @@ public class ConversationService {
                                 conversation.setStatus(ConversationStatus.PENDING_AGENT);
                         }
                 } else if (conversation.getStatus() == ConversationStatus.PENDING_AGENT
-                        || conversation.getStatus() == ConversationStatus.BOT_HANDLED) {
+                                || conversation.getStatus() == ConversationStatus.BOT_HANDLED) {
                         conversation.setStatus(ConversationStatus.AGENT_HANDLED);
                 }
 
@@ -921,30 +924,31 @@ public class ConversationService {
 
                 try {
                         ConversationOutboxEvent outboxEvent = ConversationOutboxEvent.builder()
-                                .tenantId(saved.getTenantId())
-                                .aggregateType("conversation")
-                                .aggregateId(saved.getId())
-                                .workspaceId(saved.getTenantId())
-                                .eventType("conversation.updated")
-                                .exchange("redis")
-                                .routingKey(CONVERSATION_REALTIME_TOPIC)
-                                .payload(objectMapper.writeValueAsString(realtimeEvent))
-                                .status(ConversationOutboxStatus.PENDING)
-                                .attempts(0)
-                                .maxAttempts(5)
-                                .createdAt(now)
-                                .nextRetryAt(now)
-                                .build();
+                                        .tenantId(saved.getTenantId())
+                                        .aggregateType("conversation")
+                                        .aggregateId(saved.getId())
+                                        .workspaceId(saved.getTenantId())
+                                        .eventType("conversation.updated")
+                                        .exchange("redis")
+                                        .routingKey(CONVERSATION_REALTIME_TOPIC)
+                                        .payload(objectMapper.writeValueAsString(realtimeEvent))
+                                        .status(ConversationOutboxStatus.PENDING)
+                                        .attempts(0)
+                                        .maxAttempts(5)
+                                        .createdAt(now)
+                                        .nextRetryAt(now)
+                                        .build();
 
                         conversationOutboxRepository.save(outboxEvent);
                 } catch (Exception e) {
-                        throw new RuntimeException("Failed to create inbox change outbox event for conversationId=" + conversationId, e);
+                        throw new RuntimeException("Failed to create inbox change outbox event for conversationId="
+                                        + conversationId, e);
                 }
 
                 return enrichConversationDetailResponse(
-                        saved,
-                        fetchContactMap(saved.getContactId() == null ? Set.of() : Set.of(saved.getContactId()))
-                );
+                                saved,
+                                fetchContactMap(saved.getContactId() == null ? Set.of()
+                                                : Set.of(saved.getContactId())));
         }
 
         private Map<String, Object> buildConversationSummaryPayload(Conversation conversation) {
@@ -969,11 +973,11 @@ public class ConversationService {
                 return payload;
         }
 
-
         private void autoAssignIfPossible(Conversation conversation) {
                 TeamInbox inbox = conversation.getInbox();
                 if (inbox == null) {
-                        log.debug("No inbox assigned, skipping auto-assignment for conversation={}", conversation.getId());
+                        log.debug("No inbox assigned, skipping auto-assignment for conversation={}",
+                                        conversation.getId());
                         return;
                 }
 
@@ -992,16 +996,59 @@ public class ConversationService {
                                 conversation.setStatus(ConversationStatus.AGENT_HANDLED);
                                 conversationRepository.save(conversation);
                                 log.info("Auto-assigned conversation {} to agent {} via {}",
-                                        conversation.getId(), agentId.get(), method);
+                                                conversation.getId(), agentId.get(), method);
                         } else {
                                 log.info(" No available agent for conversation {} via {}, staying PENDING_AGENT",
-                                        conversation.getId(), method);
+                                                conversation.getId(), method);
                         }
                 } catch (Exception e) {
                         log.error("Failed to auto-assign conversation {}: {}", conversation.getId(), e.getMessage());
                 }
         }
 
+//        public Page<MentionResponse> getMentions(String tenantId, String agentId, int page, int size) {
+//                Pageable pageable = PageRequest.of(page, size);
+//                Page<ConversationMention> mentionPage = conversationMentionRepository
+//                                .findByTenantIdAndMentionedAgentIdOrderByCreatedAtDesc(tenantId, agentId, pageable);
+//                List<MentionResponse> dtos = mentionPage.getContent().stream()
+//                                .map(MentionResponse::from)
+//                                .collect(Collectors.toList());
+//                return new PageImpl<>(dtos, pageable, mentionPage.getTotalElements());
+//        }
+
+        @Transactional
+        public void markMentionAsRead(String mentionId) {
+                ConversationMention mention = conversationMentionRepository.findById(mentionId)
+                                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+                mention.setIsRead(true);
+                mention.setReadAt(LocalDateTime.now());
+                conversationMentionRepository.save(mention);
+        }
+
+        public long countUnreadMentions(String tenantId, String agentId) {
+                return conversationMentionRepository.countByTenantIdAndMentionedAgentIdAndIsReadFalse(tenantId,
+                                agentId);
+        }
+
+    @Transactional
+    public void markConversationMentionsAsRead(String conversationId, String mentionedAgentId) {
+        conversationMentionRepository.markConversationMentionsAsRead(conversationId, mentionedAgentId, LocalDateTime.now());
+    }
+
+    public Page<MentionResponse> getMentions(String tenantId, String agentId, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<ConversationMention> mentionPage = conversationMentionRepository
+                .findByTenantIdAndMentionedAgentIdOrderByCreatedAtDesc(tenantId, agentId, pageable);
+        List<MentionResponse> dtos = mentionPage.getContent().stream()
+                .map(m -> {
+                    int count = conversationMentionRepository.countByConversationIdAndMentionedAgentIdAndIsReadFalse(m.getConversation().getId(), agentId);
+                    MentionResponse res = MentionResponse.from(m);
+                    res.setUnreadMentionCount(count);
+                    return res;
+                })
+                .collect(Collectors.toList());
+        return new PageImpl<>(dtos, pageable, mentionPage.getTotalElements());
+    }
 
 
 }

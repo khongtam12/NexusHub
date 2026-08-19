@@ -117,6 +117,7 @@ export function getInboxCategoryInfo(category: InboxCategory): InboxCategoryInfo
     teamInboxId: isTeamInbox ? category.id : null,
     isTeamInbox,
     isAssignedToMe: category.kind === "preset" && category.id === "assigned_to_me",
+    isMentions: category.kind === "preset" && category.id === "mentions",
     isUnassigned: category.kind === "preset" && category.id === "unassigned",
     isResolved: category.kind === "preset" && category.id === "resolved",
     isSpam: category.kind === "preset" && category.id === "spam",
@@ -140,6 +141,10 @@ export function conversationMatchesInboxView(
 
   if (view.isAssignedToMe) {
     return assignedAgentId === currentAgentId;
+  }
+
+  if (view.isMentions) {
+    return false;
   }
 
   if (view.isUnassigned) {
@@ -175,11 +180,18 @@ export function reconcileConversationInVisibleList(
     return prevList.filter((item) => item.id !== conversationId);
   }
 
-  if (!conversationMatchesInboxView(next, view, currentAgentId)) {
+  const matches = view.isMentions
+    ? !!current
+    : conversationMatchesInboxView(next, view, currentAgentId);
+
+  if (!matches) {
     return prevList.filter((item) => item.id !== conversationId);
   }
 
   if (current) {
+    if (view.isMentions) {
+      next.lastMessageContent = current.lastMessageContent;
+    }
     return prevList.map((item) => (item.id === conversationId ? next : item));
   }
 

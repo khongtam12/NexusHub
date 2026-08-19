@@ -7,11 +7,15 @@ import (
 )
 
 type MessageCreateEvent struct {
+	MessageID         string        `json:"messageId"`
+	ConversationID    string        `json:"conversationId"`
+	SenderID          string        `json:"senderId"`
+	Content           string        `json:"content"`
+	SenderType        string        `json:"senderType"`
+	SentAt            time.Time     `json:"sentAt"`
+	Reply             *domain.Reply `json:"reply,omitempty"`
+	IsInternal        bool          `json:"isInternal"`
+	MentionedAgentIDs []string      `json:"mentionedAgentIds,omitempty"`
 	ID             string        `json:"id"`
-	ConversationID string        `json:"conversationId"`
-	SenderID       string        `json:"senderId"`
-	Content        string        `json:"content"`
-	SenderType     string        `json:"senderType"`
-	SentAt         time.Time     `json:"sentAt"`
-	Reply          *domain.Reply `json:"reply,omitempty"`
+
 }

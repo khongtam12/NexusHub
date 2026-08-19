@@ -344,11 +344,10 @@ export function InboxDetailsSidebar({
                             handleSelectTeamInbox("");
                             setIsTeamInboxMenuOpen(false);
                           }}
-                          className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-left text-[11px] transition cursor-pointer ${
-                            !currentInboxId
-                              ? "bg-sky-500/20 text-sky-300 font-bold"
-                              : "text-slate-300 hover:bg-white/5 hover:text-white"
-                          }`}
+                          className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-left text-[11px] transition cursor-pointer ${!currentInboxId
+                            ? "bg-sky-500/20 text-sky-300 font-bold"
+                            : "text-slate-300 hover:bg-white/5 hover:text-white"
+                            }`}
                         >
                           <div className="flex items-center gap-2 truncate">
                             <span>⚪</span>
@@ -367,11 +366,10 @@ export function InboxDetailsSidebar({
                                 handleSelectTeamInbox(inbox.id);
                                 setIsTeamInboxMenuOpen(false);
                               }}
-                              className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-left text-[11px] transition cursor-pointer ${
-                                isSelected
-                                  ? "bg-sky-500/20 text-sky-300 font-bold"
-                                  : "text-slate-300 hover:bg-white/5 hover:text-white"
-                              }`}
+                              className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-left text-[11px] transition cursor-pointer ${isSelected
+                                ? "bg-sky-500/20 text-sky-300 font-bold"
+                                : "text-slate-300 hover:bg-white/5 hover:text-white"
+                                }`}
                             >
                               <div className="flex items-center gap-2 truncate">
                                 <span>🏢</span>
@@ -537,7 +535,7 @@ export function InboxDetailsSidebar({
                 <div className="flex items-center justify-between">
                   <span className="text-slate-400">Name</span>
                   <span className="text-slate-200 font-medium">
-                    {selectedConversation?.contactName || "Khach hang"}
+                    {selectedConversation?.contactName || "Khách hàng"}
                   </span>
                 </div>
                 {selectedConversation?.contactEmail && (

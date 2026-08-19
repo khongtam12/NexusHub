@@ -37,6 +37,7 @@ export type InboxCategoryInfo = {
   teamInboxId: string | null;
   isTeamInbox: boolean;
   isAssignedToMe: boolean;
+  isMentions: boolean;
   isUnassigned: boolean;
   isResolved: boolean;
   isSpam: boolean;

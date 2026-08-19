@@ -1,11 +1,14 @@
 "use client";
 
-import { RefObject, useRef, useState } from "react";
+import { RefObject, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Theme, EmojiStyle, EmojiClickData } from "emoji-picker-react";
 import { Message } from "@/services/message.service";
 import { ConversationDetailItem } from "@/services/conversation.service";
 import { MessageBubble } from "./message-bubble";
+import { useMentionAgents } from "../hooks/use-mention-agents";
+import { MentionAutocomplete } from "./mention-autocomplete";
+import { MentionRange, MentionableAgent } from "../types/mention.types";
 
 const EmojiPicker = dynamic(() => import("emoji-picker-react"), {
   ssr: false,
@@ -26,7 +29,7 @@ interface ChatStreamProps {
   hasMore?: boolean;
   replyText: string;
   onChangeReplyText: (text: string) => void;
-  onSendMessage: (files?: File[]) => void;
+  onSendMessage: (files?: File[], options?: { isInternal?: boolean; mentionedAgentIds?: string[] }) => void;
   messagesEndRef: RefObject<HTMLDivElement | null>;
   scrollContainerRef?: RefObject<HTMLDivElement | null>;
   topSentinelRef?: RefObject<HTMLDivElement | null>;
@@ -41,6 +44,8 @@ interface ChatStreamProps {
   replyingToMessage?: Message | null;
   onCancelReply?: () => void;
   currentUserId?: string;
+  tenantId?: string;
+  currentUserRole?: string;
 }
 
 const QUICK_REPLIES = [
@@ -75,14 +80,35 @@ export function ChatStream({
   replyingToMessage,
   onCancelReply,
   currentUserId,
+  tenantId,
+  currentUserRole,
 }: ChatStreamProps) {
   const [internalFiles, setInternalFiles] = useState<File[]>([]);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [showQuickReplies, setShowQuickReplies] = useState(false);
+  const [showMentionPicker, setShowMentionPicker] = useState(false);
+  const [mentionRange, setMentionRange] = useState<MentionRange | null>(null);
+  const [mentionActiveIndex, setMentionActiveIndex] = useState(0);
+  const [selectedMentionIds, setSelectedMentionIds] = useState<string[]>([]);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const { mentionableAgents } = useMentionAgents({
+    tenantId,
+    query: mentionRange?.query,
+    currentUserRole,
+    currentTeamInboxId: selectedConversation?.inboxId,
+  });
+
+  const isInternal = useMemo(() => {
+    return selectedMentionIds.some((id) => {
+      const agent = mentionableAgents.find((a) => a.id === id);
+      return agent && replyText.includes(`@${agent.name}`);
+    });
+  }, [selectedMentionIds, replyText, mentionableAgents]);
 
   const currentFiles = externalSelectedFiles !== undefined ? externalSelectedFiles : internalFiles;
+
   const setCurrentFiles = (files: File[] | ((prev: File[]) => File[])) => {
     if (externalOnSelectFiles) {
       const nextFiles = typeof files === "function" ? files(externalSelectedFiles || []) : files;
@@ -91,6 +117,36 @@ export function ChatStream({
       setInternalFiles(files);
     }
   };
+
+  useEffect(() => {
+    setMentionRange(null);
+    setShowMentionPicker(false);
+    setMentionActiveIndex(0);
+    setSelectedMentionIds([]);
+  }, [selectedConvId]);
+
+  const filteredMentionAgents = useMemo(() => {
+    if (!showMentionPicker || !mentionRange) return [];
+    const query = mentionRange.query.trim().toLowerCase();
+    const baseList = mentionableAgents;
+
+    if (!query) {
+      return baseList.slice(0, 8);
+    }
+
+    return baseList
+      .filter((agent) => {
+        const haystack = `${agent.name} ${agent.email || ""}`.toLowerCase();
+        return haystack.includes(query);
+      })
+      .slice(0, 8);
+  }, [showMentionPicker, mentionRange, mentionableAgents]);
+
+  useEffect(() => {
+    if (mentionActiveIndex >= filteredMentionAgents.length) {
+      setMentionActiveIndex(0);
+    }
+  }, [filteredMentionAgents.length, mentionActiveIndex]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
@@ -126,6 +182,50 @@ export function ChatStream({
     setCurrentFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
+  const updateMentionState = (text: string, cursorPos: number) => {
+    const beforeCursor = text.slice(0, cursorPos);
+    const match = beforeCursor.match(/@([^\s@]*)$/);
+
+    if (!match) {
+      setShowMentionPicker(false);
+      setMentionRange(null);
+      setMentionActiveIndex(0);
+      return;
+    }
+
+    // Tự động nhận diện tin nhắn nội bộ khi gõ @
+
+    const query = match[1] ?? "";
+    const start = cursorPos - match[0].length;
+    const end = cursorPos;
+    setMentionRange({ start, end, query });
+    setShowMentionPicker(true);
+    setMentionActiveIndex(0);
+  };
+
+  const handleMentionSelect = (agent: MentionableAgent) => {
+    if (!mentionRange) return;
+
+    const currentText = replyText;
+    const before = currentText.slice(0, mentionRange.start);
+    const after = currentText.slice(mentionRange.end);
+    const nextText = `${before}@${agent.name} ${after}`;
+    onChangeReplyText(nextText);
+    setSelectedMentionIds((prev) => (prev.includes(agent.id) ? prev : [...prev, agent.id]));
+    // console.log("agentID:", selectedMentionIds)
+    setShowMentionPicker(false);
+    setMentionRange(null);
+    setMentionActiveIndex(0);
+
+    requestAnimationFrame(() => {
+      const textarea = textareaRef.current;
+      if (!textarea) return;
+      const nextCursor = before.length + agent.name.length + 2;
+      textarea.focus();
+      textarea.setSelectionRange(nextCursor, nextCursor);
+    });
+  };
+
   const handleSelectEmoji = (emoji: string) => {
     onChangeReplyText(replyText + emoji);
     setShowEmojiPicker(false);
@@ -137,10 +237,22 @@ export function ChatStream({
   };
 
   const handleSend = () => {
-    onSendMessage(currentFiles);
+    const activeMentionIds = selectedMentionIds.filter((id) => {
+      const agent = mentionableAgents.find((a) => a.id === id);
+      return agent && replyText.includes(`@${agent.name}`);
+    });
+
+    onSendMessage(currentFiles, {
+      isInternal: activeMentionIds.length > 0,
+      mentionedAgentIds: activeMentionIds,
+    });
     setCurrentFiles([]);
     setShowEmojiPicker(false);
     setShowQuickReplies(false);
+    setShowMentionPicker(false);
+    setMentionRange(null);
+    setMentionActiveIndex(0);
+    setSelectedMentionIds([]);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
     }
@@ -376,7 +488,20 @@ export function ChatStream({
         )}
 
         {/* Sleek Compact Input Card */}
-        <div className="flex flex-col rounded-xl bg-[#151923] border border-white/10 focus-within:border-sky-500/50 focus-within:ring-1 focus-within:ring-sky-500/30 transition-all duration-200 p-2 shadow-inner">
+        <div className={[
+          "relative flex flex-col rounded-xl bg-[#151923] border transition-all duration-200 p-2 shadow-inner",
+          isInternal
+            ? "border-amber-500/30 focus-within:border-amber-500/50 focus-within:ring-1 focus-within:ring-amber-500/30"
+            : "border-white/10 focus-within:border-sky-500/50 focus-within:ring-1 focus-within:ring-sky-500/30"
+        ].join(" ")}>
+          {isInternal && selectedMentionIds.length > 0 && (
+            <div className="mb-2 flex items-center">
+              <span className="ml-auto rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                {selectedMentionIds.length} mention
+              </span>
+            </div>
+          )}
+
           {/* Selected Files Preview Badges (Compact Chips) */}
           {currentFiles.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mb-2 pb-1.5 border-b border-white/5 max-h-24 overflow-y-auto no-scrollbar">
@@ -402,21 +527,73 @@ export function ChatStream({
             </div>
           )}
 
-          {/* Text Area Input */}
-          <textarea
-            value={replyText}
-            onChange={(e) => onChangeReplyText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                handleSend();
+          <div className="relative">
+            {/* Text Area Input */}
+            <textarea
+              ref={textareaRef}
+              value={replyText}
+              onChange={(e) => {
+                const nextValue = e.target.value;
+                onChangeReplyText(nextValue);
+                updateMentionState(nextValue, e.currentTarget.selectionStart ?? nextValue.length);
+              }}
+              onClick={(e) => {
+                updateMentionState(replyText, e.currentTarget.selectionStart ?? replyText.length);
+              }}
+              onKeyUp={(e) => {
+                if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") {
+                  updateMentionState(replyText, e.currentTarget.selectionStart ?? replyText.length);
+                }
+              }}
+              onKeyDown={(e) => {
+                if (showMentionPicker && filteredMentionAgents.length > 0) {
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    setMentionActiveIndex((prev) => (prev + 1) % filteredMentionAgents.length);
+                    return;
+                  }
+                  if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    setMentionActiveIndex(
+                      (prev) => (prev - 1 + filteredMentionAgents.length) % filteredMentionAgents.length
+                    );
+                    return;
+                  }
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    handleMentionSelect(filteredMentionAgents[mentionActiveIndex] || filteredMentionAgents[0]);
+                    return;
+                  }
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    setShowMentionPicker(false);
+                    setMentionRange(null);
+                    return;
+                  }
+                }
+
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSend();
+                }
+              }}
+              onPaste={handlePaste}
+              placeholder={
+                isInternal
+                  ? "Nhập ghi chú nội bộ... (Gõ @ để nhắc đến đồng nghiệp)"
+                  : "Nhập câu trả lời... (Nhấn Enter để gửi)"
               }
-            }}
-            onPaste={handlePaste}
-            placeholder="Nhập câu trả lời... (Nhấn Enter để gửi)"
-            rows={2}
-            className="w-full bg-transparent p-1 text-xs placeholder-slate-500 outline-none resize-none text-white leading-relaxed no-scrollbar"
-          />
+              rows={2}
+              className="w-full bg-transparent p-1 text-xs placeholder-slate-500 outline-none resize-none text-white leading-relaxed no-scrollbar"
+            />
+
+            <MentionAutocomplete
+              visible={showMentionPicker && filteredMentionAgents.length > 0}
+              agents={filteredMentionAgents}
+              activeIndex={mentionActiveIndex}
+              onSelect={handleMentionSelect}
+            />
+          </div>
 
           {/* Bottom Toolbar & Action Buttons */}
           <div className="flex justify-between items-center pt-1 mt-1 border-t border-white/5">
@@ -459,11 +636,13 @@ export function ChatStream({
               className={[
                 "h-7 px-3.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer active:scale-95 shadow-sm",
                 replyText.trim() || currentFiles.length > 0
-                  ? "bg-sky-500 text-white hover:bg-sky-400 shadow-sky-500/20"
+                  ? isInternal
+                    ? "bg-amber-500 text-white hover:bg-amber-400 shadow-amber-500/20"
+                    : "bg-sky-500 text-white hover:bg-sky-400 shadow-sky-500/20"
                   : "bg-white/5 text-slate-500 cursor-not-allowed",
               ].join(" ")}
             >
-              <span>Gửi</span>
+              <span>{isInternal ? "Lưu note" : "Gửi"}</span>
               <span className="text-[10px]">➔</span>
             </button>
           </div>

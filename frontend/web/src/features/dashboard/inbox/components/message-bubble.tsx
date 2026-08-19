@@ -55,6 +55,7 @@ export function MessageBubble({
   const isCustomer = message.sender_type === "CUSTOMER" || message.direction === "INBOUND";
   const isBot = message.sender_type === "BOT";
   const isAgent = message.sender_type === "AGENT" || message.direction === "OUTBOUND";
+  const isInternal = message.direction === "INTERNAL" || message.is_internal;
 
   const customerAvatar = message.sender_avatar || contactAvatarUrl;
 
@@ -65,7 +66,6 @@ export function MessageBubble({
     (!hasAttachments || !isSystemFilePreview(message.content));
 
   const isLongMessage = !!(message.content && message.content.length > 400);
-
   // Group reactions by Emoji type (kèm thông tin Tên & Avatar người thả)
   const reactionGroups = useMemo(() => {
     if (!message.reactions || message.reactions.length === 0) return [];
@@ -149,11 +149,13 @@ export function MessageBubble({
           showSenderHeader ? "p-4" : "px-4 py-3",
           isHighlighted
             ? "ring-2 text-white scale-[1.03] z-20"
-            : isCustomer
-              ? "bg-[#1c2230] border border-white/5 text-slate-100 rounded-bl-xs"
-              : isBot
-                ? "bg-gradient-to-br from-indigo-950/90 to-slate-900 border border-indigo-500/30 text-indigo-100 rounded-bl-xs"
-                : "bg-gradient-to-r from-sky-600 to-blue-600 text-white rounded-br-xs",
+            : isInternal
+              ? "bg-amber-950/40 border border-amber-500/30 text-amber-100 rounded-br-xs"
+              : isCustomer
+                ? "bg-[#1c2230] border border-white/5 text-slate-100 rounded-bl-xs"
+                : isBot
+                  ? "bg-gradient-to-br from-indigo-950/90 to-slate-900 border border-indigo-500/30 text-indigo-100 rounded-bl-xs"
+                  : "bg-gradient-to-r from-sky-600 to-blue-600 text-white rounded-br-xs",
         ].join(" ")}
       >
         {/* Hover Quick Action Bar (Reaction + Reply) */}
@@ -191,16 +193,25 @@ export function MessageBubble({
               <span
                 className={[
                   "px-1.5 py-0.2 rounded text-[9px] font-extrabold uppercase tracking-wider",
-                  isCustomer
-                    ? "bg-slate-700/60 text-slate-300 border border-slate-600/30"
-                    : isBot
-                      ? "bg-indigo-500/30 text-indigo-300 border border-indigo-400/30"
-                      : "bg-white/20 text-white border border-white/20",
+                  isInternal
+                    ? "bg-amber-500/20 text-amber-200 border border-amber-500/30"
+                    : isCustomer
+                      ? "bg-slate-700/60 text-slate-300 border border-slate-600/30"
+                      : isBot
+                        ? "bg-indigo-500/30 text-indigo-300 border border-indigo-400/30"
+                        : "bg-white/20 text-white border border-white/20",
                 ].join(" ")}
               >
-                {isCustomer ? "CUSTOMER" : isBot ? "AI BOT" : "AGENT"}
+                {isInternal ? "INTERNAL NOTE" : isCustomer ? "CUSTOMER" : isBot ? "AI BOT" : "AGENT"}
               </span>
             </div>
+          </div>
+        )}
+
+        {isInternal && (
+          <div className="mb-1 flex items-center gap-1 text-[10px] font-bold text-amber-300">
+            <span>🔒</span>
+            <span>GHI CHÚ NỘI BỘ</span>
           </div>
         )}
 
