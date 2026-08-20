@@ -197,7 +197,6 @@ export function ContactsNavSidebar() {
 
   const [peopleExpanded, setPeopleExpanded] = useState(true);
   const [companiesExpanded, setCompaniesExpanded] = useState(true);
-  const [conversationsExpanded, setConversationsExpanded] = useState(true);
   const { hiddenKeys: hiddenPeopleKeys } = useHiddenBuiltinSegments("CONTACT");
   const { hiddenKeys: hiddenCompanyKeys } = useHiddenBuiltinSegments("COMPANY");
   const [peopleSegments, setPeopleSegments] = useState<SegmentResponse[]>([]);
@@ -329,41 +328,24 @@ export function ContactsNavSidebar() {
         }
       />
 
-      {/* Chua noi vao inbox/conversation that - chi la placeholder cho vi tri trong nav */}
       <div className="mb-2">
-        <div className="flex items-center gap-1 px-1 py-1">
-          <button
-            type="button"
-            onClick={() => setConversationsExpanded((v) => !v)}
-            className="flex h-4 w-4 shrink-0 items-center justify-center text-slate-500 hover:text-white"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={3}
-              className={`h-2.5 w-2.5 transition-transform ${conversationsExpanded ? "rotate-90" : ""}`}
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 6l6 6-6 6" />
-            </svg>
-          </button>
-          <span className="flex flex-1 items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-300">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-3.5 w-3.5">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
-              />
-            </svg>
-            Conversations
-          </span>
-        </div>
-
-        {conversationsExpanded && (
-          <div className="pl-6">
-            <span className="block px-3 py-1.5 text-sm text-slate-600">Coming soon</span>
-          </div>
-        )}
+        <Link
+          href="/dashboard/contacts/conversations"
+          className={`flex items-center gap-2 rounded-lg px-1 py-1.5 text-xs font-bold uppercase tracking-wider transition ${
+            pathname === "/dashboard/contacts/conversations"
+              ? "text-orange-300"
+              : "text-slate-300 hover:text-white"
+          }`}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-3.5 w-3.5">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"
+            />
+          </svg>
+          Conversations
+        </Link>
       </div>
     </div>
   );

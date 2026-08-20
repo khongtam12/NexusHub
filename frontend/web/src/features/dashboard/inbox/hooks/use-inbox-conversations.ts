@@ -13,6 +13,8 @@ interface UseInboxConversationsOptions {
   inboxView: InboxCategoryInfo;
   currentAgentId: string;
   tenantId: string;
+  deepLinkConversationId?: string | null;
+  onDeepLinkApplied?: () => void;
 }
 
 export function useInboxConversations({
@@ -20,6 +22,8 @@ export function useInboxConversations({
   inboxView,
   currentAgentId,
   tenantId,
+  deepLinkConversationId,
+  onDeepLinkApplied,
 }: UseInboxConversationsOptions) {
   const [selectedCard, setSelectedCard] = useState<CardChannel>("messenger");
   const [selectedConvId, setSelectedConvId] = useState<string>("");
@@ -85,6 +89,20 @@ export function useInboxConversations({
     };
   }, [currentAgentId, tenantId, inboxCategory]);
 
+  // Apply an incoming deep link (?conversationId=... from the Conversations notification feed).
+  // Runs independently of the category/list effect above so it also works when this page is
+  // already mounted and the user clicks a new notification without the category changing.
+  useEffect(() => {
+    if (!deepLinkConversationId) return;
+    const target = realConversations.find((c) => c.id === deepLinkConversationId);
+    setSelectedCard(toCardChannel(target?.channelType));
+    setSelectedConvId(deepLinkConversationId);
+    onDeepLinkApplied?.();
+    // Intentionally excludes realConversations: only deepLinkConversationId/onDeepLinkApplied
+    // should re-trigger this — the current list is read as of whenever the id arrives.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deepLinkConversationId, onDeepLinkApplied]);
+
   // Fetch detail for selected conversation
   useEffect(() => {
     let isMounted = true;
@@ -96,6 +114,9 @@ export function useInboxConversations({
     conversationService.getConversationById(selectedConvId).then((data) => {
       if (isMounted) {
         setSelectedConversation(data);
+        if (data?.channelType) {
+          setSelectedCard(toCardChannel(data.channelType));
+        }
       }
     });
 
@@ -124,13 +145,13 @@ export function useInboxConversations({
         prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
       );
       conversationService.markAsRead(convId).catch((err) => {
-        console.error("Lỗi đánh dấu đã đọc cuộc hội thoại:", err);
+        console.error("Failed to mark conversation as read:", err);
       });
     }
 
     if (currentAgentId) {
       conversationService.markConversationMentionsAsRead(convId, currentAgentId).catch((err) => {
-        console.error("Lỗi đánh dấu các đề cập đã đọc:", err);
+        console.error("Failed to mark mentions as read:", err);
       });
     }
   }, [selectedConvId, realConversations, currentAgentId]);
@@ -141,7 +162,7 @@ export function useInboxConversations({
     );
 
     conversationService.markAsRead(convId).catch((err) => {
-      console.error("Lỗi đánh dấu đã đọc:", err);
+      console.error("Failed to mark as read:", err);
     });
   }, []);
 
@@ -151,7 +172,7 @@ export function useInboxConversations({
     );
 
     conversationService.markAsUnread(convId).catch((err) => {
-      console.error("Lỗi đánh dấu chưa đọc:", err);
+      console.error("Failed to mark as unread:", err);
     });
   }, []);
 
