@@ -55,7 +55,7 @@ export function RuleConditionEditor({
           <Select
             size="small"
             style={{ width: 150 }}
-            placeholder="Chọn field"
+            placeholder="Select field"
             value={rule.field}
             onChange={(key) => {
               const nextMeta = fieldRegistry.find((f) => f.key === key);
@@ -83,7 +83,7 @@ export function RuleConditionEditor({
           <Select
             size="small"
             style={{ width: 150 }}
-            placeholder="Chọn attribute"
+            placeholder="Select attribute"
             value={rule.key}
             onChange={(key) => onChange({ type: "ATTRIBUTE", key, comparator: "EQUALS", value: undefined })}
             options={attributeDefs.map((d) => ({ value: d.key, label: d.label }))}

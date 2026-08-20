@@ -43,13 +43,13 @@ export function ContactCompanyPicker({ value, onChange, disabled }: ContactCompa
       showSearch
       allowClear
       size="small"
-      placeholder="Chưa gán company"
+      placeholder="No company linked"
       className="w-full"
       value={value ? { value: value.id, label: value.name } : undefined}
       disabled={disabled}
       filterOption={false}
       loading={isLoading}
-      notFoundContent={isLoading ? <Spin size="small" /> : "Không tìm thấy"}
+      notFoundContent={isLoading ? <Spin size="small" /> : "No results found"}
       onSearch={setSearch}
       onChange={(selected) => onChange(selected ? String(selected.value) : null, selected ? String(selected.label) : undefined)}
       options={options.map((company) => ({ value: company.id, label: company.name }))}

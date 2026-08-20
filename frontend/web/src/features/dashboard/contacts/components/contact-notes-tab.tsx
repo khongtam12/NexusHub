@@ -19,7 +19,7 @@ export function ContactNotesTab({ contactId }: { contactId: string }) {
       .then(setNotes)
       .catch((err) => {
         console.error("Failed to load contact notes", err);
-        toast.error("Không tải được ghi chú");
+        toast.error("Failed to load notes");
       })
       .finally(() => setIsLoading(false));
   };
@@ -37,10 +37,10 @@ export function ContactNotesTab({ contactId }: { contactId: string }) {
       await contactService.addContactNote(contactId, { authorId: currentUserId, content });
       setDraft("");
       await loadNotes();
-      toast.success("Đã thêm ghi chú");
+      toast.success("Note added");
     } catch (err) {
       console.error("Failed to add contact note", err);
-      toast.error("Không thêm được ghi chú");
+      toast.error("Failed to add note");
     } finally {
       setIsSubmitting(false);
     }
@@ -52,7 +52,7 @@ export function ContactNotesTab({ contactId }: { contactId: string }) {
         <textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="Viết ghi chú cho contact này..."
+          placeholder="Write a note for this contact..."
           rows={3}
           className="w-full resize-none rounded-xl border border-white/8 bg-white/5 px-3.5 py-2.5 text-sm text-white outline-none placeholder:text-slate-500 transition focus:border-orange-500/40 focus:ring-1 focus:ring-orange-500/20"
         />
@@ -63,22 +63,22 @@ export function ContactNotesTab({ contactId }: { contactId: string }) {
             onClick={handleSubmit}
             className="rounded-xl bg-orange-500 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {isSubmitting ? "Đang lưu..." : "Thêm ghi chú"}
+            {isSubmitting ? "Saving..." : "Add note"}
           </button>
         </div>
       </div>
 
       {isLoading ? (
-        <div className="py-8 text-center text-sm text-slate-500">Đang tải...</div>
+        <div className="py-8 text-center text-sm text-slate-500">Loading...</div>
       ) : notes.length === 0 ? (
-        <div className="py-8 text-center text-sm text-slate-500">Chưa có ghi chú nào</div>
+        <div className="py-8 text-center text-sm text-slate-500">No notes yet</div>
       ) : (
         <ul className="space-y-2.5">
           {notes.map((note) => (
             <li key={note.id} className="rounded-xl border border-white/8 bg-white/5 px-3.5 py-2.5">
               <div className="mb-1 flex items-center justify-between text-xs text-slate-500">
                 <span className="font-semibold text-slate-300">{note.authorId}</span>
-                <span>{new Date(note.createdAt).toLocaleString("vi-VN")}</span>
+                <span>{new Date(note.createdAt).toLocaleString("en-US")}</span>
               </div>
               <p className="whitespace-pre-wrap text-sm text-slate-200">{note.content}</p>
             </li>

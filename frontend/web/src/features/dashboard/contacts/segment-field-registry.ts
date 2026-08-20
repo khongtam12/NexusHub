@@ -11,10 +11,10 @@ export interface SegmentFieldMeta {
 }
 
 /**
- * Danh sach field chuan cho Segment rule builder - PHAI khop dung
- * SegmentFieldRegistry.CONTACT_FIELDS/COMPANY_FIELDS ben contact-service
- * (Giai doan 3), vi backend validate field bang whitelist, gui sai ten se
- * bi tu choi 400 luc luu segment.
+ * The canonical field list for the Segment rule builder - MUST exactly match
+ * SegmentFieldRegistry.CONTACT_FIELDS/COMPANY_FIELDS in contact-service, since
+ * the backend validates fields against a whitelist and rejects an unknown
+ * field name with a 400 when saving a segment.
  */
 export const CONTACT_FIELD_REGISTRY: SegmentFieldMeta[] = [
   {
@@ -59,17 +59,17 @@ export const COMPANY_FIELD_REGISTRY: SegmentFieldMeta[] = [
 ];
 
 export const ATTRIBUTE_COMPARATORS: { value: SegmentComparator; label: string }[] = [
-  { value: "EQUALS", label: "bằng" },
-  { value: "NOT_EQUALS", label: "khác" },
-  { value: "CONTAINS", label: "chứa" },
-  { value: "IS_SET", label: "đã có giá trị" },
-  { value: "IS_NOT_SET", label: "chưa có giá trị" },
+  { value: "EQUALS", label: "equals" },
+  { value: "NOT_EQUALS", label: "not equals" },
+  { value: "CONTAINS", label: "contains" },
+  { value: "IS_SET", label: "is set" },
+  { value: "IS_NOT_SET", label: "is not set" },
 ];
 
 export const FIELD_COMPARATOR_LABELS: Record<string, string> = {
-  EQUALS: "bằng",
-  NOT_EQUALS: "khác",
-  CONTAINS: "chứa",
-  GREATER_THAN: "sau",
-  LESS_THAN: "trước",
+  EQUALS: "equals",
+  NOT_EQUALS: "not equals",
+  CONTAINS: "contains",
+  GREATER_THAN: "after",
+  LESS_THAN: "before",
 };

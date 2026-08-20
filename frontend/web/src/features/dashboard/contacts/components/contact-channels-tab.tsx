@@ -26,7 +26,7 @@ export function ContactChannelsTab({ contactId }: { contactId: string }) {
       })
       .catch((err) => {
         console.error("Failed to load contact channels", err);
-        if (!cancelled) toast.error("Không tải được danh sách kênh liên lạc");
+        if (!cancelled) toast.error("Failed to load channels");
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -37,11 +37,11 @@ export function ContactChannelsTab({ contactId }: { contactId: string }) {
   }, [contactId]);
 
   if (isLoading) {
-    return <div className="py-8 text-center text-sm text-slate-500">Đang tải...</div>;
+    return <div className="py-8 text-center text-sm text-slate-500">Loading...</div>;
   }
 
   if (channels.length === 0) {
-    return <div className="py-8 text-center text-sm text-slate-500">Chưa có kênh liên lạc nào</div>;
+    return <div className="py-8 text-center text-sm text-slate-500">No channels yet</div>;
   }
 
   return (

@@ -58,15 +58,15 @@ export function RuleGroupEditor({
   return (
     <div className={depth > 0 ? "rounded-lg border border-white/10 bg-white/[0.03] p-3" : ""}>
       <div className="mb-2 flex items-center gap-2">
-        <span className="text-xs text-slate-500">Khớp</span>
+        <span className="text-xs text-slate-500">Match</span>
         <Radio.Group
           size="small"
           value={rule.operator || "AND"}
           onChange={(e) => onChange({ ...rule, operator: e.target.value })}
           optionType="button"
           options={[
-            { label: "TẤT CẢ (AND)", value: "AND" },
-            { label: "BẤT KỲ (OR)", value: "OR" },
+            { label: "ALL (AND)", value: "AND" },
+            { label: "ANY (OR)", value: "OR" },
           ]}
         />
       </div>
@@ -99,16 +99,16 @@ export function RuleGroupEditor({
             />
           )
         )}
-        {conditions.length === 0 && <p className="text-xs text-slate-500">Chưa có điều kiện nào.</p>}
+        {conditions.length === 0 && <p className="text-xs text-slate-500">No conditions yet.</p>}
       </div>
 
       <div className="mt-2 flex gap-2">
         <Button size="small" icon={<PlusOutlined />} onClick={addCondition}>
-          Thêm điều kiện
+          Add condition
         </Button>
         {depth < MAX_NESTED_DEPTH && (
           <Button size="small" icon={<PlusOutlined />} onClick={addGroup}>
-            Thêm nhóm con
+            Add nested group
           </Button>
         )}
       </div>

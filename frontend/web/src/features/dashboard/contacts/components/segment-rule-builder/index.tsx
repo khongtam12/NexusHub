@@ -18,9 +18,10 @@ function isGroup(rule: SegmentRule): boolean {
 }
 
 /**
- * Entry point cho rule builder - tai attribute definition + tag 1 lan duy
- * nhat theo entityType roi truyen xuong cay de quy ben duoi (khong de tung
- * RuleConditionEditor tu goi API rieng, tranh N lan goi trung lap).
+ * Entry point for the rule builder - loads attribute definitions + tags once
+ * per entityType, then passes them down the recursive tree below (instead of
+ * letting each RuleConditionEditor call its own API, which would duplicate
+ * the request N times).
  */
 export function SegmentRuleBuilder({ entityType, value, onChange }: SegmentRuleBuilderProps) {
   const [attributeDefs, setAttributeDefs] = useState<AttributeDefinitionResponse[]>([]);
@@ -50,7 +51,7 @@ export function SegmentRuleBuilder({ entityType, value, onChange }: SegmentRuleB
   }, [entityType]);
 
   if (isLoadingMeta) {
-    return <div className="py-4 text-center text-sm text-slate-500">Đang tải...</div>;
+    return <div className="py-4 text-center text-sm text-slate-500">Loading...</div>;
   }
 
   const fieldRegistry = entityType === "CONTACT" ? CONTACT_FIELD_REGISTRY : COMPANY_FIELD_REGISTRY;

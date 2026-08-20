@@ -10,9 +10,9 @@ interface RelativeDateInputProps {
 }
 
 /**
- * Sinh gia tri khop dung cu phap "NOW" / "NOW-{n}d" / "NOW-{n}h" ma
- * SegmentQueryBuilder ben backend (Giai doan 3) hieu - hoac 1 chuoi ISO
- * datetime tuyet doi neu chon "Ngay cu the".
+ * Produces a value matching the "NOW" / "NOW-{n}d" / "NOW-{n}h" syntax that
+ * SegmentQueryBuilder on the backend understands - or an absolute ISO
+ * datetime string if "Specific date" is selected.
  */
 export function RelativeDateInput({ value, onChange }: RelativeDateInputProps) {
   const relativeMatch = value?.match(/^NOW(?:-(\d+)([dh]))?$/);
@@ -41,8 +41,8 @@ export function RelativeDateInput({ value, onChange }: RelativeDateInputProps) {
         value={mode}
         onChange={handleModeChange}
         options={[
-          { label: "Gần đây", value: "relative" },
-          { label: "Ngày cụ thể", value: "exact" },
+          { label: "Relative", value: "relative" },
+          { label: "Specific date", value: "exact" },
         ]}
       />
       {mode === "relative" ? (
@@ -67,8 +67,8 @@ export function RelativeDateInput({ value, onChange }: RelativeDateInputProps) {
               emitRelative(amount, nextUnit);
             }}
             options={[
-              { value: "d", label: "ngày trước" },
-              { value: "h", label: "giờ trước" },
+              { value: "d", label: "days ago" },
+              { value: "h", label: "hours ago" },
             ]}
           />
         </>

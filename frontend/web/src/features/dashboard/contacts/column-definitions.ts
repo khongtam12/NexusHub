@@ -1,10 +1,11 @@
 import type { ColumnOption } from "@/components/crm/column-picker";
 
 /**
- * Field cung, luon co that trong ContactResponse/CompanyResponse - khac voi
- * custom attribute (dong, tuy tenant). Chi liet ke field co y nghia hien thi
- * dang bang - loai avatarUrl (da la anh dai dien canh Name), id/tenantId
- * (dinh danh noi bo), notes (danh sach text tu do, xem trong detail panel).
+ * Fixed fields that always exist on ContactResponse/CompanyResponse - as
+ * opposed to a custom attribute (dynamic, per-tenant). Only lists fields that
+ * make sense to show as a table column - excludes avatarUrl (already shown as
+ * the avatar next to Name), id/tenantId (internal identifiers), notes
+ * (free-text list, viewed in the detail panel).
  */
 export const CONTACT_BASE_COLUMNS: ColumnOption[] = [
   { key: "email", label: "Email" },
@@ -20,12 +21,12 @@ export const CONTACT_BASE_COLUMNS: ColumnOption[] = [
 ];
 
 /**
- * Giong CONTACT_BASE_COLUMNS - chi lay field that, co y nghia tren Company.
- * Cac thuoc tinh kieu Intercom nhu "Company web sessions"/"Plan"/"Monthly
- * spend"/"Company segment" KHONG co trong domain nay (khong phai CRM
- * billing/analytics) nen khong bia cot cho no. "industry"/"size" la field
- * that tren Company entity (nhap tay qua form), khac voi custom attribute
- * (dong, tuy tenant tu dinh nghia).
+ * Same idea as CONTACT_BASE_COLUMNS - only real fields that make sense on
+ * Company. Intercom-style attributes like "Company web sessions"/"Plan"/
+ * "Monthly spend"/"Company segment" do NOT exist in this domain (this isn't
+ * CRM billing/analytics) so no column is made up for them. "industry"/"size"
+ * are real fields on the Company entity (entered manually via the form), as
+ * opposed to a custom attribute (dynamic, tenant-defined).
  */
 export const COMPANY_BASE_COLUMNS: ColumnOption[] = [
   { key: "website", label: "Website" },
@@ -37,9 +38,10 @@ export const COMPANY_BASE_COLUMNS: ColumnOption[] = [
 ];
 
 /**
- * Mac dinh chi hien nhung cot da co tu truoc (yeu cau: "mac dinh van la cac
- * thong tin hien tai") - cot moi them vao CONTACT_BASE_COLUMNS/COMPANY_BASE_COLUMNS
- * phai tu bat qua ColumnPicker, khong tu dong hien.
+ * Only the columns that already existed are visible by default (requirement:
+ * "the default should remain the current information") - a new column added to
+ * CONTACT_BASE_COLUMNS/COMPANY_BASE_COLUMNS must be opted into via ColumnPicker,
+ * it doesn't show automatically.
  */
 export const DEFAULT_CONTACT_VISIBLE_COLUMNS = ["email", "phone", "company", "type", "status"];
 export const DEFAULT_COMPANY_VISIBLE_COLUMNS = ["website", "createdAt"];

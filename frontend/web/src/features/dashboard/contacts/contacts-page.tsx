@@ -23,9 +23,9 @@ import { CreateContactModal } from "./components/create-contact-modal";
 const PAGE_SIZE = 20;
 
 export function ContactsPage() {
-  // Dung chung dung 1 nguon tenant voi phan con lai cua app (inbox, settings/
-  // teammates...) - khong tu chep lai logic doc localStorage/lang nghe event
-  // o day nua, tranh lech pha voi cach api.ts resolve X-Tenant-Id.
+  // Share the same tenant source as the rest of the app (inbox, settings/
+  // teammates...) - don't duplicate the localStorage-read/event-listen logic
+  // here, to avoid drifting from how api.ts resolves X-Tenant-Id.
   const activeTenantId = useActiveWorkspace();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -69,7 +69,7 @@ export function ContactsPage() {
       })
       .catch((err) => {
         console.error("Failed to load segment", err);
-        if (!cancelled) toast.error("Không tải được segment");
+        if (!cancelled) toast.error("Failed to load segment");
       });
     return () => {
       cancelled = true;
@@ -85,8 +85,8 @@ export function ContactsPage() {
     try {
       setIsLoading(true);
       if (segmentId) {
-        // Segment thay the hoan toan bo filter thuong - dung dung API preview/results
-        // cua rule engine (Giai doan 3), khong tu loc lai o client.
+        // A segment fully replaces the regular filter bar - use the rule
+        // engine's preview/results API directly, don't re-filter on the client.
         const result = await segmentService.getResults<ContactResponse>(segmentId, { page, size: PAGE_SIZE });
         setContacts(result.content);
         setTotalElements(result.totalElements);
@@ -121,15 +121,15 @@ export function ContactsPage() {
           page,
           size: PAGE_SIZE,
         });
-        // "Any" nghĩa là hiện đúng những gì backend trả về, không lọc thêm gì ở client —
-        // mặc định lúc vào trang là "Active" (không phải "Any") để tự nhiên ẩn bớt contact
-        // đã MERGED mà không cần nói dối ý nghĩa của filter "Any".
+        // "Any" means show exactly what the backend returns, no extra client-side
+        // filtering - the page defaults to "Active" (not "Any") on load so MERGED
+        // contacts are naturally hidden without misrepresenting what "Any" means.
         setContacts(result.content);
         setTotalElements(result.totalElements);
       }
     } catch (err) {
       console.error("Failed to load contacts", err);
-      toast.error("Không tải được danh sách contact");
+      toast.error("Failed to load contacts");
       setContacts([]);
     } finally {
       setIsLoading(false);
@@ -162,7 +162,7 @@ export function ContactsPage() {
       URL.revokeObjectURL(url);
     } catch (err) {
       console.error("Failed to export contacts", err);
-      toast.error("Không export được contact");
+      toast.error("Failed to export contacts");
     } finally {
       setIsExporting(false);
     }

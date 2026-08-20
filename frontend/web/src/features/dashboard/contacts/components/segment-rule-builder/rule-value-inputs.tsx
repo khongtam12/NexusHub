@@ -90,7 +90,7 @@ export function TagConditionSelect({
     <Select
       size="small"
       style={{ width: 180 }}
-      placeholder="Chọn tag"
+      placeholder="Select tag"
       value={value}
       onChange={onChange}
       options={tags.map((tag) => ({ value: tag.id, label: tag.name }))}

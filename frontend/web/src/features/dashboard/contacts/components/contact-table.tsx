@@ -17,7 +17,7 @@ const CHANNEL_LABELS: Record<string, string> = {
 
 function formatDate(value?: string | null): string {
   if (!value) return "-";
-  return new Date(value).toLocaleDateString("vi-VN");
+  return new Date(value).toLocaleDateString("en-US");
 }
 
 interface ContactTableProps {

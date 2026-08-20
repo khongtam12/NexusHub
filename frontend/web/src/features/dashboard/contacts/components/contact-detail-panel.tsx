@@ -44,7 +44,7 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
       .then(setContact)
       .catch((err) => {
         console.error("Failed to load contact", err);
-        toast.error("Không tải được thông tin contact");
+        toast.error("Failed to load contact");
       })
       .finally(() => setIsLoading(false));
   }, [contactId]);
@@ -59,11 +59,11 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
       const updated = await contactService.updateContact(contactId, payload);
       setContact(updated);
       setShowEditModal(false);
-      toast.success("Đã cập nhật contact");
+      toast.success("Contact updated");
       onChanged();
     } catch (err) {
       console.error("Failed to update contact", err);
-      toast.error("Không cập nhật được contact");
+      toast.error("Failed to update contact");
     } finally {
       setIsMutating(false);
     }
@@ -76,15 +76,15 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
       setShowIdentifyModal(false);
       onChanged();
       if (result.id !== contactId) {
-        toast.warning("Contact này đã bị gộp vào một contact khác do trùng email");
+        toast.warning("This contact was merged into another contact due to a duplicate email");
         onSwitchContact(result.id);
       } else {
         setContact(result);
-        toast.success("Đã xác thực contact");
+        toast.success("Contact identified");
       }
     } catch (err) {
       console.error("Failed to identify contact", err);
-      toast.error("Không thực hiện được identify");
+      toast.error("Failed to identify contact");
     } finally {
       setIsMutating(false);
     }
@@ -94,12 +94,12 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
     try {
       setIsMutating(true);
       await contactService.deleteContact(contactId);
-      toast.success("Đã xoá contact");
+      toast.success("Contact deleted");
       onChanged();
       onClose();
     } catch (err) {
       console.error("Failed to delete contact", err);
-      toast.error("Không xoá được contact");
+      toast.error("Failed to delete contact");
     } finally {
       setIsMutating(false);
     }
@@ -110,11 +110,11 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
       setIsLinkingCompany(true);
       const updated = await contactService.linkCompany(contactId, companyId);
       setContact(updated);
-      toast.success(companyId ? "Đã gán company" : "Đã gỡ company");
+      toast.success(companyId ? "Company linked" : "Company unlinked");
       onChanged();
     } catch (err) {
       console.error("Failed to link company", err);
-      toast.error("Không cập nhật được company");
+      toast.error("Failed to update company");
     } finally {
       setIsLinkingCompany(false);
     }
@@ -146,7 +146,7 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
           <div className="flex h-full items-center justify-center text-sm text-slate-500">
             <div className="flex items-center gap-2">
               <div className="h-4 w-4 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
-              <span>Đang tải...</span>
+              <span>Loading...</span>
             </div>
           </div>
         ) : (
@@ -157,11 +157,11 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
               </Button>
               {contact.type === "GUEST" && <Button onClick={() => setShowIdentifyModal(true)}>Identify</Button>}
               <Popconfirm
-                title="Xoá contact này?"
-                description="Toàn bộ channel và ghi chú của contact sẽ bị xoá theo. Hành động này không thể hoàn tác."
+                title="Delete this contact?"
+                description="All channels and notes for this contact will be deleted as well. This action cannot be undone."
                 onConfirm={handleDelete}
-                okText="Xoá"
-                cancelText="Huỷ"
+                okText="Delete"
+                cancelText="Cancel"
                 okButtonProps={{ danger: true }}
               >
                 <Button danger icon={<DeleteOutlined />} className="ml-auto">
@@ -192,7 +192,7 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Last activity</span>
                 <span className="text-slate-200">
-                  {contact.lastActivityAt ? new Date(contact.lastActivityAt).toLocaleString("vi-VN") : "—"}
+                  {contact.lastActivityAt ? new Date(contact.lastActivityAt).toLocaleString("en-US") : "—"}
                 </span>
               </div>
             </div>

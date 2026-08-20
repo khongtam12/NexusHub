@@ -2,18 +2,19 @@ import type { SegmentRule } from "@/services/segment.service";
 import type { ContactType } from "@/services/contact.service";
 
 /**
- * Filter dung san co dinh phia client (khong tao Segment that trong DB) -
- * "type" tai dung lai API list hien co (contactService.listContacts), "all"
- * la list khong loc gi ca, "rule" can query theo dieu kien (vd: khoang thoi
- * gian lastActivityAt/createdAt) nen phai di qua segmentService.previewRule
- * (chi Contact/Company field that, khong bia du lieu).
+ * Fixed client-side filters (no real Segment is created in the DB) -
+ * "type" reuses the existing list API (contactService.listContacts), "all"
+ * is an unfiltered list, "rule" needs a condition-based query (e.g. a
+ * lastActivityAt/createdAt time window) so it goes through
+ * segmentService.previewRule (real Contact/Company fields only, nothing made up).
  *
- * Company khong co truong "hoat dong" (last activity) that trong backend -
- * "Active" cua Company dung tam createdAt trong 7 ngay lam proxy (giong cach
- * "New" dung createdAt 30 ngay), KHONG phai hoat dong that cua company do.
+ * Company has no real "activity" (last activity) field in the backend -
+ * Company's "Active" temporarily uses createdAt within 7 days as a proxy
+ * (same approach as "New" using a 30-day createdAt window), NOT the company's
+ * actual activity.
  *
- * `hideable: false` danh dau filter luon pinned, khong cho an (giong
- * "All Users"/"All Leads" trong Intercom) - mac dinh moi filter deu hideable.
+ * `hideable: false` marks a filter as always pinned, cannot be hidden (like
+ * "All Users"/"All Leads" in Intercom) - every filter is hideable by default.
  */
 export type BuiltinFilter = { key: string; label: string; hideable?: boolean } & (
   | { kind: "type"; value: ContactType }

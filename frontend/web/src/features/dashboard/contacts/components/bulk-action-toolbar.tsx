@@ -20,8 +20,8 @@ import { tagService, type TagResponse } from "@/services/tag.service";
 
 interface BulkActionToolbarProps {
   selectedIds: string[];
-  /** Khi co segment dang active va toan bo trang hien tai da duoc chon, cho phep
-   * ap dung hanh dong cho ca segment (khong chi trang dang xem). */
+  /** When a segment is active and every row on the current page is selected,
+   * allow applying the action to the whole segment (not just the visible page). */
   segmentId?: string | null;
   segmentTotal?: number;
   allPageRowsSelected?: boolean;
@@ -62,12 +62,12 @@ export function BulkActionToolbar({
     try {
       setIsBusy(true);
       const result = await action();
-      toast.success(`${label}: đã áp dụng cho ${result.affected} contact`);
+      toast.success(`${label}: applied to ${result.affected} contact(s)`);
       onClearSelection();
       onDone();
     } catch (err) {
       console.error(`Bulk action failed: ${label}`, err);
-      toast.error(`Không thực hiện được: ${label}`);
+      toast.error(`Failed to run: ${label}`);
     } finally {
       setIsBusy(false);
     }
@@ -128,14 +128,14 @@ export function BulkActionToolbar({
       key: "export",
       label: "Export users",
       icon: <DownloadOutlined />,
-      onClick: () => toast.info("Dùng nút Export ở trên để xuất theo bộ lọc hiện tại"),
+      onClick: () => toast.info("Use the Export button above to export by the current filters"),
     },
   ];
 
   return (
     <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-orange-500/20 bg-orange-500/5 px-4 py-2.5">
       <span className="text-sm font-semibold text-orange-300">
-        {applyToSegment ? `Toàn bộ ${targetCount} contact trong segment` : `${targetCount} đã chọn`}
+        {applyToSegment ? `All ${targetCount} contacts in segment` : `${targetCount} selected`}
       </span>
 
       {canApplyToSegment && (
@@ -144,7 +144,7 @@ export function BulkActionToolbar({
           onClick={() => setApplyToSegment((v) => !v)}
           className="text-xs font-medium text-slate-400 underline decoration-dotted hover:text-white"
         >
-          {applyToSegment ? "Chỉ áp dụng cho các dòng đã chọn" : `Áp dụng cho toàn bộ segment (${segmentTotal ?? "?"})`}
+          {applyToSegment ? "Only apply to selected rows" : `Apply to the whole segment (${segmentTotal ?? "?"})`}
         </button>
       )}
 
@@ -153,7 +153,7 @@ export function BulkActionToolbar({
 
         <Button
           icon={<SendOutlined />}
-          onClick={() => toast.info("Tính năng nhắn tin hàng loạt sẽ sớm ra mắt")}
+          onClick={() => toast.info("Bulk messaging is coming soon")}
         >
           New message
         </Button>
@@ -179,7 +179,7 @@ export function BulkActionToolbar({
           </Button>
         </Dropdown>
 
-        <Popconfirm title="Bỏ chọn tất cả?" onConfirm={onClearSelection} okText="Bỏ chọn" cancelText="Huỷ">
+        <Popconfirm title="Clear all selections?" onConfirm={onClearSelection} okText="Clear" cancelText="Cancel">
           <Button type="text">Clear</Button>
         </Popconfirm>
       </div>

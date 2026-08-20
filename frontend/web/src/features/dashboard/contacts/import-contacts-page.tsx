@@ -19,19 +19,19 @@ type DuplicateDecision = "SKIP" | "UPDATE";
 type FieldKey = "name" | "phone" | "companyName";
 
 const STATUS_TAG: Record<ImportRowResult["status"], { color: string; label: string }> = {
-  NEW: { color: "green", label: "Mới" },
-  DUPLICATE: { color: "orange", label: "Trùng email/phone" },
-  DUPLICATE_IN_FILE: { color: "gold", label: "Trùng trong file" },
-  INVALID: { color: "red", label: "Không hợp lệ" },
+  NEW: { color: "green", label: "New" },
+  DUPLICATE: { color: "orange", label: "Duplicate email/phone" },
+  DUPLICATE_IN_FILE: { color: "gold", label: "Duplicate in file" },
+  INVALID: { color: "red", label: "Invalid" },
 };
 
 const FIELD_LABELS: Record<FieldKey, string> = {
-  name: "Tên",
-  phone: "SĐT",
-  companyName: "Công ty",
+  name: "Name",
+  phone: "Phone",
+  companyName: "Company",
 };
 
-/** Nhung field CSV co gia tri va khac voi gia tri hien tai cua contact da khop - la nhung gi UPDATE thuc su se doi. */
+/** CSV fields that have a value and differ from the matched contact's current value - what UPDATE actually changes. */
 function getDiffFields(row: ImportRowResult): { field: FieldKey; oldValue: string; newValue: string }[] {
   const pairs: [FieldKey, string | undefined, string | undefined][] = [
     ["name", row.matchedContactName, row.name],
@@ -40,7 +40,7 @@ function getDiffFields(row: ImportRowResult): { field: FieldKey; oldValue: strin
   ];
   return pairs
     .filter(([, oldValue, newValue]) => !!newValue && newValue !== oldValue)
-    .map(([field, oldValue, newValue]) => ({ field, oldValue: oldValue || "(trống)", newValue: newValue as string }));
+    .map(([field, oldValue, newValue]) => ({ field, oldValue: oldValue || "(empty)", newValue: newValue as string }));
 }
 
 export function ImportContactsPage() {
@@ -48,22 +48,22 @@ export function ImportContactsPage() {
   const [step, setStep] = useState<"upload" | "preview" | "result">("upload");
   const [isLoading, setIsLoading] = useState(false);
   const [preview, setPreview] = useState<ImportPreviewResponse | null>(null);
-  // Mac dinh SKIP cho moi dong trung email - khong bao gio tu dong tao ban ghi
-  // trung hoac tu dong ghi de, nguoi dung phai chu dong doi sang UPDATE.
+  // Default to SKIP for every duplicate row - never auto-create a duplicate record
+  // or auto-overwrite; the user must explicitly switch to UPDATE.
   const [decisions, setDecisions] = useState<Record<number, DuplicateDecision>>({});
-  // Field nao duoc tick de ghi de khi UPDATE - mac dinh tick san cac field co
-  // khac biet giua CSV va DB, nguoi dung bo tick field nao muon giu nguyen.
+  // Which fields are checked to overwrite on UPDATE - fields that differ between
+  // the CSV and the DB are checked by default; uncheck a field to keep it as-is.
   const [fieldSelections, setFieldSelections] = useState<Record<number, Set<FieldKey>>>({});
   const [result, setResult] = useState<ImportCommitResult | null>(null);
 
   const handleDownloadTemplate = () => {
-    // BOM + charset=utf-8 de Excel doc dung chu tieng Viet trong file mau,
-    // dong bo voi cach export.csv cua backend ghi BOM.
-    // Chi dua 4 cot pho bien vao file mau - "status"/"type" la optional (mac dinh
-    // ACTIVE/IDENTIFIED neu bo trong), dien san gia tri mac dinh vao mau se khien
-    // nguoi dung tuong nham la bat buoc phai co 2 cot nay.
+    // BOM + charset=utf-8 so Excel reads the sample file's text correctly,
+    // matching how the backend's export.csv writes a BOM.
+    // Only the 4 common columns go into the template - "status"/"type" are
+    // optional (default to ACTIVE/IDENTIFIED when omitted); pre-filling the
+    // default values in the template would make users think they're required.
     const header = "name,email,phone,company";
-    const example = "Nguyễn Văn A,nguyenvana@example.com,0901234567,Công ty TNHH Ví Dụ";
+    const example = "Jane Doe,jane.doe@example.com,0901234567,Example Co., Ltd.";
     const csv = "\uFEFF" + [header, example].join("\r\n") + "\r\n";
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
@@ -90,7 +90,7 @@ export function ImportContactsPage() {
       })
       .catch((err) => {
         console.error("Failed to preview import file", err);
-        toast.error("Không đọc được file CSV — kiểm tra định dạng");
+        toast.error("Could not read the CSV file — check the format");
       })
       .finally(() => setIsLoading(false));
     return false;
@@ -119,8 +119,9 @@ export function ImportContactsPage() {
     return preview.rows
       .filter((row) => row.status !== "INVALID")
       .map((row) => {
-        // Dong trung trong chinh file CSV luon bi bo qua - khong cho chon CREATE hay
-        // UPDATE de tranh 2 dong cung email/phone trong 1 lan import ghi de lan nhau.
+        // Rows duplicated within the CSV itself are always skipped - CREATE/UPDATE
+        // are not offered, to avoid two rows with the same email/phone overwriting
+        // each other in a single import.
         const decision: ImportCommitRow["decision"] =
           row.status === "NEW" ? "CREATE" : row.status === "DUPLICATE_IN_FILE" ? "SKIP" : decisions[row.rowIndex] ?? "SKIP";
         const fieldsToUpdate =
@@ -148,7 +149,7 @@ export function ImportContactsPage() {
       setStep("result");
     } catch (err) {
       console.error("Failed to commit import", err);
-      toast.error("Không thực hiện được import");
+      toast.error("Could not run the import");
     } finally {
       setIsLoading(false);
     }
@@ -164,22 +165,22 @@ export function ImportContactsPage() {
           >
             <ArrowLeftOutlined />
           </Link>
-          <h1 className="text-lg font-bold tracking-tight text-white">Import contact từ CSV</h1>
+          <h1 className="text-lg font-bold tracking-tight text-white">Import contacts from CSV</h1>
         </div>
         <div className="flex items-center gap-2">
           {step === "preview" && (
             <>
               <Link href="/dashboard/contacts">
-                <Button>Huỷ</Button>
+                <Button>Cancel</Button>
               </Link>
               <Button type="primary" loading={isLoading} onClick={handleCommit}>
-                Import {commitRows.length} dòng
+                Import {commitRows.length} row(s)
               </Button>
             </>
           )}
           {step === "result" && (
             <Button type="primary" onClick={() => router.push("/dashboard/contacts")}>
-              Xong
+              Done
             </Button>
           )}
         </div>
@@ -192,16 +193,16 @@ export function ImportContactsPage() {
               <p className="ant-upload-drag-icon">
                 <InboxOutlined />
               </p>
-              <p className="ant-upload-text">Kéo thả hoặc click để chọn file CSV</p>
+              <p className="ant-upload-text">Drag and drop or click to select a CSV file</p>
               <p className="ant-upload-hint text-slate-500">
-                Cột hỗ trợ: name, email, phone, company (hoặc companyName). Cần có email hoặc phone hợp lệ (phone: 8-15
-                chữ số, có thể có dấu + ở đầu) — dòng sai định dạng sẽ bị đánh dấu &quot;Không hợp lệ&quot; ở bước xem
-                trước.
+                Supported columns: name, email, phone, company (or companyName). Requires a valid email or phone
+                (phone: 8-15 digits, optionally starting with +) — rows with an invalid format will be flagged
+                &quot;Invalid&quot; in the preview step.
               </p>
             </Upload.Dragger>
             <div className="flex justify-center">
               <Button type="link" size="small" onClick={handleDownloadTemplate}>
-                Tải file mẫu (.csv)
+                Download sample file (.csv)
               </Button>
             </div>
           </div>
@@ -212,8 +213,8 @@ export function ImportContactsPage() {
             <Alert
               type="info"
               showIcon
-              message={`${preview.newCount} mới · ${preview.duplicateCount} trùng với contact đã có · ${preview.duplicateInFileCount} trùng trong file · ${preview.invalidCount} không hợp lệ`}
-              description="Dòng trùng mặc định được BỎ QUA (không tạo bản ghi mới, không ghi đè) — tự chọn 'Cập nhật' và tick field muốn ghi đè cho từng dòng nếu muốn gộp dữ liệu vào contact đã có. Dòng trùng lặp trong cùng file CSV luôn bị bỏ qua để tránh 2 dòng ghi đè lẫn nhau."
+              message={`${preview.newCount} new · ${preview.duplicateCount} duplicate of an existing contact · ${preview.duplicateInFileCount} duplicate in file · ${preview.invalidCount} invalid`}
+              description="Duplicate rows are SKIPPED by default (no new record created, nothing overwritten) — pick 'Update' and check the fields to overwrite on a row if you want to merge its data into the existing contact. Rows duplicated within the same CSV file are always skipped to avoid two rows overwriting each other."
             />
             <Table<ImportRowResult>
               rowKey="rowIndex"
@@ -227,24 +228,24 @@ export function ImportContactsPage() {
                 { title: "Email", dataIndex: "email", key: "email", render: (v?: string) => v || "-" },
                 { title: "Company", dataIndex: "companyName", key: "companyName", render: (v?: string) => v || "-" },
                 {
-                  title: "Trạng thái",
+                  title: "Status",
                   key: "status",
                   width: 130,
                   render: (_, row) => <Tag color={STATUS_TAG[row.status].color}>{STATUS_TAG[row.status].label}</Tag>,
                 },
                 {
-                  title: "Quyết định",
+                  title: "Decision",
                   key: "decision",
                   width: 300,
                   render: (_, row) => {
-                    if (row.status === "NEW") return <span className="text-xs text-slate-500">Tạo mới</span>;
+                    if (row.status === "NEW") return <span className="text-xs text-slate-500">Create new</span>;
                     if (row.status === "INVALID") {
-                      return <span className="text-xs text-red-400">{row.errors?.join(", ") || "Lỗi dữ liệu"}</span>;
+                      return <span className="text-xs text-red-400">{row.errors?.join(", ") || "Invalid data"}</span>;
                     }
                     if (row.status === "DUPLICATE_IN_FILE") {
                       return (
                         <span className="text-xs text-amber-500">
-                          Trùng dòng #{row.duplicateOfRowIndex} trong file — sẽ bỏ qua
+                          Duplicate of row #{row.duplicateOfRowIndex} in file — will be skipped
                         </span>
                       );
                     }
@@ -259,8 +260,8 @@ export function ImportContactsPage() {
                           value={decision}
                           onChange={(value) => handleDecisionChange(row, value)}
                           options={[
-                            { value: "SKIP", label: `Bỏ qua (giữ ${row.matchedContactName || "contact cũ"})` },
-                            { value: "UPDATE", label: `Cập nhật ${row.matchedContactName || "contact đã có"}` },
+                            { value: "SKIP", label: `Skip (keep ${row.matchedContactName || "existing contact"})` },
+                            { value: "UPDATE", label: `Update ${row.matchedContactName || "existing contact"}` },
                           ]}
                         />
                         {decision === "UPDATE" &&
@@ -280,7 +281,7 @@ export function ImportContactsPage() {
                               ))}
                             </div>
                           ) : (
-                            <span className="text-[11px] text-slate-500">Không có field nào khác biệt để cập nhật</span>
+                            <span className="text-[11px] text-slate-500">No fields differ, nothing to update</span>
                           ))}
                       </div>
                     );
@@ -296,7 +297,7 @@ export function ImportContactsPage() {
             <Alert
               type={result.failed > 0 ? "warning" : "success"}
               showIcon
-              message={`Đã tạo ${result.created} · cập nhật ${result.updated} · bỏ qua ${result.skipped} · lỗi ${result.failed}`}
+              message={`Created ${result.created} · updated ${result.updated} · skipped ${result.skipped} · failed ${result.failed}`}
             />
             {result.errors.length > 0 && (
               <Table
@@ -306,7 +307,7 @@ export function ImportContactsPage() {
                 pagination={false}
                 columns={[
                   { title: "#", dataIndex: "rowIndex", key: "rowIndex", width: 60 },
-                  { title: "Lỗi", dataIndex: "message", key: "message" },
+                  { title: "Error", dataIndex: "message", key: "message" },
                 ]}
               />
             )}

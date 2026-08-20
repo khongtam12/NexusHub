@@ -20,9 +20,9 @@ import { SegmentRuleBuilder } from "./components/segment-rule-builder";
 const EMPTY_RULE: SegmentRule = { operator: "AND", conditions: [] };
 
 /**
- * Danh sach "default segment" (New/Active/All Users...) chi la filter tinh
- * o client (builtin-filters.ts), khong phai row trong bang segments cua DB -
- * nen o day chi co the an/hien no (luu preference), khong sua/xoa duoc.
+ * The list of "default segments" (New/Active/All Users...) is just a static
+ * client-side filter (builtin-filters.ts), not a row in the DB's segments
+ * table - so it can only be shown/hidden here (a saved preference), not edited/deleted.
  */
 function DefaultSegmentsTable({ entityType }: { entityType: SegmentEntityType }) {
   const builtins = entityType === "CONTACT" ? PEOPLE_BUILTIN_FILTERS : COMPANY_BUILTIN_FILTERS;
@@ -57,7 +57,7 @@ function DefaultSegmentsTable({ entityType }: { entityType: SegmentEntityType })
       <div className="mb-2 text-sm font-bold text-white">Visible</div>
       <div className="rounded-lg border border-white/5 bg-white/[0.02] px-3">
         {visible.length === 0 ? (
-          <div className="py-3 text-sm text-slate-500">Không có segment nào đang hiện</div>
+          <div className="py-3 text-sm text-slate-500">No segments are currently visible</div>
         ) : (
           visible.map((f) => renderRow(f, false))
         )}
@@ -101,7 +101,7 @@ function CustomSegmentList({ entityType }: { entityType: SegmentEntityType }) {
       setCounts(Object.fromEntries(countEntries));
     } catch (err) {
       console.error("Failed to load segments", err);
-      toast.error("Không tải được danh sách segment");
+      toast.error("Failed to load segments");
     } finally {
       setIsLoading(false);
     }
@@ -125,23 +125,23 @@ function CustomSegmentList({ entityType }: { entityType: SegmentEntityType }) {
 
   const handleSave = async () => {
     if (!formName.trim()) {
-      toast.error("Nhập tên segment");
+      toast.error("Enter a segment name");
       return;
     }
     try {
       setIsSaving(true);
       if (editingSegment === "new") {
         await segmentService.createSegment({ name: formName.trim(), entityType, rule: formRule });
-        toast.success("Đã tạo segment");
+        toast.success("Segment created");
       } else if (editingSegment) {
         await segmentService.updateSegment(editingSegment.id, { name: formName.trim(), rule: formRule });
-        toast.success("Đã cập nhật segment");
+        toast.success("Segment updated");
       }
       setEditingSegment(null);
       loadSegments();
     } catch (err) {
       console.error("Failed to save segment", err);
-      toast.error("Không lưu được segment — kiểm tra lại điều kiện (field/comparator)");
+      toast.error("Failed to save segment — check the conditions (field/comparator)");
     } finally {
       setIsSaving(false);
     }
@@ -150,11 +150,11 @@ function CustomSegmentList({ entityType }: { entityType: SegmentEntityType }) {
   const handleDelete = async (id: string) => {
     try {
       await segmentService.deleteSegment(id);
-      toast.success("Đã xoá segment");
+      toast.success("Segment deleted");
       loadSegments();
     } catch (err) {
       console.error("Failed to delete segment", err);
-      toast.error("Không xoá được segment");
+      toast.error("Failed to delete segment");
     }
   };
 
@@ -163,7 +163,7 @@ function CustomSegmentList({ entityType }: { entityType: SegmentEntityType }) {
       <div className="mb-2 flex items-center justify-between">
         <div>
           <div className="text-sm font-bold text-white">Custom segments</div>
-          <div className="text-xs text-slate-500">{segments.length} segment</div>
+          <div className="text-xs text-slate-500">{segments.length} segment(s)</div>
         </div>
         <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
           New segment
@@ -175,15 +175,15 @@ function CustomSegmentList({ entityType }: { entityType: SegmentEntityType }) {
         loading={isLoading}
         dataSource={segments}
         pagination={false}
-        locale={{ emptyText: "Chưa có segment tuỳ chỉnh nào" }}
+        locale={{ emptyText: "No custom segments yet" }}
         columns={[
           { title: "Name", dataIndex: "name", key: "name" },
-          { title: "Số lượng", key: "count", width: 100, render: (_, record) => counts[record.id] ?? "-" },
+          { title: "Count", key: "count", width: 100, render: (_, record) => counts[record.id] ?? "-" },
           {
             title: "Created",
             dataIndex: "createdAt",
             key: "createdAt",
-            render: (value: string) => new Date(value).toLocaleDateString("vi-VN"),
+            render: (value: string) => new Date(value).toLocaleDateString("en-US"),
           },
           {
             title: "",
@@ -198,14 +198,14 @@ function CustomSegmentList({ entityType }: { entityType: SegmentEntityType }) {
                       : `/dashboard/companies?segmentId=${record.id}`
                   }
                 >
-                  <Button size="small">Xem kết quả</Button>
+                  <Button size="small">View results</Button>
                 </Link>
                 <Button type="text" icon={<EditOutlined />} onClick={() => openEdit(record)} />
                 <Popconfirm
-                  title="Xoá segment này?"
+                  title="Delete this segment?"
                   onConfirm={() => handleDelete(record.id)}
-                  okText="Xoá"
-                  cancelText="Huỷ"
+                  okText="Delete"
+                  cancelText="Cancel"
                 >
                   <Button type="text" danger icon={<DeleteOutlined />} />
                 </Popconfirm>
@@ -216,24 +216,24 @@ function CustomSegmentList({ entityType }: { entityType: SegmentEntityType }) {
       />
 
       <Modal
-        title={editingSegment === "new" ? "Tạo segment mới" : "Sửa segment"}
+        title={editingSegment === "new" ? "Create new segment" : "Edit segment"}
         open={editingSegment !== null}
         onCancel={() => setEditingSegment(null)}
         onOk={handleSave}
         confirmLoading={isSaving}
-        okText="Lưu"
-        cancelText="Huỷ"
+        okText="Save"
+        cancelText="Cancel"
         width={760}
         destroyOnHidden
       >
         <div className="space-y-4">
           <Form layout="vertical">
-            <Form.Item label="Tên segment" required>
-              <Input value={formName} onChange={(e) => setFormName(e.target.value)} placeholder="VD: Active users" />
+            <Form.Item label="Segment name" required>
+              <Input value={formName} onChange={(e) => setFormName(e.target.value)} placeholder="e.g. Active users" />
             </Form.Item>
           </Form>
           <div>
-            <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Điều kiện</div>
+            <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">Conditions</div>
             {editingSegment !== null && (
               <SegmentRuleBuilder entityType={entityType} value={formRule} onChange={setFormRule} />
             )}
@@ -262,7 +262,7 @@ export function SegmentsPage() {
     <div className="p-6">
       <h2 className="mb-1 text-lg font-bold text-white">Segments</h2>
       <p className="mb-4 text-sm text-slate-400">
-        Ẩn/hiện segment mặc định trên thanh điều hướng, hoặc tạo segment tuỳ chỉnh theo điều kiện để lọc và thao tác hàng loạt.
+        Show/hide default segments in the nav sidebar, or create custom segments with conditions to filter and bulk-act on records.
       </p>
       <Tabs
         defaultActiveKey={defaultTab}

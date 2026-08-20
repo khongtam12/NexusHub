@@ -36,13 +36,13 @@ export function ContactEditModal({ contact, isSubmitting, onSubmit, onClose }: C
 
   return (
     <Modal
-      title="Sửa thông tin contact"
+      title="Edit contact"
       open
       onCancel={onClose}
       onOk={() => form.submit()}
       confirmLoading={isSubmitting}
-      okText="Lưu thay đổi"
-      cancelText="Hủy bỏ"
+      okText="Save changes"
+      cancelText="Cancel"
       destroyOnHidden
     >
       <Form form={form} layout="vertical" onFinish={handleFinish}>
@@ -58,7 +58,7 @@ export function ContactEditModal({ contact, isSubmitting, onSubmit, onClose }: C
         <Form.Item name="avatarUrl" label="Avatar URL">
           <Input />
         </Form.Item>
-        <Form.Item name="emailSubscribed" label="Nhận email" valuePropName="checked">
+        <Form.Item name="emailSubscribed" label="Subscribed to email" valuePropName="checked">
           <Switch />
         </Form.Item>
       </Form>
