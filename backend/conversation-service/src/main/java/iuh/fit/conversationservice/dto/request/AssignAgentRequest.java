@@ -13,4 +13,5 @@ import lombok.Setter;
 @Builder
 public class AssignAgentRequest {
     private String agentId;
+    private Integer version;
 }

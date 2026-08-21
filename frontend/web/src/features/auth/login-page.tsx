@@ -309,7 +309,18 @@ function LoginForm() {
                 href="/register"
                 onClick={(e) => {
                   e.preventDefault();
-                  router.push("/register");
+                  if (redirectUrl.includes("/accept-invite")) {
+                    try {
+                      const url = new URL(redirectUrl, window.location.origin);
+                      const t = url.searchParams.get("token") || "";
+                      const em = url.searchParams.get("email") || "";
+                      router.push(`/register?inviteToken=${encodeURIComponent(t)}&email=${encodeURIComponent(em)}`);
+                    } catch (err) {
+                      router.push("/register");
+                    }
+                  } else {
+                    router.push("/register");
+                  }
                 }}
                 className="text-xs text-slate-400 hover:text-slate-700 hover:underline"
               >

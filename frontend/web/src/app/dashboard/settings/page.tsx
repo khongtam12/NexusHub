@@ -2,6 +2,7 @@ import { WebWidgetSettings } from "@/features/dashboard/settings/components/chan
 import { GeneralSettings } from "@/features/dashboard/settings/components/general-settings";
 import { TeammatesSettings } from "@/features/dashboard/settings/components/teammates/teammates-settings";
 import { TeamInboxSettings } from "@/features/dashboard/settings/components/inbox/team-inbox-settings";
+import { AssignmentsSettings } from "@/features/dashboard/inbox/components/assignments-settings";
 
 interface PageProps {
   searchParams: Promise<{
@@ -25,6 +26,9 @@ export default async function SettingsPage({ searchParams }: PageProps) {
   }
   if (tab === "team-inbox") {
     return <TeamInboxSettings />;
+  }
+  if (tab === "assignments") {
+    return <AssignmentsSettings />;
   }
 
 

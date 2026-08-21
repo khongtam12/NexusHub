@@ -46,6 +46,9 @@ interface ChatStreamProps {
   currentUserId?: string;
   tenantId?: string;
   currentUserRole?: string;
+  viewers?: string[];
+  typers?: string[];
+  sendCommand?: (action: string, topic: string) => void;
 }
 
 const QUICK_REPLIES = [
@@ -82,6 +85,9 @@ export function ChatStream({
   currentUserId,
   tenantId,
   currentUserRole,
+  viewers = [],
+  typers = [],
+  sendCommand,
 }: ChatStreamProps) {
   const [internalFiles, setInternalFiles] = useState<File[]>([]);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -91,6 +97,45 @@ export function ChatStream({
   const [mentionActiveIndex, setMentionActiveIndex] = useState(0);
   const [selectedMentionIds, setSelectedMentionIds] = useState<string[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const isTypingLocal = useRef(false);
+  const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  const handleLocalTyping = () => {
+    if (!sendCommand || !selectedConvId) return;
+
+    if (!isTypingLocal.current) {
+      isTypingLocal.current = true;
+      sendCommand("typing:start", `conversation:${selectedConvId}`);
+    }
+
+    if (typingTimeoutRef.current) {
+      clearTimeout(typingTimeoutRef.current);
+    }
+
+    typingTimeoutRef.current = setTimeout(() => {
+      isTypingLocal.current = false;
+      sendCommand("typing:stop", `conversation:${selectedConvId}`);
+    }, 3000);
+  };
+
+  const forceStopLocalTyping = () => {
+    if (!sendCommand || !selectedConvId || !isTypingLocal.current) return;
+
+    isTypingLocal.current = false;
+    if (typingTimeoutRef.current) {
+      clearTimeout(typingTimeoutRef.current);
+    }
+    sendCommand("typing:stop", `conversation:${selectedConvId}`);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (typingTimeoutRef.current) {
+        clearTimeout(typingTimeoutRef.current);
+      }
+    };
+  }, [selectedConvId]);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const { mentionableAgents } = useMentionAgents({
@@ -237,6 +282,7 @@ export function ChatStream({
   };
 
   const handleSend = () => {
+    forceStopLocalTyping();
     const activeMentionIds = selectedMentionIds.filter((id) => {
       const agent = mentionableAgents.find((a) => a.id === id);
       return agent && replyText.includes(`@${agent.name}`);
@@ -260,6 +306,21 @@ export function ChatStream({
 
   const channelType = selectedConversation?.channelType || selectedCard;
   const normalizedChannel = (channelType || "messenger").toLowerCase();
+
+  const viewerAgents = (viewers || [])
+    .map((id) => mentionableAgents.find((a) => a.id === id))
+    .filter(Boolean);
+
+  const typerAgents = (typers || [])
+    .map((id) => mentionableAgents.find((a) => a.id === id))
+    .filter(Boolean);
+
+  const getTypingIndicatorText = () => {
+    if (typerAgents.length === 0) return "";
+    if (typerAgents.length === 1) return `${typerAgents[0]?.name || "Đồng nghiệp"} đang soạn câu trả lời...`;
+    if (typerAgents.length === 2) return `${typerAgents[0]?.name || "Đồng nghiệp"} và ${typerAgents[1]?.name || "đồng nghiệp"} đang soạn câu trả lời...`;
+    return `${typerAgents.length} đồng nghiệp đang soạn câu trả lời...`;
+  };
 
   let channelIcon = "💬";
   let channelLabel = "Messenger";
@@ -322,6 +383,19 @@ export function ChatStream({
         </div>
 
         <div className="flex items-center gap-2">
+          {viewerAgents.length > 0 && (
+            <div className="flex items-center -space-x-1.5 overflow-hidden pr-2 border-r border-white/5 mr-1 py-1">
+              {viewerAgents.map((agent) => (
+                <img
+                  key={agent?.id}
+                  src={agent?.avatarUrl || "/default-avatar.png"}
+                  alt={agent?.name}
+                  title={`${agent?.name || "Đồng nghiệp"} đang xem cuộc hội thoại này`}
+                  className="h-5 w-5 rounded-full ring-2 ring-[#171b26] object-cover"
+                />
+              ))}
+            </div>
+          )}
           <button className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/5 text-slate-400 hover:text-white">
             📊
           </button>
@@ -487,6 +561,14 @@ export function ChatStream({
           </div>
         )}
 
+        {/* Teammate typing indicator */}
+        {typerAgents.length > 0 && (
+          <div className="text-[11px] text-amber-400 py-1 px-3 bg-amber-500/5 rounded-t-lg border-t border-x border-amber-500/10 animate-in slide-in-from-bottom duration-150 flex items-center gap-1.5 mb-[-4px] relative z-10 w-fit ml-2">
+            <span className="inline-block h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+            <span>💬 {getTypingIndicatorText()}</span>
+          </div>
+        )}
+
         {/* Sleek Compact Input Card */}
         <div className={[
           "relative flex flex-col rounded-xl bg-[#151923] border transition-all duration-200 p-2 shadow-inner",
@@ -536,6 +618,7 @@ export function ChatStream({
                 const nextValue = e.target.value;
                 onChangeReplyText(nextValue);
                 updateMentionState(nextValue, e.currentTarget.selectionStart ?? nextValue.length);
+                handleLocalTyping();
               }}
               onClick={(e) => {
                 updateMentionState(replyText, e.currentTarget.selectionStart ?? replyText.length);

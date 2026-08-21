@@ -20,6 +20,7 @@
         <maven.compiler.target>21</maven.compiler.target>
         <spring.boot.version>3.2.5</spring.boot.version>
         <spring.cloud.version>4.1.2</spring.cloud.version>
+        <lombok.version>1.18.46</lombok.version>
     </properties>
 
     <dependencies>

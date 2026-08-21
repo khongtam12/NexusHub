@@ -10,15 +10,16 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"iuh.fit/message-service/internal/realtime"
+	"iuh.fit/message-service/internal/service"
 )
 
 type RealtimeController struct {
-	hub *realtime.Hub
+	hub      *realtime.Hub
+	presence *service.PresenceService
 }
 
-func NewRealtimeController(r *gin.Engine, hub *realtime.Hub) {
-	ctrl := &RealtimeController{hub: hub}
-
+func NewRealtimeController(r *gin.Engine, hub *realtime.Hub, presence *service.PresenceService) {
+	ctrl := &RealtimeController{hub: hub, presence: presence}
 	r.GET("/ws", ctrl.HandleWebSocket)
 }
 
@@ -37,8 +38,8 @@ func (h *RealtimeController) HandleWebSocket(c *gin.Context) {
 		appID = userID
 	}
 
-	// 2. 🛡️ KIỂM TRA BẢO MẬT ORIGIN (Anti-Spoofing Check)
-	if appID != "" && originHeader != "" {
+	isDashboardConn := c.Query("userId") != ""
+	if !isDashboardConn && appID != "" && originHeader != "" {
 		isValidDomain := verifyDomainWithWorkspaceService(appID, originHeader)
 		if !isValidDomain {
 			log.Printf("❌ Rejected WebSocket connection from unverified Origin=%s for appId=%s", originHeader, appID)
@@ -54,14 +55,15 @@ func (h *RealtimeController) HandleWebSocket(c *gin.Context) {
 		return
 	}
 
-	client := realtime.NewClient(h.hub, conn, appID)
+	client := realtime.NewClient(h.hub, conn, appID, h.presence)
 	go client.WritePump()
 	client.ReadPump()
 }
 
 // verifyDomainWithWorkspaceService gọi REST API sang workspace-service để verify domain
 func verifyDomainWithWorkspaceService(appID string, origin string) bool {
-	if origin == "" || strings.Contains(origin, "localhost") || strings.Contains(origin, "127.0.0.1") {
+	if origin == "" || strings.Contains(origin, "localhost") || strings.Contains(origin, "127.0.0.1") ||
+		strings.Contains(origin, "192.168.") || strings.Contains(origin, "10.") || strings.Contains(origin, "172.") {
 		return true
 	}
 

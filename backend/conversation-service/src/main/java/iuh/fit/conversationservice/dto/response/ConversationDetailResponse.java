@@ -40,4 +40,6 @@ public class ConversationDetailResponse {
     private String lastMessageSenderType;
     private String inboxId;
     private String inboxName;
+    private Integer version;
+    private Boolean selfAssignOnReply;
 }

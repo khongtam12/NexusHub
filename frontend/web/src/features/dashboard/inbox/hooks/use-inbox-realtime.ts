@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 import { useWebSocket } from "@/hooks/use-websocket";
 import { useSoundNotification } from "@/hooks/use-sound-notification";
 import { useBrowserNotification } from "@/hooks/use-browser-notification";
@@ -34,11 +35,44 @@ export function useInboxRealtime({
   const { sendBrowserNotification } = useBrowserNotification();
   const { showToast } = useMessageToast();
 
-  useWebSocket({
+  const [viewers, setViewers] = useState<string[]>([]);
+  const [typers, setTypers] = useState<string[]>([]);
+
+  useEffect(() => {
+    setViewers([]);
+    setTypers([]);
+  }, [selectedConvId]);
+
+  const { sendCommand } = useWebSocket({
     userId,
     selectedConvId,
     onEvent: (payload) => {
       console.log("⚡ [InboxPage] Realtime Event Received:", payload);
+
+      if (payload.type === "presence.updated") {
+        const viewersList = (payload.data?.viewers || []) as string[];
+        setViewers(viewersList.filter((id) => id !== currentAgentId));
+        return;
+      }
+
+      if (payload.type === "typing.started") {
+        const typingAgentId = payload.data?.agentId;
+        if (typingAgentId && typingAgentId !== currentAgentId) {
+          setTypers((prev) => {
+            if (prev.includes(typingAgentId)) return prev;
+            return [...prev, typingAgentId];
+          });
+        }
+        return;
+      }
+
+      if (payload.type === "typing.stopped") {
+        const typingAgentId = payload.data?.agentId;
+        if (typingAgentId) {
+          setTypers((prev) => prev.filter((id) => id !== typingAgentId));
+        }
+        return;
+      }
 
       if (payload.type === "message.created" && payload.data) {
         const incomingData = payload.data;
@@ -292,4 +326,10 @@ export function useInboxRealtime({
       }
     },
   });
+
+  return {
+    viewers,
+    typers,
+    sendCommand,
+  };
 }

@@ -1,5 +1,25 @@
 import { apiClient, ApiResponse } from "./api";
 
+export interface TeamInboxMemberResponse {
+  memberId: string;
+  roleInInbox: string;
+  isPrimary: boolean;
+  name?: string;
+  email?: string;
+  avatarUrl?: string;
+}
+export interface TeamInboxDetail {
+  id: string;
+  name: string;
+  description?: string;
+  assignmentMethod: 'MANUAL' | 'ROUND_ROBIN' | 'BALANCED' | 'SKILL_BASED';
+  selfAssignOnReply: boolean;
+  ignoreAwayStatus: boolean;
+  maxAssignmentLimit: number;
+  isDefault: boolean;
+  members?: TeamInboxMemberResponse[];
+}
+
 export interface ConversationListItem {
   id: string;
   inboxId?: string;
@@ -20,7 +40,7 @@ export interface ConversationListItem {
   lastMessageContent?: string;
   lastMessageSentAt?: string;
   lastMessageSenderType?: string;
-
+  version?: number;
 }
 
 export interface CreateTeamInboxRequest {
@@ -54,6 +74,8 @@ export interface ConversationDetailItem extends ConversationListItem {
   contactType?: string;
   contactStatus?: string;
   contactLastActivityAt?: string;
+  version?: number;
+  selfAssignOnReply?: boolean;
 }
 
 export interface ConversationPageResult {
@@ -125,6 +147,29 @@ export interface ConvSummary {
   assignedAgentId: string;
   isSpam: boolean;
 }
+export interface TeammateInboxLimit {
+  id: string;
+  name: string;
+  isPrimary: boolean;
+  maxAssignmentLimit: number;
+}
+
+export interface TeammateWorkloadResponse {
+  teammateId: string;
+  name: string;
+  email: string;
+  avatarUrl?: string;
+  inboxes: TeammateInboxLimit[];
+}
+
+export interface PaginatedTeammateWorkload {
+  content: TeammateWorkloadResponse[];
+  totalElements: number;
+  totalPages: number;
+  page: number;
+  size: number;
+}
+
 
 export class ConversationService {
   async getAllConversationsByAgentId(agentId: string): Promise<ConversationListItem[]> {
@@ -380,17 +425,18 @@ export class ConversationService {
 
   async assignAgent(
     conversationId: string,
-    agentId: string | null
+    agentId: string | null,
+    version?: number
   ): Promise<ConversationDetailItem | null> {
     try {
       const res = await apiClient.put<ApiResponse<ConversationDetailItem>>(
         `/conversations/${conversationId}/assign`,
-        { agentId }
+        { agentId, version }
       );
       return res.data?.data || null;
     } catch (err) {
-      console.error("Lỗi gán nhân viên xử lý cuộc hội thoại:", err);
-      return null;
+      console.warn("Lỗi gán nhân viên xử lý cuộc hội thoại:", err);
+      throw err;
     }
   }
 
@@ -493,6 +539,42 @@ export class ConversationService {
       console.error("Lỗi đánh dấu tất cả mention của cuộc hội thoại đã đọc:", err);
     }
   }
+
+  async getTeamInboxById(inboxId: string): Promise<TeamInboxDetail> {
+    const response = await apiClient.get<TeamInboxDetail>(`/team-inboxes/${inboxId}`);
+    return response.data;
+  }
+
+  async updateTeamInbox(inboxId: string, data: Partial<TeamInboxDetail>): Promise<TeamInboxDetail> {
+    const response = await apiClient.patch<TeamInboxDetail>(`/team-inboxes/${inboxId}`, data);
+    return response.data;
+  }
+  async getDetailedInboxesByTenant(tenantId: string): Promise<TeamInboxDetail[]> {
+    const response = await apiClient.get<TeamInboxDetail[]>(`/team-inboxes/tenant/${tenantId}/detailed`);
+    return response.data;
+  }
+  async getTeammateWorkloadsPaged(
+    tenantId: string,
+    params: { query?: string; inboxId?: string; page: number; size: number }
+  ): Promise<PaginatedTeammateWorkload> {
+    const queryParams = new URLSearchParams();
+    if (params.query) queryParams.append("query", params.query);
+    if (params.inboxId && params.inboxId !== "all") queryParams.append("inboxId", params.inboxId);
+    queryParams.append("page", params.page.toString());
+    queryParams.append("size", params.size.toString());
+
+    const response = await apiClient.get<PaginatedTeammateWorkload>(
+      `/team-inboxes/tenant/${tenantId}/teammate-workloads?${queryParams.toString()}`
+    );
+    return response.data;
+  }
+
+
+  async updateAgentStatus(agentId: string, status: 'ONLINE' | 'AWAY'): Promise<void> {
+    await apiClient.put(`/conversations/agent-status?agentId=${encodeURIComponent(agentId)}&status=${encodeURIComponent(status)}`);
+  }
+
+
 
 }
 
