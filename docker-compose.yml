@@ -101,6 +101,7 @@ services:
       MESSAGE_SERVICE_BASE_URL: ${MESSAGE_SERVICE_BASE_URL}
       STORAGE_SERVICE_BASE_URL: ${STORAGE_SERVICE_BASE_URL}
       CONTACT_SERVICE_BASE_URL: ${CONTACT_SERVICE_BASE_URL}
+      TAXONOMY_SERVICE_BASE_URL: ${TAXONOMY_SERVICE_BASE_URL}
       WS_MESSAGE_SERVICE_URL: ${WS_MESSAGE_SERVICE_URL}
       WEB_BASE_URL: ${WEB_BASE_URL}
       SPRING_DATA_REDIS_HOST: redis
@@ -307,6 +308,29 @@ services:
     mem_limit: 768m
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/contact-service
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      TAXONOMY_SERVICE_BASE_URL: ${TAXONOMY_SERVICE_BASE_URL}
+    depends_on:
+      - postgres
+      - rabbitmq
+    networks:
+      - nexushub-net
+
+  taxonomy-service:
+    build:
+      context: ./backend/taxonomy-service
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: nexushub-taxonomy-service
+    restart: always
+    mem_limit: 512m
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/taxonomy-service
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       RABBITMQ_HOST: rabbitmq

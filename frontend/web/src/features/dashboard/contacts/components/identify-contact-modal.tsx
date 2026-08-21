@@ -32,8 +32,8 @@ export function IdentifyContactModal({ contact, isSubmitting, onSubmit, onClose 
         <div>
           <h3 className="text-base font-bold">Identify contact</h3>
           <p className="mt-1 text-xs leading-relaxed text-slate-400">
-            Nhập email hoặc số điện thoại để nâng cấp contact này từ Guest sang Identified. Nếu email đã được contact
-            khác sở hữu, hệ thống sẽ tự động gộp 2 contact lại với nhau.
+            Enter an email or phone number to upgrade this contact from Guest to Identified. If the email already
+            belongs to another contact, the two contacts will be merged automatically.
           </p>
         </div>
 
@@ -65,7 +65,7 @@ export function IdentifyContactModal({ contact, isSubmitting, onSubmit, onClose 
               className="w-full rounded-xl border border-white/8 bg-white/5 px-3.5 py-2 text-sm text-white outline-none placeholder:text-slate-500 transition focus:border-orange-500/40 focus:ring-1 focus:ring-orange-500/20"
             />
           </label>
-          {!canSubmit && <p className="text-xs text-amber-400">Cần nhập ít nhất email hoặc phone.</p>}
+          {!canSubmit && <p className="text-xs text-amber-400">Enter at least an email or phone number.</p>}
         </div>
 
         <div className="flex justify-end gap-2.5 pt-2">
@@ -75,7 +75,7 @@ export function IdentifyContactModal({ contact, isSubmitting, onSubmit, onClose 
             onClick={onClose}
             className="rounded-xl bg-slate-800 px-4 py-2 text-xs text-slate-300 transition hover:bg-slate-700"
           >
-            Hủy bỏ
+            Cancel
           </button>
           <button
             type="button"
@@ -83,7 +83,7 @@ export function IdentifyContactModal({ contact, isSubmitting, onSubmit, onClose 
             onClick={handleSubmit}
             className="rounded-xl bg-sky-600 px-5 py-2 text-xs font-bold text-white shadow-lg transition hover:bg-sky-700 disabled:opacity-50"
           >
-            {isSubmitting ? "Đang xử lý..." : "Identify"}
+            {isSubmitting ? "Processing..." : "Identify"}
           </button>
         </div>
       </div>

@@ -1,17 +1,21 @@
 package iuh.fit.contactservice.config;
 
+import iuh.fit.contactservice.dto.event.AttributeDefinitionDeletedEvent;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
+import org.springframework.amqp.support.converter.DefaultJacksonJavaTypeMapper;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
+
+import java.util.Map;
 
 /**
  * Khai bao topology cho queue "contact.merged" - bao gom ca dead-letter
@@ -60,9 +64,25 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(contactMergedDlq()).to(contactMergedDlx()).with(CONTACT_MERGED_QUEUE);
     }
 
+    /**
+     * taxonomy-service goi AttributeDefinitionDeletedEvent voi __TypeId__ header
+     * la FQCN ben phia no: "iuh.fit.taxonomyservice.event.AttributeDefinitionDeletedEvent".
+     * contact-service khong co class do tren classpath (moi service co DTO event
+     * rieng), nen anh xa tuong minh id do sang class noi bo cua contact-service -
+     * dung pattern conversation-service da lam voi ContactMergedEvent. Mapping
+     * nay chi anh huong chieu NHAN; chieu gui (publish ContactMergedEvent) van
+     * tu ghi FQCN that cua object dang gui, khong doi hanh vi hien co.
+     */
     @Bean
     public MessageConverter jsonMessageConverter() {
-        return new JacksonJsonMessageConverter();
+        DefaultJacksonJavaTypeMapper typeMapper = new DefaultJacksonJavaTypeMapper();
+        typeMapper.setIdClassMapping(Map.of(
+                "iuh.fit.taxonomyservice.event.AttributeDefinitionDeletedEvent",
+                AttributeDefinitionDeletedEvent.class));
+
+        JacksonJsonMessageConverter converter = new JacksonJsonMessageConverter();
+        converter.setJavaTypeMapper(typeMapper);
+        return converter;
     }
 
     @EventListener(ApplicationReadyEvent.class)

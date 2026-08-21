@@ -128,7 +128,7 @@ export function ContactFilters({ value, onChange }: ContactFiltersProps) {
 
         {isSearchFocused && (
           <div className="absolute left-0 top-full z-50 mt-1.5 rounded-xl border border-white/10 bg-[#12131a] px-3 py-2 text-xs text-slate-400 shadow-2xl backdrop-blur-xl">
-            Tìm theo tên, email hoặc số điện thoại
+            Search by name, email or phone number
           </div>
         )}
       </div>

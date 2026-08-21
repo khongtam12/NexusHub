@@ -12,5 +12,5 @@ public class UpdateContactRequest {
     private String email;
     private String phone;
     private String avatarUrl;
-    private String company;
+    private Boolean emailSubscribed;
 }

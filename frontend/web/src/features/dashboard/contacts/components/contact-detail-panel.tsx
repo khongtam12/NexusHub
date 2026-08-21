@@ -1,9 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { contactService, type ContactResponse, type IdentifyContactRequest, type UpdateContactRequest } from "@/services/contact.service";
+import { useCallback, useEffect, useState } from "react";
+import { Button, Drawer, Popconfirm, Tabs } from "antd";
+import { DeleteOutlined, EditOutlined } from "@ant-design/icons";
+import {
+  contactService,
+  type ContactResponse,
+  type IdentifyContactRequest,
+  type UpdateContactRequest,
+} from "@/services/contact.service";
 import { toast } from "@/components/ui/toast";
-import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { ContactAvatar } from "./contact-avatar";
 import { ContactStatusBadge } from "./contact-status-badge";
 import { ContactTypeBadge } from "./contact-type-badge";
@@ -11,8 +17,9 @@ import { ContactEditModal } from "./contact-edit-modal";
 import { IdentifyContactModal } from "./identify-contact-modal";
 import { ContactChannelsTab } from "./contact-channels-tab";
 import { ContactNotesTab } from "./contact-notes-tab";
-
-type DetailTab = "channels" | "notes";
+import { ContactAttributesTab } from "./contact-attributes-tab";
+import { ContactTagsTab } from "./contact-tags-tab";
+import { ContactCompanyPicker } from "./contact-company-picker";
 
 interface ContactDetailPanelProps {
   contactId: string;
@@ -24,33 +31,27 @@ interface ContactDetailPanelProps {
 export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchContact }: ContactDetailPanelProps) {
   const [contact, setContact] = useState<ContactResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<DetailTab>("channels");
 
   const [showEditModal, setShowEditModal] = useState(false);
   const [showIdentifyModal, setShowIdentifyModal] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isMutating, setIsMutating] = useState(false);
+  const [isLinkingCompany, setIsLinkingCompany] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadContact = useCallback(() => {
     setIsLoading(true);
-    setActiveTab("channels");
-    contactService
+    return contactService
       .getContactById(contactId)
-      .then((data) => {
-        if (!cancelled) setContact(data);
-      })
+      .then(setContact)
       .catch((err) => {
         console.error("Failed to load contact", err);
-        if (!cancelled) toast.error("Không tải được thông tin contact");
+        toast.error("Failed to load contact");
       })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+      .finally(() => setIsLoading(false));
   }, [contactId]);
+
+  useEffect(() => {
+    loadContact();
+  }, [loadContact]);
 
   const handleEditSubmit = async (payload: UpdateContactRequest) => {
     try {
@@ -58,11 +59,11 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
       const updated = await contactService.updateContact(contactId, payload);
       setContact(updated);
       setShowEditModal(false);
-      toast.success("Đã cập nhật contact");
+      toast.success("Contact updated");
       onChanged();
     } catch (err) {
       console.error("Failed to update contact", err);
-      toast.error("Không cập nhật được contact");
+      toast.error("Failed to update contact");
     } finally {
       setIsMutating(false);
     }
@@ -75,15 +76,15 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
       setShowIdentifyModal(false);
       onChanged();
       if (result.id !== contactId) {
-        toast.warning("Contact này đã bị gộp vào một contact khác do trùng email");
+        toast.warning("This contact was merged into another contact due to a duplicate email");
         onSwitchContact(result.id);
       } else {
         setContact(result);
-        toast.success("Đã xác thực contact");
+        toast.success("Contact identified");
       }
     } catch (err) {
       console.error("Failed to identify contact", err);
-      toast.error("Không thực hiện được identify");
+      toast.error("Failed to identify contact");
     } finally {
       setIsMutating(false);
     }
@@ -93,80 +94,83 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
     try {
       setIsMutating(true);
       await contactService.deleteContact(contactId);
-      toast.success("Đã xoá contact");
-      setShowDeleteConfirm(false);
+      toast.success("Contact deleted");
       onChanged();
       onClose();
     } catch (err) {
       console.error("Failed to delete contact", err);
-      toast.error("Không xoá được contact");
+      toast.error("Failed to delete contact");
     } finally {
       setIsMutating(false);
     }
   };
 
+  const handleLinkCompany = async (companyId: string | null) => {
+    try {
+      setIsLinkingCompany(true);
+      const updated = await contactService.linkCompany(contactId, companyId);
+      setContact(updated);
+      toast.success(companyId ? "Company linked" : "Company unlinked");
+      onChanged();
+    } catch (err) {
+      console.error("Failed to link company", err);
+      toast.error("Failed to update company");
+    } finally {
+      setIsLinkingCompany(false);
+    }
+  };
+
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-black/50" onClick={onClose} />
-      <div className="fixed right-0 top-0 z-50 flex h-full w-full max-w-[440px] flex-col overflow-hidden border-l border-white/8 bg-[#0e0f15] shadow-2xl">
+      <Drawer
+        open
+        onClose={onClose}
+        size={440}
+        styles={{ body: { padding: 0 }, header: { background: "#0e0f15" } }}
+        title={
+          isLoading || !contact ? null : (
+            <div className="flex items-center gap-3">
+              <ContactAvatar id={contact.id} name={contact.name} avatarUrl={contact.avatarUrl} size={40} />
+              <div className="min-w-0">
+                <div className="text-base font-bold text-white">{contact.name || "Unnamed contact"}</div>
+                <div className="mt-1 flex items-center gap-1.5">
+                  <ContactTypeBadge type={contact.type} />
+                  <ContactStatusBadge status={contact.status} />
+                </div>
+              </div>
+            </div>
+          )
+        }
+      >
         {isLoading || !contact ? (
-          <div className="flex flex-1 items-center justify-center text-sm text-slate-500">
+          <div className="flex h-full items-center justify-center text-sm text-slate-500">
             <div className="flex items-center gap-2">
               <div className="h-4 w-4 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
-              <span>Đang tải...</span>
+              <span>Loading...</span>
             </div>
           </div>
         ) : (
-          <>
-            <div className="flex items-start justify-between border-b border-white/5 p-5">
-              <div className="flex items-center gap-3">
-                <ContactAvatar id={contact.id} name={contact.name} avatarUrl={contact.avatarUrl} size={48} />
-                <div className="min-w-0">
-                  <div className="text-base font-bold text-white">{contact.name || "Unnamed contact"}</div>
-                  <div className="mt-1 flex items-center gap-1.5">
-                    <ContactTypeBadge type={contact.type} />
-                    <ContactStatusBadge status={contact.status} />
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-lg p-1.5 text-slate-500 transition hover:bg-white/5 hover:text-white"
-              >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-5 w-5">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
+          <div className="flex h-full flex-col">
             <div className="flex items-center gap-2 border-b border-white/5 px-5 py-3">
-              <button
-                type="button"
-                onClick={() => setShowEditModal(true)}
-                className="rounded-xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10"
-              >
+              <Button icon={<EditOutlined />} onClick={() => setShowEditModal(true)}>
                 Edit
-              </button>
-              {contact.type === "GUEST" && (
-                <button
-                  type="button"
-                  onClick={() => setShowIdentifyModal(true)}
-                  className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-xs font-semibold text-sky-300 transition hover:bg-sky-500/20"
-                >
-                  Identify
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setShowDeleteConfirm(true)}
-                className="ml-auto rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20"
+              </Button>
+              {contact.type === "GUEST" && <Button onClick={() => setShowIdentifyModal(true)}>Identify</Button>}
+              <Popconfirm
+                title="Delete this contact?"
+                description="All channels and notes for this contact will be deleted as well. This action cannot be undone."
+                onConfirm={handleDelete}
+                okText="Delete"
+                cancelText="Cancel"
+                okButtonProps={{ danger: true }}
               >
-                Delete
-              </button>
+                <Button danger icon={<DeleteOutlined />} className="ml-auto">
+                  Delete
+                </Button>
+              </Popconfirm>
             </div>
 
-            <div className="space-y-2 border-b border-white/5 p-5 text-sm">
+            <div className="space-y-3 border-b border-white/5 p-5 text-sm">
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Email</span>
                 <span className="text-slate-200">{contact.email || "-"}</span>
@@ -175,44 +179,54 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
                 <span className="text-slate-500">Phone</span>
                 <span className="text-slate-200">{contact.phone || "-"}</span>
               </div>
-              <div className="flex items-center justify-between">
-                <span className="text-slate-500">Company</span>
-                <span className="text-slate-200">{contact.company || "-"}</span>
+              <div className="flex items-center justify-between gap-3">
+                <span className="shrink-0 text-slate-500">Company</span>
+                <div className="w-[220px]">
+                  <ContactCompanyPicker
+                    value={contact.companyId ? { id: contact.companyId, name: contact.companyName || "" } : null}
+                    onChange={handleLinkCompany}
+                    disabled={isLinkingCompany}
+                  />
+                </div>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Last activity</span>
                 <span className="text-slate-200">
-                  {contact.lastActivityAt ? new Date(contact.lastActivityAt).toLocaleString("vi-VN") : "—"}
+                  {contact.lastActivityAt ? new Date(contact.lastActivityAt).toLocaleString("en-US") : "—"}
                 </span>
               </div>
             </div>
 
-            <div className="flex border-b border-white/5 px-5">
-              {(["channels", "notes"] as DetailTab[]).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setActiveTab(tab)}
-                  className={`relative px-3 pb-3 pt-3 text-sm font-medium capitalize transition ${
-                    activeTab === tab ? "text-orange-400" : "text-slate-400 hover:text-white"
-                  }`}
-                >
-                  {tab}
-                  {activeTab === tab && <span className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full bg-orange-500" />}
-                </button>
-              ))}
+            <div className="flex-1 overflow-y-auto px-5 py-4">
+              <Tabs
+                defaultActiveKey="attributes"
+                items={[
+                  {
+                    key: "attributes",
+                    label: "Attributes",
+                    children: (
+                      <ContactAttributesTab
+                        contactId={contact.id}
+                        values={contact.customAttributes || {}}
+                        onSaved={loadContact}
+                      />
+                    ),
+                  },
+                  {
+                    key: "tags",
+                    label: "Tags",
+                    children: (
+                      <ContactTagsTab contactId={contact.id} onChanged={loadContact} />
+                    ),
+                  },
+                  { key: "channels", label: "Channels", children: <ContactChannelsTab contactId={contact.id} /> },
+                  { key: "notes", label: "Notes", children: <ContactNotesTab contactId={contact.id} /> },
+                ]}
+              />
             </div>
-
-            <div className="flex-1 overflow-y-auto p-5">
-              {activeTab === "channels" ? (
-                <ContactChannelsTab contactId={contact.id} />
-              ) : (
-                <ContactNotesTab contactId={contact.id} />
-              )}
-            </div>
-          </>
+          </div>
         )}
-      </div>
+      </Drawer>
 
       {contact && showEditModal && (
         <ContactEditModal
@@ -231,17 +245,6 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
           onClose={() => setShowIdentifyModal(false)}
         />
       )}
-
-      <ConfirmModal
-        isOpen={showDeleteConfirm}
-        title="Xoá contact này?"
-        description="Toàn bộ channel và ghi chú của contact sẽ bị xoá theo. Hành động này không thể hoàn tác."
-        confirmText="Xoá contact"
-        variant="danger"
-        isLoading={isMutating}
-        onConfirm={handleDelete}
-        onClose={() => setShowDeleteConfirm(false)}
-      />
     </>
   );
 }

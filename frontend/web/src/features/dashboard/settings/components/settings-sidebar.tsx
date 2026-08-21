@@ -100,7 +100,12 @@ export function SettingsSidebar() {
     },
     { name: "AI & Automation" },
     { name: "Integrations" },
-    { name: "Data" },
+    {
+      name: "Data", items: [
+        { id: "tags", name: "Tags", tabKey: "tags" },
+        { id: "attributes", name: "Attributes", tabKey: "attributes" },
+      ]
+    },
 
   ];
 

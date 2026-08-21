@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import { useBrowserNotification } from "@/hooks/use-browser-notification";
 import { MessageToastProvider } from "@/components/notifications/message-toast-provider";
@@ -29,6 +30,22 @@ function InboxPageContent() {
   useEffect(() => {
     requestPermission();
   }, [requestPermission]);
+
+  // Deep-link: open the right conversation when navigated here with ?conversationId=... (e.g.
+  // from the "Conversations" notification feed in Contacts). Read reactively (not just on mount)
+  // because Next.js reuses this component across client-side navigations to the same route, so a
+  // second visit with a different conversationId would otherwise never be picked up.
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [deepLinkConversationId, setDeepLinkConversationId] = useState<string | null>(null);
+  useEffect(() => {
+    const id = searchParams.get("conversationId");
+    if (id) setDeepLinkConversationId(id);
+  }, [searchParams]);
+  const handleDeepLinkApplied = useCallback(() => {
+    setDeepLinkConversationId(null);
+    router.replace("/dashboard/inbox", { scroll: false });
+  }, [router]);
 
   // 1. Category & View State
   const { inboxCategory, setInboxCategory } = useInboxCategory();
@@ -60,6 +77,8 @@ function InboxPageContent() {
     inboxView,
     currentAgentId,
     tenantId,
+    deepLinkConversationId,
+    onDeepLinkApplied: handleDeepLinkApplied,
   });
 
   // 3. Messages State & Logic

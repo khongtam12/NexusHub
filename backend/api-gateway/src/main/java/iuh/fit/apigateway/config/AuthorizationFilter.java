@@ -42,7 +42,9 @@ public class AuthorizationFilter implements WebFilter {
     // đúng là thành viên của tenant trong X-Tenant-Id, không chỉ "đã đăng nhập" (gap #7b).
     // Whitelist tường minh, không suy theo pattern chung, để không vô tình phủ nhầm path khác.
     private static final java.util.List<String> TENANT_SCOPED_PATH_PREFIXES = java.util.List.of(
-            "/api/v1/contacts", "/api/v1/conversations"
+            "/api/v1/contacts", "/api/v1/conversations",
+            "/api/v1/tags", "/api/v1/attribute-definitions",
+            "/api/v1/companies", "/api/v1/segments"
     );
 
     private static final java.util.Set<String> PLATFORM_ADMIN_SCOPE_AUTHORITIES = java.util.Set.of(

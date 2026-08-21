@@ -6,6 +6,10 @@ export function useInboxCategory() {
   const [inboxCategory, setInboxCategoryState] = useState<InboxCategory>(() => {
     if (typeof window !== "undefined") {
       try {
+        if (new URLSearchParams(window.location.search).get("conversationId")) {
+          return { kind: "preset", id: "all_conversations" };
+        }
+
         const workspaceId = localStorage.getItem("activeWorkspaceId") || "global";
         const primary = localStorage.getItem(`nexushub:active-inbox-category:${workspaceId}`);
         const legacy = localStorage.getItem("nexushub:inbox-category");

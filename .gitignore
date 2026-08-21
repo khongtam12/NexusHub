@@ -48,8 +48,9 @@ temp/
 postgres_data/
 mongo_data/
 
-# 7. Planning docs (ai-service) - working notes, not meant to be versioned
+# 7. Planning docs - working notes, not meant to be versioned
 backend/ai-service/docs/
+docs/
 
 # 8. Impeccable Local Files (agent tooling, not project source)
 .impeccable/

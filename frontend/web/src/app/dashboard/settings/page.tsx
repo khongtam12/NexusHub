@@ -4,6 +4,10 @@ import { TeammatesSettings } from "@/features/dashboard/settings/components/team
 import { TeamInboxSettings } from "@/features/dashboard/settings/components/inbox/team-inbox-settings";
 import { AssignmentsSettings } from "@/features/dashboard/inbox/components/assignments-settings";
 
+import { TagSettings } from "@/features/dashboard/settings/components/data/tag-settings";
+import { AttributeDefinitionSettings } from "@/features/dashboard/settings/components/data/attribute-definition-settings";
+
+
 interface PageProps {
   searchParams: Promise<{
     tab?: string
@@ -29,6 +33,13 @@ export default async function SettingsPage({ searchParams }: PageProps) {
   }
   if (tab === "assignments") {
     return <AssignmentsSettings />;
+
+  if (tab === "tags") {
+    return <TagSettings />;
+  }
+  if (tab === "attributes") {
+    return <AttributeDefinitionSettings />;
+
   }
 
 
