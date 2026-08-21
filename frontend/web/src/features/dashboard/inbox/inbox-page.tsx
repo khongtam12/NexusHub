@@ -55,6 +55,7 @@ function InboxPageContent() {
   const {
     selectedCard,
     selectedConvId,
+    setSelectedConvId,
     selectedConversation,
     setSelectedConversation,
     activeConversation,
@@ -105,9 +106,11 @@ function InboxPageContent() {
     user,
     currentAgentId,
     setRealConversations,
+    setSelectedConversation,
+    setSelectedConvId
   });
 
-  useInboxRealtime({
+  const { viewers, typers, sendCommand } = useInboxRealtime({
     userId: currentAgentId,
     currentAgentId,
     selectedConvId,
@@ -117,6 +120,7 @@ function InboxPageContent() {
     setSelectedConversation,
     setRealtimeRefreshKey,
     handleSelectCard,
+    presenceEnabled: activeConversation?.presenceEnabled ?? true,
   });
 
   // 5. UI Layout States (Resize & Modals)
@@ -150,9 +154,8 @@ function InboxPageContent() {
       <NotificationBanner permission={permission} onRequestPermission={requestPermission} />
 
       <div
-        className={`grid h-full min-h-0 w-full flex-1 divide-x divide-white/5 overflow-hidden ${
-          isResizingDetails ? "select-none cursor-col-resize" : ""
-        }`}
+        className={`grid h-full min-h-0 w-full flex-1 divide-x divide-white/5 overflow-hidden ${isResizingDetails ? "select-none cursor-col-resize" : ""
+          }`}
         style={{ gridTemplateColumns: `240px 250px 1fr ${detailsWidth}px` }}
       >
         <InboxSidebar
@@ -202,6 +205,10 @@ function InboxPageContent() {
           currentUserId={user?.id || currentAgentId}
           tenantId={tenantId}
           currentUserRole={user?.tenantRole}
+          viewers={viewers}
+          typers={typers}
+          sendCommand={sendCommand}
+          presenceEnabled={activeConversation?.presenceEnabled ?? true}
         />
 
         <InboxDetailsSidebar

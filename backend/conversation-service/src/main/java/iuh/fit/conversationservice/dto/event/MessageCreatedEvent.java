@@ -11,6 +11,8 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class MessageCreatedEvent {
+
+    private String id;
     @JsonProperty("messageId")
     private String messageId;
 
@@ -30,7 +32,8 @@ public class MessageCreatedEvent {
     private Instant sentAt;
 
     // QUAN TRỌNG: Phải dùng @JsonProperty để tránh lỗi Jackson + Lombok
-    // Lombok sinh getter isInternal() → Jackson suy ra JSON key là "internal" (bỏ prefix "is")
+    // Lombok sinh getter isInternal() → Jackson suy ra JSON key là "internal" (bỏ
+    // prefix "is")
     // Nhưng Go gửi JSON key "isInternal" → cần @JsonProperty để map đúng
     @JsonProperty("isInternal")
     private Boolean isInternal;

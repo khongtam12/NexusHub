@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -24,6 +25,8 @@ public class RoundRobinAssignmentStrategy implements AssignmentStrategy {
     private final StringRedisTemplate redisTemplate;
     // Prefix cho Redis key lưu con trỏ xoay vòng
     private static final String RR_POINTER_PREFIX = "assignment:rr:pointer:";
+    private static final String PRESENCE_KEY_PREFIX = "presence:user:";
+
     @Override
     public AssignmentMethod getMethod() {
         return AssignmentMethod.ROUND_ROBIN;
@@ -47,14 +50,23 @@ public class RoundRobinAssignmentStrategy implements AssignmentStrategy {
 
         String redisKey = RR_POINTER_PREFIX + inbox.getId();
         Long pointer = redisTemplate.opsForValue().increment(redisKey);
-        if (pointer == null) pointer = 0L;
+        if (pointer == null)
+            pointer = 0L;
 
         int size = members.size();
         for (int attempt = 0; attempt < size; attempt++) {
             int index = (int) (Math.abs(pointer + attempt) % size);
             TeamInboxMember candidate = members.get(index);
 
+            String status = redisTemplate.opsForValue().get(PRESENCE_KEY_PREFIX + candidate.getMemberId() + ":status");
 
+            boolean available = "ONLINE".equalsIgnoreCase(status)
+                    || (inbox.isIgnoreAwayStatus() && "AWAY".equalsIgnoreCase(status));
+
+            if (!available) {
+                log.info("RoundRobin: skipping agent={} because status={}", candidate.getMemberId(), status);
+                continue;
+            }
             long activeCount = conversationRepository.countByAssignedAgentIdAndInboxIdAndStatusNot(
                     candidate.getMemberId(), inbox.getId(), ConversationStatus.RESOLVED);
             if (activeCount < maxLimit) {

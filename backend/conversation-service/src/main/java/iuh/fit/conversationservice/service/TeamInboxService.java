@@ -4,9 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.conversationservice.client.MembershipClient;
 import iuh.fit.conversationservice.dto.request.AssignMemberInboxesRequest;
 import iuh.fit.conversationservice.dto.request.CreateTeamInboxRequest;
-import iuh.fit.conversationservice.dto.response.TeamInboxMemberResponse;
-import iuh.fit.conversationservice.dto.response.TeammateClientResponse;
-import iuh.fit.conversationservice.dto.response.TenantInboxResponse;
+import iuh.fit.conversationservice.dto.request.UpdateTeamInboxRequest;
+import iuh.fit.conversationservice.dto.response.*;
 import iuh.fit.conversationservice.mapper.TenantInboxMapper;
 import iuh.fit.conversationservice.model.*;
 import iuh.fit.conversationservice.repository.ConversationOutboxRepository;
@@ -20,11 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
@@ -286,7 +281,7 @@ public class TeamInboxService {
         Map<String, TeammateClientResponse> teammateMap = new HashMap<>();
         if (tenantId != null && !tenantId.isBlank()) {
             try {
-                List<TeammateClientResponse> teammates = membershipClient.getTeammatesByTenant(tenantId);
+                List<TeammateClientResponse> teammates = membershipClient.getTeammatesByTenant(tenantId,null);
                 if (teammates != null) {
                     for (TeammateClientResponse t : teammates) {
                         if (t.getAgentId() != null) teammateMap.put(t.getAgentId(), t);
@@ -307,4 +302,153 @@ public class TeamInboxService {
             throw new RuntimeException("Failed to serialize realtime event", e);
         }
     }
+    @Transactional(readOnly = true)
+    public TeamInboxDetailResponse getInboxById(String inboxId) {
+        TeamInbox inbox = teamInboxRepository.findById(inboxId)
+                .orElseThrow(() -> new IllegalArgumentException("Team Inbox không tồn tại với ID: " + inboxId));
+
+        return mapToDetailResponse(inbox);
+    }
+
+    @Transactional
+    public TeamInboxDetailResponse updateInbox(String inboxId, UpdateTeamInboxRequest req) {
+        TeamInbox inbox = teamInboxRepository.findById(inboxId)
+                .orElseThrow(() -> new IllegalArgumentException("Team Inbox không tồn tại với ID: " + inboxId));
+
+        if (req.getAssignmentMethod() != null) {
+            inbox.setAssignmentMethod(req.getAssignmentMethod());
+        }
+        if (req.getSelfAssignOnReply() != null) {
+            inbox.setSelfAssignOnReply(req.getSelfAssignOnReply());
+        }
+        if (req.getPresenceEnabled() != null) {
+            inbox.setPresenceEnabled(req.getPresenceEnabled());
+        }
+        if (req.getIgnoreAwayStatus() != null) {
+            inbox.setIgnoreAwayStatus(req.getIgnoreAwayStatus());
+        }
+        if (req.getMaxAssignmentLimit() != null) {
+            inbox.setMaxAssignmentLimit(req.getMaxAssignmentLimit());
+        }
+        if (req.getName() != null) {
+            inbox.setName(req.getName());
+        }
+        if (req.getDescription() != null) {
+            inbox.setDescription(req.getDescription());
+        }
+
+        if (Boolean.TRUE.equals(req.getIsDefault())) {
+            teamInboxRepository.findByTenantIdAndIsDefaultTrue(inbox.getTenantId())
+                    .ifPresent(old -> {
+                        old.setDefault(false);
+                        teamInboxRepository.save(old);
+                    });
+            inbox.setDefault(true);
+        } else if (Boolean.FALSE.equals(req.getIsDefault())) {
+            inbox.setDefault(false);
+        }
+
+        TeamInbox saved = teamInboxRepository.save(inbox);
+        return mapToDetailResponse(saved);
+    }
+    @Transactional(readOnly = true)
+    public List<TeamInboxDetailResponse> getDetailedInboxesByTenantId(String tenantId) {
+        List<TeamInbox> list = teamInboxRepository.findByTenantIdAndIsArchivedFalse(tenantId);
+        return list.stream()
+                .map(this::mapToDetailResponse)
+                .collect(Collectors.toList());
+    }
+
+
+    @Transactional(readOnly = true)
+    public PaginatedTeammateWorkload getTeammateWorkloadsPaged(
+            String tenantId, String query, String inboxId, int page, int size) {
+
+        List<TeammateClientResponse> teammates = membershipClient.getTeammatesByTenant(tenantId, query);
+        if (teammates == null) teammates = new ArrayList<>();
+
+        // 2. Nếu có lọc theo inboxId, chỉ giữ lại các thành viên thuộc inbox đó
+        if (inboxId != null && !inboxId.isBlank() && !"all".equalsIgnoreCase(inboxId)) {
+            List<TeamInboxMember> inboxMembers = teamInboxMemberRepository.findByInboxId(inboxId);
+            Set<String> memberIdsInInbox = inboxMembers.stream()
+                    .map(TeamInboxMember::getMemberId)
+                    .collect(Collectors.toSet());
+
+            teammates = teammates.stream()
+                    .filter(t -> {
+                        String id = t.getAgentId() != null ? t.getAgentId() : (t.getUserId() != null ? t.getUserId() : t.getId());
+                        return id != null && memberIdsInInbox.contains(id);
+                    })
+                    .collect(Collectors.toList());
+        }
+
+        int totalElements = teammates.size();
+        int totalPages = (int) Math.ceil((double) totalElements / size);
+
+
+        int start = Math.min(page * size, totalElements);
+        int end = Math.min(start + size, totalElements);
+        List<TeammateClientResponse> pagedTeammates = teammates.subList(start, end);
+
+
+        List<TeamInbox> allInboxes = teamInboxRepository.findByTenantIdAndIsArchivedFalse(tenantId);
+
+
+        List<TeammateWorkloadResponse> content = pagedTeammates.stream().map(t -> {
+            String agentId = t.getAgentId() != null ? t.getAgentId() : (t.getUserId() != null ? t.getUserId() : t.getId());
+
+
+            List<TeamInboxMember> memberRecords = teamInboxMemberRepository.findByTenantIdAndMemberId(tenantId, agentId);
+
+            List<TeammateInboxLimit> limits = memberRecords.stream()
+                    .filter(m -> m.getInbox() != null)
+                    .map(m -> TeammateInboxLimit.builder()
+                            .id(m.getInbox().getId())
+                            .name(m.getInbox().getName())
+                            .isPrimary(m.isPrimary())
+                            .maxAssignmentLimit(m.getInbox().getMaxAssignmentLimit() != null ? m.getInbox().getMaxAssignmentLimit() : 0)
+                            .build())
+                    .collect(Collectors.toList());
+
+            return TeammateWorkloadResponse.builder()
+                    .teammateId(agentId)
+                    .name(t.getName())
+                    .email(t.getEmail())
+                    .avatarUrl(t.getAvatarUrl())
+                    .inboxes(limits)
+                    .build();
+        }).collect(Collectors.toList());
+
+        return PaginatedTeammateWorkload.builder()
+                .content(content)
+                .totalElements(totalElements)
+                .totalPages(totalPages)
+                .page(page)
+                .size(size)
+                .build();
+    }
+
+    private TeamInboxDetailResponse mapToDetailResponse(TeamInbox inbox) {
+        List<TeamInboxMemberResponse> memberResponses = getMembersByInboxId(inbox.getId(), null);
+
+        return TeamInboxDetailResponse.builder()
+                .id(inbox.getId())
+                .name(inbox.getName())
+                .description(inbox.getDescription())
+                .assignmentMethod(inbox.getAssignmentMethod() != null ? inbox.getAssignmentMethod().name() : "MANUAL")
+                .selfAssignOnReply(inbox.getSelfAssignOnReply() != null ? inbox.getSelfAssignOnReply() : false)
+                .presenceEnabled(inbox.getPresenceEnabled() != null ? inbox.getPresenceEnabled() : true)
+                .ignoreAwayStatus(inbox.isIgnoreAwayStatus())
+                .maxAssignmentLimit(inbox.getMaxAssignmentLimit())
+                .isDefault(inbox.isDefault())
+                .officeHoursEnabled(inbox.isOfficeHoursEnabled())
+                .workingDays(inbox.getWorkingDays())
+                .startTime(inbox.getStartTime())
+                .endTime(inbox.getEndTime())
+                .timezone(inbox.getTimezone())
+                .members(memberResponses)
+                .build();
+    }
+
+
 }

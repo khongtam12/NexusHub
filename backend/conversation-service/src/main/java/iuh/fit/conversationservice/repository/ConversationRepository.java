@@ -95,4 +95,6 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
             @Param("agentIds") List<String> agentIds,
             @Param("inboxId") String inboxId);
 
+    @Query("SELECT c FROM Conversation c LEFT JOIN FETCH c.inbox WHERE c.id = :id")
+    Optional<Conversation> findByIdWithInbox(@Param("id") String id);
 }

@@ -138,7 +138,7 @@ public class ConversationController {
     public ApiResponse<ConversationDetailResponse> assignAgent(
             @PathVariable String id,
             @RequestBody AssignAgentRequest request) {
-        return ApiResponse.success(conversationService.assignAgent(id, request.getAgentId()));
+        return ApiResponse.success(conversationService.assignAgent(id, request.getAgentId(), request.getVersion()));
     }
     @PutMapping("/{id}/inbox")
     public ApiResponse<ConversationDetailResponse> changeConversationInbox(
@@ -173,6 +173,13 @@ public class ConversationController {
             @PathVariable("id") String id,
             @RequestParam String agentId) {
         conversationService.markConversationMentionsAsRead(id, agentId);
+        return ApiResponse.success(null);
+    }
+    @PutMapping("/agent-status")
+    public ApiResponse<Void> updateAgentStatus(
+            @RequestParam String agentId,
+            @RequestParam String status) {
+        conversationService.updateAgentStatus(agentId, status);
         return ApiResponse.success(null);
     }
 

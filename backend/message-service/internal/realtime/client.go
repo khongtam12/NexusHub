@@ -1,20 +1,29 @@
 package realtime
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
 
+type PresenceManager interface {
+	MarkWsOnline(ctx context.Context, userID string) error
+	RefreshWsOnline(ctx context.Context, userID string) error
+	ClearWsOnline(ctx context.Context, userID string) error
+}
+
 type Client struct {
-	hub    *Hub
-	conn   *websocket.Conn
-	send   chan []byte
-	topics map[string]struct{}
-	userID string
+	hub      *Hub
+	conn     *websocket.Conn
+	send     chan []byte
+	topics   map[string]struct{}
+	userID   string
+	presence PresenceManager
 }
 
 const (
@@ -30,13 +39,14 @@ var upgrader = websocket.Upgrader{
 	},
 }
 
-func NewClient(hub *Hub, conn *websocket.Conn, userID string) *Client {
+func NewClient(hub *Hub, conn *websocket.Conn, userID string, presence PresenceManager) *Client {
 	return &Client{
-		hub:    hub,
-		conn:   conn,
-		send:   make(chan []byte, 256),
-		topics: make(map[string]struct{}),
-		userID: userID,
+		hub:      hub,
+		conn:     conn,
+		send:     make(chan []byte, 256),
+		topics:   make(map[string]struct{}),
+		userID:   userID,
+		presence: presence,
 	}
 }
 
@@ -45,7 +55,11 @@ func Upgrade(w http.ResponseWriter, r *http.Request) (*websocket.Conn, error) {
 }
 
 func (c *Client) ReadPump() {
+	ctx := context.Background()
+	_ = c.presence.MarkWsOnline(ctx, c.userID)
+
 	defer func() {
+		_ = c.presence.ClearWsOnline(context.Background(), c.userID)
 		c.hub.removeClientAllTopics(c)
 		_ = c.conn.Close()
 	}()
@@ -53,6 +67,7 @@ func (c *Client) ReadPump() {
 	c.conn.SetReadLimit(maxMessageSize)
 	_ = c.conn.SetReadDeadline(time.Now().Add(pongWait))
 	c.conn.SetPongHandler(func(string) error {
+		_ = c.presence.RefreshWsOnline(context.Background(), c.userID)
 		return c.conn.SetReadDeadline(time.Now().Add(pongWait))
 	})
 
@@ -82,7 +97,34 @@ func (c *Client) ReadPump() {
 				}
 			}
 		case "ping":
+			_ = c.presence.RefreshWsOnline(context.Background(), c.userID)
 			_ = c.conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"pong"}`))
+		case "typing:start":
+			if cmd.Topic != "" {
+				event := map[string]any{
+					"type":      "typing.started",
+					"scope":     "conversation",
+					"scopeId":   strings.TrimPrefix(cmd.Topic, "conversation:"),
+					"timestamp": time.Now(),
+					"data": map[string]any{
+						"agentId": c.userID,
+					},
+				}
+				c.hub.Broadcast(cmd.Topic, event)
+			}
+		case "typing:stop":
+			if cmd.Topic != "" {
+				event := map[string]any{
+					"type":      "typing.stopped",
+					"scope":     "conversation",
+					"scopeId":   strings.TrimPrefix(cmd.Topic, "conversation:"),
+					"timestamp": time.Now(),
+					"data": map[string]any{
+						"agentId": c.userID,
+					},
+				}
+				c.hub.Broadcast(cmd.Topic, event)
+			}
 		default:
 			log.Printf("unknown ws action: %s", cmd.Action)
 		}

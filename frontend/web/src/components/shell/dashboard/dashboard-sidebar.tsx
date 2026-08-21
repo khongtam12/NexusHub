@@ -8,6 +8,7 @@ import { DashboardIcon } from "./dashboard-icon";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/stores/auth-store";
 import { workspaceService } from "@/services/workspace.service";
+import { conversationService } from "@/services/conversation.service";
 
 type SidebarIcon = "inbox" | "grid" | "book" | "chart" | "send" | "users" | "gear" | "user";
 
@@ -81,7 +82,6 @@ export function DashboardSidebar() {
   const [pinned, setPinned] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [awayMode, setAwayMode] = useState(false);
   const hoverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const profileRef = useRef<HTMLDivElement>(null);
   const profileHoverTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -98,6 +98,56 @@ export function DashboardSidebar() {
   const [workspaces, setWorkspaces] = useState<{ id: string; name: string }[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>("");
   const [workspaceSubmenuOpen, setWorkspaceSubmenuOpen] = useState(false);
+
+  const [awayMode, setAwayMode] = useState(false);
+
+  useEffect(() => {
+    const storedAwayMode = localStorage.getItem("agent_away_mode");
+    if (storedAwayMode !== null) {
+      setAwayMode(storedAwayMode === "true");
+    }
+  }, []);
+
+  const handleToggleAwayMode = async () => {
+    const nextMode = !awayMode;
+    setAwayMode(nextMode);
+    localStorage.setItem("agent_away_mode", String(nextMode));
+
+    const agentId = cachedUser?.agentId;
+    if (agentId) {
+      try {
+        await conversationService.updateAgentStatus(agentId, nextMode ? "AWAY" : "ONLINE");
+      } catch (err) {
+        console.error("Failed to sync away mode status with backend:", err);
+      }
+    }
+  };
+  useEffect(() => {
+    if (!cachedUser?.agentId) return;
+
+    const idleMs = 15 * 60 * 1000;
+    let timer: ReturnType<typeof setTimeout>;
+
+    const markActive = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (!awayMode) {
+          setAwayMode(true);
+          localStorage.setItem("agent_away_mode", "true");
+          conversationService.updateAgentStatus(cachedUser.agentId!, "AWAY").catch(() => { });
+        }
+      }, idleMs);
+    };
+
+    const events = ["mousemove", "keydown", "click", "scroll", "touchstart"];
+    events.forEach((event) => window.addEventListener(event, markActive));
+    markActive();
+
+    return () => {
+      clearTimeout(timer);
+      events.forEach((event) => window.removeEventListener(event, markActive));
+    };
+  }, [cachedUser?.agentId, awayMode]);
 
   // Fetch workspaces from the backend dynamically when the user logs in / profile loads
   useEffect(() => {
@@ -312,14 +362,15 @@ export function DashboardSidebar() {
                   <span className="text-[14px] font-medium text-white">Away mode</span>
                   <button
                     type="button"
-                    onClick={() => setAwayMode((v) => !v)}
+                    onClick={handleToggleAwayMode} // <-- SỬ DỤNG HÀM MỚI
                     className={[
                       "relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200",
-                      awayMode ? "bg-slate-400" : "bg-slate-700",
+                      awayMode ? "bg-[#e28a3b]" : "bg-slate-700", // Thêm màu cam đặc trưng khi Away
                     ].join(" ")}
                     role="switch"
                     aria-checked={awayMode}
                   >
+
                     <span
                       className={[
                         "inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-200",

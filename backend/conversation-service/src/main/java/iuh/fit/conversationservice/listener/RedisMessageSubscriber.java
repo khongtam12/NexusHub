@@ -26,10 +26,11 @@ public class RedisMessageSubscriber implements MessageListener {
             .registerModule(new JavaTimeModule());
     private final ConversationMentionRepository conversationMentionRepository;
 
-//    @Value("${app.timezone:Asia/Ho_Chi_Minh}")
-//    private String appTimezone;
+    // @Value("${app.timezone:Asia/Ho_Chi_Minh}")
+    // private String appTimezone;
 
-    public RedisMessageSubscriber(ConversationRepository conversationRepository, ConversationMentionRepository conversationMentionRepository) {
+    public RedisMessageSubscriber(ConversationRepository conversationRepository,
+            ConversationMentionRepository conversationMentionRepository) {
         this.conversationRepository = conversationRepository;
         this.conversationMentionRepository = conversationMentionRepository;
     }
@@ -37,13 +38,11 @@ public class RedisMessageSubscriber implements MessageListener {
     @Override
     public void onMessage(Message message, byte @Nullable [] pattern) {
         try {
-            String body=new String(message.getBody());
-            MessageCreatedEvent event=objectMapper.readValue(body, MessageCreatedEvent.class);
+            String body = new String(message.getBody());
+            MessageCreatedEvent event = objectMapper.readValue(body, MessageCreatedEvent.class);
             log.info("Received Redis event for conversationId={}", event.getConversationId());
-            // Tìm conversation và cập nhật lastMessage vào Postgres
-            Conversation conv = conversationRepository.findById(event.getConversationId()).orElse(null);
+            Conversation conv = conversationRepository.findByIdWithInbox(event.getConversationId()).orElse(null);
             if (conv != null) {
-                // Fix: Instant cần ZoneId để convert sang LocalDateTime
                 LocalDateTime localTime = event.getSentAt() != null
                         ? LocalDateTime.ofInstant(event.getSentAt(), ZoneId.of("UTC"))
                         : LocalDateTime.now();
@@ -59,10 +58,20 @@ public class RedisMessageSubscriber implements MessageListener {
                     if ("AGENT".equals(event.getSenderType())
                             && event.getSenderId() != null && !event.getSenderId().isBlank()
                             && (conv.getAssignedAgentId() == null || conv.getAssignedAgentId().isBlank())) {
-                        conv.setAssignedAgentId(event.getSenderId());
-                        conv.setStatus(ConversationStatus.AGENT_HANDLED);
-                        log.info("Self-assigned conversation {} to agent {} on reply",
-                                conv.getId(), event.getSenderId());
+                        boolean shouldSelfAssign = true;
+                        if (conv.getInbox() != null && conv.getInbox().getSelfAssignOnReply() != null) {
+                            System.out.println("selfAssignOnReply=" + conv.getInbox().getSelfAssignOnReply());
+                            shouldSelfAssign = conv.getInbox().getSelfAssignOnReply();
+                        }
+
+                        if (shouldSelfAssign) {
+                            conv.setAssignedAgentId(event.getSenderId());
+                            conv.setStatus(ConversationStatus.AGENT_HANDLED);
+                            log.info("Self-assigned conversation {} to agent {} on reply",
+                                    conv.getId(), event.getSenderId());
+                        } else {
+                            log.info("Self-assign on reply disabled for conversation {}", conv.getId());
+                        }
                     }
 
                     conversationRepository.save(conv);
@@ -78,12 +87,14 @@ public class RedisMessageSubscriber implements MessageListener {
                             event.getMentionedAgentIds().size(), event.getConversationId());
 
                     for (String agentId : event.getMentionedAgentIds()) {
-                        if (agentId == null || agentId.isBlank()) continue;
+                        if (agentId == null || agentId.isBlank())
+                            continue;
 
                         boolean exists = conversationMentionRepository
                                 .existsByMessageIdAndMentionedAgentId(event.getMessageId(), agentId);
                         if (exists) {
-                            log.info("Mention already exists for messageId={} agentId={}", event.getMessageId(), agentId);
+                            log.info("Mention already exists for messageId={} agentId={}", event.getMessageId(),
+                                    agentId);
                             continue;
                         }
 
@@ -99,7 +110,8 @@ public class RedisMessageSubscriber implements MessageListener {
                                 .build();
 
                         conversationMentionRepository.save(mention);
-                        log.info("Saved ConversationMention for agentId={} in conversationId={}", agentId, event.getConversationId());
+                        log.info("Saved ConversationMention for agentId={} in conversationId={}", agentId,
+                                event.getConversationId());
                     }
                 }
             } else {

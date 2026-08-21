@@ -41,9 +41,18 @@ function extractMessage(data: unknown, fallback: string): string {
   return fallback;
 }
 
+function getApiBaseURL(): string {
+  if (typeof window !== "undefined") {
+    const protocol = window.location.protocol === "https:" ? "https:" : "http:";
+    return `${protocol}//${window.location.hostname}:8080/api/v1`;
+  }
+
+  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
+}
+
 // ─── Axios Instance ───
 const apiClient = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1",
+  baseURL: getApiBaseURL(),
   withCredentials: true,
   headers: {
     "Content-Type": "application/json",

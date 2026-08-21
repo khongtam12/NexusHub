@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { messageService, Message, Attachment } from "@/services/message.service";
 import { storageService } from "@/services/storage.service";
-import { ConversationDetailItem, ConversationListItem } from "@/services/conversation.service";
 import { CardChannel } from "../types/inbox.types";
 import { formatTimestamp } from "../utils/inbox-helpers";
+import { ConversationDetailItem, ConversationListItem, conversationService } from "@/services/conversation.service";
+import { toast } from "@/components/ui/toast";
 
 interface UseInboxMessagesOptions {
   selectedConvId: string;
@@ -11,6 +12,8 @@ interface UseInboxMessagesOptions {
   user: { id?: string; name?: string; firstName?: string; lastName?: string; email?: string; avatarUrl?: string } | null;
   currentAgentId: string;
   setRealConversations: React.Dispatch<React.SetStateAction<ConversationListItem[]>>;
+  setSelectedConversation: React.Dispatch<React.SetStateAction<ConversationDetailItem | null>>;
+  setSelectedConvId: React.Dispatch<React.SetStateAction<string>>;
 }
 
 interface SendMessageOptions {
@@ -24,6 +27,8 @@ export function useInboxMessages({
   user,
   currentAgentId,
   setRealConversations,
+  setSelectedConversation,
+  setSelectedConvId,
 }: UseInboxMessagesOptions) {
   const [replyText, setReplyText] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -179,6 +184,66 @@ export function useInboxMessages({
 
     const textToSend = replyText.trim();
     setReplyText("");
+
+    if (!selectedConversation?.assignedAgentId && selectedConversation?.selfAssignOnReply) {
+      try {
+        const updated = await conversationService.assignAgent(
+          selectedConvId,
+          currentAgentId,
+          selectedConversation.version
+        );
+        if (updated) {
+          setSelectedConversation(updated);
+          setRealConversations((prev) =>
+            prev.map((c) =>
+              c.id === selectedConvId
+                ? {
+                  ...c,
+                  assignedAgentId: currentAgentId,
+                  version: updated.version,
+                }
+                : c
+            )
+          );
+        }
+      } catch (err: any) {
+        const errMsg = err?.data?.message || err?.message || "Cuộc trò chuyện đã được nhận bởi một nhân viên khác.";
+        toast.error(errMsg);
+        setReplyText(textToSend);
+
+        try {
+          const freshConv = await conversationService.getConversationById(selectedConvId);
+          if (freshConv) {
+            if (freshConv.assignedAgentId && freshConv.assignedAgentId !== currentAgentId) {
+              setSelectedConvId("");
+              setSelectedConversation(null);
+
+              setRealConversations((prev) => prev.filter((c) => c.id !== selectedConvId));
+            } else {
+              setSelectedConversation(freshConv);
+              setRealConversations((prev) =>
+                prev.map((c) =>
+                  c.id === selectedConvId
+                    ? {
+                      ...c,
+                      assignedAgentId: freshConv.assignedAgentId,
+                      version: freshConv.version,
+                    }
+                    : c
+                )
+              );
+            }
+          }
+        } catch (syncErr) {
+          console.error("Lỗi khi đồng bộ trạng thái cuộc trò chuyện:", syncErr);
+        }
+
+        return;
+      }
+
+
+
+    }
 
     let attachments: Attachment[] = [];
 

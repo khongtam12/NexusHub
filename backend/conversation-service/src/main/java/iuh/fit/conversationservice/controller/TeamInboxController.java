@@ -2,6 +2,9 @@ package iuh.fit.conversationservice.controller;
 
 import iuh.fit.conversationservice.dto.request.AssignMemberInboxesRequest;
 import iuh.fit.conversationservice.dto.request.CreateTeamInboxRequest;
+import iuh.fit.conversationservice.dto.request.UpdateTeamInboxRequest;
+import iuh.fit.conversationservice.dto.response.PaginatedTeammateWorkload;
+import iuh.fit.conversationservice.dto.response.TeamInboxDetailResponse;
 import iuh.fit.conversationservice.dto.response.TeamInboxMemberResponse;
 import iuh.fit.conversationservice.dto.response.TenantInboxResponse;
 import iuh.fit.conversationservice.model.TeamInbox;
@@ -64,6 +67,33 @@ public class TeamInboxController {
             @PathVariable String memberId) {
         return ResponseEntity.ok(teamInboxService.getMembersByTenantAndAgentId(tenantId, memberId));
     }
+    @GetMapping("/{inboxId}")
+    public ResponseEntity<TeamInboxDetailResponse> getInboxById(@PathVariable String inboxId) {
+        return ResponseEntity.ok(teamInboxService.getInboxById(inboxId));
+    }
+
+    @PatchMapping("/{inboxId}")
+    public ResponseEntity<TeamInboxDetailResponse> updateInbox(
+            @PathVariable String inboxId,
+            @RequestBody UpdateTeamInboxRequest request) {
+        return ResponseEntity.ok(teamInboxService.updateInbox(inboxId, request));
+    }
+    @GetMapping("/tenant/{tenantId}/detailed")
+    public ResponseEntity<List<TeamInboxDetailResponse>> getDetailedInboxesByTenant(@PathVariable String tenantId) {
+        return ResponseEntity.ok(teamInboxService.getDetailedInboxesByTenantId(tenantId));
+    }
+    @GetMapping("/tenant/{tenantId}/teammate-workloads")
+    public ResponseEntity<PaginatedTeammateWorkload> getTeammateWorkloads(
+            @PathVariable String tenantId,
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) String inboxId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(teamInboxService.getTeammateWorkloadsPaged(tenantId, query, inboxId, page, size));
+    }
+
+
+
 
 
 

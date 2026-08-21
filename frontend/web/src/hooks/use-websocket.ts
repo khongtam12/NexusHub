@@ -129,4 +129,13 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
             socket.addEventListener("open", handleSubscribe, { once: true });
         }
     }, [selectedConvId]);
+
+    const sendCommand = (action: string, topic: string) => {
+        const socket = socketRef.current;
+        if (socket && socket.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ action, topic }));
+        }
+    };
+
+    return { sendCommand };
 }

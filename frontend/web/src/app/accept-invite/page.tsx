@@ -100,6 +100,7 @@ export default function AcceptInvitePage() {
     const router = useRouter();
     const searchParams = useSearchParams();
     const token = searchParams.get("token") ?? "";
+    const email = searchParams.get("email") ?? "";
     const [status, setStatus] = useState<Status>(() => (token ? "loading" : "not_found"));
     const [tenantId, setTenantId] = useState<string | null>(null);
 
@@ -120,7 +121,7 @@ export default function AcceptInvitePage() {
                     if (err.status === 404) {
                         const msg = err.message?.toLowerCase() ?? "";
                         if (msg.includes("user")) {
-                            router.replace(`/register?inviteToken=${encodeURIComponent(token)}`);
+                            router.replace(`/register?inviteToken=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`);
                             return;
                         }
                         setStatus("not_found");
@@ -187,7 +188,8 @@ export default function AcceptInvitePage() {
                                 style={{ ...styles.btn, background: config.color, boxShadow: `0 8px 24px ${config.color}35` }}
                                 onClick={() => {
                                     const token = searchParams.get("token") ?? "";
-                                    router.replace(`/register?inviteToken=${encodeURIComponent(token)}`);
+                                    const email = searchParams.get("email") ?? "";
+                                    router.replace(`/register?inviteToken=${encodeURIComponent(token)}&email=${encodeURIComponent(email)}`);
                                 }}
                             >
                                 Tạo tài khoản ngay

@@ -1,10 +1,10 @@
 package iuh.fit.conversationservice.exception;
 
-
 import iuh.fit.conversationservice.dto.response.ApiResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -23,19 +23,17 @@ public class GlobalExceptionHandler {
                 ApiResponse.builder()
                         .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
                         .message(ErrorCode.UNCATEGORIZED_EXCEPTION.getMessage())
-                        .build()
-        );
+                        .build());
     }
 
     @ExceptionHandler(value = AppException.class)
     ResponseEntity<ApiResponse<?>> handlingAppException(AppException exception) {
         ErrorCode errorCode = exception.getErrorCode();
-        return ResponseEntity.badRequest().body(
+        return ResponseEntity.status(errorCode.getHttpStatus()).body(
                 ApiResponse.builder()
                         .status(errorCode.getCode())
                         .message(errorCode.getMessage())
-                        .build()
-        );
+                        .build());
     }
 
     @ExceptionHandler(value = MethodArgumentNotValidException.class)
@@ -52,7 +50,17 @@ public class GlobalExceptionHandler {
                 ApiResponse.builder()
                         .status(errorCode.getCode())
                         .message(errorCode.getMessage())
-                        .build()
-        );
+                        .build());
     }
+
+    @ExceptionHandler(value = ObjectOptimisticLockingFailureException.class)
+    ResponseEntity<ApiResponse<?>> handlingOptimisticLockingFailure(ObjectOptimisticLockingFailureException exception) {
+        log.error("Optimistic locking conflict", exception);
+        return ResponseEntity.status(ErrorCode.CONVERSATION_STATE_OUTDATED.getHttpStatus()).body(
+                ApiResponse.builder()
+                        .status(ErrorCode.CONVERSATION_STATE_OUTDATED.getCode())
+                        .message(ErrorCode.CONVERSATION_STATE_OUTDATED.getMessage())
+                        .build());
+    }
+
 }
