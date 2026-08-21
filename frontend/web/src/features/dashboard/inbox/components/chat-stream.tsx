@@ -49,6 +49,7 @@ interface ChatStreamProps {
   viewers?: string[];
   typers?: string[];
   sendCommand?: (action: string, topic: string) => void;
+  presenceEnabled?: boolean;
 }
 
 const QUICK_REPLIES = [
@@ -88,6 +89,7 @@ export function ChatStream({
   viewers = [],
   typers = [],
   sendCommand,
+  presenceEnabled = true,
 }: ChatStreamProps) {
   const [internalFiles, setInternalFiles] = useState<File[]>([]);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -102,6 +104,7 @@ export function ChatStream({
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const handleLocalTyping = () => {
+    if (!presenceEnabled) return;
     if (!sendCommand || !selectedConvId) return;
 
     if (!isTypingLocal.current) {
@@ -120,6 +123,7 @@ export function ChatStream({
   };
 
   const forceStopLocalTyping = () => {
+    if (!presenceEnabled) return;
     if (!sendCommand || !selectedConvId || !isTypingLocal.current) return;
 
     isTypingLocal.current = false;
@@ -383,7 +387,7 @@ export function ChatStream({
         </div>
 
         <div className="flex items-center gap-2">
-          {viewerAgents.length > 0 && (
+          {presenceEnabled && viewerAgents.length > 0 && (
             <div className="flex items-center -space-x-1.5 overflow-hidden pr-2 border-r border-white/5 mr-1 py-1">
               {viewerAgents.map((agent) => (
                 <img
@@ -562,7 +566,7 @@ export function ChatStream({
         )}
 
         {/* Teammate typing indicator */}
-        {typerAgents.length > 0 && (
+        {presenceEnabled && typerAgents.length > 0 && (
           <div className="text-[11px] text-amber-400 py-1 px-3 bg-amber-500/5 rounded-t-lg border-t border-x border-amber-500/10 animate-in slide-in-from-bottom duration-150 flex items-center gap-1.5 mb-[-4px] relative z-10 w-fit ml-2">
             <span className="inline-block h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
             <span>💬 {getTypingIndicatorText()}</span>

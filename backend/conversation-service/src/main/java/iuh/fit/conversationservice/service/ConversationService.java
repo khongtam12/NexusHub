@@ -293,6 +293,7 @@ public class ConversationService {
                         response.setInboxId(conversation.getInbox().getId());
                         response.setInboxName(conversation.getInbox().getName());
                         response.setSelfAssignOnReply(conversation.getInbox().getSelfAssignOnReply());
+                        response.setPresenceEnabled(conversation.getInbox().getPresenceEnabled() != null ? conversation.getInbox().getPresenceEnabled() : true);
                 }
                 return response;
         }

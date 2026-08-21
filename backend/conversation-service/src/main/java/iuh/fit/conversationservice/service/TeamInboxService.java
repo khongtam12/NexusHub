@@ -321,6 +321,9 @@ public class TeamInboxService {
         if (req.getSelfAssignOnReply() != null) {
             inbox.setSelfAssignOnReply(req.getSelfAssignOnReply());
         }
+        if (req.getPresenceEnabled() != null) {
+            inbox.setPresenceEnabled(req.getPresenceEnabled());
+        }
         if (req.getIgnoreAwayStatus() != null) {
             inbox.setIgnoreAwayStatus(req.getIgnoreAwayStatus());
         }
@@ -434,6 +437,7 @@ public class TeamInboxService {
                 .description(inbox.getDescription())
                 .assignmentMethod(inbox.getAssignmentMethod() != null ? inbox.getAssignmentMethod().name() : "MANUAL")
                 .selfAssignOnReply(inbox.getSelfAssignOnReply() != null ? inbox.getSelfAssignOnReply() : false)
+                .presenceEnabled(inbox.getPresenceEnabled() != null ? inbox.getPresenceEnabled() : true)
                 .ignoreAwayStatus(inbox.isIgnoreAwayStatus())
                 .maxAssignmentLimit(inbox.getMaxAssignmentLimit())
                 .isDefault(inbox.isDefault())

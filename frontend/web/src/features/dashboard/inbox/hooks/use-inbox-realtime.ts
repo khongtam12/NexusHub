@@ -18,6 +18,7 @@ interface UseInboxRealtimeOptions {
   setSelectedConversation: React.Dispatch<React.SetStateAction<any>>;
   setRealtimeRefreshKey: React.Dispatch<React.SetStateAction<number>>;
   handleSelectCard: (channel: CardChannel, convId: string) => void;
+  presenceEnabled?: boolean;
 }
 
 export function useInboxRealtime({
@@ -30,6 +31,7 @@ export function useInboxRealtime({
   setSelectedConversation,
   setRealtimeRefreshKey,
   handleSelectCard,
+  presenceEnabled = true,
 }: UseInboxRealtimeOptions) {
   const { playChime } = useSoundNotification();
   const { sendBrowserNotification } = useBrowserNotification();
@@ -41,7 +43,7 @@ export function useInboxRealtime({
   useEffect(() => {
     setViewers([]);
     setTypers([]);
-  }, [selectedConvId]);
+  }, [selectedConvId, presenceEnabled]);
 
   const { sendCommand } = useWebSocket({
     userId,
@@ -50,12 +52,14 @@ export function useInboxRealtime({
       console.log("⚡ [InboxPage] Realtime Event Received:", payload);
 
       if (payload.type === "presence.updated") {
+        if (!presenceEnabled) return;
         const viewersList = (payload.data?.viewers || []) as string[];
         setViewers(viewersList.filter((id) => id !== currentAgentId));
         return;
       }
 
       if (payload.type === "typing.started") {
+        if (!presenceEnabled) return;
         const typingAgentId = payload.data?.agentId;
         if (typingAgentId && typingAgentId !== currentAgentId) {
           setTypers((prev) => {
@@ -67,6 +71,7 @@ export function useInboxRealtime({
       }
 
       if (payload.type === "typing.stopped") {
+        if (!presenceEnabled) return;
         const typingAgentId = payload.data?.agentId;
         if (typingAgentId) {
           setTypers((prev) => prev.filter((id) => id !== typingAgentId));

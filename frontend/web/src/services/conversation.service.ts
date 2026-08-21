@@ -14,6 +14,7 @@ export interface TeamInboxDetail {
   description?: string;
   assignmentMethod: 'MANUAL' | 'ROUND_ROBIN' | 'BALANCED' | 'SKILL_BASED';
   selfAssignOnReply: boolean;
+  presenceEnabled?: boolean;
   ignoreAwayStatus: boolean;
   maxAssignmentLimit: number;
   isDefault: boolean;
@@ -41,6 +42,7 @@ export interface ConversationListItem {
   lastMessageSentAt?: string;
   lastMessageSenderType?: string;
   version?: number;
+  presenceEnabled?: boolean;
 }
 
 export interface CreateTeamInboxRequest {
@@ -76,6 +78,7 @@ export interface ConversationDetailItem extends ConversationListItem {
   contactLastActivityAt?: string;
   version?: number;
   selfAssignOnReply?: boolean;
+  presenceEnabled?: boolean;
 }
 
 export interface ConversationPageResult {

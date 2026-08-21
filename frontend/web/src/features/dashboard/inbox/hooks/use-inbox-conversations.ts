@@ -106,8 +106,14 @@ export function useInboxConversations({
 
   const activeConversation = useMemo(() => {
     const found = realConversations.find((c) => c.id === selectedConvId);
-    if (found) return found;
-    return selectedConversation;
+    if (!selectedConversation) return found || null;
+    if (!found) return selectedConversation;
+    return {
+      ...selectedConversation,
+      ...found,
+      selfAssignOnReply: selectedConversation.selfAssignOnReply,
+      presenceEnabled: selectedConversation.presenceEnabled,
+    } as ConversationDetailItem;
   }, [realConversations, selectedConvId, selectedConversation]);
 
   const handleSelectCard = useCallback((channel: CardChannel, convId: string) => {

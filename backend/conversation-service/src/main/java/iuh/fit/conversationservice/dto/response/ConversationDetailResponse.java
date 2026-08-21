@@ -42,4 +42,5 @@ public class ConversationDetailResponse {
     private String inboxName;
     private Integer version;
     private Boolean selfAssignOnReply;
+    private Boolean presenceEnabled;
 }

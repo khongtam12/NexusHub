@@ -13,6 +13,7 @@ export function AssignmentsGeneralTab() {
     const [defaultInboxId, setDefaultInboxId] = useState<string>("all");
     const [selectedInboxId, setSelectedInboxId] = useState<string>("");
     const [selfAssign, setSelfAssign] = useState<boolean>(true);
+    const [presenceEnabled, setPresenceEnabled] = useState<boolean>(true);
     const [loading, setLoading] = useState<boolean>(true);
     const [toastMsg, setToastMsg] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
@@ -36,11 +37,13 @@ export function AssignmentsGeneralTab() {
                     setSelectedInboxId(defaultInbox.id);
                     const detail = await conversationService.getTeamInboxById(defaultInbox.id);
                     setSelfAssign(detail.selfAssignOnReply);
+                    setPresenceEnabled(detail.presenceEnabled ?? true);
                 }
             } else if (typedList.length > 0 && initial) {
                 setSelectedInboxId(typedList[0].id);
                 const detail = await conversationService.getTeamInboxById(typedList[0].id);
                 setSelfAssign(detail.selfAssignOnReply);
+                setPresenceEnabled(detail.presenceEnabled ?? true);
             }
         } catch (error) {
             console.error("Lỗi khi load settings:", error);
@@ -55,6 +58,7 @@ export function AssignmentsGeneralTab() {
         try {
             const detail = await conversationService.getTeamInboxById(id);
             setSelfAssign(detail.selfAssignOnReply);
+            setPresenceEnabled(detail.presenceEnabled ?? true);
         } catch (error) {
             console.error("Lỗi khi load cấu hình inbox:", error);
             setToastMsg({ text: "Lỗi khi tải cấu hình hộp thư", type: "error" });
@@ -89,6 +93,20 @@ export function AssignmentsGeneralTab() {
             setToastMsg({ text: "Đã lưu cài đặt tự gán", type: "success" });
         } catch (e) {
             setToastMsg({ text: "Lỗi khi lưu cài đặt tự gán", type: "error" });
+        }
+    };
+
+    const handleSavePresence = async (val: boolean) => {
+        if (!selectedInboxId) {
+            setToastMsg({ text: "Hãy chọn hộp thư để cấu hình trước", type: "error" });
+            return;
+        }
+        try {
+            const updated = await conversationService.updateTeamInbox(selectedInboxId, { presenceEnabled: val });
+            setPresenceEnabled(updated.presenceEnabled ?? true);
+            setToastMsg({ text: "Đã lưu cài đặt hiện diện", type: "success" });
+        } catch (e) {
+            setToastMsg({ text: "Lỗi khi lưu cài đặt hiện diện", type: "error" });
         }
     };
 
@@ -194,16 +212,23 @@ export function AssignmentsGeneralTab() {
             {/* Section 3: Presence */}
             <div className="rounded-xl border border-white/5 bg-[#12141a] p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                    <h3 className="text-xs font-bold text-white mb-1">Hiện diện của agent (Teammate presence)</h3>
+                    <h3 className="text-xs font-bold text-white mb-1">
+                        Hiện diện của agent cho hộp thư "{selectedInbox?.name || ""}"
+                    </h3>
                     <p className="text-[11px] text-slate-400 leading-relaxed">
-                        Hiển thị xem có đồng nghiệp nào khác đang cùng xem hay soạn thảo cùng một cuộc trò chuyện để tránh trùng lặp công việc.
+                        Hiển thị xem có đồng nghiệp nào khác đang cùng xem hay soạn thảo cùng một cuộc trò chuyện thuộc hộp thư <span className="text-indigo-400 font-semibold">{selectedInbox?.name || ""}</span> để tránh trùng lặp công việc.
                     </p>
                 </div>
                 <div className="flex items-center md:justify-end">
                     <label className="relative inline-flex items-center cursor-pointer">
-                        <input type="checkbox" defaultChecked className="sr-only peer" />
+                        <input
+                            type="checkbox"
+                            checked={presenceEnabled}
+                            onChange={(e) => handleSavePresence(e.target.checked)}
+                            className="sr-only peer"
+                        />
                         <div className="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600"></div>
-                        <span className="ml-3 text-xs text-slate-400">Bật hiển thị presence</span>
+                        <span className="ml-3 text-xs text-slate-400">Bật hiển thị presence cho hộp thư này</span>
                     </label>
                 </div>
             </div>

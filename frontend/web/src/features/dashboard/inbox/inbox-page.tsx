@@ -101,6 +101,7 @@ function InboxPageContent() {
     setSelectedConversation,
     setRealtimeRefreshKey,
     handleSelectCard,
+    presenceEnabled: activeConversation?.presenceEnabled ?? true,
   });
 
   // 5. UI Layout States (Resize & Modals)
@@ -188,6 +189,7 @@ function InboxPageContent() {
           viewers={viewers}
           typers={typers}
           sendCommand={sendCommand}
+          presenceEnabled={activeConversation?.presenceEnabled ?? true}
         />
 
         <InboxDetailsSidebar

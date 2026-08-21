@@ -14,6 +14,7 @@ public class TeamInboxDetailResponse {
     private String description;
     private String assignmentMethod;
     private Boolean selfAssignOnReply;
+    private Boolean presenceEnabled;
     private Boolean ignoreAwayStatus;
     private Integer maxAssignmentLimit;
     private boolean isDefault;

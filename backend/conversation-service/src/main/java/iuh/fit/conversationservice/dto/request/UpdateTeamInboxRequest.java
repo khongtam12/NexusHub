@@ -11,6 +11,7 @@ import lombok.*;
 public class UpdateTeamInboxRequest {
     private AssignmentMethod assignmentMethod;
     private Boolean selfAssignOnReply;
+    private Boolean presenceEnabled;
     private Boolean ignoreAwayStatus;
     private Integer maxAssignmentLimit;
     private Boolean isDefault;
