@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { AntdRegistry } from "@ant-design/nextjs-registry";
-import { ConfigProvider, theme } from "antd";
+import { App, ConfigProvider, theme } from "antd";
 
 /**
  * Boc AntdRegistry (SSR style extraction) + ConfigProvider (theme) cho MOT
@@ -33,7 +33,16 @@ export function CrmAntdProvider({ children }: { children: ReactNode }) {
           },
         }}
       >
-        {children}
+        {/* antd: Modal.confirm/message... tĩnh không đọc được ConfigProvider
+            (cảnh báo "Static function can not consume context like dynamic
+            theme") -- bọc App để các nơi gọi qua App.useApp() lấy được
+            instance modal/message đã nối đúng theme thay vì gọi hàm tĩnh.
+            App render 1 <div> gốc không có height/width tường minh -- nếu
+            để mặc định, nó chèn vào giữa đúng chuỗi flex h-full/w-full mà
+            editor Knowledge (route full-width) đang dựa vào, sẽ làm sập
+            lại chiều cao/rộng cho MỌI route dùng provider này. className
+            dưới đây giữ nó trong suốt về layout. */}
+        <App className="flex h-full w-full flex-col">{children}</App>
       </ConfigProvider>
     </AntdRegistry>
   );
