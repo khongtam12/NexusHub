@@ -5,3 +5,4 @@ CREATE DATABASE "channel-service";
 CREATE DATABASE "conversation-service";
 CREATE DATABASE "contact-service";
 CREATE DATABASE "taxonomy-service";
+CREATE DATABASE "knowledge-service";

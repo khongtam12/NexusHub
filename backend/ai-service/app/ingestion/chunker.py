@@ -64,6 +64,11 @@ def build_chunks(
     owner_id: UUID | None = None,
     effective_to: datetime | None = None,
     max_chars: int = 800,
+    # B0.5 -- mặc định False (KHÔNG index cho kênh nào) chỉ áp dụng cho caller
+    # cũ chưa truyền; 2 caller thật (seed.py::seed_document, knowledge_sync.py)
+    # đều truyền tường minh.
+    fin_enabled: bool = False,
+    copilot_enabled: bool = False,
 ) -> list[KBChunk]:
     """KBChunk rows for one document, ready to upsert (task 2.4).
 
@@ -85,6 +90,8 @@ def build_chunks(
             effective_to=effective_to,
             authority_level=authority_level,
             created_at=now,
+            fin_enabled=fin_enabled,
+            copilot_enabled=copilot_enabled,
         )
         for index, content in enumerate(chunk_text(text, max_chars=max_chars))
     ]

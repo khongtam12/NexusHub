@@ -104,6 +104,8 @@ services:
       STORAGE_SERVICE_BASE_URL: ${STORAGE_SERVICE_BASE_URL}
       CONTACT_SERVICE_BASE_URL: ${CONTACT_SERVICE_BASE_URL}
       TAXONOMY_SERVICE_BASE_URL: ${TAXONOMY_SERVICE_BASE_URL}
+      KNOWLEDGE_SERVICE_BASE_URL: ${KNOWLEDGE_SERVICE_BASE_URL}
+      AI_SERVICE_BASE_URL: http://ai-service:8090
       WS_MESSAGE_SERVICE_URL: ${WS_MESSAGE_SERVICE_URL}
       WEB_BASE_URL: ${WEB_BASE_URL}
       SPRING_DATA_REDIS_HOST: redis
@@ -345,6 +347,29 @@ services:
     networks:
       - nexushub-net
 
+  knowledge-service:
+    build:
+      context: ./backend/knowledge-service
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: nexushub-knowledge-service
+    restart: always
+    mem_limit: 512m
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/knowledge-service
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      TAXONOMY_SERVICE_BASE_URL: ${TAXONOMY_SERVICE_BASE_URL}
+    depends_on:
+      - postgres
+      - rabbitmq
+    networks:
+      - nexushub-net
+
   ai-service:
     build:
       context: ./backend/ai-service
@@ -362,8 +387,13 @@ services:
       CONVERSATION_SERVICE_BASE_URL: ${CONVERSATION_SERVICE_BASE_URL}
       MESSAGE_SERVICE_BASE_URL: ${MESSAGE_SERVICE_BASE_URL}
       CHANNEL_SERVICE_BASE_URL: ${CHANNEL_SERVICE_BASE_URL}
+      KNOWLEDGE_SERVICE_BASE_URL: ${KNOWLEDGE_SERVICE_BASE_URL}
       QDRANT_URL: http://qdrant:6333
       OPENSEARCH_URL: http://opensearch:9200
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       MONGO_URI_AI_SERVICE: ${MONGO_URI_AI_SERVICE}
       GEMINI_API_KEY: ${GEMINI_API_KEY}
       OPENAI_API_KEY: ${OPENAI_API_KEY}
@@ -373,6 +403,7 @@ services:
       - redis
       - qdrant
       - opensearch
+      - rabbitmq
     networks:
       - nexushub-net
 

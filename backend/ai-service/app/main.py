@@ -46,15 +46,24 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 import asyncio
 from contextlib import asynccontextmanager
+from uuid import UUID
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
+from app.analytics import gap_detection
+from app.clients import analytics_store
+from app.copilot import suggest as copilot_suggest
 from app.clients import http as http_client
+from app.clients import knowledge_service
 from app.clients import opensearch as osc
 from app.clients import qdrant as qc
+from app.clients import rabbitmq_subscriber
 from app.clients import redis_subscriber
 from app.clients import trace
+from app.ingestion.knowledge_sync import handle_content_changed, resync_tenant
+from app.ingestion.seed import content_document_id
 from app.orchestrator import handle_turn
 
 logger = logging.getLogger(__name__)
@@ -64,28 +73,38 @@ async def _on_flush(turn: redis_subscriber.CoalescedTurn) -> None:
     await handle_turn(turn.conversation_id, turn.inbound_message_id, turn.turn_raw_text)
 
 
+async def _cancel_and_await(task: asyncio.Task, *, name: str) -> None:
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+    except Exception:
+        # Task may have already failed on its own before shutdown (broker
+        # unreachable) rather than because of the cancel() above — either
+        # way shutdown must still close the other clients, not crash here.
+        logger.exception("%s task ended with an error", name)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     subscriber_task = asyncio.create_task(redis_subscriber.run(_on_flush))
     app.state.subscriber_task = subscriber_task
+    # Epic 2 (knowledge-epic2-ai-sync-plan-v0.1.md §3.5) -- task nền thứ 2,
+    # song song task Redis đã có, không thay thế. Cùng cấu trúc
+    # cancel+await lúc shutdown.
+    knowledge_sync_task = asyncio.create_task(rabbitmq_subscriber.run(handle_content_changed))
+    app.state.knowledge_sync_task = knowledge_sync_task
     try:
         yield
     finally:
-        subscriber_task.cancel()
-        try:
-            await subscriber_task
-        except asyncio.CancelledError:
-            pass
-        except Exception:
-            # The task may already have failed on its own before shutdown
-            # (e.g. Redis unreachable) rather than because of the cancel()
-            # above — either way shutdown must still close the other
-            # clients, not crash on the subscriber's original error.
-            logger.exception("redis subscriber task ended with an error")
+        await _cancel_and_await(subscriber_task, name="redis subscriber")
+        await _cancel_and_await(knowledge_sync_task, name="rabbitmq subscriber")
         await http_client.close()
         await qc.close()
         await osc.close()
         await trace.close()
+        await analytics_store.close()
 
 
 app = FastAPI(title="ai-service", version="0.1.0", lifespan=lifespan)
@@ -93,14 +112,104 @@ app = FastAPI(title="ai-service", version="0.1.0", lifespan=lifespan)
 
 @app.get("/health")
 async def health() -> JSONResponse:
-    """Reports `degraded` (HTTP 503) if the Redis subscriber task has died —
-    added 2026-08-18: before this, `/health` always said `ok` even when the
-    subscriber had crashed and the service was silently not processing any
-    customer message at all. No auto-restart of the subscriber yet (that's
-    Giai đoạn C, resilience — not done) — this only makes the failure
-    visible instead of hidden."""
+    """Reports `degraded` (HTTP 503) if either background subscriber task has
+    died — added 2026-08-18 for the Redis subscriber; extended 2026-08-20
+    (Epic 2) to cover the RabbitMQ subscriber the same way, same reasoning:
+    without this, `/health` says `ok` even while knowledge-service publishes
+    are silently not being synced. No auto-restart yet (Giai đoạn C,
+    resilience — not done) — this only makes the failure visible."""
     subscriber_task: asyncio.Task | None = getattr(app.state, "subscriber_task", None)
     subscriber_alive = subscriber_task is not None and not subscriber_task.done()
-    if subscriber_alive:
-        return JSONResponse({"status": "ok", "redis_subscriber_alive": True})
-    return JSONResponse({"status": "degraded", "redis_subscriber_alive": False}, status_code=503)
+    knowledge_sync_task: asyncio.Task | None = getattr(app.state, "knowledge_sync_task", None)
+    knowledge_sync_alive = knowledge_sync_task is not None and not knowledge_sync_task.done()
+    body = {
+        "status": "ok" if subscriber_alive and knowledge_sync_alive else "degraded",
+        "redis_subscriber_alive": subscriber_alive,
+        "knowledge_sync_subscriber_alive": knowledge_sync_alive,
+    }
+    return JSONResponse(body, status_code=200 if subscriber_alive and knowledge_sync_alive else 503)
+
+
+# Epic 3/4 -- knowledge-epic34-ai-persistence-plan-v0.1.md §3/§4. "Internal"
+# = không lộ qua api-gateway (không có route nào trỏ tới đây, đúng cách
+# storage-service/ai-service hiện tại không có gateway route riêng cho các
+# việc nội bộ) -- gọi trực tiếp host:port ai-service, giống quy ước
+# service-to-service đã dùng xuyên suốt hệ thống này (api-contract-v0.1.md §0.2).
+@app.post("/internal/jobs/gap-detection")
+async def trigger_gap_detection(tenantId: str) -> JSONResponse:
+    """Trigger tay (không lập lịch tự động ở P1, quyết định #3 đã chốt)."""
+    result = await gap_detection.run(UUID(tenantId))
+    return JSONResponse(result)
+
+
+# B0.5c (knowledge-b0-index-sync-fix-plan-v0.1.md §4) -- trigger tay, 2 việc
+# dùng cùng job: (1) nạp lại chunk cũ đang thiếu fin_enabled/copilot_enabled
+# sau khi B0.5a đổi payload (xoá sạch collection rồi gọi endpoint này); (2)
+# công cụ chữa cháy thủ công cho B0-F (event mất khi RabbitMQ chết giữa lúc
+# publish -- không có outbox, ngoài scope B0).
+@app.post("/internal/jobs/knowledge-resync")
+async def trigger_knowledge_resync(tenantId: str) -> JSONResponse:
+    result = await resync_tenant(tenantId)
+    return JSONResponse(result)
+
+
+
+# Epic 4/5.1 -- knowledge-frontend-plan-v0.1.md §1.1: 2 endpoint LỘ RA cho
+# browser (khác 2 cái /internal/** ở trên), nên đi qua api-gateway thật
+# (route mới trong api-gateway/application.properties, path
+# "/api/v1/knowledge/ai/**" -- rơi vào PATH_MODULE_MAP hiện có
+# ("/api/v1/knowledge" -> module "knowledge"), tái dùng permission check đã
+# có sẵn cho toàn bộ Knowledge Hub thay vì thêm module quyền mới).
+#
+# tenantId đọc từ header X-Tenant-Id (Required(...), KHÔNG phải query/body
+# param client tự set tên field) -- đúng cùng ranh giới tin cậy mọi service
+# khác trong hệ thống đang dùng (api-gateway forward header này qua, xem
+# api-contract-v0.1.md §0.2), không phải kiểm chứng thêm gì mới, chỉ tránh
+# thêm 1 field trùng lặp, dễ gây nhầm "field này có it's own trust" trong
+# khi thực ra dùng chung 1 cơ chế X-Tenant-Id toàn hệ thống.
+def _require_tenant_id(x_tenant_id: str | None) -> UUID:
+    if not x_tenant_id:
+        raise HTTPException(status_code=400, detail="Missing X-Tenant-Id header")
+    try:
+        return UUID(x_tenant_id)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid X-Tenant-Id header") from None
+
+
+@app.get("/api/v1/knowledge/ai/analytics/content-citations")
+async def content_citations(x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id")) -> JSONResponse:
+    tenant_id = _require_tenant_id(x_tenant_id)
+    rows = await analytics_store.aggregate_citations_by_document(tenant_id)
+
+    # documentId là hash 1 chiều (content_document_id, xem seed.py) -- không
+    # có cách nào suy ngược ra content_id/title thật. Liệt kê toàn bộ content
+    # của tenant (không phân trang, xem knowledge_service.list_contents) rồi
+    # băm lại từng cái để dựng map ngược, đúng đề xuất đã ghi ở
+    # knowledge-frontend-plan-v0.1.md §3.4 ("BE trả kèm title luôn để đỡ
+    # phải join phía FE"). Không tìm thấy -> giữ nguyên documentId thô, FE tự
+    # hiện fallback (nội dung đã bị xoá, hoặc tài liệu demo cũ không phải
+    # knowledge-content thật).
+    contents = await knowledge_service.list_contents(str(tenant_id))
+    by_document_id = {str(content_document_id(c["id"])): c for c in contents}
+    for row in rows:
+        matched = by_document_id.get(str(row["documentId"]))
+        row["contentId"] = matched["id"] if matched else None
+        row["title"] = matched["title"] if matched else None
+
+    return JSONResponse(rows)
+
+
+# Epic 5.1 -- app/copilot/suggest.py (đọc docstring ở đó trước khi sửa) --
+# lối vào HTTP đồng bộ thứ 2 cho pipeline, riêng biệt hoàn toàn với
+# orchestrator.py (không đụng luồng khách hàng qua Redis event).
+class CopilotSuggestRequest(BaseModel):
+    query: str
+
+
+@app.post("/api/v1/knowledge/ai/copilot/suggest")
+async def copilot_suggest_endpoint(
+    request: CopilotSuggestRequest, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id")
+) -> JSONResponse:
+    tenant_id = _require_tenant_id(x_tenant_id)
+    result = await copilot_suggest.suggest(request.query, tenant_id)
+    return JSONResponse(result.model_dump(mode="json"))

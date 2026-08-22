@@ -1,0 +1,38 @@
+package iuh.fit.knowledgeservice.dto.response;
+
+import iuh.fit.knowledgeservice.model.*;
+import lombok.*;
+
+import java.time.LocalDateTime;
+
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class ContentResponse {
+    private String id;
+    private String tenantId;
+    private String folderId;
+    private ContentType type;
+    private String title;
+    private String body;
+    private ContentStatus status;
+    private Visibility visibility;
+    private AuthorityLevel authorityLevel;
+    private boolean finEnabled;
+    private boolean copilotEnabled;
+    private boolean helpcenterEnabled;
+    private String locale;
+    private String translationGroupId;
+    private ReviewStatus reviewStatus;
+    private ContentSource source;
+    private String sourceId;
+    private String ownerId;
+    private LocalDateTime effectiveFrom;
+    private LocalDateTime effectiveTo;
+    private String authorId;
+    private LocalDateTime createdAt;
+    private LocalDateTime updatedAt;
+    private LocalDateTime publishedAt;
+}

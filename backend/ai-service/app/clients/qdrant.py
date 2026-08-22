@@ -50,11 +50,27 @@ async def upsert_chunks(collection_name: str, points: list[models.PointStruct]) 
     await client.upsert(collection_name=collection_name, points=points, wait=True)
 
 
+async def delete_by_document(collection_name: str, document_id: str) -> None:
+    """Epic 2 (knowledge-epic2-ai-sync-plan-v0.1.md §3.4) -- xoá mọi chunk
+    của 1 document. Idempotent: xoá filter rỗng kết quả không lỗi nếu
+    document chưa từng được index."""
+    await client.delete(
+        collection_name=collection_name,
+        points_selector=models.FilterSelector(
+            filter=models.Filter(
+                must=[models.FieldCondition(key="document_id", match=models.MatchValue(value=document_id))]
+            )
+        ),
+        wait=True,
+    )
+
+
 def _visibility_filter(
     tenant_id: str,
     visibility_allowed: list[str],
     now_ts: str,
     owner_id: str | None,
+    channel: str | None,
 ) -> models.Filter:
     must: list[models.FieldCondition] = [
         models.FieldCondition(key="tenant_id", match=models.MatchValue(value=tenant_id)),
@@ -64,6 +80,17 @@ def _visibility_filter(
         must.append(
             models.FieldCondition(key="owner_id", match=models.MatchValue(value=owner_id))
         )
+    # B0.5 (knowledge-b0-index-sync-fix-plan-v0.1.md §4) -- channel=None
+    # (gap_detection.py's oracle test, cố ý bỏ qua ACL VÀ cờ kênh) giữ
+    # nguyên hành vi trước B0: không lọc theo kênh.
+    if channel is not None:
+        must.append(models.FieldCondition(key=f"{channel}_enabled", match=models.MatchValue(value=True)))
+    # B1.4 (knowledge-b1-backend-prep-plan-v0.1.md §5) -- nửa còn lại của
+    # Scheduling cấp nội dung: effective_from luôn có mặt trong payload
+    # (app/ingestion/chunker.py::build_chunks, không nullable), nên khác
+    # effective_to phía dưới, đây là điều kiện range đơn giản, không cần
+    # nhánh "hoặc chưa có field".
+    must.append(models.FieldCondition(key="effective_from", range=models.DatetimeRange(lte=now_ts)))
     return models.Filter(
         must=must,
         # effective_to IS NULL (still in force) OR effective_to >= now
@@ -83,11 +110,12 @@ async def search(
     now_ts: str,
     owner_id: str | None = None,
     limit: int = 10,
+    channel: str | None = None,
 ) -> list[dict]:
     result = await client.query_points(
         collection_name=collection_name,
         query=query_vector,
-        query_filter=_visibility_filter(tenant_id, visibility_allowed, now_ts, owner_id),
+        query_filter=_visibility_filter(tenant_id, visibility_allowed, now_ts, owner_id, channel),
         limit=limit,
         with_payload=True,
     )

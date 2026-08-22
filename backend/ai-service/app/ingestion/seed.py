@@ -40,7 +40,14 @@ def _document_id(filename: str) -> uuid.UUID:
     return uuid.uuid5(_NAMESPACE, f"document:{filename}")
 
 
-def _chunk_id(document_id: uuid.UUID, chunk_index: int) -> uuid.UUID:
+def content_document_id(content_id: str) -> uuid.UUID:
+    """Epic 2 (knowledge-epic2-ai-sync-plan-v0.1.md §1) -- id tất định từ
+    knowledge_content_id, song song _document_id(filename) ở trên. Dùng
+    chung namespace để cùng 1 kiểu id tất định trong toàn bộ ai-service."""
+    return uuid.uuid5(_NAMESPACE, f"knowledge-content:{content_id}")
+
+
+def chunk_id(document_id: uuid.UUID, chunk_index: int) -> uuid.UUID:
     return uuid.uuid5(_NAMESPACE, f"chunk:{document_id}:{chunk_index}")
 
 
@@ -61,7 +68,30 @@ def _chunk_payload(chunk: KBChunk) -> dict:
         "effective_from": chunk.effective_from.isoformat(),
         "effective_to": chunk.effective_to.isoformat() if chunk.effective_to else None,
         "authority_level": chunk.authority_level.value,
+        # B0.5 -- đây là điểm mà mọi thay đổi field ở KnowledgeContentService
+        # ::updateContent()'s `touchesIndex` (knowledge-service, Java) phải
+        # đối chiếu lại: field nào chunk payload KHÔNG mang thì sửa field đó
+        # ở knowledge-service không cần đồng bộ lại chỉ mục.
+        "fin_enabled": chunk.fin_enabled,
+        "copilot_enabled": chunk.copilot_enabled,
     }
+
+
+async def ingest_chunks(chunks: list[KBChunk]) -> None:
+    """Embed + upsert vào Qdrant + OpenSearch — phần dùng chung giữa
+    `seed_document` (nạp từ file .md) và Epic 2 (nạp từ knowledge-service,
+    app/ingestion/knowledge_sync.py). Tách ra 2026-08-20 lúc nối Epic 2 để
+    không copy lại vòng lặp embed+upsert lần thứ 2."""
+    points = []
+    for chunk in chunks:
+        embedding = await llm_gateway.embed_text(
+            chunk.content, llm_gateway.EmbeddingTaskType.DOCUMENT
+        )
+        payload = _chunk_payload(chunk)
+        points.append(qmodels.PointStruct(id=str(chunk.id), vector=embedding, payload=payload))
+        await osc.index_chunk(COLLECTION_NAME, str(chunk.id), payload)
+
+    await qc.upsert_chunks(COLLECTION_NAME, points)
 
 
 async def seed_document(path: Path) -> list[KBChunk]:
@@ -77,20 +107,17 @@ async def seed_document(path: Path) -> list[KBChunk]:
         effective_from=parse_ts(meta["effective_from"]),
         effective_to=parse_ts(meta["effective_to"]) if meta["effective_to"] else None,
         authority_level=AuthorityLevel[meta["authority_level"]],
+        # 3 tài liệu demo (seed_data/kb/*.md) không đi qua knowledge-service
+        # nên không có khái niệm fin/copilot_enabled thật -- luôn bật cả 2 để
+        # pipeline khách hàng (fin) lẫn Copilot demo đều dùng được, đúng vai
+        # trò "vài đoạn KB giả để chứng minh pipeline chạy" của chúng.
+        fin_enabled=True,
+        copilot_enabled=True,
     )
     for chunk in chunks:
-        chunk.id = _chunk_id(document_id, chunk.chunk_index)
+        chunk.id = chunk_id(document_id, chunk.chunk_index)
 
-    points = []
-    for chunk in chunks:
-        embedding = await llm_gateway.embed_text(
-            chunk.content, llm_gateway.EmbeddingTaskType.DOCUMENT
-        )
-        payload = _chunk_payload(chunk)
-        points.append(qmodels.PointStruct(id=str(chunk.id), vector=embedding, payload=payload))
-        await osc.index_chunk(COLLECTION_NAME, str(chunk.id), payload)
-
-    await qc.upsert_chunks(COLLECTION_NAME, points)
+    await ingest_chunks(chunks)
     return chunks
 
 
