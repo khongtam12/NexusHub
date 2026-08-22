@@ -24,6 +24,7 @@ node_modules/
 __pycache__/
 *.pyc
 .pytest_cache/
+.gocache/
 
 # 4. IDE & Editor files
 .idea/
