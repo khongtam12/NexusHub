@@ -1,0 +1,20 @@
+package iuh.fit.conversationservice.dto.request;
+
+import iuh.fit.conversationservice.model.AssignmentMethod;
+import lombok.*;
+
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class UpdateTeamInboxRequest {
+    private AssignmentMethod assignmentMethod;
+    private Boolean selfAssignOnReply;
+    private Boolean presenceEnabled;
+    private Boolean ignoreAwayStatus;
+    private Integer maxAssignmentLimit;
+    private Boolean isDefault;
+    private String name;
+    private String description;
+}

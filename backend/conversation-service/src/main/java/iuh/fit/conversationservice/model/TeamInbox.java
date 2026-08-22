@@ -76,6 +76,10 @@ public class TeamInbox {
     @Builder.Default
     private Boolean selfAssignOnReply = true;
 
+    @Column(name = "presence_enabled")
+    @Builder.Default
+    private Boolean presenceEnabled = true;
+
 
     @Column(name = "created_by")
     private String createdBy;

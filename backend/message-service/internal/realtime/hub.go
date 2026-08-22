@@ -3,7 +3,9 @@ package realtime
 import (
 	"encoding/json"
 	"log"
+	"strings"
 	"sync"
+	"time"
 )
 
 type Hub struct {
@@ -72,6 +74,25 @@ func (h *Hub) addClient(topic string, client *Client) {
 	}
 	h.rooms[topic][client] = struct{}{}
 	client.topics[topic] = struct{}{}
+
+	if strings.HasPrefix(topic, "conversation:") {
+		userIDs := make([]string, 0, len(h.rooms[topic]))
+		for c := range h.rooms[topic] {
+			if c.userID != "" {
+				userIDs = append(userIDs, c.userID)
+			}
+		}
+		event := map[string]any{
+			"type":      "presence.updated",
+			"scope":     "conversation",
+			"scopeId":   strings.TrimPrefix(topic, "conversation:"),
+			"timestamp": time.Now(),
+			"data": map[string]any{
+				"viewers": userIDs,
+			},
+		}
+		go h.Broadcast(topic, event)
+	}
 }
 
 func (h *Hub) removeClient(topic string, client *Client) {
@@ -85,6 +106,28 @@ func (h *Hub) removeClient(topic string, client *Client) {
 		}
 	}
 	delete(client.topics, topic)
+
+	if strings.HasPrefix(topic, "conversation:") {
+		userIDs := []string{}
+		if room, ok := h.rooms[topic]; ok {
+			userIDs = make([]string, 0, len(room))
+			for c := range room {
+				if c.userID != "" {
+					userIDs = append(userIDs, c.userID)
+				}
+			}
+		}
+		event := map[string]any{
+			"type":      "presence.updated",
+			"scope":     "conversation",
+			"scopeId":   strings.TrimPrefix(topic, "conversation:"),
+			"timestamp": time.Now(),
+			"data": map[string]any{
+				"viewers": userIDs,
+			},
+		}
+		go h.Broadcast(topic, event)
+	}
 }
 
 func (h *Hub) removeClientAllTopics(client *Client) {
@@ -97,6 +140,28 @@ func (h *Hub) removeClientAllTopics(client *Client) {
 			if len(room) == 0 {
 				delete(h.rooms, topic)
 			}
+		}
+
+		if strings.HasPrefix(topic, "conversation:") {
+			userIDs := []string{}
+			if room, ok := h.rooms[topic]; ok {
+				userIDs = make([]string, 0, len(room))
+				for c := range room {
+					if c.userID != "" {
+						userIDs = append(userIDs, c.userID)
+					}
+				}
+			}
+			event := map[string]any{
+				"type":      "presence.updated",
+				"scope":     "conversation",
+				"scopeId":   strings.TrimPrefix(topic, "conversation:"),
+				"timestamp": time.Now(),
+				"data": map[string]any{
+					"viewers": userIDs,
+				},
+			}
+			go h.Broadcast(topic, event)
 		}
 	}
 	client.topics = make(map[string]struct{})

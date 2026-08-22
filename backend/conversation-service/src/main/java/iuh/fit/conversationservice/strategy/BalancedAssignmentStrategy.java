@@ -6,6 +6,8 @@ import iuh.fit.conversationservice.repository.ConversationRepository;
 import iuh.fit.conversationservice.repository.TeamInboxMemberRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
@@ -19,80 +21,97 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class BalancedAssignmentStrategy implements AssignmentStrategy {
 
-    private final TeamInboxMemberRepository memberRepository;
-    private final ConversationRepository conversationRepository;
+        private final TeamInboxMemberRepository memberRepository;
+        private final ConversationRepository conversationRepository;
+        private final StringRedisTemplate redisTemplate;
+        private static final String PRESENCE_KEY_PREFIX = "presence:user:";
 
-    @Override
-    public AssignmentMethod getMethod() {
-        return AssignmentMethod.BALANCED;
-    }
-
-    @Override
-    public Optional<String> selectAgent(TeamInbox inbox, Conversation conversation) {
-        List<TeamInboxMember> allMembers = memberRepository.findByInboxId(inbox.getId())
-                .stream()
-                .filter(m -> InboxRole.AGENT.equals(m.getRoleInInbox()))
-                .toList();
-
-        if (allMembers.isEmpty()) {
-            return Optional.empty();
+        @Override
+        public AssignmentMethod getMethod() {
+                return AssignmentMethod.BALANCED;
         }
 
-        int maxLimit = (inbox.getMaxAssignmentLimit() != null && inbox.getMaxAssignmentLimit() > 0)
-                ? inbox.getMaxAssignmentLimit()
-                : Integer.MAX_VALUE;
+        @Override
+        public Optional<String> selectAgent(TeamInbox inbox, Conversation conversation) {
+                List<TeamInboxMember> allMembers = memberRepository.findByInboxId(inbox.getId())
+                                .stream()
+                                .filter(m -> InboxRole.AGENT.equals(m.getRoleInInbox()))
+                                .toList();
 
-        List<String> memberIds = allMembers.stream()
-                .map(TeamInboxMember::getMemberId)
-                .toList();
+                if (allMembers.isEmpty()) {
+                        return Optional.empty();
+                }
 
-        Map<String, Long> workloadMap = conversationRepository
-                .countActiveConversationsByAgentIdsAndInbox(memberIds,inbox.getId())
-                .stream()
-                .collect(Collectors.toMap(
-                        AgentWorkloadProjection::getAgentId,
-                        AgentWorkloadProjection::getActiveCount
-                ));
+                int maxLimit = (inbox.getMaxAssignmentLimit() != null && inbox.getMaxAssignmentLimit() > 0)
+                                ? inbox.getMaxAssignmentLimit()
+                                : Integer.MAX_VALUE;
 
-        Optional<String> primaryResult = findLeastLoadedAgent(
-                allMembers.stream().filter(TeamInboxMember::isPrimary).toList(),
-                workloadMap, maxLimit);
+                List<String> memberIds = allMembers.stream()
+                                .map(TeamInboxMember::getMemberId)
+                                .toList();
 
-        if (primaryResult.isPresent()) {
-            return primaryResult;
+                Map<String, Long> workloadMap = conversationRepository
+                                .countActiveConversationsByAgentIdsAndInbox(memberIds, inbox.getId())
+                                .stream()
+                                .collect(Collectors.toMap(
+                                                AgentWorkloadProjection::getAgentId,
+                                                AgentWorkloadProjection::getActiveCount));
+
+                Optional<String> primaryResult = findLeastLoadedAgent(
+                                allMembers.stream().filter(TeamInboxMember::isPrimary).toList(),
+                                workloadMap, maxLimit, inbox.isIgnoreAwayStatus());
+
+                if (primaryResult.isPresent()) {
+                        return primaryResult;
+                }
+
+                Optional<String> secondaryResult = findLeastLoadedAgent(
+                                allMembers.stream().filter(m -> !m.isPrimary()).toList(),
+                                workloadMap, maxLimit, inbox.isIgnoreAwayStatus());
+
+                if (secondaryResult.isPresent()) {
+                        return secondaryResult;
+                }
+
+                log.warn("Balanced: All agents at capacity for inbox={}", inbox.getId());
+                return Optional.empty();
         }
 
-        Optional<String> secondaryResult = findLeastLoadedAgent(
-                allMembers.stream().filter(m -> !m.isPrimary()).toList(),
-                workloadMap, maxLimit);
+        private Optional<String> findLeastLoadedAgent(
+                        List<TeamInboxMember> members,
+                        Map<String, Long> workloadMap,
+                        int maxLimit,
+                        boolean ignoreAwayStatus) {
 
-        if (secondaryResult.isPresent()) {
-            return secondaryResult;
+                if (members.isEmpty()) {
+                        return Optional.empty();
+                }
+
+                return members.stream()
+                                .filter(m -> workloadMap.getOrDefault(m.getMemberId(), 0L) < maxLimit)
+                                .filter(m -> {
+                                        if (!ignoreAwayStatus) {
+                                                String status = redisTemplate.opsForValue()
+                                                                .get(PRESENCE_KEY_PREFIX + m.getMemberId() + ":status");
+                                                boolean available = "ONLINE".equalsIgnoreCase(status)
+                                                                || (ignoreAwayStatus
+                                                        && "AWAY".equalsIgnoreCase(status));
+
+                                                if (!available) {
+                                                        log.info("Balanced: skipping agent={} because status={}",
+                                                                        m.getMemberId(), status);
+                                                        return false;
+                                                }
+                                        }
+                                        return true;
+                                })
+                                .min(Comparator.comparingLong(m -> workloadMap.getOrDefault(m.getMemberId(), 0L)))
+                                .map(m -> {
+                                        log.info("Balanced selected agent={} (active={}/max={})",
+                                                        m.getMemberId(),
+                                                        workloadMap.getOrDefault(m.getMemberId(), 0L),
+                                                        maxLimit);
+                                        return m.getMemberId();
+                                });
         }
-
-        log.warn("Balanced: All agents at capacity for inbox={}", inbox.getId());
-        return Optional.empty();
-    }
-
-
-    private Optional<String> findLeastLoadedAgent(
-            List<TeamInboxMember> members,
-            Map<String, Long> workloadMap,
-            int maxLimit) {
-
-        if (members.isEmpty()) {
-            return Optional.empty();
-        }
-
-        return members.stream()
-                .filter(m -> workloadMap.getOrDefault(m.getMemberId(), 0L) < maxLimit)
-                .min(Comparator.comparingLong(m -> workloadMap.getOrDefault(m.getMemberId(), 0L)))
-                .map(m -> {
-                    log.info("Balanced selected agent={} (active={}/max={})",
-                            m.getMemberId(),
-                            workloadMap.getOrDefault(m.getMemberId(), 0L),
-                            maxLimit);
-                    return m.getMemberId();
-                });
-    }
 }

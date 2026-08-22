@@ -33,7 +33,8 @@ import java.util.stream.Collectors;
 @AllArgsConstructor
 public class ConversationService {
 
-        // Cho phep rat hep o v0.1 - chi dung 1 canh ai-service can (chuyen giao cho agent khi bot
+        // Cho phep rat hep o v0.1 - chi dung 1 canh ai-service can (chuyen giao cho
+        // agent khi bot
         // khong du tin cay). Khong mo rong tuy tien: cac trigger khac (AGENT_TAKE_OVER,
         // AGENT_RESOLVE, ...) da co cho set rieng, khong nen di qua endpoint chung nay.
         private static final Map<ConversationStatus, Set<ConversationStatus>> ALLOWED_STATUS_TRANSITIONS = Map.of(
@@ -50,6 +51,7 @@ public class ConversationService {
         private final ObjectMapper objectMapper;
         private final AssignmentStrategyFactory assignmentStrategyFactory;
         private final ConversationMentionRepository conversationMentionRepository;
+        private final StringRedisTemplate redisTemplate;
 
         @Transactional
         public ConversationDetailResponse createConversation(ConversationRequest rq) throws JsonProcessingException {
@@ -151,8 +153,10 @@ public class ConversationService {
                 return enrichConversationDetailResponse(conversation, contactMap);
         }
 
-        // Tenant cua conversation khong den tu request (client khong duoc tin cay de tu khai) ma
-        // suy ra tu contact so huu no - contact-service la nguon su that duy nhat cho tenant_id.
+        // Tenant cua conversation khong den tu request (client khong duoc tin cay de tu
+        // khai) ma
+        // suy ra tu contact so huu no - contact-service la nguon su that duy nhat cho
+        // tenant_id.
         private String resolveTenantIdOfContact(String contactId) {
                 if (contactId == null || contactId.isBlank()) {
                         return null;
@@ -288,6 +292,8 @@ public class ConversationService {
                 if (conversation.getInbox() != null) {
                         response.setInboxId(conversation.getInbox().getId());
                         response.setInboxName(conversation.getInbox().getName());
+                        response.setSelfAssignOnReply(conversation.getInbox().getSelfAssignOnReply());
+                        response.setPresenceEnabled(conversation.getInbox().getPresenceEnabled() != null ? conversation.getInbox().getPresenceEnabled() : true);
                 }
                 return response;
         }
@@ -516,8 +522,8 @@ public class ConversationService {
                 summary.addCount("allConversations", conversationRepository.countAllActive(tenantId));
                 summary.addCount("needsInput", conversationRepository.countNeedsTeammateInput());
                 summary.addCount("slaWarning", 2);
-                summary.addCount("mentions",conversationMentionRepository.countByTenantIdAndMentionedAgentIdAndIsReadFalse(tenantId,memberId));
-
+                summary.addCount("mentions", conversationMentionRepository
+                                .countByTenantIdAndMentionedAgentIdAndIsReadFalse(tenantId, memberId));
 
                 summary.setTeamInboxes(teamInboxRepository.findByMemberIdAndIsArchivedFalse(memberId));
                 return summary;
@@ -696,10 +702,13 @@ public class ConversationService {
         }
 
         @Transactional
-        public ConversationDetailResponse assignAgent(String conversationId, String agentId) {
+        public ConversationDetailResponse assignAgent(String conversationId, String agentId, Integer version) {
                 Conversation conversation = conversationRepository.findById(conversationId)
                                 .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
 
+                if (version != null && conversation.getVersion() != version) {
+                        throw new AppException(ErrorCode.CONVERSATION_STATE_OUTDATED);
+                }
                 String previousAssignedAgentId = conversation.getAssignedAgentId();
                 LocalDateTime dbNow = LocalDateTime.now();
                 Instant eventNow = Instant.now();
@@ -1006,15 +1015,17 @@ public class ConversationService {
                 }
         }
 
-//        public Page<MentionResponse> getMentions(String tenantId, String agentId, int page, int size) {
-//                Pageable pageable = PageRequest.of(page, size);
-//                Page<ConversationMention> mentionPage = conversationMentionRepository
-//                                .findByTenantIdAndMentionedAgentIdOrderByCreatedAtDesc(tenantId, agentId, pageable);
-//                List<MentionResponse> dtos = mentionPage.getContent().stream()
-//                                .map(MentionResponse::from)
-//                                .collect(Collectors.toList());
-//                return new PageImpl<>(dtos, pageable, mentionPage.getTotalElements());
-//        }
+        // public Page<MentionResponse> getMentions(String tenantId, String agentId, int
+        // page, int size) {
+        // Pageable pageable = PageRequest.of(page, size);
+        // Page<ConversationMention> mentionPage = conversationMentionRepository
+        // .findByTenantIdAndMentionedAgentIdOrderByCreatedAtDesc(tenantId, agentId,
+        // pageable);
+        // List<MentionResponse> dtos = mentionPage.getContent().stream()
+        // .map(MentionResponse::from)
+        // .collect(Collectors.toList());
+        // return new PageImpl<>(dtos, pageable, mentionPage.getTotalElements());
+        // }
 
         @Transactional
         public void markMentionAsRead(String mentionId) {
@@ -1030,25 +1041,43 @@ public class ConversationService {
                                 agentId);
         }
 
-    @Transactional
-    public void markConversationMentionsAsRead(String conversationId, String mentionedAgentId) {
-        conversationMentionRepository.markConversationMentionsAsRead(conversationId, mentionedAgentId, LocalDateTime.now());
-    }
+        @Transactional
+        public void markConversationMentionsAsRead(String conversationId, String mentionedAgentId) {
+                conversationMentionRepository.markConversationMentionsAsRead(conversationId, mentionedAgentId,
+                                LocalDateTime.now());
+        }
 
-    public Page<MentionResponse> getMentions(String tenantId, String agentId, int page, int size) {
-        Pageable pageable = PageRequest.of(page, size);
-        Page<ConversationMention> mentionPage = conversationMentionRepository
-                .findByTenantIdAndMentionedAgentIdOrderByCreatedAtDesc(tenantId, agentId, pageable);
-        List<MentionResponse> dtos = mentionPage.getContent().stream()
-                .map(m -> {
-                    int count = conversationMentionRepository.countByConversationIdAndMentionedAgentIdAndIsReadFalse(m.getConversation().getId(), agentId);
-                    MentionResponse res = MentionResponse.from(m);
-                    res.setUnreadMentionCount(count);
-                    return res;
-                })
-                .collect(Collectors.toList());
-        return new PageImpl<>(dtos, pageable, mentionPage.getTotalElements());
-    }
+        public Page<MentionResponse> getMentions(String tenantId, String agentId, int page, int size) {
+                Pageable pageable = PageRequest.of(page, size);
+                Page<ConversationMention> mentionPage = conversationMentionRepository
+                                .findByTenantIdAndMentionedAgentIdOrderByCreatedAtDesc(tenantId, agentId, pageable);
+                List<MentionResponse> dtos = mentionPage.getContent().stream()
+                                .map(m -> {
+                                        int count = conversationMentionRepository
+                                                        .countByConversationIdAndMentionedAgentIdAndIsReadFalse(
+                                                                        m.getConversation().getId(), agentId);
+                                        MentionResponse res = MentionResponse.from(m);
+                                        res.setUnreadMentionCount(count);
+                                        return res;
+                                })
+                                .collect(Collectors.toList());
+                return new PageImpl<>(dtos, pageable, mentionPage.getTotalElements());
+        }
 
+        public void updateAgentStatus(String agentId, String status) {
+                System.out.println("agentId=" + agentId + ", status=" + status);
+                String manualAwayKey = "presence:user:" + agentId + ":manual-away";
+                String onlineKey = "presence:user:" + agentId + ":online";
+                String statusKey = "presence:user:" + agentId + ":status";
+
+                if ("AWAY".equalsIgnoreCase(status)) {
+                        redisTemplate.opsForValue().set(manualAwayKey, "1");
+                        redisTemplate.opsForValue().set(statusKey, "AWAY");
+                } else {
+                        redisTemplate.delete(manualAwayKey);
+                        redisTemplate.opsForValue().set(statusKey, "ONLINE", java.time.Duration.ofSeconds(70));
+                        redisTemplate.opsForValue().set(onlineKey, "1", java.time.Duration.ofSeconds(70));
+                }
+        }
 
 }

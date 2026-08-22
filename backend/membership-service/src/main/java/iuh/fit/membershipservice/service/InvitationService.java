@@ -99,7 +99,7 @@ public class InvitationService {
             TenantInvitationCreatedEvent event = TenantInvitationCreatedEvent.builder()
                     .tenantId(invitation.getTenantId())
                     .email(invitation.getEmail())
-                    .inviteLink(inviteUrl + "?token=" + token)
+                    .inviteLink(inviteUrl + "?token=" + token + "&email=" + java.net.URLEncoder.encode(invitation.getEmail(), java.nio.charset.StandardCharsets.UTF_8))
                     .invitedBy(invitation.getInvitedBy())
                     .nameInvited(rq.getNameInvited())
                     .build();
@@ -113,7 +113,7 @@ public class InvitationService {
     }
 
     @Transactional
-    public String acceptInvitation(String rawToken) throws NoSuchAlgorithmException {
+    public String acceptInvitation(String rawToken, String currentUserId) throws NoSuchAlgorithmException {
         MessageDigest md = MessageDigest.getInstance("SHA-256");
         byte[] digest = md.digest(rawToken.getBytes(StandardCharsets.UTF_8));
         String tokenHash = HexFormat.of().formatHex(digest);
@@ -142,6 +142,11 @@ public class InvitationService {
         if (user == null) {
             log.warn("User NOT FOUND for email={}", invitation.getEmail());
             throw new AppException(ErrorCode.USER_NOT_FOUND);
+        }
+
+        if (currentUserId != null && !currentUserId.isBlank() && !currentUserId.equals(user.getId())) {
+            log.warn("Security Alert! Logged-in user ID {} does not match invitation user ID {}", currentUserId, user.getId());
+            throw new AppException(ErrorCode.UNAUTHORIZED);
         }
 
         log.debug("Found user id={}, email={}", user.getId(), user.getEmail());

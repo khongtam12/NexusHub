@@ -63,7 +63,8 @@ func main() {
 	})
 
 	httpController.NewMessageController(r, svc)
-	wsController.NewRealtimeController(r, hub)
+	presenceSvc := service.NewPresenceService(rdb)
+	wsController.NewRealtimeController(r, hub, presenceSvc)
 
 	// 4. Run HTTP server
 	addr := fmt.Sprintf(":%s", cfg.Port)

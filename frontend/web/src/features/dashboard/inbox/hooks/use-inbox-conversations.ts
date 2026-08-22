@@ -7,7 +7,7 @@ import {
 } from "@/services/conversation.service";
 import { CardChannel, InboxCategory, InboxCategoryInfo } from "../types/inbox.types";
 import { toCardChannel, reconcileConversationInVisibleList } from "../utils/inbox-helpers";
-
+import { toast } from "@/components/ui/toast";
 interface UseInboxConversationsOptions {
   inboxCategory: InboxCategory;
   inboxView: InboxCategoryInfo;
@@ -127,8 +127,14 @@ export function useInboxConversations({
 
   const activeConversation = useMemo(() => {
     const found = realConversations.find((c) => c.id === selectedConvId);
-    if (found) return found;
-    return selectedConversation;
+    if (!selectedConversation) return found || null;
+    if (!found) return selectedConversation;
+    return {
+      ...selectedConversation,
+      ...found,
+      selfAssignOnReply: selectedConversation.selfAssignOnReply,
+      presenceEnabled: selectedConversation.presenceEnabled,
+    } as ConversationDetailItem;
   }, [realConversations, selectedConvId, selectedConversation]);
 
   const handleSelectCard = useCallback((channel: CardChannel, convId: string) => {
@@ -215,22 +221,34 @@ export function useInboxConversations({
 
   const handleAssignAgent = useCallback(async (targetAgentId: string | null) => {
     if (!selectedConvId) return;
-    const updated = await conversationService.assignAgent(selectedConvId, targetAgentId);
-    if (updated) {
-      setRealConversations((prev) =>
-        reconcileConversationInVisibleList(prev, selectedConvId, inboxView, currentAgentId, (current) =>
-          current
-            ? {
-              ...current,
-              assignedAgentId: targetAgentId || undefined,
-              status: updated.status || current.status,
-            }
-            : null
-        )
-      );
+    const currentConv = realConversations.find(c => c.id === selectedConvId);
+    const version = currentConv?.version;
+
+    try {
+      const updated = await conversationService.assignAgent(selectedConvId, targetAgentId, version);
+      if (updated) {
+        setRealConversations((prev) =>
+          reconcileConversationInVisibleList(prev, selectedConvId, inboxView, currentAgentId, (current) =>
+            current
+              ? {
+                ...current,
+                assignedAgentId: targetAgentId || undefined,
+                status: updated.status || current.status,
+                version: updated.version,
+              }
+              : null
+          )
+        );
+        setRealtimeRefreshKey((prev) => prev + 1);
+        toast.success("Cập nhật gán cuộc hội thoại thành công!");
+      }
+    } catch (err: any) {
+      const errMsg = err?.data?.message || err?.message || "Cuộc trò chuyện đã được nhận bởi một nhân viên khác.";
+      toast.error(errMsg);
+      // Buộc refresh lại danh sách để đồng bộ trạng thái mới nhất từ server
       setRealtimeRefreshKey((prev) => prev + 1);
     }
-  }, [selectedConvId, inboxView, currentAgentId]);
+  }, [selectedConvId, inboxView, currentAgentId, realConversations]);
 
   const handleChangeTeamInbox = useCallback(async (targetInboxId: string) => {
     if (!selectedConvId) return;

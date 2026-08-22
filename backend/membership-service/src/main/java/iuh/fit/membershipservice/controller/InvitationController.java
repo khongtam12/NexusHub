@@ -27,8 +27,10 @@ public class InvitationController {
     }
 
     @PostMapping("/accept")
-    public ResponseEntity<?> acceptInvitation(@RequestParam String token) throws NoSuchAlgorithmException {
-        String tenantId = invitationService.acceptInvitation(token);
+    public ResponseEntity<?> acceptInvitation(
+            @RequestParam String token,
+            @RequestHeader(value = "X-User-Id", required = false) String currentUserId) throws NoSuchAlgorithmException {
+        String tenantId = invitationService.acceptInvitation(token, currentUserId);
         return ResponseEntity.ok(Map.of("tenantId", tenantId));
     }
     @GetMapping("/tenant/{tenantId}/pending")

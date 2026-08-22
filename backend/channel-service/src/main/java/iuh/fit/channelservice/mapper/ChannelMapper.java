@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 @Slf4j
 public class ChannelMapper {
-    @Value("${SCRIPT_EMBEDING:http://localhost:8080/widget.js}")
+    @Value("${SCRIPT_EMBEDING:http://192.168.100.187:8080/widget.js}")
     private String script;
 
     private final WorkspaceClient workspaceClient;

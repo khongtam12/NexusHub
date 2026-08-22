@@ -1,5 +1,7 @@
 package iuh.fit.conversationservice.exception;
 
+import org.springframework.http.HttpStatus;
+
 public enum ErrorCode {
     UNCATEGORIZED_EXCEPTION(9999, "Uncategorized error"),
     INVALID_KEY(1001, "Invalid key"),
@@ -16,14 +18,26 @@ public enum ErrorCode {
     PASSWORD_INCORRECT(1012, "Mật khẩu hiện tại không chính xác"),
     CONVERSATION_NOT_EXISTED(1013, "Conversation not existed"),
     INVALID_STATUS_TRANSITION(1014, "Invalid conversation status transition"),
+    CONVERSATION_STATE_OUTDATED(1015,
+            "Dữ liệu cuộc hội thoại đã được cập nhật bởi một phiên làm việc khác. Vui lòng tải lại trang.",
+            HttpStatus.CONFLICT),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;
     private final String message;
+    private final HttpStatus httpStatus;
 
     ErrorCode(int code, String message) {
         this.code = code;
         this.message = message;
+        this.httpStatus = HttpStatus.BAD_REQUEST;
+
+    }
+
+    ErrorCode(int code, String message, HttpStatus httpStatus) {
+        this.code = code;
+        this.message = message;
+        this.httpStatus = httpStatus;
     }
 
     public int getCode() {
@@ -32,5 +46,9 @@ public enum ErrorCode {
 
     public String getMessage() {
         return message;
+    }
+
+    public HttpStatus getHttpStatus() {
+        return httpStatus;
     }
 }

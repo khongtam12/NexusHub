@@ -34,5 +34,5 @@ public class ConversationListResponse {
     private Integer unreadCount;
     private String inboxId;
     private String inboxName;
-
+    private Integer version;
 }
