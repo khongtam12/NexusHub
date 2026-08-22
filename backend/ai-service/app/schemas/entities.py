@@ -128,6 +128,13 @@ class KBChunk(BaseModel):
     # build-plan task 2.9, fixed here rather than left implicit.
     authority_level: AuthorityLevel
     created_at: datetime
+    # B0.5 (knowledge-b0-index-sync-fix-plan-v0.1.md §4) -- denormalized same
+    # as visibility/effective_to: trước B0, copilot_enabled tồn tại ở
+    # knowledge-service nhưng KHÔNG có mặt ở đây -- chunk index-layer filter
+    # (qdrant.py/opensearch.py::search channel=...) chỉ hoạt động đúng khi
+    # mỗi chunk tự mang cờ kênh của chính nó.
+    fin_enabled: bool = False
+    copilot_enabled: bool = False
 
 
 class VerifierVerdict(str, Enum):

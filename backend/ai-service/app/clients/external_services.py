@@ -77,3 +77,20 @@ async def update_conversation_status(conversation_id: str, payload: dict) -> dic
     )
     response.raise_for_status()
     return response.json()
+
+
+async def list_recent_messages(conversation_id: str, limit: int = 30) -> list[dict]:
+    """api-contract-v0.1.md §3.6 — GET /api/v1/messages/conversation/{id},
+    không before_id -> trang gần nhất, sắp XẾP MỚI NHẤT TRƯỚC (xác nhận từ
+    message_repository.go: `SetSort(bson.D{{Key: "created_at", Value: -1}})`).
+    Dùng bởi Epic 3 (knowledge-epic34-ai-persistence-plan-v0.1.md §3) để tìm
+    lời giải thật của agent sau 1 lượt handoff — KHÔNG phải hợp đồng chính
+    của ai-service (đó vẫn là §3.5 send_message), chỉ dùng cho job offline."""
+    response = await client.get(
+        f"{settings.message_service_base_url}/api/v1/messages/conversation/{conversation_id}",
+        params={"limit": limit},
+        timeout=_TIMEOUT,
+    )
+    response.raise_for_status()
+    body = response.json()
+    return (body.get("data") or {}).get("data") or []

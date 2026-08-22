@@ -1,0 +1,128 @@
+package iuh.fit.knowledgeservice.service;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import iuh.fit.knowledgeservice.dto.request.CreateGapSuggestionRequest;
+import iuh.fit.knowledgeservice.dto.response.ContentResponse;
+import iuh.fit.knowledgeservice.dto.response.GapSuggestionResponse;
+import iuh.fit.knowledgeservice.model.ContentGapSuggestion;
+import iuh.fit.knowledgeservice.model.GapSuggestionStatus;
+import iuh.fit.knowledgeservice.repository.ContentGapSuggestionRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+
+// Epic 3 -- knowledge-epic34-ai-persistence-plan-v0.1.md §3. sample_queries
+// lưu dạng JSON string trong cột TEXT (knowledge-schema-v0.1.md §3.1) --
+// service này là nơi duy nhất (de)serialize, controller/ai-service chỉ thấy
+// List<String> qua DTO.
+@Service
+public class KnowledgeGapSuggestionService {
+    private final ContentGapSuggestionRepository repository;
+    private final KnowledgeContentService contentService;
+    // spring-boot-starter-webmvc ở phiên bản Spring Boot này auto-config
+    // Jackson 3.x (tools.jackson.*), không tự tạo bean cho
+    // com.fasterxml.jackson.databind.ObjectMapper (Jackson 2.x) -- tự khởi
+    // tạo trực tiếp, đúng cách api-gateway/AuthorizationFilter.java đã làm
+    // (`new ObjectMapper()`), không dựa vào autowire.
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    public KnowledgeGapSuggestionService(ContentGapSuggestionRepository repository,
+            KnowledgeContentService contentService) {
+        this.repository = repository;
+        this.contentService = contentService;
+    }
+
+    @Transactional
+    public GapSuggestionResponse createSuggestion(String tenantId, CreateGapSuggestionRequest request) {
+        ContentGapSuggestion suggestion = ContentGapSuggestion.builder()
+                .tenantId(tenantId)
+                .suggestedTopic(request.getSuggestedTopic())
+                .sampleQueries(writeJson(request.getSampleQueries()))
+                .impactScore(request.getImpactScore())
+                .build();
+        return toResponse(repository.save(suggestion));
+    }
+
+    @Transactional(readOnly = true)
+    public List<GapSuggestionResponse> listSuggestions(String tenantId, GapSuggestionStatus status) {
+        GapSuggestionStatus effectiveStatus = status != null ? status : GapSuggestionStatus.NEW;
+        return repository.findByTenantIdAndStatusOrderByImpactScoreDesc(tenantId, effectiveStatus).stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Transactional
+    public GapSuggestionResponse dismissSuggestion(String tenantId, String id) {
+        ContentGapSuggestion suggestion = repository.findByIdAndTenantId(id, tenantId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gap suggestion not found: " + id));
+        suggestion.setStatus(GapSuggestionStatus.DISMISSED);
+        return toResponse(repository.save(suggestion));
+    }
+
+    // Epic 3.4 (knowledge-frontend-plan-v0.1.md §1.3) -- tạo KnowledgeContent
+    // draft (source=AGENT_ANSWER_PROMOTED, reviewStatus=PENDING_REVIEW) từ 1
+    // gợi ý, rồi đánh dấu suggestion PROMOTED, cùng 1 transaction. Chỉ NEW mới
+    // promote được -- tránh promote lại (tạo content trùng) một suggestion đã
+    // DISMISSED/PROMOTED trước đó.
+    @Transactional
+    public GapSuggestionResponse promoteSuggestion(String tenantId, String userId, String id) {
+        ContentGapSuggestion suggestion = repository.findByIdAndTenantId(id, tenantId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gap suggestion not found: " + id));
+        if (suggestion.getStatus() != GapSuggestionStatus.NEW) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Suggestion is already " + suggestion.getStatus());
+        }
+
+        ContentResponse created = contentService.createFromGapSuggestion(
+                tenantId, userId, suggestion.getSuggestedTopic(), buildDraftBody(suggestion));
+
+        suggestion.setStatus(GapSuggestionStatus.PROMOTED);
+        suggestion.setPromotedContentId(created.getId());
+        return toResponse(repository.save(suggestion));
+    }
+
+    private String buildDraftBody(ContentGapSuggestion suggestion) {
+        StringBuilder body = new StringBuilder();
+        body.append("<!-- Draft created from a content gap suggestion — replace this with a real answer. -->\n\n");
+        body.append("Customers have been asking about **").append(suggestion.getSuggestedTopic())
+                .append("**, for example:\n\n");
+        for (String query : readJson(suggestion.getSampleQueries())) {
+            body.append("- ").append(query).append('\n');
+        }
+        return body.toString();
+    }
+
+    private GapSuggestionResponse toResponse(ContentGapSuggestion suggestion) {
+        return GapSuggestionResponse.builder()
+                .id(suggestion.getId())
+                .tenantId(suggestion.getTenantId())
+                .suggestedTopic(suggestion.getSuggestedTopic())
+                .sampleQueries(readJson(suggestion.getSampleQueries()))
+                .impactScore(suggestion.getImpactScore())
+                .status(suggestion.getStatus())
+                .promotedContentId(suggestion.getPromotedContentId())
+                .detectedAt(suggestion.getDetectedAt())
+                .build();
+    }
+
+    private String writeJson(List<String> value) {
+        try {
+            return objectMapper.writeValueAsString(value != null ? value : List.of());
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException("Invalid sampleQueries", e);
+        }
+    }
+
+    private List<String> readJson(String raw) {
+        try {
+            return objectMapper.readValue(raw, new TypeReference<List<String>>() {});
+        } catch (JsonProcessingException e) {
+            return List.of();
+        }
+    }
+}

@@ -113,6 +113,12 @@ class RetrievalInput(BaseModel):
     owner_id: UUID | None = None
     now_ts: str
     max_reformulate: int
+    # B0.5 (knowledge-b0-index-sync-fix-plan-v0.1.md §4) -- "fin" | "copilot"
+    # | None. None = không lọc theo kênh (gap_detection.py's oracle test, cố
+    # ý bỏ qua cờ kênh cùng lý do đã bỏ qua ACL — quên bật Fin cho 1 bài viết
+    # không phải "lỗ hổng tri thức"). orchestrator.py truyền "fin",
+    # copilot/suggest.py truyền "copilot".
+    channel: str | None = None
 
 
 class RetrievedChunk(BaseModel):

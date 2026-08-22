@@ -62,7 +62,7 @@ import httpx
 from pydantic import BaseModel
 
 from app.bot_version import BotVersionConfig, get_active_bot_version
-from app.clients import external_services, llm_gateway, trace
+from app.clients import analytics_store, external_services, llm_gateway, trace
 from app.clients.llm_gateway import Role
 from app.pipeline import (
     assembler,
@@ -222,10 +222,18 @@ async def _process_info_task(
     retrieval_input = RetrievalInput(
         query=query,
         tenant_id=tenant_id,
-        visibility_allowed=["PUBLIC"],
+        # B1.0 (knowledge-b1-backend-prep-plan-v0.1.md §11.4) -- nới từ
+        # ["PUBLIC"]: theo ngữ nghĩa Intercom, Internal article/Snippet bật
+        # Fin VẪN được dùng trả lời khách ("Internal" chỉ nghĩa là không lên
+        # Help Center công khai). Cổng thật chặn/cho là channel="fin" ở dưới
+        # (B0.5) -- visibility ở đây chỉ còn chặn AGENT_ONLY (dormant, không
+        # ai dùng qua flow thật) khỏi lọt vào track khách hàng.
+        visibility_allowed=["PUBLIC", "INTERNAL"],
         owner_id=None,
         now_ts=now_ts,
         max_reformulate=limits.max_retrieval_reformulate,
+        # B0.5 -- track khách hàng = kênh Fin AI Agent.
+        channel="fin",
     )
     retrieval_output = await _traced(
         lambda: retrieval.run(retrieval_input),
@@ -325,6 +333,33 @@ async def _process_info_task(
     # §4.6 Tầng B: 1-1 mỗi câu, chạy song song trong cùng lượt, không tuần tự.
     verify_b_results = await asyncio.gather(*[_verify_one(s) for s in gen_output.draft_sentences])
 
+    # knowledge-epic34-ai-persistence-plan-v0.1.md §2.2 -- 1 dòng citation
+    # cho mỗi (chunk, verdict) thực sự đã verify, bất kể task cuối cùng
+    # DONE hay ESCALATED (đúng lý do đã nêu: Epic 4 cần biết cả trường hợp
+    # không trả lời được, không chỉ lượt thành công). Ghi tại các điểm
+    # return bên dưới (task_status đã biết ở đó) -- không ghi ở đây vì
+    # task_status còn chưa xác định.
+    async def _record_citations(task_status: str) -> None:
+        for sentence, verdict in zip(gen_output.draft_sentences, verify_b_results, strict=True):
+            for cid in sentence.cited_chunk_ids:
+                chunk = chunks_by_id.get(cid)
+                if chunk is None:
+                    continue
+                await analytics_store.record_citation(
+                    analytics_store.CitationRecord(
+                        id=uuid4(),
+                        turn_id=turn_id,
+                        task_id=task_id,
+                        tenant_id=tenant_id,
+                        query=query,
+                        chunk_id=cid,
+                        document_id=chunk.document_id,
+                        verifier_verdict=verdict.verdict.value,
+                        task_status=task_status,
+                        created_at=_now(),
+                    )
+                )
+
     top_score = retrieval_output.chunks[0].rerank_score
     threshold = CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE["ANSWERABILITY"]
     vc_input = VerifyCInput(
@@ -345,8 +380,10 @@ async def _process_info_task(
     # quyết định task 1.1) -> fail bất kỳ tiêu chí nào thì fail-closed cả
     # task, không có cách tách "câu nào hỏng" ở tầng này.
     if not vc_output.answerable:
+        await _record_citations("ESCALATED")
         return await _escalate_via_ladder("unanswerable", sources)
     if any(v.verdict == VerifierVerdict.CONFLICTING for v in verify_b_results):
+        await _record_citations("ESCALATED")
         return await _escalate_via_ladder("conflicting_claim", sources)
     if not (
         va_output.all_cited
@@ -354,6 +391,7 @@ async def _process_info_task(
         and va_output.literal_number_match
         and va_output.all_sources_in_date
     ):
+        await _record_citations("ESCALATED")
         return await _escalate_via_ladder("tier_a_failed", sources)
 
     supported = [
@@ -363,6 +401,7 @@ async def _process_info_task(
     ]
     if not supported:
         # UNSUPPORTED/NOT_CHECKED trên mọi câu -> escalate cả task (§4.6).
+        await _record_citations("ESCALATED")
         return await _escalate_via_ladder("no_supported_sentences", sources)
 
     is_partial = len(supported) < len(gen_output.draft_sentences)
@@ -384,6 +423,7 @@ async def _process_info_task(
         task_id=task_id,
     )
     if policy_post.action != PolicyAction.ALLOW:
+        await _record_citations("ESCALATED")
         return await _escalate_via_ladder(f"policy_post_{policy_post.action.value}", sources)
 
     citations = [
@@ -392,6 +432,7 @@ async def _process_info_task(
         for cid in s.cited_chunk_ids
         if cid in chunks_by_id
     ]
+    await _record_citations("DONE")
     return _TaskOutcome(
         result=TaskResultForAssembly(
             task_id=task_id, status=TaskStatus.DONE.value, result_or_hedge=result_text, citations=citations
@@ -403,6 +444,8 @@ async def _process_info_task(
 
 async def _handoff(
     *,
+    turn_id: UUID,
+    tenant_id: UUID,
     bot_version: BotVersionConfig,
     conversation_id: str,
     turn_raw_text: str,
@@ -411,7 +454,11 @@ async def _handoff(
 ) -> None:
     """api-contract §4.8 + design-criteria §8.3 — gói bàn giao + gửi
     `direction=INTERNAL` (luôn luôn, bất kể visibility_mode — khác quy tắc
-    direction của câu trả lời bình thường) + PATCH status khi LIVE."""
+    direction của câu trả lời bình thường) + PATCH status khi LIVE.
+
+    knowledge-epic34-ai-persistence-plan-v0.1.md §2.1 -- ghi 1 dòng
+    HandoffRecord ngay tại đây (điểm duy nhất, mọi nhánh handoff đều đi qua
+    hàm này), dùng cho job Gap Detection (Epic 3) đọc lại sau."""
     lines = [f"[Bàn giao agent] Khách hỏi: {turn_raw_text}", f"Lý do: {reason}"]
     for s in task_summaries:
         detail = f" ({s['reason']})" if s.get("reason") else ""
@@ -420,7 +467,7 @@ async def _handoff(
     lines.append(f"bot_version: {bot_version.id}")
     content = "\n".join(lines)
 
-    await external_services.send_message(
+    send_response = await external_services.send_message(
         {
             "conversation_id": conversation_id,
             "direction": "INTERNAL",
@@ -429,6 +476,20 @@ async def _handoff(
             "message_type": "TEXT",
             "content": content,
         }
+    )
+    handoff_message_id = (send_response.get("data") or {}).get("id")
+
+    await analytics_store.record_handoff(
+        analytics_store.HandoffRecord(
+            id=uuid4(),
+            turn_id=turn_id,
+            conversation_id=conversation_id,
+            tenant_id=tenant_id,
+            query=turn_raw_text,
+            reason=reason,
+            handoff_message_id=handoff_message_id,
+            created_at=_now(),
+        )
     )
 
     if bot_version.visibility_mode == VisibilityMode.LIVE:
@@ -499,6 +560,8 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
         )
         try:
             await _handoff(
+                turn_id=turn_id,
+                tenant_id=tenant_id,
                 bot_version=bot_version,
                 conversation_id=conversation_id,
                 turn_raw_text=turn_raw_text,
@@ -534,6 +597,8 @@ async def _run_pipeline(
     )
     if not gp_output.passed:
         await _handoff(
+            turn_id=turn_id,
+            tenant_id=tenant_id,
             bot_version=bot_version,
             conversation_id=conversation_id,
             turn_raw_text=turn_raw_text,
@@ -622,6 +687,8 @@ async def _run_pipeline(
     )
     if all_escalated:
         await _handoff(
+            turn_id=turn_id,
+            tenant_id=tenant_id,
             bot_version=bot_version,
             conversation_id=conversation_id,
             turn_raw_text=turn_raw_text,
@@ -651,6 +718,8 @@ async def _run_pipeline(
         # an upstream bug, never a soft gate outcome — treat as system error.
         logger.exception("assembler consistency error for turn_id=%s", turn_id)
         await _handoff(
+            turn_id=turn_id,
+            tenant_id=tenant_id,
             bot_version=bot_version,
             conversation_id=conversation_id,
             turn_raw_text=turn_raw_text,

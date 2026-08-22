@@ -49,6 +49,7 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
         now_ts=data.now_ts,
         owner_id=owner_id,
         limit=CANDIDATE_LIMIT,
+        channel=data.channel,
     )
     bm25_results = await osc.search(
         COLLECTION_NAME,
@@ -58,6 +59,7 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
         now_ts=data.now_ts,
         owner_id=owner_id,
         limit=CANDIDATE_LIMIT,
+        channel=data.channel,
     )
 
     candidates = _rrf_fuse(vector_results, bm25_results)[:RERANK_CANDIDATES]

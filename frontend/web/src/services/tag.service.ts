@@ -1,6 +1,6 @@
 import { apiClient } from "./api";
 
-export type TaxonomyEntityType = "CONTACT" | "COMPANY";
+export type TaxonomyEntityType = "CONTACT" | "COMPANY" | "KNOWLEDGE_CONTENT";
 
 export interface TagResponse {
   id: string;

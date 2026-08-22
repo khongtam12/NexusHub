@@ -1,0 +1,392 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  App,
+  Dropdown,
+  Input,
+  Modal,
+  Skeleton,
+  Tree,
+  TreeSelect,
+  type MenuProps,
+  type TreeDataNode,
+} from "antd";
+import {
+  PlusOutlined,
+  FolderOutlined,
+  MoreOutlined,
+  CloudSyncOutlined,
+  ReadOutlined,
+  BarChartOutlined,
+  BulbOutlined,
+} from "@ant-design/icons";
+import { toast } from "@/components/ui/toast";
+import { ApiError } from "@/services/api";
+import { usePermissions } from "@/hooks/use-permissions";
+import { useKnowledgeFolders } from "@/hooks/use-knowledge-folders";
+import {
+  knowledgeFolderService,
+  type FolderResponse,
+} from "@/services/knowledge-folder.service";
+
+// Cây folder tĩnh (đọc toàn bộ danh sách 1 lần rồi tự dựng cây phía client) —
+// đơn giản hơn gọi đệ quy theo node mở, đủ dùng cho quy mô hiện tại
+// (knowledge-frontend-plan-v0.1.md §3.1).
+
+function buildTree(folders: FolderResponse[]): TreeDataNode[] {
+  const byParent = new Map<string, FolderResponse[]>();
+  for (const f of folders) {
+    const key = f.parentId ?? "__root__";
+    if (!byParent.has(key)) byParent.set(key, []);
+    byParent.get(key)!.push(f);
+  }
+  const sortRows = (rows: FolderResponse[]) => [...rows].sort((a, b) => a.sortOrder - b.sortOrder);
+
+  function toNode(f: FolderResponse): TreeDataNode {
+    const children = sortRows(byParent.get(f.id) ?? []).map(toNode);
+    return {
+      key: f.id,
+      title: f.name,
+      children: children.length > 0 ? children : undefined,
+    };
+  }
+
+  return sortRows(byParent.get("__root__") ?? []).map(toNode);
+}
+
+// BFS toàn bộ hậu duệ (bao gồm chính node) từ danh sách phẳng đã tải sẵn —
+// dùng để loại các đích không hợp lệ khỏi picker Move (không thể move vào
+// chính nó hoặc vào con cháu của nó, khớp ràng buộc backend
+// KnowledgeFolderService.moveFolder()).
+function collectSubtreeIds(folders: FolderResponse[], rootId: string): Set<string> {
+  const byParent = new Map<string, FolderResponse[]>();
+  for (const f of folders) {
+    const key = f.parentId ?? "__root__";
+    if (!byParent.has(key)) byParent.set(key, []);
+    byParent.get(key)!.push(f);
+  }
+  const result = new Set<string>([rootId]);
+  const queue: string[] = [rootId];
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    for (const child of byParent.get(current) ?? []) {
+      if (!result.has(child.id)) {
+        result.add(child.id);
+        queue.push(child.id);
+      }
+    }
+  }
+  return result;
+}
+
+interface MoveTreeNode {
+  value: string;
+  title: string;
+  children?: MoveTreeNode[];
+}
+
+function buildMoveTreeOptions(folders: FolderResponse[], excludeIds: Set<string>): MoveTreeNode[] {
+  const filtered = folders.filter((f) => !excludeIds.has(f.id));
+  const byParent = new Map<string, FolderResponse[]>();
+  for (const f of filtered) {
+    const key = f.parentId ?? "__root__";
+    if (!byParent.has(key)) byParent.set(key, []);
+    byParent.get(key)!.push(f);
+  }
+  const sortRows = (rows: FolderResponse[]) => [...rows].sort((a, b) => a.sortOrder - b.sortOrder);
+
+  function toOption(f: FolderResponse): MoveTreeNode {
+    const children = sortRows(byParent.get(f.id) ?? []).map(toOption);
+    return {
+      value: f.id,
+      title: f.name,
+      children: children.length > 0 ? children : undefined,
+    };
+  }
+
+  return sortRows(byParent.get("__root__") ?? []).map(toOption);
+}
+
+const MOVE_ROOT_VALUE = "__root__";
+
+interface FolderModalState {
+  mode: "create" | "rename" | "move";
+  folder?: FolderResponse;
+  parentId?: string | null;
+}
+
+export function KnowledgeNavSidebar() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const activeFolderId = searchParams.get("folderId");
+  const { hasPermission } = usePermissions();
+  const { modal } = App.useApp();
+  const canManageFolders = hasPermission("knowledge:manage_folders");
+  const canViewContent =
+    hasPermission("knowledge:manage_content") ||
+    hasPermission("knowledge:draft_articles") ||
+    hasPermission("knowledge:publish_articles");
+  // F5 (knowledge-f5-completion-plan-v0.1.md §3 D9) -- nới từ chỉ
+  // manage_sources sang bất kỳ ai xem được Content cũng xem được, đúng ý
+  // đồ backend đã ghi trong KnowledgeStatsController.java ("ai vào được
+  // Knowledge Hub thì thấy được số đếm"). CTA hành động bên trong trang
+  // Sources không đổi, vẫn đúng manage_sources riêng (D10).
+  const canViewSources = canViewContent || hasPermission("knowledge:manage_sources");
+  const canViewAnalytics = hasPermission("knowledge:view_analytics");
+  const canViewGapSuggestions = hasPermission("knowledge:manage_content");
+  const canViewInsights = canViewAnalytics || canViewGapSuggestions;
+
+  const { folders, isLoading, reload: loadFolders } = useKnowledgeFolders();
+  const [modalState, setModalState] = useState<FolderModalState | null>(null);
+  const [nameInput, setNameInput] = useState("");
+  const [moveTargetId, setMoveTargetId] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const treeData = useMemo(() => buildTree(folders), [folders]);
+
+  const moveExcludeIds = useMemo(() => {
+    if (modalState?.mode === "move" && modalState.folder) {
+      return collectSubtreeIds(folders, modalState.folder.id);
+    }
+    return new Set<string>();
+  }, [modalState, folders]);
+
+  const moveTreeData = useMemo(
+    () => buildMoveTreeOptions(folders, moveExcludeIds),
+    [folders, moveExcludeIds]
+  );
+
+  const sourcesActive = pathname.startsWith("/dashboard/knowledge/sources");
+  const articlesActive = pathname === "/dashboard/knowledge/contents" && !activeFolderId;
+  const analyticsActive = pathname === "/dashboard/knowledge/analytics";
+  const gapSuggestionsActive = pathname === "/dashboard/knowledge/gap-suggestions";
+
+  const contentHref = (folderId: string | null) =>
+    folderId
+      ? `/dashboard/knowledge/contents?folderId=${folderId}`
+      : "/dashboard/knowledge/contents";
+
+  const openModal = (state: FolderModalState) => {
+    setNameInput(state.mode === "rename" && state.folder ? state.folder.name : "");
+    setMoveTargetId(state.mode === "move" && state.folder ? state.folder.parentId ?? null : null);
+    setModalState(state);
+  };
+
+  const closeModal = () => {
+    setModalState(null);
+    setNameInput("");
+    setMoveTargetId(null);
+  };
+
+  const submitModal = async () => {
+    if (!modalState) return;
+    setIsSaving(true);
+    try {
+      if (modalState.mode === "create") {
+        await knowledgeFolderService.createFolder({ parentId: modalState.parentId ?? null, name: nameInput });
+        toast.success("Folder created");
+      } else if (modalState.mode === "rename" && modalState.folder) {
+        await knowledgeFolderService.updateFolder(modalState.folder.id, { name: nameInput });
+        toast.success("Folder renamed");
+      } else if (modalState.mode === "move" && modalState.folder) {
+        await knowledgeFolderService.moveFolder(modalState.folder.id, { newParentId: moveTargetId });
+        toast.success("Folder moved");
+      }
+      closeModal();
+      loadFolders();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Action failed");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDelete = (folder: FolderResponse) => {
+    modal.confirm({
+      title: `Delete "${folder.name}"?`,
+      content: "The folder must be empty (no sub-folders or content) — this cannot be undone.",
+      okText: "Delete",
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        try {
+          await knowledgeFolderService.deleteFolder(folder.id);
+          toast.success("Folder deleted");
+          loadFolders();
+        } catch (err) {
+          toast.error(
+            err instanceof ApiError ? err.message : "Folder is not empty — move or delete its contents first"
+          );
+        }
+      },
+    });
+  };
+
+  const menuFor = (folder: FolderResponse): MenuProps["items"] => [
+    { key: "create-sub", label: "New sub-folder", onClick: () => openModal({ mode: "create", parentId: folder.id }) },
+    { key: "rename", label: "Rename", onClick: () => openModal({ mode: "rename", folder }) },
+    { key: "move", label: "Move", onClick: () => openModal({ mode: "move", folder }) },
+    { type: "divider" },
+    { key: "delete", label: "Delete", danger: true, onClick: () => handleDelete(folder) },
+  ];
+
+  return (
+    <div className="w-60 shrink-0 overflow-y-auto border-r border-white/5 bg-[#0c0d11] p-3">
+      {canViewSources && (
+        <Link
+          href="/dashboard/knowledge/sources"
+          className={`mb-4 flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium ${
+            sourcesActive ? "bg-white/10 text-orange-300" : "text-slate-300 hover:bg-white/5 hover:text-white"
+          }`}
+        >
+          <CloudSyncOutlined className="text-[14px]" />
+          Sources
+        </Link>
+      )}
+
+      {canViewContent && (
+        <div className="mb-4">
+          <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Content</div>
+
+          <div className="mb-2 flex items-center gap-1 px-1 py-1">
+            <Link
+              href="/dashboard/knowledge/contents"
+              className={`flex flex-1 items-center gap-2 text-xs font-bold uppercase tracking-wider ${
+                articlesActive ? "text-orange-300" : "text-slate-300 hover:text-white"
+              }`}
+            >
+              <FolderOutlined className="text-[13px]" />
+              Articles
+            </Link>
+            {canManageFolders && (
+              <button
+                type="button"
+                onClick={() => openModal({ mode: "create", parentId: null })}
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-slate-500 hover:bg-white/10 hover:text-white"
+                title="New root folder"
+              >
+                <PlusOutlined className="text-[10px]" />
+              </button>
+            )}
+          </div>
+
+          {isLoading ? (
+            <Skeleton active paragraph={{ rows: 4 }} title={false} className="px-1" />
+          ) : (
+            <Tree
+              treeData={treeData}
+              selectedKeys={activeFolderId ? [activeFolderId] : []}
+              onSelect={(keys) => {
+                const key = keys[0] as string | undefined;
+                if (key) router.push(contentHref(key));
+              }}
+              titleRender={(node) => {
+                const folder = folders.find((f) => f.id === node.key);
+                const name = node.title as string;
+                return (
+                  <div className="flex w-full min-w-0 items-center gap-1.5 pr-1">
+                    <FolderOutlined className="shrink-0 text-[13px] text-slate-400" />
+                    <span className="min-w-0 flex-1 truncate text-sm text-slate-200" title={name}>
+                      {name}
+                    </span>
+                    {canManageFolders && folder && (
+                      <Dropdown menu={{ items: menuFor(folder) }} trigger={["click"]}>
+                        <button
+                          type="button"
+                          onClick={(e) => e.stopPropagation()}
+                          className="shrink-0 text-slate-500 hover:text-white"
+                        >
+                          <MoreOutlined />
+                        </button>
+                      </Dropdown>
+                    )}
+                  </div>
+                );
+              }}
+              className="knowledge-folder-tree"
+              blockNode
+              style={{ background: "transparent" }}
+            />
+          )}
+        </div>
+      )}
+
+      {canViewInsights && (
+        <div className="mb-4">
+          <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Insights</div>
+          {canViewAnalytics && (
+            <Link
+              href="/dashboard/knowledge/analytics"
+              className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium ${
+                analyticsActive ? "bg-white/10 text-orange-300" : "text-slate-300 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <BarChartOutlined className="text-[14px]" />
+              Analytics
+            </Link>
+          )}
+          {canViewGapSuggestions && (
+            <Link
+              href="/dashboard/knowledge/gap-suggestions"
+              className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium ${
+                gapSuggestionsActive ? "bg-white/10 text-orange-300" : "text-slate-300 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              <BulbOutlined className="text-[14px]" />
+              Gap suggestions
+            </Link>
+          )}
+        </div>
+      )}
+
+      <div
+        className="flex cursor-not-allowed items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-slate-600"
+        title="Coming soon"
+      >
+        <ReadOutlined className="text-[14px]" />
+        Help Center
+        <span className="ml-auto rounded bg-white/5 px-1.5 py-0.5 text-[9px] font-normal normal-case tracking-normal text-slate-500">
+          Coming soon
+        </span>
+      </div>
+
+      <Modal
+        title={
+          modalState?.mode === "create"
+            ? "New folder"
+            : modalState?.mode === "rename"
+              ? "Rename folder"
+              : "Move folder"
+        }
+        open={modalState !== null}
+        onCancel={closeModal}
+        onOk={submitModal}
+        confirmLoading={isSaving}
+        okButtonProps={{
+          disabled: modalState?.mode === "move" ? false : !nameInput.trim(),
+        }}
+      >
+        {modalState?.mode === "move" ? (
+          <TreeSelect
+            style={{ width: "100%" }}
+            value={moveTargetId ?? MOVE_ROOT_VALUE}
+            treeDefaultExpandAll
+            onChange={(value) => setMoveTargetId(value === MOVE_ROOT_VALUE ? null : (value as string))}
+            treeData={[{ value: MOVE_ROOT_VALUE, title: "Root (no parent)" }, ...moveTreeData]}
+          />
+        ) : (
+          <Input
+            autoFocus
+            placeholder="Folder name"
+            value={nameInput}
+            onChange={(e) => setNameInput(e.target.value)}
+            onPressEnter={submitModal}
+          />
+        )}
+      </Modal>
+    </div>
+  );
+}

@@ -1,0 +1,14 @@
+package iuh.fit.knowledgeservice.dto.request;
+
+import lombok.*;
+
+@Getter
+@Setter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class CreateFolderRequest {
+    private String parentId;
+    private String name;
+    private Integer sortOrder;
+}

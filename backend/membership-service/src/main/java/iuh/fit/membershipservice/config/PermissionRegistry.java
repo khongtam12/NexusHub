@@ -108,6 +108,10 @@ public class PermissionRegistry {
                     new PermissionItemDto("knowledge:manage_content", "Can create and manage content in Knowledge", null, false),
                     new PermissionItemDto("knowledge:draft_articles", "Can create and update draft Help Center articles", null, false),
                     new PermissionItemDto("knowledge:publish_articles", "Can manage and publish Help Center articles", null, true), // Child Indent
+                    new PermissionItemDto("knowledge:delete_content", "Can delete Knowledge content", null, true), // Child Indent
+                    new PermissionItemDto("knowledge:manage_folders", "Can create, move and delete Knowledge folders", null, false),
+                    new PermissionItemDto("knowledge:manage_sources", "Can manage external Knowledge sources (Confluence, Notion, PDF...)", null, false),
+                    new PermissionItemDto("knowledge:view_analytics", "Can view Knowledge content performance analytics", null, false),
                     new PermissionItemDto("knowledge:saved_views", "Can manage saved views for Help Center articles", null, false)
                 ))
                 .build(),

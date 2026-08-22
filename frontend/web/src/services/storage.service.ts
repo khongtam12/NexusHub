@@ -50,14 +50,30 @@ export class StorageService {
   }
 
   /**
-   * Upload qua Backend trung gian (Fallback)
+   * Upload qua Backend trung gian (Fallback).
+   *
+   * StorageController.uploadFile bọc kết quả thật trong
+   * `{status, message, data: {id, url, fileName}}` -- KHÔNG trả phẳng như
+   * /storage/presigned-url. Từng đọc nhầm response.data như thể đã là
+   * UploadResponse, khiến `url` luôn undefined dù file upload S3 thành công
+   * (knowledge-f6-source-upload-plan-v0.1.md §1 mục 1).
    */
-  async uploadFile(file: File): Promise<UploadResponse> {
+  async uploadFile(file: File, onProgress?: (percent: number) => void): Promise<UploadResponse> {
     const formData = new FormData();
     formData.append("file", file);
 
-    const response = await apiClient.post<UploadResponse>("/storage/upload", formData);
-    return response.data;
+    const response = await apiClient.post<{ status: number; message: string; data: UploadResponse }>(
+      "/storage/upload",
+      formData,
+      {
+        onUploadProgress: onProgress
+          ? (event) => {
+              if (event.total) onProgress(Math.round((event.loaded / event.total) * 100));
+            }
+          : undefined,
+      }
+    );
+    return response.data.data;
   }
 }
 

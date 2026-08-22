@@ -47,8 +47,16 @@ _INDEX_BODY = {
             "owner_id": {"type": "keyword"},
             "document_id": {"type": "keyword"},
             "chunk_index": {"type": "integer"},
+            # B1.4 -- trước B1 field này phụ thuộc dynamic mapping (không
+            # khai tường minh), rủi ro suy sai kiểu nếu chunk đầu tiên nạp
+            # vào index có giá trị bất thường. Khai cứng cùng effective_to.
+            "effective_from": {"type": "date"},
             "effective_to": {"type": "date"},
             "authority_level": {"type": "keyword"},
+            # B0.5 -- thiếu 2 field này trước B0 là lý do copilot_enabled
+            # không có tác dụng gì (chunk payload chưa từng mang cờ kênh).
+            "fin_enabled": {"type": "boolean"},
+            "copilot_enabled": {"type": "boolean"},
         }
     },
 }
@@ -72,11 +80,20 @@ async def index_chunk(index: str, chunk_id: str, payload: dict[str, Any]) -> Non
     await client.index(index=index, id=chunk_id, body=body, refresh=True)
 
 
+async def delete_by_document(index: str, document_id: str) -> None:
+    """Epic 2 (knowledge-epic2-ai-sync-plan-v0.1.md §3.4) -- xoá mọi chunk
+    của 1 document. Idempotent: không lỗi nếu document chưa từng được index."""
+    await client.delete_by_query(
+        index=index, body={"query": {"term": {"document_id": document_id}}}, refresh=True
+    )
+
+
 def _visibility_filter(
     tenant_id: str,
     visibility_allowed: list[str],
     now_ts: str,
     owner_id: str | None,
+    channel: str | None,
 ) -> list[dict]:
     filters: list[dict] = [
         {"term": {"tenant_id": tenant_id}},
@@ -90,9 +107,19 @@ def _visibility_filter(
                 "minimum_should_match": 1,
             }
         },
+        # B1.4 (knowledge-b1-backend-prep-plan-v0.1.md §5) -- effective_from
+        # luôn có mặt trong payload (không nullable), nên đây là range đơn
+        # giản, đối xứng effective_to ở trên nhưng không cần nhánh "OR chưa
+        # có field".
+        {"range": {"effective_from": {"lte": now_ts}}},
     ]
     if owner_id is not None:
         filters.append({"term": {"owner_id": owner_id}})
+    # B0.5 -- channel=None (gap_detection.py's oracle test, cố ý bỏ qua ACL
+    # VÀ cờ kênh -- một content quên bật Fin không phải "lỗ hổng tri thức")
+    # giữ nguyên hành vi trước B0: không lọc theo kênh.
+    if channel is not None:
+        filters.append({"term": {f"{channel}_enabled": True}})
     return filters
 
 
@@ -104,12 +131,13 @@ async def search(
     now_ts: str,
     owner_id: str | None = None,
     limit: int = 10,
+    channel: str | None = None,
 ) -> list[dict]:
     body = {
         "query": {
             "bool": {
                 "must": {"match": {"content_tokenized": tokenize(query)}},
-                "filter": _visibility_filter(tenant_id, visibility_allowed, now_ts, owner_id),
+                "filter": _visibility_filter(tenant_id, visibility_allowed, now_ts, owner_id, channel),
             }
         },
         "size": limit,
