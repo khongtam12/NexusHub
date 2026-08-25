@@ -12,7 +12,7 @@ type MessagePage struct {
 
 type MessageRepository interface {
 	Create(ctx context.Context, msg *Message) error
-	GetByConversationID(ctx context.Context, conversationID string, limit int, beforeID string) ([]*Message, bool, error)
+	GetByConversationID(ctx context.Context, conversationID string, limit int, beforeID string, excludeInternal bool) ([]*Message, bool, error)
 	UpdateStatus(ctx context.Context, messageId string, status DeliveryStatus) error
 	ToggleReaction(ctx context.Context, messageID string, reaction Reaction) ([]Reaction, string, error)
 }
@@ -20,6 +20,8 @@ type MessageRepository interface {
 type MessageService interface {
 	SendMessage(ctx context.Context, msg *Message) (*Message, error)
 	GetConversationMessages(ctx context.Context, conversationID string, limit int, beforeID string) (*MessagePage, error)
+	GetConversationMessagesByContact(ctx context.Context, conversationID string, limit int, beforeID string) (*MessagePage, error)
+
 	UpdateStatus(ctx context.Context, messageId string, status DeliveryStatus) error
 	ToggleReaction(ctx context.Context, messageID string, reaction Reaction) ([]Reaction, string, error)
 }

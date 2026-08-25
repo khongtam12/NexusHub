@@ -35,8 +35,12 @@ func (r *messageRepository) Create(ctx context.Context, msg *domain.Message) err
 	return err
 }
 
-func (r *messageRepository) GetByConversationID(ctx context.Context, conversationID string, limit int, beforeID string) ([]*domain.Message, bool, error) {
+func (r *messageRepository) GetByConversationID(ctx context.Context, conversationID string, limit int, beforeID string, excludeInternal bool) ([]*domain.Message, bool, error) {
 	filter := bson.M{"conversation_id": conversationID}
+
+	if excludeInternal {
+		filter["is_internal"] = bson.M{"$ne": true}
+	}
 
 	if beforeID != "" {
 		var refMsg domain.Message

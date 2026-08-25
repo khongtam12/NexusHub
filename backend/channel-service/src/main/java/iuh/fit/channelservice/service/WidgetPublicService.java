@@ -97,7 +97,7 @@ public class WidgetPublicService {
                 messageClient.toggleReaction(messageId, body);
         }
 
-        public Map<String, Object> getWidgetMessages(String channelId, String guestId) {
+        public Map<String, Object> getWidgetMessages(String channelId, String guestId, Integer limit, String beforeId) {
                 TenantChannel channel = findChannelByIdentifier(channelId);
 
                 CreateGuestContactRequest contactReq = CreateGuestContactRequest.builder()
@@ -115,7 +115,7 @@ public class WidgetPublicService {
                                 channelId);
                 System.out.println("conversationId: " + conversationId);
 
-                Map<String, Object> msgRes = messageClient.getConversationMessages(conversationId);
+                Map<String, Object> msgRes = messageClient.getConversationMessagesByContact(conversationId, limit, beforeId);
                 Map<String, Object> responseMap = new HashMap<>();
                 if (msgRes != null) {
                         responseMap.putAll(msgRes);

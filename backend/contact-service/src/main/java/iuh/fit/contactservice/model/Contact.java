@@ -77,7 +77,7 @@ public class Contact {
 
     @Column(name = "email_subscribed")
     @Builder.Default
-    private boolean emailSubscribed = true;
+    private Boolean emailSubscribed = true;
 
     @PrePersist
     protected void onCreate() {

@@ -22,6 +22,7 @@ func NewMessageController(r *gin.Engine, svc domain.MessageService) {
 	{
 		api.POST("", ctrl.SendMessage)
 		api.GET("/conversation/:conversationId", ctrl.GetMessages)
+		api.GET("/conversation/:conversationId/portal", ctrl.GetMessagesByContact)
 		api.PATCH("/:messageId/status", ctrl.UpdateStatus)
 		api.POST("/:messageId/reactions", ctrl.ToggleReaction)
 	}
@@ -53,6 +54,23 @@ func (h *MessageController) GetMessages(c *gin.Context) {
 	}
 
 	msgPage, err := h.service.GetConversationMessages(c.Request.Context(), conversationID, limit, beforeID)
+	if err != nil {
+		response.Error(c, http.StatusInternalServerError, "Lỗi khi lấy lịch sử tin nhắn", err)
+		return
+	}
+
+	response.Success(c, msgPage)
+}
+
+func (h *MessageController) GetMessagesByContact(c *gin.Context) {
+	conversationID := c.Param("conversationId")
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+	beforeID := c.Query("before_id")
+	if beforeID == "" {
+		beforeID = c.Query("beforeId")
+	}
+
+	msgPage, err := h.service.GetConversationMessagesByContact(c.Request.Context(), conversationID, limit, beforeID)
 	if err != nil {
 		response.Error(c, http.StatusInternalServerError, "Lỗi khi lấy lịch sử tin nhắn", err)
 		return

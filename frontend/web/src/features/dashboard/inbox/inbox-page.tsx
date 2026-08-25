@@ -116,6 +116,7 @@ function InboxPageContent() {
     selectedConvId,
     inboxView,
     setMessages,
+    realConversations,
     setRealConversations,
     setSelectedConversation,
     setRealtimeRefreshKey,
