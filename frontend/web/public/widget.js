@@ -164,14 +164,20 @@
   }
 
   function appendMessageUI(msgObj, defaultSenderType = 'CUSTOMER', insertAtTop = false) {
+    const senderType = msgObj.senderType || msgObj.sender_type || defaultSenderType;
+    const isSystem = senderType === 'SYSTEM' || msgObj.messageType === 'SYSTEM' || msgObj.message_type === 'SYSTEM';
+
+    if (isSystem) {
+      return; // Ẩn hoàn toàn tin nhắn hệ thống ở phía khách hàng
+    }
+
     const msgList = document.getElementById('nh-msg-list');
     if (!msgList) return;
 
     const text = typeof msgObj === 'string' ? msgObj : msgObj.content;
-    const senderType = msgObj.senderType || msgObj.sender_type || defaultSenderType;
-    const isUser = senderType === 'CUSTOMER';
     const msgId = msgObj.id || msgObj.messageId || 'msg_' + Date.now();
 
+    const isUser = senderType === 'CUSTOMER';
     const wrapper = document.createElement('div');
     wrapper.className = `nh-msg-wrapper ${isUser ? 'nh-wrapper-user' : 'nh-wrapper-agent'}`;
     wrapper.setAttribute('data-msg-id', msgId);
@@ -602,6 +608,7 @@
         }
 
         const msgListArray = result.data?.data || result.data || [];
+
         hasMoreMessages = result.has_more || (result.data && result.data.has_more) || false;
         nextMessageCursor = result.next_cursor || (result.data && result.data.next_cursor) || '';
 

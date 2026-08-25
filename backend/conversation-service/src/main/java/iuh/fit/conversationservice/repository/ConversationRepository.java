@@ -11,6 +11,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -97,4 +98,11 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
 
     @Query("SELECT c FROM Conversation c LEFT JOIN FETCH c.inbox WHERE c.id = :id")
     Optional<Conversation> findByIdWithInbox(@Param("id") String id);
+
+    Optional<Conversation> findFirstByContactIdOrderByCreatedAtDesc(String contactId);
+
+    @Query("SELECT c FROM Conversation c WHERE c.status != 'RESOLVED' AND " +
+                  "(c.lastMessageSentAt < :cutoff OR (c.lastMessageSentAt IS NULL AND c.updatedAt < :cutoff))")
+    List<Conversation> findIdleConversations(@Param("cutoff") LocalDateTime cutoff);
+
 }
