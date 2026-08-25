@@ -21,6 +21,29 @@ func NewMessageService(repo domain.MessageRepository, rdb *goredis.Client, rt *R
 	return &messageService{messageRepo: repo, rdb: rdb, realtime: rt}
 }
 
+func (s *messageService) GetConversationMessagesByContact(ctx context.Context, conversationID string, limit int, beforeID string) (*domain.MessagePage, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+
+	messages, hasMore, err := s.messageRepo.GetByConversationID(ctx, conversationID, limit, beforeID, true)
+	if err != nil {
+		return nil, err
+	}
+
+	nextCursor := ""
+	if hasMore && len(messages) > 0 {
+		nextCursor = messages[0].ID
+	}
+
+	return &domain.MessagePage{
+		Data:       messages,
+		Limit:      limit,
+		HasMore:    hasMore,
+		NextCursor: nextCursor,
+	}, nil
+}
+
 func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (*domain.Message, error) {
 	if msg.DeliveryStatus == "" {
 		msg.DeliveryStatus = domain.DeliveryStatusPending
@@ -46,9 +69,7 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 			SentAt:            msg.SentAt,
 			IsInternal:        msg.IsInternal,
 			MentionedAgentIDs: msg.MentionedAgentIDs,
-			ID:             msg.ID,
-		
-
+			ID:                msg.ID,
 		}
 
 		if msg.Reply.OriginalMessageID != "" {
@@ -87,7 +108,7 @@ func (s *messageService) GetConversationMessages(ctx context.Context, conversati
 		limit = 20
 	}
 
-	messages, hasMore, err := s.messageRepo.GetByConversationID(ctx, conversationID, limit, beforeID)
+	messages, hasMore, err := s.messageRepo.GetByConversationID(ctx, conversationID, limit, beforeID, false)
 	if err != nil {
 		return nil, err
 	}

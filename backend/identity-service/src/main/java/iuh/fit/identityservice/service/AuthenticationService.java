@@ -316,6 +316,8 @@ public class AuthenticationService {
             try {
 
                 Map<String, Object> memberDetail = membershipClient.getMemberDetail(user.getLastActiveTenantId(), userId);
+
+                System.out.println(memberDetail);
                 if (memberDetail != null) {
                     if (memberDetail.get("id") != null) {
                         dto.setAgentId(String.valueOf(memberDetail.get("id")));

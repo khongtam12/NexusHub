@@ -33,13 +33,13 @@ export default async function SettingsPage({ searchParams }: PageProps) {
   }
   if (tab === "assignments") {
     return <AssignmentsSettings />;
+  }
 
   if (tab === "tags") {
     return <TagSettings />;
   }
   if (tab === "attributes") {
     return <AttributeDefinitionSettings />;
-
   }
 
 
