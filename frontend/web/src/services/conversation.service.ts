@@ -266,14 +266,12 @@ export class ConversationService {
 
   async getUnassignedConversationsPaged(
     tenantId: string,
-    memberId?: string,
     page = 0,
     size = 15
   ): Promise<ConversationPageResult> {
     try {
-      const url = memberId
-        ? `/conversations/tenant/${tenantId}/unassigned?memberId=${memberId}&page=${page}&size=${size}`
-        : `/conversations/tenant/${tenantId}/unassigned?page=${page}&size=${size}`;
+      const url = `/conversations/tenant/${tenantId}/unassigned?page=${page}&size=${size}`;
+
       const res = await apiClient.get<ConversationPageApiResponse>(url);
       const payload = res.data?.data;
       if (payload) {
@@ -294,6 +292,7 @@ export class ConversationService {
     }
     return { conversations: [], hasMore: false, page: 0 };
   }
+
 
   async getResolvedConversationsPaged(
     tenantId: string,
