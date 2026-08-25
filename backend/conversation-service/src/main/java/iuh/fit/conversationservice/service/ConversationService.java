@@ -3,6 +3,7 @@ package iuh.fit.conversationservice.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.conversationservice.client.ContactServiceClient;
+import iuh.fit.conversationservice.client.MembershipClient;
 import iuh.fit.conversationservice.dto.response.*;
 import iuh.fit.conversationservice.dto.request.ConversationRequest;
 import iuh.fit.conversationservice.dto.request.UpdateConversationStatusRequest;
@@ -57,6 +58,7 @@ public class ConversationService {
         private final StringRedisTemplate redisTemplate;
         @Value("${app.conversation.reopen-threshold-hours:24}")
         private  int reopenThresholdHours;
+        private final MembershipClient membershipClient;
 
 
     @Transactional
@@ -1226,6 +1228,54 @@ public class ConversationService {
             log.error("Failed to build status changed outbox event for conversationId={}", conversation.getId(), e);
         }
     }
+    @Transactional(readOnly = true)
+    public ConversationPageResponse getSecureUnassignedConversationsPaged(String tenantId, String userId, int page, int size) {
+        Pageable pageable = PageRequest.of(page, size);
+        Page<Conversation> conversationPage;
+
+        String memberId = null;
+        String role = "MEMBER";
+
+        try {
+            Map<String, Object> memberDetail = membershipClient.getMemberDetail(tenantId, userId);
+            if (memberDetail != null) {
+                memberId = (String) memberDetail.get("id");
+                role = (String) memberDetail.get("role");
+            }
+        } catch (Exception e) {
+            log.error("Failed to fetch member details from membership-service for tenantId={}, userId={}", tenantId, userId, e);
+        }
+
+        if ("OWNER".equalsIgnoreCase(role) || "ADMIN".equalsIgnoreCase(role)) {
+            conversationPage = conversationRepository.findUnassignedConversationsByTenantId(tenantId, pageable);
+        } else if (memberId != null && !memberId.isBlank()) {
+            conversationPage = conversationRepository.findUnassignedConversationsByTenantIdAndMemberId(tenantId, memberId, pageable);
+        } else {
+            return ConversationPageResponse.builder()
+                    .conversations(new ArrayList<>())
+                    .hasMore(false)
+                    .page(page)
+                    .build();
+        }
+
+        Set<String> contactIds = conversationPage.getContent().stream()
+                .map(Conversation::getContactId)
+                .filter(id -> id != null && !id.isBlank())
+                .collect(Collectors.toSet());
+
+        final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+        List<ConversationListResponse> content = conversationPage.getContent().stream()
+                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                .collect(Collectors.toList());
+
+        return ConversationPageResponse.builder()
+                .conversations(content)
+                .hasMore(conversationPage.hasNext())
+                .page(conversationPage.getNumber())
+                .build();
+    }
+
 
 
 }

@@ -96,10 +96,11 @@ public class ConversationController {
     @GetMapping("/tenant/{tenantId}/unassigned")
     public ApiResponse<?> getUnassignedConversationsByTenant(
             @PathVariable String tenantId,
-            @RequestParam(required = false) String memberId,
+            @RequestHeader("X-User-Id") String userId,
             @RequestParam(required = false) Integer page,
             @RequestParam(defaultValue = "15") int size) {
-      return   ApiResponse.success(conversationService.getUnassignedConversationsPaged(tenantId, memberId, page, size));
+        int pageNum = page != null ? page : 0;
+        return ApiResponse.success(conversationService.getSecureUnassignedConversationsPaged(tenantId, userId, pageNum, size));
     }
 
     @GetMapping("/inbox/{inboxId}")

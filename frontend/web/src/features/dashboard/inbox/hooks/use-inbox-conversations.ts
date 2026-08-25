@@ -50,7 +50,7 @@ export function useInboxConversations({
     } else if (inboxCategory.id === "mentions" && tenantId) {
       fetchPromise = conversationService.getMentionedConversationsPaged(tenantId, currentAgentId, 0, 15);
     } else if (inboxCategory.id === "unassigned" && tenantId) {
-      fetchPromise = conversationService.getUnassignedConversationsPaged(tenantId, currentAgentId, 0, 15);
+      fetchPromise = conversationService.getUnassignedConversationsPaged(tenantId, 0, 15);
     } else if (inboxCategory.id === "resolved" && tenantId) {
       fetchPromise = conversationService.getResolvedConversationsPaged(tenantId, 0, 15);
     } else if (inboxCategory.id === "spam" && tenantId) {
@@ -194,7 +194,7 @@ export function useInboxConversations({
       } else if (inboxCategory.id === "mentions" && tenantId) {
         res = await conversationService.getMentionedConversationsPaged(tenantId, currentAgentId, nextPage, 15);
       } else if (inboxCategory.id === "unassigned" && tenantId) {
-        res = await conversationService.getUnassignedConversationsPaged(tenantId, currentAgentId, nextPage, 15);
+        res = await conversationService.getUnassignedConversationsPaged(tenantId, nextPage, 15);
       } else if (inboxCategory.id === "resolved" && tenantId) {
         res = await conversationService.getResolvedConversationsPaged(tenantId, nextPage, 15);
       } else if (inboxCategory.id === "spam" && tenantId) {
