@@ -14,6 +14,7 @@ interface UseInboxRealtimeOptions {
   selectedConvId: string;
   inboxView: InboxCategoryInfo;
   setMessages: React.Dispatch<React.SetStateAction<Message[]>>;
+  realConversations: ConversationListItem[];
   setRealConversations: React.Dispatch<React.SetStateAction<ConversationListItem[]>>;
   setSelectedConversation: React.Dispatch<React.SetStateAction<any>>;
   setRealtimeRefreshKey: React.Dispatch<React.SetStateAction<number>>;
@@ -27,6 +28,7 @@ export function useInboxRealtime({
   selectedConvId,
   inboxView,
   setMessages,
+  realConversations,
   setRealConversations,
   setSelectedConversation,
   setRealtimeRefreshKey,
@@ -157,60 +159,54 @@ export function useInboxRealtime({
         });
 
         // If conversation is new and not in list yet, fetch item
-        setRealConversations((currentList) => {
-          if (!currentList.some((c) => c.id === targetId)) {
-            conversationService.getConversationById(targetId).then((item) => {
-              if (!item || !conversationMatchesInboxView(item, inboxView, currentAgentId)) return;
+        if (!realConversations.some((c) => c.id === targetId)) {
+          conversationService.getConversationById(targetId).then((item) => {
+            if (!item || !conversationMatchesInboxView(item, inboxView, currentAgentId)) return;
 
-              setRealConversations((updatedList) =>
-                reconcileConversationInVisibleList(updatedList, item.id, inboxView, currentAgentId, (current) => ({
-                  ...(current || item),
-                  ...item,
-                  lastMessageContent: displayContent,
-                  lastMessageSentAt: nowIso,
-                  lastMessageSenderType: senderType,
-                  unreadCount:
-                    targetId === selectedConvId
-                      ? 0
-                      : Math.max(1, item.unreadCount || current?.unreadCount || 0),
-                }))
-              );
-            });
-          }
-          return currentList;
-        });
+            setRealConversations((updatedList) =>
+              reconcileConversationInVisibleList(updatedList, item.id, inboxView, currentAgentId, (current) => ({
+                ...(current || item),
+                ...item,
+                lastMessageContent: displayContent,
+                lastMessageSentAt: nowIso,
+                lastMessageSenderType: senderType,
+                unreadCount:
+                  targetId === selectedConvId
+                    ? 0
+                    : Math.max(1, item.unreadCount || current?.unreadCount || 0),
+              }))
+            );
+          });
+        }
 
         if (!isAgentSender) {
           playChime();
 
-          setRealConversations((currentList) => {
-            const targetConv = currentList.find(
-              (c) => c.id === targetId || (targetId && c.id.toLowerCase() === targetId.toLowerCase())
+          const targetConv = realConversations.find(
+            (c) => c.id === targetId || (targetId && c.id.toLowerCase() === targetId.toLowerCase())
+          );
+          const contactName = targetConv?.contactName || incomingData.senderName || "Khách hàng mới";
+          const messageSnippet = displayContent || rawContent || "Có tin nhắn mới";
+
+          if (targetId !== selectedConvId || document.hidden) {
+            showToast({
+              conversationId: targetId,
+              contactName,
+              content: messageSnippet,
+              channelType: incomingData.channelType || targetConv?.channelType,
+            });
+
+            sendBrowserNotification(
+              `Tin nhắn mới từ ${contactName}`,
+              {
+                body: messageSnippet,
+                tag: targetId,
+              },
+              () => {
+                handleSelectCard(toCardChannel(incomingData.channelType || targetConv?.channelType), targetId);
+              }
             );
-            const contactName = targetConv?.contactName || incomingData.senderName || "Khách hàng mới";
-            const messageSnippet = displayContent || rawContent || "Có tin nhắn mới";
-
-            if (targetId !== selectedConvId || document.hidden) {
-              showToast({
-                conversationId: targetId,
-                contactName,
-                content: messageSnippet,
-                channelType: incomingData.channelType || targetConv?.channelType,
-              });
-
-              sendBrowserNotification(
-                `Tin nhắn mới từ ${contactName}`,
-                {
-                  body: messageSnippet,
-                  tag: targetId,
-                },
-                () => {
-                  handleSelectCard(toCardChannel(incomingData.channelType || targetConv?.channelType), targetId);
-                }
-              );
-            }
-            return currentList;
-          });
+          }
         }
       }
 
@@ -222,7 +218,7 @@ export function useInboxRealtime({
           setRealtimeRefreshKey((prev) => prev + 1);
 
           setRealConversations((prev) => {
-            const nextList = reconcileConversationInVisibleList(prev, targetConvId, inboxView, currentAgentId, (current) => {
+            return reconcileConversationInVisibleList(prev, targetConvId, inboxView, currentAgentId, (current) => {
               if (!current) return null;
 
               return {
@@ -248,22 +244,20 @@ export function useInboxRealtime({
                   : (updatedData.unreadCount !== undefined ? updatedData.unreadCount : current.unreadCount),
               };
             });
-
-            if (!prev.some((c) => c.id === targetConvId) && conversationMatchesInboxView(updatedData, inboxView, currentAgentId)) {
-              conversationService.getConversationById(targetConvId).then((item) => {
-                if (!item || !conversationMatchesInboxView(item, inboxView, currentAgentId)) return;
-
-                setRealConversations((currentList) =>
-                  reconcileConversationInVisibleList(currentList, item.id, inboxView, currentAgentId, (current) => ({
-                    ...(current || item),
-                    ...item,
-                  }))
-                );
-              });
-            }
-
-            return nextList;
           });
+
+          if (!realConversations.some((c) => c.id === targetConvId) && conversationMatchesInboxView(updatedData, inboxView, currentAgentId)) {
+            conversationService.getConversationById(targetConvId).then((item) => {
+              if (!item || !conversationMatchesInboxView(item, inboxView, currentAgentId)) return;
+
+              setRealConversations((currentList) =>
+                reconcileConversationInVisibleList(currentList, item.id, inboxView, currentAgentId, (current) => ({
+                  ...(current || item),
+                  ...item,
+                }))
+              );
+            });
+          }
 
           if (targetConvId === selectedConvId) {
             setSelectedConversation((prev: any) => {

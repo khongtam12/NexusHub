@@ -56,8 +56,8 @@ function ContentSection({
     setIsLoading(true);
     try {
       const result = await knowledgeContentService.searchContent({ ...params, page, size: PAGE_SIZE });
-      setContents(result.items);
-      setTotalElements(result.totalElements);
+      setContents(result.items || []);
+      setTotalElements(result.totalElements || 0);
     } catch (err) {
       console.error(`Failed to load content (${title})`, err);
     } finally {
@@ -79,7 +79,7 @@ function ContentSection({
     setPage(0);
   }, [paramsKey]);
 
-  const tableIds = useMemo(() => contents.map((c) => c.id), [contents]);
+  const tableIds = useMemo(() => (contents || []).map((c) => c.id), [contents]);
 
   if (hideWhenEmpty && hasLoadedOnce && !isLoading && totalElements === 0) {
     return null;
