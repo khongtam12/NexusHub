@@ -121,7 +121,7 @@ export function useInboxRealtime({
                 conversation_id: targetId,
                 content: displayContent,
                 sender_type: senderType,
-                direction: isInternalMsg ? "INTERNAL" : isAgentSender ? "OUTBOUND" : "INBOUND",
+                direction: (isInternalMsg || senderType === "SYSTEM") ? "INTERNAL" : isAgentSender ? "OUTBOUND" : "INBOUND",
                 sender_id: incomingData.senderId || "system",
                 delivery_status: "SENT",
                 sent_at: nowIso,
@@ -303,10 +303,10 @@ export function useInboxRealtime({
                   return prev.map((c) =>
                     c.id === item.id
                       ? {
-                          ...c,
-                          lastMessageContent: data.content || c.lastMessageContent,
-                          unreadCount: (c.unreadCount || 0) + 1,
-                        }
+                        ...c,
+                        lastMessageContent: data.content || c.lastMessageContent,
+                        unreadCount: (c.unreadCount || 0) + 1,
+                      }
                       : c
                   );
                 }

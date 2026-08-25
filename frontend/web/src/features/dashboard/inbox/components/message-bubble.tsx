@@ -52,10 +52,11 @@ export function MessageBubble({
   const [selectedImgIndex, setSelectedImgIndex] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
 
-  const isCustomer = message.sender_type === "CUSTOMER" || message.direction === "INBOUND";
-  const isBot = message.sender_type === "BOT";
-  const isAgent = message.sender_type === "AGENT" || message.direction === "OUTBOUND";
-  const isInternal = message.direction === "INTERNAL" || message.is_internal;
+  const isSystem = message.sender_type === "SYSTEM" || message.message_type === "SYSTEM";
+  const isCustomer = !isSystem && (message.sender_type === "CUSTOMER" || message.direction === "INBOUND");
+  const isBot = !isSystem && message.sender_type === "BOT";
+  const isAgent = !isSystem && (message.sender_type === "AGENT" || message.direction === "OUTBOUND");
+  const isInternal = !isSystem && (message.direction === "INTERNAL" || message.is_internal);
 
   const customerAvatar = message.sender_avatar || contactAvatarUrl;
 
@@ -109,6 +110,16 @@ export function MessageBubble({
       setIsModalOpen(true);
     }
   };
+
+  if (isSystem) {
+    return (
+      <div id={`msg-${message.id}`} className="flex justify-center my-3 w-full scroll-mt-20 transition-all duration-300">
+        <span className="bg-slate-800/40 text-slate-400 text-[11px] px-3.5 py-1.5 rounded-full border border-white/5 font-semibold tracking-wide shadow-sm">
+          📢 {message.content}
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div

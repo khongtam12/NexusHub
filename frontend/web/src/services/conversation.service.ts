@@ -578,6 +578,29 @@ export class ConversationService {
   }
 
 
+  async updateConversationStatus(
+    conversationId: string,
+    status: "BOT_HANDLED" | "PENDING_AGENT" | "AGENT_HANDLED" | "RESOLVED",
+    reason?: string
+  ): Promise<any> {
+    let trigger = "AGENT_TAKE_OVER";
+    if (status === "RESOLVED") {
+      trigger = "AGENT_RESOLVE";
+    } else if (status === "BOT_HANDLED") {
+      trigger = "AGENT_RETURN_TO_BOT";
+    } else if (status === "PENDING_AGENT") {
+      trigger = "AGENT_RETURN_TO_QUEUE";
+    }
+
+    const response = await apiClient.patch(`/conversations/${conversationId}/status`, {
+      toStatus: status,
+      trigger,
+      reason: reason || (status === "RESOLVED" ? "Agent resolved conversation" : "Agent updated conversation status")
+    });
+    return response.data;
+  }
+
+
 
 }
 

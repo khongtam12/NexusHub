@@ -3,12 +3,13 @@
 import { RefObject, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Theme, EmojiStyle, EmojiClickData } from "emoji-picker-react";
-import { Message } from "@/services/message.service";
-import { ConversationDetailItem } from "@/services/conversation.service";
+import { Message, messageService } from "@/services/message.service";
+import { ConversationDetailItem, conversationService } from "@/services/conversation.service";
 import { MessageBubble } from "./message-bubble";
 import { useMentionAgents } from "../hooks/use-mention-agents";
 import { MentionAutocomplete } from "./mention-autocomplete";
 import { MentionRange, MentionableAgent } from "../types/mention.types";
+import { Button } from "antd";
 
 const EmojiPicker = dynamic(() => import("emoji-picker-react"), {
   ssr: false,
@@ -400,9 +401,35 @@ export function ChatStream({
               ))}
             </div>
           )}
-          <button className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/5 text-slate-400 hover:text-white">
-            📊
-          </button>
+          {/* Nút Resolve chỉ hiển thị khi cuộc hội thoại đang Active (khác RESOLVED) */}
+          {selectedConversation &&
+            selectedConversation.status !== "RESOLVED" &&
+            selectedConversation.assignedAgentId === currentUserId && (
+              <Button
+                type="primary"
+                className="bg-emerald-600 hover:bg-emerald-500 border-none text-xs font-semibold rounded-lg h-8 px-3.5 m-auto"
+                onClick={async () => {
+                  try {
+                    await conversationService.updateConversationStatus(selectedConvId, "RESOLVED");
+                    await messageService.sendMessage({
+                      conversation_id: selectedConvId,
+                      direction: "INTERNAL",
+                      sender_type: "SYSTEM",
+                      sender_id: "system",
+                      content: "Cuộc hội thoại đã được đóng bởi Agent",
+                      message_type: "SYSTEM",
+                      delivery_status: "SENT",
+                      is_internal: true
+                    });
+                  } catch (err) {
+                    console.error("Failed to resolve conversation:", err);
+                  }
+                }}
+              >
+                Resolve
+              </Button>
+            )}
+
           <button className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/5 text-slate-400 hover:text-white">
             ⋮
           </button>
@@ -489,252 +516,284 @@ export function ChatStream({
 
         <div ref={messagesEndRef} />
       </div>
-
-      <div className="border-t border-white/5 p-3 bg-[#0d1017] shrink-0 relative">
-        {/* Active Reply Preview Banner */}
-        {replyingToMessage && (
-          <div className="flex items-center justify-between p-2 mb-2 rounded-xl bg-[#1c2230] border border-indigo-500/30 text-xs text-white shadow-lg animate-in fade-in duration-150">
-            <div className="flex flex-col truncate pr-2">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-300">
-                <span>💬</span>
-                <span>Đang trả lời {replyingToMessage.sender_name || "khách hàng"}</span>
-              </div>
-              <div className="truncate text-slate-300/90 italic text-[11px] mt-0.5">
-                "{replyingToMessage.content}"
-              </div>
-            </div>
-            <button
-              onClick={onCancelReply}
-              className="h-5 w-5 shrink-0 rounded-full hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center font-bold text-xs transition cursor-pointer"
-              title="Hủy trả lời"
-            >
-              ✕
-            </button>
-          </div>
-        )}
-
-        {/* Hidden Multiple File Input */}
-        <input
-          type="file"
-          ref={fileInputRef}
-          onChange={handleFileChange}
-          className="hidden"
-          multiple
-          accept="image/*,.pdf,.doc,.docx,.png,.jpg,.jpeg,.gif"
-        />
-
-        {/* Popovers for Emojis and Quick Replies */}
-        <div
-          className={`absolute bottom-14 left-3 z-30 shadow-2xl rounded-2xl overflow-hidden border border-white/10 ${showEmojiPicker ? "block" : "hidden"
-            }`}
-        >
-          <EmojiPicker
-            theme={Theme.DARK}
-            emojiStyle={EmojiStyle.NATIVE}
-            searchPlaceHolder="Tìm kiếm emoji..."
-            width={320}
-            height={380}
-            onEmojiClick={(emojiData: EmojiClickData) => {
-              handleSelectEmoji(emojiData.emoji);
+      {selectedConversation?.status === "RESOLVED" ? (
+        /* Banner hiển thị khi hội thoại đã đóng */
+        <div className="flex flex-col items-center justify-center p-6 bg-slate-900/60 border-t border-white/5 gap-2 text-center">
+          <span className="text-slate-400 text-xs font-medium">
+            Cuộc hội thoại này đã được đóng. Bạn không thể gửi tin nhắn mới.
+          </span>
+          <Button
+            type="link"
+            className="text-sky-400 hover:text-sky-300 font-semibold text-xs p-0 h-auto"
+            onClick={async () => {
+              try {
+                await conversationService.updateConversationStatus(selectedConvId, "AGENT_HANDLED");
+                // Gửi thêm 1 tin nhắn hệ thống ghi nhận sự kiện mở lại
+                await messageService.sendMessage({
+                  conversation_id: selectedConvId,
+                  direction: "INTERNAL",
+                  sender_type: "SYSTEM",
+                  sender_id: "system",
+                  content: "Cuộc hội thoại đã được mở lại bởi Agent",
+                  message_type: "SYSTEM",
+                  delivery_status: "SENT",
+                  is_internal: true
+                });
+              } catch (err) {
+                console.error("Failed to reopen conversation:", err);
+              }
             }}
-          />
+          >
+            Mở lại cuộc trò chuyện (Reopen)
+          </Button>
         </div>
-
-        {showQuickReplies && (
-          <div className="absolute bottom-14 left-10 z-30 bg-[#1a1f2c] border border-white/10 rounded-xl p-2.5 shadow-2xl w-72">
-            <div className="text-[11px] text-slate-400 font-semibold mb-2 flex justify-between items-center px-1">
-              <span>Câu trả lời nhanh</span>
+      ) : (
+        <div className="border-t border-white/5 p-3 bg-[#0d1017] shrink-0 relative">
+          {/* Active Reply Preview Banner */}
+          {replyingToMessage && (
+            <div className="flex items-center justify-between p-2 mb-2 rounded-xl bg-[#1c2230] border border-indigo-500/30 text-xs text-white shadow-lg animate-in fade-in duration-150">
+              <div className="flex flex-col truncate pr-2">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-300">
+                  <span>💬</span>
+                  <span>Đang trả lời {replyingToMessage.sender_name || "khách hàng"}</span>
+                </div>
+                <div className="truncate text-slate-300/90 italic text-[11px] mt-0.5">
+                  "{replyingToMessage.content}"
+                </div>
+              </div>
               <button
-                onClick={() => setShowQuickReplies(false)}
-                className="hover:text-white font-bold"
+                onClick={onCancelReply}
+                className="h-5 w-5 shrink-0 rounded-full hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center font-bold text-xs transition cursor-pointer"
+                title="Hủy trả lời"
               >
                 ✕
               </button>
             </div>
-            <div className="space-y-1 max-h-48 overflow-y-auto no-scrollbar">
-              {QUICK_REPLIES.map((reply, idx) => (
+          )}
+
+          {/* Hidden Multiple File Input */}
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileChange}
+            className="hidden"
+            multiple
+            accept="image/*,.pdf,.doc,.docx,.png,.jpg,.jpeg,.gif"
+          />
+
+          {/* Popovers for Emojis and Quick Replies */}
+          <div
+            className={`absolute bottom-14 left-3 z-30 shadow-2xl rounded-2xl overflow-hidden border border-white/10 ${showEmojiPicker ? "block" : "hidden"
+              }`}
+          >
+            <EmojiPicker
+              theme={Theme.DARK}
+              emojiStyle={EmojiStyle.NATIVE}
+              searchPlaceHolder="Tìm kiếm emoji..."
+              width={320}
+              height={380}
+              onEmojiClick={(emojiData: EmojiClickData) => {
+                handleSelectEmoji(emojiData.emoji);
+              }}
+            />
+          </div>
+
+          {showQuickReplies && (
+            <div className="absolute bottom-14 left-10 z-30 bg-[#1a1f2c] border border-white/10 rounded-xl p-2.5 shadow-2xl w-72">
+              <div className="text-[11px] text-slate-400 font-semibold mb-2 flex justify-between items-center px-1">
+                <span>Câu trả lời nhanh</span>
                 <button
-                  key={idx}
-                  onClick={() => handleSelectQuickReply(reply)}
-                  className="w-full text-left text-xs text-slate-300 hover:text-white hover:bg-white/10 p-2 rounded-lg transition border border-transparent hover:border-white/5 truncate"
+                  onClick={() => setShowQuickReplies(false)}
+                  className="hover:text-white font-bold"
                 >
-                  {reply}
+                  ✕
                 </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Teammate typing indicator */}
-        {presenceEnabled && typerAgents.length > 0 && (
-          <div className="text-[11px] text-amber-400 py-1 px-3 bg-amber-500/5 rounded-t-lg border-t border-x border-amber-500/10 animate-in slide-in-from-bottom duration-150 flex items-center gap-1.5 mb-[-4px] relative z-10 w-fit ml-2">
-            <span className="inline-block h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
-            <span>💬 {getTypingIndicatorText()}</span>
-          </div>
-        )}
-
-        {/* Sleek Compact Input Card */}
-        <div className={[
-          "relative flex flex-col rounded-xl bg-[#151923] border transition-all duration-200 p-2 shadow-inner",
-          isInternal
-            ? "border-amber-500/30 focus-within:border-amber-500/50 focus-within:ring-1 focus-within:ring-amber-500/30"
-            : "border-white/10 focus-within:border-sky-500/50 focus-within:ring-1 focus-within:ring-sky-500/30"
-        ].join(" ")}>
-          {isInternal && selectedMentionIds.length > 0 && (
-            <div className="mb-2 flex items-center">
-              <span className="ml-auto rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
-                {selectedMentionIds.length} mention
-              </span>
-            </div>
-          )}
-
-          {/* Selected Files Preview Badges (Compact Chips) */}
-          {currentFiles.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mb-2 pb-1.5 border-b border-white/5 max-h-24 overflow-y-auto no-scrollbar">
-              {currentFiles.map((file, idx) => (
-                <div
-                  key={`${file.name}-${idx}`}
-                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-sky-500/15 border border-sky-500/30 text-[11px] text-sky-300 max-w-xs truncate"
-                >
-                  <span className="text-xs">📎</span>
-                  <span className="truncate font-medium">{file.name}</span>
-                  <span className="text-[9px] text-slate-400">
-                    ({(file.size / 1024).toFixed(0)}KB)
-                  </span>
+              </div>
+              <div className="space-y-1 max-h-48 overflow-y-auto no-scrollbar">
+                {QUICK_REPLIES.map((reply, idx) => (
                   <button
-                    onClick={() => handleRemoveFile(idx)}
-                    className="text-slate-400 hover:text-red-400 font-bold ml-1"
-                    title="Gỡ file"
+                    key={idx}
+                    onClick={() => handleSelectQuickReply(reply)}
+                    className="w-full text-left text-xs text-slate-300 hover:text-white hover:bg-white/10 p-2 rounded-lg transition border border-transparent hover:border-white/5 truncate"
                   >
-                    ✕
+                    {reply}
                   </button>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           )}
 
-          <div className="relative">
-            {/* Text Area Input */}
-            <textarea
-              ref={textareaRef}
-              value={replyText}
-              onChange={(e) => {
-                const nextValue = e.target.value;
-                onChangeReplyText(nextValue);
-                updateMentionState(nextValue, e.currentTarget.selectionStart ?? nextValue.length);
-                handleLocalTyping();
-              }}
-              onClick={(e) => {
-                updateMentionState(replyText, e.currentTarget.selectionStart ?? replyText.length);
-              }}
-              onKeyUp={(e) => {
-                if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") {
+          {/* Teammate typing indicator */}
+          {presenceEnabled && typerAgents.length > 0 && (
+            <div className="text-[11px] text-amber-400 py-1 px-3 bg-amber-500/5 rounded-t-lg border-t border-x border-amber-500/10 animate-in slide-in-from-bottom duration-150 flex items-center gap-1.5 mb-[-4px] relative z-10 w-fit ml-2">
+              <span className="inline-block h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
+              <span>💬 {getTypingIndicatorText()}</span>
+            </div>
+          )}
+
+          {/* Sleek Compact Input Card */}
+          <div className={[
+            "relative flex flex-col rounded-xl bg-[#151923] border transition-all duration-200 p-2 shadow-inner",
+            isInternal
+              ? "border-amber-500/30 focus-within:border-amber-500/50 focus-within:ring-1 focus-within:ring-amber-500/30"
+              : "border-white/10 focus-within:border-sky-500/50 focus-within:ring-1 focus-within:ring-sky-500/30"
+          ].join(" ")}>
+            {isInternal && selectedMentionIds.length > 0 && (
+              <div className="mb-2 flex items-center">
+                <span className="ml-auto rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                  {selectedMentionIds.length} mention
+                </span>
+              </div>
+            )}
+
+            {/* Selected Files Preview Badges (Compact Chips) */}
+            {currentFiles.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 mb-2 pb-1.5 border-b border-white/5 max-h-24 overflow-y-auto no-scrollbar">
+                {currentFiles.map((file, idx) => (
+                  <div
+                    key={`${file.name}-${idx}`}
+                    className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-sky-500/15 border border-sky-500/30 text-[11px] text-sky-300 max-w-xs truncate"
+                  >
+                    <span className="text-xs">📎</span>
+                    <span className="truncate font-medium">{file.name}</span>
+                    <span className="text-[9px] text-slate-400">
+                      ({(file.size / 1024).toFixed(0)}KB)
+                    </span>
+                    <button
+                      onClick={() => handleRemoveFile(idx)}
+                      className="text-slate-400 hover:text-red-400 font-bold ml-1"
+                      title="Gỡ file"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="relative">
+              {/* Text Area Input */}
+              <textarea
+                ref={textareaRef}
+                value={replyText}
+                onChange={(e) => {
+                  const nextValue = e.target.value;
+                  onChangeReplyText(nextValue);
+                  updateMentionState(nextValue, e.currentTarget.selectionStart ?? nextValue.length);
+                  handleLocalTyping();
+                }}
+                onClick={(e) => {
                   updateMentionState(replyText, e.currentTarget.selectionStart ?? replyText.length);
-                }
-              }}
-              onKeyDown={(e) => {
-                if (showMentionPicker && filteredMentionAgents.length > 0) {
-                  if (e.key === "ArrowDown") {
-                    e.preventDefault();
-                    setMentionActiveIndex((prev) => (prev + 1) % filteredMentionAgents.length);
-                    return;
+                }}
+                onKeyUp={(e) => {
+                  if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") {
+                    updateMentionState(replyText, e.currentTarget.selectionStart ?? replyText.length);
                   }
-                  if (e.key === "ArrowUp") {
-                    e.preventDefault();
-                    setMentionActiveIndex(
-                      (prev) => (prev - 1 + filteredMentionAgents.length) % filteredMentionAgents.length
-                    );
-                    return;
+                }}
+                onKeyDown={(e) => {
+                  if (showMentionPicker && filteredMentionAgents.length > 0) {
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setMentionActiveIndex((prev) => (prev + 1) % filteredMentionAgents.length);
+                      return;
+                    }
+                    if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setMentionActiveIndex(
+                        (prev) => (prev - 1 + filteredMentionAgents.length) % filteredMentionAgents.length
+                      );
+                      return;
+                    }
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handleMentionSelect(filteredMentionAgents[mentionActiveIndex] || filteredMentionAgents[0]);
+                      return;
+                    }
+                    if (e.key === "Escape") {
+                      e.preventDefault();
+                      setShowMentionPicker(false);
+                      setMentionRange(null);
+                      return;
+                    }
                   }
+
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
-                    handleMentionSelect(filteredMentionAgents[mentionActiveIndex] || filteredMentionAgents[0]);
-                    return;
+                    handleSend();
                   }
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    setShowMentionPicker(false);
-                    setMentionRange(null);
-                    return;
-                  }
-                }
-
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSend();
-                }
-              }}
-              onPaste={handlePaste}
-              placeholder={
-                isInternal
-                  ? "Nhập ghi chú nội bộ... (Gõ @ để nhắc đến đồng nghiệp)"
-                  : "Nhập câu trả lời... (Nhấn Enter để gửi)"
-              }
-              rows={2}
-              className="w-full bg-transparent p-1 text-xs placeholder-slate-500 outline-none resize-none text-white leading-relaxed no-scrollbar"
-            />
-
-            <MentionAutocomplete
-              visible={showMentionPicker && filteredMentionAgents.length > 0}
-              agents={filteredMentionAgents}
-              activeIndex={mentionActiveIndex}
-              onSelect={handleMentionSelect}
-            />
-          </div>
-
-          {/* Bottom Toolbar & Action Buttons */}
-          <div className="flex justify-between items-center pt-1 mt-1 border-t border-white/5">
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                className="flex items-center gap-1 px-2 py-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 text-xs transition cursor-pointer"
-                title="Đính kèm tệp tin"
-              >
-                <span>📎</span>
-                <span className="text-[11px] font-medium hidden sm:inline">Đính kèm</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setShowEmojiPicker(!showEmojiPicker);
-                  setShowQuickReplies(false);
                 }}
-                className="h-7 w-7 rounded-lg text-slate-400 hover:text-yellow-400 hover:bg-white/10 flex items-center justify-center text-xs transition cursor-pointer"
-                title="Emoji"
-              >
-                🙂
-              </button>
+                onPaste={handlePaste}
+                placeholder={
+                  isInternal
+                    ? "Nhập ghi chú nội bộ... (Gõ @ để nhắc đến đồng nghiệp)"
+                    : "Nhập câu trả lời... (Nhấn Enter để gửi)"
+                }
+                rows={2}
+                className="w-full bg-transparent p-1 text-xs placeholder-slate-500 outline-none resize-none text-white leading-relaxed no-scrollbar"
+              />
 
-              <button
-                onClick={() => {
-                  setShowQuickReplies(!showQuickReplies);
-                  setShowEmojiPicker(false);
-                }}
-                className="h-7 w-7 rounded-lg text-slate-400 hover:text-sky-400 hover:bg-white/10 flex items-center justify-center text-xs transition cursor-pointer"
-                title="Câu trả lời nhanh"
-              >
-                💡
-              </button>
+              <MentionAutocomplete
+                visible={showMentionPicker && filteredMentionAgents.length > 0}
+                agents={filteredMentionAgents}
+                activeIndex={mentionActiveIndex}
+                onSelect={handleMentionSelect}
+              />
             </div>
 
-            <button
-              onClick={handleSend}
-              disabled={!replyText.trim() && currentFiles.length === 0}
-              className={[
-                "h-7 px-3.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer active:scale-95 shadow-sm",
-                replyText.trim() || currentFiles.length > 0
-                  ? isInternal
-                    ? "bg-amber-500 text-white hover:bg-amber-400 shadow-amber-500/20"
-                    : "bg-sky-500 text-white hover:bg-sky-400 shadow-sky-500/20"
-                  : "bg-white/5 text-slate-500 cursor-not-allowed",
-              ].join(" ")}
-            >
-              <span>{isInternal ? "Lưu note" : "Gửi"}</span>
-              <span className="text-[10px]">➔</span>
-            </button>
+            {/* Bottom Toolbar & Action Buttons */}
+            <div className="flex justify-between items-center pt-1 mt-1 border-t border-white/5">
+              <div className="flex items-center gap-1">
+                <button
+                  onClick={() => fileInputRef.current?.click()}
+                  className="flex items-center gap-1 px-2 py-1 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 text-xs transition cursor-pointer"
+                  title="Đính kèm tệp tin"
+                >
+                  <span>📎</span>
+                  <span className="text-[11px] font-medium hidden sm:inline">Đính kèm</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    setShowEmojiPicker(!showEmojiPicker);
+                    setShowQuickReplies(false);
+                  }}
+                  className="h-7 w-7 rounded-lg text-slate-400 hover:text-yellow-400 hover:bg-white/10 flex items-center justify-center text-xs transition cursor-pointer"
+                  title="Emoji"
+                >
+                  🙂
+                </button>
+
+                <button
+                  onClick={() => {
+                    setShowQuickReplies(!showQuickReplies);
+                    setShowEmojiPicker(false);
+                  }}
+                  className="h-7 w-7 rounded-lg text-slate-400 hover:text-sky-400 hover:bg-white/10 flex items-center justify-center text-xs transition cursor-pointer"
+                  title="Câu trả lời nhanh"
+                >
+                  💡
+                </button>
+              </div>
+
+              <button
+                onClick={handleSend}
+                disabled={!replyText.trim() && currentFiles.length === 0}
+                className={[
+                  "h-7 px-3.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer active:scale-95 shadow-sm",
+                  replyText.trim() || currentFiles.length > 0
+                    ? isInternal
+                      ? "bg-amber-500 text-white hover:bg-amber-400 shadow-amber-500/20"
+                      : "bg-sky-500 text-white hover:bg-sky-400 shadow-sky-500/20"
+                    : "bg-white/5 text-slate-500 cursor-not-allowed",
+                ].join(" ")}
+              >
+                <span>{isInternal ? "Lưu note" : "Gửi"}</span>
+                <span className="text-[10px]">➔</span>
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
     </section>
   );
 }
