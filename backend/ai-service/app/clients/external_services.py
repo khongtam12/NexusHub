@@ -48,10 +48,14 @@ async def get_contact(contact_id: str, tenant_id: str) -> dict:
 
 
 async def get_conversation(conversation_id: str, tenant_id: str) -> dict:
-    """api-contract-v0.1.md §3.2 — GET /api/v1/conversations/{id}."""
+    """api-contract-v0.1.md §3.2 — GET /api/v1/conversations/{id}.
+
+    Không gửi X-Tenant-Id vì ai-service chưa biết tenant thật của conversation
+    tại thời điểm gọi (event Redis không mang tenant context). conversation-service
+    sẽ fallback tìm theo conversationId đơn thuần và trả tenantId thật trong body.
+    """
     response = await client.get(
         f"{settings.conversation_service_base_url}/api/v1/conversations/{conversation_id}",
-        headers={"X-Tenant-Id": tenant_id},
         timeout=_TIMEOUT,
     )
     response.raise_for_status()

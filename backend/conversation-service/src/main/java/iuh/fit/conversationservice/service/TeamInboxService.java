@@ -32,14 +32,27 @@ public class TeamInboxService {
     private final TeamInboxChannelMappingRepository mappingRepository;
     private final MembershipClient membershipClient;
     private final ConversationOutboxRepository conversationOutboxRepository;
+
     @Transactional
     public void mapChannelToInbox(String tenantId, String inboxId, String channelId) {
-        if (inboxId == null || inboxId.isBlank() || channelId == null || channelId.isBlank()) return;
+        if (inboxId == null || inboxId.isBlank() || channelId == null || channelId.isBlank())
+            return;
 
         TeamInbox teamInbox = teamInboxRepository.findById(inboxId)
                 .orElseThrow(() -> new IllegalArgumentException("Team Inbox không tồn tại với ID: " + inboxId));
 
-        mappingRepository.findByChannelId(channelId).ifPresent(mappingRepository::delete);
+        Optional<TeamInboxChannelMapping> existingOpt = mappingRepository.findByChannelId(channelId);
+        if (existingOpt.isPresent()) {
+            TeamInboxChannelMapping existing = existingOpt.get();
+            // Channel đã được map vào đúng inbox này → không cần làm gì thêm
+            if (existing.getInbox().getId().equals(inboxId)) {
+                return;
+            }
+            // Channel đang map sang inbox khác → xóa cũ, flush ngay để tránh
+            // Hibernate INSERT-before-DELETE gây duplicate key constraint
+            mappingRepository.delete(existing);
+            mappingRepository.flush();
+        }
 
         TeamInboxChannelMapping mapping = TeamInboxChannelMapping.builder()
                 .tenantId(tenantId)
@@ -85,8 +98,6 @@ public class TeamInboxService {
 
     @Transactional
     public TeamInbox save(CreateTeamInboxRequest teamInbox) {
-
-
 
         TeamInbox team = TeamInbox.builder()
                 .assignmentMethod(teamInbox.getAssignmentMethod() != null ? teamInbox.getAssignmentMethod()
@@ -157,7 +168,6 @@ public class TeamInboxService {
             }
         }
 
-
         if (teamInbox.getChannelIds() != null && !teamInbox.getChannelIds().isEmpty()) {
             for (String channelId : teamInbox.getChannelIds()) {
                 TeamInboxChannelMapping mapping = TeamInboxChannelMapping.builder()
@@ -172,17 +182,17 @@ public class TeamInboxService {
     }
 
     public List<TenantInboxResponse> getInboxesByTenantId(String tenantId) {
-       List<TeamInbox> list= teamInboxRepository.findByTenantIdAndIsArchivedFalse(tenantId);
-       return list.stream().map(inbox-> tenantInboxMapper.toTenantInboxResponse(inbox)).toList();
-
-
+        List<TeamInbox> list = teamInboxRepository.findByTenantIdAndIsArchivedFalse(tenantId);
+        return list.stream().map(inbox -> tenantInboxMapper.toTenantInboxResponse(inbox)).toList();
 
     }
+
     public List<TenantInboxResponse> getAllInboxesByMemberId(String memberId) {
-        List<TenantInboxResponse> list= teamInboxRepository.findByMemberIdAndIsArchivedFalse(memberId);
+        List<TenantInboxResponse> list = teamInboxRepository.findByMemberIdAndIsArchivedFalse(memberId);
         return list;
 
     }
+
     public void createTeamInboxMember(AssignMemberInboxesRequest teamInbox) {
         if (teamInbox.getPrimaryInbox() != null && !teamInbox.getPrimaryInbox().isBlank()) {
             TeamInboxMember memberPri = TeamInboxMember.builder()
@@ -208,6 +218,7 @@ public class TeamInboxService {
             teamInboxMemberRepository.save(memberSec);
         }
     }
+
     @Transactional(readOnly = true)
     public List<TeamInboxMemberResponse> getMembersByInboxId(String inboxId, String memberId) {
         List<TeamInboxMember> members = teamInboxMemberRepository.findByInboxId(inboxId);
@@ -281,20 +292,25 @@ public class TeamInboxService {
         Map<String, TeammateClientResponse> teammateMap = new HashMap<>();
         if (tenantId != null && !tenantId.isBlank()) {
             try {
-                List<TeammateClientResponse> teammates = membershipClient.getTeammatesByTenant(tenantId,null);
+                List<TeammateClientResponse> teammates = membershipClient.getTeammatesByTenant(tenantId, null);
                 if (teammates != null) {
                     for (TeammateClientResponse t : teammates) {
-                        if (t.getAgentId() != null) teammateMap.put(t.getAgentId(), t);
-                        if (t.getUserId() != null) teammateMap.put(t.getUserId(), t);
-                        if (t.getId() != null) teammateMap.put(t.getId(), t);
+                        if (t.getAgentId() != null)
+                            teammateMap.put(t.getAgentId(), t);
+                        if (t.getUserId() != null)
+                            teammateMap.put(t.getUserId(), t);
+                        if (t.getId() != null)
+                            teammateMap.put(t.getId(), t);
                     }
                 }
             } catch (Exception e) {
-                log.warn("Could not fetch teammate details from membership-service for tenantId={}: {}", tenantId, e.getMessage());
+                log.warn("Could not fetch teammate details from membership-service for tenantId={}: {}", tenantId,
+                        e.getMessage());
             }
         }
         return teammateMap;
     }
+
     private String toJson(Map<String, Object> event) {
         try {
             return new ObjectMapper().writeValueAsString(event);
@@ -302,6 +318,7 @@ public class TeamInboxService {
             throw new RuntimeException("Failed to serialize realtime event", e);
         }
     }
+
     @Transactional(readOnly = true)
     public TeamInboxDetailResponse getInboxById(String inboxId) {
         TeamInbox inbox = teamInboxRepository.findById(inboxId)
@@ -351,6 +368,7 @@ public class TeamInboxService {
         TeamInbox saved = teamInboxRepository.save(inbox);
         return mapToDetailResponse(saved);
     }
+
     @Transactional(readOnly = true)
     public List<TeamInboxDetailResponse> getDetailedInboxesByTenantId(String tenantId) {
         List<TeamInbox> list = teamInboxRepository.findByTenantIdAndIsArchivedFalse(tenantId);
@@ -359,13 +377,13 @@ public class TeamInboxService {
                 .collect(Collectors.toList());
     }
 
-
     @Transactional(readOnly = true)
     public PaginatedTeammateWorkload getTeammateWorkloadsPaged(
             String tenantId, String query, String inboxId, int page, int size) {
 
         List<TeammateClientResponse> teammates = membershipClient.getTeammatesByTenant(tenantId, query);
-        if (teammates == null) teammates = new ArrayList<>();
+        if (teammates == null)
+            teammates = new ArrayList<>();
 
         // 2. Nếu có lọc theo inboxId, chỉ giữ lại các thành viên thuộc inbox đó
         if (inboxId != null && !inboxId.isBlank() && !"all".equalsIgnoreCase(inboxId)) {
@@ -376,7 +394,8 @@ public class TeamInboxService {
 
             teammates = teammates.stream()
                     .filter(t -> {
-                        String id = t.getAgentId() != null ? t.getAgentId() : (t.getUserId() != null ? t.getUserId() : t.getId());
+                        String id = t.getAgentId() != null ? t.getAgentId()
+                                : (t.getUserId() != null ? t.getUserId() : t.getId());
                         return id != null && memberIdsInInbox.contains(id);
                     })
                     .collect(Collectors.toList());
@@ -385,20 +404,18 @@ public class TeamInboxService {
         int totalElements = teammates.size();
         int totalPages = (int) Math.ceil((double) totalElements / size);
 
-
         int start = Math.min(page * size, totalElements);
         int end = Math.min(start + size, totalElements);
         List<TeammateClientResponse> pagedTeammates = teammates.subList(start, end);
 
-
         List<TeamInbox> allInboxes = teamInboxRepository.findByTenantIdAndIsArchivedFalse(tenantId);
 
-
         List<TeammateWorkloadResponse> content = pagedTeammates.stream().map(t -> {
-            String agentId = t.getAgentId() != null ? t.getAgentId() : (t.getUserId() != null ? t.getUserId() : t.getId());
+            String agentId = t.getAgentId() != null ? t.getAgentId()
+                    : (t.getUserId() != null ? t.getUserId() : t.getId());
 
-
-            List<TeamInboxMember> memberRecords = teamInboxMemberRepository.findByTenantIdAndMemberId(tenantId, agentId);
+            List<TeamInboxMember> memberRecords = teamInboxMemberRepository.findByTenantIdAndMemberId(tenantId,
+                    agentId);
 
             List<TeammateInboxLimit> limits = memberRecords.stream()
                     .filter(m -> m.getInbox() != null)
@@ -406,7 +423,9 @@ public class TeamInboxService {
                             .id(m.getInbox().getId())
                             .name(m.getInbox().getName())
                             .isPrimary(m.isPrimary())
-                            .maxAssignmentLimit(m.getInbox().getMaxAssignmentLimit() != null ? m.getInbox().getMaxAssignmentLimit() : 0)
+                            .maxAssignmentLimit(
+                                    m.getInbox().getMaxAssignmentLimit() != null ? m.getInbox().getMaxAssignmentLimit()
+                                            : 0)
                             .build())
                     .collect(Collectors.toList());
 
@@ -449,6 +468,5 @@ public class TeamInboxService {
                 .members(memberResponses)
                 .build();
     }
-
 
 }

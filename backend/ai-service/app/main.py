@@ -20,7 +20,12 @@ Python's handler-of-last-resort. Configured once here, at the actual process
 entrypoint — not in individual modules.
 """
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import logging
+
 
 # Must run before any other import in this file. `basicConfig()` is a no-op
 # once `logging.root.handlers` is non-empty — found 2026-08-18: one of
@@ -65,12 +70,13 @@ from app.clients import trace
 from app.ingestion.knowledge_sync import handle_content_changed, resync_tenant
 from app.ingestion.seed import content_document_id
 from app.orchestrator import handle_turn
+from app.clients import process_events as pe
 
 logger = logging.getLogger(__name__)
 
 
 async def _on_flush(turn: redis_subscriber.CoalescedTurn) -> None:
-    await handle_turn(turn.conversation_id, turn.inbound_message_id, turn.turn_raw_text)
+    await handle_turn(turn.conversation_id, turn.inbound_message_id, turn.turn_raw_text, turn.tenant_id)
 
 
 async def _cancel_and_await(task: asyncio.Task, *, name: str) -> None:
@@ -105,6 +111,7 @@ async def lifespan(app: FastAPI):
         await osc.close()
         await trace.close()
         await analytics_store.close()
+        await pe.close()
 
 
 app = FastAPI(title="ai-service", version="0.1.0", lifespan=lifespan)
@@ -213,3 +220,10 @@ async def copilot_suggest_endpoint(
     tenant_id = _require_tenant_id(x_tenant_id)
     result = await copilot_suggest.suggest(request.query, tenant_id)
     return JSONResponse(result.model_dump(mode="json"))
+
+
+if __name__ == "__main__":
+    import uvicorn
+    from app.config import settings
+    uvicorn.run("app.main:app", host="0.0.0.0", port=settings.port, reload=True)
+

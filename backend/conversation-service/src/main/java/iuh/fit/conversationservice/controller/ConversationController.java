@@ -22,14 +22,15 @@ public class ConversationController {
     }
 
     @PostMapping
-    public ApiResponse<ConversationDetailResponse> createConversation(@RequestBody ConversationRequest rq) throws JsonProcessingException {
+    public ApiResponse<ConversationDetailResponse> createConversation(@RequestBody ConversationRequest rq)
+            throws JsonProcessingException {
         ConversationDetailResponse response = conversationService.createConversation(rq);
         return ApiResponse.created(response);
     }
 
     @GetMapping("/{id}")
     public ApiResponse<ConversationDetailResponse> getConversationById(@PathVariable String id,
-            @RequestHeader("X-Tenant-Id") String tenantId) {
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId) {
         return ApiResponse.success(conversationService.getConversationById(id, tenantId));
     }
 
@@ -43,6 +44,7 @@ public class ConversationController {
         }
         return ApiResponse.success(conversationService.getAllConversationsByAgentId(agentId));
     }
+
     @PatchMapping("/{id}/status")
     public ApiResponse<ConversationDetailResponse> updateStatus(
             @PathVariable String id,
@@ -67,9 +69,9 @@ public class ConversationController {
             @RequestParam String contactId,
             @RequestParam(required = false, defaultValue = "WEB_WIDGET") String channelType,
             @RequestParam(value = "tenantId", required = false) String tenantId,
-            @RequestParam(value = "channelId", required = false) String channelId
-            ) {
-        String conversationId = conversationService.getOrCreateActiveConversation(contactId, channelType, tenantId, channelId);
+            @RequestParam(value = "channelId", required = false) String channelId) {
+        String conversationId = conversationService.getOrCreateActiveConversation(contactId, channelType, tenantId,
+                channelId);
         return ResponseEntity.ok(conversationId);
     }
 
@@ -88,7 +90,8 @@ public class ConversationController {
             @RequestParam(required = false) Integer page,
             @RequestParam(defaultValue = "15") int size) {
         if (page != null) {
-            return ApiResponse.success(conversationService.getUnassignedConversationsPaged(tenantId, memberId,page, size));
+            return ApiResponse
+                    .success(conversationService.getUnassignedConversationsPaged(tenantId, memberId, page, size));
         }
         return ApiResponse.success(conversationService.getUnassignedConversations(tenantId));
     }
@@ -100,7 +103,8 @@ public class ConversationController {
             @RequestParam(required = false) Integer page,
             @RequestParam(defaultValue = "15") int size) {
         int pageNum = page != null ? page : 0;
-        return ApiResponse.success(conversationService.getSecureUnassignedConversationsPaged(tenantId, userId, pageNum, size));
+        return ApiResponse
+                .success(conversationService.getSecureUnassignedConversationsPaged(tenantId, userId, pageNum, size));
     }
 
     @GetMapping("/inbox/{inboxId}")
@@ -135,18 +139,21 @@ public class ConversationController {
             @RequestParam(defaultValue = "15") int size) {
         return ApiResponse.success(conversationService.getAllConvesationActive(tenantId, page, size));
     }
+
     @PutMapping("/{id}/assign")
     public ApiResponse<ConversationDetailResponse> assignAgent(
             @PathVariable String id,
             @RequestBody AssignAgentRequest request) {
         return ApiResponse.success(conversationService.assignAgent(id, request.getAgentId(), request.getVersion()));
     }
+
     @PutMapping("/{id}/inbox")
     public ApiResponse<ConversationDetailResponse> changeConversationInbox(
             @PathVariable String id,
             @RequestBody ChangeConversationInboxRequest request) {
         return ApiResponse.success(conversationService.changeConversationInbox(id, request.getInboxId()));
     }
+
     @GetMapping("/mentions")
     public ApiResponse<?> getMentions(
             @RequestParam String tenantId,
@@ -176,6 +183,7 @@ public class ConversationController {
         conversationService.markConversationMentionsAsRead(id, agentId);
         return ApiResponse.success(null);
     }
+
     @PutMapping("/agent-status")
     public ApiResponse<Void> updateAgentStatus(
             @RequestParam String agentId,
@@ -183,6 +191,5 @@ public class ConversationController {
         conversationService.updateAgentStatus(agentId, status);
         return ApiResponse.success(null);
     }
-
 
 }

@@ -33,14 +33,19 @@ to `_EMBEDDERS` / `_RERANKERS`, point ROLE_CONFIG at it. `_embed_openai` is
 a stub for exactly this; there is currently only one reranker provider
 wired (Cohere), so no stub exists yet for a second.
 """
-
 from __future__ import annotations
 
+import asyncio
+import logging
 from enum import Enum
-from typing import Any
+from typing import Any, Callable
+
+import httpx
 
 from app.clients.http import client as http_client
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 class Provider(str, Enum):
@@ -85,6 +90,7 @@ class Role(str, Enum):
 # steps) and `embedContent` is a separate Gemini quota bucket from
 # `generateContent`, so Embedding never competed with Generator/Router/
 # Verifier for the 20/day budget above.
+
 ROLE_CONFIG: dict[Role, tuple[Provider, str]] = {
     Role.GENERATOR: (Provider.OPENAI, "gpt-5-mini"),
     Role.ROUTER: (Provider.OPENAI, "gpt-5-mini"),
@@ -92,6 +98,30 @@ ROLE_CONFIG: dict[Role, tuple[Provider, str]] = {
     Role.EMBEDDING: (Provider.GEMINI, "gemini-embedding-001"),
     Role.RERANKER: (Provider.COHERE, "rerank-v4.0-pro"),
 }
+
+ROLE_FALLBACK_CONFIG: dict[Role, list[tuple[Provider, str]]] = {
+    Role.GENERATOR: [
+        (Provider.OPENAI, "gpt-5-mini"),      # primary
+        (Provider.GEMINI, "gemini-2.5-flash"), # fallback
+    ],
+    Role.ROUTER: [
+        (Provider.OPENAI, "gpt-5-mini"),
+        (Provider.GEMINI, "gemini-2.5-flash"),
+    ],
+    Role.VERIFIER: [
+        (Provider.GEMINI, "gemini-2.5-flash"),
+        (Provider.OPENAI, "gpt-5-mini"),
+    ],
+    Role.EMBEDDING: [
+        (Provider.GEMINI, "gemini-embedding-001"),
+    ],
+    Role.RERANKER: [
+        (Provider.COHERE, "rerank-v4.0-pro"),
+    ],
+}
+_RETRIABLE_STATUS = {429, 500, 502, 503, 504}
+_MAX_RETRIES_PER_PROVIDER = 2
+_RETRY_DELAY_SECONDS = 1.0
 
 EMBEDDING_DIM = 768  # smallest of gemini-embedding-001's recommended MRL sizes (768/1536/3072)
 
@@ -203,12 +233,53 @@ async def _structured_call(role: Role, prompt: str, schema: dict[str, Any]) -> s
     provider, model = ROLE_CONFIG[role]
     return await _CALLERS[provider](model, prompt, schema)
 
+async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict[str, Any]) -> str:
+    """
+    Gọi structured call với cơ chế fallback tự động.
+
+    Luồng hoạt động:
+    1. Lấy danh sách fallback từ ROLE_FALLBACK_CONFIG[role]
+    2. Với mỗi (provider, model), thử tối đa _MAX_RETRIES_PER_PROVIDER lần
+    3. Nếu nhận 429/5xx -> sleep rồi retry, sau đó chuyển provider tiếp theo
+    4. Nếu tất cả đều thất bại -> raise exception cuối cùng
+
+    Lý do không thay _structured_call trực tiếp: Embedding và Reranker
+    có shape request/response khác, không dùng _CALLERS dispatch table,
+    nên giữ hai đường riêng biệt.
+    """
+    candidates = ROLE_FALLBACK_CONFIG.get(role, [(ROLE_CONFIG[role][0], ROLE_CONFIG[role][1])])
+    last_exc: Exception | None = None
+
+    for provider, model in candidates:
+        caller = _CALLERS.get(provider)
+        if caller is None:
+            continue
+        for attempt in range(_MAX_RETRIES_PER_PROVIDER):
+            try:
+                return await caller(model, prompt, schema)
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code in _RETRIABLE_STATUS:
+                    last_exc = exc
+                    wait = _RETRY_DELAY_SECONDS * (2 ** attempt)  # exponential backoff
+                    logger.warning(
+                        "role=%s provider=%s status=%d attempt=%d, retrying in %.1fs",
+                        role, provider, exc.response.status_code, attempt + 1, wait
+                    )
+                    await asyncio.sleep(wait)
+                else:
+                    raise  # 4xx không phải rate limit -> không retry
+            except httpx.TimeoutException as exc:
+                last_exc = exc
+                logger.warning("role=%s provider=%s timeout attempt=%d", role, provider, attempt + 1)
+        logger.warning("role=%s provider=%s exhausted retries, trying next", role, provider)
+
+    raise last_exc or RuntimeError(f"All providers exhausted for role={role}")
 
 async def generate_draft(prompt: str, response_schema: dict) -> str:
     """Structured-output call to whichever provider ROLE_CONFIG[GENERATOR]
     names. Returns raw JSON text — parsing into DraftSentence objects is the
     caller's job (app/pipeline/generation.py, task 3.5)."""
-    return await _structured_call(Role.GENERATOR, prompt, response_schema)
+    return await _structured_call_with_fallback(Role.GENERATOR, prompt, response_schema)
 
 
 async def route_call(prompt: str, response_schema: dict) -> str:
@@ -216,7 +287,7 @@ async def route_call(prompt: str, response_schema: dict) -> str:
     names. Used by both route() and check_coverage() in
     app/pipeline/router.py (task 3.2) — same role, two decorrelated calls
     (§5.4), different prompt/schema each time."""
-    return await _structured_call(Role.ROUTER, prompt, response_schema)
+    return await _structured_call_with_fallback(Role.ROUTER, prompt, response_schema)
 
 
 async def verify_claim(claim: str, source_text: str) -> str:
@@ -226,7 +297,7 @@ async def verify_claim(claim: str, source_text: str) -> str:
     VerifierVerdict is the caller's job
     (app/pipeline/verification.py::verify_b, task 3.6)."""
     prompt = f"{_VERIFY_SYSTEM_PROMPT}\n\nCLAIM: {claim}\nNGUỒN: {source_text}"
-    return await _structured_call(Role.VERIFIER, prompt, _VERIFY_RESPONSE_SCHEMA)
+    return await _structured_call_with_fallback(Role.VERIFIER, prompt, _VERIFY_RESPONSE_SCHEMA)
 
 
 # --- Embedding ----------------------------------------------------------

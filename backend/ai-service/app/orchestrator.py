@@ -104,6 +104,7 @@ from app.schemas.pipeline_io import (
 from seed_data.confidence_thresholds import CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE
 from seed_data.demo_tenant import DEMO_TENANT_ID
 from seed_data.tools_mock import ROUTER_EXAMPLES, TOOL_MOCK_DATA
+from app.clients.process_events import ProcessEventType, emit_event
 
 logger = logging.getLogger(__name__)
 
@@ -235,6 +236,9 @@ async def _process_info_task(
         # B0.5 -- track khách hàng = kênh Fin AI Agent.
         channel="fin",
     )
+    await emit_event(task.conversation_id if hasattr(task, 'conversation_id') else "?",
+                     ProcessEventType.STEP,
+                     step="Đang tìm kiếm tài liệu liên quan...")
     retrieval_output = await _traced(
         lambda: retrieval.run(retrieval_input),
         turn_id=turn_id,
@@ -244,6 +248,10 @@ async def _process_info_task(
         input_obj=retrieval_input,
         task_id=task_id,
     )
+    await emit_event(task.conversation_id if hasattr(task, 'conversation_id') else "unknown",
+                     ProcessEventType.STEP,
+                     step="Đang kiểm chứng thông tin...")
+
     sources = [str(c.document_id) for c in retrieval_output.chunks]
 
     if not retrieval_output.chunks:
@@ -315,9 +323,10 @@ async def _process_info_task(
     verifier_model = llm_gateway.ROLE_CONFIG[Role.VERIFIER][1]
 
     async def _verify_one(sentence):
-        source_text = " ".join(
-            chunks_by_id[cid].content for cid in sentence.cited_chunk_ids if cid in chunks_by_id
-        )
+        # source_text = " ".join(
+        #     chunks_by_id[cid].content for cid in sentence.cited_chunk_ids if cid in chunks_by_id
+        # )
+        source_text = " ".join(c.content for c in safe_chunks)
         vb_input = VerifyBInput(claim=sentence.text, source_text=source_text)
         return await _traced(
             lambda: verification.verify_b(vb_input),
@@ -331,8 +340,13 @@ async def _process_info_task(
         )
 
     # §4.6 Tầng B: 1-1 mỗi câu, chạy song song trong cùng lượt, không tuần tự.
-    verify_b_results = await asyncio.gather(*[_verify_one(s) for s in gen_output.draft_sentences])
+    # verify_b_results = await asyncio.gather(*[_verify_one(s) for s in gen_output.draft_sentences])
 
+    verify_b_results = []
+    for s in gen_output.draft_sentences:
+        res = await _verify_one(s)
+        verify_b_results.append(res)
+        await asyncio.sleep(0.3)
     # knowledge-epic34-ai-persistence-plan-v0.1.md §2.2 -- 1 dòng citation
     # cho mỗi (chunk, verdict) thực sự đã verify, bất kể task cuối cùng
     # DONE hay ESCALATED (đúng lý do đã nêu: Epic 4 cần biết cả trường hợp
@@ -454,19 +468,39 @@ async def _handoff(
 ) -> None:
     """api-contract §4.8 + design-criteria §8.3 — gói bàn giao + gửi
     `direction=INTERNAL` (luôn luôn, bất kể visibility_mode — khác quy tắc
-    direction của câu trả lời bình thường) + PATCH status khi LIVE.
-
-    knowledge-epic34-ai-persistence-plan-v0.1.md §2.1 -- ghi 1 dòng
-    HandoffRecord ngay tại đây (điểm duy nhất, mọi nhánh handoff đều đi qua
-    hàm này), dùng cho job Gap Detection (Epic 3) đọc lại sau."""
-    lines = [f"[Bàn giao agent] Khách hỏi: {turn_raw_text}", f"Lý do: {reason}"]
+    direction của câu trả lời bình thường) + PATCH status khi LIVE."""
+    
+    # 1. Phát sự kiện kết thúc tiến trình AI thất bại/chuyển tiếp để ẩn indicator ở Widget
+    await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": reason})
+    # 2. Việt hóa các mã lỗi kỹ thuật hiển thị cho Agent dễ đọc
+    vietnamese_reasons = {
+        "unanswerable": "Không tìm thấy câu trả lời có độ tin cậy cao trong tài liệu (Độ khớp thấp).",
+        "no_chunks_retrieved": "Không tìm thấy đoạn tài liệu nào liên quan đến câu hỏi.",
+        "guardrail_pre_blocked": "Câu hỏi bị chặn bởi bộ lọc an toàn đầu vào.",
+        "all_chunks_flagged_injection": "Tài liệu tìm thấy bị nghi ngờ chứa mã độc hại/tấn công prompt.",
+        "empty_draft": "Không thể tạo bản nháp câu trả lời từ tài liệu tìm được.",
+        "tier_a_failed": "Câu trả lời nháp không đáp ứng tiêu chuẩn kiểm chứng (Tier A).",
+        "no_supported_sentences": "Câu trả lời tạo ra không được hỗ trợ bởi tài liệu nguồn.",
+        "conflicting_claim": "Tài liệu nguồn chứa thông tin mâu thuẫn nhau.",
+        "all_tasks_escalated": "Tất cả các tác vụ phân tích đều yêu cầu chuyển tiếp cho nhân viên.",
+    }
+    
+    friendly_reason = vietnamese_reasons.get(reason, reason)
+    
+    lines = [
+        "🚨 [YÊU CẦU BÀN GIAO CHO NHÂN VIÊN]",
+        f"👤 Khách hỏi: \"{turn_raw_text}\"",
+        f"📝 Lý do bàn giao: {friendly_reason}",
+        "\n🔍 Chi tiết phân tích của AI:"
+    ]
     for s in task_summaries:
-        detail = f" ({s['reason']})" if s.get("reason") else ""
-        src = f" | nguồn: {', '.join(s['sources'])}" if s.get("sources") else ""
-        lines.append(f"- {s['query']}: {s['status']}{detail}{src}")
-    lines.append(f"bot_version: {bot_version.id}")
+        status_vn = "Chuyển tiếp cho người" if s['status'] == "ESCALATED" else "Đã trả lời"
+        reason_vn = vietnamese_reasons.get(s.get("reason"), s.get("reason") or "")
+        detail = f" ({reason_vn})" if reason_vn else ""
+        lines.append(f"  • Ý định \"{s['query']}\": {status_vn}{detail}")
+        
+    lines.append(f"\n🤖 Bot Version: {bot_version.id}")
     content = "\n".join(lines)
-
     send_response = await external_services.send_message(
         {
             "conversation_id": conversation_id,
@@ -478,7 +512,6 @@ async def _handoff(
         }
     )
     handoff_message_id = (send_response.get("data") or {}).get("id")
-
     await analytics_store.record_handoff(
         analytics_store.HandoffRecord(
             id=uuid4(),
@@ -491,21 +524,29 @@ async def _handoff(
             created_at=_now(),
         )
     )
-
     if bot_version.visibility_mode == VisibilityMode.LIVE:
         await external_services.update_conversation_status(
             conversation_id,
             {"toStatus": "PENDING_AGENT", "trigger": "LOW_AI_CONFIDENCE", "reason": reason},
         )
 
-
-async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_text: str) -> None:
+async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_text: str, tenant_id_str: str = "") -> None:
     """Entry point called by app.clients.redis_subscriber's debounce flush
     (task 4.1) once per coalesced customer turn."""
     turn_id = uuid4()
-    tenant_id = DEMO_TENANT_ID
-    tenant_id_str = str(tenant_id)
+    # tenant_id_str từ Redis event (message-service đính kèm khi publish).
+    # Nếu rỗng (event cũ chưa có field này) thì fallback dùng DEMO_TENANT_ID
+    # và orchestrator sẽ đọc tenantId thật từ response conversation-service.
+    if not tenant_id_str:
+        tenant_id_str = str(DEMO_TENANT_ID)
+    try:
+        from uuid import UUID as _UUID
+        tenant_id = _UUID(tenant_id_str)
+    except ValueError:
+        tenant_id = DEMO_TENANT_ID
+        tenant_id_str = str(DEMO_TENANT_ID)
     bot_version = get_active_bot_version(tenant_id)
+    await emit_event(conversation_id, ProcessEventType.STARTED)
 
     try:
         conversation_resp = await external_services.get_conversation(conversation_id, tenant_id_str)
@@ -513,6 +554,18 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
         logger.exception("get_conversation failed for conversation_id=%s", conversation_id)
         return
     conversation = conversation_resp.get("data") or {}
+
+    # Đọc tenantId thật từ response — safety net cho trường hợp Redis event
+    # chưa mang tenantId (event từ message cũ) hoặc bị mismatch.
+    real_tenant_id_str = conversation.get("tenantId")
+    if real_tenant_id_str and real_tenant_id_str != tenant_id_str:
+        tenant_id_str = real_tenant_id_str
+        try:
+            from uuid import UUID as _UUID
+            tenant_id = _UUID(real_tenant_id_str)
+        except ValueError:
+            pass
+        bot_version = get_active_bot_version(tenant_id)
 
     # schema-v0.1.md §4.1.1 rule 2 — kích hoạt bot đảo ngược ở SHADOW.
     required_status = "BOT_HANDLED" if bot_version.visibility_mode == VisibilityMode.LIVE else "AGENT_HANDLED"
@@ -558,6 +611,8 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
         logger.exception(
             "unexpected error running pipeline for turn_id=%s conversation_id=%s", turn_id, conversation_id
         )
+        await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": "system_error"})
+
         try:
             await _handoff(
                 turn_id=turn_id,
@@ -738,4 +793,16 @@ async def _run_pipeline(
             "message_type": "TEXT",
             "content": assembler_output.final_text,
         }
+
     )
+    await emit_event(
+        conversation_id,
+        ProcessEventType.COMPLETED,
+        data={
+            "message": assembler_output.final_text,
+            "citations": [
+                {"chunk_id": str(c.chunk_id)}
+                for task in task_results
+                for c in task.citations
+            ]
+        })

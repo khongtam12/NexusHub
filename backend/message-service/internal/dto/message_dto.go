@@ -4,6 +4,7 @@ import "iuh.fit/message-service/internal/domain"
 
 type SendMessageRequest struct {
 	ConversationID    string                  `json:"conversation_id" binding:"required"`
+	TenantID          string                  `json:"tenant_id"`
 	Direction         domain.MessageDirection `json:"direction" binding:"required"`
 	SenderType        domain.SenderType       `json:"sender_type" binding:"required"`
 	SenderID          string                  `json:"sender_id" binding:"required"`
@@ -25,6 +26,7 @@ type UpdateStatusRequest struct {
 func (r *SendMessageRequest) ToDomain() *domain.Message {
 	msg := &domain.Message{
 		ConversationID:    r.ConversationID,
+		TenantID:          r.TenantID,
 		Direction:         r.Direction,
 		SenderType:        r.SenderType,
 		SenderID:          r.SenderID,
@@ -34,7 +36,7 @@ func (r *SendMessageRequest) ToDomain() *domain.Message {
 		Payload:           r.Payload,
 		ChannelMessageID:  r.ChannelMessageID,
 		Attachments:       r.Attachments,
-		IsInternal:        r.IsInternal,
+		IsInternal:        r.IsInternal || r.Direction == "INTERNAL",
 		MentionedAgentIDs: r.MentionedAgentIDs,
 	}
 	if r.Reply != nil {

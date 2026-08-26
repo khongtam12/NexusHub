@@ -105,6 +105,10 @@ async def run(on_message: OnMessageHandler) -> None:
                         await message.reject(requeue=False)
                         continue
                     try:
+                        logger.info(
+                            "Received ContentChanged event: content_id=%s, action=%s, fin_enabled=%s, copilot_enabled=%s",
+                            event.content_id, event.action, event.fin_enabled, event.copilot_enabled
+                        )
                         await on_message(event)
                         await message.ack()
                     except Exception:

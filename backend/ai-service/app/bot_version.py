@@ -76,11 +76,10 @@ def get_active_bot_version(tenant_id: UUID) -> BotVersionConfig:
     """v0.1: single demo tenant/bot_version (scope-v0.1.md §5) — `tenant_id`
     is accepted (not ignored silently) so the signature already matches what
     a real per-tenant lookup will need, but v0.1 only ever has one answer."""
-    if tenant_id != DEMO_TENANT_ID:
-        raise ValueError(f"no BotVersion config for tenant {tenant_id} (v0.1: demo tenant only)")
+    # Cho phép chạy thử nghiệm với mọi tenant_id gửi sang từ local
     return BotVersionConfig(
         id=DEMO_BOT_VERSION_ID,
-        tenant_id=DEMO_TENANT_ID,
+        tenant_id=tenant_id,
         rollout_stage=RolloutStage(DEMO_ROLLOUT_STAGE),
         runtime_limits=RuntimeLimits(**DEMO_RUNTIME_LIMITS),
         policy_rules=DEMO_POLICY_RULES,

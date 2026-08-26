@@ -15,6 +15,9 @@ public class SaveMessageRequest {
     @JsonProperty("conversation_id")
     private String conversationId;
 
+    @JsonProperty("tenant_id")
+    private String tenantId;
+
     @JsonProperty("sender_id")
     private String senderId;
 

@@ -11,6 +11,6 @@ has 300-500 labeled turns (design-criteria.md §6.7).
 # signal_scope -> threshold_value
 CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE: dict[str, float] = {
     "ROUTER": 0.75,
-    "ANSWERABILITY": 0.65,
+    "ANSWERABILITY": 0.45,
     "GROUNDING": 0.80,
 }

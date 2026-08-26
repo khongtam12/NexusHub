@@ -55,6 +55,9 @@ func main() {
 	subscriber := service.NewConversationEventSubscriber(rdb, realtimeSvc)
 	go subscriber.Run(context.Background())
 
+	aiProcessSub := service.NewAIProcessSubscriber(rdb, realtimeSvc)
+	go aiProcessSub.Run(context.Background())
+
 	r := gin.Default()
 
 	// Health check endpoint

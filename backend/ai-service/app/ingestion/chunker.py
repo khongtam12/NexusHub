@@ -42,15 +42,29 @@ def _split_oversized(paragraph: str, max_chars: int) -> list[str]:
     return chunks
 
 
-def chunk_text(text: str, max_chars: int = 800) -> list[str]:
+
+
+def chunk_text(text: str, max_chars: int = 1500) -> list[str]:
     paragraphs = [p.strip() for p in _PARAGRAPH_SPLIT_RE.split(text.strip()) if p.strip()]
     chunks: list[str] = []
+    current_chunk = ""
+    
     for paragraph in paragraphs:
-        if len(paragraph) <= max_chars:
-            chunks.append(paragraph)
-        else:
-            chunks.extend(_split_oversized(paragraph, max_chars))
+        parts = [paragraph] if len(paragraph) <= max_chars else _split_oversized(paragraph, max_chars)
+        
+        for part in parts:
+            candidate = f"{current_chunk}\n\n{part}".strip() if current_chunk else part
+            if len(candidate) > max_chars and current_chunk:
+                chunks.append(current_chunk)
+                current_chunk = part
+            else:
+                current_chunk = candidate
+                
+    if current_chunk:
+        chunks.append(current_chunk)
+        
     return chunks
+
 
 
 def build_chunks(
@@ -63,7 +77,7 @@ def build_chunks(
     authority_level: AuthorityLevel,
     owner_id: UUID | None = None,
     effective_to: datetime | None = None,
-    max_chars: int = 800,
+    max_chars: int = 1500,
     # B0.5 -- mặc định False (KHÔNG index cho kênh nào) chỉ áp dụng cho caller
     # cũ chưa truyền; 2 caller thật (seed.py::seed_document, knowledge_sync.py)
     # đều truyền tường minh.

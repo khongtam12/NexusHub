@@ -69,6 +69,7 @@ public class WidgetPublicService {
 
                 SaveMessageRequest msgReq = SaveMessageRequest.builder()
                                 .conversationId(conversationId)
+                                .tenantId(channel.getTenantId())
                                 .senderId(contactId)
                                 .senderName(guestName)
                                 .senderType("CUSTOMER")
