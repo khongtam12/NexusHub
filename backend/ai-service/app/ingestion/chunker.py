@@ -44,25 +44,27 @@ def _split_oversized(paragraph: str, max_chars: int) -> list[str]:
 
 
 
-def chunk_text(text: str, max_chars: int = 1500) -> list[str]:
+def chunk_text(text: str, max_chars: int = 1500, overlap_chars: int = 120) -> list[str]:
     paragraphs = [p.strip() for p in _PARAGRAPH_SPLIT_RE.split(text.strip()) if p.strip()]
     chunks: list[str] = []
     current_chunk = ""
-    
+
     for paragraph in paragraphs:
         parts = [paragraph] if len(paragraph) <= max_chars else _split_oversized(paragraph, max_chars)
-        
+
         for part in parts:
             candidate = f"{current_chunk}\n\n{part}".strip() if current_chunk else part
             if len(candidate) > max_chars and current_chunk:
                 chunks.append(current_chunk)
-                current_chunk = part
+
+                tail = current_chunk[-overlap_chars:].strip() if overlap_chars > 0 else ""
+                current_chunk = f"{tail}\n\n{part}".strip() if tail else part
             else:
                 current_chunk = candidate
-                
+
     if current_chunk:
         chunks.append(current_chunk)
-        
+
     return chunks
 
 

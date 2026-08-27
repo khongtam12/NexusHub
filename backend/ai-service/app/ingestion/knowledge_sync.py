@@ -39,6 +39,8 @@ def _parse_java_ts(raw: str) -> datetime:
     return datetime.fromisoformat(raw).replace(tzinfo=timezone.utc)
 
 
+
+
 async def handle_content_changed(event: ContentChangedEvent) -> None:
     document_id = content_document_id(event.content_id)
 

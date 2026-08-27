@@ -92,31 +92,33 @@ class Role(str, Enum):
 # Verifier for the 20/day budget above.
 
 ROLE_CONFIG: dict[Role, tuple[Provider, str]] = {
-    Role.GENERATOR: (Provider.OPENAI, "gpt-5-mini"),
-    Role.ROUTER: (Provider.OPENAI, "gpt-5-mini"),
-    Role.VERIFIER: (Provider.GEMINI, "gemini-2.5-flash"),
-    Role.EMBEDDING: (Provider.GEMINI, "gemini-embedding-001"),
-    Role.RERANKER: (Provider.COHERE, "rerank-v4.0-pro"),
+    # Temporary production-free setup: use Gemini for the two highest-volume
+    # roles until you are ready to switch Generator/Router back to OpenAI.
+    Role.GENERATOR: (Provider.GEMINI, settings.generator_model),
+    Role.ROUTER: (Provider.GEMINI, settings.router_model),
+    Role.VERIFIER: (Provider.GEMINI, settings.verifier_model),
+    Role.EMBEDDING: (Provider.GEMINI, settings.embedding_model),
+    Role.RERANKER: (Provider.COHERE, settings.reranker_model),
 }
 
 ROLE_FALLBACK_CONFIG: dict[Role, list[tuple[Provider, str]]] = {
     Role.GENERATOR: [
-        (Provider.OPENAI, "gpt-5-mini"),      # primary
-        (Provider.GEMINI, "gemini-2.5-flash"), # fallback
+        (Provider.GEMINI, settings.generator_model),      # primary
+        (Provider.OPENAI, settings.generator_model),       # fallback
     ],
     Role.ROUTER: [
-        (Provider.OPENAI, "gpt-5-mini"),
-        (Provider.GEMINI, "gemini-2.5-flash"),
+        (Provider.GEMINI, settings.router_model),
+        (Provider.OPENAI, settings.router_model),
     ],
     Role.VERIFIER: [
-        (Provider.GEMINI, "gemini-2.5-flash"),
-        (Provider.OPENAI, "gpt-5-mini"),
+        (Provider.GEMINI, settings.verifier_model),
+        (Provider.OPENAI, settings.generator_model),
     ],
     Role.EMBEDDING: [
-        (Provider.GEMINI, "gemini-embedding-001"),
+        (Provider.GEMINI, settings.embedding_model),
     ],
     Role.RERANKER: [
-        (Provider.COHERE, "rerank-v4.0-pro"),
+        (Provider.COHERE, settings.reranker_model),
     ],
 }
 _RETRIABLE_STATUS = {429, 500, 502, 503, 504}
@@ -124,6 +126,15 @@ _MAX_RETRIES_PER_PROVIDER = 2
 _RETRY_DELAY_SECONDS = 1.0
 
 EMBEDDING_DIM = 768  # smallest of gemini-embedding-001's recommended MRL sizes (768/1536/3072)
+
+
+def _require_api_key(value: str, env_name: str, provider: str) -> str:
+    value = (value or "").strip()
+    if not value:
+        raise RuntimeError(
+            f"Missing {env_name}. Set it in the environment before calling {provider}."
+        )
+    return value
 
 # api-contract-v0.1.md §4.6 Tier B — adversarial framing is mandatory, not a
 # style choice: ask the model to find reasons the claim is NOT supported,
@@ -177,6 +188,7 @@ def _to_gemini_schema(schema: Any) -> Any:
 
 
 async def _call_gemini(model: str, prompt: str, schema: dict[str, Any]) -> str:
+    api_key = _require_api_key(settings.gemini_api_key, "GEMINI_API_KEY", "Gemini")
     body = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
@@ -186,13 +198,14 @@ async def _call_gemini(model: str, prompt: str, schema: dict[str, Any]) -> str:
     }
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     response = await http_client.post(
-        url, params={"key": settings.gemini_api_key}, json=body, timeout=30
+        url, params={"key": api_key}, json=body, timeout=30
     )
     response.raise_for_status()
     return response.json()["candidates"][0]["content"]["parts"][0]["text"]
 
 
 async def _call_openai(model: str, prompt: str, schema: dict[str, Any]) -> str:
+    api_key = _require_api_key(settings.openai_api_key, "OPENAI_API_KEY", "OpenAI")
     body = {
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
@@ -203,7 +216,7 @@ async def _call_openai(model: str, prompt: str, schema: dict[str, Any]) -> str:
     }
     response = await http_client.post(
         "https://api.openai.com/v1/chat/completions",
-        headers={"Authorization": f"Bearer {settings.openai_api_key}"},
+        headers={"Authorization": f"Bearer {api_key}"},
         json=body,
         timeout=30,
     )
@@ -309,6 +322,7 @@ async def verify_claim(claim: str, source_text: str) -> str:
 
 
 async def _embed_gemini(model: str, text: str, task_type: EmbeddingTaskType) -> list[float]:
+    api_key = _require_api_key(settings.gemini_api_key, "GEMINI_API_KEY", "Gemini")
     body = {
         "content": {"parts": [{"text": text}]},
         "taskType": task_type.value,
@@ -316,7 +330,7 @@ async def _embed_gemini(model: str, text: str, task_type: EmbeddingTaskType) -> 
     }
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent"
     response = await http_client.post(
-        url, params={"key": settings.gemini_api_key}, json=body, timeout=20
+        url, params={"key": api_key}, json=body, timeout=20
     )
     response.raise_for_status()
     return response.json()["embedding"]["values"]
@@ -354,9 +368,10 @@ async def embed_text(text: str, task_type: EmbeddingTaskType) -> list[float]:
 
 
 async def _rerank_cohere(model: str, query: str, documents: list[str]) -> list[float]:
+    api_key = _require_api_key(settings.cohere_api_key, "COHERE_API_KEY", "Cohere")
     response = await http_client.post(
         "https://api.cohere.com/v2/rerank",
-        headers={"Authorization": f"Bearer {settings.cohere_api_key}"},
+        headers={"Authorization": f"Bearer {api_key}"},
         json={"model": model, "query": query, "documents": documents},
         timeout=20,
     )

@@ -74,10 +74,14 @@ def _build_prompt(data: DraftGenerationInput) -> tuple[str, dict[str, object]]:
         "chunk nguồn tương ứng (dùng đúng id ngắn như 'c1', 'c2' đã cho, không tự "
         "đặt id khác) — kể cả câu dẫn nhập/chuyển tiếp, không có ngoại lệ nào được "
         "để trống.\n"
-        "Số tiền/ngày/định danh PHẢI lấy nguyên văn từ chunk, không tự viết hay làm tròn.\n\n"
+        "Số tiền/ngày/định danh PHẢI lấy nguyên văn từ chunk, không tự viết hay làm tròn.\n"
+        "NGHIÊM CẤM: KHÔNG được sinh câu kiểu 'dữ liệu không có', 'không tìm thấy thông tin', "
+        "'chưa có thông tin' hoặc bất kỳ câu từ chối/phủ nhận tương tự — nếu DU_LIEU chỉ "
+        "đề cập một phần, hãy trả lời đúng phần đó và dừng lại, đừng suy diễn thêm.\n\n"
         f"DU_LIEU:\n{chunks_block}\n\n"
         f"CÂU HỎI: {data.query}"
     )
+
     return prompt, label_to_id
 
 

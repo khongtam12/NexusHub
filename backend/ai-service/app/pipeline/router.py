@@ -243,10 +243,12 @@ async def check_coverage(redacted_text: str, tasks: list[RoutedTask]) -> Coverag
         f"{redacted_text}\n\n"
         "Danh sách việc đã được xử lý (không biết lý do tại sao):\n"
         f"{task_labels}\n\n"
-        "Nhiệm vụ: tìm phần nào của TIN NHẮN GỐC chưa được việc nào ở trên phụ trách. "
+        "Nhiệm vụ: tìm phần ý định/thông tin nào của TIN NHẮN GỐC chưa được việc nào ở trên phụ trách. "
         "Trả về danh sách đoạn văn bản trích nguyên văn từ tin nhắn gốc còn bị bỏ sót. "
+        "Lưu ý quan trọng: Bỏ qua hoàn toàn các từ chào hỏi, từ đệm giao tiếp, từ thừa (ví dụ: 'chào shop', 'cho mình hỏi', 'hãy cho tôi hỏi về', 'của shop với ạ', 'nhé shop', 'ạ', 'với'... ). Chỉ trích xuất những cụm từ thực sự mang ý nghĩa câu hỏi/yêu cầu bị bỏ sót. "
         "Nếu không còn phần nào bị bỏ sót, trả mảng rỗng."
     )
+
     raw = await llm_gateway.route_call(prompt, _COVERAGE_SCHEMA)
     parsed = json.loads(raw)
     spans = parsed.get("uncovered_spans") or []

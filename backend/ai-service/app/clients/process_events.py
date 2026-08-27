@@ -62,6 +62,36 @@ async def emit_event(
         logger.warning("Failed to emit process event for conversation_id=%s", conversation_id)
 
 
+# --- Clarification retry counter ------------------------------------------------
+# Lưu số lần AI đã hỏi lại người dùng cho mỗi cuộc hội thoại.
+# Key tự hết hạn sau 1 giờ (TTL=3600s) để tránh tích luỹ dữ liệu rác.
+_CLARIFY_KEY_PREFIX = "ai:clarify_count:"
+_CLARIFY_TTL_SECONDS = 3600  # 1 giờ
+
+
+async def increment_clarification_count(conversation_id: str) -> int:
+    """Tăng đếm số lần hỏi lại và trả về giá trị mới (bắt đầu từ 1)."""
+    try:
+        client = _get_client()
+        key = f"{_CLARIFY_KEY_PREFIX}{conversation_id}"
+        count = await client.incr(key)
+        await client.expire(key, _CLARIFY_TTL_SECONDS)
+        return int(count)
+    except Exception:
+        logger.warning("Failed to increment clarification count for conversation_id=%s", conversation_id)
+        return 1  # fail-open: coi như lần đầu để không bỏ lỡ cơ hội hỏi lại
+
+
+async def reset_clarification_count(conversation_id: str) -> None:
+    """Xóa counter khi AI đã HANDOFF hoặc trả lời thành công."""
+    try:
+        client = _get_client()
+        key = f"{_CLARIFY_KEY_PREFIX}{conversation_id}"
+        await client.delete(key)
+    except Exception:
+        logger.warning("Failed to reset clarification count for conversation_id=%s", conversation_id)
+
+
 async def close() -> None:
     global _publish_client
     if _publish_client is not None:

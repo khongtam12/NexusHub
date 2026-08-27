@@ -22,7 +22,7 @@ from app.schemas.pipeline_io import RetrievalInput, RetrievalOutput, RetrievedCh
 
 RRF_K = 60
 CANDIDATE_LIMIT = 20  # each leg (Qdrant, OpenSearch) contributes up to this many before fusion
-RERANK_CANDIDATES = 10  # fused candidates handed to the reranker
+RERANK_CANDIDATES = 12  # fused candidates handed to the reranker
 RESULT_LIMIT = 5  # final chunks returned after rerank
 
 
