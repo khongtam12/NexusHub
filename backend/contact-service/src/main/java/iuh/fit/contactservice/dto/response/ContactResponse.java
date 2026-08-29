@@ -24,7 +24,7 @@ public class ContactResponse {
     private String companyName;
     private String type;
     private String status;
-    private boolean emailSubscribed;
+    private Boolean emailSubscribed;
     private LocalDateTime createdAt;
     private LocalDateTime lastActivityAt;
     private Map<String, Object> customAttributes;

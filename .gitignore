@@ -7,6 +7,8 @@
 .env.local
 .env.production
 *.env.local
+.env.*
+.env.docker
 
 # 2. Build & Output Directories
 target/

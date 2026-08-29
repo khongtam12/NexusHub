@@ -90,7 +90,7 @@ export class MessageService {
         const res = response.data as {
           data?: { data?: Message[]; has_more?: boolean; next_cursor?: string };
         };
-        console.log("tin nhán:", res.data?.data)
+        // console.log("tin nhán:", res.data?.data)
         if (res.data && Array.isArray(res.data.data)) {
           return {
             messages: res.data.data,

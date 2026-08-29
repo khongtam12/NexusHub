@@ -116,6 +116,7 @@ function InboxPageContent() {
     selectedConvId,
     inboxView,
     setMessages,
+    realConversations,
     setRealConversations,
     setSelectedConversation,
     setRealtimeRefreshKey,
@@ -202,7 +203,7 @@ function InboxPageContent() {
           highlightedMessageId={highlightedMessageId}
           replyingToMessage={replyingToMessage}
           onCancelReply={() => setReplyingToMessage(null)}
-          currentUserId={user?.id || currentAgentId}
+          currentUserId={currentAgentId}
           tenantId={tenantId}
           currentUserRole={user?.tenantRole}
           viewers={viewers}

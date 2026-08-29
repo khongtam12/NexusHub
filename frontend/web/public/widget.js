@@ -163,15 +163,21 @@
     });
   }
 
-  function appendMessageUI(msgObj, defaultSenderType = 'CUSTOMER') {
+  function appendMessageUI(msgObj, defaultSenderType = 'CUSTOMER', insertAtTop = false) {
+    const senderType = msgObj.senderType || msgObj.sender_type || defaultSenderType;
+    const isSystem = senderType === 'SYSTEM' || msgObj.messageType === 'SYSTEM' || msgObj.message_type === 'SYSTEM';
+
+    if (isSystem) {
+      return; // Ẩn hoàn toàn tin nhắn hệ thống ở phía khách hàng
+    }
+
     const msgList = document.getElementById('nh-msg-list');
     if (!msgList) return;
 
     const text = typeof msgObj === 'string' ? msgObj : msgObj.content;
-    const senderType = msgObj.senderType || msgObj.sender_type || defaultSenderType;
-    const isUser = senderType === 'CUSTOMER';
     const msgId = msgObj.id || msgObj.messageId || 'msg_' + Date.now();
 
+    const isUser = senderType === 'CUSTOMER';
     const wrapper = document.createElement('div');
     wrapper.className = `nh-msg-wrapper ${isUser ? 'nh-wrapper-user' : 'nh-wrapper-agent'}`;
     wrapper.setAttribute('data-msg-id', msgId);
@@ -241,8 +247,12 @@
     }
 
     wrapper.appendChild(msgDiv);
-    msgList.appendChild(wrapper);
-    msgList.scrollTop = msgList.scrollHeight;
+    if (insertAtTop) {
+      msgList.insertBefore(wrapper, msgList.firstChild);
+    } else {
+      msgList.appendChild(wrapper);
+      msgList.scrollTop = msgList.scrollHeight;
+    }
 
     // Gán sự kiện Click cho nút Reply
     wrapper.querySelector('.nh-reply-btn').onclick = () => {
@@ -559,45 +569,110 @@
       }
     };
 
-    const loadMessages = async () => {
+    let hasMoreMessages = false;
+    let nextMessageCursor = '';
+    let isLoadingMore = false;
+
+    const loadMessages = async (beforeId = '') => {
+      if (isLoadingMore) return;
+      isLoadingMore = true;
+
+      let loadingIndicator = null;
+      if (beforeId) {
+        loadingIndicator = document.createElement('div');
+        loadingIndicator.className = 'nh-msg-wrapper';
+        loadingIndicator.style.cssText = 'text-align: center; color: #94a3b8; font-size: 12px; padding: 8px 0; width: 100%;';
+        loadingIndicator.textContent = 'Đang tải tin nhắn cũ...';
+        msgList.insertBefore(loadingIndicator, msgList.firstChild);
+      }
+
       try {
-        const res = await fetch(`${API_BASE_URL}/public/widget/messages/${targetId}/${guestId}`);
-        if (!res.ok) return;
+        let url = `${API_BASE_URL}/public/widget/messages/${targetId}/${guestId}?limit=20`;
+        if (beforeId) {
+          url += `&beforeId=${beforeId}`;
+        }
+        const res = await fetch(url);
+        if (!res.ok) {
+          if (loadingIndicator) loadingIndicator.remove();
+          return;
+        }
         const result = await res.json();
+
+        if (loadingIndicator) {
+          loadingIndicator.remove();
+        }
 
         const convId = result.conversationId || (result.data && result.data.conversationId);
         if (convId) {
           initWebSocket(convId);
         }
+
         const msgListArray = result.data?.data || result.data || [];
 
-        if (Array.isArray(msgListArray) && msgListArray.length > 0) {
-          msgList.innerHTML = '';
-          msgListArray.forEach(msg => {
-            appendMessageUI({
-              id: msg.id || msg._id || msg.messageId,
-              content: msg.content,
-              senderType: msg.sender_type || msg.senderType,
-              reply: msg.reply,
-              attachments: msg.attachments,
-              reactions: msg.reactions
-            });
-          });
-        } else {
-          msgList.innerHTML = `<div class="nh-msg nh-msg-agent">${welcomeMsg}</div>`;
+        hasMoreMessages = result.has_more || (result.data && result.data.has_more) || false;
+        nextMessageCursor = result.next_cursor || (result.data && result.data.next_cursor) || '';
+
+        if (Array.isArray(msgListArray)) {
+          if (!beforeId) {
+            msgList.innerHTML = '';
+          }
+
+          if (msgListArray.length > 0) {
+            const oldScrollHeight = msgList.scrollHeight;
+            const oldScrollTop = msgList.scrollTop;
+
+            if (!beforeId) {
+              msgListArray.forEach(msg => {
+                appendMessageUI({
+                  id: msg.id || msg._id || msg.messageId,
+                  content: msg.content,
+                  senderType: msg.sender_type || msg.senderType,
+                  reply: msg.reply,
+                  attachments: msg.attachments,
+                  reactions: msg.reactions
+                });
+              });
+              msgList.scrollTop = msgList.scrollHeight;
+            } else {
+              for (let i = msgListArray.length - 1; i >= 0; i--) {
+                const msg = msgListArray[i];
+                appendMessageUI({
+                  id: msg.id || msg._id || msg.messageId,
+                  content: msg.content,
+                  senderType: msg.sender_type || msg.senderType,
+                  reply: msg.reply,
+                  attachments: msg.attachments,
+                  reactions: msg.reactions
+                }, msg.sender_type || msg.senderType, true);
+              }
+              msgList.scrollTop = msgList.scrollHeight - oldScrollHeight + oldScrollTop;
+            }
+          } else if (!beforeId) {
+            msgList.innerHTML = `<div class="nh-msg nh-msg-agent">${welcomeMsg}</div>`;
+          }
         }
-        msgList.scrollTop = msgList.scrollHeight;
       } catch (err) {
         console.error('Lỗi tải lịch sử tin nhắn:', err);
+        if (loadingIndicator) loadingIndicator.remove();
+      } finally {
+        isLoadingMore = false;
       }
     };
 
-    // loadMessages();
+    msgList.onscroll = () => {
+      if (msgList.scrollTop <= 5 && hasMoreMessages && !isLoadingMore && nextMessageCursor) {
+        loadMessages(nextMessageCursor);
+      }
+    };
 
     btn.onclick = () => {
       const isOpening = chatBox.style.display !== 'flex';
       chatBox.style.display = isOpening ? 'flex' : 'none';
-      if (isOpening) loadMessages();
+      if (isOpening) {
+        hasMoreMessages = false;
+        nextMessageCursor = '';
+        loadMessages();
+      }
     };
     closeBtn.onclick = () => { chatBox.style.display = 'none'; };
 

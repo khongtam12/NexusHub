@@ -83,10 +83,10 @@ const PRESET_LABEL_TO_ID: Record<string, InboxPresetCategoryId> = {
 export function isInboxCategory(value: unknown): value is InboxCategory {
   return Boolean(
     value &&
-      typeof value === "object" &&
-      "kind" in value &&
-      "id" in value &&
-      ((value as InboxCategory).kind === "preset" || (value as InboxCategory).kind === "team")
+    typeof value === "object" &&
+    "kind" in value &&
+    "id" in value &&
+    ((value as InboxCategory).kind === "preset" || (value as InboxCategory).kind === "team")
   );
 }
 
@@ -159,35 +159,30 @@ export function conversationMatchesInboxView(
   const assignedAgentId = conversation.assignedAgentId || "";
   const inboxId = conversation.inboxId || "";
   const isSpam = Boolean(conversation.isSpam) || status === "SPAM";
-
-  if (view.isTeamInbox) {
-    return Boolean(view.teamInboxId) && inboxId === view.teamInboxId;
-  }
-
-  if (view.isAssignedToMe) {
-    return assignedAgentId === currentAgentId;
-  }
-
-  if (view.isMentions) {
-    return false;
-  }
-
-  if (view.isUnassigned) {
-    return !assignedAgentId;
-  }
-
   if (view.isResolved) {
     return status === "RESOLVED";
   }
-
+  if (status === "RESOLVED") {
+    return false;
+  }
+  if (view.isTeamInbox) {
+    return Boolean(view.teamInboxId) && inboxId === view.teamInboxId;
+  }
+  if (view.isAssignedToMe) {
+    return assignedAgentId === currentAgentId;
+  }
+  if (view.isMentions) {
+    return false;
+  }
+  if (view.isUnassigned) {
+    return !assignedAgentId;
+  }
   if (view.isSpam) {
     return isSpam;
   }
-
   if (view.isAll) {
     return status !== "RESOLVED" && !isSpam;
   }
-
   return true;
 }
 

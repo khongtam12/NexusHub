@@ -42,9 +42,13 @@ public class WidgetPublicController {
     }
 
     @GetMapping("/messages/{channelId}/{guestId}")
-    public ResponseEntity<?> getWidgetMessages(@PathVariable String channelId, @PathVariable String guestId) {
+    public ResponseEntity<?> getWidgetMessages(
+            @PathVariable String channelId,
+            @PathVariable String guestId,
+            @RequestParam(value = "limit", required = false) Integer limit,
+            @RequestParam(value = "beforeId", required = false) String beforeId) {
         try {
-            Object response = widgetPublicService.getWidgetMessages(channelId, guestId);
+            Object response = widgetPublicService.getWidgetMessages(channelId, guestId, limit, beforeId);
             return ResponseEntity.ok(response);
         } catch (IllegalStateException | IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());

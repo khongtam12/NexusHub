@@ -266,14 +266,12 @@ export class ConversationService {
 
   async getUnassignedConversationsPaged(
     tenantId: string,
-    memberId?: string,
     page = 0,
     size = 15
   ): Promise<ConversationPageResult> {
     try {
-      const url = memberId
-        ? `/conversations/tenant/${tenantId}/unassigned?memberId=${memberId}&page=${page}&size=${size}`
-        : `/conversations/tenant/${tenantId}/unassigned?page=${page}&size=${size}`;
+      const url = `/conversations/tenant/${tenantId}/unassigned?page=${page}&size=${size}`;
+
       const res = await apiClient.get<ConversationPageApiResponse>(url);
       const payload = res.data?.data;
       if (payload) {
@@ -294,6 +292,7 @@ export class ConversationService {
     }
     return { conversations: [], hasMore: false, page: 0 };
   }
+
 
   async getResolvedConversationsPaged(
     tenantId: string,
@@ -575,6 +574,29 @@ export class ConversationService {
 
   async updateAgentStatus(agentId: string, status: 'ONLINE' | 'AWAY'): Promise<void> {
     await apiClient.put(`/conversations/agent-status?agentId=${encodeURIComponent(agentId)}&status=${encodeURIComponent(status)}`);
+  }
+
+
+  async updateConversationStatus(
+    conversationId: string,
+    status: "BOT_HANDLED" | "PENDING_AGENT" | "AGENT_HANDLED" | "RESOLVED",
+    reason?: string
+  ): Promise<any> {
+    let trigger = "AGENT_TAKE_OVER";
+    if (status === "RESOLVED") {
+      trigger = "AGENT_RESOLVE";
+    } else if (status === "BOT_HANDLED") {
+      trigger = "AGENT_RETURN_TO_BOT";
+    } else if (status === "PENDING_AGENT") {
+      trigger = "AGENT_RETURN_TO_QUEUE";
+    }
+
+    const response = await apiClient.patch(`/conversations/${conversationId}/status`, {
+      toStatus: status,
+      trigger,
+      reason: reason || (status === "RESOLVED" ? "Agent resolved conversation" : "Agent updated conversation status")
+    });
+    return response.data;
   }
 
 
