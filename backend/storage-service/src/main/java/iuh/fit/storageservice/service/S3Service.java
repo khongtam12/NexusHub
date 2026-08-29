@@ -62,10 +62,10 @@ private  String bucketName ;
         s3Client.deleteObject(request);
     }
 
-    public Map<String, String> uploadFile(MultipartFile file) {
+    public Map<String, String> uploadFile(MultipartFile file, String folder) {
         String originalFilename = file.getOriginalFilename() != null ?
                cleanPath(file.getOriginalFilename()) : "file";
-        String objectKey = buildApplicationObjectKey(originalFilename);
+        String objectKey = buildObjectKey(originalFilename, folder);
 
         String contentType = hasText(file.getContentType())
                 ? file.getContentType()
@@ -100,12 +100,26 @@ private  String bucketName ;
         );
     }
 
-    private String buildApplicationObjectKey(String originalFilename) {
+    // "folder" do caller chỉ định (vd. knowledge-service truyền "knowledges")
+    // để tách namespace theo domain trên cùng 1 bucket dùng chung -- không
+    // hardcode 1 domain cụ thể ở đây, tránh domain khác gọi /storage/upload
+    // sau này lại bị gắn nhầm prefix. Mặc định "applications" giữ nguyên
+    // hành vi cũ cho caller không truyền gì.
+    private String buildObjectKey(String originalFilename, String folder) {
         String extension = "";
         int extensionIndex = originalFilename.lastIndexOf('.');
         if (extensionIndex >= 0 && extensionIndex < originalFilename.length() - 1) {
             extension = originalFilename.substring(extensionIndex);
         }
-        return "applications/" + UUID.randomUUID() + extension;
+        String safeFolder = sanitizeFolder(folder);
+        return safeFolder + "/" + UUID.randomUUID() + extension;
+    }
+
+    // Chỉ cho chữ/số/gạch ngang/gạch dưới -- chặn path traversal ("../") và
+    // giữ bucket layout gọn (không cho caller tự ý tạo prefix lồng nhau tuỳ ý).
+    private String sanitizeFolder(String folder) {
+        if (!hasText(folder)) return "applications";
+        String cleaned = folder.trim().replaceAll("[^a-zA-Z0-9_-]", "");
+        return hasText(cleaned) ? cleaned : "applications";
     }
 }
