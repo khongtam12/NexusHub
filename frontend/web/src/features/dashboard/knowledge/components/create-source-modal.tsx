@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Button, Divider, Form, Input, Modal, Progress, Select, TreeSelect, Upload } from "antd";
+import { Button, Checkbox, Divider, Form, Input, InputNumber, Modal, Progress, Select, Steps, TreeSelect, Upload } from "antd";
 import {
   CheckCircleFilled,
   CloseCircleFilled,
@@ -16,46 +16,14 @@ import {
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { useKnowledgeFolders } from "@/hooks/use-knowledge-folders";
-import { knowledgeFolderService, type FolderResponse } from "@/services/knowledge-folder.service";
-import { knowledgeSourceService, type ConnectorKind } from "@/services/knowledge-source.service";
+import { knowledgeFolderService } from "@/services/knowledge-folder.service";
+import { knowledgeSourceService, type ConnectorKind, type CrawlMode } from "@/services/knowledge-source.service";
 import type { ContentType } from "@/services/knowledge-content.service";
 import { MAX_FILE_SIZE_BYTES, MAX_FILES, useFileUploadQueue, type FileUploadItem } from "../hooks/use-file-upload-queue";
+import { CRAWL_MODE_OPTIONS, MAX_ALLOWED_DEPTH, MAX_ALLOWED_PAGES, buildWebsiteConfig } from "../lib/crawl-config";
+import { buildFolderTreeData } from "../lib/folder-tree";
 
 const { Dragger } = Upload;
-
-// F8 (knowledge-f8-source-content-visibility-plan-v0.1.md §2) -- cây thật
-// (expand/collapse) thay cho Select phẳng thụt lề bằng text của F7 -- cùng
-// khuôn `buildMoveTreeOptions` đã có ở knowledge-nav-sidebar.tsx.
-interface FolderTreeNode {
-  value: string;
-  // Giữ title là string thuần -- antd TreeSelect không expose showTreeIcon
-  // qua public props (che khỏi RcTreeSelectProps trong chính type định
-  // nghĩa của nó), nên node-level icon không có tác dụng ở TreeSelect (khác
-  // Tree ở sidebar). String title cũng để showSearch lọc đúng theo tên.
-  title: string;
-  children?: FolderTreeNode[];
-}
-
-function buildFolderTreeData(folders: FolderResponse[]): FolderTreeNode[] {
-  const byParent = new Map<string, FolderResponse[]>();
-  for (const f of folders) {
-    const key = f.parentId ?? "__root__";
-    if (!byParent.has(key)) byParent.set(key, []);
-    byParent.get(key)!.push(f);
-  }
-  const sortRows = (rows: FolderResponse[]) => [...rows].sort((a, b) => a.sortOrder - b.sortOrder);
-
-  function toNode(f: FolderResponse): FolderTreeNode {
-    const children = sortRows(byParent.get(f.id) ?? []).map(toNode);
-    return {
-      value: f.id,
-      title: f.name,
-      children: children.length > 0 ? children : undefined,
-    };
-  }
-
-  return sortRows(byParent.get("__root__") ?? []).map(toNode);
-}
 
 const CONNECTOR_LABELS: Record<ConnectorKind, string> = {
   WEBSITE_CRAWL: "Website",
@@ -96,8 +64,19 @@ interface FormValues {
   connectorKind: ConnectorKind;
   name: string;
   url?: string; // WEBSITE_CRAWL
+  // Giai đoạn E1 -- chỉ áp dụng khi connectorKind = WEBSITE_CRAWL.
+  mode?: CrawlMode;
+  maxPages?: number;
+  maxDepth?: number;
+  includePatterns?: string[];
+  excludePatterns?: string[];
+  pruneMissing?: boolean;
   contentType: ContentType;
   folderId?: string;
+  // Giai đoạn G1 (knowledge-w1-master-execution-plan-v1.0.md, §DEC-1).
+  autoPublish?: boolean;
+  defaultFinEnabled?: boolean;
+  defaultCopilotEnabled?: boolean;
 }
 
 function FileRow({
@@ -176,6 +155,15 @@ export function CreateSourceModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { items, addFiles, removeItem, retryItem, reset } = useFileUploadQueue();
 
+  // Giai đoạn E1 -- wizard chỉ áp dụng cho WEBSITE_CRAWL (D làm crawl nhiều
+  // trang cho connector này; PDF_UPLOAD giữ nguyên luồng batch-upload 1
+  // bước, không có gì để "chế độ crawl" áp dụng lên).
+  const [websiteStep, setWebsiteStep] = useState(0);
+  const [crawlMode, setCrawlMode] = useState<CrawlMode>("SINGLE_PAGE");
+  const websiteStepLabels = crawlMode === "SINGLE_PAGE" ? ["URL", "Mode", "Review"] : ["URL", "Mode", "Limits", "Review"];
+  const currentStepLabel = websiteStepLabels[websiteStep];
+  const isReviewStep = currentStepLabel === "Review";
+
   // F7 (knowledge-f7-source-folder-assignment-plan-v0.1.md §1) -- chọn
   // folder có sẵn HOẶC tạo mới ngay trong modal, áp dụng cho cả batch
   // (mọi source tạo ở lần submit này vào cùng 1 folder).
@@ -229,7 +217,15 @@ export function CreateSourceModal({
   // để tự Sync lại ở Manage; tạo thất bại hẳn -> "failed".
   const createAndSyncOne = async (
     name: string,
-    payload: { connectorKind: ConnectorKind; config: string; contentType: ContentType; folderId: string | null }
+    payload: {
+      connectorKind: ConnectorKind;
+      config: string;
+      contentType: ContentType;
+      folderId: string | null;
+      autoPublish?: boolean;
+      defaultFinEnabled?: boolean;
+      defaultCopilotEnabled?: boolean;
+    }
   ): Promise<"synced" | "syncFailed" | "createFailed"> => {
     let created;
     try {
@@ -281,6 +277,9 @@ export function CreateSourceModal({
           config: JSON.stringify({ fileUrl: item.url }),
           contentType: values.contentType,
           folderId: values.folderId ?? null,
+          autoPublish: values.autoPublish,
+          defaultFinEnabled: values.defaultFinEnabled,
+          defaultCopilotEnabled: values.defaultCopilotEnabled,
         });
         if (outcome === "synced") synced += 1;
         else if (outcome === "syncFailed") syncFailed += 1;
@@ -298,18 +297,16 @@ export function CreateSourceModal({
     onCreated();
   };
 
-  const handleFinish = async (values: FormValues) => {
-    if (connectorKind === "PDF_UPLOAD") {
-      await submitPdfSources(values);
-      return;
-    }
-
+  const submitWebsiteSource = async (values: FormValues) => {
     setIsSubmitting(true);
     const outcome = await createAndSyncOne(values.name.trim(), {
-      connectorKind,
-      config: JSON.stringify({ url: values.url }),
+      connectorKind: "WEBSITE_CRAWL",
+      config: JSON.stringify(buildWebsiteConfig(values)),
       contentType: values.contentType,
       folderId: values.folderId ?? null,
+      autoPublish: values.autoPublish,
+      defaultFinEnabled: values.defaultFinEnabled,
+      defaultCopilotEnabled: values.defaultCopilotEnabled,
     });
     setIsSubmitting(false);
 
@@ -320,9 +317,58 @@ export function CreateSourceModal({
     if (outcome === "syncFailed") {
       toast.warning("Source created, but the first sync failed — retry from Manage sources");
     } else {
-      toast.success("Source created and synced");
+      toast.success(
+        values.mode && values.mode !== "SINGLE_PAGE"
+          ? "Source created — crawling in the background, check Manage sources for progress"
+          : "Source created and synced"
+      );
     }
     onCreated();
+  };
+
+  const handleFinish = async (values: FormValues) => {
+    if (connectorKind === "PDF_UPLOAD") {
+      await submitPdfSources(values);
+      return;
+    }
+    await submitWebsiteSource(values);
+  };
+
+  // Trường của TỪNG bước wizard -- validate riêng bước hiện tại trước khi
+  // cho Next, không đợi tới lúc submit mới báo lỗi ở 1 bước đã lùi qua.
+  const fieldsForStep = (label: string): string[] => {
+    switch (label) {
+      case "URL":
+        return ["name", "url"];
+      case "Mode":
+        return ["mode"];
+      case "Limits":
+        return ["maxPages", "maxDepth", "includePatterns", "excludePatterns"];
+      default:
+        return [];
+    }
+  };
+
+  const handleWebsiteNext = async () => {
+    try {
+      await form.validateFields(fieldsForStep(currentStepLabel));
+      setWebsiteStep((s) => s + 1);
+    } catch {
+      // antd tự hiện lỗi field ngay trong form -- không cần toast thêm.
+    }
+  };
+
+  const handleModalOk = () => {
+    if (connectorKind === "WEBSITE_CRAWL" && !isReviewStep) {
+      handleWebsiteNext();
+      return;
+    }
+    form.submit();
+  };
+
+  const resetWebsiteWizard = () => {
+    setWebsiteStep(0);
+    setCrawlMode("SINGLE_PAGE");
   };
 
   return (
@@ -330,17 +376,51 @@ export function CreateSourceModal({
       title="New source"
       open
       onCancel={onClose}
-      onOk={() => form.submit()}
+      onOk={handleModalOk}
       confirmLoading={isSubmitting}
       okButtonProps={{ disabled: pdfSubmitDisabled }}
-      okText={connectorKind === "PDF_UPLOAD" ? `Create ${doneItems.length || ""} source(s)`.trim() : "Create"}
-      width={connectorKind === "PDF_UPLOAD" ? 640 : 520}
+      cancelButtonProps={{
+        style: connectorKind === "WEBSITE_CRAWL" && websiteStep > 0 ? { marginRight: "auto" } : undefined,
+      }}
+      okText={
+        connectorKind === "PDF_UPLOAD"
+          ? `Create ${doneItems.length || ""} source(s)`.trim()
+          : isReviewStep
+            ? "Create"
+            : "Next"
+      }
+      footer={(_, { OkBtn, CancelBtn }) =>
+        connectorKind === "WEBSITE_CRAWL" && websiteStep > 0 ? (
+          <>
+            <Button onClick={() => setWebsiteStep((s) => s - 1)}>Back</Button>
+            <CancelBtn />
+            <OkBtn />
+          </>
+        ) : (
+          <>
+            <CancelBtn />
+            <OkBtn />
+          </>
+        )
+      }
+      width={connectorKind === "PDF_UPLOAD" ? 640 : 560}
     >
       <Form
         form={form}
         layout="vertical"
         onFinish={handleFinish}
-        initialValues={{ connectorKind: initialConnectorKind ?? "WEBSITE_CRAWL", contentType: "PUBLIC_ARTICLE" }}
+        initialValues={{
+          connectorKind: initialConnectorKind ?? "WEBSITE_CRAWL",
+          contentType: "PUBLIC_ARTICLE",
+          mode: "SINGLE_PAGE",
+          maxPages: 50,
+          maxDepth: 3,
+          pruneMissing: false,
+          // Giai đoạn G1 -- mặc định tắt cả ba, không đổi hành vi cũ.
+          autoPublish: false,
+          defaultFinEnabled: false,
+          defaultCopilotEnabled: false,
+        }}
       >
         {lockConnectorKind ? (
           <>
@@ -359,9 +439,12 @@ export function CreateSourceModal({
         ) : (
           <Form.Item name="connectorKind" label="Source type" rules={[{ required: true }]}>
             <Select
-              onChange={(v) => setConnectorKind(v)}
+              onChange={(v) => {
+                setConnectorKind(v);
+                resetWebsiteWizard();
+              }}
               options={[
-                { value: "WEBSITE_CRAWL", label: "Website (1 page)" },
+                { value: "WEBSITE_CRAWL", label: "Website" },
                 { value: "PDF_UPLOAD", label: "PDF file" },
                 { value: "CONFLUENCE", label: "Confluence (coming soon)", disabled: true },
                 { value: "NOTION", label: "Notion (coming soon)", disabled: true },
@@ -374,12 +457,76 @@ export function CreateSourceModal({
 
         {connectorKind === "WEBSITE_CRAWL" && (
           <>
-            <Form.Item name="name" label="Name" rules={[{ required: true, message: "Enter a name" }]}>
-              <Input placeholder="e.g. Product handbook" />
-            </Form.Item>
-            <Form.Item name="url" label="URL" rules={[{ required: true, type: "url", message: "Enter a valid URL" }]}>
-              <Input placeholder="https://example.com/docs/page" />
-            </Form.Item>
+            <Steps
+              size="small"
+              current={websiteStep}
+              items={websiteStepLabels.map((label) => ({ title: label }))}
+              className="mb-5"
+            />
+
+            {/* Bước 1: URL — luôn render (form giữ giá trị qua các bước), chỉ
+                ẩn/hiện bằng CSS để antd Form không mất field state. */}
+            <div className={currentStepLabel === "URL" ? "" : "hidden"}>
+              <Form.Item name="name" label="Name" rules={[{ required: true, message: "Enter a name" }]}>
+                <Input placeholder="e.g. Product handbook" />
+              </Form.Item>
+              <Form.Item name="url" label="URL" rules={[{ required: true, type: "url", message: "Enter a valid URL" }]}>
+                <Input placeholder="https://example.com/docs/" />
+              </Form.Item>
+            </div>
+
+            {/* Bước 2: Mode */}
+            <div className={currentStepLabel === "Mode" ? "" : "hidden"}>
+              <Form.Item name="mode" label="Crawl mode" rules={[{ required: true }]}>
+                <Select
+                  onChange={(v: CrawlMode) => setCrawlMode(v)}
+                  options={CRAWL_MODE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+                />
+              </Form.Item>
+              <div className="rounded-lg border border-white/8 bg-white/[0.03] px-3 py-2.5 text-xs text-slate-400">
+                {CRAWL_MODE_OPTIONS.find((o) => o.value === crawlMode)?.description}
+              </div>
+            </div>
+
+            {/* Bước 3: Limits & patterns — chỉ khi mode != SINGLE_PAGE */}
+            {crawlMode !== "SINGLE_PAGE" && (
+              <div className={currentStepLabel === "Limits" ? "" : "hidden"}>
+                <div className="grid grid-cols-2 gap-3">
+                  <Form.Item
+                    name="maxPages"
+                    label="Max pages"
+                    rules={[{ required: true, type: "number", min: 1, max: MAX_ALLOWED_PAGES }]}
+                  >
+                    <InputNumber className="!w-full" min={1} max={MAX_ALLOWED_PAGES} />
+                  </Form.Item>
+                  {crawlMode === "CRAWL" && (
+                    <Form.Item
+                      name="maxDepth"
+                      label="Max depth"
+                      rules={[{ required: true, type: "number", min: 0, max: MAX_ALLOWED_DEPTH }]}
+                    >
+                      <InputNumber className="!w-full" min={0} max={MAX_ALLOWED_DEPTH} />
+                    </Form.Item>
+                  )}
+                </div>
+                <div className="-mt-2 mb-4 text-xs text-slate-500">
+                  Trần cứng: tối đa {MAX_ALLOWED_PAGES} trang{crawlMode === "CRAWL" ? `, sâu tối đa ${MAX_ALLOWED_DEPTH}` : ""}.
+                </div>
+
+                <Form.Item name="includePatterns" label="Only crawl URLs containing (optional)">
+                  <Select mode="tags" open={false} placeholder="e.g. /docs/ — press Enter to add" tokenSeparators={[","]} />
+                </Form.Item>
+                <Form.Item name="excludePatterns" label="Skip URLs containing (optional)">
+                  <Select mode="tags" open={false} placeholder="e.g. /blog/ — press Enter to add" tokenSeparators={[","]} />
+                </Form.Item>
+
+                <Form.Item name="pruneMissing" valuePropName="checked">
+                  <Checkbox>
+                    Archive pages no longer found on the site on future syncs
+                  </Checkbox>
+                </Form.Item>
+              </div>
+            )}
           </>
         )}
 
@@ -430,57 +577,108 @@ export function CreateSourceModal({
           </Form.Item>
         )}
 
-        <Form.Item name="folderId" label="Folder">
-          <TreeSelect
-            allowClear
-            showSearch
-            treeDefaultExpandAll
-            placeholder="No folder (uncategorized)"
-            treeData={folderTreeData}
-            treeNodeFilterProp="title"
-            popupRender={(menu) => (
-              <>
-                {menu}
-                {folders.length === 0 && (
-                  <div className="px-2 py-3 text-center text-xs text-slate-500">No folders yet — create one below</div>
-                )}
-                <Divider style={{ margin: "8px 0" }} />
-                <div className="flex gap-2 px-2 pb-2" onKeyDown={(e) => e.stopPropagation()}>
-                  <Input
-                    size="small"
-                    placeholder="New folder name"
-                    value={newFolderName}
-                    onChange={(e) => setNewFolderName(e.target.value)}
-                    onPressEnter={handleCreateFolder}
-                  />
-                  <Button
-                    size="small"
-                    type="text"
-                    icon={<FolderAddOutlined />}
-                    loading={isCreatingFolder}
-                    disabled={!newFolderName.trim()}
-                    onClick={handleCreateFolder}
-                  >
-                    Add
-                  </Button>
-                </div>
-              </>
-            )}
-          />
-        </Form.Item>
-        <div className="-mt-3 mb-4 text-xs text-slate-500">
-          {connectorKind === "PDF_UPLOAD" ? "Applies to every file created in this batch." : "Applies to this source."}
-        </div>
+        {/* Review (Website) hoặc luôn hiện (PDF, Confluence...): folder + content type.
+            Với Website, đây là bước cuối cùng của wizard -- gộp cả tóm tắt config. */}
+        <div className={connectorKind === "WEBSITE_CRAWL" && !isReviewStep ? "hidden" : ""}>
+          {connectorKind === "WEBSITE_CRAWL" && (
+            <Form.Item shouldUpdate className="mb-4">
+              {() => {
+                const values = form.getFieldsValue();
+                const config = buildWebsiteConfig(values as FormValues);
+                return (
+                  <div className="rounded-lg border border-white/8 bg-white/[0.03] px-3 py-2.5 text-xs text-slate-300">
+                    <div className="mb-1 font-medium text-slate-200">{values.name}</div>
+                    <div className="truncate text-slate-400">{config.url}</div>
+                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-slate-500">
+                      <span>Mode: {config.mode ?? "SINGLE_PAGE"}</span>
+                      {config.maxPages != null && <span>Max {config.maxPages} pages</span>}
+                      {config.maxDepth != null && <span>Depth {config.maxDepth}</span>}
+                      {config.pruneMissing && <span>Auto-archive missing pages</span>}
+                    </div>
+                  </div>
+                );
+              }}
+            </Form.Item>
+          )}
 
-        <Form.Item name="contentType" label="Creates content of type" rules={[{ required: true }]}>
-          <Select
-            options={[
-              { value: "PUBLIC_ARTICLE", label: "Public article" },
-              { value: "INTERNAL_ARTICLE", label: "Internal article" },
-              { value: "SNIPPET", label: "Snippet" },
-            ]}
-          />
-        </Form.Item>
+          <Form.Item name="folderId" label="Folder">
+            <TreeSelect
+              allowClear
+              showSearch
+              treeDefaultExpandAll
+              placeholder="No folder (uncategorized)"
+              treeData={folderTreeData}
+              treeNodeFilterProp="title"
+              popupRender={(menu) => (
+                <>
+                  {menu}
+                  {folders.length === 0 && (
+                    <div className="px-2 py-3 text-center text-xs text-slate-500">No folders yet — create one below</div>
+                  )}
+                  <Divider style={{ margin: "8px 0" }} />
+                  <div className="flex gap-2 px-2 pb-2" onKeyDown={(e) => e.stopPropagation()}>
+                    <Input
+                      size="small"
+                      placeholder="New folder name"
+                      value={newFolderName}
+                      onChange={(e) => setNewFolderName(e.target.value)}
+                      onPressEnter={handleCreateFolder}
+                    />
+                    <Button
+                      size="small"
+                      type="text"
+                      icon={<FolderAddOutlined />}
+                      loading={isCreatingFolder}
+                      disabled={!newFolderName.trim()}
+                      onClick={handleCreateFolder}
+                    >
+                      Add
+                    </Button>
+                  </div>
+                </>
+              )}
+            />
+          </Form.Item>
+          <div className="-mt-3 mb-4 text-xs text-slate-500">
+            {connectorKind === "PDF_UPLOAD" ? "Applies to every file created in this batch." : "Applies to this source."}
+          </div>
+
+          <Form.Item name="contentType" label="Creates content of type" rules={[{ required: true }]}>
+            <Select
+              options={[
+                { value: "PUBLIC_ARTICLE", label: "Public article" },
+                { value: "INTERNAL_ARTICLE", label: "Internal article" },
+                { value: "SNIPPET", label: "Snippet" },
+              ]}
+            />
+          </Form.Item>
+
+          {/* Giai đoạn G1 (knowledge-w1-master-execution-plan-v1.0.md,
+              §Ràng buộc bắt buộc của G1/G2) -- cảnh báo NGUYÊN VĂN theo kế
+              hoạch, không phải diễn giải lại. Rào an toàn bắt buộc phải làm
+              cùng lúc với backend, không hoãn. */}
+          <Form.Item name="autoPublish" valuePropName="checked" className="mb-1">
+            <Checkbox>Automatically publish content from this source</Checkbox>
+          </Form.Item>
+          <div className="-mt-1 mb-4 rounded-lg border border-amber-400/20 bg-amber-400/[0.06] px-3 py-2.5 text-xs text-amber-200/90">
+            Nội dung từ nguồn này sẽ được xuất bản và dùng để trả lời khách hàng mà không qua duyệt tay.
+          </div>
+
+          <Form.Item shouldUpdate={(prev, cur) => prev.autoPublish !== cur.autoPublish} className="mb-0">
+            {() =>
+              form.getFieldValue("autoPublish") ? (
+                <div className="mb-4 flex flex-col gap-1 pl-1">
+                  <Form.Item name="defaultFinEnabled" valuePropName="checked" className="mb-0">
+                    <Checkbox>Enable for Fin (AI agent)</Checkbox>
+                  </Form.Item>
+                  <Form.Item name="defaultCopilotEnabled" valuePropName="checked" className="mb-0">
+                    <Checkbox>Enable for Copilot</Checkbox>
+                  </Form.Item>
+                </div>
+              ) : null
+            }
+          </Form.Item>
+        </div>
       </Form>
     </Modal>
   );

@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Alert, Button, Skeleton, Tabs } from "antd";
 import {
+  ExportOutlined,
   FileTextOutlined,
   FilePdfOutlined,
   GlobalOutlined,
@@ -13,6 +14,7 @@ import {
   SnippetsOutlined,
 } from "@ant-design/icons";
 import { usePermissions } from "@/hooks/use-permissions";
+import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import type { ConnectorKind } from "@/services/knowledge-source.service";
@@ -116,6 +118,11 @@ export function SourcesPage() {
   const { hasPermission } = usePermissions();
   const canAddContent = hasPermission("knowledge:manage_content");
   const canManageSources = hasPermission("knowledge:manage_sources");
+  // Trang public thật đã có (Epic 5.2, /help/[tenantId]) nhưng chưa ai link
+  // tới nó từ dashboard -- người quản trị bật "Show on Help Center" xong
+  // không biết vào đâu xem. tenantId lấy qua hook chung toàn app, không bắt
+  // người dùng tự tra ID.
+  const activeWorkspaceId = useActiveWorkspace();
 
   const { groups, isLoading, reload } = useKnowledgeSourceGroups();
 
@@ -201,8 +208,22 @@ export function SourcesPage() {
           type="info"
           showIcon
           className="mb-3"
-          message="Help Center is coming soon"
-          description="This tab is read-only for now — counts only, no actions."
+          title="Help Center admin is coming soon"
+          description="This tab is read-only for now — counts only, no theme/domain/SEO settings yet. The public page itself already works: articles you toggle on via the “Help Center” bulk action on the Contents page show up there."
+          action={
+            activeWorkspaceId && (
+              <Button
+                size="small"
+                type="default"
+                icon={<ExportOutlined />}
+                href={`/help/${activeWorkspaceId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Open Help Center
+              </Button>
+            )
+          }
         />
       )}
 

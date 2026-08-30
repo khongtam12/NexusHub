@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { App, DatePicker, Select, Switch, Tag, Tooltip } from "antd";
 import { InfoCircleOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
+import { formatServerTime } from "@/lib/datetime";
 import { useKnowledgeFolders } from "@/hooks/use-knowledge-folders";
 import { KNOWLEDGE_LOCALES } from "../constants/locales";
 import { useTeammateNames } from "../hooks/use-teammate-names";
@@ -89,7 +90,7 @@ export function ContentMetadataPanel({ content, onChange, disabled }: ContentMet
         </div>
         <div className="flex items-center justify-between">
           <span className="text-slate-500">Created</span>
-          <span className="text-slate-300">{dayjs(content.createdAt).format("YYYY-MM-DD HH:mm")}</span>
+          <span className="text-slate-300">{formatServerTime(content.createdAt)}</span>
         </div>
         <div className="flex items-center justify-between">
           <span className="text-slate-500">Created by</span>
@@ -97,7 +98,7 @@ export function ContentMetadataPanel({ content, onChange, disabled }: ContentMet
         </div>
         <div className="flex items-center justify-between">
           <span className="text-slate-500">Last updated</span>
-          <span className="text-slate-300">{dayjs(content.updatedAt).format("YYYY-MM-DD HH:mm")}</span>
+          <span className="text-slate-300">{formatServerTime(content.updatedAt)}</span>
         </div>
         <div className="flex items-center justify-between">
           <span className="text-slate-500">Last updated by</span>

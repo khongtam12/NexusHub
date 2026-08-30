@@ -2,10 +2,18 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button, Popconfirm, Table, Tag, Tooltip } from "antd";
+import { Button, Modal, Popconfirm, Table, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { ArrowLeftOutlined, PlusOutlined, ReloadOutlined, DeleteOutlined } from "@ant-design/icons";
-import dayjs from "dayjs";
+import {
+  ArrowLeftOutlined,
+  EditOutlined,
+  HistoryOutlined,
+  InfoCircleOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  DeleteOutlined,
+} from "@ant-design/icons";
+import { formatServerTime } from "@/lib/datetime";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -13,8 +21,13 @@ import {
   knowledgeSourceService,
   type ConnectorKind,
   type SourceResponse,
+  type SourceSyncRunResponse,
 } from "@/services/knowledge-source.service";
 import { CreateSourceModal } from "./components/create-source-modal";
+import { EditSourceModal } from "./components/edit-source-modal";
+import { DeleteSourceDialog } from "./components/delete-source-dialog";
+import { SourceProgressCell } from "./components/source-progress-cell";
+import { SourceSyncRunsPanel } from "./components/source-sync-runs-panel";
 
 const CONNECTOR_LABELS: Record<ConnectorKind, string> = {
   PDF_UPLOAD: "PDF",
@@ -46,9 +59,15 @@ export function ManageSourcesPage() {
   const [sources, setSources] = useState<SourceResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [syncingId, setSyncingId] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [lastSyncedContentId, setLastSyncedContentId] = useState<string | null>(null);
+  const [editingSource, setEditingSource] = useState<SourceResponse | null>(null);
+  const [deletingSource, setDeletingSource] = useState<SourceResponse | null>(null);
+  const [historySource, setHistorySource] = useState<SourceResponse | null>(null);
+
+  // Giai đoạn E2 (knowledge-w1-master-execution-plan-v1.0.md, nối D7) --
+  // sourceId -> runId đang theo dõi. key=runId ở SourceProgressCell (bên
+  // dưới) đảm bảo đổi run thì component progress được MOUNT LẠI, không giữ
+  // state cũ của run trước.
+  const [activeRuns, setActiveRuns] = useState<Record<string, string>>({});
 
   const loadSources = useCallback(async () => {
     setIsLoading(true);
@@ -68,50 +87,46 @@ export function ManageSourcesPage() {
 
   const visibleSources = connectorFilter ? sources.filter((s) => s.connectorKind === connectorFilter) : sources;
 
+  // Giai đoạn E2 -- KHÔNG chờ-chặn tới khi crawl xong nữa (khác bản thích
+  // ứng tối thiểu ở Giai đoạn D6): chỉ khởi động run rồi để
+  // SourceProgressCell tự poll và vẽ tiến độ ngay trong bảng.
   const handleSync = async (source: SourceResponse) => {
-    setSyncingId(source.id);
     try {
-      const result = await knowledgeSourceService.syncSource(source.id);
-      switch (result.outcome) {
-        case "CREATED":
-        case "UPDATED": {
-          const verb = result.outcome === "CREATED" ? "Created" : "Updated";
-          toast.success(`${verb} content from "${source.name}"`);
-          if (result.contentId) {
-            setLastSyncedContentId(result.contentId);
-          }
-          break;
-        }
-        case "SKIPPED_ALREADY_PUBLISHED":
-          toast.warning(result.message || "Already up to date, skipped");
-          break;
-        case "FAILED":
-          toast.error(result.message || "Sync failed");
-          break;
-      }
-      loadSources();
+      const { runId } = await knowledgeSourceService.syncSource(source.id);
+      setActiveRuns((prev) => ({ ...prev, [source.id]: runId }));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Sync failed");
-    } finally {
-      setSyncingId(null);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    setDeletingId(id);
-    try {
-      await knowledgeSourceService.deleteSource(id);
-      toast.success("Source deleted");
-      loadSources();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Failed to delete source");
-    } finally {
-      setDeletingId(null);
+  const handleSyncDone = (source: SourceResponse, run: SourceSyncRunResponse) => {
+    setActiveRuns((prev) => {
+      const next = { ...prev };
+      delete next[source.id];
+      return next;
+    });
+    const summary = `${run.pagesCreated} new, ${run.pagesUpdated} updated, ${run.pagesUnchanged} unchanged`;
+    if (run.status === "SUCCEEDED") {
+      toast.success(`Synced "${source.name}": ${summary}`);
+    } else if (run.status === "PARTIAL") {
+      toast.warning(`Synced "${source.name}": ${summary}, ${run.pagesFailed} failed`);
+    } else if (run.status === "FAILED") {
+      toast.error(run.lastError || "Sync failed");
     }
+    loadSources();
   };
 
   const columns: ColumnsType<SourceResponse> = [
-    { title: "Name", dataIndex: "name", key: "name" },
+    {
+      title: "Name",
+      dataIndex: "name",
+      key: "name",
+      render: (name: string, source) => (
+        <Button type="link" className="!h-auto !p-0 !text-left" onClick={() => router.push(`/dashboard/knowledge/sources/manage/${source.id}`)}>
+          {name}
+        </Button>
+      ),
+    },
     {
       title: "Type",
       dataIndex: "connectorKind",
@@ -119,7 +134,14 @@ export function ManageSourcesPage() {
       render: (kind: ConnectorKind) => <Tag>{CONNECTOR_LABELS[kind]}</Tag>,
     },
     {
-      title: "Status",
+      title: (
+        <span className="inline-flex items-center gap-1">
+          Status
+          <Tooltip title="Trạng thái ĐỒNG BỘ của nguồn này (khác trạng thái xuất bản của từng bài content nó tạo ra). ACTIVE: lần sync gần nhất chạy thành công (kể cả khi nội dung các bài vẫn đang DRAFT chờ duyệt). BROKEN: lần sync gần nhất thất bại hoàn toàn — xem lỗi ở tooltip trên badge. UNVERIFIED: nguồn vừa tạo, chưa từng chạy sync lần nào.">
+            <InfoCircleOutlined className="cursor-help text-slate-400" />
+          </Tooltip>
+        </span>
+      ),
       key: "syncStatus",
       render: (_, source) => {
         const tag = <Tag color={STATUS_COLORS[source.syncStatus]}>{source.syncStatus}</Tag>;
@@ -131,15 +153,26 @@ export function ManageSourcesPage() {
       },
     },
     {
-      title: "Last synced",
-      dataIndex: "lastSyncedAt",
-      key: "lastSyncedAt",
-      render: (value?: string | null) => (value ? dayjs(value).format("YYYY-MM-DD HH:mm") : "Never"),
+      // Giai đoạn E2 -- thanh tiến độ khi có run đang chạy do CHÍNH tab này
+      // khởi động; ngoài ra hiện "Last synced" như trước. Lịch sử run đầy
+      // đủ (kể cả run do lịch tự động kích, Giai đoạn H) nằm ở nút History.
+      title: "Progress / Last synced",
+      key: "progress",
+      render: (_, source) =>
+        activeRuns[source.id] ? (
+          <SourceProgressCell
+            key={activeRuns[source.id]}
+            sourceId={source.id}
+            runId={activeRuns[source.id]}
+            onDone={(run) => handleSyncDone(source, run)}
+          />
+        ) : (
+          <span className="text-sm text-slate-400">
+            {source.lastSyncedAt ? formatServerTime(source.lastSyncedAt) : "Never synced"}
+          </span>
+        ),
     },
     {
-      // F7 (knowledge-f7-source-folder-assignment-plan-v0.1.md §1 mục 5) --
-      // link cố định, không phụ thuộc banner tạm thời `lastSyncedContentId`
-      // (mất ngay khi tắt/reload trang).
       title: "Content",
       key: "content",
       render: (_, source) =>
@@ -159,7 +192,7 @@ export function ManageSourcesPage() {
     {
       title: "",
       key: "actions",
-      width: 140,
+      width: 180,
       render: (_, source) =>
         canManage && (
           <div className="flex items-center gap-2">
@@ -167,17 +200,24 @@ export function ManageSourcesPage() {
               <Button
                 size="small"
                 icon={<ReloadOutlined />}
-                loading={syncingId === source.id}
+                loading={Boolean(activeRuns[source.id])}
+                disabled={Boolean(activeRuns[source.id])}
                 onClick={() => handleSync(source)}
               />
             </Tooltip>
+            <Tooltip title="Sync history">
+              <Button size="small" icon={<HistoryOutlined />} onClick={() => setHistorySource(source)} />
+            </Tooltip>
+            <Tooltip title="Edit">
+              <Button size="small" icon={<EditOutlined />} onClick={() => setEditingSource(source)} />
+            </Tooltip>
             <Popconfirm
               title="Delete this source?"
-              description="Already-created content will not be deleted."
-              onConfirm={() => handleDelete(source.id)}
-              okButtonProps={{ danger: true }}
+              onConfirm={() => setDeletingSource(source)}
+              okText="Continue"
+              cancelText="Cancel"
             >
-              <Button size="small" danger icon={<DeleteOutlined />} loading={deletingId === source.id} />
+              <Button size="small" danger icon={<DeleteOutlined />} />
             </Popconfirm>
           </div>
         ),
@@ -204,28 +244,6 @@ export function ManageSourcesPage() {
         )}
       </div>
 
-      {lastSyncedContentId && (
-        <div className="mb-4 flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-sm text-emerald-300">
-          <span>Sync produced new content.</span>
-          <div className="flex items-center gap-3">
-            <Button
-              size="small"
-              type="link"
-              onClick={() => router.push(`/dashboard/knowledge/contents/${lastSyncedContentId}`)}
-            >
-              View content
-            </Button>
-            <button
-              type="button"
-              className="text-emerald-300/70 hover:text-emerald-200"
-              onClick={() => setLastSyncedContentId(null)}
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-      )}
-
       <Table
         rowKey="id"
         tableLayout="fixed"
@@ -245,6 +263,38 @@ export function ManageSourcesPage() {
           }}
         />
       )}
+
+      {editingSource && (
+        <EditSourceModal
+          source={editingSource}
+          onClose={() => setEditingSource(null)}
+          onUpdated={() => {
+            setEditingSource(null);
+            loadSources();
+          }}
+        />
+      )}
+
+      {deletingSource && (
+        <DeleteSourceDialog
+          source={deletingSource}
+          onClose={() => setDeletingSource(null)}
+          onDeleted={() => {
+            setDeletingSource(null);
+            loadSources();
+          }}
+        />
+      )}
+
+      <Modal
+        title={historySource ? `Sync history — ${historySource.name}` : "Sync history"}
+        open={historySource !== null}
+        onCancel={() => setHistorySource(null)}
+        footer={null}
+        width={720}
+      >
+        {historySource && <SourceSyncRunsPanel sourceId={historySource.id} />}
+      </Modal>
     </div>
   );
 }

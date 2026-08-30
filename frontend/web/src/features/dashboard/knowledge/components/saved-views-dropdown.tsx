@@ -17,6 +17,8 @@ interface SavedFilterJson {
   copilotEnabled?: boolean;
   helpcenterEnabled?: boolean;
   locale?: string;
+  // Giai đoạn E5 (knowledge-w1-master-execution-plan-v1.0.md, nối C4/N12).
+  reviewStatus?: string;
 }
 
 // F5 (knowledge-f5-completion-plan-v0.1.md §3 D7) -- thêm copilotEnabled/
@@ -30,6 +32,7 @@ function toFilterJson(value: ContentFiltersValue): string {
   if (value.copilotEnabled !== "ANY") payload.copilotEnabled = value.copilotEnabled === "true";
   if (value.helpcenterEnabled !== "ANY") payload.helpcenterEnabled = value.helpcenterEnabled === "true";
   if (value.locale !== "ANY") payload.locale = value.locale;
+  if (value.reviewStatus !== "ANY") payload.reviewStatus = value.reviewStatus;
   return JSON.stringify(payload);
 }
 
@@ -44,6 +47,7 @@ function fromFilterJson(raw: string): ContentFiltersValue {
       copilotEnabled: parsed.copilotEnabled === undefined ? "ANY" : String(parsed.copilotEnabled),
       helpcenterEnabled: parsed.helpcenterEnabled === undefined ? "ANY" : String(parsed.helpcenterEnabled),
       locale: parsed.locale ?? "ANY",
+      reviewStatus: parsed.reviewStatus ?? "ANY",
     };
   } catch {
     return DEFAULT_CONTENT_FILTERS;
