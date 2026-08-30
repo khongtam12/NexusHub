@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Empty, List, Popconfirm, Segmented, Skeleton, Tag } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
-import dayjs from "dayjs";
+import { formatServerTime } from "@/lib/datetime";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -160,7 +160,7 @@ export function GapSuggestionsPage() {
                 }
                 description={
                   <div className="text-xs text-slate-500">
-                    <div>Detected {dayjs(item.detectedAt).format("YYYY-MM-DD HH:mm")}</div>
+                    <div>Detected {formatServerTime(item.detectedAt)}</div>
                     {item.sampleQueries.length > 0 && (
                       <div className="mt-1">
                         Sample questions: {item.sampleQueries.slice(0, 3).join(" · ")}

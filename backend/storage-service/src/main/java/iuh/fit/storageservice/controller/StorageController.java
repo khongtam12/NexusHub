@@ -45,9 +45,10 @@ public class StorageController {
     }
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<?> uploadFile(@RequestParam("file") MultipartFile file) {
+    public ResponseEntity<?> uploadFile(@RequestParam("file") MultipartFile file,
+            @RequestParam(value = "folder", required = false) String folder) {
         try {
-            Map<String, String> res = s3Service.uploadFile(file);
+            Map<String, String> res = s3Service.uploadFile(file, folder);
             return ResponseEntity.ok(Map.of(
                     "status", 200,
                     "message", "Upload success",

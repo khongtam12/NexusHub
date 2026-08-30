@@ -58,12 +58,13 @@ export class StorageService {
    * UploadResponse, khiến `url` luôn undefined dù file upload S3 thành công
    * (knowledge-f6-source-upload-plan-v0.1.md §1 mục 1).
    */
-  async uploadFile(file: File, onProgress?: (percent: number) => void): Promise<UploadResponse> {
+  async uploadFile(file: File, onProgress?: (percent: number) => void, folder?: string): Promise<UploadResponse> {
     const formData = new FormData();
     formData.append("file", file);
 
+    const query = folder ? `?folder=${encodeURIComponent(folder)}` : "";
     const response = await apiClient.post<{ status: number; message: string; data: UploadResponse }>(
-      "/storage/upload",
+      `/storage/upload${query}`,
       formData,
       {
         onUploadProgress: onProgress

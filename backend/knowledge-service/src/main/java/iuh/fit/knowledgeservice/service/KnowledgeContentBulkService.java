@@ -37,7 +37,8 @@ public class KnowledgeContentBulkService {
         // trạng thái kênh, khớp "Change AI Agent state"/"Change Copilot
         // state" của Intercom.
         boolean isChannelAction = request.getAction() == iuh.fit.knowledgeservice.dto.request.BulkActionType.SET_FIN_ENABLED
-                || request.getAction() == iuh.fit.knowledgeservice.dto.request.BulkActionType.SET_COPILOT_ENABLED;
+                || request.getAction() == iuh.fit.knowledgeservice.dto.request.BulkActionType.SET_COPILOT_ENABLED
+                || request.getAction() == iuh.fit.knowledgeservice.dto.request.BulkActionType.SET_HELPCENTER_ENABLED;
         if (isChannelAction && request.getChannelValue() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "channelValue is required for " + request.getAction());
@@ -60,6 +61,11 @@ public class KnowledgeContentBulkService {
                             UpdateContentRequest.builder().finEnabled(request.getChannelValue()).build(), userId);
                     case SET_COPILOT_ENABLED -> contentService.updateContent(tenantId, id,
                             UpdateContentRequest.builder().copilotEnabled(request.getChannelValue()).build(), userId);
+                    // updateContent() tự chặn (400) item không phải
+                    // PUBLIC_ARTICLE -- rơi vào ResponseStatusException bên
+                    // dưới, thành 1 dòng failed lẻ, không chặn cả lô.
+                    case SET_HELPCENTER_ENABLED -> contentService.updateContent(tenantId, id,
+                            UpdateContentRequest.builder().helpcenterEnabled(request.getChannelValue()).build(), userId);
                 }
                 succeeded.add(id);
             } catch (ResponseStatusException e) {

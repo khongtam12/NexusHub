@@ -77,23 +77,42 @@ class Role(str, Enum):
 # production traffic on *any* role — Gemini billing must be enabled before
 # Milestone 5, independent of which role ends up on which provider.
 #
-# Embedding = Gemini `gemini-embedding-001` (Milestone.md 1d — MTEB-leading
-# multilingual, proper asymmetric query/document task types). Reranker =
-# Cohere `rerank-v4.0-pro` (Milestone.md 1d — self-hosted bge-reranker-v2-m3
-# segfaulted on the dev machine's RAM loading a 2.1GB model; moved to a
-# hosted API). Neither has a decorrelation constraint (not verification
-# steps) and `embedContent` is a separate Gemini quota bucket from
-# `generateContent`, so Embedding never competed with Generator/Router/
-# Verifier for the 20/day budget above.
+# Embedding -- moved Gemini `gemini-embedding-001` -> OpenAI
+# `text-embedding-3-small` (Giai đoạn A/B live-testing, 2026-08-29): the
+# assumption below ("embedContent is a separate quota bucket, never competes
+# for the 20/day budget") turned out wrong in practice -- embedContent has
+# its own free-tier daily cap too, and normal Giai đoạn A/B testing volume
+# (chunking + resyncing real content, nothing exotic) hit a real 429 on it.
+# OpenAI is on a paid plan here, no such cap. Real trade-off, not free: OpenAI
+# embeddings have no asymmetric query/document task-type distinction the way
+# Gemini's did (see EmbeddingTaskType below, now unused by _embed_openai) --
+# some retrieval quality is left on the table for now. `dimensions=768`
+# (Matryoshka truncation, official OpenAI feature) keeps this vector-
+# compatible with the existing Qdrant collection, no schema change -- but
+# switching providers means old Gemini-embedded vectors and new
+# OpenAI-embedded vectors are NOT comparable even though both are 768-dim;
+# a full re-embed of everything already indexed is required after this
+# change (`POST /internal/jobs/knowledge-resync` per tenant, or re-run
+# `seed_kb()` for the demo docs).
+#
+# Reranker = Cohere `rerank-v4.0-pro` (Milestone.md 1d — self-hosted
+# bge-reranker-v2-m3 segfaulted on the dev machine's RAM loading a 2.1GB
+# model; moved to a hosted API). No decorrelation constraint (not a
+# verification step).
 ROLE_CONFIG: dict[Role, tuple[Provider, str]] = {
     Role.GENERATOR: (Provider.OPENAI, "gpt-5-mini"),
     Role.ROUTER: (Provider.OPENAI, "gpt-5-mini"),
     Role.VERIFIER: (Provider.GEMINI, "gemini-2.5-flash"),
-    Role.EMBEDDING: (Provider.GEMINI, "gemini-embedding-001"),
+    Role.EMBEDDING: (Provider.OPENAI, "text-embedding-3-small"),
     Role.RERANKER: (Provider.COHERE, "rerank-v4.0-pro"),
 }
 
-EMBEDDING_DIM = 768  # smallest of gemini-embedding-001's recommended MRL sizes (768/1536/3072)
+EMBEDDING_DIM = 768  # Qdrant collection vector size (qdrant.py). Originally chosen as the
+# smallest of gemini-embedding-001's recommended MRL sizes (768/1536/3072);
+# kept unchanged when Embedding moved to OpenAI text-embedding-3-small (see
+# ROLE_CONFIG comment above) since OpenAI's `dimensions` param supports the
+# same truncation -- changing this value now would require recreating the
+# Qdrant collection, not just re-embedding into the existing one.
 
 # api-contract-v0.1.md §4.6 Tier B — adversarial framing is mandatory, not a
 # style choice: ask the model to find reasons the claim is NOT supported,
@@ -252,13 +271,21 @@ async def _embed_gemini(model: str, text: str, task_type: EmbeddingTaskType) -> 
 
 
 async def _embed_openai(model: str, text: str, task_type: EmbeddingTaskType) -> list[float]:
-    raise NotImplementedError(
-        "OpenAI embeddings not wired yet. Different endpoint/response shape from "
-        "Gemini (POST /v1/embeddings, no task_type/asymmetric-retrieval concept, "
-        "different default dimensionality) — not a drop-in. Implement here, add "
-        "to _EMBEDDERS, then point ROLE_CONFIG[Role.EMBEDDING] at Provider.OPENAI. "
-        "No other file needs to change."
+    """`task_type` intentionally unused -- OpenAI's `/v1/embeddings` has no
+    asymmetric query/document concept the way Gemini's `taskType` does (one
+    embedding space, not two). `dimensions` truncates the native 1536-dim
+    (text-embedding-3-small) / 3072-dim (-large) output down to EMBEDDING_DIM
+    -- official OpenAI feature (Matryoshka truncation), not a hand-rolled
+    slice -- so it stays vector-compatible with the existing Qdrant
+    collection (size=EMBEDDING_DIM) without a schema change."""
+    response = await http_client.post(
+        "https://api.openai.com/v1/embeddings",
+        headers={"Authorization": f"Bearer {settings.openai_api_key}"},
+        json={"model": model, "input": text, "dimensions": EMBEDDING_DIM},
+        timeout=20,
     )
+    response.raise_for_status()
+    return response.json()["data"][0]["embedding"]
 
 
 _EMBEDDERS = {

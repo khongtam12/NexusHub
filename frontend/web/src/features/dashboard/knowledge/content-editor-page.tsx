@@ -147,8 +147,13 @@ export function ContentEditorPage() {
       onOk: async () => {
         setIsTransitioning(true);
         try {
-          if (isDirty) await knowledgeContentService.updateContent(content.id, { title, body });
-          const updated = await knowledgeContentService.publishContent(content.id);
+          // Gộp sửa dở + publish vào 1 lệnh -- gọi updateContent() rồi
+          // publishContent() riêng ra 2 dòng version (EDIT + PUBLISH) giống
+          // hệt nhau cho đúng 1 lần bấm "Republish" (bug tìm thấy lúc test E4).
+          const updated = await knowledgeContentService.publishContent(
+            content.id,
+            isDirty ? { title, body } : undefined,
+          );
           setContent(updated);
           toast.success("Published");
         } catch (err) {
@@ -278,7 +283,7 @@ export function ContentEditorPage() {
               {
                 key: "versions",
                 label: "History",
-                children: <ContentVersionsPanel contentId={content.id} />,
+                children: <ContentVersionsPanel contentId={content.id} onRestored={load} />,
               },
             ]}
           />

@@ -55,6 +55,13 @@ export const CONTACT_FIELD_REGISTRY: SegmentFieldMeta[] = [
 export const COMPANY_FIELD_REGISTRY: SegmentFieldMeta[] = [
   { key: "name", label: "Name", valueKind: "string", comparators: ["EQUALS", "NOT_EQUALS", "CONTAINS"] },
   { key: "website", label: "Website", valueKind: "string", comparators: ["EQUALS", "NOT_EQUALS", "CONTAINS"] },
+  { key: "industry", label: "Industry", valueKind: "string", comparators: ["EQUALS", "NOT_EQUALS", "CONTAINS"] },
+  {
+    key: "size",
+    label: "Company size",
+    valueKind: "number",
+    comparators: ["EQUALS", "NOT_EQUALS", "GREATER_THAN", "LESS_THAN"],
+  },
   { key: "createdAt", label: "Created at", valueKind: "date", comparators: ["GREATER_THAN", "LESS_THAN"] },
 ];
 

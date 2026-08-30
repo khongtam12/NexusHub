@@ -63,7 +63,7 @@ export function useFileUploadQueue() {
       runningRef.current += 1;
       patchItem(item.id, { status: "uploading", progress: 0, error: undefined });
       storageService
-        .uploadFile(item.file, (percent) => patchItem(item.id, { progress: percent }))
+        .uploadFile(item.file, (percent) => patchItem(item.id, { progress: percent }), "knowledges")
         .then((result) => {
           patchItem(item.id, { status: "done", progress: 100, url: result.url });
         })

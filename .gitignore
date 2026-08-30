@@ -51,9 +51,10 @@ temp/
 postgres_data/
 mongo_data/
 
-# 7. Planning docs - working notes, not meant to be versioned
-backend/ai-service/docs/
-docs/
+# 7. Planning docs
+# Da bo ignore (2026-08-26): viec untrack + ignore o commit ea3441c khien
+# checkout qua lai giua cac nhanh XOA thang tai lieu khoi dia. Tai lieu thiet ke
+# la nguon de phat trien tiep, phai duoc version cung code.
 
 # 8. Impeccable Local Files (agent tooling, not project source)
 .impeccable/

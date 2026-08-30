@@ -92,6 +92,35 @@ public class KnowledgeContent {
     @Column(name = "source_id")
     private String sourceId;
 
+    // Giai đoạn D1 (knowledge-w1-master-execution-plan-v1.0.md, §4.1 v0.1) --
+    // 1 source -> N content: khoá nghiệp vụ của 1 content sinh ra từ source là
+    // (tenant_id, source_id, external_ref). URL trang gốc với WEBSITE_CRAWL,
+    // fileUrl với PDF_UPLOAD. NULL = content viết tay (không thuộc source nào),
+    // hoặc content import từ TRƯỚC W1 (xem luật backfill ở
+    // SourceContentUpserter -- content cũ có external_ref NULL, lần sync đầu
+    // sau nâng cấp phải gán vào chính nó chứ không tạo bản trùng).
+    //
+    // Unique index (tenant_id, source_id, external_ref) WHERE cả 2 NOT NULL
+    // -- TẠO TAY bằng psql, KHÔNG giao Hibernate: ddl-auto=update không đáng
+    // tin khi thêm ràng buộc lên bảng đã có dữ liệu (knowledge-schema-v0.1.md
+    // §6b). Xem Phụ lục 1 của tài liệu kế hoạch.
+    @Column(name = "external_ref")
+    private String externalRef;
+
+    // SHA-256 (hex, 64 ký tự) của body đã trích. So hash để bỏ qua trang
+    // không đổi giữa 2 lần sync -- đây là thứ khiến auto-sync (Giai đoạn H)
+    // khả thi về chi phí embedding, không phải tối ưu sớm (§4.4 v0.1).
+    @Column(name = "external_hash", length = 64)
+    private String externalHash;
+
+    // Giai đoạn G0 (knowledge-w1-master-execution-plan-v1.0.md §DEC-1, G0.2)
+    // -- hash MỚI NHẤT thấy được trên site nguồn khi content đã PUBLISHED nên
+    // sync không tự ghi đè (SourceContentUpserter.PageOutcome
+    // .SKIPPED_ALREADY_PUBLISHED). null = không lệch với site. Không đụng gì
+    // tới externalHash/body -- chỉ để UI báo "trang đã đổi trên nguồn".
+    @Column(name = "pending_hash", length = 64)
+    private String pendingHash;
+
     @Column(name = "owner_id")
     private String ownerId;
 

@@ -91,6 +91,11 @@ export interface ContentFiltersValue {
   copilotEnabled: string;
   helpcenterEnabled: string;
   locale: string; // "ANY" | ISO 639-1 code from KNOWLEDGE_LOCALES
+  // Giai đoạn E5 (knowledge-w1-master-execution-plan-v1.0.md, nối C4/N12) --
+  // "ANY" | ReviewStatus. Dựng view "Cần duyệt" cho content import từ
+  // source, kể cả sau khi auto-publish (Giai đoạn G) đã đưa nó lên
+  // PUBLISHED thẳng.
+  reviewStatus: string;
 }
 
 export const DEFAULT_CONTENT_FILTERS: ContentFiltersValue = {
@@ -101,6 +106,7 @@ export const DEFAULT_CONTENT_FILTERS: ContentFiltersValue = {
   copilotEnabled: "ANY",
   helpcenterEnabled: "ANY",
   locale: "ANY",
+  reviewStatus: "ANY",
 };
 
 interface ContentFiltersProps {
@@ -204,6 +210,18 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
         value={value.locale}
         onChange={(locale) => onChange({ ...value, locale })}
         options={[{ value: "ANY", label: "Any" }, ...KNOWLEDGE_LOCALES]}
+      />
+
+      <FilterDropdown
+        label="Review"
+        value={value.reviewStatus}
+        onChange={(reviewStatus) => onChange({ ...value, reviewStatus })}
+        options={[
+          { value: "ANY", label: "Any" },
+          { value: "PENDING_REVIEW", label: "Needs review" },
+          { value: "APPROVED", label: "Approved" },
+          { value: "NONE", label: "Not applicable" },
+        ]}
       />
     </div>
   );
