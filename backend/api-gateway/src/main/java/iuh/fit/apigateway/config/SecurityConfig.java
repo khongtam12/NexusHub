@@ -46,6 +46,12 @@ public class SecurityConfig {
                                 "/api/v1/auth/logout",
                                 "/widget.js",
                                 "/api/v1/public/widget/**",
+                                // Epic 5.2 (knowledge-service) -- trang Help Center công khai
+                                // (/help/[tenantId]) gọi thẳng route này KHÔNG kèm JWT (khách
+                                // vãng lai chưa từng đăng nhập). Thiếu dòng này thì mọi request
+                                // rơi vào protectedFilterChain bên dưới -> 401 dù
+                                // KnowledgePublicContentController đã tự thiết kế để public.
+                                "/api/v1/knowledge/public/**",
                                 "/ws",
                                 "/ws/**"))
                                 .csrf(csrfSpec -> csrfSpec.disable())
