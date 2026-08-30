@@ -3,10 +3,13 @@
 Filtering by tenant_id/visibility/owner_id/effective_to must be a payload
 pre-filter on the search call itself (§6.1) — never fetch-then-filter.
 
-Embedding model: Google `gemini-embedding-001`, 768 dims (Milestone.md mục
-1d) — smallest of the model's recommended MRL sizes (768/1536/3072), plenty
-for a demo-scale KB and keeps the collection small. Distance: cosine
-(matches how Gemini embeddings are meant to be compared).
+Embedding model: whichever provider `app.clients.llm_gateway.ROLE_CONFIG
+[Role.EMBEDDING]` names (currently OpenAI `text-embedding-3-small` — moved
+off Gemini `gemini-embedding-001` 2026-08-29, see the comment there for why).
+768 dims either way (`EMBEDDING_DIM`, llm_gateway.py) via each provider's
+native truncation support, plenty for a demo-scale KB and keeps the
+collection small. Distance: cosine -- correct for both providers' embeddings,
+not Gemini-specific.
 
 Signature note (extends the Phase 0 stub, kept in sync with api-contract
 §4.4/§6.1 by this comment): `search()` originally only took `tenant_id` —

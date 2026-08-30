@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from opensearchpy import AsyncOpenSearch
+from opensearchpy import AsyncOpenSearch, helpers
 from underthesea import word_tokenize
 
 from app.config import settings
@@ -42,6 +42,12 @@ _INDEX_BODY = {
             # What search() actually matches on. Both this and the query go
             # through the same tokenize() so terms line up.
             "content_tokenized": {"type": "text", "analyzer": "vi_pretokenized"},
+            # Giai đoạn A2 -- for citation display only, same reasoning as
+            # `content` above; not matched against.
+            "title": {"type": "text", "index": False},
+            # Giai đoạn D8 -- URL trang gốc, chỉ để hiển thị citation; keyword
+            # (không phân tích) vì nó là định danh, không phải văn bản tìm kiếm.
+            "external_ref": {"type": "keyword", "index": False},
             "tenant_id": {"type": "keyword"},
             "visibility": {"type": "keyword"},
             "owner_id": {"type": "keyword"},
@@ -78,6 +84,25 @@ async def index_chunk(index: str, chunk_id: str, payload: dict[str, Any]) -> Non
     `content_tokenized` for matching and stores both."""
     body = {**payload, "content_tokenized": tokenize(payload["content"])}
     await client.index(index=index, id=chunk_id, body=body, refresh=True)
+
+
+async def bulk_index_chunks(index: str, payloads: dict[str, dict[str, Any]]) -> None:
+    """Same per-chunk shape as index_chunk() (derives content_tokenized per
+    chunk), but as 1 bulk request instead of N sequential ones. Giai đoạn A3
+    (knowledge-w1-master-execution-plan-v1.0.md) -- ingest_chunks()
+    (app/ingestion/seed.py) calls this once per document/content instead of
+    index_chunk() in a loop; a 50-page crawl x ~10 chunks/page used to be 500
+    sequential index requests."""
+    actions = (
+        {
+            "_op_type": "index",
+            "_index": index,
+            "_id": chunk_id,
+            "_source": {**payload, "content_tokenized": tokenize(payload["content"])},
+        }
+        for chunk_id, payload in payloads.items()
+    )
+    await helpers.async_bulk(client, actions, refresh=True)
 
 
 async def delete_by_document(index: str, document_id: str) -> None:
