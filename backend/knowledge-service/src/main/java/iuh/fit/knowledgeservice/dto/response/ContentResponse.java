@@ -28,6 +28,13 @@ public class ContentResponse {
     private ReviewStatus reviewStatus;
     private ContentSource source;
     private String sourceId;
+    // Giai đoạn D8 (knowledge-w1-master-execution-plan-v1.0.md) -- URL trang
+    // gốc. ai-service đọc field này qua GET /contents/{id} rồi đưa vào chunk
+    // payload để citation của Fin trỏ được về đúng trang nguồn.
+    private String externalRef;
+    // Giai đoạn G0.2/G0.3 (§DEC-1) -- true khi site nguồn đã đổi nhưng content
+    // đang PUBLISHED nên không tự ghi đè (pendingHash != null ở entity).
+    private boolean hasPendingChange;
     private String ownerId;
     private LocalDateTime effectiveFrom;
     private LocalDateTime effectiveTo;

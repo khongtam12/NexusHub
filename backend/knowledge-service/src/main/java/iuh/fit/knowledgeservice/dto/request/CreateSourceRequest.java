@@ -25,4 +25,16 @@ public class CreateSourceRequest {
     // đích cho content sinh ra lúc sync lần đầu. Optional, null = không phân
     // loại (giữ đúng hành vi cũ nếu client không gửi).
     private String folderId;
+    // Giai đoạn G1 -- optional, null coi như false (KnowledgeSourceService
+    // .createSource() dùng Boolean.TRUE.equals(...)). Wrapper Boolean chứ
+    // không phải boolean nguyên thuỷ để client không gửi field vẫn ra false
+    // đúng ý, không phải lỗi thiếu field.
+    private Boolean autoPublish;
+    private Boolean defaultFinEnabled;
+    private Boolean defaultCopilotEnabled;
+    // Giai đoạn H1 -- bật auto-sync ngay lúc tạo. autoSyncEnabled=true bắt
+    // buộc kèm syncIntervalMinutes (KnowledgeSourceService trả 400 nếu
+    // thiếu): bật lịch mà không nói bao lâu một lần là cấu hình vô nghĩa.
+    private Boolean autoSyncEnabled;
+    private Integer syncIntervalMinutes;
 }

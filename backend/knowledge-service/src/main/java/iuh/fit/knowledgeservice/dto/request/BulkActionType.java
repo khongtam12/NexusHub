@@ -8,11 +8,17 @@ package iuh.fit.knowledgeservice.dto.request;
 // (true/false) đi kèm trong BulkContentActionRequest, xử lý qua đúng
 // KnowledgeContentService.updateContent() (không tự set field + save thẳng
 // -- làm vậy sẽ tái tạo lại lỗi B0-A ở một lối vào mới).
+//
+// SET_HELPCENTER_ENABLED thêm ở Giai đoạn C5 (knowledge-w1-master-execution-
+// plan-v1.0.md, N11) -- cùng khuôn channelValue, cùng đi qua updateContent()
+// để B1.2 tự chặn item không phải PUBLIC_ARTICLE (item sai loại lỗi lẻ,
+// không chặn cả lô).
 public enum BulkActionType {
     PUBLISH,
     ARCHIVE,
     DELETE,
     MOVE,
     SET_FIN_ENABLED,
-    SET_COPILOT_ENABLED
+    SET_COPILOT_ENABLED,
+    SET_HELPCENTER_ENABLED
 }

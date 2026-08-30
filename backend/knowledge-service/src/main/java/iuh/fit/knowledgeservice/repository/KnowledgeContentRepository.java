@@ -36,8 +36,29 @@ public interface KnowledgeContentRepository extends JpaRepository<KnowledgeConte
             String id, String tenantId, ContentType type, ContentStatus status);
 
     // Epic 6 -- knowledge-epic6-external-sync-plan-v0.1.md §3, tìm content
-    // đã tạo từ 1 nguồn (nếu có) để quyết định tạo mới hay cập nhật lúc sync.
-    Optional<KnowledgeContent> findByTenantIdAndSourceId(String tenantId, String sourceId);
+    // đã tạo từ 1 nguồn để quyết định tạo mới hay cập nhật lúc sync.
+    //
+    // Giai đoạn D1 (knowledge-w1-master-execution-plan-v1.0.md) -- đổi
+    // Optional -> List: 1 source giờ sinh ra N content (1 trang web = 1
+    // content), không còn quan hệ 1-1. Dùng cho xoá source (C3) và đếm.
+    List<KnowledgeContent> findByTenantIdAndSourceId(String tenantId, String sourceId);
+
+    // Giai đoạn D1 -- khoá nghiệp vụ thật của content sinh từ source. Dùng ở
+    // nhánh upsert từng trang (SourceContentUpserter).
+    Optional<KnowledgeContent> findByTenantIdAndSourceIdAndExternalRef(
+            String tenantId, String sourceId, String externalRef);
+
+    // Giai đoạn D1 -- luật backfill dữ liệu cũ (§4.1 v0.1, RỦI RO #1): content
+    // import từ trước W1 có external_ref = NULL. Không có nhánh này thì lần
+    // sync đầu sau nâng cấp sẽ TẠO BẢN TRÙNG thay vì cập nhật tại chỗ. Chỉ
+    // lấy bản CŨ NHẤT và chỉ dùng cho trang đầu tiên của mỗi source.
+    Optional<KnowledgeContent> findFirstByTenantIdAndSourceIdAndExternalRefIsNullOrderByCreatedAtAsc(
+            String tenantId, String sourceId);
+
+    // Giai đoạn G0.3 (§DEC-1) -- badge "N trang đã thay đổi trên nguồn" ở
+    // trang chi tiết nguồn (E6). pendingHash != null nghĩa là còn lệch, xem
+    // javadoc KnowledgeContent.pendingHash.
+    long countByTenantIdAndSourceIdAndPendingHashIsNotNull(String tenantId, String sourceId);
 
     // B1.1 (knowledge-b1-backend-prep-plan-v0.1.md §3) -- 1 dòng / (type,
     // sourceId). sourceId=null gộp mọi content tạo thủ công (origin=MANUAL)
