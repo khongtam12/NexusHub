@@ -1,7 +1,9 @@
 import dayjs, { type Dayjs } from "dayjs";
 import utc from "dayjs/plugin/utc";
+import relativeTime from "dayjs/plugin/relativeTime";
 
 dayjs.extend(utc);
+dayjs.extend(relativeTime);
 
 // Bug tìm thấy 2026-08-30: backend (Spring `LocalDateTime.now()`, container
 // chạy UTC) trả timestamp KHÔNG có hậu tố zone (vd "2026-08-30T03:32:15" --
@@ -24,4 +26,17 @@ export function serverTime(value: string | null | undefined): Dayjs | null {
 export function formatServerTime(value: string | null | undefined, template = "YYYY-MM-DD HH:mm"): string {
   const parsed = serverTime(value);
   return parsed ? parsed.format(template) : "—";
+}
+
+// knowledge-helpcenter-ui-polish-plan-v0.1.md §6 B3 -- "Updated 15 minutes
+// ago" trên trang Help Center. Đi qua serverTime() chứ KHÔNG gọi
+// dayjs(value).fromNow() trực tiếp: value là timestamp server sinh, gọi thẳng
+// sẽ lệch đúng số giờ của múi giờ người xem (xem chú thích ở serverTime).
+//
+// Kết quả phụ thuộc "bây giờ" nên khác nhau giữa lượt render phía server và
+// phía client -- chỗ dùng phải tính SAU KHI mount, nếu không sẽ có cảnh báo
+// hydration.
+export function fromNowServer(value: string | null | undefined): string | null {
+  const parsed = serverTime(value);
+  return parsed ? parsed.fromNow() : null;
 }

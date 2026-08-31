@@ -246,7 +246,21 @@ public class KnowledgeContentService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         "helpcenterEnabled chỉ hợp lệ với PUBLIC_ARTICLE (loại hiện tại: " + content.getType() + ")");
             }
-            content.setHelpcenterEnabled(request.getHelpcenterEnabled());
+            // knowledge-helpcenter-ui-polish-plan-v0.1.md §4 D25 -- đóng dấu
+            // ai bật/lúc nào. ĐÂY LÀ CHỖ DUY NHẤT: KnowledgeContentBulkService
+            // gọi lại chính hàm này, không tự set cờ. Ba nhánh phân biệt rõ:
+            // false->true ghi dấu mới; true->false xoá dấu; true->true GIỮ
+            // NGUYÊN người bật đầu tiên (không để mỗi lần bulk lặp lại ghi đè).
+            boolean wasEnabled = content.isHelpcenterEnabled();
+            boolean willBeEnabled = request.getHelpcenterEnabled();
+            if (!wasEnabled && willBeEnabled) {
+                content.setHelpcenterEnabledBy(userId);
+                content.setHelpcenterEnabledAt(LocalDateTime.now());
+            } else if (wasEnabled && !willBeEnabled) {
+                content.setHelpcenterEnabledBy(null);
+                content.setHelpcenterEnabledAt(null);
+            }
+            content.setHelpcenterEnabled(willBeEnabled);
         }
         if (request.getLocale() != null) {
             content.setLocale(request.getLocale());

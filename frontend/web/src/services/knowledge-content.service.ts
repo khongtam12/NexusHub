@@ -20,6 +20,11 @@ export interface ContentResponse {
   finEnabled: boolean;
   copilotEnabled: boolean;
   helpcenterEnabled: boolean;
+  // knowledge-helpcenter-ui-polish-plan-v0.1.md §4 D24 -- ai đang cho bài này
+  // hiển thị trên Help Center, từ lúc nào. null với bài đã bật cờ TỪ TRƯỚC
+  // thay đổi này (hiện "—", không được vì thế mà ẩn bài).
+  helpcenterEnabledBy?: string | null;
+  helpcenterEnabledAt?: string | null;
   locale: string;
   translationGroupId?: string | null;
   reviewStatus: ReviewStatus;
