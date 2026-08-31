@@ -27,8 +27,9 @@ public class AttributeDefinitionController {
 
     @GetMapping
     public ResponseEntity<List<AttributeDefinitionResponse>> listAttributeDefinitions(
-            @RequestHeader("X-Tenant-Id") String tenantId, @RequestParam EntityType entityType) {
-        return ResponseEntity.ok(attributeDefinitionService.listAttributeDefinitions(tenantId, entityType));
+            @RequestHeader("X-Tenant-Id") String tenantId, @RequestParam EntityType entityType,
+            @RequestParam(defaultValue = "false") boolean includeArchived) {
+        return ResponseEntity.ok(attributeDefinitionService.listAttributeDefinitions(tenantId, entityType, includeArchived));
     }
 
     @PatchMapping("/{id}")

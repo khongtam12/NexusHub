@@ -13,6 +13,7 @@ export interface AttributeDefinitionResponse {
   optionsJson?: string;
   createdAt: string;
   updatedAt: string;
+  archivedAt?: string | null;
 }
 
 export interface CreateAttributeDefinitionRequest {
