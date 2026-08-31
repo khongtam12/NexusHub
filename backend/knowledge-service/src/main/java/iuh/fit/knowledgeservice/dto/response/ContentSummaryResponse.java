@@ -28,6 +28,11 @@ public class ContentSummaryResponse {
     private boolean finEnabled;
     private boolean copilotEnabled;
     private boolean helpcenterEnabled;
+    // knowledge-helpcenter-ui-polish-plan-v0.1.md §4 D24/D38 -- nguồn dữ liệu
+    // cho khối "Live articles" ở trang admin Help Center. null với bài bật cờ
+    // từ trước thay đổi này.
+    private String helpcenterEnabledBy;
+    private LocalDateTime helpcenterEnabledAt;
     private String locale;
     private String translationGroupId;
     private ReviewStatus reviewStatus;

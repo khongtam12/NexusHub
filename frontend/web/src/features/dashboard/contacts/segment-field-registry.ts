@@ -73,6 +73,13 @@ export const ATTRIBUTE_COMPARATORS: { value: SegmentComparator; label: string }[
   { value: "IS_NOT_SET", label: "is not set" },
 ];
 
+/** Chi hop le khi attribute co dataType NUMBER hoac DATE - can CAST dung kieu o backend
+ * (SegmentQueryBuilder.buildAttributeRangeLeaf), khong ap dung cho STRING/BOOLEAN. */
+export const ATTRIBUTE_RANGE_COMPARATORS: { value: SegmentComparator; label: string }[] = [
+  { value: "GREATER_THAN", label: "greater than" },
+  { value: "LESS_THAN", label: "less than" },
+];
+
 export const FIELD_COMPARATOR_LABELS: Record<string, string> = {
   EQUALS: "equals",
   NOT_EQUALS: "not equals",

@@ -72,6 +72,21 @@ public class KnowledgeContent {
     @Builder.Default
     private boolean helpcenterEnabled = false;
 
+    // knowledge-helpcenter-ui-polish-plan-v0.1.md §4 D24/D25 -- "ai đang cho
+    // bài này hiển thị trên Help Center, từ lúc nào". CỐ Ý không phải nhật ký
+    // lịch sử: tắt cờ thì cả 2 về null (muốn lịch sử thì đã có
+    // KnowledgeContentVersion). Đóng dấu tại ĐÚNG MỘT CHỖ --
+    // KnowledgeContentService.updateContent(); bulk đã đi qua hàm đó.
+    //
+    // Cả 2 cột nullable nên ddl-auto=update thêm được an toàn trên bảng đã có
+    // dữ liệu. Bài bật Help Center TỪ TRƯỚC thay đổi này sẽ có null ở đây --
+    // UI phải hiện "—", KHÔNG được vì thế mà ẩn bài đi.
+    @Column(name = "helpcenter_enabled_by")
+    private String helpcenterEnabledBy;
+
+    @Column(name = "helpcenter_enabled_at")
+    private LocalDateTime helpcenterEnabledAt;
+
     @Column(nullable = false)
     @Builder.Default
     private String locale = "vi";

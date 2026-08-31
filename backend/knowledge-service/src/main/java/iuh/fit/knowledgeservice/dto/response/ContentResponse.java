@@ -23,6 +23,10 @@ public class ContentResponse {
     private boolean finEnabled;
     private boolean copilotEnabled;
     private boolean helpcenterEnabled;
+    // knowledge-helpcenter-ui-polish-plan-v0.1.md §4 D24/D26 -- hiển thị ở
+    // content-metadata-panel ("Shown on Help Center by ... lúc ...").
+    private String helpcenterEnabledBy;
+    private LocalDateTime helpcenterEnabledAt;
     private String locale;
     private String translationGroupId;
     private ReviewStatus reviewStatus;

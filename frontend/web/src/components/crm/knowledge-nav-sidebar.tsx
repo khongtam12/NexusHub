@@ -139,6 +139,10 @@ export function KnowledgeNavSidebar() {
   const canViewAnalytics = hasPermission("knowledge:view_analytics");
   const canViewGapSuggestions = hasPermission("knowledge:manage_content");
   const canViewInsights = canViewAnalytics || canViewGapSuggestions;
+  // knowledge-helpcenter-admin-plan-v0.1.md §2 D7 -- tai dung permission co
+  // san (mo ta da dung "manage and publish Help Center articles"), khong
+  // them permission key moi.
+  const canManageHelpCenter = hasPermission("knowledge:publish_articles");
 
   const { folders, isLoading, reload: loadFolders } = useKnowledgeFolders();
   const [modalState, setModalState] = useState<FolderModalState | null>(null);
@@ -164,6 +168,7 @@ export function KnowledgeNavSidebar() {
   const articlesActive = pathname === "/dashboard/knowledge/contents" && !activeFolderId;
   const analyticsActive = pathname === "/dashboard/knowledge/analytics";
   const gapSuggestionsActive = pathname === "/dashboard/knowledge/gap-suggestions";
+  const helpCenterActive = pathname.startsWith("/dashboard/knowledge/help-center");
 
   const contentHref = (folderId: string | null) =>
     folderId
@@ -342,16 +347,17 @@ export function KnowledgeNavSidebar() {
         </div>
       )}
 
-      <div
-        className="flex cursor-not-allowed items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium text-slate-600"
-        title="Coming soon"
-      >
-        <ReadOutlined className="text-[14px]" />
-        Help Center
-        <span className="ml-auto rounded bg-white/5 px-1.5 py-0.5 text-[9px] font-normal normal-case tracking-normal text-slate-500">
-          Coming soon
-        </span>
-      </div>
+      {canManageHelpCenter && (
+        <Link
+          href="/dashboard/knowledge/help-center"
+          className={`flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm font-medium ${
+            helpCenterActive ? "bg-white/10 text-orange-300" : "text-slate-300 hover:bg-white/5 hover:text-white"
+          }`}
+        >
+          <ReadOutlined className="text-[14px]" />
+          Help Center
+        </Link>
+      )}
 
       <Modal
         title={

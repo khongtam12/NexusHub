@@ -18,4 +18,5 @@ public class AttributeDefinitionResponse {
     private String optionsJson;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private LocalDateTime archivedAt;
 }

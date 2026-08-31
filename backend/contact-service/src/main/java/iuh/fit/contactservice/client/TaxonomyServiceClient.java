@@ -26,7 +26,8 @@ public interface TaxonomyServiceClient {
     @GetMapping("/api/v1/attribute-definitions")
     List<AttributeDefinitionResponse> listAttributeDefinitions(
             @RequestHeader("X-Tenant-Id") String tenantId,
-            @RequestParam("entityType") String entityType);
+            @RequestParam("entityType") String entityType,
+            @RequestParam("includeArchived") boolean includeArchived);
 
     @PostMapping("/api/v1/tags/assignments/batch")
     Map<String, List<TagResponse>> getTagsForEntities(@RequestBody BatchTagAssignmentRequest request);

@@ -44,6 +44,13 @@ public class SegmentController {
         return segment == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(segment);
     }
 
+    @GetMapping("/attribute-references")
+    public ResponseEntity<List<SegmentResponse>> findSegmentsReferencingAttribute(
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestParam SegmentEntityType entityType, @RequestParam String attributeKey) {
+        return ResponseEntity.ok(segmentService.findSegmentsReferencingAttribute(tenantId, entityType, attributeKey));
+    }
+
     @PatchMapping("/{id}")
     public ResponseEntity<SegmentResponse> updateSegment(@PathVariable String id,
             @RequestHeader("X-Tenant-Id") String tenantId, @RequestBody UpdateSegmentRequest request) {

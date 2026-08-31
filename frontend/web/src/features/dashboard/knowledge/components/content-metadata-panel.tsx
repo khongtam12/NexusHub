@@ -104,6 +104,23 @@ export function ContentMetadataPanel({ content, onChange, disabled }: ContentMet
           <span className="text-slate-500">Last updated by</span>
           <span className="text-slate-300">{resolve(lastEditedBy ?? content.authorId)}</span>
         </div>
+        {/* knowledge-helpcenter-ui-polish-plan-v0.1.md §4 D24/D26 -- chỉ hiện
+            khi bài ĐANG bật Help Center. Bài bật từ trước thay đổi này có
+            helpcenterEnabledBy/At = null -> hiện "—", không ẩn dòng. */}
+        {content.helpcenterEnabled && (
+          <>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500">Shown on Help Center by</span>
+              <span className="text-slate-300">
+                {content.helpcenterEnabledBy ? resolve(content.helpcenterEnabledBy) : "—"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500">Shown on Help Center at</span>
+              <span className="text-slate-300">{formatServerTime(content.helpcenterEnabledAt)}</span>
+            </div>
+          </>
+        )}
       </div>
 
       <div>

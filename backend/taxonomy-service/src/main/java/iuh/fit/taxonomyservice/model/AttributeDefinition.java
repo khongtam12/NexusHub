@@ -44,6 +44,11 @@ public class AttributeDefinition {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
+    /** null = dang active. Set khi "xoa" - archive thay vi xoa cung, giu nguyen gia tri
+     * lich su tren contact/company (khong publish AttributeDefinitionDeletedEvent nua). */
+    @Column(name = "archived_at")
+    private LocalDateTime archivedAt;
+
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();

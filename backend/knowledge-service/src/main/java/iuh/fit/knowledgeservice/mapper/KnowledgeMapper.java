@@ -29,7 +29,22 @@ public interface KnowledgeMapper {
 
     SavedViewResponse toSavedViewResponse(KnowledgeSavedView savedView);
 
+    // authorName/authorAvatarUrl KHÔNG lấy từ entity (entity chỉ có authorId
+    // thô) -- KnowledgePublicContentService gắn vào sau bằng TeammateDirectory.
+    // Khai báo ignore tường minh để MapStruct không cảnh báo và để người đọc
+    // biết ngay đây là field điền ở tầng service.
+    @Mapping(target = "authorName", ignore = true)
+    @Mapping(target = "authorAvatarUrl", ignore = true)
     PublicContentResponse toPublicContentResponse(KnowledgeContent content);
+
+    // knowledge-helpcenter-ui-polish-plan-v0.1.md §4 D36 -- BẢN RÚT GỌN cho
+    // nhánh danh sách: giống hệt trên nhưng bỏ `body`. Tách thành method
+    // riêng (thay vì set null trong service) để MapStruct sinh code và mọi
+    // field thêm sau này tự có mặt ở cả 2 nhánh, không lệch âm thầm.
+    @Mapping(target = "body", ignore = true)
+    @Mapping(target = "authorName", ignore = true)
+    @Mapping(target = "authorAvatarUrl", ignore = true)
+    PublicContentResponse toPublicContentSummaryResponse(KnowledgeContent content);
 
     SourceResponse toSourceResponse(KnowledgeSource source);
 
