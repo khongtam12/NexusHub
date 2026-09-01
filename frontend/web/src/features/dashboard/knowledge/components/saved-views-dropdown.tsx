@@ -19,6 +19,8 @@ interface SavedFilterJson {
   locale?: string;
   // Giai đoạn E5 (knowledge-w1-master-execution-plan-v1.0.md, nối C4/N12).
   reviewStatus?: string;
+  // Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D2).
+  connectorKind?: string;
 }
 
 // F5 (knowledge-f5-completion-plan-v0.1.md §3 D7) -- thêm copilotEnabled/
@@ -33,6 +35,7 @@ function toFilterJson(value: ContentFiltersValue): string {
   if (value.helpcenterEnabled !== "ANY") payload.helpcenterEnabled = value.helpcenterEnabled === "true";
   if (value.locale !== "ANY") payload.locale = value.locale;
   if (value.reviewStatus !== "ANY") payload.reviewStatus = value.reviewStatus;
+  if (value.connectorKind !== "ANY") payload.connectorKind = value.connectorKind;
   return JSON.stringify(payload);
 }
 
@@ -48,6 +51,7 @@ function fromFilterJson(raw: string): ContentFiltersValue {
       helpcenterEnabled: parsed.helpcenterEnabled === undefined ? "ANY" : String(parsed.helpcenterEnabled),
       locale: parsed.locale ?? "ANY",
       reviewStatus: parsed.reviewStatus ?? "ANY",
+      connectorKind: parsed.connectorKind ?? "ANY",
     };
   } catch {
     return DEFAULT_CONTENT_FILTERS;

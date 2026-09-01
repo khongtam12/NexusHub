@@ -9,6 +9,7 @@ import {
   EditOutlined,
   HistoryOutlined,
   InfoCircleOutlined,
+  LockOutlined,
   PlusOutlined,
   ReloadOutlined,
   DeleteOutlined,
@@ -28,14 +29,15 @@ import { EditSourceModal } from "./components/edit-source-modal";
 import { DeleteSourceDialog } from "./components/delete-source-dialog";
 import { SourceProgressCell } from "./components/source-progress-cell";
 import { SourceSyncRunsPanel } from "./components/source-sync-runs-panel";
+import { GithubConnectionPanel } from "./components/github-connection-panel";
+import { GithubRepoPickerModal } from "./components/github-repo-picker-modal";
+import { GithubEntryChoiceModal } from "./components/github-entry-choice-modal";
+import { useGithubSourceEntry } from "./hooks/use-github-source-entry";
 
 const CONNECTOR_LABELS: Record<ConnectorKind, string> = {
   PDF_UPLOAD: "PDF",
   WEBSITE_CRAWL: "Website",
-  CONFLUENCE: "Confluence",
-  NOTION: "Notion",
-  GURU: "Guru",
-  ZENDESK: "Zendesk",
+  GITHUB: "GitHub",
 };
 
 const STATUS_COLORS: Record<SourceResponse["syncStatus"], string> = {
@@ -43,6 +45,18 @@ const STATUS_COLORS: Record<SourceResponse["syncStatus"], string> = {
   BROKEN: "red",
   UNVERIFIED: "default",
 };
+
+// Giai đoạn B6 (D4) -- config là chuỗi JSON thô, không phải field riêng
+// trên SourceResponse. Parse hỏng (không đáng lẽ xảy ra, nhưng config là dữ
+// liệu tự do) -> coi như KHÔNG connected, không để lỗi hiển thị làm vỡ bảng.
+function isGithubConnected(source: SourceResponse): boolean {
+  try {
+    const config = JSON.parse(source.config) as { connectionId?: string };
+    return Boolean(config.connectionId);
+  } catch {
+    return false;
+  }
+}
 
 // F2 (knowledge-f2-sources-tabs-plan-v0.1.md §5 F2.5) -- bảng phẳng cũ ở
 // `/dashboard/knowledge/sources` chuyển nguyên trạng vào đây, trở thành
@@ -62,12 +76,63 @@ export function ManageSourcesPage() {
   const [editingSource, setEditingSource] = useState<SourceResponse | null>(null);
   const [deletingSource, setDeletingSource] = useState<SourceResponse | null>(null);
   const [historySource, setHistorySource] = useState<SourceResponse | null>(null);
+  // Giai đoạn B6.1 -- nút "New source" chung cũng phải qua gate này khi
+  // đang lọc GITHUB, cùng lý do đã sửa ở new-content-entry-modal.tsx: bấm
+  // nút quen tay không được rơi vào form gõ tay nếu đã connect (panel ngay
+  // phía trên đã hiện "Connected as X" mà nút này lại không biết).
+  const {
+    repoPickerConnectionId,
+    closeRepoPicker,
+    showEntryChoice,
+    closeEntryChoice,
+    openGithubEntry,
+    isCheckingGithubConnection,
+  } = useGithubSourceEntry();
+
+  const handleNewSourceClick = () => {
+    if (connectorFilter === "GITHUB") {
+      openGithubEntry();
+      return;
+    }
+    setShowCreateModal(true);
+  };
 
   // Giai đoạn E2 (knowledge-w1-master-execution-plan-v1.0.md, nối D7) --
   // sourceId -> runId đang theo dõi. key=runId ở SourceProgressCell (bên
   // dưới) đảm bảo đổi run thì component progress được MOUNT LẠI, không giữ
   // state cũ của run trước.
   const [activeRuns, setActiveRuns] = useState<Record<string, string>>({});
+
+  // Giai đoạn B7 (knowledge-b7-github-limits-and-progress-plan-v0.1.md, D6)
+  // -- gọi ngay sau khi CreateSourceModal/GithubRepoPickerModal tạo xong,
+  // để SourceProgressCell hiện tiến trình NGAY, không đợi bấm "Sync now"
+  // lại. sourceId/runId có thể undefined (batch PDF, hoặc sync đầu lỗi
+  // thẳng) -- bỏ qua im lặng, không phải lỗi.
+  const seedActiveRun = (sourceId?: string, runId?: string) => {
+    if (sourceId && runId) {
+      setActiveRuns((prev) => ({ ...prev, [sourceId]: runId }));
+    }
+  };
+
+  // Giai đoạn B7 (D8) -- new-content-entry-modal.tsx tạo GitHub source xong
+  // thì ĐIỀU HƯỚNG HẲN sang trang này (router.push), không truyền callback
+  // trực tiếp được như 2 nơi ở trên -- gắn sourceId/runId vào query string,
+  // đọc lại đúng 1 lần lúc mount, rồi xoá khỏi URL (tránh set lại nếu
+  // người dùng reload/back sau đó).
+  useEffect(() => {
+    const justCreatedSourceId = searchParams.get("justCreatedSourceId");
+    const justCreatedRunId = searchParams.get("justCreatedRunId");
+    if (justCreatedSourceId && justCreatedRunId) {
+      seedActiveRun(justCreatedSourceId, justCreatedRunId);
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("justCreatedSourceId");
+      nextParams.delete("justCreatedRunId");
+      router.replace(`/dashboard/knowledge/sources/manage?${nextParams.toString()}`);
+    }
+    // Chỉ đọc lúc mount -- searchParams đổi liên tục do chính router.replace
+    // ở đây, không được lặp lại.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const loadSources = useCallback(async () => {
     setIsLoading(true);
@@ -129,9 +194,21 @@ export function ManageSourcesPage() {
     },
     {
       title: "Type",
-      dataIndex: "connectorKind",
       key: "connectorKind",
-      render: (kind: ConnectorKind) => <Tag>{CONNECTOR_LABELS[kind]}</Tag>,
+      render: (_, source) => (
+        <Tag>
+          {CONNECTOR_LABELS[source.connectorKind]}
+          {/* Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D4) --
+              "GitHub" trần trùi trụi không phân biệt được public repo (B4,
+              dán tay) với repo riêng tư qua connect account (B5) -- cả 2
+              cùng connectorKind=GITHUB, chỉ khác config.connectionId. */}
+          {source.connectorKind === "GITHUB" && isGithubConnected(source) && (
+            <Tooltip title="Connected via GitHub account (can access private repos)">
+              <LockOutlined className="ml-1" />
+            </Tooltip>
+          )}
+        </Tag>
+      ),
     },
     {
       title: (
@@ -238,11 +315,24 @@ export function ManageSourcesPage() {
           </h1>
         </div>
         {canManage && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setShowCreateModal(true)}>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            loading={isCheckingGithubConnection}
+            onClick={handleNewSourceClick}
+          >
             New source
           </Button>
         )}
       </div>
+
+      {/* B5 P4 -- luôn hiện, KHÔNG phụ thuộc connectorFilter. Trước đây chỉ
+          hiện khi filter=GITHUB (chỉ set được qua đúng 1 đường vào: thẻ
+          "GitHub (connect account)" ở New content) -- vào trang này bằng
+          cách khác (nút "Manage sources" thường, back, bookmark...) thì
+          panel biến mất hoàn toàn, người dùng không tìm thấy đâu để quản lý
+          kết nối. Phát hiện lúc người dùng test tay 2026-08-31. */}
+      <GithubConnectionPanel canManage={canManage} onSourceCreated={loadSources} />
 
       <Table
         rowKey="id"
@@ -253,12 +343,35 @@ export function ManageSourcesPage() {
         pagination={false}
       />
 
+      {repoPickerConnectionId && (
+        <GithubRepoPickerModal
+          connectionId={repoPickerConnectionId}
+          onClose={closeRepoPicker}
+          onCreated={(sourceId, runId) => {
+            closeRepoPicker();
+            seedActiveRun(sourceId, runId);
+            loadSources();
+          }}
+        />
+      )}
+
+      {showEntryChoice && (
+        <GithubEntryChoiceModal
+          onClose={closeEntryChoice}
+          onChoosePublicRepo={() => {
+            closeEntryChoice();
+            setShowCreateModal(true);
+          }}
+        />
+      )}
+
       {showCreateModal && (
         <CreateSourceModal
           initialConnectorKind={connectorFilter ?? undefined}
           onClose={() => setShowCreateModal(false)}
-          onCreated={() => {
+          onCreated={(sourceId, runId) => {
             setShowCreateModal(false);
+            seedActiveRun(sourceId, runId);
             loadSources();
           }}
         />

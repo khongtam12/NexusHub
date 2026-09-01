@@ -1,4 +1,5 @@
 import { apiClient } from "./api";
+import type { ConnectorKind } from "./knowledge-source.service";
 
 export type ContentType = "PUBLIC_ARTICLE" | "INTERNAL_ARTICLE" | "SNIPPET";
 export type ContentStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
@@ -30,6 +31,10 @@ export interface ContentResponse {
   reviewStatus: ReviewStatus;
   source: ContentSource;
   sourceId?: string | null;
+  // Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D1) -- loại
+  // connector của nguồn tạo ra content này. null nếu source=MANUAL/
+  // AGENT_ANSWER_PROMOTED (không qua KnowledgeSource nào).
+  connectorKind?: ConnectorKind | null;
   // Giai đoạn D8 -- URL trang gốc với content crawl từ website; null với
   // bài viết tay. ai-service đưa field này vào chunk payload để citation
   // của Fin trỏ được về đúng trang nguồn.
@@ -122,6 +127,9 @@ export interface SearchContentParams {
   reviewStatus?: ReviewStatus;
   // Giai đoạn E -- E3 (đếm trước khi hỏi xoá) + E6 (liệt kê trang đã crawl).
   sourceId?: string;
+  // Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D2) -- lọc
+  // theo LOẠI connector (khác sourceId ở trên, khớp đúng 1 source cụ thể).
+  connectorKind?: ConnectorKind;
   // Giai đoạn G0.3 (§DEC-1) -- filter đi kèm badge "N trang đã thay đổi
   // trên nguồn" ở trang chi tiết nguồn (E6).
   hasPendingChange?: boolean;

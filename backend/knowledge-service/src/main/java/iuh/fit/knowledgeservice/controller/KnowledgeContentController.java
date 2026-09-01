@@ -10,6 +10,7 @@ import iuh.fit.knowledgeservice.dto.response.ContentSummaryResponse;
 import iuh.fit.knowledgeservice.dto.response.ContentVersionResponse;
 import iuh.fit.knowledgeservice.dto.response.PageResponse;
 import iuh.fit.knowledgeservice.dto.response.TagResponse;
+import iuh.fit.knowledgeservice.model.ConnectorKind;
 import iuh.fit.knowledgeservice.model.ContentSource;
 import iuh.fit.knowledgeservice.model.ContentStatus;
 import iuh.fit.knowledgeservice.model.ContentType;
@@ -77,6 +78,10 @@ public class KnowledgeContentController {
             // Giai đoạn E -- E3 (đếm trước khi hỏi xoá) + E6 (liệt kê trang
             // đã crawl của 1 source).
             @RequestParam(required = false) String sourceId,
+            // Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D2) --
+            // lọc theo LOẠI connector (WEBSITE_CRAWL/PDF_UPLOAD/GITHUB...),
+            // khác sourceId ở trên (khớp đúng 1 source cụ thể).
+            @RequestParam(required = false) ConnectorKind connectorKind,
             // Giai đoạn G0.3 (§DEC-1) -- filter đi kèm badge "N trang đã thay
             // đổi trên nguồn" ở trang chi tiết nguồn (E6).
             @RequestParam(required = false) Boolean hasPendingChange,
@@ -85,8 +90,8 @@ public class KnowledgeContentController {
             @RequestParam(required = false) String sort) {
         return ResponseEntity.ok(contentService.searchContent(
                 tenantId, q, type, status, folderId, authorId, dateFrom, dateTo, finEnabled, copilotEnabled,
-                helpcenterEnabled, locale, source, sourceNot, reviewStatus, sourceId, hasPendingChange, page, size,
-                sort));
+                helpcenterEnabled, locale, source, sourceNot, reviewStatus, sourceId, connectorKind,
+                hasPendingChange, page, size, sort));
     }
 
     // Epic 1.2 gap tìm thấy lúc làm frontend plan -- publishContent() ghi

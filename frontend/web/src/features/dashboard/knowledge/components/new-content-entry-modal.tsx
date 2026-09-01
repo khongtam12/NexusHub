@@ -7,7 +7,10 @@ import {
   ArrowLeftOutlined,
   CloudUploadOutlined,
   EditOutlined,
+  FilePdfOutlined,
   FileTextOutlined,
+  GithubOutlined,
+  GlobalOutlined,
   LockOutlined,
   SnippetsOutlined,
 } from "@ant-design/icons";
@@ -18,13 +21,24 @@ import type { ContentType } from "@/services/knowledge-content.service";
 import type { ConnectorKind } from "@/services/knowledge-source.service";
 import { createUntitledContent } from "../lib/create-untitled-content";
 import { CreateSourceModal } from "./create-source-modal";
+import { GithubRepoPickerModal } from "./github-repo-picker-modal";
+import { GithubEntryChoiceModal } from "./github-entry-choice-modal";
+import { useGithubSourceEntry } from "../hooks/use-github-source-entry";
 
 // F3 (knowledge-f3-unified-new-content-plan-v0.1.md) -- điểm vào duy nhất
-// hợp nhất "tạo thủ công" và "kết nối nguồn ngoài" (v0.2 §6.3). KHÔNG có
-// ảnh 4 thật để đối chiếu trong phiên dựng component này -- danh sách 6
-// connector lấy nguyên từ CreateSourceModal đã có (chắc chắn đúng nội
-// dung), chỉ đổi cách trình bày dropdown -> lưới thẻ (suy luận bố cục, xem
-// §7 R1 của tài liệu trên).
+// hợp nhất "tạo thủ công" và "kết nối nguồn ngoài" (v0.2 §6.3). Danh sách
+// connector lấy nguyên từ CreateSourceModal đã có, chỉ đổi cách trình bày
+// dropdown -> lưới thẻ. Zendesk/Confluence/Notion/Guru đã bỏ (không có
+// backend, không có kế hoạch gần). 3 lựa chọn thật: Website, PDF, GitHub.
+// Google Drive sẽ thêm khi có backend.
+//
+// Giai đoạn B6.1 (sửa sau phản hồi người dùng 2026-08-31) -- TRƯỚC ĐÂY có 2
+// thẻ GitHub tách biệt ("public repo" / "connect account"), gây đúng lỗi
+// người dùng gặp: bấm nhầm thẻ (hoặc không biết thẻ nào) thì vẫn ra form gõ
+// tay dù đã connect. Giờ CHỈ 1 thẻ "GitHub" -- useGithubSourceEntry() tự tra
+// trạng thái kết nối lúc bấm, đã connect thì mở thẳng repo picker (không gõ
+// tay), chưa thì rơi về CreateSourceModal (form thủ công, không đổi hành vi
+// cũ cho ai chưa connect).
 
 type Step = "root" | "manual" | "external";
 
@@ -59,16 +73,21 @@ const MANUAL_OPTIONS: ManualOption[] = [
 interface ConnectorOption {
   kind: ConnectorKind;
   label: string;
+  description?: string;
+  icon: React.ReactNode;
   comingSoon: boolean;
 }
 
 const CONNECTOR_OPTIONS: ConnectorOption[] = [
-  { kind: "WEBSITE_CRAWL", label: "Website", comingSoon: false },
-  { kind: "PDF_UPLOAD", label: "Upload a document", comingSoon: false },
-  { kind: "CONFLUENCE", label: "Confluence", comingSoon: true },
-  { kind: "NOTION", label: "Notion", comingSoon: true },
-  { kind: "GURU", label: "Guru", comingSoon: true },
-  { kind: "ZENDESK", label: "Zendesk", comingSoon: true },
+  { kind: "WEBSITE_CRAWL", label: "Website", icon: <GlobalOutlined />, comingSoon: false },
+  { kind: "PDF_UPLOAD", label: "Upload a document", icon: <FilePdfOutlined />, comingSoon: false },
+  {
+    kind: "GITHUB",
+    label: "GitHub",
+    description: "Connected: pick a repo. Not connected: connect your account or paste a public repo",
+    icon: <GithubOutlined />,
+    comingSoon: false,
+  },
 ];
 
 interface NewContentEntryModalProps {
@@ -124,6 +143,59 @@ export function NewContentEntryModal({ folderId, onClose }: NewContentEntryModal
   });
   const [pickedConnector, setPickedConnector] = useState<ConnectorKind | null>(null);
   const [isCreating, setIsCreating] = useState(false);
+  const {
+    repoPickerConnectionId,
+    closeRepoPicker,
+    showEntryChoice,
+    closeEntryChoice,
+    openGithubEntry,
+    isCheckingGithubConnection,
+  } = useGithubSourceEntry();
+
+  // B6.1 -- đã connect GitHub: mở thẳng repo picker (chọn từ danh sách,
+  // không gõ tay). Check TRƯỚC ở handleConnectorPick, không phải ở đây.
+  if (repoPickerConnectionId) {
+    return (
+      <GithubRepoPickerModal
+        connectionId={repoPickerConnectionId}
+        onClose={() => {
+          closeRepoPicker();
+          onClose();
+        }}
+        onCreated={(sourceId, runId) => {
+          closeRepoPicker();
+          // Giai đoạn B7 (knowledge-b7-github-limits-and-progress-plan-v0.1.md,
+          // D8) -- tạo xong ĐIỀU HƯỚNG HẲN sang trang khác, không truyền
+          // callback trực tiếp được -- gắn kèm query param để trang đích tự
+          // seed tiến trình lúc mount.
+          const params = new URLSearchParams({ connectorKind: "GITHUB" });
+          if (sourceId && runId) {
+            params.set("justCreatedSourceId", sourceId);
+            params.set("justCreatedRunId", runId);
+          }
+          router.push(`/dashboard/knowledge/sources/manage?${params.toString()}`);
+          onClose();
+        }}
+      />
+    );
+  }
+
+  // B6.1 -- CHƯA connect: không tự rơi thẳng vào form public-repo nữa
+  // (phản hồi người dùng 2026-08-31: mất quyền chọn). Hỏi tường minh.
+  if (showEntryChoice) {
+    return (
+      <GithubEntryChoiceModal
+        onClose={() => {
+          closeEntryChoice();
+          onClose();
+        }}
+        onChoosePublicRepo={() => {
+          closeEntryChoice();
+          setPickedConnector("GITHUB");
+        }}
+      />
+    );
+  }
 
   // Đã chọn connector thật -- bàn giao hoàn toàn sang CreateSourceModal đã
   // có (D5), không lồng 2 Modal.
@@ -133,13 +205,28 @@ export function NewContentEntryModal({ folderId, onClose }: NewContentEntryModal
         initialConnectorKind={pickedConnector}
         lockConnectorKind
         onClose={onClose}
-        onCreated={() => {
-          router.push(`/dashboard/knowledge/sources/manage?connectorKind=${pickedConnector}`);
+        onCreated={(sourceId, runId) => {
+          const params = new URLSearchParams({ connectorKind: pickedConnector });
+          if (sourceId && runId) {
+            params.set("justCreatedSourceId", sourceId);
+            params.set("justCreatedRunId", runId);
+          }
+          router.push(`/dashboard/knowledge/sources/manage?${params.toString()}`);
           onClose();
         }}
       />
     );
   }
+
+  const handleConnectorPick = (kind: ConnectorKind) => {
+    if (kind === "GITHUB") {
+      // Tra trạng thái kết nối TRƯỚC khi quyết định mở modal nào -- đây
+      // chính là điểm gate sửa lỗi B6.1.
+      openGithubEntry();
+      return;
+    }
+    setPickedConnector(kind);
+  };
 
   const handleManualPick = async (type: ContentType) => {
     setIsCreating(true);
@@ -214,11 +301,12 @@ export function NewContentEntryModal({ folderId, onClose }: NewContentEntryModal
           {CONNECTOR_OPTIONS.map((opt) => (
             <OptionCard
               key={opt.kind}
-              icon={<CloudUploadOutlined />}
+              icon={opt.icon}
               label={opt.label}
-              disabled={opt.comingSoon}
+              description={opt.description}
+              disabled={opt.comingSoon || (opt.kind === "GITHUB" && isCheckingGithubConnection)}
               badge={opt.comingSoon ? "Coming soon" : undefined}
-              onClick={() => setPickedConnector(opt.kind)}
+              onClick={() => handleConnectorPick(opt.kind)}
             />
           ))}
         </div>

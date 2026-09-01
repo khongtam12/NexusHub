@@ -9,6 +9,7 @@ import { useKnowledgeFolders } from "@/hooks/use-knowledge-folders";
 import { knowledgeFolderService } from "@/services/knowledge-folder.service";
 import { knowledgeSourceService, type CrawlMode, type SourceResponse } from "@/services/knowledge-source.service";
 import { CRAWL_MODE_OPTIONS, MAX_ALLOWED_DEPTH, MAX_ALLOWED_PAGES, buildWebsiteConfig, parseWebsiteConfig } from "../lib/crawl-config";
+import { buildGithubConfig, parseGithubConfig, MAX_ALLOWED_GITHUB_FILES } from "../lib/github-config";
 import { buildFolderTreeData } from "../lib/folder-tree";
 
 interface EditSourceModalProps {
@@ -26,6 +27,12 @@ interface FormValues {
   includePatterns?: string[];
   excludePatterns?: string[];
   pruneMissing?: boolean;
+  // Giai đoạn B4 -- chỉ áp dụng khi connectorKind = GITHUB.
+  owner?: string;
+  repo?: string;
+  branch?: string;
+  // Giai đoạn B7 -- để trống = backend tự dùng trần cứng (200).
+  maxFiles?: number;
   folderId?: string;
   // Giai đoạn G1 -- xem create-source-modal.tsx, cùng ý nghĩa.
   autoPublish?: boolean;
@@ -40,8 +47,15 @@ interface FormValues {
 export function EditSourceModal({ source, onClose, onUpdated }: EditSourceModalProps) {
   const [form] = Form.useForm<FormValues>();
   const isWebsite = source.connectorKind === "WEBSITE_CRAWL";
-  const initialConfig = isWebsite ? parseWebsiteConfig(source.config) : {};
-  const [crawlMode, setCrawlMode] = useState<CrawlMode>(initialConfig.mode ?? "SINGLE_PAGE");
+  const isGithub = source.connectorKind === "GITHUB";
+  const initialConfig = isWebsite
+    ? parseWebsiteConfig(source.config)
+    : isGithub
+      ? parseGithubConfig(source.config)
+      : {};
+  const [crawlMode, setCrawlMode] = useState<CrawlMode>(
+    isWebsite ? (initialConfig as ReturnType<typeof parseWebsiteConfig>).mode ?? "SINGLE_PAGE" : "SINGLE_PAGE"
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const { folders, reload: reloadFolders } = useKnowledgeFolders();
@@ -71,7 +85,11 @@ export function EditSourceModal({ source, onClose, onUpdated }: EditSourceModalP
     try {
       await knowledgeSourceService.updateSource(source.id, {
         name: values.name.trim(),
-        config: isWebsite ? JSON.stringify(buildWebsiteConfig(values)) : undefined,
+        config: isWebsite
+          ? JSON.stringify(buildWebsiteConfig(values))
+          : isGithub
+            ? JSON.stringify(buildGithubConfig(values))
+            : undefined,
         folderId: values.folderId ?? undefined,
         clearFolder: !values.folderId,
         autoPublish: values.autoPublish,
@@ -159,6 +177,45 @@ export function EditSourceModal({ source, onClose, onUpdated }: EditSourceModalP
                 </Form.Item>
               </>
             )}
+          </>
+        )}
+
+        {isGithub && (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <Form.Item name="owner" label="Owner" rules={[{ required: true, message: "Enter the repo owner" }]}>
+                <Input placeholder="octocat" />
+              </Form.Item>
+              <Form.Item name="repo" label="Repository" rules={[{ required: true, message: "Enter the repo name" }]}>
+                <Input placeholder="hello-world" />
+              </Form.Item>
+            </div>
+            <Form.Item name="branch" label="Branch" rules={[{ required: true, message: "Enter a branch" }]}>
+              <Input placeholder="main" />
+            </Form.Item>
+
+            <Form.Item name="includePatterns" label="Only sync paths containing (optional)">
+              <Select mode="tags" open={false} placeholder="e.g. .md — press Enter to add" tokenSeparators={[","]} />
+            </Form.Item>
+            <Form.Item name="excludePatterns" label="Skip paths containing (optional)">
+              <Select mode="tags" open={false} placeholder="e.g. /vendor/ — press Enter to add" tokenSeparators={[","]} />
+            </Form.Item>
+            <Form.Item name="pruneMissing" valuePropName="checked">
+              <Checkbox>Archive articles for files no longer found in the repo on future syncs</Checkbox>
+            </Form.Item>
+
+            <Form.Item
+              name="maxFiles"
+              label="Max files per sync (optional)"
+              rules={[{ type: "number", min: 1, max: MAX_ALLOWED_GITHUB_FILES }]}
+            >
+              <InputNumber
+                className="!w-full"
+                min={1}
+                max={MAX_ALLOWED_GITHUB_FILES}
+                placeholder={`Up to ${MAX_ALLOWED_GITHUB_FILES}`}
+              />
+            </Form.Item>
           </>
         )}
 

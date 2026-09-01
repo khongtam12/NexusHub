@@ -10,6 +10,7 @@ import iuh.fit.knowledgeservice.model.Visibility;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentVersionRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeOutboxEventRepository;
+import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -40,9 +41,12 @@ class KnowledgeContentHelpCenterStampTest {
     private KnowledgeOutboxEventRepository outboxRepository;
     @Mock
     private KnowledgeMapper mapper;
+    @Mock
+    private KnowledgeSourceRepository sourceRepository;
 
     private KnowledgeContentService service() {
-        return new KnowledgeContentService(contentRepository, versionRepository, outboxRepository, mapper);
+        return new KnowledgeContentService(contentRepository, versionRepository, outboxRepository, mapper,
+                sourceRepository);
     }
 
     private KnowledgeContent article(boolean helpcenterEnabled) {

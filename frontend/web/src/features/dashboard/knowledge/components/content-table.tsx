@@ -1,8 +1,9 @@
 "use client";
 
 import { Table, Tag, Tooltip, type TableColumnsType } from "antd";
-import { ExportOutlined, InfoCircleOutlined } from "@ant-design/icons";
+import { EditOutlined, ExportOutlined, FilePdfOutlined, GithubOutlined, GlobalOutlined, InfoCircleOutlined } from "@ant-design/icons";
 import type { ContentSummaryResponse } from "@/services/knowledge-content.service";
+import type { ConnectorKind } from "@/services/knowledge-source.service";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { serverTime } from "@/lib/datetime";
 
@@ -10,6 +11,21 @@ const TYPE_LABELS: Record<string, string> = {
   PUBLIC_ARTICLE: "Public article",
   INTERNAL_ARTICLE: "Internal article",
   SNIPPET: "Snippet",
+};
+
+// Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D1) -- cùng
+// icon/nhãn đã dùng ở manage-sources-page.tsx/create-source-modal.tsx, để 1
+// connector trông giống nhau ở MỌI nơi trong Knowledge, không phải mỗi
+// trang tự vẽ 1 kiểu.
+const CONNECTOR_ICON: Record<ConnectorKind, React.ReactNode> = {
+  WEBSITE_CRAWL: <GlobalOutlined />,
+  PDF_UPLOAD: <FilePdfOutlined />,
+  GITHUB: <GithubOutlined />,
+};
+const CONNECTOR_LABEL: Record<ConnectorKind, string> = {
+  WEBSITE_CRAWL: "Website",
+  PDF_UPLOAD: "PDF",
+  GITHUB: "GitHub",
 };
 
 const STATUS_COLORS: Record<string, string> = {
@@ -62,6 +78,32 @@ export function ContentTable({
       title: "Type",
       key: "type",
       render: (_, record) => TYPE_LABELS[record.type] || record.type,
+    },
+    {
+      // Giai đoạn B6 (D1) -- trước đây content import từ Website/PDF/GitHub
+      // hiện y hệt nhau trong bảng, không cách nào phân biệt nguồn gốc.
+      // connectorKind null (viết tay/AI gợi ý) hiện gạch ngang, không icon.
+      title: (
+        <span className="inline-flex items-center gap-1">
+          Source
+          <Tooltip title="Bài này được tạo thủ công/AI gợi ý hay import từ 1 nguồn kết nối (Website/PDF/GitHub). Click vào để xem source gốc.">
+            <InfoCircleOutlined className="cursor-help text-slate-400" />
+          </Tooltip>
+        </span>
+      ),
+      key: "connectorKind",
+      render: (_, record) =>
+        record.connectorKind ? (
+          <span className="inline-flex items-center gap-1.5 text-sm text-slate-300">
+            {CONNECTOR_ICON[record.connectorKind]}
+            {CONNECTOR_LABEL[record.connectorKind]}
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 text-sm text-slate-500">
+            <EditOutlined />
+            Manual
+          </span>
+        ),
     },
     {
       title: (

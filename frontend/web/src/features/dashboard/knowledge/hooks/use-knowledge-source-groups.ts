@@ -4,11 +4,15 @@ import { useCallback, useEffect, useState } from "react";
 import { knowledgeStatsService, type ContentCountResponse } from "@/services/knowledge-stats.service";
 import { knowledgeSourceService, type SourceResponse } from "@/services/knowledge-source.service";
 
-// 5 nhóm cố định của trang Sources (knowledge-f2-sources-tabs-plan-v0.1.md
-// §4.2/§4.3) -- 3 nhóm thủ công theo `type`, 2 nhóm nguồn ngoài theo
-// `connectorKind` (cắt ngang trục `type`, vì contentType của 1 source cố
-// định độc lập với connectorKind -- §2.4 tài liệu trên).
-export type SourceGroupKind = "PUBLIC_ARTICLE" | "INTERNAL_ARTICLE" | "SNIPPET" | "WEBSITE" | "DOCUMENT";
+// 6 nhóm cố định của trang Sources (knowledge-f2-sources-tabs-plan-v0.1.md
+// §4.2/§4.3, mở rộng thêm GITHUB ở Giai đoạn B6) -- 3 nhóm thủ công theo
+// `type`, 3 nhóm nguồn ngoài theo `connectorKind` (cắt ngang trục `type`, vì
+// contentType của 1 source cố định độc lập với connectorKind -- §2.4 tài
+// liệu trên). GITHUB gộp CHUNG 1 nhóm cho cả 2 biến thể "public repo" (B4)
+// và "connect account/private repo" (B5) -- cùng 1 ConnectorKind, chỉ khác
+// connectionId trong config; bấm vào nhóm ra Manage Sources đã lọc, nơi
+// GithubConnectionPanel xử lý cả 2 luồng tạo.
+export type SourceGroupKind = "PUBLIC_ARTICLE" | "INTERNAL_ARTICLE" | "SNIPPET" | "WEBSITE" | "DOCUMENT" | "GITHUB";
 
 export interface SourceGroup {
   kind: SourceGroupKind;
@@ -34,6 +38,7 @@ function emptyGroups(): Record<SourceGroupKind, SourceGroup> {
     SNIPPET: emptyGroup("SNIPPET"),
     WEBSITE: emptyGroup("WEBSITE"),
     DOCUMENT: emptyGroup("DOCUMENT"),
+    GITHUB: emptyGroup("GITHUB"),
   };
 }
 
@@ -64,17 +69,20 @@ function buildGroups(counts: ContentCountResponse[], sources: SourceResponse[]):
       addCounts(groups.WEBSITE, row);
     } else if (connectorKind === "PDF_UPLOAD") {
       addCounts(groups.DOCUMENT, row);
+    } else if (connectorKind === "GITHUB") {
+      addCounts(groups.GITHUB, row);
     }
     // Nguồn không tra được connectorKind (source đã bị xoá nhưng content
     // vẫn còn -- deleteSource() cố ý không xoá content đã tạo) hoặc thuộc
-    // 4 connector OAuth "coming soon" -- không cộng vào nhóm nào, đúng
-    // phạm vi F2 (không có card riêng cho connector OAuth, v0.2 §3 quyết
-    // định #5).
+    // 3 connector OAuth "coming soon" còn lại (Confluence/Notion/Guru) --
+    // không cộng vào nhóm nào, đúng phạm vi F2 (không có card riêng cho
+    // connector chưa có backend, v0.2 §3 quyết định #5).
   }
 
   for (const source of sources) {
     if (source.connectorKind === "WEBSITE_CRAWL") groups.WEBSITE.sourceCount += 1;
     else if (source.connectorKind === "PDF_UPLOAD") groups.DOCUMENT.sourceCount += 1;
+    else if (source.connectorKind === "GITHUB") groups.GITHUB.sourceCount += 1;
   }
 
   return groups;

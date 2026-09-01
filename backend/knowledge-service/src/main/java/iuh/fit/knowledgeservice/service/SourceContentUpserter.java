@@ -54,8 +54,21 @@ public class SourceContentUpserter {
     @Transactional
     public PageOutcome upsertPage(String tenantId, String userId, KnowledgeSource source,
             String externalRef, String title, String body, boolean isSeedUrl) {
-        String hash = sha256(body);
+        return upsertPage(tenantId, userId, source, externalRef, title, body, isSeedUrl, sha256(body));
+    }
 
+    /**
+     * Giai đoạn B4 (knowledge-b4-github-connector-plan-v0.1.md, D5/D6) --
+     * overload nhận HASH LÀM SẴN thay vì tự tính {@code sha256(body)}. Dành
+     * cho connector đã có sẵn 1 mã định danh thay đổi đáng tin cậy từ chính
+     * API nguồn (vd. blob SHA của Git) -- so được với {@code externalHash}
+     * đã lưu MÀ KHÔNG CẦN tải nội dung về trước (xem {@link #isUnchanged}).
+     * Bản 7-tham số ở trên chỉ là lối gọi thuận tiện, hành vi giữ nguyên
+     * 100% cho {@code PdfUploadConnector}/{@code WebsiteCrawlConnector}.
+     */
+    @Transactional
+    public PageOutcome upsertPage(String tenantId, String userId, KnowledgeSource source,
+            String externalRef, String title, String body, boolean isSeedUrl, String hash) {
         Optional<KnowledgeContent> found =
                 contentRepository.findByTenantIdAndSourceIdAndExternalRef(tenantId, source.getId(), externalRef);
 
@@ -199,6 +212,25 @@ public class SourceContentUpserter {
             }
         }
         return missing.size();
+    }
+
+    /**
+     * Giai đoạn B4 (D5) -- true nếu ĐÃ có content khớp {@code externalRef}
+     * VÀ hash không đổi. Dùng để connector API-based (GitHub, sau này
+     * Drive) bỏ qua HẲN việc tải nội dung khi nguồn báo trước "không đổi"
+     * (blob SHA của Git, {@code modifiedTime} của Drive...), không phải đợi
+     * tải xong rồi mới biết như crawl phải làm.
+     *
+     * <p>Read-only, không transaction ghi -- không dùng lại được logic
+     * backfill của {@link #upsertPage}: content legacy ({@code
+     * externalRef=null}) không có hash để so, nên coi như "đã đổi" (trả
+     * false), đi tiếp vào {@code upsertPage} như bình thường.
+     */
+    @Transactional(readOnly = true)
+    public boolean isUnchanged(String tenantId, String sourceId, String externalRef, String hash) {
+        return contentRepository.findByTenantIdAndSourceIdAndExternalRef(tenantId, sourceId, externalRef)
+                .map(content -> hash.equals(content.getExternalHash()))
+                .orElse(false);
     }
 
     static String sha256(String value) {

@@ -1,43 +1,35 @@
 package iuh.fit.knowledgeservice.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.knowledgeservice.config.AsyncConfig;
 import iuh.fit.knowledgeservice.model.ConnectorKind;
 import iuh.fit.knowledgeservice.model.KnowledgeSource;
 import iuh.fit.knowledgeservice.model.SourceSyncRunStatus;
 import iuh.fit.knowledgeservice.model.SourceSyncStatus;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
-import iuh.fit.knowledgeservice.service.crawl.CrawlConfig;
-import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
-import iuh.fit.knowledgeservice.service.crawl.UrlNormalizer;
-import iuh.fit.knowledgeservice.service.crawl.WebCrawler;
-import lombok.RequiredArgsConstructor;
+import iuh.fit.knowledgeservice.service.connector.SourceConnector;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.text.PDFTextStripper;
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
-import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
 
 /**
  * Giai đoạn D6 (knowledge-w1-master-execution-plan-v1.0.md, §4.5 v0.1) --
  * thân của một lần sync, chạy NỀN.
  *
+ * <p>Giai đoạn B3 (knowledge-b3-source-connector-interface-plan-v0.1.md) --
+ * tách phần "lấy nội dung như thế nào" ra {@link SourceConnector} theo từng
+ * {@link ConnectorKind} (xem {@code service.connector}). Lớp này chỉ còn giữ
+ * phần orchestration DÙNG CHUNG cho mọi connector: claim run, dispatch, phân
+ * loại SUCCEEDED/PARTIAL/FAILED, và circuit breaker (H3). Thêm connector mới
+ * (GitHub, Google Drive...) = thêm 1 {@code @Component} implement
+ * {@link SourceConnector} mới, KHÔNG sửa file này.
+ *
  * <p>Ràng buộc kiến trúc quan trọng: method {@code @Async} KHÔNG được
  * {@code @Transactional}. Mọi thao tác DB đi qua bean khác
- * ({@link SourceSyncRunService}, {@link SourceContentUpserter}) để proxy
+ * ({@link SourceSyncRunService}, {@code SourceContentUpserter}) để proxy
  * transaction của Spring thực sự áp dụng -- đúng bẫy self-invocation đã gặp
  * ở Epic 1.7 và giải bằng cách tách {@code KnowledgeContentBulkService}.
  *
@@ -46,18 +38,21 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class SourceSyncRunner {
 
     private final SourceSyncRunService runService;
-    private final SourceContentUpserter upserter;
     private final KnowledgeSourceRepository sourceRepository;
-    private final WebCrawler webCrawler;
-    private final SafeHttpFetcher fetcher;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final Map<ConnectorKind, SourceConnector> connectorsByKind;
 
-    /** Ghi tiến độ xuống DB sau mỗi N trang -- UI poll 2s cần thấy số nhích. */
-    private static final int PROGRESS_FLUSH_EVERY = 5;
+    public SourceSyncRunner(SourceSyncRunService runService, KnowledgeSourceRepository sourceRepository,
+            List<SourceConnector> connectors) {
+        this.runService = runService;
+        this.sourceRepository = sourceRepository;
+        this.connectorsByKind = new EnumMap<>(ConnectorKind.class);
+        for (SourceConnector connector : connectors) {
+            this.connectorsByKind.put(connector.kind(), connector);
+        }
+    }
 
     /** Giai đoạn H3 -- số lần FAILED liên tiếp trước khi tự tắt auto-sync. */
     static final int CONSECUTIVE_FAILURES_TO_BREAK = 3;
@@ -78,18 +73,18 @@ public class SourceSyncRunner {
             return;
         }
 
+        SourceConnector connector = connectorsByKind.get(source.getConnectorKind());
+        if (connector == null) {
+            runService.finish(runId, counters, SourceSyncRunStatus.FAILED,
+                    "Connector chưa hỗ trợ: " + source.getConnectorKind()
+                            + " (chỉ PDF_UPLOAD/WEBSITE_CRAWL, OAuth connector hoãn)");
+            markSource(source, SourceSyncStatus.BROKEN, "Connector chưa hỗ trợ: " + source.getConnectorKind());
+            return;
+        }
+
         try {
-            if (source.getConnectorKind() == ConnectorKind.PDF_UPLOAD) {
-                syncPdf(runId, tenantId, userId, source, counters);
-            } else if (source.getConnectorKind() == ConnectorKind.WEBSITE_CRAWL) {
-                syncWebsite(runId, tenantId, userId, source, counters);
-            } else {
-                runService.finish(runId, counters, SourceSyncRunStatus.FAILED,
-                        "Connector chưa hỗ trợ: " + source.getConnectorKind()
-                                + " (chỉ PDF_UPLOAD/WEBSITE_CRAWL, OAuth connector hoãn)");
-                markSource(source, SourceSyncStatus.BROKEN, "Connector chưa hỗ trợ: " + source.getConnectorKind());
-                return;
-            }
+            String firstPageError = connector.sync(runId, tenantId, userId, source, counters);
+            finishOk(runId, counters, source, firstPageError);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             runService.finish(runId, counters, SourceSyncRunStatus.FAILED, "Bị ngắt giữa chừng");
@@ -98,88 +93,6 @@ public class SourceSyncRunner {
             runService.finish(runId, counters, SourceSyncRunStatus.FAILED, e.getMessage());
             markSource(source, SourceSyncStatus.BROKEN, e.getMessage());
         }
-    }
-
-    private void syncPdf(String runId, String tenantId, String userId, KnowledgeSource source,
-            SourceSyncRunService.RunCounters counters) throws Exception {
-        String fileUrl = objectMapper.readTree(source.getConfig()).path("fileUrl").asText(null);
-        if (fileUrl == null || fileUrl.isBlank()) {
-            throw new IllegalArgumentException("config thiếu field \"fileUrl\"");
-        }
-        counters.found = 1;
-        String body = extractPdfText(fetcher.fetchBytes(fileUrl));
-        // PDF: external_ref = fileUrl (§4.1 v0.1) -- 1 source = 1 file = 1 content.
-        applyOutcome(counters, upserter.upsertPage(tenantId, userId, source, fileUrl, source.getName(), body, true));
-        finishOk(runId, counters, source, null);
-    }
-
-    private void syncWebsite(String runId, String tenantId, String userId, KnowledgeSource source,
-            SourceSyncRunService.RunCounters counters) throws Exception {
-        CrawlConfig config = CrawlConfig.parse(objectMapper, source.getConfig());
-        WebCrawler.DiscoveryResult discovery = webCrawler.discover(config);
-
-        counters.found = discovery.pages().size();
-        counters.skipped += discovery.skippedByRobots() + discovery.skippedByFilter();
-        runService.saveProgress(runId, counters);
-
-        // Bug tìm thấy khi bàn về việc lọc seed theo includePatterns (xem
-        // SourceContentUpserter.upsertPage() javadoc) -- backfill PHẢI khớp
-        // đúng URL đã cấu hình cho source, không phải "trang xếp đầu danh
-        // sách". Dựa vào vị trí chỉ tình cờ đúng ở SINGLE_PAGE (nơi seed luôn
-        // là trang duy nhất); SITEMAP không hề đưa seed vào discovery.pages()
-        // nên "trang đầu" của nó có thể là bất kỳ URL nào trong sitemap --
-        // sai ngay cả khi KHÔNG đụng gì tới includePatterns.
-        String seedUrl = UrlNormalizer.normalize(config.getUrl()).orElse(config.getUrl());
-        Set<String> seenRefs = new LinkedHashSet<>();
-        String firstPageError = null;
-
-        for (WebCrawler.DiscoveredPage page : discovery.pages()) {
-            try {
-                byte[] html = page.html();
-                if (html == null) {
-                    SafeHttpFetcher.FetchResult result = fetcher.fetch(page.url());
-                    if (!result.isHtml()) {
-                        counters.skipped++;
-                        continue;
-                    }
-                    html = result.getBody();
-                }
-                Document doc = Jsoup.parse(new String(html, StandardCharsets.UTF_8), page.url());
-                // Giai đoạn B -- Markdown sạch, KHÔNG doc.body().text().
-                String body = HtmlContentExtractor.toMarkdown(doc);
-                if (body.isBlank()) {
-                    counters.skipped++;
-                    continue;
-                }
-                String title = !doc.title().isBlank() ? doc.title() : page.url();
-
-                seenRefs.add(page.url());
-                applyOutcome(counters,
-                        upserter.upsertPage(tenantId, userId, source, page.url(), title, body,
-                                page.url().equals(seedUrl)));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw e;
-            } catch (Exception e) {
-                // 1 trang lỗi không làm hỏng cả run -- đếm rồi đi tiếp.
-                log.info("Trang {} lỗi: {}", page.url(), e.getMessage());
-                counters.failed++;
-                // Giữ lỗi ĐẦU TIÊN để hiển thị cùng trạng thái PARTIAL. Không
-                // có dòng này thì UI chỉ thấy "PARTIAL" trống trơn và người
-                // dùng phải mò log server mới biết vì sao (phát hiện khi test
-                // SSRF ở Giai đoạn D: 3 run PARTIAL mà lastError đều null).
-                if (firstPageError == null) {
-                    firstPageError = page.url() + " -> " + e.getMessage();
-                }
-            }
-
-            if ((counters.created + counters.updated + counters.unchanged + counters.failed) % PROGRESS_FLUSH_EVERY == 0) {
-                runService.saveProgress(runId, counters);
-            }
-        }
-
-        counters.missing = upserter.handleMissingPages(tenantId, source.getId(), seenRefs, config.isPruneMissing());
-        finishOk(runId, counters, source, firstPageError);
     }
 
     private void finishOk(String runId, SourceSyncRunService.RunCounters counters, KnowledgeSource source,
@@ -231,18 +144,6 @@ public class SourceSyncRunner {
         return counters.failed > 0 ? SourceSyncRunStatus.PARTIAL : SourceSyncRunStatus.SUCCEEDED;
     }
 
-    private void applyOutcome(SourceSyncRunService.RunCounters counters, SourceContentUpserter.PageOutcome outcome) {
-        switch (outcome) {
-            case CREATED -> counters.created++;
-            case UPDATED -> counters.updated++;
-            case SKIPPED_UNCHANGED -> counters.unchanged++;
-            case SKIPPED_ALREADY_PUBLISHED -> {
-                counters.skipped++;
-                counters.changedButSkipped++;
-            }
-        }
-    }
-
     /**
      * Đọc LẠI source từ DB trước khi ghi thay vì lưu entity đã nạp ở đầu
      * {@link #run}: giữa hai mốc đó là cả lần crawl (có thể hàng phút), thừa
@@ -280,86 +181,5 @@ public class SourceSyncRunner {
         } catch (Exception e) {
             log.warn("Không cập nhật được trạng thái source {}: {}", source.getId(), e.getMessage());
         }
-    }
-
-    // G3 (knowledge-w1-master-execution-plan-v1.0.md) -- 2 vấn đề của bản cũ
-    // (`new PDFTextStripper().getText(document)` thẳng, không xử lý gì
-    // thêm): (1) không setSortByPosition -- PDF nhiều cột/box lệch thứ tự
-    // đọc theo toạ độ nội bộ thay vì trái-phải-trên-xuống; (2) mỗi dòng PDF
-    // là 1 lần ngắt theo BỀ RỘNG TRANG, không phải ngắt câu -- ghép thẳng
-    // vào chunk mà không nối dòng thì Fin trích dẫn ra những đoạn rời rạc
-    // 1 dòng cụt. Xử lý theo TỪNG TRANG (không phải getText() 1 lần cho cả
-    // tài liệu) để làm được việc thứ 3: phát hiện header/footer lặp lại
-    // trên ≥60% số trang (tên công ty, "Trang X/Y", ghi chú bảo mật...) và
-    // lọc bỏ trước khi ghép đoạn -- nếu không chúng lặp lại y hệt trong MỌI
-    // chunk của tài liệu, làm loãng embedding.
-    // Package-private + static (không dùng field nào của instance) -- để
-    // SourceSyncRunnerTest gọi thẳng, không cần dựng cả bean (webCrawler,
-    // fetcher... không liên quan gì tới việc trích xuất PDF thuần tuý).
-    static String extractPdfText(byte[] pdfBytes) throws java.io.IOException {
-        try (PDDocument document = Loader.loadPDF(pdfBytes)) {
-            int pageCount = document.getNumberOfPages();
-            PDFTextStripper stripper = new PDFTextStripper();
-            stripper.setSortByPosition(true);
-
-            List<List<String>> linesByPage = new ArrayList<>();
-            for (int i = 1; i <= pageCount; i++) {
-                stripper.setStartPage(i);
-                stripper.setEndPage(i);
-                List<String> lines = stripper.getText(document).lines()
-                        .map(String::strip)
-                        .filter(line -> !line.isBlank())
-                        .toList();
-                linesByPage.add(lines);
-            }
-
-            Set<String> repeatedLines = findRepeatedLines(linesByPage, pageCount);
-            return joinIntoParagraphs(linesByPage, repeatedLines);
-        }
-    }
-
-    /** Dòng xuất hiện (ít nhất 1 lần/trang, không đếm trùng trong cùng trang) trên ≥60% số trang -- header/footer lặp. */
-    private static Set<String> findRepeatedLines(List<List<String>> linesByPage, int pageCount) {
-        if (pageCount <= 1) {
-            return Set.of();
-        }
-        Map<String, Long> pagesContainingLine = linesByPage.stream()
-                .flatMap(lines -> lines.stream().distinct())
-                .collect(Collectors.groupingBy(line -> line, Collectors.counting()));
-        long threshold = Math.round(pageCount * 0.6);
-        return pagesContainingLine.entrySet().stream()
-                .filter(e -> e.getValue() >= threshold)
-                .map(Map.Entry::getKey)
-                .collect(Collectors.toCollection(HashSet::new));
-    }
-
-    /** Dòng không kết thúc bằng dấu câu -> nối dòng sau (cùng 1 đoạn), có kết thúc -> xuống đoạn mới. */
-    private static String joinIntoParagraphs(List<List<String>> linesByPage, Set<String> repeatedLines) {
-        StringBuilder result = new StringBuilder();
-        StringBuilder paragraph = new StringBuilder();
-        for (List<String> lines : linesByPage) {
-            for (String line : lines) {
-                if (repeatedLines.contains(line)) {
-                    continue;
-                }
-                if (!paragraph.isEmpty()) {
-                    paragraph.append(' ');
-                }
-                paragraph.append(line);
-                if (endsSentence(line)) {
-                    result.append(paragraph).append("\n\n");
-                    paragraph.setLength(0);
-                }
-            }
-        }
-        if (!paragraph.isEmpty()) {
-            result.append(paragraph);
-        }
-        return result.toString().strip();
-    }
-
-    private static boolean endsSentence(String line) {
-        char last = line.charAt(line.length() - 1);
-        return last == '.' || last == '!' || last == '?' || last == ':' || last == ';';
     }
 }

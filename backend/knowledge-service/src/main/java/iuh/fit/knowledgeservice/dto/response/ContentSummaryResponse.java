@@ -38,6 +38,14 @@ public class ContentSummaryResponse {
     private ReviewStatus reviewStatus;
     private ContentSource source;
     private String sourceId;
+    // Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D1) -- loại
+    // connector của nguồn tạo ra content này (null nếu source=MANUAL, tức
+    // không qua KnowledgeSource nào). KHÔNG map trực tiếp từ
+    // KnowledgeContent (không có quan hệ JPA sang KnowledgeSource, chỉ có
+    // sourceId dạng chuỗi) -- KnowledgeContentService tự điền sau khi
+    // MapStruct map xong, bằng 1 lượt tra cứu gộp theo sourceId (xem
+    // searchContent()), không phải N+1 query.
+    private ConnectorKind connectorKind;
     // Giai đoạn D8 (knowledge-w1-master-execution-plan-v1.0.md) -- URL trang
     // gốc. ai-service đọc field này qua GET /contents/{id} rồi đưa vào chunk
     // payload để citation của Fin trỏ được về đúng trang nguồn.

@@ -1,7 +1,7 @@
 import { apiClient } from "./api";
 import type { ContentType } from "./knowledge-content.service";
 
-export type ConnectorKind = "PDF_UPLOAD" | "WEBSITE_CRAWL" | "CONFLUENCE" | "NOTION" | "GURU" | "ZENDESK";
+export type ConnectorKind = "PDF_UPLOAD" | "WEBSITE_CRAWL" | "GITHUB";
 export type SourceSyncStatus = "ACTIVE" | "BROKEN" | "UNVERIFIED";
 
 export interface SourceResponse {
@@ -105,6 +105,22 @@ export interface WebsiteCrawlConfig {
   includePatterns?: string[];
   excludePatterns?: string[];
   pruneMissing?: boolean;
+}
+
+// Giai đoạn B4 (knowledge-b4-github-connector-plan-v0.1.md §2) -- hình dạng
+// config với connectorKind=GITHUB. v1 chỉ repo CÔNG KHAI (D1) -- cố ý KHÔNG
+// có field token, xem lý do trong tài liệu (KnowledgeSource.config là TEXT
+// plaintext, chưa có hạ tầng mã hoá at-rest).
+export interface GithubSourceConfig {
+  owner: string;
+  repo: string;
+  branch: string;
+  /** So khớp bằng "contains" (không phải glob thật) -- khớp UrlNormalizer.matchesPatterns() backend. Mặc định [".md", ".mdx"] nếu bỏ trống. */
+  includePatterns?: string[];
+  excludePatterns?: string[];
+  pruneMissing?: boolean;
+  /** Giai đoạn B7 -- trần cứng backend: 1..200 (GithubConfig.MAX_ALLOWED_FILES), vượt là 400 chứ không tự cắt. Bỏ trống = dùng thẳng trần. */
+  maxFiles?: number;
 }
 
 // Khớp backend/knowledge-service/.../controller/KnowledgeSourceController.java

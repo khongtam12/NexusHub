@@ -12,6 +12,7 @@ import iuh.fit.knowledgeservice.event.ContentChangedAction;
 import iuh.fit.knowledgeservice.event.ContentChangedEvent;
 import iuh.fit.knowledgeservice.mapper.KnowledgeMapper;
 import iuh.fit.knowledgeservice.model.AuthorityLevel;
+import iuh.fit.knowledgeservice.model.ConnectorKind;
 import iuh.fit.knowledgeservice.model.ContentSource;
 import iuh.fit.knowledgeservice.model.ContentStatus;
 import iuh.fit.knowledgeservice.model.ContentType;
@@ -26,6 +27,7 @@ import iuh.fit.knowledgeservice.model.Visibility;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentVersionRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeOutboxEventRepository;
+import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -38,7 +40,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 // Epic 1.2 (CRUD + workflow Draft/Published/Archived) + Epic 1.4 (snapshot
 // version mỗi lần publish) -- gộp chung 1 service vì publish luôn kéo theo
@@ -61,6 +66,13 @@ public class KnowledgeContentService {
     private final KnowledgeContentVersionRepository versionRepository;
     private final KnowledgeOutboxEventRepository outboxRepository;
     private final KnowledgeMapper mapper;
+    // Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md) -- CHỈ dùng
+    // để tra connectorKind theo sourceId (searchContent) và lọc theo
+    // connectorKind. Cố ý inject thẳng repository, không phải
+    // KnowledgeSourceService -- tránh phụ thuộc vòng (chiều đúng đã có sẵn
+    // là KnowledgeSourceService -> KnowledgeContentService, không phải
+    // ngược lại).
+    private final KnowledgeSourceRepository sourceRepository;
     // KHÔNG @Autowired -- spring-boot-starter-webmvc ở phiên bản Spring Boot
     // này auto-config ObjectMapper của Jackson 3.x (tools.jackson), không
     // phải com.fasterxml.jackson.databind.ObjectMapper (Jackson 2.x) mà repo
@@ -72,11 +84,12 @@ public class KnowledgeContentService {
 
     public KnowledgeContentService(KnowledgeContentRepository contentRepository,
             KnowledgeContentVersionRepository versionRepository, KnowledgeOutboxEventRepository outboxRepository,
-            KnowledgeMapper mapper) {
+            KnowledgeMapper mapper, KnowledgeSourceRepository sourceRepository) {
         this.contentRepository = contentRepository;
         this.versionRepository = versionRepository;
         this.outboxRepository = outboxRepository;
         this.mapper = mapper;
+        this.sourceRepository = sourceRepository;
     }
 
     @Transactional
@@ -126,7 +139,7 @@ public class KnowledgeContentService {
         List<KnowledgeContent> contents = folderId != null
                 ? contentRepository.findByTenantIdAndFolderId(tenantId, folderId)
                 : contentRepository.findByTenantId(tenantId);
-        return contents.stream().map(mapper::toContentSummaryResponse).toList();
+        return toEnrichedSummaries(contents);
     }
 
     @Transactional(readOnly = true)
@@ -461,14 +474,15 @@ public class KnowledgeContentService {
             ContentStatus status, String folderId, String authorId, LocalDateTime dateFrom, LocalDateTime dateTo,
             Boolean finEnabled, Boolean copilotEnabled, Boolean helpcenterEnabled, String locale,
             ContentSource source, ContentSource sourceNot, ReviewStatus reviewStatus, String sourceId,
-            Boolean hasPendingChange, int page, int size, String sort) {
+            ConnectorKind connectorKind, Boolean hasPendingChange, int page, int size, String sort) {
         Specification<KnowledgeContent> spec = buildSearchSpec(
                 tenantId, q, type, status, folderId, authorId, dateFrom, dateTo, finEnabled, copilotEnabled,
-                helpcenterEnabled, locale, source, sourceNot, reviewStatus, sourceId, hasPendingChange);
+                helpcenterEnabled, locale, source, sourceNot, reviewStatus, sourceId, connectorKind,
+                hasPendingChange);
         Pageable pageable = PageRequest.of(page, Math.min(size, 100), resolveSort(sort));
         Page<KnowledgeContent> result = contentRepository.findAll(spec, pageable);
         return PageResponse.<ContentSummaryResponse>builder()
-                .items(result.getContent().stream().map(mapper::toContentSummaryResponse).toList())
+                .items(toEnrichedSummaries(result.getContent()))
                 .page(result.getNumber())
                 .size(result.getSize())
                 .totalElements(result.getTotalElements())
@@ -476,11 +490,39 @@ public class KnowledgeContentService {
                 .build();
     }
 
+    /**
+     * Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D1) -- điền
+     * {@code connectorKind} sau khi MapStruct map xong, bằng 1 lượt tra cứu
+     * GỘP theo {@code sourceId} (không phải 1 query/content -- N+1). Content
+     * viết tay ({@code sourceId == null}) giữ {@code connectorKind == null}.
+     */
+    private List<ContentSummaryResponse> toEnrichedSummaries(List<KnowledgeContent> contents) {
+        Set<String> sourceIds = contents.stream()
+                .map(KnowledgeContent::getSourceId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        // findAllById(emptySet()) an toàn (trả list rỗng), không cần đặc cách
+        // -- Collectors.toMap() luôn trả HashMap thường, KHÔNG dùng Map.of()
+        // (bẫy thật gặp lúc viết test: Map.of().get(null) ném NPE, khác hẳn
+        // HashMap.get(null) trả null bình thường -- content viết tay có
+        // sourceId=null nên luôn đụng đúng ca này).
+        Map<String, ConnectorKind> connectorKindBySourceId = sourceRepository.findAllById(sourceIds).stream()
+                .collect(Collectors.toMap(KnowledgeSource::getId, KnowledgeSource::getConnectorKind));
+
+        return contents.stream()
+                .map(content -> {
+                    ContentSummaryResponse dto = mapper.toContentSummaryResponse(content);
+                    dto.setConnectorKind(connectorKindBySourceId.get(content.getSourceId()));
+                    return dto;
+                })
+                .toList();
+    }
+
     private Specification<KnowledgeContent> buildSearchSpec(String tenantId, String q, ContentType type,
             ContentStatus status, String folderId, String authorId, LocalDateTime dateFrom, LocalDateTime dateTo,
             Boolean finEnabled, Boolean copilotEnabled, Boolean helpcenterEnabled, String locale,
             ContentSource source, ContentSource sourceNot, ReviewStatus reviewStatus, String sourceId,
-            Boolean hasPendingChange) {
+            ConnectorKind connectorKind, Boolean hasPendingChange) {
         Specification<KnowledgeContent> spec = (root, query, cb) -> cb.equal(root.get("tenantId"), tenantId);
         if (q != null && !q.isBlank()) {
             String like = "%" + q.toLowerCase() + "%";
@@ -547,6 +589,19 @@ public class KnowledgeContentService {
         // đúng field này, không cần endpoint riêng.
         if (sourceId != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("sourceId"), sourceId));
+        }
+        // Giai đoạn B6 (D2) -- lọc theo LOẠI connector (khác sourceId ở trên,
+        // vốn chỉ khớp đúng 1 source cụ thể). KnowledgeContent không có quan
+        // hệ JPA sang KnowledgeSource nên tra trước danh sách id rồi lọc
+        // "sourceId IN (...)" -- không viết subquery trong Specification.
+        // 0 nguồn khớp -> ép kết quả rỗng tường minh (cb.disjunction()),
+        // không để "IN ()" mập mờ.
+        if (connectorKind != null) {
+            List<String> matchingSourceIds = sourceRepository.findByTenantIdAndConnectorKind(tenantId, connectorKind)
+                    .stream().map(KnowledgeSource::getId).toList();
+            spec = spec.and(matchingSourceIds.isEmpty()
+                    ? (root, query, cb) -> cb.disjunction()
+                    : (root, query, cb) -> root.get("sourceId").in(matchingSourceIds));
         }
         // Giai đoạn G0.3 (§DEC-1) -- filter đi kèm badge "N trang đã thay đổi
         // trên nguồn" ở trang chi tiết nguồn (E6).

@@ -96,6 +96,11 @@ export interface ContentFiltersValue {
   // source, kể cả sau khi auto-publish (Giai đoạn G) đã đưa nó lên
   // PUBLISHED thẳng.
   reviewStatus: string;
+  // Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D2) -- "ANY" |
+  // ConnectorKind. Chỉ áp dụng cho bucket Documents (content import) --
+  // bucket Articles (viết tay) luôn connectorKind=null nên lọc theo giá trị
+  // khác "ANY" ở đó sẽ ra rỗng, đúng ý nghĩa "không phải nguồn này".
+  connectorKind: string;
 }
 
 export const DEFAULT_CONTENT_FILTERS: ContentFiltersValue = {
@@ -107,6 +112,7 @@ export const DEFAULT_CONTENT_FILTERS: ContentFiltersValue = {
   helpcenterEnabled: "ANY",
   locale: "ANY",
   reviewStatus: "ANY",
+  connectorKind: "ANY",
 };
 
 interface ContentFiltersProps {
@@ -157,6 +163,18 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
           { value: "PUBLIC_ARTICLE", label: "Public article" },
           { value: "INTERNAL_ARTICLE", label: "Internal article" },
           { value: "SNIPPET", label: "Snippet" },
+        ]}
+      />
+
+      <FilterDropdown
+        label="Source"
+        value={value.connectorKind}
+        onChange={(connectorKind) => onChange({ ...value, connectorKind })}
+        options={[
+          { value: "ANY", label: "Any" },
+          { value: "WEBSITE_CRAWL", label: "Website" },
+          { value: "PDF_UPLOAD", label: "PDF" },
+          { value: "GITHUB", label: "GitHub" },
         ]}
       />
 

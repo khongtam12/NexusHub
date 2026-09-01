@@ -165,6 +165,8 @@ export function KnowledgePage() {
       locale: filters.locale !== "ANY" ? filters.locale : undefined,
       reviewStatus:
         filters.reviewStatus !== "ANY" ? (filters.reviewStatus as ContentSummaryResponse["reviewStatus"]) : undefined,
+      connectorKind:
+        filters.connectorKind !== "ANY" ? (filters.connectorKind as ContentSectionParams["connectorKind"]) : undefined,
       folderId: folderId || undefined,
       sort: "updatedAt,desc",
     }),

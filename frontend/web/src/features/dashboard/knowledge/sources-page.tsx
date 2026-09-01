@@ -3,11 +3,12 @@
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Alert, Button, Skeleton, Tabs } from "antd";
+import { Alert, Button, Skeleton, Space, Tabs } from "antd";
 import {
   ExportOutlined,
   FileTextOutlined,
   FilePdfOutlined,
+  GithubOutlined,
   GlobalOutlined,
   LockOutlined,
   SettingOutlined,
@@ -51,7 +52,7 @@ const TABS: TabConfig[] = [
   { key: "helpcenter", label: "Help Center", metric: "helpcenterCount", channelParam: "helpcenterEnabled" },
 ];
 
-const GROUP_ORDER: SourceGroupKind[] = ["PUBLIC_ARTICLE", "INTERNAL_ARTICLE", "SNIPPET", "WEBSITE", "DOCUMENT"];
+const GROUP_ORDER: SourceGroupKind[] = ["PUBLIC_ARTICLE", "INTERNAL_ARTICLE", "SNIPPET", "WEBSITE", "DOCUMENT", "GITHUB"];
 
 interface GroupMeta {
   label: string;
@@ -100,6 +101,17 @@ const GROUP_META: Record<SourceGroupKind, GroupMeta> = {
     origin: "external",
     connectorKind: "PDF_UPLOAD",
   },
+  // Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D3) -- trước
+  // đây KHÔNG có dòng nào cho GitHub trên mặt tiền dù backend đã xong từ B4
+  // -- lý do người dùng phải "đi vòng qua Website" mới tới được GitHub.
+  GITHUB: {
+    label: "GitHub",
+    icon: <GithubOutlined />,
+    nounSingular: "article",
+    nounPlural: "articles",
+    origin: "external",
+    connectorKind: "GITHUB",
+  },
 };
 
 function formatCount(metric: number, meta: GroupMeta, tab: TabConfig): string {
@@ -118,6 +130,9 @@ export function SourcesPage() {
   const { hasPermission } = usePermissions();
   const canAddContent = hasPermission("knowledge:manage_content");
   const canManageSources = hasPermission("knowledge:manage_sources");
+  // knowledge-helpcenter-admin-plan-v0.1.md §2 D7 -- cùng key với sidebar
+  // (knowledge-nav-sidebar.tsx), không thêm permission mới.
+  const canManageHelpCenter = hasPermission("knowledge:publish_articles");
   // Trang public thật đã có (Epic 5.2, /help/[tenantId]) nhưng chưa ai link
   // tới nó từ dashboard -- người quản trị bật "Show on Help Center" xong
   // không biết vào đâu xem. tenantId lấy qua hook chung toàn app, không bắt
@@ -169,7 +184,11 @@ export function SourcesPage() {
       }
       return;
     }
-    if (group.sourceCount === 0) {
+    // GitHub có 2 luồng tạo khác nhau (public repo dán tay -- B4, connect
+    // account -- B5), không như Website/PDF chỉ có 1 luồng duy nhất. Không
+    // giả định người dùng muốn luồng nào khi chưa có source nào -- luôn đưa
+    // sang Manage Sources, nơi GithubConnectionPanel hiện cả 2 lựa chọn.
+    if (kind !== "GITHUB" && group.sourceCount === 0) {
       setCreateSourceKind(meta.connectorKind ?? null);
       return;
     }
@@ -179,6 +198,7 @@ export function SourcesPage() {
   const ctaLabel = (kind: SourceGroupKind, group: SourceGroup): string => {
     const meta = GROUP_META[kind];
     if (meta.origin === "manual") return "Add article";
+    if (kind === "GITHUB") return group.sourceCount === 0 ? "Connect or add repo" : "Manage";
     if (group.sourceCount === 0) return kind === "WEBSITE" ? "Sync or Import" : "Upload document";
     return "Manage";
   };
@@ -200,29 +220,43 @@ export function SourcesPage() {
 
       <Tabs activeKey={activeTab.key} items={tabItems} onChange={goToTab} className="mb-2" />
 
-      {/* Help Center admin (theme/domain/SEO, trang public thật) ngoài scope
-          v0.2 §3 mục 3 -- tab này chỉ hiện số đếm tham khảo, không có thao
-          tác nào cho tới khi Help Center admin được xây. */}
+      {/* Help Center admin ĐÃ CÓ (knowledge-helpcenter-admin-plan-v0.1.md +
+          -ui-polish-plan-v0.1.md): /dashboard/knowledge/help-center có
+          branding, categories và danh sách bài đang live. Banner này chỉ còn
+          nhiệm vụ dẫn đường -- tab vẫn là số đếm theo kênh như 3 tab kia,
+          KHÔNG dựng lại quản lý bài ở đây (D8/D9). */}
       {activeTab.key === "helpcenter" && (
         <Alert
           type="info"
           showIcon
           className="mb-3"
-          title="Help Center admin is coming soon"
-          description="This tab is read-only for now — counts only, no theme/domain/SEO settings yet. The public page itself already works: articles you toggle on via the “Help Center” bulk action on the Contents page show up there."
+          title="Help Center is live"
+          description="Counts below are articles enabled for Help Center. Branding, categories and the list of live articles live in Help Center settings."
           action={
-            activeWorkspaceId && (
-              <Button
-                size="small"
-                type="default"
-                icon={<ExportOutlined />}
-                href={`/help/${activeWorkspaceId}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Open Help Center
-              </Button>
-            )
+            <Space size="small">
+              {canManageHelpCenter && (
+                <Button
+                  size="small"
+                  type="primary"
+                  icon={<SettingOutlined />}
+                  onClick={() => router.push("/dashboard/knowledge/help-center")}
+                >
+                  Help Center settings
+                </Button>
+              )}
+              {activeWorkspaceId && (
+                <Button
+                  size="small"
+                  type="default"
+                  icon={<ExportOutlined />}
+                  href={`/help/${activeWorkspaceId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open Help Center
+                </Button>
+              )}
+            </Space>
           }
         />
       )}
@@ -234,26 +268,23 @@ export function SourcesPage() {
           {GROUP_ORDER.map((kind) => {
             const group = groups[kind];
             const meta = GROUP_META[kind];
-            const isHelpCenterTab = activeTab.key === "helpcenter";
-            const canShowCta = !isHelpCenterTab && (meta.origin === "manual" ? canAddContent : canManageSources);
+            // Tab Help Center trước đây bị khoá cứng (không click, không CTA)
+            // vì chưa có trang admin. Trang admin đã có nên tab này hành xử
+            // đúng như 3 tab kia: click ra Content đã lọc sẵn
+            // helpcenterEnabled=true.
+            const canShowCta = meta.origin === "manual" ? canAddContent : canManageSources;
             const count = group[activeTab.metric];
 
             return (
               <div
                 key={kind}
-                role={isHelpCenterTab ? undefined : "button"}
-                tabIndex={isHelpCenterTab ? undefined : 0}
-                onClick={isHelpCenterTab ? undefined : () => handleRowClick(kind)}
-                onKeyDown={
-                  isHelpCenterTab
-                    ? undefined
-                    : (e) => {
-                        if (e.key === "Enter") handleRowClick(kind);
-                      }
-                }
-                className={`flex items-center gap-3 rounded-xl border border-white/8 bg-white/[0.02] px-4 py-3 transition ${
-                  isHelpCenterTab ? "" : "cursor-pointer hover:bg-white/5"
-                }`}
+                role="button"
+                tabIndex={0}
+                onClick={() => handleRowClick(kind)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") handleRowClick(kind);
+                }}
+                className="flex cursor-pointer items-center gap-3 rounded-xl border border-white/8 bg-white/[0.02] px-4 py-3 transition hover:bg-white/5"
               >
                 <span className="text-lg text-slate-400">{meta.icon}</span>
                 <span className="flex-1 text-sm font-medium text-white">{meta.label}</span>
