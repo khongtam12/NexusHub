@@ -69,6 +69,15 @@
             <artifactId>jsoup</artifactId>
             <version>1.18.1</version>
         </dependency>
+        <!-- Giai đoạn B5 (knowledge-b5-github-oauth-connector-plan-v0.1.md):
+             ký JWT (RS256) bằng private key của GitHub App để đổi lấy
+             installation access token. Cùng thư viện + version đang dùng ở
+             identity-service, không đưa thêm 1 lib JWT khác vào nền tảng. -->
+        <dependency>
+            <groupId>com.nimbusds</groupId>
+            <artifactId>nimbus-jose-jwt</artifactId>
+            <version>10.6</version>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -1,5 +1,6 @@
 package iuh.fit.knowledgeservice.repository;
 
+import iuh.fit.knowledgeservice.model.ConnectorKind;
 import iuh.fit.knowledgeservice.model.KnowledgeSource;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -16,6 +17,13 @@ public interface KnowledgeSourceRepository extends JpaRepository<KnowledgeSource
     List<KnowledgeSource> findByTenantId(String tenantId);
 
     Optional<KnowledgeSource> findByIdAndTenantId(String id, String tenantId);
+
+    // Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D2) -- filter
+    // "Source" ở trang Content: lấy id các nguồn thuộc 1 loại connector, rồi
+    // KnowledgeContentService lọc content theo sourceId IN (...). Không JOIN
+    // thẳng trong Specification của KnowledgeContent vì entity đó không có
+    // quan hệ JPA sang KnowledgeSource (chỉ sourceId dạng chuỗi).
+    List<KnowledgeSource> findByTenantIdAndConnectorKind(String tenantId, ConnectorKind connectorKind);
 
     /**
      * Giai đoạn H2 -- nguồn tới hạn sync tự động. Không lọc theo tenant: đây

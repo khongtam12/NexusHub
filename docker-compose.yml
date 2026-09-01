@@ -364,6 +364,13 @@ services:
       TAXONOMY_SERVICE_BASE_URL: ${TAXONOMY_SERVICE_BASE_URL}
       STORAGE_SERVICE_BASE_URL: ${STORAGE_SERVICE_BASE_URL}
       MEMBERSHIP_SERVICE_BASE_URL: ${MEMBERSHIP_SERVICE_BASE_URL}
+      # Giai đoạn B5 (knowledge-b5-github-oauth-connector-plan-v0.1.md, P0) --
+      # để trống ở .env là bình thường cho tới khi đăng ký GitHub App xong;
+      # service vẫn khởi động sạch (fail lazily khi thật sự dùng tính năng).
+      GITHUB_APP_ID: ${GITHUB_APP_ID}
+      GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY}
+      GITHUB_APP_SLUG: ${GITHUB_APP_SLUG}
+      GITHUB_OAUTH_STATE_SECRET: ${GITHUB_OAUTH_STATE_SECRET}
     depends_on:
       - postgres
       - rabbitmq

@@ -13,6 +13,7 @@ import iuh.fit.knowledgeservice.model.*;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import iuh.fit.knowledgeservice.repository.SourceSyncRunRepository;
+import iuh.fit.knowledgeservice.service.connector.GithubConfig;
 import iuh.fit.knowledgeservice.service.crawl.CrawlConfig;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -258,11 +259,13 @@ public class KnowledgeSourceService {
     public SyncStartedResponse startSync(String tenantId, String id, String userId) {
         KnowledgeSource source = requireSource(tenantId, id);
 
-        // Cấu hình sai (mode lạ, maxPages vượt trần) phải lỗi 400 NGAY ở đây,
-        // lúc người dùng còn nhìn màn hình -- không để nó thành 1 run FAILED
-        // mà họ phải mở lịch sử run mới thấy.
+        // Cấu hình sai (mode lạ, maxPages vượt trần, thiếu owner/repo/branch)
+        // phải lỗi 400 NGAY ở đây, lúc người dùng còn nhìn màn hình -- không
+        // để nó thành 1 run FAILED mà họ phải mở lịch sử run mới thấy.
         if (source.getConnectorKind() == ConnectorKind.WEBSITE_CRAWL) {
             CrawlConfig.parse(objectMapper, source.getConfig());
+        } else if (source.getConnectorKind() == ConnectorKind.GITHUB) {
+            GithubConfig.parse(objectMapper, source.getConfig());
         }
 
         if (runService.hasActiveRun(id)) {

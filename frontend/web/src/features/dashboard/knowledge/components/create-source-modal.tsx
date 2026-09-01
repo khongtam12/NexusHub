@@ -9,6 +9,7 @@ import {
   EyeOutlined,
   FilePdfOutlined,
   FolderAddOutlined,
+  GithubOutlined,
   GlobalOutlined,
   InboxOutlined,
   ReloadOutlined,
@@ -21,17 +22,20 @@ import { knowledgeSourceService, type ConnectorKind, type CrawlMode } from "@/se
 import type { ContentType } from "@/services/knowledge-content.service";
 import { MAX_FILE_SIZE_BYTES, MAX_FILES, useFileUploadQueue, type FileUploadItem } from "../hooks/use-file-upload-queue";
 import { CRAWL_MODE_OPTIONS, MAX_ALLOWED_DEPTH, MAX_ALLOWED_PAGES, buildWebsiteConfig } from "../lib/crawl-config";
+import { buildGithubConfig, MAX_ALLOWED_GITHUB_FILES } from "../lib/github-config";
 import { buildFolderTreeData } from "../lib/folder-tree";
 
 const { Dragger } = Upload;
 
+// D-UI1 (knowledge-b5-github-oauth-connector-plan-v0.1.md) -- nhãn phải nói
+// rõ "public repo, không đăng nhập" NGAY tại điểm chọn, không đợi vào form
+// mới thấy dòng chú thích. Người dùng phản hồi 2026-08-31: tưởng đây là
+// "Connect GitHub account" (OAuth, chọn cả repo riêng tư) -- nhãn cũ "GitHub"
+// trần trụi gây đúng hiểu lầm đó.
 const CONNECTOR_LABELS: Record<ConnectorKind, string> = {
   WEBSITE_CRAWL: "Website",
   PDF_UPLOAD: "PDF file",
-  CONFLUENCE: "Confluence",
-  NOTION: "Notion",
-  GURU: "Guru",
-  ZENDESK: "Zendesk",
+  GITHUB: "GitHub (public repo)",
 };
 
 const MAX_FILE_SIZE_LABEL = `${MAX_FILE_SIZE_BYTES / (1024 * 1024)}MB`;
@@ -54,10 +58,12 @@ interface CreateSourceModalProps {
   // vẫn cho sửa lại như trước.
   lockConnectorKind?: boolean;
   onClose: () => void;
-  // Không nơi nào dùng tới source vừa tạo (cả 2 nơi gọi chỉ đóng modal +
-  // reload danh sách) -- bỏ tham số để khỏi phải bịa 1 SourceResponse giả
-  // cho nhánh nhiều file (F6, knowledge-f6-source-upload-plan-v0.1.md §2).
-  onCreated: () => void;
+  // Giai đoạn B7 (knowledge-b7-github-limits-and-progress-plan-v0.1.md, D6/
+  // D7) -- kèm sourceId+runId để nơi gọi seed activeRuns, cho
+  // SourceProgressCell hiện tiến trình NGAY lúc vừa tạo. Cả 2 đều optional:
+  // nhánh PDF batch (nhiều source/run 1 lúc, không có "1 runId duy nhất")
+  // gọi onCreated() trống, giữ nguyên hành vi cũ.
+  onCreated: (sourceId?: string, runId?: string) => void;
 }
 
 interface FormValues {
@@ -71,6 +77,12 @@ interface FormValues {
   includePatterns?: string[];
   excludePatterns?: string[];
   pruneMissing?: boolean;
+  // Giai đoạn B4 -- chỉ áp dụng khi connectorKind = GITHUB.
+  owner?: string;
+  repo?: string;
+  branch?: string;
+  // Giai đoạn B7 -- để trống = backend tự dùng trần cứng (200).
+  maxFiles?: number;
   contentType: ContentType;
   folderId?: string;
   // Giai đoạn G1 (knowledge-w1-master-execution-plan-v1.0.md, §DEC-1).
@@ -141,9 +153,10 @@ function FileRow({
   );
 }
 
-// PDF_UPLOAD / WEBSITE_CRAWL là 2 connector duy nhất P1 hỗ trợ — 4 connector
-// OAuth còn lại hoãn có chủ đích (knowledge-epic6-external-sync-plan-v0.1.md
-// §6), disable trong Select kèm ghi chú thay vì ẩn hẳn.
+// PDF_UPLOAD / WEBSITE_CRAWL / GITHUB (Giai đoạn B4, chỉ repo công khai --
+// xem knowledge-b4-github-connector-plan-v0.1.md D1) là 3 connector thật.
+// Confluence/Notion/Guru đã bỏ khỏi UI (không có backend, không có kế hoạch
+// gần -- xem thảo luận 2026-08-31), không còn "coming soon" nào ở đây nữa.
 export function CreateSourceModal({
   initialConnectorKind,
   lockConnectorKind,
@@ -215,6 +228,14 @@ export function CreateSourceModal({
   // Sync tay chỉ để lần đầu content xuất hiện). 3 trạng thái riêng: tạo+sync
   // đều thành -> "synced"; tạo được nhưng sync lỗi -> vẫn còn source, báo rõ
   // để tự Sync lại ở Manage; tạo thất bại hẳn -> "failed".
+  interface CreateAndSyncResult {
+    outcome: "synced" | "syncFailed" | "createFailed";
+    sourceId?: string;
+    // Giai đoạn B7 (D6) -- undefined nếu sync thất bại thẳng lúc gọi (không
+    // có run nào để theo dõi) hoặc tạo source thất bại hẳn.
+    runId?: string;
+  }
+
   const createAndSyncOne = async (
     name: string,
     payload: {
@@ -226,18 +247,18 @@ export function CreateSourceModal({
       defaultFinEnabled?: boolean;
       defaultCopilotEnabled?: boolean;
     }
-  ): Promise<"synced" | "syncFailed" | "createFailed"> => {
+  ): Promise<CreateAndSyncResult> => {
     let created;
     try {
       created = await knowledgeSourceService.createSource({ ...payload, name });
     } catch {
-      return "createFailed";
+      return { outcome: "createFailed" };
     }
     try {
-      await knowledgeSourceService.syncSource(created.id);
-      return "synced";
+      const { runId } = await knowledgeSourceService.syncSource(created.id);
+      return { outcome: "synced", sourceId: created.id, runId };
     } catch {
-      return "syncFailed";
+      return { outcome: "syncFailed", sourceId: created.id };
     }
   };
 
@@ -272,7 +293,7 @@ export function CreateSourceModal({
         const item = doneItems[cursor];
         cursor += 1;
         const name = item.file.name.replace(/\.pdf$/i, "");
-        const outcome = await createAndSyncOne(name, {
+        const result = await createAndSyncOne(name, {
           connectorKind: "PDF_UPLOAD",
           config: JSON.stringify({ fileUrl: item.url }),
           contentType: values.contentType,
@@ -281,8 +302,8 @@ export function CreateSourceModal({
           defaultFinEnabled: values.defaultFinEnabled,
           defaultCopilotEnabled: values.defaultCopilotEnabled,
         });
-        if (outcome === "synced") synced += 1;
-        else if (outcome === "syncFailed") syncFailed += 1;
+        if (result.outcome === "synced") synced += 1;
+        else if (result.outcome === "syncFailed") syncFailed += 1;
         else createFailed += 1;
       }
     };
@@ -294,12 +315,14 @@ export function CreateSourceModal({
       return;
     }
     reportBatchResult(synced, syncFailed, createFailed);
+    // D7 -- batch nhiều source/run 1 lúc, không có "1 runId duy nhất" để
+    // theo dõi -- giữ nguyên hành vi cũ (không tiến trình live).
     onCreated();
   };
 
   const submitWebsiteSource = async (values: FormValues) => {
     setIsSubmitting(true);
-    const outcome = await createAndSyncOne(values.name.trim(), {
+    const result = await createAndSyncOne(values.name.trim(), {
       connectorKind: "WEBSITE_CRAWL",
       config: JSON.stringify(buildWebsiteConfig(values)),
       contentType: values.contentType,
@@ -310,25 +333,53 @@ export function CreateSourceModal({
     });
     setIsSubmitting(false);
 
-    if (outcome === "createFailed") {
+    if (result.outcome === "createFailed") {
       toast.error("Failed to create source");
       return;
     }
-    if (outcome === "syncFailed") {
+    if (result.outcome === "syncFailed") {
       toast.warning("Source created, but the first sync failed — retry from Manage sources");
     } else {
-      toast.success(
-        values.mode && values.mode !== "SINGLE_PAGE"
-          ? "Source created — crawling in the background, check Manage sources for progress"
-          : "Source created and synced"
-      );
+      // Giai đoạn B7 (D9) -- syncSource() trả 202 NGAY, sync còn chạy nền --
+      // "and synced" (thì quá khứ) SAI ngay cả với SINGLE_PAGE, vì crawl vẫn
+      // luôn chạy async, không đồng bộ xong trước khi toast này hiện.
+      toast.success("Source created — syncing…");
     }
-    onCreated();
+    onCreated(result.sourceId, result.runId);
+  };
+
+  const submitGithubSource = async (values: FormValues) => {
+    setIsSubmitting(true);
+    const result = await createAndSyncOne(values.name.trim(), {
+      connectorKind: "GITHUB",
+      config: JSON.stringify(buildGithubConfig(values)),
+      contentType: values.contentType,
+      folderId: values.folderId ?? null,
+      autoPublish: values.autoPublish,
+      defaultFinEnabled: values.defaultFinEnabled,
+      defaultCopilotEnabled: values.defaultCopilotEnabled,
+    });
+    setIsSubmitting(false);
+
+    if (result.outcome === "createFailed") {
+      toast.error("Failed to create source");
+      return;
+    }
+    if (result.outcome === "syncFailed") {
+      toast.warning("Source created, but the first sync failed — retry from Manage sources");
+    } else {
+      toast.success("Source created — syncing…");
+    }
+    onCreated(result.sourceId, result.runId);
   };
 
   const handleFinish = async (values: FormValues) => {
     if (connectorKind === "PDF_UPLOAD") {
       await submitPdfSources(values);
+      return;
+    }
+    if (connectorKind === "GITHUB") {
+      await submitGithubSource(values);
       return;
     }
     await submitWebsiteSource(values);
@@ -385,9 +436,9 @@ export function CreateSourceModal({
       okText={
         connectorKind === "PDF_UPLOAD"
           ? `Create ${doneItems.length || ""} source(s)`.trim()
-          : isReviewStep
-            ? "Create"
-            : "Next"
+          : connectorKind === "WEBSITE_CRAWL"
+            ? (isReviewStep ? "Create" : "Next")
+            : "Create"
       }
       footer={(_, { OkBtn, CancelBtn }) =>
         connectorKind === "WEBSITE_CRAWL" && websiteStep > 0 ? (
@@ -427,6 +478,8 @@ export function CreateSourceModal({
             <div className="mb-4 flex items-center gap-2 text-sm text-slate-300">
               {connectorKind === "PDF_UPLOAD" ? (
                 <FilePdfOutlined className="text-red-400/80" />
+              ) : connectorKind === "GITHUB" ? (
+                <GithubOutlined className="text-slate-300" />
               ) : (
                 <GlobalOutlined className="text-slate-400" />
               )}
@@ -446,10 +499,7 @@ export function CreateSourceModal({
               options={[
                 { value: "WEBSITE_CRAWL", label: "Website" },
                 { value: "PDF_UPLOAD", label: "PDF file" },
-                { value: "CONFLUENCE", label: "Confluence (coming soon)", disabled: true },
-                { value: "NOTION", label: "Notion (coming soon)", disabled: true },
-                { value: "GURU", label: "Guru (coming soon)", disabled: true },
-                { value: "ZENDESK", label: "Zendesk (coming soon)", disabled: true },
+                { value: "GITHUB", label: "GitHub (public repo, no login)" },
               ]}
             />
           </Form.Item>
@@ -577,8 +627,55 @@ export function CreateSourceModal({
           </Form.Item>
         )}
 
-        {/* Review (Website) hoặc luôn hiện (PDF, Confluence...): folder + content type.
-            Với Website, đây là bước cuối cùng của wizard -- gộp cả tóm tắt config. */}
+        {connectorKind === "GITHUB" && (
+          <>
+            <Form.Item name="name" label="Name" rules={[{ required: true, message: "Enter a name" }]}>
+              <Input placeholder="e.g. Docs repo" />
+            </Form.Item>
+            <div className="grid grid-cols-2 gap-3">
+              <Form.Item name="owner" label="Owner" rules={[{ required: true, message: "Enter the repo owner" }]}>
+                <Input placeholder="octocat" />
+              </Form.Item>
+              <Form.Item name="repo" label="Repository" rules={[{ required: true, message: "Enter the repo name" }]}>
+                <Input placeholder="hello-world" />
+              </Form.Item>
+            </div>
+            <Form.Item name="branch" label="Branch" rules={[{ required: true, message: "Enter a branch" }]}>
+              <Input placeholder="main" />
+            </Form.Item>
+            <div className="mb-4 rounded-lg border border-white/8 bg-white/[0.03] px-3 py-2.5 text-xs text-slate-400">
+              Public repositories only. Syncs Markdown files (.md, .mdx by default) and skips unchanged files
+              automatically.
+            </div>
+
+            <Form.Item name="includePatterns" label="Only sync paths containing (optional)">
+              <Select mode="tags" open={false} placeholder="e.g. .md — press Enter to add" tokenSeparators={[","]} />
+            </Form.Item>
+            <Form.Item name="excludePatterns" label="Skip paths containing (optional)">
+              <Select mode="tags" open={false} placeholder="e.g. /vendor/ — press Enter to add" tokenSeparators={[","]} />
+            </Form.Item>
+            <Form.Item name="pruneMissing" valuePropName="checked">
+              <Checkbox>Archive articles for files no longer found in the repo on future syncs</Checkbox>
+            </Form.Item>
+
+            <Form.Item
+              name="maxFiles"
+              label="Max files per sync (optional)"
+              rules={[{ type: "number", min: 1, max: MAX_ALLOWED_GITHUB_FILES }]}
+            >
+              <InputNumber
+                className="!w-full"
+                min={1}
+                max={MAX_ALLOWED_GITHUB_FILES}
+                placeholder={`Up to ${MAX_ALLOWED_GITHUB_FILES}`}
+              />
+            </Form.Item>
+          </>
+        )}
+
+        {/* Review (Website) hoặc luôn hiện (PDF, GitHub): folder + content
+            type. Với Website, đây là bước cuối cùng của wizard -- gộp cả
+            tóm tắt config. */}
         <div className={connectorKind === "WEBSITE_CRAWL" && !isReviewStep ? "hidden" : ""}>
           {connectorKind === "WEBSITE_CRAWL" && (
             <Form.Item shouldUpdate className="mb-4">

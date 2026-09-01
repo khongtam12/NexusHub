@@ -13,10 +13,7 @@ import { SourceSyncRunsPanel } from "./components/source-sync-runs-panel";
 const CONNECTOR_LABELS: Record<ConnectorKind, string> = {
   PDF_UPLOAD: "PDF",
   WEBSITE_CRAWL: "Website",
-  CONFLUENCE: "Confluence",
-  NOTION: "Notion",
-  GURU: "Guru",
-  ZENDESK: "Zendesk",
+  GITHUB: "GitHub",
 };
 
 const STATUS_COLORS: Record<string, string> = { DRAFT: "default", PUBLISHED: "green", ARCHIVED: "red" };

@@ -1,4 +1,4 @@
-package iuh.fit.knowledgeservice.service;
+package iuh.fit.knowledgeservice.service.connector;
 
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPage;
@@ -18,7 +18,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 // dựng PDF thật bằng chính PDFBox (thư viện extractPdfText() dùng để đọc),
 // không phải fixture .pdf tĩnh: dễ điều chỉnh khi cần thêm ca, và tránh
 // commit 1 file nhị phân khó review.
-class SourceSyncRunnerTest {
+//
+// Giai đoạn B3 (knowledge-b3-source-connector-interface-plan-v0.1.md, D6) --
+// di chuyển từ SourceSyncRunnerTest (cùng package "service") sang đây, theo
+// extractPdfText() chuyển sang PdfUploadConnector. Nội dung 2 ca giữ y hệt.
+class PdfUploadConnectorTest {
 
     private static final String HEADER = "ACME Corp - Internal Document";
     private static final String FOOTER = "Confidential - do not distribute";
@@ -57,7 +61,7 @@ class SourceSyncRunnerTest {
 
     @Test
     void extractPdfText_stripsRepeatedHeaderFooter_andMergesWrappedLinesIntoParagraphs() throws IOException {
-        String text = SourceSyncRunner.extractPdfText(buildThreePagePdf());
+        String text = PdfUploadConnector.extractPdfText(buildThreePagePdf());
 
         assertFalse(text.contains(HEADER), "header lặp trên cả 3 trang phải bị lọc:\n" + text);
         assertFalse(text.contains(FOOTER), "footer lặp trên cả 3 trang phải bị lọc:\n" + text);
@@ -90,7 +94,7 @@ class SourceSyncRunnerTest {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             doc.save(out);
 
-            String text = SourceSyncRunner.extractPdfText(out.toByteArray());
+            String text = PdfUploadConnector.extractPdfText(out.toByteArray());
             assertTrue(text.contains(HEADER), "trang đơn không có gì để lọc, dòng phải còn nguyên:\n" + text);
         }
     }
