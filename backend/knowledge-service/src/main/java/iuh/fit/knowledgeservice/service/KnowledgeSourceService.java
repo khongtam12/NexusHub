@@ -2,47 +2,68 @@ package iuh.fit.knowledgeservice.service;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import iuh.fit.knowledgeservice.client.StorageServiceClient;
 import iuh.fit.knowledgeservice.dto.request.CreateSourceRequest;
+import iuh.fit.knowledgeservice.dto.request.UpdateSourceRequest;
+import iuh.fit.knowledgeservice.dto.response.DeleteSourceResponse;
 import iuh.fit.knowledgeservice.dto.response.SourceResponse;
-import iuh.fit.knowledgeservice.dto.response.SyncResultResponse;
+import iuh.fit.knowledgeservice.dto.response.SyncStartedResponse;
 import iuh.fit.knowledgeservice.mapper.KnowledgeMapper;
 import iuh.fit.knowledgeservice.model.*;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
-import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.text.PDFTextStripper;
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
+import iuh.fit.knowledgeservice.repository.SourceSyncRunRepository;
+import iuh.fit.knowledgeservice.service.connector.GithubConfig;
+import iuh.fit.knowledgeservice.service.crawl.CrawlConfig;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.io.ByteArrayInputStream;
-import java.io.IOException;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
-// Epic 6 -- knowledge-epic6-external-sync-plan-v0.1.md. Trigger tay, không
-// lập lịch. Extraction (PDF/website) giữ ngay trong service này -- chỉ 2
-// connector_kind, ~10 dòng mỗi loại, tách class riêng không đáng lúc này.
+// Epic 6 -- knowledge-epic6-external-sync-plan-v0.1.md.
+//
+// Giai đoạn D (knowledge-w1-master-execution-plan-v1.0.md) -- phần crawl/
+// trích xuất KHÔNG còn nằm ở đây: đã chuyển sang SourceSyncRunner (chạy
+// nền) + service/crawl/* (fetch, chuẩn hoá URL, sitemap, BFS). Class này
+// giờ chỉ lo CRUD source và KHỞI ĐỘNG một lần sync.
+@Slf4j
 @Service
 public class KnowledgeSourceService {
+    // Giai đoạn H1 -- sàn 15 phút là rào chống tự bắn vào chân: nhịp lịch sự
+    // của crawler là ≥1s/request (§4.6 v0.1), nên một nguồn 200 trang mất
+    // hơn 3 phút chỉ riêng phần chờ. Đặt interval quá nhỏ thì lần sync sau
+    // nối đuôi lần trước và nguồn bị đập liên tục.
+    static final int MIN_SYNC_INTERVAL_MINUTES = 15;
+    /** 30 ngày -- lớn hơn nữa thì auto-sync không còn khác gì bấm tay. */
+    static final int MAX_SYNC_INTERVAL_MINUTES = 60 * 24 * 30;
+
     private final KnowledgeSourceRepository sourceRepository;
     private final KnowledgeContentRepository contentRepository;
+    private final KnowledgeContentService contentService;
+    private final StorageServiceClient storageServiceClient;
+    private final SourceSyncRunService runService;
+    private final SourceSyncRunRepository runRepository;
+    private final SourceSyncRunner syncRunner;
     private final KnowledgeMapper mapper;
     private final ObjectMapper objectMapper = new ObjectMapper();
-    private final HttpClient httpClient = HttpClient.newHttpClient();
 
     public KnowledgeSourceService(KnowledgeSourceRepository sourceRepository,
-            KnowledgeContentRepository contentRepository, KnowledgeMapper mapper) {
+            KnowledgeContentRepository contentRepository, KnowledgeContentService contentService,
+            StorageServiceClient storageServiceClient, SourceSyncRunService runService,
+            SourceSyncRunRepository runRepository, SourceSyncRunner syncRunner, KnowledgeMapper mapper) {
         this.sourceRepository = sourceRepository;
         this.contentRepository = contentRepository;
+        this.contentService = contentService;
+        this.storageServiceClient = storageServiceClient;
+        this.runService = runService;
+        this.runRepository = runRepository;
+        this.syncRunner = syncRunner;
         this.mapper = mapper;
     }
 
@@ -55,153 +76,209 @@ public class KnowledgeSourceService {
                 .config(request.getConfig())
                 .contentType(request.getContentType() != null ? request.getContentType() : ContentType.PUBLIC_ARTICLE)
                 .folderId(request.getFolderId())
+                // Giai đoạn G1 -- null (client không gửi) = false, đúng
+                // mặc định của entity.
+                .autoPublish(Boolean.TRUE.equals(request.getAutoPublish()))
+                .defaultFinEnabled(Boolean.TRUE.equals(request.getDefaultFinEnabled()))
+                .defaultCopilotEnabled(Boolean.TRUE.equals(request.getDefaultCopilotEnabled()))
                 .build();
+        applyAutoSyncSettings(source, request.getAutoSyncEnabled(), request.getSyncIntervalMinutes());
         return mapper.toSourceResponse(sourceRepository.save(source));
     }
 
     @Transactional(readOnly = true)
     public List<SourceResponse> listSources(String tenantId) {
-        return sourceRepository.findByTenantId(tenantId).stream().map(mapper::toSourceResponse).toList();
+        return sourceRepository.findByTenantId(tenantId).stream()
+                .map(source -> {
+                    SourceResponse response = mapper.toSourceResponse(source);
+                    // Giai đoạn G0.3 (§DEC-1) -- MapStruct không tự tính được,
+                    // cần query riêng qua contentRepository.
+                    response.setPendingChangeCount(
+                            contentRepository.countByTenantIdAndSourceIdAndPendingHashIsNotNull(
+                                    tenantId, source.getId()));
+                    return response;
+                })
+                .toList();
     }
 
+    // Giai đoạn C2 (knowledge-w1-master-execution-plan-v1.0.md, N7) -- trước
+    // đây không sửa được source, gõ sai URL/tên là phải xoá tạo lại. KHÔNG
+    // cho đổi contentType -- UpdateSourceRequest không có field đó (đọc
+    // JSON thừa trường lạ bị Jackson bỏ qua mặc định), nhất quán luật `type`
+    // của content không đổi được sau khi tạo.
     @Transactional
-    public void deleteSource(String tenantId, String id) {
+    public SourceResponse updateSource(String tenantId, String id, UpdateSourceRequest request) {
         KnowledgeSource source = requireSource(tenantId, id);
-        sourceRepository.delete(source);
+        if (request.getName() != null) {
+            source.setName(request.getName());
+        }
+        if (request.getConfig() != null) {
+            source.setConfig(request.getConfig());
+        }
+        if (Boolean.TRUE.equals(request.getClearFolder())) {
+            source.setFolderId(null);
+        } else if (request.getFolderId() != null) {
+            source.setFolderId(request.getFolderId());
+        }
+        // Giai đoạn G1 -- cho phép bật/tắt sau khi tạo, không chỉ lúc tạo
+        // mới (§DEC-1 không nói autoPublish là bất biến sau khi set).
+        if (request.getAutoPublish() != null) {
+            source.setAutoPublish(request.getAutoPublish());
+        }
+        if (request.getDefaultFinEnabled() != null) {
+            source.setDefaultFinEnabled(request.getDefaultFinEnabled());
+        }
+        if (request.getDefaultCopilotEnabled() != null) {
+            source.setDefaultCopilotEnabled(request.getDefaultCopilotEnabled());
+        }
+        applyAutoSyncSettings(source, request.getAutoSyncEnabled(), request.getSyncIntervalMinutes());
+        return mapper.toSourceResponse(sourceRepository.save(source));
     }
 
-    // §1/§3 knowledge-epic6-external-sync-plan-v0.1.md: content luôn vào
-    // DRAFT+PENDING_REVIEW; re-sync không ghi đè content đã PUBLISHED/ARCHIVED.
-    @Transactional
-    public SyncResultResponse syncSource(String tenantId, String id, String userId) {
-        KnowledgeSource source = requireSource(tenantId, id);
-        String title;
-        String body;
-        try {
-            switch (source.getConnectorKind()) {
-                case PDF_UPLOAD -> {
-                    String fileUrl = readConfigField(source.getConfig(), "fileUrl");
-                    body = extractPdfText(fetchBytesSafely(fileUrl));
-                    title = source.getName();
-                }
-                case WEBSITE_CRAWL -> {
-                    String url = readConfigField(source.getConfig(), "url");
-                    byte[] html = fetchBytesSafely(url);
-                    Document doc = Jsoup.parse(new ByteArrayInputStream(html), null, url);
-                    body = doc.body().text();
-                    title = !doc.title().isBlank() ? doc.title() : source.getName();
-                }
-                default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                        "Connector chưa hỗ trợ ở P1: " + source.getConnectorKind()
-                                + " (chỉ PDF_UPLOAD/WEBSITE_CRAWL, OAuth connector hoãn — knowledge-epic6-external-sync-plan-v0.1.md §6)");
+    /**
+     * Giai đoạn H1/H2 -- áp cấu hình auto-sync, dùng chung cho create và
+     * update ({@code null} = không đụng tới, đúng khuôn các field khác).
+     *
+     * <p>Điểm dễ làm sai và là lý do hàm này tồn tại: mốc {@code nextSyncAt}
+     * ĐẦU TIÊN được rải NGẪU NHIÊN trong khoảng {@code (now, now+interval)}
+     * chứ không phải đúng {@code now+interval}. Bật auto-sync cho 20 nguồn
+     * trong một buổi chiều mà đặt cứng thì 20 nguồn đó sẽ mãi mãi nổ cùng
+     * một phút mỗi chu kỳ -- executor chỉ có 2 luồng (AsyncConfig), phần dư
+     * dồn vào hàng đợi 20 và vượt là {@code TaskRejectedException}. Rải một
+     * lần lúc bật là đủ, các chu kỳ sau tự giữ khoảng cách đó.
+     */
+    private void applyAutoSyncSettings(KnowledgeSource source, Boolean autoSyncEnabled, Integer intervalMinutes) {
+        if (intervalMinutes != null) {
+            if (intervalMinutes < MIN_SYNC_INTERVAL_MINUTES || intervalMinutes > MAX_SYNC_INTERVAL_MINUTES) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "syncIntervalMinutes phải trong khoảng " + MIN_SYNC_INTERVAL_MINUTES + ".."
+                                + MAX_SYNC_INTERVAL_MINUTES + " (nhận được: " + intervalMinutes + ")");
             }
-        } catch (ResponseStatusException e) {
-            throw e;
-        } catch (Exception e) {
-            source.setSyncStatus(SourceSyncStatus.BROKEN);
-            source.setLastError(e.getMessage());
-            sourceRepository.save(source);
-            return SyncResultResponse.builder().outcome("FAILED").message(e.getMessage()).build();
+            source.setSyncIntervalMinutes(intervalMinutes);
         }
 
-        SyncResultResponse result = upsertContent(tenantId, userId, source, title, body);
-        source.setSyncStatus(SourceSyncStatus.ACTIVE);
-        source.setLastSyncedAt(LocalDateTime.now());
-        source.setLastError(null);
-        sourceRepository.save(source);
-        return result;
+        if (autoSyncEnabled == null) {
+            return;
+        }
+        if (!autoSyncEnabled) {
+            source.setAutoSyncEnabled(false);
+            // Xoá mốc kế tiếp luôn: để lại một nextSyncAt quá hạn thì lần bật
+            // lại sau sẽ sync NGAY lập tức thay vì theo lịch mới.
+            source.setNextSyncAt(null);
+            return;
+        }
+
+        Integer effectiveInterval = source.getSyncIntervalMinutes();
+        if (effectiveInterval == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Bật autoSyncEnabled phải kèm syncIntervalMinutes");
+        }
+        // Đang bật sẵn -> giữ nguyên mốc đã rải, không dời lịch mỗi lần người
+        // dùng sửa tên nguồn (gửi lại autoSyncEnabled=true là chuyện thường).
+        if (!source.isAutoSyncEnabled() || source.getNextSyncAt() == null) {
+            long spreadSeconds = ThreadLocalRandom.current().nextLong(1, effectiveInterval * 60L);
+            source.setNextSyncAt(LocalDateTime.now().plusSeconds(spreadSeconds));
+        }
+        source.setAutoSyncEnabled(true);
     }
 
-    private SyncResultResponse upsertContent(String tenantId, String userId, KnowledgeSource source, String title,
-            String body) {
-        var existing = contentRepository.findByTenantIdAndSourceId(tenantId, source.getId());
-        if (existing.isEmpty()) {
-            KnowledgeContent content = KnowledgeContent.builder()
-                    .tenantId(tenantId)
-                    .folderId(source.getFolderId())
-                    .type(source.getContentType())
-                    .title(title)
-                    .body(body)
-                    // B1.0 (knowledge-b1-backend-prep-plan-v0.1.md §11.5) --
-                    // trước đây gán cứng PUBLIC bất kể source.getContentType(),
-                    // cùng lớp lỗi create-content-modal.tsx đã có ở frontend
-                    // (§2). KnowledgeSource cho phép contentType=INTERNAL_ARTICLE/
-                    // SNIPPET (model KnowledgeSource, field contentType), nên
-                    // đây là bug thật, không phải lý thuyết.
-                    .visibility(Visibility.fromContentType(source.getContentType()))
-                    .authorityLevel(AuthorityLevel.EXTERNAL_CONTRIBUTED)
-                    .source(ContentSource.IMPORT)
-                    .sourceId(source.getId())
-                    .reviewStatus(ReviewStatus.PENDING_REVIEW)
-                    .authorId(userId)
+    // Giai đoạn C3 (N8) -- trước đây chỉ sourceRepository.delete(source):
+    // content sinh ra mồ côi (không đọc được connectorKind qua source đã mất
+    // -> biến mất khỏi trang Sources) nhưng vẫn nằm trong AI index.
+    // deleteContents=false (mặc định) giữ đúng hành vi cũ, chỉ thêm
+    // orphanedContentCount để UI hỏi lại. deleteContents=true xoá content
+    // QUA contentService.deleteContent() (tự bắn event -> tự xoá khỏi
+    // index), không tự xoá thẳng qua repository ở đây.
+    @Transactional
+    public DeleteSourceResponse deleteSource(String tenantId, String id, boolean deleteContents) {
+        KnowledgeSource source = requireSource(tenantId, id);
+        // Giai đoạn D1 -- 1 source giờ có thể có N content (1 trang = 1 bài),
+        // không còn 0..1 như trước.
+        List<KnowledgeContent> existingContents = contentRepository.findByTenantIdAndSourceId(tenantId, source.getId());
+
+        if (!deleteContents) {
+            runRepository.deleteBySourceId(source.getId());
+            sourceRepository.delete(source);
+            return DeleteSourceResponse.builder()
+                    .orphanedContentCount(existingContents.size())
+                    .deletedContentCount(0)
                     .build();
-            KnowledgeContent saved = contentRepository.save(content);
-            // syncSource() lưu lại `source` ngay sau khi gọi hàm này -- gán ở
-            // đây để lastContentId được ghi cùng 1 transaction, không cần
-            // save() riêng (F7 §1 mục 5).
-            source.setLastContentId(saved.getId());
-            return SyncResultResponse.builder().outcome("CREATED").contentId(saved.getId())
-                    .message("Đã tạo bản nháp mới, cần duyệt trước khi publish").build();
         }
 
-        KnowledgeContent content = existing.get();
-        if (content.getStatus() != ContentStatus.DRAFT) {
-            return SyncResultResponse.builder().outcome("SKIPPED_ALREADY_PUBLISHED").contentId(content.getId())
-                    .message("Content đã " + content.getStatus() + " -- không tự ghi đè, cập nhật tay nếu cần").build();
+        for (KnowledgeContent content : existingContents) {
+            contentService.deleteContent(tenantId, content.getId());
         }
-        content.setTitle(title);
-        content.setBody(body);
-        KnowledgeContent saved = contentRepository.save(content);
-        return SyncResultResponse.builder().outcome("UPDATED").contentId(saved.getId())
-                .message("Đã cập nhật bản nháp").build();
+        if (source.getConnectorKind() == ConnectorKind.PDF_UPLOAD) {
+            deleteSourceFileIfPresent(source);
+        }
+        runRepository.deleteBySourceId(source.getId());
+        sourceRepository.delete(source);
+
+        return DeleteSourceResponse.builder()
+                .orphanedContentCount(0)
+                .deletedContentCount(existingContents.size())
+                .build();
     }
 
-    private String extractPdfText(byte[] pdfBytes) throws IOException {
-        try (PDDocument document = Loader.loadPDF(pdfBytes)) {
-            return new PDFTextStripper().getText(document);
-        }
-    }
-
-    // Phát hiện lúc audit (2026-08-20): SsrfGuard trước đây chỉ kiểm tra URL
-    // GỐC rồi giao thẳng cho Jsoup.connect().get() (mặc định tự follow
-    // redirect) -- 1 URL công khai hợp lệ redirect (3xx) sang IP nội bộ sẽ
-    // lọt qua hoàn toàn, vô hiệu hoá SsrfGuard. Tự follow redirect thủ công
-    // ở đây, validate lại qua SsrfGuard ở MỖI hop (không chỉ hop đầu), giới
-    // hạn tối đa 5 hop để không vòng lặp vô hạn. Dùng chung cho cả 2
-    // connector (PDF_UPLOAD/WEBSITE_CRAWL) thay vì để Jsoup tự quản lý
-    // redirect theo cách riêng của nó.
-    private byte[] fetchBytesSafely(String url) throws IOException, InterruptedException {
-        String currentUrl = url;
-        for (int hop = 0; hop < 5; hop++) {
-            SsrfGuard.assertPublicHttpUrl(currentUrl);
-            HttpRequest request = HttpRequest.newBuilder(URI.create(currentUrl)).GET().build();
-            HttpResponse<byte[]> response = httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
-            int status = response.statusCode();
-            if (status >= 300 && status < 400) {
-                String location = response.headers().firstValue("Location")
-                        .orElseThrow(() -> new IOException("Redirect (HTTP " + status + ") thiếu header Location"));
-                currentUrl = URI.create(currentUrl).resolve(location).toString();
-                continue;
-            }
-            if (status >= 400) {
-                throw new IOException("Tải thất bại, HTTP " + status);
-            }
-            return response.body();
-        }
-        throw new IOException("Quá nhiều redirect (>5) -- dừng lại để tránh vòng lặp/SSRF qua chuỗi redirect");
-    }
-
-    private String readConfigField(String configJson, String field) {
+    // Dọn dẹp phụ, không quan trọng bằng việc xoá source/content thành công
+    // -- lỗi ở đây (file S3 đã mất từ trước, storage-service tạm không tới
+    // được...) chỉ log, không rollback cả giao dịch xoá.
+    private void deleteSourceFileIfPresent(KnowledgeSource source) {
         try {
-            JsonNode node = objectMapper.readTree(configJson);
-            String value = node.path(field).asText(null);
-            if (value == null || value.isBlank()) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "config thiếu field \"" + field + "\"");
+            JsonNode node = objectMapper.readTree(source.getConfig());
+            String fileUrl = node.path("fileUrl").asText(null);
+            if (fileUrl != null && !fileUrl.isBlank()) {
+                storageServiceClient.deleteFile(deriveS3KeyFromUrl(fileUrl));
             }
-            return value;
-        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "config không phải JSON hợp lệ");
+        } catch (Exception e) {
+            log.warn("Không xoá được file S3 cho source {}: {}", source.getId(), e.getMessage());
         }
+    }
+
+    // Nghịch đảo S3Service.getFileUrl(key) bên storage-service (virtual-
+    // hosted-style URL: https://<bucket>.s3.<region>.amazonaws.com/<key>) --
+    // URI.getPath() đã tự giải mã phần trăm, chỉ cần bỏ dấu "/" đầu.
+    private String deriveS3KeyFromUrl(String fileUrl) {
+        String path = URI.create(fileUrl).getPath();
+        return path.startsWith("/") ? path.substring(1) : path;
+    }
+
+    /**
+     * Giai đoạn D6 (knowledge-w1-master-execution-plan-v1.0.md, §4.5 v0.1) --
+     * TRẢ NGAY {@code 202 + runId}, crawl chạy nền.
+     *
+     * <p>Trước D, hàm này crawl đồng bộ ngay trong request HTTP (nợ N4): 1
+     * trang thì còn được, 50 trang × nhịp 1s/host thì không request nào chờ
+     * nổi.
+     *
+     * <p>Cố ý KHÔNG {@code @Transactional}: dòng {@code SourceSyncRun}
+     * PENDING phải COMMIT XONG trước khi luồng async claim nó, nếu không
+     * luồng async sẽ thấy 0 dòng và bỏ qua im lặng. {@code createPendingRun}
+     * tự mở transaction riêng ({@code REQUIRES_NEW}) để đảm bảo điều đó.
+     */
+    public SyncStartedResponse startSync(String tenantId, String id, String userId) {
+        KnowledgeSource source = requireSource(tenantId, id);
+
+        // Cấu hình sai (mode lạ, maxPages vượt trần, thiếu owner/repo/branch)
+        // phải lỗi 400 NGAY ở đây, lúc người dùng còn nhìn màn hình -- không
+        // để nó thành 1 run FAILED mà họ phải mở lịch sử run mới thấy.
+        if (source.getConnectorKind() == ConnectorKind.WEBSITE_CRAWL) {
+            CrawlConfig.parse(objectMapper, source.getConfig());
+        } else if (source.getConnectorKind() == ConnectorKind.GITHUB) {
+            GithubConfig.parse(objectMapper, source.getConfig());
+        }
+
+        if (runService.hasActiveRun(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Source đang có lần sync chạy dở -- đợi xong rồi thử lại");
+        }
+
+        String runId = runService.createPendingRun(tenantId, id, userId);
+        syncRunner.run(runId, tenantId, id, userId);
+        return SyncStartedResponse.builder()
+                .runId(runId)
+                .message("Đã nhận yêu cầu đồng bộ, đang chạy nền")
+                .build();
     }
 
     private KnowledgeSource requireSource(String tenantId, String id) {

@@ -25,7 +25,7 @@ export const attachmentCommand: ICommand = {
       const file = input.files?.[0];
       if (!file) return;
       try {
-        const result = await storageService.uploadFile(file);
+        const result = await storageService.uploadFile(file, undefined, "knowledges");
         api.replaceSelection(`[${result.fileName}](${result.url})`);
       } catch {
         toast.error("Upload failed");

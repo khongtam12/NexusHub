@@ -1,38 +1,4 @@
-"""LLM Gateway — the ONLY place that knows which provider/model plays which
-role. Everything else (app/pipeline/router.py, generation.py,
-verification.py, retrieval.py) calls generate_draft()/route_call()/
-verify_claim()/embed_text()/score_pairs() and, for the 3 structured-JSON
-roles, writes schemas in one standard dialect (lowercase JSON Schema — the
-same one OpenAI's Structured Outputs already uses natively); this module
-converts that schema to whatever the *actual* configured provider needs.
 
-Changing which provider plays a role (design-criteria.md §6.0: Generator
-and Verifier must stay on *different* providers; Router/Embedding/Reranker
-have no such constraint) is a **one-line edit to ROLE_CONFIG below** — no
-other file in the codebase needs to change. This replaces the 2026-08-18
-first pass at the OpenAI/Gemini swap (Milestone.md 1g), which hardcoded
-each role's provider into its own function — correct behavior, but meant a
-full rewrite of router.py/generation.py's schemas (Gemini-format ->
-OpenAI-format) was needed just to move which provider did what. That
-rewrite cost is exactly what this refactor removes for the next swap.
-Embedding/Reranker joined the same ROLE_CONFIG in the code-organization-
-refactor-v0.1.md D.2 pass (same day) — they used to be hardcoded to one
-provider each (Gemini, Cohere) with no swap mechanism at all; reranker.py
-as a separate file is gone, merged in here.
-
-Adding a new provider for a structured-JSON role (Generator/Router/
-Verifier): write `_call_<provider>()` matching `_call_gemini`/`_call_openai`,
-add it to `_CALLERS`, point a ROLE_CONFIG entry at it. `_call_anthropic` is
-a stub for exactly this.
-
-Adding a new provider for Embedding or Reranker: these have genuinely
-different request/response shapes per provider (unlike the 3 JSON-schema
-roles, which share one shape) — write `_embed_<provider>()` /
-`_rerank_<provider>()` with the same signature as the existing one, add it
-to `_EMBEDDERS` / `_RERANKERS`, point ROLE_CONFIG at it. `_embed_openai` is
-a stub for exactly this; there is currently only one reranker provider
-wired (Cohere), so no stub exists yet for a second.
-"""
 from __future__ import annotations
 
 import asyncio
@@ -63,25 +29,7 @@ class Role(str, Enum):
     RERANKER = "reranker"
 
 
-# --- THE one place to change provider/model per role ------------------------
-# (provider, model). design-criteria.md §6.0: ROLE_CONFIG[GENERATOR][0] must
-# differ from ROLE_CONFIG[VERIFIER][0] — no other role pair has a
-# decorrelation constraint.
-#
-# Generator/Router/Verifier assignment — changed 2026-08-18 (Milestone.md
-# 1g): Gemini's free-tier `generateContent` quota is
-# `GenerateRequestsPerDayPerProjectPerModel-FreeTier: 20`, **per model**
-# (confirmed from the actual 429 error body, not assumed). Splitting
-# Generator+Router+Verifier across Gemini models exhausted it in one test
-# session. OpenAI is on a paid plan here (no such cap), so the two
-# higher-call-volume roles (Router: 2 calls/turn; Generator: 1 call/task)
-# moved there; Verifier (highest volume of all — one call *per sentence*,
-# api-contract §4.6) stays on Gemini, now with the full daily budget to
-# itself instead of splitting it three ways.
-# Still true regardless of this assignment: 20 req/day cannot support real
-# production traffic on *any* role — Gemini billing must be enabled before
-# Milestone 5, independent of which role ends up on which provider.
-#
+
 # Embedding = Gemini `gemini-embedding-001` (Milestone.md 1d — MTEB-leading
 # multilingual, proper asymmetric query/document task types). Reranker =
 # Cohere `rerank-v4.0-pro` (Milestone.md 1d — self-hosted bge-reranker-v2-m3
@@ -337,13 +285,21 @@ async def _embed_gemini(model: str, text: str, task_type: EmbeddingTaskType) -> 
 
 
 async def _embed_openai(model: str, text: str, task_type: EmbeddingTaskType) -> list[float]:
-    raise NotImplementedError(
-        "OpenAI embeddings not wired yet. Different endpoint/response shape from "
-        "Gemini (POST /v1/embeddings, no task_type/asymmetric-retrieval concept, "
-        "different default dimensionality) — not a drop-in. Implement here, add "
-        "to _EMBEDDERS, then point ROLE_CONFIG[Role.EMBEDDING] at Provider.OPENAI. "
-        "No other file needs to change."
+    """`task_type` intentionally unused -- OpenAI's `/v1/embeddings` has no
+    asymmetric query/document concept the way Gemini's `taskType` does (one
+    embedding space, not two). `dimensions` truncates the native 1536-dim
+    (text-embedding-3-small) / 3072-dim (-large) output down to EMBEDDING_DIM
+    -- official OpenAI feature (Matryoshka truncation), not a hand-rolled
+    slice -- so it stays vector-compatible with the existing Qdrant
+    collection (size=EMBEDDING_DIM) without a schema change."""
+    response = await http_client.post(
+        "https://api.openai.com/v1/embeddings",
+        headers={"Authorization": f"Bearer {settings.openai_api_key}"},
+        json={"model": model, "input": text, "dimensions": EMBEDDING_DIM},
+        timeout=20,
     )
+    response.raise_for_status()
+    return response.json()["data"][0]["embedding"]
 
 
 _EMBEDDERS = {

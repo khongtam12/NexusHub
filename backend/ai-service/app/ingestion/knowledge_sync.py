@@ -75,6 +75,10 @@ async def handle_content_changed(event: ContentChangedEvent) -> None:
         authority_level=AuthorityLevel[data["authorityLevel"]],
         fin_enabled=event.fin_enabled,
         copilot_enabled=event.copilot_enabled,
+        title=data["title"],
+        # Giai đoạn D8 -- content viết tay không có externalRef, dùng .get()
+        # thay vì [] để không vỡ với bản ghi cũ/bài viết tay.
+        external_ref=data.get("externalRef"),
     )
     for chunk in chunks:
         chunk.id = chunk_id(document_id, chunk.chunk_index)

@@ -85,6 +85,14 @@ class SegmentService {
     await apiClient.delete(`/segments/${id}`);
   }
 
+  /** Dung de canh bao truoc khi ngung dung (archive) 1 attribute definition. */
+  async findReferencingAttribute(entityType: SegmentEntityType, attributeKey: string): Promise<SegmentResponse[]> {
+    const response = await apiClient.get<SegmentResponse[]>(
+      `/segments/attribute-references?entityType=${entityType}&attributeKey=${encodeURIComponent(attributeKey)}`
+    );
+    return response.data || [];
+  }
+
   /** T la ContactResponse hoac CompanyResponse tuy segment.entityType - caller tu chon type. */
   async getResults<T>(id: string, params: SegmentResultsParams = {}): Promise<PageResponse<T>> {
     const query = new URLSearchParams();

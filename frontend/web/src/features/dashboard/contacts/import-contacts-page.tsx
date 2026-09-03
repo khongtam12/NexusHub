@@ -213,7 +213,7 @@ export function ImportContactsPage() {
             <Alert
               type="info"
               showIcon
-              message={`${preview.newCount} new · ${preview.duplicateCount} duplicate of an existing contact · ${preview.duplicateInFileCount} duplicate in file · ${preview.invalidCount} invalid`}
+              title={`${preview.newCount} new · ${preview.duplicateCount} duplicate of an existing contact · ${preview.duplicateInFileCount} duplicate in file · ${preview.invalidCount} invalid`}
               description="Duplicate rows are SKIPPED by default (no new record created, nothing overwritten) — pick 'Update' and check the fields to overwrite on a row if you want to merge its data into the existing contact. Rows duplicated within the same CSV file are always skipped to avoid two rows overwriting each other."
             />
             <Table<ImportRowResult>
@@ -297,7 +297,7 @@ export function ImportContactsPage() {
             <Alert
               type={result.failed > 0 ? "warning" : "success"}
               showIcon
-              message={`Created ${result.created} · updated ${result.updated} · skipped ${result.skipped} · failed ${result.failed}`}
+              title={`Created ${result.created} · updated ${result.updated} · skipped ${result.skipped} · failed ${result.failed}`}
             />
             {result.errors.length > 0 && (
               <Table

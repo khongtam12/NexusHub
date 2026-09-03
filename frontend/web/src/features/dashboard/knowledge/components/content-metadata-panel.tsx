@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { App, DatePicker, Select, Switch, Tag, Tooltip } from "antd";
 import { InfoCircleOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
+import { formatServerTime } from "@/lib/datetime";
 import { useKnowledgeFolders } from "@/hooks/use-knowledge-folders";
 import { KNOWLEDGE_LOCALES } from "../constants/locales";
 import { useTeammateNames } from "../hooks/use-teammate-names";
@@ -89,7 +90,7 @@ export function ContentMetadataPanel({ content, onChange, disabled }: ContentMet
         </div>
         <div className="flex items-center justify-between">
           <span className="text-slate-500">Created</span>
-          <span className="text-slate-300">{dayjs(content.createdAt).format("YYYY-MM-DD HH:mm")}</span>
+          <span className="text-slate-300">{formatServerTime(content.createdAt)}</span>
         </div>
         <div className="flex items-center justify-between">
           <span className="text-slate-500">Created by</span>
@@ -97,12 +98,29 @@ export function ContentMetadataPanel({ content, onChange, disabled }: ContentMet
         </div>
         <div className="flex items-center justify-between">
           <span className="text-slate-500">Last updated</span>
-          <span className="text-slate-300">{dayjs(content.updatedAt).format("YYYY-MM-DD HH:mm")}</span>
+          <span className="text-slate-300">{formatServerTime(content.updatedAt)}</span>
         </div>
         <div className="flex items-center justify-between">
           <span className="text-slate-500">Last updated by</span>
           <span className="text-slate-300">{resolve(lastEditedBy ?? content.authorId)}</span>
         </div>
+        {/* knowledge-helpcenter-ui-polish-plan-v0.1.md §4 D24/D26 -- chỉ hiện
+            khi bài ĐANG bật Help Center. Bài bật từ trước thay đổi này có
+            helpcenterEnabledBy/At = null -> hiện "—", không ẩn dòng. */}
+        {content.helpcenterEnabled && (
+          <>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500">Shown on Help Center by</span>
+              <span className="text-slate-300">
+                {content.helpcenterEnabledBy ? resolve(content.helpcenterEnabledBy) : "—"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-500">Shown on Help Center at</span>
+              <span className="text-slate-300">{formatServerTime(content.helpcenterEnabledAt)}</span>
+            </div>
+          </>
+        )}
       </div>
 
       <div>

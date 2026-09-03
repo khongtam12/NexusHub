@@ -21,6 +21,8 @@ public final class SegmentFieldRegistry {
     public static final Map<String, FieldMeta> COMPANY_FIELDS = Map.of(
             "name", new FieldMeta("name", String.class),
             "website", new FieldMeta("website", String.class),
+            "industry", new FieldMeta("industry", String.class),
+            "size", new FieldMeta("size", Integer.class),
             "createdAt", new FieldMeta("created_at", LocalDateTime.class)
     );
 

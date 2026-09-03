@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Button, Form, Input, Modal, Popconfirm, Select, Table, Tabs, Tag as AntdColorTag } from "antd";
+import { App, Button, Form, Input, Modal, Select, Table, Tabs, Tag as AntdColorTag } from "antd";
 import { PlusOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import { CrmAntdProvider } from "@/components/providers/antd-provider";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
@@ -12,6 +12,7 @@ import {
   type AttributeDefinitionResponse,
   type TaxonomyEntityType,
 } from "@/services/attribute-definition.service";
+import { segmentService } from "@/services/segment.service";
 
 const DATA_TYPE_COLORS: Record<AttributeDataType, string> = {
   STRING: "blue",
@@ -28,6 +29,7 @@ const DATA_TYPE_OPTIONS: { value: AttributeDataType; label: string }[] = [
 ];
 
 function AttributeList({ entityType }: { entityType: TaxonomyEntityType }) {
+  const { modal } = App.useApp();
   const activeTenantId = useActiveWorkspace();
   const [definitions, setDefinitions] = useState<AttributeDefinitionResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -101,12 +103,33 @@ function AttributeList({ entityType }: { entityType: TaxonomyEntityType }) {
   const handleDelete = async (id: string) => {
     try {
       await attributeDefinitionService.deleteAttributeDefinition(id);
-      toast.success("Đã xoá attribute");
+      toast.success("Đã ngừng dùng attribute");
       loadDefinitions();
     } catch (err) {
       console.error("Failed to delete attribute definition", err);
-      toast.error("Không xoá được attribute");
+      toast.error("Không ngừng dùng được attribute");
     }
+  };
+
+  const handleDeleteClick = async (record: AttributeDefinitionResponse) => {
+    let warningText = "Giá trị đã lưu trên contact/company vẫn được giữ nguyên, nhưng key này không thể tạo lại sau khi ngừng dùng.";
+    try {
+      const referencingSegments = await segmentService.findReferencingAttribute(entityType, record.key);
+      if (referencingSegments.length > 0) {
+        const names = referencingSegments.map((s) => s.name).join(", ");
+        warningText = `Đang được dùng trong ${referencingSegments.length} segment: ${names} — các segment đó sẽ không còn khớp đúng ý ban đầu sau khi ngừng dùng. ${warningText}`;
+      }
+    } catch (err) {
+      console.error("Failed to check segment references", err);
+    }
+    modal.confirm({
+      title: `Ngừng dùng attribute "${record.label}"?`,
+      content: warningText,
+      okText: "Ngừng dùng",
+      okButtonProps: { danger: true },
+      cancelText: "Huỷ",
+      onOk: () => handleDelete(record.id),
+    });
   };
 
   return (
@@ -154,15 +177,7 @@ function AttributeList({ entityType }: { entityType: TaxonomyEntityType }) {
                     editForm.setFieldsValue({ label: record.label });
                   }}
                 />
-                <Popconfirm
-                  title="Xoá attribute này?"
-                  description="Giá trị đã lưu trên mọi contact/company sẽ bị xoá theo."
-                  onConfirm={() => handleDelete(record.id)}
-                  okText="Xoá"
-                  cancelText="Huỷ"
-                >
-                  <Button type="text" danger icon={<DeleteOutlined />} />
-                </Popconfirm>
+                <Button type="text" danger icon={<DeleteOutlined />} onClick={() => handleDeleteClick(record)} />
               </div>
             ),
           },

@@ -5,7 +5,12 @@ import { DeleteOutlined } from "@ant-design/icons";
 import type { AttributeDefinitionResponse } from "@/services/attribute-definition.service";
 import type { TagResponse } from "@/services/tag.service";
 import type { SegmentRule } from "@/services/segment.service";
-import { ATTRIBUTE_COMPARATORS, FIELD_COMPARATOR_LABELS, type SegmentFieldMeta } from "../../segment-field-registry";
+import {
+  ATTRIBUTE_COMPARATORS,
+  ATTRIBUTE_RANGE_COMPARATORS,
+  FIELD_COMPARATOR_LABELS,
+  type SegmentFieldMeta,
+} from "../../segment-field-registry";
 import { AttributeValueInput, FieldValueInput, TagConditionSelect } from "./rule-value-inputs";
 
 type LeafType = NonNullable<SegmentRule["type"]>;
@@ -35,6 +40,10 @@ export function RuleConditionEditor({
 
   const fieldMeta = fieldRegistry.find((f) => f.key === rule.field);
   const attributeDef = attributeDefs.find((d) => d.key === rule.key);
+  const attributeComparatorOptions =
+    attributeDef && (attributeDef.dataType === "NUMBER" || attributeDef.dataType === "DATE")
+      ? [...ATTRIBUTE_COMPARATORS, ...ATTRIBUTE_RANGE_COMPARATORS]
+      : ATTRIBUTE_COMPARATORS;
 
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-white/8 bg-white/[0.02] p-2">
@@ -95,7 +104,7 @@ export function RuleConditionEditor({
                 style={{ width: 130 }}
                 value={rule.comparator}
                 onChange={(comparator) => onChange({ ...rule, comparator })}
-                options={ATTRIBUTE_COMPARATORS}
+                options={attributeComparatorOptions}
               />
               {rule.comparator !== "IS_SET" && rule.comparator !== "IS_NOT_SET" && (
                 <AttributeValueInput

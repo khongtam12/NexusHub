@@ -116,6 +116,18 @@ class KBChunk(BaseModel):
     chunk_index: int
     content: str
     embedding_ref: str | None = None
+    # Giai đoạn A2 (knowledge-w1-master-execution-plan-v1.0.md) -- denormalized
+    # from the parent document, same reasoning as visibility/authority_level
+    # below. Needed for citations ("Nguồn: <title>") without a join back to
+    # knowledge-service. knowledge-service must set `touchesIndex = true` on
+    # title edits (KnowledgeContentService.java) or this goes stale silently.
+    title: str | None = None
+    # Giai đoạn D8 (knowledge-w1-master-execution-plan-v1.0.md) -- URL trang
+    # gốc với content crawl từ website (KnowledgeContent.external_ref bên
+    # knowledge-service). None với bài viết tay. Đây là thứ cho phép citation
+    # của Fin trỏ về đúng trang nguồn thay vì chỉ có chunk_id -- lý do chính
+    # v0.1 chọn mô hình "1 trang = 1 content" (§3 quyết định #1).
+    external_ref: str | None = None
     visibility: Visibility
     owner_id: UUID | None = None
     effective_from: datetime

@@ -26,7 +26,7 @@ public class AttributeValueService {
     public void applyUpdates(String tenantId, String entityType,
             Map<String, Object> current, Map<String, Object> incoming) {
         List<AttributeDefinitionResponse> definitions =
-                taxonomyServiceClient.listAttributeDefinitions(tenantId, entityType);
+                taxonomyServiceClient.listAttributeDefinitions(tenantId, entityType, false);
         Map<String, AttributeDefinitionResponse> byKey = definitions.stream()
                 .collect(Collectors.toMap(AttributeDefinitionResponse::getKey, d -> d));
 

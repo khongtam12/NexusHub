@@ -7,7 +7,7 @@ import { PlusOutlined } from "@ant-design/icons";
 import { usePermissions } from "@/hooks/use-permissions";
 import {
   knowledgeContentService,
-  type ContentResponse,
+  type ContentSummaryResponse,
   type SearchContentParams,
 } from "@/services/knowledge-content.service";
 import { ContentFilters, DEFAULT_CONTENT_FILTERS, type ContentFiltersValue } from "./components/content-filters";
@@ -34,6 +34,7 @@ function ContentSection({
   onSelectContent,
   selectedRowKeys,
   onSelectionChange,
+  onContentsLoaded,
 }: {
   title: string;
   emptyHint: string;
@@ -43,9 +44,10 @@ function ContentSection({
   onSelectContent: (id: string) => void;
   selectedRowKeys: string[];
   onSelectionChange: (tableIds: string[], nextKeys: string[]) => void;
+  onContentsLoaded: (contents: ContentSummaryResponse[]) => void;
 }) {
   const [page, setPage] = useState(0);
-  const [contents, setContents] = useState<ContentResponse[]>([]);
+  const [contents, setContents] = useState<ContentSummaryResponse[]>([]);
   const [totalElements, setTotalElements] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
@@ -58,6 +60,7 @@ function ContentSection({
       const result = await knowledgeContentService.searchContent({ ...params, page, size: PAGE_SIZE });
       setContents(result.items || []);
       setTotalElements(result.totalElements || 0);
+      onContentsLoaded(result.items || []);
     } catch (err) {
       console.error(`Failed to load content (${title})`, err);
     } finally {
@@ -134,16 +137,36 @@ export function KnowledgePage() {
   const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
   const [showEntryModal, setShowEntryModal] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  // Gộp record đã tải từ cả 2 ContentSection (Articles/Documents) -- toolbar
+  // chỉ nhận `selectedIds` (string[]) từ trước tới giờ, không biết type/
+  // status/helpcenterEnabled của item đã chọn để quyết định hiện "Open" hay
+  // "Show on Help Center". Map theo id, không quan tâm section nào tải nó.
+  const [contentById, setContentById] = useState<Record<string, ContentSummaryResponse>>({});
+  const handleContentsLoaded = useCallback((rows: ContentSummaryResponse[]) => {
+    setContentById((prev) => {
+      const next = { ...prev };
+      for (const row of rows) next[row.id] = row;
+      return next;
+    });
+  }, []);
+  const selectedContents = useMemo(
+    () => selectedRowKeys.map((id) => contentById[id]).filter((c): c is ContentSummaryResponse => c != null),
+    [selectedRowKeys, contentById]
+  );
 
   const baseParams = useMemo(
     (): ContentSectionParams => ({
       q: filters.search || undefined,
-      type: filters.type !== "ANY" ? (filters.type as ContentResponse["type"]) : undefined,
-      status: filters.status !== "ANY" ? (filters.status as ContentResponse["status"]) : undefined,
+      type: filters.type !== "ANY" ? (filters.type as ContentSummaryResponse["type"]) : undefined,
+      status: filters.status !== "ANY" ? (filters.status as ContentSummaryResponse["status"]) : undefined,
       finEnabled: filters.finEnabled !== "ANY" ? filters.finEnabled === "true" : undefined,
       copilotEnabled: filters.copilotEnabled !== "ANY" ? filters.copilotEnabled === "true" : undefined,
       helpcenterEnabled: filters.helpcenterEnabled !== "ANY" ? filters.helpcenterEnabled === "true" : undefined,
       locale: filters.locale !== "ANY" ? filters.locale : undefined,
+      reviewStatus:
+        filters.reviewStatus !== "ANY" ? (filters.reviewStatus as ContentSummaryResponse["reviewStatus"]) : undefined,
+      connectorKind:
+        filters.connectorKind !== "ANY" ? (filters.connectorKind as ContentSectionParams["connectorKind"]) : undefined,
       folderId: folderId || undefined,
       sort: "updatedAt,desc",
     }),
@@ -189,6 +212,7 @@ export function KnowledgePage() {
 
       <BulkActionToolbar
         selectedIds={selectedRowKeys}
+        selectedContents={selectedContents}
         onDone={handleBulkDone}
         onClearSelection={() => setSelectedRowKeys([])}
       />
@@ -205,6 +229,7 @@ export function KnowledgePage() {
         onSelectContent={goToContent}
         selectedRowKeys={selectedRowKeys}
         onSelectionChange={handleSelectionChange}
+        onContentsLoaded={handleContentsLoaded}
       />
       <ContentSection
         title="Documents"
@@ -215,6 +240,7 @@ export function KnowledgePage() {
         onSelectContent={goToContent}
         selectedRowKeys={selectedRowKeys}
         onSelectionChange={handleSelectionChange}
+        onContentsLoaded={handleContentsLoaded}
       />
 
       {showEntryModal && (

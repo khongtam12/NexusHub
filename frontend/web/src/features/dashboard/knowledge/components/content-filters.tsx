@@ -91,6 +91,16 @@ export interface ContentFiltersValue {
   copilotEnabled: string;
   helpcenterEnabled: string;
   locale: string; // "ANY" | ISO 639-1 code from KNOWLEDGE_LOCALES
+  // Giai đoạn E5 (knowledge-w1-master-execution-plan-v1.0.md, nối C4/N12) --
+  // "ANY" | ReviewStatus. Dựng view "Cần duyệt" cho content import từ
+  // source, kể cả sau khi auto-publish (Giai đoạn G) đã đưa nó lên
+  // PUBLISHED thẳng.
+  reviewStatus: string;
+  // Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D2) -- "ANY" |
+  // ConnectorKind. Chỉ áp dụng cho bucket Documents (content import) --
+  // bucket Articles (viết tay) luôn connectorKind=null nên lọc theo giá trị
+  // khác "ANY" ở đó sẽ ra rỗng, đúng ý nghĩa "không phải nguồn này".
+  connectorKind: string;
 }
 
 export const DEFAULT_CONTENT_FILTERS: ContentFiltersValue = {
@@ -101,6 +111,8 @@ export const DEFAULT_CONTENT_FILTERS: ContentFiltersValue = {
   copilotEnabled: "ANY",
   helpcenterEnabled: "ANY",
   locale: "ANY",
+  reviewStatus: "ANY",
+  connectorKind: "ANY",
 };
 
 interface ContentFiltersProps {
@@ -155,6 +167,18 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
       />
 
       <FilterDropdown
+        label="Source"
+        value={value.connectorKind}
+        onChange={(connectorKind) => onChange({ ...value, connectorKind })}
+        options={[
+          { value: "ANY", label: "Any" },
+          { value: "WEBSITE_CRAWL", label: "Website" },
+          { value: "PDF_UPLOAD", label: "PDF" },
+          { value: "GITHUB", label: "GitHub" },
+        ]}
+      />
+
+      <FilterDropdown
         label="Status"
         value={value.status}
         onChange={(status) => onChange({ ...value, status })}
@@ -204,6 +228,18 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
         value={value.locale}
         onChange={(locale) => onChange({ ...value, locale })}
         options={[{ value: "ANY", label: "Any" }, ...KNOWLEDGE_LOCALES]}
+      />
+
+      <FilterDropdown
+        label="Review"
+        value={value.reviewStatus}
+        onChange={(reviewStatus) => onChange({ ...value, reviewStatus })}
+        options={[
+          { value: "ANY", label: "Any" },
+          { value: "PENDING_REVIEW", label: "Needs review" },
+          { value: "APPROVED", label: "Approved" },
+          { value: "NONE", label: "Not applicable" },
+        ]}
       />
     </div>
   );

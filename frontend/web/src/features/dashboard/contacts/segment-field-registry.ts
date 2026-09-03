@@ -55,6 +55,13 @@ export const CONTACT_FIELD_REGISTRY: SegmentFieldMeta[] = [
 export const COMPANY_FIELD_REGISTRY: SegmentFieldMeta[] = [
   { key: "name", label: "Name", valueKind: "string", comparators: ["EQUALS", "NOT_EQUALS", "CONTAINS"] },
   { key: "website", label: "Website", valueKind: "string", comparators: ["EQUALS", "NOT_EQUALS", "CONTAINS"] },
+  { key: "industry", label: "Industry", valueKind: "string", comparators: ["EQUALS", "NOT_EQUALS", "CONTAINS"] },
+  {
+    key: "size",
+    label: "Company size",
+    valueKind: "number",
+    comparators: ["EQUALS", "NOT_EQUALS", "GREATER_THAN", "LESS_THAN"],
+  },
   { key: "createdAt", label: "Created at", valueKind: "date", comparators: ["GREATER_THAN", "LESS_THAN"] },
 ];
 
@@ -64,6 +71,13 @@ export const ATTRIBUTE_COMPARATORS: { value: SegmentComparator; label: string }[
   { value: "CONTAINS", label: "contains" },
   { value: "IS_SET", label: "is set" },
   { value: "IS_NOT_SET", label: "is not set" },
+];
+
+/** Chi hop le khi attribute co dataType NUMBER hoac DATE - can CAST dung kieu o backend
+ * (SegmentQueryBuilder.buildAttributeRangeLeaf), khong ap dung cho STRING/BOOLEAN. */
+export const ATTRIBUTE_RANGE_COMPARATORS: { value: SegmentComparator; label: string }[] = [
+  { value: "GREATER_THAN", label: "greater than" },
+  { value: "LESS_THAN", label: "less than" },
 ];
 
 export const FIELD_COMPARATOR_LABELS: Record<string, string> = {
