@@ -224,6 +224,14 @@ public class AuthorizationFilter implements WebFilter {
     }
 
     private String resolveModuleKey(String path) {
+        // Bỏ qua các endpoint cấp User (không thuộc phạm vi phân quyền Module của Tenant)
+        if (path.equals("/api/v1/tenant") || path.startsWith("/api/v1/tenant/user/")) {
+            return null;
+        }
+        if (path.equals("/api/v1/member") || path.startsWith("/api/v1/member/user/")) {
+            return null;
+        }
+
         for (Map.Entry<String, String> entry : PATH_MODULE_MAP.entrySet()) {
             if (path.startsWith(entry.getKey())) {
                 return entry.getValue();

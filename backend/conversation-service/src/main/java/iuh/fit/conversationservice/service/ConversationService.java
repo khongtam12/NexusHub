@@ -36,8 +36,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ConversationService {
 
-        // Cho phat trien o v1.0 - cho phep cac transition trang thai tuong tac giua
-        // agent, bot, va khach hang.
+
         private static final Map<ConversationStatus, Set<ConversationStatus>> ALLOWED_STATUS_TRANSITIONS = Map.of(
                         ConversationStatus.BOT_HANDLED,
                         Set.of(ConversationStatus.PENDING_AGENT, ConversationStatus.RESOLVED),
@@ -1175,6 +1174,14 @@ public class ConversationService {
                 Pageable pageable = PageRequest.of(page, size);
                 Page<ConversationMention> mentionPage = conversationMentionRepository
                                 .findByTenantIdAndMentionedAgentIdOrderByCreatedAtDesc(tenantId, agentId, pageable);
+
+                Set<String> contactIds = mentionPage.getContent().stream()
+                                .map(m -> m.getConversation() != null ? m.getConversation().getContactId() : null)
+                                .filter(id -> id != null && !id.isBlank())
+                                .collect(Collectors.toSet());
+
+                final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
                 List<MentionResponse> dtos = mentionPage.getContent().stream()
                                 .map(m -> {
                                         int count = conversationMentionRepository
@@ -1182,6 +1189,13 @@ public class ConversationService {
                                                                         m.getConversation().getId(), agentId);
                                         MentionResponse res = MentionResponse.from(m);
                                         res.setUnreadMentionCount(count);
+                                        if (res.getConversation() != null) {
+                                                ContactResponse contact = contactMap.get(m.getConversation().getContactId());
+                                                if (contact != null) {
+                                                        res.getConversation().setContactName(contact.getName());
+                                                        res.getConversation().setContactAvatar(contact.getAvatarUrl());
+                                                }
+                                        }
                                         return res;
                                 })
                                 .collect(Collectors.toList());

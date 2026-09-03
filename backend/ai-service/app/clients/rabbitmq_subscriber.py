@@ -1,16 +1,3 @@
-"""RabbitMQ subscriber — Epic 2 (knowledge-epic2-ai-sync-plan-v0.1.md §3.1).
-
-Cùng cấu trúc `app/clients/redis_subscriber.py` (task chạy nền, sở hữu bởi
-`app.main`'s lifespan, cancel + await lúc shutdown) — KHÔNG debounce, khác
-`redis_subscriber`: mỗi event content-changed xử lý độc lập ngay, không cần
-gộp nhiều event của cùng 1 content trong 1 cửa sổ thời gian.
-
-Queue "knowledge.content.changed" do knowledge-service khai báo topology
-(RabbitMQConfig.java, kèm dead-letter exchange/queue) — module này chỉ khai
-báo lại đúng tên queue để consume, KHÔNG tự tạo topology mới (đúng convention
-`AttributeDefinitionDeletedEventListener` bên contact-service: "Khong tu khai
-bao lai Queue bean - topology do service khac khai bao duy nhat").
-"""
 
 from __future__ import annotations
 

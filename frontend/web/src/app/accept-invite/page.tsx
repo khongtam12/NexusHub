@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { membershipService } from "@/services/membership.service";
 import { ApiError } from "@/services/api";
 
-type Status = "loading" | "success" | "not_found" | "expired" | "already_used" | "user_not_found" | "error";
+type Status = "loading" | "success" | "not_found" | "expired" | "already_used" | "user_not_found" | "unauthorized" | "error";
 
 interface StatusConfig {
     title: string;
@@ -82,6 +82,17 @@ const STATUS_CONFIG: Record<Status, StatusConfig> = {
             </svg>
         ),
     },
+    unauthorized: {
+        title: "Tài khoản không trùng khớp",
+        description: "Tài khoản đang đăng nhập hiện tại không khớp với email nhận lời mời. Vui lòng đăng xuất và đăng nhập đúng tài khoản.",
+        color: "#f59e0b", // Amber
+        icon: (color) => (
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+        ),
+    },
     error: {
         title: "Có lỗi xảy ra",
         description: "Không thể xử lý yêu cầu lúc này. Vui lòng nhấp vào nút kiểm tra lại hoặc thử lại sau.",
@@ -132,6 +143,8 @@ export default function AcceptInvitePage() {
                     } else if (err.status === 401) {
                         const currentUrl = window.location.href;
                         router.replace(`/login?redirect=${encodeURIComponent(currentUrl)}`);
+                    } else if (err.status === 403) {
+                        setStatus("unauthorized");
                     } else {
                         setStatus("error");
                     }

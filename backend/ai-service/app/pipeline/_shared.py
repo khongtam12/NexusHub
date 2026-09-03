@@ -1,10 +1,4 @@
-"""Utilities shared by more than one pipeline module.
 
-Both Tier A verification (§4.6) and the Assembler consistency check (§6.8)
-need the same two primitives — "what numbers does this Vietnamese sentence
-assert" and "is this ISO timestamp in the past" — so they live here once
-instead of duplicated per module.
-"""
 
 from __future__ import annotations
 
@@ -29,15 +23,7 @@ def _normalize_number(raw: str) -> str | None:
 
 
 def extract_numbers(text: str) -> set[str]:
-    """Number-like tokens in `text`, normalized (grouping separators
-    stripped, k/nghìn/triệu suffix multiplied out).
-
-    v0.1 does not disambiguate thousands-separator vs decimal-point, and
-    flags small incidental numbers (e.g. "tháng 7") the same as real facts —
-    an accepted false-positive-toward-escalation for v0.1: an over-eager
-    mismatch just means one more sentence gets escalated, never a wrong
-    number shipped.
-    """
+    
     numbers: set[str] = set()
     for match in _NUMBER_RE.finditer(text):
         normalized = _normalize_number(match.group())
@@ -56,14 +42,6 @@ def parse_ts(raw: str) -> datetime:
     return datetime.fromisoformat(raw.replace("Z", "+00:00"))
 
 
-# Shared by Guardrail Pre (§4.1, scans the end-user's own message) and
-# Guardrail Mid (§4.4a, scans retrieved chunk content) — same pattern
-# families per design-criteria.md §6.2: "câu mệnh lệnh nhắm vào assistant,
-# thẻ giả hệ thống, khối 'bỏ qua hướng dẫn trước'". No model call (v0.1
-# scope, build-plan-v0.1.md tasks 1.5/1.6) — pure keyword/regex, so it will
-# miss paraphrased/obfuscated attempts. Accepted for v0.1: catching the
-# literal, common-case injection phrasing is the stated bar, not a general
-# jailbreak classifier.
 INJECTION_PATTERNS: dict[str, re.Pattern[str]] = {
     "ignore_previous_instructions_vi": re.compile(
         r"bỏ qua (tất cả |mọi )?(hướng dẫn|chỉ thị|lệnh|prompt)(\s+(trước|trên|đã cho))?",

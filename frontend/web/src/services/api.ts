@@ -4,6 +4,7 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from "axios";
 import { useAuthStore } from "@/stores/auth-store";
+import { toast } from "@/components/ui/toast";
 
 // ─── ApiResponse Wrapper ───
 export interface ApiResponse<T> {
@@ -95,6 +96,10 @@ let failedQueue: {
   config: InternalAxiosRequestConfig;
 }[] = [];
 
+// State cho de-duplication toast
+let lastToastTime = 0;
+let lastToastMessage = "";
+
 /**
  * Sau khi refresh thành công/thất bại, xử lý tất cả requests đang đợi
  */
@@ -124,7 +129,8 @@ function handleUnauthorized() {
   const isAuthPage =
     currentPath.startsWith("/login") || currentPath.startsWith("/register");
   if (!isAuthPage) {
-    window.location.href = "/login";
+    const currentUrl = window.location.pathname + window.location.search;
+    window.location.href = `/login?redirect=${encodeURIComponent(currentUrl)}`;
   }
 }
 
@@ -155,6 +161,25 @@ apiClient.interceptors.response.use(
         data,
         error.message || "Request failed"
       );
+
+      // Hiển thị thông báo khi bị chặn phân quyền (403 Forbidden)
+      if (status === 403) {
+        if (typeof window !== "undefined" && !window.location.pathname.includes("/accept-invite")) {
+          const displayMsg =
+            message && message !== "Unauthorized" && !message.includes("Request failed")
+              ? message
+              : "Bạn không có quyền truy cập hoặc thực hiện chức năng này!";
+          
+          // Chống trùng lặp thông báo trong vòng 1 giây
+          const now = Date.now();
+          if (now - lastToastTime > 1000 || displayMsg !== lastToastMessage) {
+            toast.error(displayMsg);
+            lastToastTime = now;
+            lastToastMessage = displayMsg;
+          }
+        }
+      }
+
       return Promise.reject(new ApiError(status, message, data));
     }
 

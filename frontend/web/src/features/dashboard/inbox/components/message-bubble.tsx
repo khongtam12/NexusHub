@@ -55,8 +55,9 @@ export function MessageBubble({
   const isSystem = message.sender_type === "SYSTEM" || message.message_type === "SYSTEM";
   const isCustomer = !isSystem && (message.sender_type === "CUSTOMER" || message.direction === "INBOUND");
   const isBot = !isSystem && message.sender_type === "BOT";
-  const isAgent = !isSystem && (message.sender_type === "AGENT" || message.direction === "OUTBOUND");
+  const isAgent = !isSystem && !isBot && (message.sender_type === "AGENT" || message.direction === "OUTBOUND");
   const isInternal = !isSystem && (message.direction === "INTERNAL" || message.is_internal);
+
 
   const customerAvatar = message.sender_avatar || contactAvatarUrl;
 
