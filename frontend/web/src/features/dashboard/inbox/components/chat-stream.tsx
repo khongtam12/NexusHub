@@ -51,6 +51,7 @@ interface ChatStreamProps {
   typers?: string[];
   sendCommand?: (action: string, topic: string) => void;
   presenceEnabled?: boolean;
+  aiProcessingStep?: string | null;
 }
 
 const QUICK_REPLIES = [
@@ -91,6 +92,7 @@ export function ChatStream({
   typers = [],
   sendCommand,
   presenceEnabled = true,
+  aiProcessingStep = null,
 }: ChatStreamProps) {
   const [internalFiles, setInternalFiles] = useState<File[]>([]);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -512,6 +514,12 @@ export function ChatStream({
               />
             );
           })
+        )}
+        {aiProcessingStep && (
+          <div className="flex items-center gap-2.5 py-2.5 px-4 rounded-2xl bg-indigo-950/40 border border-indigo-500/20 text-xs text-indigo-300 w-fit animate-pulse max-w-[65%] rounded-bl-xs shadow-md">
+            <span className="inline-block animate-bounce text-sm">🤖</span>
+            <span className="font-medium tracking-wide">{aiProcessingStep}</span>
+          </div>
         )}
 
         <div ref={messagesEndRef} />

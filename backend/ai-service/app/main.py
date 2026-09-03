@@ -20,7 +20,12 @@ Python's handler-of-last-resort. Configured once here, at the actual process
 entrypoint — not in individual modules.
 """
 
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 import logging
+
 
 # Must run before any other import in this file. `basicConfig()` is a no-op
 # once `logging.root.handlers` is non-empty — found 2026-08-18: one of
@@ -46,6 +51,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import FastAPI, Header, HTTPException
@@ -65,12 +71,19 @@ from app.clients import trace
 from app.ingestion.knowledge_sync import handle_content_changed, resync_tenant
 from app.ingestion.seed import content_document_id
 from app.orchestrator import handle_turn
+from app.pipeline import retrieval
+from app.clients import process_events as pe
+from app.schemas.pipeline_io import RetrievalInput
 
 logger = logging.getLogger(__name__)
 
 
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 async def _on_flush(turn: redis_subscriber.CoalescedTurn) -> None:
-    await handle_turn(turn.conversation_id, turn.inbound_message_id, turn.turn_raw_text)
+    await handle_turn(turn.conversation_id, turn.inbound_message_id, turn.turn_raw_text, turn.tenant_id)
 
 
 async def _cancel_and_await(task: asyncio.Task, *, name: str) -> None:
@@ -105,6 +118,7 @@ async def lifespan(app: FastAPI):
         await osc.close()
         await trace.close()
         await analytics_store.close()
+        await pe.close()
 
 
 app = FastAPI(title="ai-service", version="0.1.0", lifespan=lifespan)
@@ -213,3 +227,74 @@ async def copilot_suggest_endpoint(
     tenant_id = _require_tenant_id(x_tenant_id)
     result = await copilot_suggest.suggest(request.query, tenant_id)
     return JSONResponse(result.model_dump(mode="json"))
+
+
+class RetrievalDebugRequest(BaseModel):
+    query: str
+    visibility_allowed: list[str] = ["PUBLIC", "INTERNAL"]
+    channel: str | None = None
+    owner_id: str | None = None
+    limit: int = 5
+    now_ts: str | None = None
+
+
+@app.post("/api/v1/knowledge/ai/debug/retrieval")
+async def retrieval_debug_endpoint(
+    request: RetrievalDebugRequest, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id")
+) -> JSONResponse:
+    """Debug retrieval trực tiếp để xem query đang kéo ra chunk nào.
+
+    Endpoint này không đi qua generation / verification, nên rất hợp để
+    xác nhận nhanh retrieval có lấy đúng tài liệu upload hay không.
+    """
+    tenant_id = _require_tenant_id(x_tenant_id)
+    now_ts = request.now_ts or _now().isoformat()
+
+    retrieval_output = await retrieval.run(
+        RetrievalInput(
+            query=request.query,
+            tenant_id=tenant_id,
+            visibility_allowed=request.visibility_allowed,
+            owner_id=UUID(request.owner_id) if request.owner_id else None,
+            now_ts=now_ts,
+            max_reformulate=0,
+            channel=request.channel,
+        )
+    )
+
+    contents = await knowledge_service.list_contents(str(tenant_id))
+    by_document_id = {str(content_document_id(c["id"])): c for c in contents}
+
+    chunks: list[dict[str, object]] = []
+    for chunk in retrieval_output.chunks[: request.limit]:
+        matched = by_document_id.get(str(chunk.document_id))
+        chunks.append(
+            {
+                "chunkId": str(chunk.chunk_id),
+                "documentId": str(chunk.document_id),
+                "contentId": matched["id"] if matched else None,
+                "title": matched["title"] if matched else None,
+                "rerankScore": chunk.rerank_score,
+                "authorityLevel": chunk.authority_level,
+                "effectiveFrom": chunk.effective_from,
+                "effectiveTo": chunk.effective_to,
+                "contentPreview": chunk.content[:300],
+            }
+        )
+
+    return JSONResponse(
+        {
+            "query": request.query,
+            "tenantId": str(tenant_id),
+            "nowTs": now_ts,
+            "count": len(chunks),
+            "chunks": chunks,
+        }
+    )
+
+
+if __name__ == "__main__":
+    import uvicorn
+    from app.config import settings
+    uvicorn.run("app.main:app", host="0.0.0.0", port=settings.port, reload=True)
+

@@ -25,7 +25,7 @@ from app.clients.rabbitmq_subscriber import ContentChangedEvent
 from app.ingestion.chunker import build_chunks
 from app.ingestion.seed import COLLECTION_NAME, chunk_id, content_document_id, ingest_chunks
 from app.schemas.entities import AuthorityLevel, Visibility
-
+import re
 
 def _parse_java_ts(raw: str) -> datetime:
     """knowledge-service (Java `LocalDateTime`) serializes KHÔNG kèm
@@ -37,6 +37,8 @@ def _parse_java_ts(raw: str) -> datetime:
     trong DatetimeRange filter là nguồn lỗi so sánh im lặng, không phải suy
     diễn, cố ý parse tường minh ở đây."""
     return datetime.fromisoformat(raw).replace(tzinfo=timezone.utc)
+
+
 
 
 async def handle_content_changed(event: ContentChangedEvent) -> None:
@@ -65,7 +67,7 @@ async def handle_content_changed(event: ContentChangedEvent) -> None:
     chunks = build_chunks(
         document_id=document_id,
         tenant_id=UUID(event.tenant_id),
-        text=data["body"],
+        text=_clean_html(data["body"]),
         visibility=Visibility[data["visibility"]],
         owner_id=UUID(data["ownerId"]) if data.get("ownerId") else None,
         effective_from=_parse_java_ts(data["effectiveFrom"]),
@@ -115,3 +117,16 @@ async def resync_tenant(tenant_id: str) -> dict:
         except Exception as exc:  # noqa: BLE001 -- best-effort per content, ghi lại lỗi thay vì dừng cả job
             failed.append(f"{content['id']}: {exc}")
     return {"resynced": resynced, "skipped": skipped, "failed": failed}
+
+
+def _clean_html(html: str) -> str:
+    if not html:
+        return ""
+    text = html
+    text = re.sub(r'</?li[^>]*>', ' ', text)
+    text = re.sub(r'</?(p|div|h[1-6]|br|tr|ol|ul|table|thead|tbody|tfoot|td|th)[^>]*>', '\n', text)
+    text = re.sub(r'<[^>]+>', '', text)
+    text = text.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+    text = re.sub(r'\n\s*\n', '\n\n', text)
+    return text.strip()
+

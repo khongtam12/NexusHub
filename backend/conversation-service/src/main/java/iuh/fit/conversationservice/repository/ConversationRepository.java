@@ -19,9 +19,13 @@ import java.util.Optional;
 public interface ConversationRepository extends JpaRepository<Conversation, String> {
     Optional<Conversation> findByIdAndTenantId(String id, String tenantId);
 
-    List<Conversation> findByAssignedAgentId(String assignedAgentId);
+    @Query("SELECT c FROM Conversation c WHERE c.assignedAgentId = :assignedAgentId AND c.status = 'AGENT_HANDLED'")
+    List<Conversation> findByAssignedAgentId(@Param("assignedAgentId") String assignedAgentId);
 
-    Page<Conversation> findByAssignedAgentIdOrderByLastMessageSentAtDesc(String assignedAgentId, Pageable pageable);
+    @Query("SELECT c FROM Conversation c WHERE c.assignedAgentId = :assignedAgentId AND c.status = 'AGENT_HANDLED' ORDER BY c.lastMessageSentAt DESC")
+    Page<Conversation> findByAssignedAgentIdOrderByLastMessageSentAtDesc(@Param("assignedAgentId") String assignedAgentId, Pageable pageable);
+
+
 
     @Query("SELECT c FROM Conversation c WHERE c.contactId = :contactId AND c.status != 'RESOLVED' ORDER BY c.createdAt DESC")
     List<Conversation> findActiveConversationsByContactId(@Param("contactId") String contactId);

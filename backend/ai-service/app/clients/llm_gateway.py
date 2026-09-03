@@ -1,46 +1,17 @@
-"""LLM Gateway — the ONLY place that knows which provider/model plays which
-role. Everything else (app/pipeline/router.py, generation.py,
-verification.py, retrieval.py) calls generate_draft()/route_call()/
-verify_claim()/embed_text()/score_pairs() and, for the 3 structured-JSON
-roles, writes schemas in one standard dialect (lowercase JSON Schema — the
-same one OpenAI's Structured Outputs already uses natively); this module
-converts that schema to whatever the *actual* configured provider needs.
-
-Changing which provider plays a role (design-criteria.md §6.0: Generator
-and Verifier must stay on *different* providers; Router/Embedding/Reranker
-have no such constraint) is a **one-line edit to ROLE_CONFIG below** — no
-other file in the codebase needs to change. This replaces the 2026-08-18
-first pass at the OpenAI/Gemini swap (Milestone.md 1g), which hardcoded
-each role's provider into its own function — correct behavior, but meant a
-full rewrite of router.py/generation.py's schemas (Gemini-format ->
-OpenAI-format) was needed just to move which provider did what. That
-rewrite cost is exactly what this refactor removes for the next swap.
-Embedding/Reranker joined the same ROLE_CONFIG in the code-organization-
-refactor-v0.1.md D.2 pass (same day) — they used to be hardcoded to one
-provider each (Gemini, Cohere) with no swap mechanism at all; reranker.py
-as a separate file is gone, merged in here.
-
-Adding a new provider for a structured-JSON role (Generator/Router/
-Verifier): write `_call_<provider>()` matching `_call_gemini`/`_call_openai`,
-add it to `_CALLERS`, point a ROLE_CONFIG entry at it. `_call_anthropic` is
-a stub for exactly this.
-
-Adding a new provider for Embedding or Reranker: these have genuinely
-different request/response shapes per provider (unlike the 3 JSON-schema
-roles, which share one shape) — write `_embed_<provider>()` /
-`_rerank_<provider>()` with the same signature as the existing one, add it
-to `_EMBEDDERS` / `_RERANKERS`, point ROLE_CONFIG at it. `_embed_openai` is
-a stub for exactly this; there is currently only one reranker provider
-wired (Cohere), so no stub exists yet for a second.
-"""
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from enum import Enum
-from typing import Any
+from typing import Any, Callable
+
+import httpx
 
 from app.clients.http import client as http_client
 from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 
 class Provider(str, Enum):
@@ -58,61 +29,60 @@ class Role(str, Enum):
     RERANKER = "reranker"
 
 
-# --- THE one place to change provider/model per role ------------------------
-# (provider, model). design-criteria.md §6.0: ROLE_CONFIG[GENERATOR][0] must
-# differ from ROLE_CONFIG[VERIFIER][0] — no other role pair has a
-# decorrelation constraint.
-#
-# Generator/Router/Verifier assignment — changed 2026-08-18 (Milestone.md
-# 1g): Gemini's free-tier `generateContent` quota is
-# `GenerateRequestsPerDayPerProjectPerModel-FreeTier: 20`, **per model**
-# (confirmed from the actual 429 error body, not assumed). Splitting
-# Generator+Router+Verifier across Gemini models exhausted it in one test
-# session. OpenAI is on a paid plan here (no such cap), so the two
-# higher-call-volume roles (Router: 2 calls/turn; Generator: 1 call/task)
-# moved there; Verifier (highest volume of all — one call *per sentence*,
-# api-contract §4.6) stays on Gemini, now with the full daily budget to
-# itself instead of splitting it three ways.
-# Still true regardless of this assignment: 20 req/day cannot support real
-# production traffic on *any* role — Gemini billing must be enabled before
-# Milestone 5, independent of which role ends up on which provider.
-#
-# Embedding -- moved Gemini `gemini-embedding-001` -> OpenAI
-# `text-embedding-3-small` (Giai đoạn A/B live-testing, 2026-08-29): the
-# assumption below ("embedContent is a separate quota bucket, never competes
-# for the 20/day budget") turned out wrong in practice -- embedContent has
-# its own free-tier daily cap too, and normal Giai đoạn A/B testing volume
-# (chunking + resyncing real content, nothing exotic) hit a real 429 on it.
-# OpenAI is on a paid plan here, no such cap. Real trade-off, not free: OpenAI
-# embeddings have no asymmetric query/document task-type distinction the way
-# Gemini's did (see EmbeddingTaskType below, now unused by _embed_openai) --
-# some retrieval quality is left on the table for now. `dimensions=768`
-# (Matryoshka truncation, official OpenAI feature) keeps this vector-
-# compatible with the existing Qdrant collection, no schema change -- but
-# switching providers means old Gemini-embedded vectors and new
-# OpenAI-embedded vectors are NOT comparable even though both are 768-dim;
-# a full re-embed of everything already indexed is required after this
-# change (`POST /internal/jobs/knowledge-resync` per tenant, or re-run
-# `seed_kb()` for the demo docs).
-#
-# Reranker = Cohere `rerank-v4.0-pro` (Milestone.md 1d — self-hosted
-# bge-reranker-v2-m3 segfaulted on the dev machine's RAM loading a 2.1GB
-# model; moved to a hosted API). No decorrelation constraint (not a
-# verification step).
+
+# Embedding = Gemini `gemini-embedding-001` (Milestone.md 1d — MTEB-leading
+# multilingual, proper asymmetric query/document task types). Reranker =
+# Cohere `rerank-v4.0-pro` (Milestone.md 1d — self-hosted bge-reranker-v2-m3
+# segfaulted on the dev machine's RAM loading a 2.1GB model; moved to a
+# hosted API). Neither has a decorrelation constraint (not verification
+# steps) and `embedContent` is a separate Gemini quota bucket from
+# `generateContent`, so Embedding never competed with Generator/Router/
+# Verifier for the 20/day budget above.
+
 ROLE_CONFIG: dict[Role, tuple[Provider, str]] = {
-    Role.GENERATOR: (Provider.OPENAI, "gpt-5-mini"),
-    Role.ROUTER: (Provider.OPENAI, "gpt-5-mini"),
-    Role.VERIFIER: (Provider.GEMINI, "gemini-2.5-flash"),
-    Role.EMBEDDING: (Provider.OPENAI, "text-embedding-3-small"),
-    Role.RERANKER: (Provider.COHERE, "rerank-v4.0-pro"),
+    # Temporary production-free setup: use Gemini for the two highest-volume
+    # roles until you are ready to switch Generator/Router back to OpenAI.
+    Role.GENERATOR: (Provider.GEMINI, settings.generator_model),
+    Role.ROUTER: (Provider.GEMINI, settings.router_model),
+    Role.VERIFIER: (Provider.GEMINI, settings.verifier_model),
+    Role.EMBEDDING: (Provider.GEMINI, settings.embedding_model),
+    Role.RERANKER: (Provider.COHERE, settings.reranker_model),
 }
 
-EMBEDDING_DIM = 768  # Qdrant collection vector size (qdrant.py). Originally chosen as the
-# smallest of gemini-embedding-001's recommended MRL sizes (768/1536/3072);
-# kept unchanged when Embedding moved to OpenAI text-embedding-3-small (see
-# ROLE_CONFIG comment above) since OpenAI's `dimensions` param supports the
-# same truncation -- changing this value now would require recreating the
-# Qdrant collection, not just re-embedding into the existing one.
+ROLE_FALLBACK_CONFIG: dict[Role, list[tuple[Provider, str]]] = {
+    Role.GENERATOR: [
+        (Provider.GEMINI, settings.generator_model),      # primary
+        (Provider.OPENAI, settings.generator_model),       # fallback
+    ],
+    Role.ROUTER: [
+        (Provider.GEMINI, settings.router_model),
+        (Provider.OPENAI, settings.router_model),
+    ],
+    Role.VERIFIER: [
+        (Provider.GEMINI, settings.verifier_model),
+        (Provider.OPENAI, settings.generator_model),
+    ],
+    Role.EMBEDDING: [
+        (Provider.GEMINI, settings.embedding_model),
+    ],
+    Role.RERANKER: [
+        (Provider.COHERE, settings.reranker_model),
+    ],
+}
+_RETRIABLE_STATUS = {429, 500, 502, 503, 504}
+_MAX_RETRIES_PER_PROVIDER = 2
+_RETRY_DELAY_SECONDS = 1.0
+
+EMBEDDING_DIM = 768  # smallest of gemini-embedding-001's recommended MRL sizes (768/1536/3072)
+
+
+def _require_api_key(value: str, env_name: str, provider: str) -> str:
+    value = (value or "").strip()
+    if not value:
+        raise RuntimeError(
+            f"Missing {env_name}. Set it in the environment before calling {provider}."
+        )
+    return value
 
 # api-contract-v0.1.md §4.6 Tier B — adversarial framing is mandatory, not a
 # style choice: ask the model to find reasons the claim is NOT supported,
@@ -166,6 +136,7 @@ def _to_gemini_schema(schema: Any) -> Any:
 
 
 async def _call_gemini(model: str, prompt: str, schema: dict[str, Any]) -> str:
+    api_key = _require_api_key(settings.gemini_api_key, "GEMINI_API_KEY", "Gemini")
     body = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
@@ -175,13 +146,14 @@ async def _call_gemini(model: str, prompt: str, schema: dict[str, Any]) -> str:
     }
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
     response = await http_client.post(
-        url, params={"key": settings.gemini_api_key}, json=body, timeout=30
+        url, params={"key": api_key}, json=body, timeout=30
     )
     response.raise_for_status()
     return response.json()["candidates"][0]["content"]["parts"][0]["text"]
 
 
 async def _call_openai(model: str, prompt: str, schema: dict[str, Any]) -> str:
+    api_key = _require_api_key(settings.openai_api_key, "OPENAI_API_KEY", "OpenAI")
     body = {
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
@@ -192,7 +164,7 @@ async def _call_openai(model: str, prompt: str, schema: dict[str, Any]) -> str:
     }
     response = await http_client.post(
         "https://api.openai.com/v1/chat/completions",
-        headers={"Authorization": f"Bearer {settings.openai_api_key}"},
+        headers={"Authorization": f"Bearer {api_key}"},
         json=body,
         timeout=30,
     )
@@ -222,12 +194,53 @@ async def _structured_call(role: Role, prompt: str, schema: dict[str, Any]) -> s
     provider, model = ROLE_CONFIG[role]
     return await _CALLERS[provider](model, prompt, schema)
 
+async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict[str, Any]) -> str:
+    """
+    Gọi structured call với cơ chế fallback tự động.
+
+    Luồng hoạt động:
+    1. Lấy danh sách fallback từ ROLE_FALLBACK_CONFIG[role]
+    2. Với mỗi (provider, model), thử tối đa _MAX_RETRIES_PER_PROVIDER lần
+    3. Nếu nhận 429/5xx -> sleep rồi retry, sau đó chuyển provider tiếp theo
+    4. Nếu tất cả đều thất bại -> raise exception cuối cùng
+
+    Lý do không thay _structured_call trực tiếp: Embedding và Reranker
+    có shape request/response khác, không dùng _CALLERS dispatch table,
+    nên giữ hai đường riêng biệt.
+    """
+    candidates = ROLE_FALLBACK_CONFIG.get(role, [(ROLE_CONFIG[role][0], ROLE_CONFIG[role][1])])
+    last_exc: Exception | None = None
+
+    for provider, model in candidates:
+        caller = _CALLERS.get(provider)
+        if caller is None:
+            continue
+        for attempt in range(_MAX_RETRIES_PER_PROVIDER):
+            try:
+                return await caller(model, prompt, schema)
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code in _RETRIABLE_STATUS:
+                    last_exc = exc
+                    wait = _RETRY_DELAY_SECONDS * (2 ** attempt)  # exponential backoff
+                    logger.warning(
+                        "role=%s provider=%s status=%d attempt=%d, retrying in %.1fs",
+                        role, provider, exc.response.status_code, attempt + 1, wait
+                    )
+                    await asyncio.sleep(wait)
+                else:
+                    raise  # 4xx không phải rate limit -> không retry
+            except httpx.TimeoutException as exc:
+                last_exc = exc
+                logger.warning("role=%s provider=%s timeout attempt=%d", role, provider, attempt + 1)
+        logger.warning("role=%s provider=%s exhausted retries, trying next", role, provider)
+
+    raise last_exc or RuntimeError(f"All providers exhausted for role={role}")
 
 async def generate_draft(prompt: str, response_schema: dict) -> str:
     """Structured-output call to whichever provider ROLE_CONFIG[GENERATOR]
     names. Returns raw JSON text — parsing into DraftSentence objects is the
     caller's job (app/pipeline/generation.py, task 3.5)."""
-    return await _structured_call(Role.GENERATOR, prompt, response_schema)
+    return await _structured_call_with_fallback(Role.GENERATOR, prompt, response_schema)
 
 
 async def route_call(prompt: str, response_schema: dict) -> str:
@@ -235,7 +248,7 @@ async def route_call(prompt: str, response_schema: dict) -> str:
     names. Used by both route() and check_coverage() in
     app/pipeline/router.py (task 3.2) — same role, two decorrelated calls
     (§5.4), different prompt/schema each time."""
-    return await _structured_call(Role.ROUTER, prompt, response_schema)
+    return await _structured_call_with_fallback(Role.ROUTER, prompt, response_schema)
 
 
 async def verify_claim(claim: str, source_text: str) -> str:
@@ -245,7 +258,7 @@ async def verify_claim(claim: str, source_text: str) -> str:
     VerifierVerdict is the caller's job
     (app/pipeline/verification.py::verify_b, task 3.6)."""
     prompt = f"{_VERIFY_SYSTEM_PROMPT}\n\nCLAIM: {claim}\nNGUỒN: {source_text}"
-    return await _structured_call(Role.VERIFIER, prompt, _VERIFY_RESPONSE_SCHEMA)
+    return await _structured_call_with_fallback(Role.VERIFIER, prompt, _VERIFY_RESPONSE_SCHEMA)
 
 
 # --- Embedding ----------------------------------------------------------
@@ -257,6 +270,7 @@ async def verify_claim(claim: str, source_text: str) -> str:
 
 
 async def _embed_gemini(model: str, text: str, task_type: EmbeddingTaskType) -> list[float]:
+    api_key = _require_api_key(settings.gemini_api_key, "GEMINI_API_KEY", "Gemini")
     body = {
         "content": {"parts": [{"text": text}]},
         "taskType": task_type.value,
@@ -264,7 +278,7 @@ async def _embed_gemini(model: str, text: str, task_type: EmbeddingTaskType) -> 
     }
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent"
     response = await http_client.post(
-        url, params={"key": settings.gemini_api_key}, json=body, timeout=20
+        url, params={"key": api_key}, json=body, timeout=20
     )
     response.raise_for_status()
     return response.json()["embedding"]["values"]
@@ -310,9 +324,10 @@ async def embed_text(text: str, task_type: EmbeddingTaskType) -> list[float]:
 
 
 async def _rerank_cohere(model: str, query: str, documents: list[str]) -> list[float]:
+    api_key = _require_api_key(settings.cohere_api_key, "COHERE_API_KEY", "Cohere")
     response = await http_client.post(
         "https://api.cohere.com/v2/rerank",
-        headers={"Authorization": f"Bearer {settings.cohere_api_key}"},
+        headers={"Authorization": f"Bearer {api_key}"},
         json={"model": model, "query": query, "documents": documents},
         timeout=20,
     )

@@ -16,6 +16,7 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class ConversationDetailResponse {
     private String id;
+    private String tenantId;
     private String contactId;
     private String contactName;
     private String contactEmail;

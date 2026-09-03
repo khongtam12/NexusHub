@@ -22,6 +22,7 @@ type Reply struct {
 type Message struct {
 	ID                string                 `json:"id" bson:"_id,omitempty"`
 	ConversationID    string                 `json:"conversation_id" bson:"conversation_id"`
+	TenantID          string                 `json:"tenant_id" bson:"tenant_id"`
 	Direction         MessageDirection       `json:"direction" bson:"direction"`
 	SenderType        SenderType             `json:"sender_type" bson:"sender_type"`
 	SenderID          string                 `json:"sender_id" bson:"sender_id"`

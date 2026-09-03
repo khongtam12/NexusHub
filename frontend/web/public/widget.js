@@ -103,14 +103,27 @@
     ws.onmessage = (event) => {
       try {
         const payload = JSON.parse(event.data);
+
+        if (payload.type === 'ai.process' && payload.data) {
+          handleAIProcessEvent(payload.data);
+          return;
+        }
+
         if (payload.type === 'message.created' && payload.data) {
           const msgData = payload.data;
           // Chuẩn hóa kiểm tra loại người gửi (hỗ trợ cả camelCase và snake_case)
+
+          const isInternal = msgData.isInternal || msgData.is_internal || msgData.direction === 'INTERNAL';
+          if (isInternal) {
+            return;
+          }
           const senderType = (msgData.senderType || msgData.sender_type || '').toUpperCase();
           const content = msgData.content || msgData.text || '';
 
           if (senderType && senderType !== 'CUSTOMER') {
             appendMessageUI(msgData, 'AGENT');
+            const indicator = document.getElementById('nh-ai-typing-indicator');
+            if (indicator) indicator.remove();
           }
         }
         if (payload.type === 'message.reaction_updated' && payload.data) {
@@ -142,6 +155,36 @@
       console.error('[NexusHub Widget] Lỗi kết nối WebSocket:', err);
     };
   }
+
+  function handleAIProcessEvent(eventData) {
+    const msgList = document.getElementById('nh-msg-list');
+    if (!msgList) return;
+
+    let indicator = document.getElementById('nh-ai-typing-indicator');
+
+    if (eventData.type === 'agent.started' || eventData.type === 'agent.processing.step') {
+      const stepText = eventData.step || (eventData.type === 'agent.started' ? 'AI đang phân tích yêu cầu...' : 'AI đang xử lý...');
+
+      if (!indicator) {
+        indicator = document.createElement('div');
+        indicator.id = 'nh-ai-typing-indicator';
+        indicator.className = 'nh-ai-typing';
+        indicator.innerHTML = `<span class="nh-ai-typing-icon">🤖</span><span class="nh-ai-typing-text">${stepText}</span>`;
+        msgList.appendChild(indicator);
+      } else {
+        const textElem = indicator.querySelector('.nh-ai-typing-text');
+        if (textElem) {
+          textElem.textContent = stepText;
+        }
+      }
+      msgList.scrollTop = msgList.scrollHeight;
+    } else if (eventData.type === 'agent.completed' || eventData.type === 'agent.failed') {
+      if (indicator) {
+        indicator.remove();
+      }
+    }
+  }
+
 
   function renderReactionPills(container, reactions) {
     if (!container || !Array.isArray(reactions)) return;
@@ -410,7 +453,7 @@
           .nh-messages::-webkit-scrollbar-thumb:hover {
             background: #475569;
           }
-          .nh-msg { max-width: 80%; padding: 8px 12px; border-radius: 12px; font-size: 13px; line-height: 1.4; }
+          .nh-msg { max-width: 80%; padding: 8px 12px; border-radius: 12px; font-size: 13px; line-height: 1.4; white-space: pre-wrap; word-break: break-word; overflow-wrap: break-word; }
           .nh-msg-user { background: ${primaryColor}; color: #fff; align-self: flex-end; }
           .nh-msg-agent { background: #334155; color: #f8fafc; align-self: flex-start; }
           .nh-footer {
@@ -462,6 +505,27 @@
           .nh-send-btn {
             background: ${primaryColor}; border: none; color: #fff; padding: 8px 14px;
             border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 13px;
+          }
+             .nh-ai-typing {
+            display: flex; align-items: center; gap: 8px;
+            background: #1e293b; border: 1px solid #334155;
+            padding: 8px 12px; border-radius: 12px;
+            font-size: 12px; color: #94a3b8; max-width: 80%;
+            align-self: flex-start; margin-bottom: 6px;
+            animation: nh-pulse 1.5s infinite ease-in-out;
+            font-family: sans-serif;
+          }
+          .nh-ai-typing-icon {
+            display: inline-block;
+            animation: nh-bounce 0.8s infinite alternate;
+          }
+          @keyframes nh-pulse {
+            0%, 100% { opacity: 0.7; }
+            50% { opacity: 1; }
+          }
+          @keyframes nh-bounce {
+            from { transform: translateY(0); }
+            to { transform: translateY(-4px); }
           }
         </style>
         <button id="nexushub-widget-btn">${logoUrl ? `<img src="${logoUrl}" style="width:56px;height:56px;border-radius:50%;object-fit:cover;" />` : `<span style="font-size:22px;font-weight:bold;color:#ffffff;font-family:sans-serif;">${initialChar}</span>`}</button>

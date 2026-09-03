@@ -41,10 +41,12 @@ export function useInboxRealtime({
 
   const [viewers, setViewers] = useState<string[]>([]);
   const [typers, setTypers] = useState<string[]>([]);
+  const [aiProcessingStep, setAiProcessingStep] = useState<string | null>(null);
 
   useEffect(() => {
     setViewers([]);
     setTypers([]);
+    setAiProcessingStep(null);
   }, [selectedConvId, presenceEnabled]);
 
   const { sendCommand } = useWebSocket({
@@ -57,6 +59,20 @@ export function useInboxRealtime({
         if (!presenceEnabled) return;
         const viewersList = (payload.data?.viewers || []) as string[];
         setViewers(viewersList.filter((id) => id !== currentAgentId));
+        return;
+      }
+      if (payload.type === "ai.process" && payload.data) {
+        const targetId = payload.scopeId;
+        if (targetId === selectedConvId) {
+          const eventType = payload.data.type;
+          if (eventType === "agent.started") {
+            setAiProcessingStep("AI đang phân tích yêu cầu...");
+          } else if (eventType === "agent.processing.step") {
+            setAiProcessingStep(payload.data.step || "AI đang xử lý...");
+          } else if (eventType === "agent.completed" || eventType === "agent.failed") {
+            setAiProcessingStep(null); // Ẩn khi hoàn thành hoặc lỗi
+          }
+        }
         return;
       }
 
@@ -121,8 +137,11 @@ export function useInboxRealtime({
                 conversation_id: targetId,
                 content: displayContent,
                 sender_type: senderType,
-                direction: (isInternalMsg || senderType === "SYSTEM") ? "INTERNAL" : isAgentSender ? "OUTBOUND" : "INBOUND",
-                sender_id: incomingData.senderId || "system",
+                direction: (isInternalMsg || senderType === "SYSTEM")
+                  ? "INTERNAL"
+                  : (isAgentSender || senderType === "BOT")
+                    ? "OUTBOUND"
+                    : "INBOUND", sender_id: incomingData.senderId || "system",
                 delivery_status: "SENT",
                 sent_at: nowIso,
                 message_type: msgType,
@@ -323,6 +342,7 @@ export function useInboxRealtime({
           setRealtimeRefreshKey((prev) => prev + 1);
         }
       }
+
     },
   });
 
@@ -330,5 +350,6 @@ export function useInboxRealtime({
     viewers,
     typers,
     sendCommand,
+    aiProcessingStep,
   };
 }

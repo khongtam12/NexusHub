@@ -63,6 +63,7 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 
 			MessageID:         msg.ID,
 			ConversationID:    msg.ConversationID,
+			TenantID:          msg.TenantID,
 			Content:           msg.Content,
 			SenderType:        string(msg.SenderType),
 			SenderID:          msg.SenderID,
@@ -94,6 +95,7 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 			string(msg.SenderType),
 			msg.SenderID,
 			string(msg.MessageType),
+			string(msg.Direction),
 			replyPtr,
 			msg.Attachments,
 			msg.IsInternal,

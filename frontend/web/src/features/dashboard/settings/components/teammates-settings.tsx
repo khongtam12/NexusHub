@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { InviteTeammateModal } from "./invite-teammate-modal";
 
 interface Teammate {
@@ -141,6 +142,7 @@ function NewTeammateDropdown({ onInvite }: { onInvite: () => void }) {
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 export function TeammatesSettings() {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState("teammates");
   const [search, setSearch] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -185,7 +187,7 @@ export function TeammatesSettings() {
               </svg>
             </button>
 
-            <NewTeammateDropdown onInvite={() => setInviteOpen(true)} />
+            <NewTeammateDropdown onInvite={() => router.push("/dashboard/settings/teammates/invite")} />
           </div>
         </div>
 
@@ -203,7 +205,7 @@ export function TeammatesSettings() {
               <button
                 type="button"
                 id="add-new-teammates-banner-btn"
-                onClick={() => setInviteOpen(true)}
+                onClick={() => router.push("/dashboard/settings/teammates/invite")}
                 className="inline-flex items-center gap-2 self-start rounded-xl border border-white/10 bg-white/8 px-4 py-2 text-sm font-semibold text-white hover:bg-white/12 transition"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} className="h-4 w-4">

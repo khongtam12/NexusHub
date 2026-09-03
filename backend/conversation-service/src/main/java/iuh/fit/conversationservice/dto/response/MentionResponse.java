@@ -30,6 +30,8 @@ public class MentionResponse {
     public static class ConvSummary {
         private String id;
         private String contactId;
+        private String contactName;
+        private String contactAvatar;
         private String channelType;
         private String lastMessageContent;
         private String status;
@@ -37,6 +39,7 @@ public class MentionResponse {
         private String assignedAgentId;
         private Boolean isSpam;
     }
+
 
     public static MentionResponse from(ConversationMention m) {
         ConvSummary convSummary = null;

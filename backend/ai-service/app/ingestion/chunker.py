@@ -295,7 +295,7 @@ def build_chunks(
     authority_level: AuthorityLevel,
     owner_id: UUID | None = None,
     effective_to: datetime | None = None,
-    max_chars: int = 800,
+    max_chars: int = 1500,
     # B0.5 -- mặc định False (KHÔNG index cho kênh nào) chỉ áp dụng cho caller
     # cũ chưa truyền; 2 caller thật (seed.py::seed_document, knowledge_sync.py)
     # đều truyền tường minh.

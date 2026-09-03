@@ -55,6 +55,7 @@ DEBOUNCE_WINDOW_SECONDS = 4.0
 class InboundMessageEvent:
     id: str
     conversation_id: str
+    tenant_id: str
     sender_id: str
     content: str
     sender_type: str
@@ -64,6 +65,7 @@ class InboundMessageEvent:
 @dataclass(frozen=True)
 class CoalescedTurn:
     conversation_id: str
+    tenant_id: str
     inbound_message_id: str  # last message's id — anchors Turn.inbound_message_id
     turn_raw_text: str
     sender_id: str
@@ -127,6 +129,7 @@ class Debouncer:
         events = pending.events
         turn = CoalescedTurn(
             conversation_id=conversation_id,
+            tenant_id=events[-1].tenant_id,
             inbound_message_id=events[-1].id,
             turn_raw_text="\n".join(e.content for e in events),
             sender_id=events[-1].sender_id,
@@ -152,6 +155,7 @@ def _parse_event(raw: bytes | str) -> InboundMessageEvent | None:
         return InboundMessageEvent(
             id=data["id"],
             conversation_id=data["conversationId"],
+            tenant_id=data.get("tenantId", ""),
             sender_id=data.get("senderId", ""),
             content=data["content"],
             sender_type=data["senderType"],

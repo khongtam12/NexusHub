@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import { ChoosePlanModal } from "./choose-plan-modal";
 import { InviteTeammateModal } from "../teammates/invite-teammate-modal";
@@ -47,6 +48,7 @@ function readSavedTeamInboxSettings(tenantId: string) {
 }
 
 export function TeamInboxSettings() {
+  const router = useRouter();
   const user = useAuthStore((state) => state.user);
   const [showBanner, setShowBanner] = useState(true);
   const tenantId = user?.lastActiveTenantId || (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") || "" : "");
@@ -445,7 +447,7 @@ export function TeamInboxSettings() {
           secondaryRef={secondaryRef}
           handleSelectSecondaryTeammate={handleSelectSecondaryTeammate}
           handleRemoveSecondaryTeammate={handleRemoveSecondaryTeammate}
-          onOpenInviteModal={() => setIsInviteModalOpen(true)}
+          onOpenInviteModal={() => router.push("/dashboard/settings/teammates/invite")}
           onOpenPlanModal={() => setIsPlanModalOpen(true)}
           onCancel={() => setIsCancelModalOpen(true)}
           onSave={handleSave}
@@ -474,7 +476,6 @@ export function TeamInboxSettings() {
         onClose={() => setIsPlanModalOpen(false)}
         onSelectPlan={handleUpgradePlan}
       />
-      <InviteTeammateModal open={isInviteModalOpen} onClose={() => setIsInviteModalOpen(false)} />
     </div>
   );
 }

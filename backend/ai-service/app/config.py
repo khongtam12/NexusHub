@@ -3,8 +3,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-
+    model_config = SettingsConfigDict(
+        env_file=(r"D:\DoAn\DATN\.env", ".env"),
+        extra="ignore",
+    )
+    
     port: int = 8090
 
     redis_addr: str = "redis:6379"
@@ -33,10 +36,25 @@ class Settings(BaseSettings):
     # service's whole DB).
     mongo_uri_trace: str = Field(default="", validation_alias="MONGO_URI_AI_SERVICE")
 
-    gemini_api_key: str = ""
-    openai_api_key: str = ""
-    anthropic_api_key: str = ""
-    cohere_api_key: str = ""
+    # API keys are always loaded from environment variables. Keeping the
+    # aliases explicit avoids relying on implicit name mapping and makes it
+    # clear which env var each provider expects.
+    gemini_api_key: str = Field(default="", validation_alias="GEMINI_API_KEY")
+    openai_api_key: str = Field(default="", validation_alias="OPENAI_API_KEY")
+    anthropic_api_key: str = Field(default="", validation_alias="ANTHROPIC_API_KEY")
+    cohere_api_key: str = Field(default="", validation_alias="COHERE_API_KEY")
+
+    # Role -> model mapping. Providers stay code-defined, models are env-driven
+    # so experiments and provider-side upgrades do not require code changes.
+    generator_model: str = Field(default="gpt-5-mini", validation_alias="GENERATOR_MODEL")
+    router_model: str = Field(default="gpt-5-mini", validation_alias="ROUTER_MODEL")
+    verifier_model: str = Field(default="gemini-2.5-flash", validation_alias="VERIFIER_MODEL")
+    embedding_model: str = Field(default="gemini-embedding-001", validation_alias="EMBEDDING_MODEL")
+    reranker_model: str = Field(default="rerank-v4.0-pro", validation_alias="RERANKER_MODEL")
+    
+    # Bypass kiểm chứng phục vụ việc debug lỗi RAG
+    bypass_verification: bool = Field(default=False, validation_alias="BYPASS_VERIFICATION")
 
 
 settings = Settings()
+

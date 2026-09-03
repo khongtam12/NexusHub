@@ -20,7 +20,7 @@ Used during active work hours for continuous team messaging, rapid channel switc
 
 ## Capabilities and Constraints
 - Frontend Stack: Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, Zustand, Axios, Lucide React.
-- Microservice Backend: Spring Boot services (Identity, Workspace, Membership, Channel, Conversation, Contact), Node.js Message Service, MongoDB, PostgreSQL, Redis Pub/Sub, RabbitMQ, Docker & API Gateway.
+- Microservice Backend: Spring Boot services (Identity, Workspace, Membership, Channel, Conversation, Contact), Go (Golang) Message Service, MongoDB, PostgreSQL, Redis Pub/Sub, RabbitMQ, Docker & API Gateway.
 - Real-time WebSockets for messaging and notification alerts.
 
 ## Brand Commitments

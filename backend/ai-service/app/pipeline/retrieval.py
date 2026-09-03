@@ -1,16 +1,3 @@
-"""api-contract-v0.1.md §4.4 — Retrieval / RAG (track = info).
-
-ACL/effective_to filtering is pre-filter at the index layer (Qdrant/OpenSearch
-payload filter) — never fetch-then-filter in Python (§6.1).
-
-Hybrid fusion: Reciprocal Rank Fusion, k=60 (Milestone.md mục 1d) — combines
-the two independently-pre-filtered ranked lists by chunk id (both legs
-return the same chunk id string, set by app/ingestion/seed.py). Reranking
-via `llm_gateway.score_pairs()` (whichever provider `ROLE_CONFIG[RERANKER]`
-names — currently Cohere `rerank-v4.0-pro`, Milestone.md mục 1d) narrows
-the fused candidates down to the top-N actually returned as
-`RetrievalOutput.chunks`. This module never hardcodes the reranker provider.
-"""
 
 from __future__ import annotations
 
@@ -22,7 +9,7 @@ from app.schemas.pipeline_io import RetrievalInput, RetrievalOutput, RetrievedCh
 
 RRF_K = 60
 CANDIDATE_LIMIT = 20  # each leg (Qdrant, OpenSearch) contributes up to this many before fusion
-RERANK_CANDIDATES = 10  # fused candidates handed to the reranker
+RERANK_CANDIDATES = 12  # fused candidates handed to the reranker
 RESULT_LIMIT = 5  # final chunks returned after rerank
 
 

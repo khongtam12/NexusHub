@@ -110,7 +110,7 @@ function InboxPageContent() {
     setSelectedConvId
   });
 
-  const { viewers, typers, sendCommand } = useInboxRealtime({
+  const { viewers, typers, sendCommand, aiProcessingStep } = useInboxRealtime({
     userId: currentAgentId,
     currentAgentId,
     selectedConvId,
@@ -123,6 +123,7 @@ function InboxPageContent() {
     handleSelectCard,
     presenceEnabled: activeConversation?.presenceEnabled ?? true,
   });
+
 
   // 5. UI Layout States (Resize & Modals)
   const [detailsTab, setDetailsTab] = useState<"details" | "copilot">("details");
@@ -210,6 +211,8 @@ function InboxPageContent() {
           typers={typers}
           sendCommand={sendCommand}
           presenceEnabled={activeConversation?.presenceEnabled ?? true}
+          aiProcessingStep={aiProcessingStep}
+
         />
 
         <InboxDetailsSidebar
