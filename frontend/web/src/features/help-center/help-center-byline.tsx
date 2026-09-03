@@ -1,11 +1,5 @@
 "use client";
 
-// knowledge-helpcenter-ui-polish-plan-v0.1.md §4 D26 -- avatar tron + dong
-// byline, dung o ca 3 trang (the category, dau trang category, dau bai viet).
-//
-// `name` null (khong tra duoc ten, hoac membership-service loi -- xem
-// TeammateDirectory fail-soft) thi component nay tra ve null: an han ca dong,
-// KHONG hien cho trong hay chu "undefined".
 
 function initial(name: string): string {
   const trimmed = name.trim();
@@ -23,7 +17,6 @@ export function HelpCenterAvatar({
 }) {
   if (avatarUrl) {
     return (
-      // eslint-disable-next-line @next/next/no-img-element -- avatar la URL tuy y tu membership-service, khong qua next/image loader duoc.
       <img
         src={avatarUrl}
         alt=""
@@ -54,16 +47,11 @@ export function HelpCenterByline({
 }: {
   name?: string | null;
   avatarUrl?: string | null;
-  // Vd "1 article" -- noi sau ten bang dau cham giua.
   suffix?: string;
-  // Vd "Updated 15 minutes ago" -- xuong dong duoi ten (anh 3).
   secondLine?: string | null;
   size?: number;
 }) {
   if (!name) {
-    // Khong co ten nhung van co dong thu 2 (vd "Updated ...") thi giu lai
-    // rieng dong do -- thong tin thoi gian khong phu thuoc vao viec tra duoc
-    // ten hay khong.
     if (!secondLine && !suffix) return null;
     return (
       <p className="text-sm text-slate-500">{[suffix, secondLine].filter(Boolean).join(" · ")}</p>

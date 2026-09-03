@@ -25,20 +25,6 @@ import { GithubRepoPickerModal } from "./github-repo-picker-modal";
 import { GithubEntryChoiceModal } from "./github-entry-choice-modal";
 import { useGithubSourceEntry } from "../hooks/use-github-source-entry";
 
-// F3 (knowledge-f3-unified-new-content-plan-v0.1.md) -- điểm vào duy nhất
-// hợp nhất "tạo thủ công" và "kết nối nguồn ngoài" (v0.2 §6.3). Danh sách
-// connector lấy nguyên từ CreateSourceModal đã có, chỉ đổi cách trình bày
-// dropdown -> lưới thẻ. Zendesk/Confluence/Notion/Guru đã bỏ (không có
-// backend, không có kế hoạch gần). 3 lựa chọn thật: Website, PDF, GitHub.
-// Google Drive sẽ thêm khi có backend.
-//
-// Giai đoạn B6.1 (sửa sau phản hồi người dùng 2026-08-31) -- TRƯỚC ĐÂY có 2
-// thẻ GitHub tách biệt ("public repo" / "connect account"), gây đúng lỗi
-// người dùng gặp: bấm nhầm thẻ (hoặc không biết thẻ nào) thì vẫn ra form gõ
-// tay dù đã connect. Giờ CHỈ 1 thẻ "GitHub" -- useGithubSourceEntry() tự tra
-// trạng thái kết nối lúc bấm, đã connect thì mở thẳng repo picker (không gõ
-// tay), chưa thì rơi về CreateSourceModal (form thủ công, không đổi hành vi
-// cũ cho ai chưa connect).
 
 type Step = "root" | "manual" | "external";
 
@@ -152,8 +138,6 @@ export function NewContentEntryModal({ folderId, onClose }: NewContentEntryModal
     isCheckingGithubConnection,
   } = useGithubSourceEntry();
 
-  // B6.1 -- đã connect GitHub: mở thẳng repo picker (chọn từ danh sách,
-  // không gõ tay). Check TRƯỚC ở handleConnectorPick, không phải ở đây.
   if (repoPickerConnectionId) {
     return (
       <GithubRepoPickerModal
@@ -164,10 +148,6 @@ export function NewContentEntryModal({ folderId, onClose }: NewContentEntryModal
         }}
         onCreated={(sourceId, runId) => {
           closeRepoPicker();
-          // Giai đoạn B7 (knowledge-b7-github-limits-and-progress-plan-v0.1.md,
-          // D8) -- tạo xong ĐIỀU HƯỚNG HẲN sang trang khác, không truyền
-          // callback trực tiếp được -- gắn kèm query param để trang đích tự
-          // seed tiến trình lúc mount.
           const params = new URLSearchParams({ connectorKind: "GITHUB" });
           if (sourceId && runId) {
             params.set("justCreatedSourceId", sourceId);
@@ -180,8 +160,6 @@ export function NewContentEntryModal({ folderId, onClose }: NewContentEntryModal
     );
   }
 
-  // B6.1 -- CHƯA connect: không tự rơi thẳng vào form public-repo nữa
-  // (phản hồi người dùng 2026-08-31: mất quyền chọn). Hỏi tường minh.
   if (showEntryChoice) {
     return (
       <GithubEntryChoiceModal
@@ -197,8 +175,6 @@ export function NewContentEntryModal({ folderId, onClose }: NewContentEntryModal
     );
   }
 
-  // Đã chọn connector thật -- bàn giao hoàn toàn sang CreateSourceModal đã
-  // có (D5), không lồng 2 Modal.
   if (pickedConnector) {
     return (
       <CreateSourceModal
@@ -220,8 +196,6 @@ export function NewContentEntryModal({ folderId, onClose }: NewContentEntryModal
 
   const handleConnectorPick = (kind: ConnectorKind) => {
     if (kind === "GITHUB") {
-      // Tra trạng thái kết nối TRƯỚC khi quyết định mở modal nào -- đây
-      // chính là điểm gate sửa lỗi B6.1.
       openGithubEntry();
       return;
     }

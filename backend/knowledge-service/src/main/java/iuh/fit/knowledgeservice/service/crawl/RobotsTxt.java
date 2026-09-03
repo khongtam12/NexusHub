@@ -8,15 +8,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-// Giai đoạn D4 (§4.6 v0.1, mục 1) -- "crawl website của người khác mà thiếu
-// 3 thứ này là cách nhanh nhất để bị chặn IP". Đây là mục 1: tôn trọng
-// robots.txt.
-//
-// Phân tích tối giản, cố ý: chỉ đọc Disallow/Allow của nhóm user-agent khớp
-// mình (hoặc "*"), và dòng "Sitemap:". Không xử lý Crawl-delay (đã có nhịp
-// cứng 1s/host ở SafeHttpFetcher, nghiêm hơn phần lớn giá trị site khai),
-// không xử lý wildcard "$" cuối path. URL bị cấm -> bỏ qua, đếm vào
-// pages_skipped, KHÔNG coi là lỗi (§4.6).
 @Slf4j
 public final class RobotsTxt {
 
@@ -27,7 +18,6 @@ public final class RobotsTxt {
     private RobotsTxt() {
     }
 
-    /** robots.txt rỗng = không cấm gì (đúng ngữ nghĩa chuẩn khi site không có file này). */
     public static RobotsTxt permissive() {
         return new RobotsTxt();
     }
@@ -37,8 +27,6 @@ public final class RobotsTxt {
         if (content == null || content.length == 0) {
             return robots;
         }
-        // Nhóm hiện tại có áp dụng cho mình không. robots.txt gom luật theo
-        // khối "User-agent:" liên tiếp; luật nằm sau khối nào thì thuộc khối đó.
         boolean groupAppliesToUs = false;
         boolean sawAnyUserAgent = false;
 
@@ -80,10 +68,8 @@ public final class RobotsTxt {
                         robots.allow.add(value);
                     }
                 }
-                // Sitemap là chỉ thị toàn cục, không thuộc nhóm user-agent nào.
                 case "sitemap" -> robots.sitemaps.add(value);
                 default -> {
-                    // Crawl-delay, Host... bỏ qua có chủ đích.
                 }
             }
         }
@@ -96,11 +82,6 @@ public final class RobotsTxt {
         return List.copyOf(sitemaps);
     }
 
-    /**
-     * Luật khớp dài nhất thắng (đúng cách Google/chuẩn de-facto xử lý xung
-     * đột Allow vs Disallow) -- "Disallow: /docs" + "Allow: /docs/public"
-     * nghĩa là chặn /docs nhưng vẫn cho /docs/public.
-     */
     public boolean isAllowed(String url) {
         String path;
         try {
@@ -130,7 +111,6 @@ public final class RobotsTxt {
         return best;
     }
 
-    // Hỗ trợ "*" giữa path (phổ biến thật), không hỗ trợ "$" cuối.
     private boolean matches(String rule, String path) {
         if (!rule.contains("*")) {
             return path.startsWith(rule);

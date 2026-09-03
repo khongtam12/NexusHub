@@ -11,8 +11,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
-// Giai đoạn F4 -- sao nguyên khuôn
-// conversation-service/service/ConversationOutboxCleanupJob.java.
 @Service
 @RequiredArgsConstructor
 @Slf4j

@@ -13,11 +13,6 @@ export type SegmentComparator =
   | "IS_SET"
   | "IS_NOT_SET";
 
-/**
- * Cay dieu kien AND/OR de quy - node nhom khi co operator+conditions, node
- * la khi co type (FIELD/ATTRIBUTE/TAG). Khop dung SegmentRule.java ben
- * contact-service (Giai doan 3).
- */
 export interface SegmentRule {
   operator?: SegmentGroupOperator;
   conditions?: SegmentRule[];
@@ -85,7 +80,6 @@ class SegmentService {
     await apiClient.delete(`/segments/${id}`);
   }
 
-  /** Dung de canh bao truoc khi ngung dung (archive) 1 attribute definition. */
   async findReferencingAttribute(entityType: SegmentEntityType, attributeKey: string): Promise<SegmentResponse[]> {
     const response = await apiClient.get<SegmentResponse[]>(
       `/segments/attribute-references?entityType=${entityType}&attributeKey=${encodeURIComponent(attributeKey)}`
@@ -93,7 +87,6 @@ class SegmentService {
     return response.data || [];
   }
 
-  /** T la ContactResponse hoac CompanyResponse tuy segment.entityType - caller tu chon type. */
   async getResults<T>(id: string, params: SegmentResultsParams = {}): Promise<PageResponse<T>> {
     const query = new URLSearchParams();
     if (params.page !== undefined) query.append("page", String(params.page));

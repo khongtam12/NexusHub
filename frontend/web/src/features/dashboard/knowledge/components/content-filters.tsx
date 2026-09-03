@@ -82,24 +82,13 @@ function FilterDropdown({
 
 export interface ContentFiltersValue {
   search: string;
-  type: string; // "ANY" | ContentType
-  status: string; // "ANY" | ContentStatus
-  finEnabled: string; // "ANY" | "true" | "false"
-  // F5 (knowledge-f5-completion-plan-v0.1.md §3 D7) -- F2 lọc 2 field này
-  // âm thầm qua URL, không phơi dropdown. F5 phơi ra thật, cùng khuôn
-  // chuỗi "ANY"/"true"/"false" như finEnabled.
+  type: string;
+  status: string;
+  finEnabled: string;
   copilotEnabled: string;
   helpcenterEnabled: string;
-  locale: string; // "ANY" | ISO 639-1 code from KNOWLEDGE_LOCALES
-  // Giai đoạn E5 (knowledge-w1-master-execution-plan-v1.0.md, nối C4/N12) --
-  // "ANY" | ReviewStatus. Dựng view "Cần duyệt" cho content import từ
-  // source, kể cả sau khi auto-publish (Giai đoạn G) đã đưa nó lên
-  // PUBLISHED thẳng.
+  locale: string;
   reviewStatus: string;
-  // Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D2) -- "ANY" |
-  // ConnectorKind. Chỉ áp dụng cho bucket Documents (content import) --
-  // bucket Articles (viết tay) luôn connectorKind=null nên lọc theo giá trị
-  // khác "ANY" ở đó sẽ ra rỗng, đúng ý nghĩa "không phải nguồn này".
   connectorKind: string;
 }
 
@@ -134,7 +123,6 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
       }
     }, 300);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchInput]);
 
   return (

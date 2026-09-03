@@ -14,10 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/**
- * Validate + merge custom attribute value cho ca Contact va Company - dung chung
- * vi logic hoan toan giong nhau, chi khac entityType truyen vao taxonomy-service.
- */
 @Component
 @RequiredArgsConstructor
 public class AttributeValueService {

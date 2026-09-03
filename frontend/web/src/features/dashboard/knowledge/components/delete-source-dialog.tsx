@@ -13,10 +13,6 @@ interface DeleteSourceDialogProps {
   onDeleted: () => void;
 }
 
-// Giai đoạn E3 (knowledge-w1-master-execution-plan-v1.0.md, nối C3/N8) --
-// biết TRƯỚC số content sẽ mồ côi/bị xoá, không chỉ báo SAU khi đã xoá.
-// Đếm qua GET /contents/search?sourceId=... (Giai đoạn E, thêm cùng lúc với
-// component này) thay vì đợi response của chính DELETE.
 export function DeleteSourceDialog({ source, onClose, onDeleted }: DeleteSourceDialogProps) {
   const [contentCount, setContentCount] = useState<number | null>(null);
   const [deleteContents, setDeleteContents] = useState(false);

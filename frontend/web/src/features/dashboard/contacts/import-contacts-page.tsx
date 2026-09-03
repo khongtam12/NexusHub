@@ -31,7 +31,6 @@ const FIELD_LABELS: Record<FieldKey, string> = {
   companyName: "Company",
 };
 
-/** CSV fields that have a value and differ from the matched contact's current value - what UPDATE actually changes. */
 function getDiffFields(row: ImportRowResult): { field: FieldKey; oldValue: string; newValue: string }[] {
   const pairs: [FieldKey, string | undefined, string | undefined][] = [
     ["name", row.matchedContactName, row.name],
@@ -48,20 +47,11 @@ export function ImportContactsPage() {
   const [step, setStep] = useState<"upload" | "preview" | "result">("upload");
   const [isLoading, setIsLoading] = useState(false);
   const [preview, setPreview] = useState<ImportPreviewResponse | null>(null);
-  // Default to SKIP for every duplicate row - never auto-create a duplicate record
-  // or auto-overwrite; the user must explicitly switch to UPDATE.
   const [decisions, setDecisions] = useState<Record<number, DuplicateDecision>>({});
-  // Which fields are checked to overwrite on UPDATE - fields that differ between
-  // the CSV and the DB are checked by default; uncheck a field to keep it as-is.
   const [fieldSelections, setFieldSelections] = useState<Record<number, Set<FieldKey>>>({});
   const [result, setResult] = useState<ImportCommitResult | null>(null);
 
   const handleDownloadTemplate = () => {
-    // BOM + charset=utf-8 so Excel reads the sample file's text correctly,
-    // matching how the backend's export.csv writes a BOM.
-    // Only the 4 common columns go into the template - "status"/"type" are
-    // optional (default to ACTIVE/IDENTIFIED when omitted); pre-filling the
-    // default values in the template would make users think they're required.
     const header = "name,email,phone,company";
     const example = "Jane Doe,jane.doe@example.com,0901234567,Example Co., Ltd.";
     const csv = "\uFEFF" + [header, example].join("\r\n") + "\r\n";
@@ -119,9 +109,6 @@ export function ImportContactsPage() {
     return preview.rows
       .filter((row) => row.status !== "INVALID")
       .map((row) => {
-        // Rows duplicated within the CSV itself are always skipped - CREATE/UPDATE
-        // are not offered, to avoid two rows with the same email/phone overwriting
-        // each other in a single import.
         const decision: ImportCommitRow["decision"] =
           row.status === "NEW" ? "CREATE" : row.status === "DUPLICATE_IN_FILE" ? "SKIP" : decisions[row.rowIndex] ?? "SKIP";
         const fieldsToUpdate =

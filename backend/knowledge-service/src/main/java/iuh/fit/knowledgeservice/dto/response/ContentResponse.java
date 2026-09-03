@@ -23,8 +23,6 @@ public class ContentResponse {
     private boolean finEnabled;
     private boolean copilotEnabled;
     private boolean helpcenterEnabled;
-    // knowledge-helpcenter-ui-polish-plan-v0.1.md §4 D24/D26 -- hiển thị ở
-    // content-metadata-panel ("Shown on Help Center by ... lúc ...").
     private String helpcenterEnabledBy;
     private LocalDateTime helpcenterEnabledAt;
     private String locale;
@@ -32,12 +30,7 @@ public class ContentResponse {
     private ReviewStatus reviewStatus;
     private ContentSource source;
     private String sourceId;
-    // Giai đoạn D8 (knowledge-w1-master-execution-plan-v1.0.md) -- URL trang
-    // gốc. ai-service đọc field này qua GET /contents/{id} rồi đưa vào chunk
-    // payload để citation của Fin trỏ được về đúng trang nguồn.
     private String externalRef;
-    // Giai đoạn G0.2/G0.3 (§DEC-1) -- true khi site nguồn đã đổi nhưng content
-    // đang PUBLISHED nên không tự ghi đè (pendingHash != null ở entity).
     private boolean hasPendingChange;
     private String ownerId;
     private LocalDateTime effectiveFrom;

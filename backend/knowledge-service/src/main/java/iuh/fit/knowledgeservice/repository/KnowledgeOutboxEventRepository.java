@@ -10,8 +10,6 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
 import java.util.List;
 
-// Giai đoạn F1 -- sao nguyên khuôn
-// conversation-service/repository/ConversationOutboxRepository.java.
 @Repository
 public interface KnowledgeOutboxEventRepository extends JpaRepository<KnowledgeOutboxEvent, String> {
 

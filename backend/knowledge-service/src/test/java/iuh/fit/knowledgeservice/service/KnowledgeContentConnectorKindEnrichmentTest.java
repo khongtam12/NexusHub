@@ -23,10 +23,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.when;
 
-// Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D1) -- điền
-// connectorKind vào ContentSummaryResponse bằng 1 lượt tra cứu gộp, KHÔNG
-// N+1. Test qua listContent() (không đụng JPA Specification -- mock được
-// đầy đủ, khác searchContent() cần Postgres thật để xác minh phần lọc).
 @ExtendWith(MockitoExtension.class)
 class KnowledgeContentConnectorKindEnrichmentTest {
 
@@ -69,12 +65,6 @@ class KnowledgeContentConnectorKindEnrichmentTest {
         assertEquals(ConnectorKind.GITHUB, result.get(0).getConnectorKind());
     }
 
-    // Content viết tay không có sourceId -- KHÔNG được gọi sourceRepository
-    // (0 phần tử để tra), connectorKind giữ null.
-    // Bẫy thật gặp lúc viết: bản đầu dùng Map.of() cho ca "0 sourceId cần
-    // tra" -- Map.of().get(null) ném NullPointerException (khác HashMap trả
-    // null bình thường). Content viết tay có sourceId=null nên LUÔN đụng
-    // đúng đường này -- test này từng đỏ thật, không phải suy đoán.
     @Test
     void manuallyWrittenContent_hasNullConnectorKind_noNpeOnEmptySourceIdSet() {
         KnowledgeContent manual = content("c2", null);
@@ -87,8 +77,6 @@ class KnowledgeContentConnectorKindEnrichmentTest {
         assertNull(result.get(0).getConnectorKind());
     }
 
-    // 2 content CÙNG 1 source -- chỉ 1 lượt tra cứu gộp (findAllById 1 lần
-    // với set 1 phần tử), không phải N+1.
     @Test
     void multipleContentsFromSameSource_batchLookupNotNPlusOne() {
         KnowledgeContent c1 = content("c1", "src-1");

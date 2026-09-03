@@ -18,13 +18,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
-// knowledge-helpcenter-admin-plan-v0.1.md §4 P1 -- unit test thuan (mock
-// repository, KHONG can Postgres).
-//
-// knowledge-helpcenter-ui-polish-plan-v0.1.md §4 P8 -- 2 ca cu ve
-// primaryColor/logoUrl khong con hop le (D18 da cat 2 field khoi API); thay
-// bang ca kiem tra cot DB primary_color VAN duoc dien mac dinh khi tao row
-// (D19 -- cot con NOT NULL, bo quen se lam vo insert).
 @ExtendWith(MockitoExtension.class)
 class HelpCenterSettingsServiceTest {
 
@@ -50,8 +43,6 @@ class HelpCenterSettingsServiceTest {
         verify(settingsRepository, times(1)).save(any());
     }
 
-    // D19 -- primary_color van la cot NOT NULL trong DB du da bien mat khoi
-    // API. Row moi tao PHAI co gia tri, neu khong insert se no o Postgres.
     @Test
     void adminGet_whenMissing_stillFillsNotNullPrimaryColorColumn() {
         service = service();
@@ -96,7 +87,6 @@ class HelpCenterSettingsServiceTest {
         assertEquals("New name", response.getSiteName());
         assertEquals("Old tagline", response.getTagline());
         assertEquals("user-1", response.getUpdatedBy());
-        // Cot DB khong bi hang tay xoa khi API khong con dong toi no.
         assertEquals("#111111", existing.getPrimaryColor());
     }
 

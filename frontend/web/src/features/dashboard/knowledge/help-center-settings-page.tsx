@@ -20,15 +20,6 @@ import {
 } from "@/services/knowledge-content.service";
 import { knowledgePublicService, type HelpCenterCategory } from "@/services/knowledge-public.service";
 
-// knowledge-helpcenter-admin-plan-v0.1.md §4 P5. D8/D9 -- KHONG tu ve lai
-// bang bai viet, KHONG co form tao/sua folder o day.
-//
-// knowledge-helpcenter-ui-polish-plan-v0.1.md §4:
-// - D18: bo han Logo URL va Primary color khoi form;
-// - D37: danh sach Categories phai co dau hieu ro rang la bam duoc;
-// - D38: them khoi "Live articles" CHI DOC -- day la cho tra loi cau hoi
-//   "ai da Show on Help Center, luc nao". Van khong phai bang quan ly
-//   (khong sua/xoa/phan trang), nen tinh than D9 duoc giu.
 const LIVE_ARTICLES_LIMIT = 50;
 
 export function HelpCenterSettingsPage() {
@@ -172,9 +163,7 @@ export function HelpCenterSettingsPage() {
             <div className="mb-4">
               <label className="mb-1 block text-xs font-medium text-slate-400">Tagline</label>
               <Input value={tagline} onChange={(e) => setTagline(e.target.value)} maxLength={160} />
-              {/* D21 -- tagline khong con la chu thich nho, no la DONG TIEU DE
-                  LON giua dai hero cua trang chu. Noi ro de nguoi dung viet
-                  cho dung vai tro. */}
+              {}
               <p className="mt-1 text-xs text-slate-500">
                 Dòng tiêu đề lớn giữa trang chủ Help Center. Ví dụ: &ldquo;Advice and answers from the
                 Acme team&rdquo;.
@@ -183,8 +172,7 @@ export function HelpCenterSettingsPage() {
 
             <div className="flex items-center justify-between">
               <span className="text-xs text-slate-500">
-                {/* B2 -- truoc day dung new Date(...).toLocaleString(), lech
-                    dung so gio cua mui gio nguoi xem (xem lib/datetime.ts). */}
+                {}
                 {settings?.updatedAt ? `Last updated ${formatServerTime(settings.updatedAt)}` : null}
               </span>
               <Button type="primary" loading={isSaving} disabled={!hasChanges} onClick={handleSave}>
@@ -211,10 +199,7 @@ export function HelpCenterSettingsPage() {
               <ul className="-mx-2">
                 {categories.map((category) => (
                   <li key={category.folderId ?? "uncategorized"}>
-                    {/* D37 -- truoc day chi la <button> phang, khong co dau
-                        hieu nao cho biet bam duoc. Gio co nen sang khi hover,
-                        con tro pointer, mui ten hien ra, va focus ring de
-                        dung duoc bang ban phim. */}
+                    {}
                     <Tooltip title="Open in Content" placement="left">
                       <button
                         type="button"
@@ -266,8 +251,7 @@ export function HelpCenterSettingsPage() {
                           ? folderNameById.get(article.folderId) ?? "Uncategorized"
                           : "Uncategorized"}
                         {" · Shown by "}
-                        {/* Bai bat co TU TRUOC D24 se co helpcenterEnabledBy
-                            null -> hien "—", KHONG an bai di. */}
+                        {}
                         {article.helpcenterEnabledBy ? resolve(article.helpcenterEnabledBy) : "—"}
                         {" · "}
                         {formatServerTime(article.helpcenterEnabledAt)}

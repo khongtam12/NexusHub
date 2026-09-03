@@ -18,17 +18,8 @@ public interface KnowledgeSourceRepository extends JpaRepository<KnowledgeSource
 
     Optional<KnowledgeSource> findByIdAndTenantId(String id, String tenantId);
 
-    // Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D2) -- filter
-    // "Source" ở trang Content: lấy id các nguồn thuộc 1 loại connector, rồi
-    // KnowledgeContentService lọc content theo sourceId IN (...). Không JOIN
-    // thẳng trong Specification của KnowledgeContent vì entity đó không có
-    // quan hệ JPA sang KnowledgeSource (chỉ sourceId dạng chuỗi).
     List<KnowledgeSource> findByTenantIdAndConnectorKind(String tenantId, ConnectorKind connectorKind);
 
-    /**
-     * Giai đoạn H2 -- nguồn tới hạn sync tự động. Không lọc theo tenant: đây
-     * là job nền chạy cho toàn hệ thống, không có ngữ cảnh người dùng.
-     */
     @Query("""
             SELECT s FROM KnowledgeSource s
              WHERE s.autoSyncEnabled = true
@@ -38,24 +29,6 @@ public interface KnowledgeSourceRepository extends JpaRepository<KnowledgeSource
             """)
     List<KnowledgeSource> findDueForAutoSync(@Param("now") LocalDateTime now, Pageable pageable);
 
-    /**
-     * Giai đoạn H2 -- claim + dời lịch trong MỘT câu UPDATE nguyên tử.
-     *
-     * <p>Vì sao không phải "đọc rồi ghi": {@code findDueForAutoSync} ở 2
-     * instance chạy song song đều thấy cùng một nguồn tới hạn. Nếu mỗi bên tự
-     * tạo run thì cùng 1 nguồn bị crawl 2 lần một lúc -- vừa phí, vừa đập vào
-     * site nguồn gấp đôi nhịp đã cam kết. Điều kiện {@code nextSyncAt <= :now}
-     * nằm ngay trong UPDATE nên chỉ một bên đổi được dòng; bên thua nhận 0 và
-     * bỏ qua IM LẶNG (đúng hành vi, không phải sự cố) -- cùng khuôn
-     * {@code SourceSyncRunRepository.claimRun}.
-     *
-     * <p>{@code @Transactional} đặt thẳng ở đây có chủ đích: {@code @Modifying}
-     * bắt buộc có transaction, mà bean gọi nó ({@code SourceSyncScheduler})
-     * KHÔNG được tự bọc {@code @Transactional} -- một transaction ôm cả vòng
-     * lặp sẽ sống suốt thời gian đẩy việc vào executor, và tách method ra
-     * trong cùng class thì proxy bị bỏ qua (bẫy self-invocation đã ghi ở
-     * {@code SourceSyncRunService}).
-     */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""

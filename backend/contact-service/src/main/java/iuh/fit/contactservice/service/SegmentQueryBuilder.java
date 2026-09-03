@@ -15,15 +15,6 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-/**
- * Bien dich cay SegmentRule (AND/OR + la FIELD/ATTRIBUTE/TAG) sang native SQL
- * WHERE fragment + tham so tuong ung. Vua validate vua compile trong 1 luot
- * duyet cay - khong tach validator rieng.
- *
- * An toan SQL injection: field/comparator luon tra whitelist truoc khi dung,
- * moi gia tri nguoi dung nhap (bao gom ca key nam trong JSON literal) luon
- * duoc tham so hoa qua "?", khong bao gio noi suy truc tiep vao chuoi SQL.
- */
 public final class SegmentQueryBuilder {
 
     public record SqlFragment(String sql, List<Object> params) {}
@@ -33,8 +24,6 @@ public final class SegmentQueryBuilder {
     private static final Set<String> ATTRIBUTE_COMPARATORS = Set.of(
             "EQUALS", "NOT_EQUALS", "IS_SET", "IS_NOT_SET", "CONTAINS", "GREATER_THAN", "LESS_THAN");
 
-    /** Chi cho phep ky tu an toan de noi suy truc tiep vao bieu thuc SQL "custom_attributes->>'key'"
-     * (nhanh GREATER_THAN/LESS_THAN khong tham so hoa duoc key qua "?" nhu cac nhanh khac). */
     private static final Pattern SAFE_ATTRIBUTE_KEY = Pattern.compile("^[a-z0-9_]+$");
 
     private SegmentQueryBuilder() {
@@ -167,12 +156,6 @@ public final class SegmentQueryBuilder {
         }
     }
 
-    /**
-     * GREATER_THAN/LESS_THAN cho ATTRIBUTE chi ho tro dataType NUMBER/DATE (can CAST
-     * dung kieu). Khac cac nhanh khac, "key" o day duoc noi suy truc tiep vao bieu thuc
-     * SQL "custom_attributes->>'key'" (khong the tham so hoa qua "?" nhu 1 gia tri JSON) -
-     * BAT BUOC validate whitelist ky tu truoc, khong duoc tin key da hop le tu FE.
-     */
     private static SqlFragment buildAttributeRangeLeaf(SegmentRule rule, Map<String, String> attributeDataTypes) {
         if (!SAFE_ATTRIBUTE_KEY.matcher(rule.getKey()).matches()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid attribute key: " + rule.getKey());
@@ -189,9 +172,6 @@ public final class SegmentQueryBuilder {
         };
     }
 
-    /** AttributeValueInput (FE) gui gia tri "YYYY-MM-DD" (khong co gio) cho DATE attribute -
-     * khac voi FIELD date (LocalDateTime) nen khong dung chung resolveRelativeOrLiteralDate
-     * cho nhanh literal; van tai su dung no cho cu phap tuong doi "NOW"/"NOW-30d". */
     private static LocalDate resolveAttributeDateValue(String s) {
         if ("NOW".equals(s) || s.startsWith("NOW-")) {
             return resolveRelativeOrLiteralDate(s).toLocalDate();

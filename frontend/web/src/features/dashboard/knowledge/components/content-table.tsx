@@ -13,10 +13,6 @@ const TYPE_LABELS: Record<string, string> = {
   SNIPPET: "Snippet",
 };
 
-// Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D1) -- cùng
-// icon/nhãn đã dùng ở manage-sources-page.tsx/create-source-modal.tsx, để 1
-// connector trông giống nhau ở MỌI nơi trong Knowledge, không phải mỗi
-// trang tự vẽ 1 kiểu.
 const CONNECTOR_ICON: Record<ConnectorKind, React.ReactNode> = {
   WEBSITE_CRAWL: <GlobalOutlined />,
   PDF_UPLOAD: <FilePdfOutlined />,
@@ -36,9 +32,6 @@ const STATUS_COLORS: Record<string, string> = {
 
 function formatDate(value?: string | null): string {
   const parsed = serverTime(value);
-  // `.toDate()` để dùng lại đúng Intl formatting sẵn có -- serverTime() đã lo
-  // phần quy đổi UTC -> giờ trình duyệt, tránh lỗi lùi 7 giờ (container chạy
-  // UTC) từng khiến ngày hiển thị lệch hẳn 1 ngày gần mốc nửa đêm.
   return parsed ? parsed.toDate().toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" }) : "-";
 }
 
@@ -80,9 +73,6 @@ export function ContentTable({
       render: (_, record) => TYPE_LABELS[record.type] || record.type,
     },
     {
-      // Giai đoạn B6 (D1) -- trước đây content import từ Website/PDF/GitHub
-      // hiện y hệt nhau trong bảng, không cách nào phân biệt nguồn gốc.
-      // connectorKind null (viết tay/AI gợi ý) hiện gạch ngang, không icon.
       title: (
         <span className="inline-flex items-center gap-1">
           Source

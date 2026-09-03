@@ -1,14 +1,7 @@
 import type { FolderResponse } from "@/services/knowledge-folder.service";
 
-// Giai đoạn E3 (knowledge-w1-master-execution-plan-v1.0.md) -- tách ra từ
-// create-source-modal.tsx để edit-source-modal.tsx dùng chung, tránh 1 bản
-// sao chép lệch cấu trúc cây (F8, knowledge-f8-source-content-visibility-
-// plan-v0.1.md §2).
 export interface FolderTreeNode {
   value: string;
-  // Giữ title là string thuần -- antd TreeSelect không expose showTreeIcon
-  // qua public props, nên node-level icon không có tác dụng ở TreeSelect
-  // (khác Tree ở sidebar). String title cũng để showSearch lọc đúng theo tên.
   title: string;
   children?: FolderTreeNode[];
 }

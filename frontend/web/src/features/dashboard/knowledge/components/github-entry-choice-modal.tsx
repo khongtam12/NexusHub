@@ -9,14 +9,9 @@ import { githubConnectionService } from "@/services/github-connection.service";
 
 interface GithubEntryChoiceModalProps {
   onClose: () => void;
-  /** Người dùng chọn "dùng public repo" -- caller tự mở form thủ công (CreateSourceModal locked GITHUB). */
   onChoosePublicRepo: () => void;
 }
 
-// Giai đoạn B6.1 (sửa sau phản hồi người dùng 2026-08-31) -- chỉ hiện khi
-// CHƯA connect GitHub (useGithubSourceEntry đã tra trước). Đã connect thì
-// đi thẳng repo picker, không qua modal này -- đúng ý "đã connect thì mở
-// form/picker ngay lập tức là ổn, chỉ thiếu bước chọn lúc CHƯA connect".
 export function GithubEntryChoiceModal({ onClose, onChoosePublicRepo }: GithubEntryChoiceModalProps) {
   const [isConnecting, setIsConnecting] = useState(false);
 
