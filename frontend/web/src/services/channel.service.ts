@@ -7,11 +7,30 @@ export interface ChannelConfig {
   primaryColor?: string;
   logoUrl?: string;
   welcomeMessage?: string;
+
+  // ── Email Channel fields (mới thêm) ──
+  email?: string;
+  displayName?: string;
+  autoForward?: boolean;
+  autoReplyEnabled?: boolean;
+  autoReplyMessage?: string;
+  markAutoresponderAsSpam?: boolean;
+  createConvOnClosedReply?: boolean;
+  includeConversationHistory?: boolean;
+  replyToSenderOnly?: boolean;
+  convertToTickets?: boolean;
+  defaultTicketType?: string;
+  detectForwardedCustomers?: boolean;
+  splitOnSubjectChange?: boolean;
+  defaultSignature?: string;
+  emailNotifConversationUpdates?: boolean;
+  emailNotifTicketUpdates?: boolean;
+  fileHostingMode?: "HOSTED" | "ATTACHED";
 }
 
 export interface CreateChannelPayload {
   tenantId?: string;
-  channelType: "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER";
+  channelType: "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER" | "EMAIL";
   displayName: string;
   domain?: string;
   targetInboxId?: string;
@@ -21,7 +40,7 @@ export interface CreateChannelPayload {
 export interface ChannelResponse {
   id: string;
   tenantId: string;
-  channelType: "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER";
+  channelType: "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER" | "EMAIL";
   displayName: string;
   config: ChannelConfig | any;
   isActive: boolean;

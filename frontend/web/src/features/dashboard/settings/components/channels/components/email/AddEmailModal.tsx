@@ -1,0 +1,174 @@
+"use client";
+
+import { useState } from "react";
+import { X, Loader2 } from "lucide-react";
+import { useAuthStore } from "@/stores/auth-store";
+import { channelService } from "@/services/channel.service";
+import { toast } from "@/components/ui/toast";
+
+interface AddEmailModalProps {
+  tenantId: string;
+  onClose: () => void;
+  onSuccess: () => void;
+}
+
+export function AddEmailModal({ tenantId, onClose, onSuccess }: AddEmailModalProps) {
+  const user = useAuthStore((s) => s.user);
+  const userName = (user as { displayName?: string; email?: string })?.displayName || user?.email?.split("@")[0] || "Tám from NAV";
+
+  const [emailAddress, setEmailAddress] = useState("");
+  const [autoForward, setAutoForward] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const isValidEmail = emailAddress.trim().length > 3 && emailAddress.includes("@");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!emailAddress.trim()) {
+      toast.error("Vui lòng nhập địa chỉ email");
+      return;
+    }
+
+    const displayName = emailAddress.split("@")[0] || "Support";
+
+    setIsSubmitting(true);
+    try {
+      await channelService.createChannel({
+        tenantId,
+        channelType: "EMAIL",
+        displayName,
+        config: {
+          email: emailAddress.trim(),
+          displayName,
+          autoForward,
+          autoReplyEnabled: false,
+          markAutoresponderAsSpam: true,
+        },
+      });
+      toast.success("Đã thiết lập email channel thành công!");
+      onSuccess();
+      onClose();
+    } catch {
+      toast.error("Không thể tạo email channel. Vui lòng thử lại.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[2px] flex justify-end animate-in fade-in duration-200 select-none">
+      {/* Slide-over Drawer Panel */}
+      <div className="w-full max-w-[500px] h-full bg-[#181A24] border-l border-[#2E313D] shadow-2xl flex flex-col justify-between p-8 overflow-y-auto animate-in slide-in-from-right duration-300">
+        
+        {/* Top Header with Close Button */}
+        <div>
+          <div className="flex items-center justify-between pb-6 border-b border-[#2E313D]/40">
+            <h2 className="text-lg font-bold text-white tracking-tight">Add email address</h2>
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-[#A1A3AF] hover:text-white p-1 rounded-lg hover:bg-white/5 transition cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Form Content */}
+          <form onSubmit={handleSubmit} id="add-email-form" className="space-y-6 pt-6">
+            
+            {/* Your Email Address Section */}
+            <div className="space-y-2">
+              <h3 className="text-sm font-bold text-white tracking-tight">Your email address</h3>
+              <p className="text-xs text-[#A1A3AF] leading-relaxed">
+                Add the email address you want to use with Intercom.
+              </p>
+
+              <div className="pt-2">
+                <input
+                  type="email"
+                  required
+                  placeholder="support@company.com"
+                  value={emailAddress}
+                  onChange={(e) => setEmailAddress(e.target.value)}
+                  className="w-full bg-[#13151E] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#F48A5B] transition shadow-inner"
+                />
+              </div>
+            </div>
+
+            {/* Email Preview Box */}
+            <div className="rounded-xl border border-[#2E313D] bg-[#13151E] p-4 text-xs space-y-2">
+              {/* Window Dots */}
+              <div className="flex items-center gap-1.5 mb-3">
+                <div className="w-2.5 h-2.5 rounded-full bg-[#353845]" />
+                <div className="w-2.5 h-2.5 rounded-full bg-[#353845]" />
+                <div className="w-2.5 h-2.5 rounded-full bg-[#353845]" />
+              </div>
+
+              <div className="space-y-1 text-[#C4C6D0]">
+                <p className="font-mono">
+                  <span className="font-semibold text-white">From:</span> {userName} &lt;{emailAddress.trim() || ""}&gt;
+                </p>
+                <p className="font-mono text-[#8E92A2]">
+                  <span className="font-semibold text-[#A1A3AF]">To:</span> Customer Name &lt;customer@email.com&gt;
+                </p>
+              </div>
+            </div>
+
+            {/* Automatically Forward Emails Toggle Section */}
+            <div className="pt-4 space-y-3">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoForward}
+                  onClick={() => setAutoForward(!autoForward)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                    autoForward ? "bg-[#F48A5B]" : "bg-[#2E313D]"
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow-sm transform transition duration-200 ease-in-out ${
+                      autoForward ? "translate-x-4" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+                <span className="text-xs font-bold text-white select-none cursor-pointer" onClick={() => setAutoForward(!autoForward)}>
+                  Automatically forward emails from this address
+                </span>
+              </div>
+
+              <p className="text-xs text-[#A1A3AF] leading-relaxed pl-12">
+                Turn this off if you don&apos;t want to set up email forwarding but you do want to send Outbound messages from this address.{" "}
+                <button
+                  type="button"
+                  onClick={() => alert("Outbound documentation: Allows sending proactive messages from your domain.")}
+                  className="underline text-[#D8DAE5] hover:text-white transition cursor-pointer"
+                >
+                  Outbound explained.
+                </button>
+              </p>
+            </div>
+          </form>
+        </div>
+
+        {/* Bottom Submit Action */}
+        <div className="pt-6 border-t border-[#2E313D]/40">
+          <button
+            type="submit"
+            form="add-email-form"
+            disabled={!isValidEmail || isSubmitting}
+            className={`w-fit px-6 h-9 rounded-full text-xs font-semibold flex items-center justify-center gap-2 transition duration-200 ${
+              isValidEmail
+                ? "bg-[#F3F3F3] hover:bg-white text-[#17181E] shadow-sm cursor-pointer"
+                : "bg-[#2B2E3A] text-[#757989] cursor-not-allowed"
+            }`}
+          >
+            {isSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+            <span>Start setup for this address</span>
+          </button>
+        </div>
+
+      </div>
+    </div>
+  );
+}

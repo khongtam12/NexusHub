@@ -6,6 +6,7 @@ import { AssignmentsSettings } from "@/features/dashboard/inbox/components/assig
 
 import { TagSettings } from "@/features/dashboard/settings/components/data/tag-settings";
 import { AttributeDefinitionSettings } from "@/features/dashboard/settings/components/data/attribute-definition-settings";
+import { EmailSettings } from "@/features/dashboard/settings/components/channels/EmailSettings";
 
 
 interface PageProps {
@@ -40,6 +41,9 @@ export default async function SettingsPage({ searchParams }: PageProps) {
   }
   if (tab === "attributes") {
     return <AttributeDefinitionSettings />;
+  }
+  if (tab === "email") {
+    return <EmailSettings />;
   }
 
 

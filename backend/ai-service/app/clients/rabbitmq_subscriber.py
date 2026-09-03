@@ -21,10 +21,6 @@ class ContentChangedEvent:
     tenant_id: str
     action: str  # "PUBLISHED" | "ARCHIVED" | "DELETED"
     fin_enabled: bool
-    # B0.5 (knowledge-b0-index-sync-fix-plan-v0.1.md §4) -- trước B0 knowledge
-    # -service đã gửi copilotEnabled=false ngầm định trong mọi payload cũ hơn
-    # (field chưa tồn tại phía producer); default False ở _parse_event giữ
-    # đúng hành vi cũ cho message tồn đọng trong queue lúc deploy.
     copilot_enabled: bool
 
 

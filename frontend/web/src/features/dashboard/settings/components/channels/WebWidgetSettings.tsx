@@ -7,9 +7,9 @@ import { toast } from "@/components/ui/toast";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Plus, Globe, MessageSquare, Loader2 } from "lucide-react";
 
-import { ChannelCard } from "./components/ChannelCard";
-import { WidgetModalForm } from "./components/WidgetModalForm";
-import { CodeSnippetModal } from "./components/CodeSnippetModal";
+import { ChannelCard } from "./components/webwidget/ChannelCard";
+import { WidgetModalForm } from "./components/webwidget/WidgetModalForm";
+import { CodeSnippetModal } from "./components/webwidget/CodeSnippetModal";
 
 export function WebWidgetSettings() {
     const user = useAuthStore((state) => state.user);

@@ -1,4 +1,4 @@
-package iuh.fit.workspaceservice.model;
+package iuh.fit.workspaceservice.dto.response;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

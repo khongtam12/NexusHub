@@ -7,7 +7,7 @@ import iuh.fit.workspaceservice.dto.request.TenantDTO;
 import iuh.fit.workspaceservice.dto.request.UpdateWorkspaceSettingsRequest;
 import iuh.fit.workspaceservice.mapper.TenantMapper;
 import iuh.fit.workspaceservice.model.Tenant;
-import iuh.fit.workspaceservice.model.TenantMemberResponse;
+import iuh.fit.workspaceservice.dto.response.TenantMemberResponse;
 import iuh.fit.workspaceservice.model.TenantMode;
 import iuh.fit.workspaceservice.model.TenantStatus;
 import iuh.fit.workspaceservice.repository.TenantRepository;
