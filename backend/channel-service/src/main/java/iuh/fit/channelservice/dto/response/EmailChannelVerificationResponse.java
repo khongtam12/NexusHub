@@ -10,9 +10,11 @@ import java.util.Map;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
-public class ChannelEmailResponse {
-    private String id;
+public class EmailChannelVerificationResponse {
+    private String channelId;
+    private Boolean valid;
     private String tenantId;
+   private String targetInboxId;
     private ChannelType channelType;
     private String displayName;
     private Map<String, Object> config;

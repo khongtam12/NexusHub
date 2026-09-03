@@ -25,8 +25,8 @@ export function EmailDomainsTab() {
     }
     setIsLoading(true);
     try {
-      const all = await channelService.getChannelsByTenant(tenantId);
-      setChannels(all.filter((c) => c.channelType === "EMAIL"));
+      const all = await channelService.getActiveEmailChannelsByTenant(tenantId);
+      setChannels(all);
     } catch {
       toast.error("Không thể tải danh sách email channel");
     } finally {

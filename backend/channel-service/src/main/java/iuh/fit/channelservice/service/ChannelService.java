@@ -2,8 +2,10 @@ package iuh.fit.channelservice.service;
 
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
 import iuh.fit.channelservice.dto.request.UpdateChannelRequest;
+import iuh.fit.channelservice.dto.response.EmailChannelVerificationResponse;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.mapper.ChannelMapper;
+import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.client.ConversationClient;
@@ -13,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -96,6 +99,14 @@ public class ChannelService {
                 .collect(Collectors.toList());
 
     }
+    public List<ChannelResponse> getActiveEmailChannelsByTenant(String tenantId) {
+        return tenantChannelRepository
+                .findByTenantIdAndChannelTypeAndIsActiveTrueAndDeletedAtIsNull(tenantId, ChannelType.EMAIL)
+                .stream()
+                .map(channelMapper::toChannelResponse)
+                .collect(Collectors.toList());
+    }
+
     public ChannelResponse getChannelById(String identifier) {
         return tenantChannelRepository.findById(identifier)
                 .map(channelMapper::toChannelResponse)
@@ -177,10 +188,30 @@ public class ChannelService {
     }
     @Transactional
     public void deleteChannel(String id) {
-        if (!tenantChannelRepository.existsById(id)) {
-            throw new IllegalArgumentException("Không tìm thấy kênh với ID: " + id);
-        }
-        tenantChannelRepository.deleteById(id);
+        TenantChannel channel = tenantChannelRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Channel not found"));
+        channel.setDeletedAt(LocalDateTime.now());
+        channel.setActive(false);
+        tenantChannelRepository.save(channel);
+
+        log.info("[channel-service] Soft deleted channel id={}", id);
     }
+
+
+    public EmailChannelVerificationResponse verifyEmailChannel(String email) {
+        return tenantChannelRepository.findAll().stream()
+                .filter(c -> c.getChannelType() == ChannelType.EMAIL)
+                .filter(c -> c.getConfig() != null && email.equalsIgnoreCase((String) c.getConfig().get("email")))
+                .findFirst()
+                .map(c -> EmailChannelVerificationResponse.builder()
+                        .valid(true)
+                        .channelId(c.getId())
+                        .tenantId(c.getTenantId())
+                        .isActive(c.isActive())
+                        .config(c.getConfig())
+                        .build())
+                .orElse(EmailChannelVerificationResponse.builder().valid(false).build());
+    }
+
 
 }

@@ -108,5 +108,6 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
     @Query("SELECT c FROM Conversation c WHERE c.status != 'RESOLVED' AND " +
                   "(c.lastMessageSentAt < :cutoff OR (c.lastMessageSentAt IS NULL AND c.updatedAt < :cutoff))")
     List<Conversation> findIdleConversations(@Param("cutoff") LocalDateTime cutoff);
+    Optional<Conversation> findByEmailThreadId(String emailThreadId);
 
 }

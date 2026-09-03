@@ -2,6 +2,7 @@ package iuh.fit.channelservice.controller;
 
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
 import iuh.fit.channelservice.dto.request.UpdateChannelRequest;
+import iuh.fit.channelservice.dto.response.EmailChannelVerificationResponse;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.service.ChannelService;
 import lombok.RequiredArgsConstructor;
@@ -21,9 +22,13 @@ public class ChannelController {
         return new ResponseEntity<>(channelService.createChannel(request), HttpStatus.CREATED);
 
     }
-    @GetMapping("/tenant/{tennantId}")
-    public  ResponseEntity<List<ChannelResponse>> getChannelsByTenant(@PathVariable String tennantId){
-        return ResponseEntity.ok(channelService.getChannelsByTennant(tennantId));
+    @GetMapping("/tenant/{tenantId}")
+    public  ResponseEntity<List<ChannelResponse>> getChannelsByTenant(@PathVariable String tenantId){
+        return ResponseEntity.ok(channelService.getChannelsByTennant(tenantId));
+    }
+    @GetMapping("/tenant/email/{tenantId}")
+    public  ResponseEntity<List<ChannelResponse>> getChannelEmailByTenant(@PathVariable String tenantId){
+        return ResponseEntity.ok(channelService.getActiveEmailChannelsByTenant(tenantId));
     }
     @GetMapping("/{id}")
     public  ResponseEntity<ChannelResponse> getChannelById(@PathVariable String id){
@@ -42,4 +47,11 @@ public class ChannelController {
         channelService.deleteChannel(id);
         return ResponseEntity.noContent().build();
     }
+
+    @GetMapping("/verify-email")
+    public ResponseEntity<EmailChannelVerificationResponse> verifyEmailChannel(@RequestParam String email) {
+        return ResponseEntity.ok(channelService.verifyEmailChannel(email));
+    }
+
+
 }
