@@ -3,12 +3,6 @@
 import Link from "next/link";
 import { RightOutlined } from "@ant-design/icons";
 
-// knowledge-helpcenter-ui-polish-plan-v0.1.md §4 D32 -- breadcrumb dung
-// chung cho trang category (2 cap) va trang bai viet (3 cap). Goc LUON la
-// "All Collections" tro ve trang chu Help Center.
-//
-// Cap cuoi khong phai link va bi cat bot neu dai -- tieu de bai viet co the
-// rat dai, de nguyen se day vo hang tren man hinh hep.
 export interface Crumb {
   label: string;
   href?: string;

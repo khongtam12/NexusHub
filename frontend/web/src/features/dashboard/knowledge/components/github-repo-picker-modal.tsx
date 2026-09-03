@@ -15,21 +15,16 @@ import { MAX_ALLOWED_GITHUB_FILES } from "../lib/github-config";
 interface GithubRepoPickerModalProps {
   connectionId: string;
   onClose: () => void;
-  // Giai đoạn B7 (knowledge-b7-github-limits-and-progress-plan-v0.1.md, D6)
-  // -- kèm runId để nơi gọi seed activeRuns, cho SourceProgressCell hiện
-  // tiến trình NGAY lúc vừa tạo, không phải đợi bấm "Sync now" lại. runId
-  // undefined nếu lần sync đầu lỗi thẳng (không có run nào để theo dõi).
   onCreated: (sourceId: string, runId?: string) => void;
 }
 
 interface FormValues {
   name: string;
-  repoKey: string; // "owner/name", TreeSelect/Select cần 1 value đơn
+  repoKey: string;
   branch: string;
   includePatterns?: string[];
   excludePatterns?: string[];
   pruneMissing?: boolean;
-  // Giai đoạn B7 -- để trống = backend tự dùng trần cứng (200).
   maxFiles?: number;
   folderId?: string;
   contentType: "PUBLIC_ARTICLE" | "INTERNAL_ARTICLE" | "SNIPPET";
@@ -38,10 +33,6 @@ interface FormValues {
   defaultCopilotEnabled?: boolean;
 }
 
-// Giai đoạn B5 P4 (knowledge-b5-github-oauth-connector-plan-v0.1.md) -- thay
-// 2 ô "Owner"/"Repository" gõ tay (B4, connector "public repo") bằng 1 danh
-// sách chọn ĐÚNG repo App đã được cấp quyền (D8) -- không tự bịa/gõ nhầm
-// tên repo không có quyền.
 export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: GithubRepoPickerModalProps) {
   const [form] = Form.useForm<FormValues>();
   const [repos, setRepos] = useState<GithubRepoResponse[] | null>(null);
@@ -65,8 +56,6 @@ export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: Gith
   const handleRepoChange = (repoKey: string) => {
     const repo = repos?.find((r) => `${r.owner}/${r.name}` === repoKey);
     if (!repo) return;
-    // Prefill name/branch từ chính repo đã chọn -- người dùng vẫn sửa được,
-    // chỉ đỡ phải gõ lại thông tin đã có sẵn.
     if (!form.getFieldValue("name")) {
       form.setFieldValue("name", repo.name);
     }
@@ -116,9 +105,6 @@ export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: Gith
         defaultCopilotEnabled: values.defaultCopilotEnabled,
       });
       try {
-        // Giai đoạn B7 (D6/D9) -- syncSource() trả 202 NGAY (sync còn chạy
-        // nền) -- KHÔNG được báo "and synced" (thì quá khứ, sai sự thật lúc
-        // này). Giữ lại runId để nơi gọi seed tiến trình live.
         const { runId } = await knowledgeSourceService.syncSource(source.id);
         toast.success("Source created — syncing…");
         onCreated(source.id, runId);
@@ -261,7 +247,7 @@ export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: Gith
           />
         </Form.Item>
 
-        {/* Giai đoạn G1 -- cảnh báo NGUYÊN VĂN, cùng nội dung với create-source-modal.tsx. */}
+        {}
         <Form.Item name="autoPublish" valuePropName="checked" className="mb-1">
           <Checkbox>Automatically publish content from this source</Checkbox>
         </Form.Item>

@@ -26,18 +26,11 @@ import {
 
 interface BulkActionToolbarProps {
   selectedIds: string[];
-  // Record đầy đủ của các item đang chọn (khi đã tải được -- có thể thiếu
-  // nếu item nằm ở trang chưa load). Chỉ dùng để quyết định hiện menu nào
-  // (vd "Open" thay vì "Show on Help Center"), KHÔNG dùng để validate --
-  // validate thật vẫn ở backend, đúng khuôn "best-effort per id" đã có.
   selectedContents: ContentSummaryResponse[];
   onDone: () => void;
   onClearSelection: () => void;
 }
 
-// Kết quả bulk luôn best-effort per-id (knowledge-api-contract-v0.1.md §2) —
-// hiện rõ succeeded/failed thay vì gộp thành 1 toast chung chung, vì API đã
-// trả đủ chi tiết lý do lỗi từng id.
 function reportResult(label: string, result: { succeeded: string[]; failed: { id: string; reason: string }[] }) {
   if (result.failed.length === 0) {
     toast.success(`${label}: applied to ${result.succeeded.length} item(s)`);
@@ -94,10 +87,6 @@ export function BulkActionToolbar({
     }
   };
 
-  // F5 (knowledge-f5-completion-plan-v0.1.md §3 D6) -- cảnh báo B1.0 áp
-  // dụng cho bulk enable Fin, đơn giản hoá: luôn hiện, không kiểm tra type
-  // từng dòng đã chọn (selectedIds không mang type, dòng chọn có thể nằm
-  // ở trang chưa tải). An toàn hơn bỏ sót.
   const runSetFinEnabled = (checked: boolean) => {
     if (checked) {
       modal.confirm({
@@ -131,11 +120,6 @@ export function BulkActionToolbar({
       icon: <FolderOutlined />,
       onClick: () => setMoveModalOpen(true),
     },
-    // F5 (knowledge-f5-completion-plan-v0.1.md §3 D4/D5) -- backend đã hỗ
-    // trợ SET_FIN_ENABLED/SET_COPILOT_ENABLED từ B0.4, UI chưa từng nối
-    // vào cho tới F5. Cùng quyền `draft_articles` đang gate 3 switch kênh
-    // trong content-metadata-panel.tsx -- bulk là làm hàng loạt chính hành
-    // động đó, không phải đường tắt quyền thấp hơn.
     hasPermission("knowledge:draft_articles") && {
       key: "fin",
       label: "Fin AI",
@@ -145,20 +129,6 @@ export function BulkActionToolbar({
         { key: "fin-off", label: "Disable", onClick: () => runSetFinEnabled(false) },
       ],
     },
-    // Giai đoạn E5 (knowledge-w1-master-execution-plan-v1.0.md, nối C5/N11)
-    // -- backend đã chặn item không phải PUBLIC_ARTICLE ở updateContent()
-    // (B1.2), item sai loại chỉ lỗi lẻ qua reportResult(), không chặn cả lô.
-    //
-    // Bug tìm thấy khi user test E5: bật "Show on Help Center" cho 1 bài
-    // đang DRAFT không báo lỗi gì (backend chỉ chặn theo TYPE, không chặn
-    // theo STATUS -- cố ý, xem B1.2), nhưng bài không hề xuất hiện trên
-    // trang public vì trang đó chỉ liệt kê PUBLISHED (ContentCountResponse
-    // "Help Center" -- PUBLISHED + helpcenterEnabled + PUBLIC_ARTICLE).
-    // Người dùng tưởng đã bật thành công mà không hiểu vì sao không thấy.
-    // Khi CHỈ chọn đúng 1 item và item đó đã "Live" thật sự (PUBLISHED +
-    // helpcenterEnabled), đổi hẳn qua "Open" để không còn mơ hồ; các case
-    // còn lại (chưa live, hoặc chọn nhiều item) giữ nguyên 2 nút bật/tắt,
-    // kèm cảnh báo nếu có item chưa publish trong lô đang chọn.
     hasPermission("knowledge:draft_articles") &&
       (() => {
         const singleLive =

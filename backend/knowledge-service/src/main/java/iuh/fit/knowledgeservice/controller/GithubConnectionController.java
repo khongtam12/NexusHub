@@ -19,20 +19,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Giai đoạn B5 (knowledge-b5-github-oauth-connector-plan-v0.1.md) -- luồng
- * "Connect GitHub account" (đọc được repo riêng tư), song song với connector
- * "public repo, dán tay owner/repo" đã có ở B4 (không đổi, không đụng ở
- * đây).
- *
- * <p>Callback KHÔNG phải GitHub gọi thẳng vào đây -- GitHub redirect trình
- * duyệt người dùng sang 1 trang FRONTEND cố định (đã cấu hình sẵn trong
- * GitHub App settings), trang đó tự POST lại backend qua apiClient đã xác
- * thực (đã có {@code X-Tenant-Id}/{@code X-User-Id} từ session đang đăng
- * nhập). {@code state} vẫn bắt buộc xác minh (xem
- * {@link GithubOAuthStateService}) để chống 1 link giả mạo gắn nhầm
- * installation_id của kẻ tấn công vào tenant nạn nhân.
- */
 @RestController
 @RequestMapping("/api/v1/knowledge/github")
 public class GithubConnectionController {
@@ -41,10 +27,6 @@ public class GithubConnectionController {
     private final GithubOAuthStateService stateService;
     private final GithubApiClient apiClient;
 
-    // @Value không dùng field injection ở đây (khác các service khác trong
-    // module) vì controller không cần test bằng cách set field trực tiếp
-    // như GithubAppAuth/GithubOAuthStateService -- constructor injection
-    // bình thường là đủ.
     private final String appSlug;
 
     public GithubConnectionController(GithubConnectionService connectionService,
@@ -72,9 +54,6 @@ public class GithubConnectionController {
     public ResponseEntity<GithubConnectionResponse> callback(@RequestHeader("X-Tenant-Id") String tenantId,
             @RequestBody GithubCallbackRequest request) throws Exception {
         GithubOAuthStateService.StatePayload payload = stateService.verify(request.getState());
-        // D7 -- state phải khớp ĐÚNG tenant của session đang gọi, không chỉ
-        // chữ ký hợp lệ. Session khác tenant cầm 1 state hợp lệ (của người
-        // khác, hoặc do lỗi client) không được phép hoàn tất kết nối hộ.
         if (!payload.tenantId().equals(tenantId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "state không khớp tenant hiện tại");
         }

@@ -25,17 +25,11 @@ interface HelpCenterCollectionPageProps {
   collectionSlug: string;
 }
 
-// knowledge-helpcenter-ui-polish-plan-v0.1.md §3.2 (anh 2) + D30 -- trang
-// mot category. Khong co endpoint public rieng cho 1 category: lay ca danh
-// sach roi tim dung muc, va loc bai theo folderId phia client (§5.2) -- du o
-// quy mo hien tai va khong no them be mat API cong khai.
 export function HelpCenterCollectionPage({ tenantId, collectionSlug }: HelpCenterCollectionPageProps) {
   const [contents, setContents] = useState<PublicContentSummary[] | null>(null);
   const [categories, setCategories] = useState<HelpCenterCategory[] | null>(null);
   const [fetchFailed, setFetchFailed] = useState(false);
 
-  // D30 -- UNCATEGORIZED_SLUG khong phai UUID, phai loai tru truoc khi kiem
-  // dinh dang, neu khong trang nhom ao se luon bao loi.
   const isValidSlug = collectionSlug === UNCATEGORIZED_SLUG || UUID_RE.test(collectionSlug);
   const invalidParams = !UUID_RE.test(tenantId) || !isValidSlug;
   const error = invalidParams || fetchFailed;
@@ -97,8 +91,6 @@ export function HelpCenterCollectionPage({ tenantId, collectionSlug }: HelpCente
 
             <div className="mt-8">
               {items.length === 0 ? (
-                // Folder vua bi xoa hoac khong con bai nao cong khai -- trang
-                // rong lich su, khong phai trang trang hay loi JS (bay P11).
                 <Empty description="No articles in this collection yet" />
               ) : (
                 <ArticleRows tenantId={tenantId} items={items} />

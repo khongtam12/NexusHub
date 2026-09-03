@@ -15,10 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Giai đoạn B5 (knowledge-b5-github-oauth-connector-plan-v0.1.md) D1 -- ký
-// JWT RS256 để đổi lấy installation access token. Test bằng RSA keypair TỰ
-// SINH (Java KeyPairGenerator xuất PrivateKey.getEncoded() đúng định dạng
-// PKCS#8 -- không cần key thật của GitHub, không cần gọi mạng).
 class GithubAppAuthTest {
 
     private static KeyPair generateRsaKeyPair() throws Exception {
@@ -60,8 +56,6 @@ class GithubAppAuthTest {
         assertEquals("123456", parsed.getJWTClaimsSet().getIssuer());
     }
 
-    // GitHub giới hạn tối đa 10 phút -- phải nhỏ hơn, không được đúng bằng
-    // hay vượt trần (bị GitHub từ chối JWT).
     @Test
     void signAppJwt_expiresUnder10Minutes() throws Exception {
         KeyPair keyPair = generateRsaKeyPair();
@@ -88,10 +82,6 @@ class GithubAppAuthTest {
         assertTrue(e.getMessage().contains("GITHUB_APP_PRIVATE_KEY"), e.getMessage());
     }
 
-    // Bẫy thực tế nhất: GitHub tải về mặc định là PKCS#1
-    // ("BEGIN RSA PRIVATE KEY"), KeyFactory chỉ đọc được PKCS#8. Thông báo
-    // lỗi phải chỉ đúng lệnh openssl để chuyển đổi, không chỉ nói "sai định
-    // dạng" chung chung.
     @Test
     void signAppJwt_pkcs1FormatKey_throwsErrorWithConversionInstructions() {
         String pkcs1Pem = "-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJBAK...\n-----END RSA PRIVATE KEY-----\n";

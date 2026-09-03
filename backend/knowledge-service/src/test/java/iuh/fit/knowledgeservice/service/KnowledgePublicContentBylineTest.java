@@ -20,7 +20,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-// knowledge-helpcenter-ui-polish-plan-v0.1.md §4 P9, D26/D28.
 @ExtendWith(MockitoExtension.class)
 class KnowledgePublicContentBylineTest {
 
@@ -33,8 +32,6 @@ class KnowledgePublicContentBylineTest {
     @Mock
     private TeammateDirectory teammateDirectory;
 
-    // Mapper THAT (khong mock) -- can no chay de kiem tra ca hop dong
-    // "nhanh danh sach khong tra body" (D36).
     private final KnowledgeMapper mapper = new iuh.fit.knowledgeservice.mapper.KnowledgeMapperImpl();
 
     private KnowledgePublicContentService service() {
@@ -66,7 +63,6 @@ class KnowledgePublicContentBylineTest {
         assertEquals("https://cdn/u1.png", result.get(0).getAuthorAvatarUrl());
     }
 
-    // D36 -- nhanh danh sach KHONG tra body; nhanh chi tiet VAN tra.
     @Test
     void listPublicContent_omitsBody_butDetailKeepsIt() {
         when(contentRepository.findByTenantIdAndTypeAndStatusAndHelpcenterEnabledTrue(any(), any(), any()))
@@ -79,9 +75,6 @@ class KnowledgePublicContentBylineTest {
         assertEquals("Full article body", service().getPublicContent("t1", "c1").getBody());
     }
 
-    // Fail-soft: khong tra duoc ten thi van tra du danh sach bai, chi thieu
-    // byline. Day la ca de vo nhat neu ai do sau nay doi withAuthor() thanh
-    // "khong co tac gia thi bo qua bai".
     @Test
     void listPublicContent_whenLookupEmpty_stillReturnsAllArticles() {
         when(contentRepository.findByTenantIdAndTypeAndStatusAndHelpcenterEnabledTrue(any(), any(), any()))
@@ -94,9 +87,6 @@ class KnowledgePublicContentBylineTest {
         assertNull(result.get(0).getAuthorName());
     }
 
-    // D28 -- chot chan hoi quy: id noi bo va email TUYET DOI khong duoc di ra
-    // route public. Kiem tra tren JSON that, khong phai tren getter (them
-    // field vao DTO ma quen la loi im lang, JSON thi bat duoc).
     @Test
     void publicPayload_neverContainsInternalIdentifiers() throws Exception {
         when(contentRepository.findByTenantIdAndTypeAndStatusAndHelpcenterEnabledTrue(any(), any(), any()))

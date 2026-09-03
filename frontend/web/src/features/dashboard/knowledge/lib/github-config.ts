@@ -1,8 +1,5 @@
 import type { GithubSourceConfig } from "@/services/knowledge-source.service";
 
-// Giai đoạn B4 (knowledge-b4-github-connector-plan-v0.1.md §2) -- cùng khuôn
-// crawl-config.ts (WEBSITE_CRAWL): build/parse tách riêng, dùng chung giữa
-// create-source-modal.tsx và edit-source-modal.tsx.
 
 export interface GithubConfigFormValues {
   owner?: string;
@@ -11,19 +8,12 @@ export interface GithubConfigFormValues {
   includePatterns?: string[];
   excludePatterns?: string[];
   pruneMissing?: boolean;
-  // Giai đoạn B7 (knowledge-b7-github-limits-and-progress-plan-v0.1.md) --
-  // để trống = backend tự dùng trần cứng MAX_ALLOWED_FILES (200).
   maxFiles?: number;
 }
 
 const DEFAULT_BRANCH = "main";
-// Giai đoạn B7 -- tái dùng ĐÚNG con số của Website (MAX_ALLOWED_PAGES),
-// không tự bịa số riêng cho GitHub.
 export const MAX_ALLOWED_GITHUB_FILES = 200;
 
-// Không gửi patterns rỗng (backend tự áp mặc định [".md",".mdx"] nếu thiếu
-// includePatterns -- gửi mảng rỗng sẽ vô tình HIỂU LÀ "không lọc gì", khác
-// nghĩa với "không gửi field").
 export function buildGithubConfig(values: GithubConfigFormValues): GithubSourceConfig {
   const config: GithubSourceConfig = {
     owner: (values.owner ?? "").trim(),

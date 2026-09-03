@@ -13,15 +13,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-/**
- * Giai đoạn D3 (knowledge-w1-master-execution-plan-v1.0.md, §4.2 v0.1) --
- * chế độ SITEMAP: robots.txt -> dòng {@code Sitemap:} -> fallback
- * {@code /sitemap.xml}. Parse {@code <loc>}, đệ quy vào sitemap index tối đa
- * 3 cấp.
- *
- * <p>Dùng Jsoup ở chế độ XML parser -- không thêm thư viện mới (quyết định
- * #5 §3 v0.1). Jsoup đã có sẵn cho việc trích HTML.
- */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -31,11 +22,6 @@ public class SitemapReader {
 
     private final SafeHttpFetcher fetcher;
 
-    /**
-     * Lấy robots.txt của host chứa {@code seedUrl}. Không tải được (404, lỗi
-     * mạng, host chặn) -> trả về bản "không cấm gì": không có robots.txt là
-     * trạng thái hợp lệ và phổ biến, không phải lỗi.
-     */
     public RobotsTxt fetchRobots(String seedUrl) {
         try {
             URI uri = new URI(seedUrl);
@@ -51,10 +37,6 @@ public class SitemapReader {
         }
     }
 
-    /**
-     * Danh sách URL trang lấy từ sitemap. Thứ tự giữ nguyên theo thứ tự gặp,
-     * trùng lặp bị loại (LinkedHashSet).
-     */
     public List<String> collectUrls(String seedUrl, RobotsTxt robots) {
         Set<String> collected = new LinkedHashSet<>();
         Set<String> visitedSitemaps = new LinkedHashSet<>();
@@ -97,8 +79,6 @@ public class SitemapReader {
 
         var doc = Jsoup.parse(new String(raw, StandardCharsets.UTF_8), sitemapUrl, Parser.xmlParser());
 
-        // <sitemapindex> chứa <sitemap><loc>, khác <urlset> chứa <url><loc>.
-        // Phân biệt bằng thẻ CHA của <loc> -- cùng tên thẻ <loc> ở cả 2 loại.
         boolean isIndex = !doc.select("sitemapindex").isEmpty();
         for (var loc : doc.select("loc")) {
             String value = loc.text().trim();

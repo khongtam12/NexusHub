@@ -14,10 +14,6 @@ interface GithubConnectionPanelProps {
   onSourceCreated: () => void;
 }
 
-// Giai đoạn B5 P4 (knowledge-b5-github-oauth-connector-plan-v0.1.md §4.2) --
-// khối trạng thái "Connect GitHub account" (đọc được repo riêng tư), khác
-// hẳn connector "public repo" của B4 (dán tay owner/repo, không cần khối
-// này). Đặt trong ManageSourcesPage khi lọc theo GITHUB.
 export function GithubConnectionPanel({ canManage, onSourceCreated }: GithubConnectionPanelProps) {
   const [connection, setConnection] = useState<GithubConnectionResponse | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
@@ -41,9 +37,6 @@ export function GithubConnectionPanel({ canManage, onSourceCreated }: GithubConn
     setIsConnecting(true);
     try {
       const { installUrl } = await githubConnectionService.getConnectUrl();
-      // Điều hướng cả trang (không phải popup) -- Setup URL của GitHub App
-      // đã khai báo cố định trỏ về app/dashboard/knowledge/github/callback,
-      // đúng khuôn đã đăng ký ở GitHub (P0).
       window.location.href = installUrl;
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to start GitHub connection");

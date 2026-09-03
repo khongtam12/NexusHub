@@ -23,21 +23,6 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Giai đoạn B4 (knowledge-b4-github-connector-plan-v0.1.md) -- connector cho
- * repo GitHub CÔNG KHAI (D1: không nhận token).
- *
- * <p>Giai đoạn B5 P3 (knowledge-b5-github-oauth-connector-plan-v0.1.md, D4)
- * -- mở rộng đọc thêm repo RIÊNG TƯ khi {@code GithubConfig.connectionId} có
- * giá trị: tra installation access token qua {@link GithubConnectionService}
- * rồi gọi GitHub qua {@link GithubApiClient} (có xác thực) thay vì
- * {@link SafeHttpFetcher} (không xác thực, chỉ đọc được repo công khai).
- * Toàn bộ logic discovery/upsert/prune KHÔNG đổi -- chỉ khác Ở ĐÂU lấy
- * bytes.
- *
- * <p>Liệt kê bằng Git Trees API (1 request cho cả repo, D3 của B4), dùng
- * blob SHA có sẵn để bỏ qua file không đổi TRƯỚC KHI tải (D5 của B4).
- */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -62,11 +47,6 @@ public class GithubConnector implements SourceConnector {
     public String sync(String runId, String tenantId, String userId, KnowledgeSource source,
             SourceSyncRunService.RunCounters counters) throws Exception {
         GithubConfig config = GithubConfig.parse(objectMapper, source.getConfig());
-        // null = repo công khai (B4, không đổi); có giá trị = repo riêng tư
-        // (B5) -- getValidInstallationToken tự ném ResponseStatusException
-        // 409 nếu connection đã bị disconnect, đúng ý muốn: cả run FAILED
-        // ngay, không lết qua từng file rồi mới báo (xem javadoc interface
-        // SourceConnector.sync -- lỗi CẤP NGUỒN phải ném ra ngoài).
         String accessToken = config.isAuthenticated() ? connectionService.getValidInstallationToken(tenantId) : null;
 
         String treeUrl = "https://api.github.com/repos/" + config.getOwner() + "/" + config.getRepo()
@@ -76,20 +56,12 @@ public class GithubConnector implements SourceConnector {
                 : fetcher.fetchBytes(treeUrl);
         JsonNode root = objectMapper.readTree(treeBytes);
 
-        // D3 (B4) -- trần cứng, không âm thầm sync thiếu: repo quá lớn để
-        // Trees API liệt kê hết trong 1 request phải NÉM LỖI (cả run
-        // FAILED), đúng tinh thần MAX_ALLOWED_PAGES của CrawlConfig.
         if (root.path("truncated").asBoolean(false)) {
             throw new IllegalStateException(
                     "Repo quá lớn, GitHub Trees API trả về không đủ (truncated=true) -- thu hẹp includePatterns"
                             + " hoặc chọn branch/thư mục con nhỏ hơn");
         }
 
-        // Giai đoạn B7 (knowledge-b7-github-limits-and-progress-plan-v0.1.md,
-        // D1/D5) -- lọc pattern TRƯỚC, đếm xong mới quyết định có chạy tiếp
-        // hay không. Trần dựa trên số file ĐÃ KHỚP pattern (file không khớp
-        // không bao giờ tính) -- kiểm TRƯỚC vòng lặp tải, không chạy dở dang
-        // rồi dừng giữa chừng khi vượt trần.
         List<JsonNode> matchedFiles = new ArrayList<>();
         for (JsonNode entry : root.path("tree")) {
             if (!"blob".equals(entry.path("type").asText())) {
@@ -115,16 +87,10 @@ public class GithubConnector implements SourceConnector {
         for (JsonNode entry : matchedFiles) {
             String path = entry.path("path").asText();
             counters.found++;
-            // File còn khớp pattern trong tree lần này -- tính là "còn thấy"
-            // ngay cả khi nhánh dưới bỏ qua việc tải (unchanged) hoặc lỗi,
-            // để handleMissingPages() không hiểu nhầm là đã bị xoá khỏi repo.
             seenRefs.add(path);
             String blobSha = entry.path("sha").asText();
 
             try {
-                // D5 (B4) -- bỏ qua HẲN việc tải nếu blob SHA không đổi so
-                // với lần sync trước. Đây là lợi ích chính của connector API
-                // so với crawl.
                 if (upserter.isUnchanged(tenantId, source.getId(), path, blobSha)) {
                     counters.unchanged++;
                 } else {
@@ -137,9 +103,6 @@ public class GithubConnector implements SourceConnector {
                 Thread.currentThread().interrupt();
                 throw e;
             } catch (Exception e) {
-                // 1 file lỗi (vd. rate limit 403 giữa chừng) không làm sập
-                // cả run -- đếm rồi đi tiếp, đúng bất biến của
-                // WebsiteCrawlConnector.
                 log.info("File {} lỗi: {}", path, e.getMessage());
                 counters.failed++;
                 if (firstFileError == null) {
@@ -157,19 +120,6 @@ public class GithubConnector implements SourceConnector {
         return firstFileError;
     }
 
-    /**
-     * B5 P3 -- 2 đường lấy nội dung file HOÀN TOÀN KHÁC NHAU, không phải
-     * cùng URL thêm header:
-     * <ul>
-     *   <li>Repo công khai: {@code raw.githubusercontent.com} -- KHÔNG tốn
-     *       rate limit của {@code api.github.com} (D7 của B4).</li>
-     *   <li>Repo riêng tư: {@code raw.githubusercontent.com} không phục vụ
-     *       ổn định nội dung riêng tư qua Bearer token -- phải dùng Contents
-     *       API ({@code api.github.com/.../contents/...}) với
-     *       {@code Accept: application/vnd.github.raw+json} để nhận bytes
-     *       thô thay vì JSON+base64.</li>
-     * </ul>
-     */
     private String fetchContent(GithubConfig config, String path, String accessToken) throws Exception {
         if (accessToken != null) {
             String url = "https://api.github.com/repos/" + config.getOwner() + "/" + config.getRepo()
@@ -183,11 +133,6 @@ public class GithubConnector implements SourceConnector {
         return new String(fetcher.fetchBytes(url), StandardCharsets.UTF_8);
     }
 
-    /**
-     * Mỗi đoạn giữa các "/" tự encode riêng -- KHÔNG encode luôn dấu "/"
-     * phân tách thư mục. Package-private + static -- để test gọi thẳng,
-     * không cần dựng bean (cùng khuôn {@code PdfUploadConnector.extractPdfText}).
-     */
     static String encodePath(String path) {
         String[] segments = path.split("/");
         StringBuilder result = new StringBuilder();
@@ -200,11 +145,6 @@ public class GithubConnector implements SourceConnector {
         return result.toString();
     }
 
-    /**
-     * D8 (B4) -- dòng "# " đầu tiên trong Markdown, không có thì lấy tên
-     * file (bỏ đuôi mở rộng). Package-private + static, cùng lý do với
-     * {@link #encodePath}.
-     */
     static String extractTitle(String body, String path) {
         Matcher matcher = MARKDOWN_H1.matcher(body);
         if (matcher.find()) {

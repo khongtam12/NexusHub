@@ -10,20 +10,10 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Giai đoạn D (§4.2 v0.1) -- đọc {@code KnowledgeSource.config} (JSON) thành
- * tham số crawl. Giữ config ở dạng JSON gộp thay vì chi tiết hoá thành cột
- * riêng, đúng quyết định đã chốt ở {@code knowledge-schema-v0.1.md §4.1}.
- *
- * <p>Nguồn tạo trước Giai đoạn D chỉ có {@code {"url": "..."}} -- không có
- * {@code mode}. Mặc định {@link CrawlMode#SINGLE_PAGE} giữ nguyên hành vi
- * v1 cho các nguồn đó, đúng yêu cầu "giữ nguyên để không phá nguồn đã tạo".
- */
 @Getter
 @Builder
 public class CrawlConfig {
 
-    /** Trần cứng an toàn (§4.2 v0.1) -- vượt thì 400, KHÔNG âm thầm cắt. */
     public static final int MAX_ALLOWED_PAGES = 200;
     public static final int MAX_ALLOWED_DEPTH = 5;
 

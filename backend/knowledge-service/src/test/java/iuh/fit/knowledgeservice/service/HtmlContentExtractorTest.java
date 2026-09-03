@@ -11,9 +11,6 @@ import java.nio.charset.StandardCharsets;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Giai đoạn B (knowledge-w1-master-execution-plan-v1.0.md §B, Xác nhận #1).
-// 3 fixture dưới src/test/resources/html-fixtures/ ứng đúng 3 ca đề bài yêu
-// cầu: có <main>, chỉ có <body>, có <nav>+<footer> dày.
 class HtmlContentExtractorTest {
 
     private static Document parse(String fixtureName, String baseUri) throws IOException {
@@ -28,8 +25,6 @@ class HtmlContentExtractorTest {
         Document doc = parse("with-main.html", "https://docs.example.com/api/auth");
         String markdown = HtmlContentExtractor.toMarkdown(doc);
 
-        // Có dòng trống -- điều kiện tiên quyết để chunker (ai-service, Giai
-        // đoạn A) chạy đúng nhánh chính thay vì rơi vào _split_oversized.
         assertTrue(markdown.contains("\n\n"), "phải có dòng trống ngăn cách đoạn:\n" + markdown);
 
         assertFalse(markdown.contains("Trang chủ"), "không được lẫn text của <nav>:\n" + markdown);
@@ -73,9 +68,6 @@ class HtmlContentExtractorTest {
 
     @Test
     void bodyOnly_fallsBackToBodyAndKeepsMixedInlineTextAroundLink() throws IOException {
-        // Không có <main>/<article>/[role=main]/#content/.content/.markdown-body
-        // -- phải fallback về <body>, và div bọc text-lẫn-<a> không được mất
-        // phần text tự do nằm ngoài thẻ <a>.
         Document doc = parse("body-only.html", "https://shop.example.com/policy");
         String markdown = HtmlContentExtractor.toMarkdown(doc);
 
@@ -102,9 +94,6 @@ class HtmlContentExtractorTest {
 
     @Test
     void helpCenterWidgets_stripsTocAndFeedbackBoilerplateButKeepsRealContent() throws IOException {
-        // Widget mục lục/hỏi phản hồi nằm trong <div> trần ngay bên trong
-        // <main>, không bọc bởi nav/aside/footer -- JUNK_SELECTOR (theo tag)
-        // không bắt được, phải nhờ BOILERPLATE_EXACT (theo text nguyên khối).
         Document doc = parse("help-center-widgets.html", "https://help.example.com/reset-password");
         String markdown = HtmlContentExtractor.toMarkdown(doc);
 

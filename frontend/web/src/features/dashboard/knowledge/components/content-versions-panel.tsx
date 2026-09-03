@@ -10,16 +10,9 @@ import { knowledgeContentService, type ContentVersionResponse } from "@/services
 
 interface ContentVersionsPanelProps {
   contentId: string;
-  // Giai đoạn E4 (knowledge-w1-master-execution-plan-v1.0.md, nối C6) --
-  // restore đổi title/body ở BACKEND; panel này chỉ hiển thị lịch sử, không
-  // giữ state title/body của content. Gọi callback để trang cha (
-  // content-editor-page.tsx) tự load() lại, thấy nội dung mới ngay.
   onRestored: () => void;
 }
 
-// Chỉ ghi version mỗi lần publish (không ghi mỗi lần lưu draft -- xem
-// KnowledgeContentVersion.java), nên danh sách này là lịch sử các lần
-// PUBLISHED, không phải mọi thay đổi.
 const TRIGGER_LABELS: Record<string, string> = { PUBLISH: "Published", EDIT: "Edited", RESTORE: "Restored" };
 
 export function ContentVersionsPanel({ contentId, onRestored }: ContentVersionsPanelProps) {
@@ -87,10 +80,7 @@ export function ContentVersionsPanel({ contentId, onRestored }: ContentVersionsP
                 {TRIGGER_LABELS[v.triggerType ?? "PUBLISH"]} {formatServerTime(v.createdAt)} by{" "}
                 {v.editedBy}
               </span>
-              {/* Bản mới nhất (index 0) chính là trạng thái hiện tại -- snapshot
-                  được ghi SAU khi mutate (KnowledgeContentService.java), nên
-                  restore về nó không có tác dụng nhìn thấy được. Chỉ cho restore
-                  từ phần tử thứ 2 trở đi (§C6 Hai bẫy của kế hoạch). */}
+              {}
               {index > 0 && (
                 <Button
                   size="small"

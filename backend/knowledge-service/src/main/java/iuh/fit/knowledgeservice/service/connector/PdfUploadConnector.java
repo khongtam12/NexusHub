@@ -19,12 +19,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-/**
- * Giai đoạn B3 (knowledge-b3-source-connector-interface-plan-v0.1.md, D4) --
- * tách nguyên văn từ {@code SourceSyncRunner.syncPdf()} (Giai đoạn D6) và
- * {@code extractPdfText()} + 3 helper (Giai đoạn G3). Hành vi giữ y hệt, chỉ
- * đổi chỗ ở.
- */
 @Component
 @RequiredArgsConstructor
 public class PdfUploadConnector implements SourceConnector {
@@ -47,26 +41,10 @@ public class PdfUploadConnector implements SourceConnector {
         }
         counters.found = 1;
         String body = extractPdfText(fetcher.fetchBytes(fileUrl));
-        // PDF: external_ref = fileUrl (§4.1 v0.1) -- 1 source = 1 file = 1 content.
         applyOutcome(counters, upserter.upsertPage(tenantId, userId, source, fileUrl, source.getName(), body, true));
         return null;
     }
 
-    // G3 (knowledge-w1-master-execution-plan-v1.0.md) -- 2 vấn đề của bản cũ
-    // (`new PDFTextStripper().getText(document)` thẳng, không xử lý gì
-    // thêm): (1) không setSortByPosition -- PDF nhiều cột/box lệch thứ tự
-    // đọc theo toạ độ nội bộ thay vì trái-phải-trên-xuống; (2) mỗi dòng PDF
-    // là 1 lần ngắt theo BỀ RỘNG TRANG, không phải ngắt câu -- ghép thẳng
-    // vào chunk mà không nối dòng thì Fin trích dẫn ra những đoạn rời rạc
-    // 1 dòng cụt. Xử lý theo TỪNG TRANG (không phải getText() 1 lần cho cả
-    // tài liệu) để làm được việc thứ 3: phát hiện header/footer lặp lại
-    // trên ≥60% số trang (tên công ty, "Trang X/Y", ghi chú bảo mật...) và
-    // lọc bỏ trước khi ghép đoạn -- nếu không chúng lặp lại y hệt trong MỌI
-    // chunk của tài liệu, làm loãng embedding.
-    // Package-private + static (không dùng field nào của instance) -- để
-    // SourceSyncRunnerTest (nay: PdfUploadConnectorTest) gọi thẳng, không
-    // cần dựng cả bean (fetcher, upserter... không liên quan gì tới việc
-    // trích xuất PDF thuần tuý).
     static String extractPdfText(byte[] pdfBytes) throws java.io.IOException {
         try (PDDocument document = Loader.loadPDF(pdfBytes)) {
             int pageCount = document.getNumberOfPages();
@@ -89,7 +67,6 @@ public class PdfUploadConnector implements SourceConnector {
         }
     }
 
-    /** Dòng xuất hiện (ít nhất 1 lần/trang, không đếm trùng trong cùng trang) trên ≥60% số trang -- header/footer lặp. */
     private static Set<String> findRepeatedLines(List<List<String>> linesByPage, int pageCount) {
         if (pageCount <= 1) {
             return Set.of();
@@ -104,7 +81,6 @@ public class PdfUploadConnector implements SourceConnector {
                 .collect(Collectors.toCollection(HashSet::new));
     }
 
-    /** Dòng không kết thúc bằng dấu câu -> nối dòng sau (cùng 1 đoạn), có kết thúc -> xuống đoạn mới. */
     private static String joinIntoParagraphs(List<List<String>> linesByPage, Set<String> repeatedLines) {
         StringBuilder result = new StringBuilder();
         StringBuilder paragraph = new StringBuilder();

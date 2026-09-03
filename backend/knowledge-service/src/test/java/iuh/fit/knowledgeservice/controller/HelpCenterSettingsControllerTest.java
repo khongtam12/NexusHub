@@ -19,13 +19,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-// knowledge-helpcenter-admin-plan-v0.1.md §4 P2 -- slice test (MockMvc,
-// service mock) khong can DB/gateway that.
-//
-// knowledge-helpcenter-ui-polish-plan-v0.1.md §4 P8 -- da bo logoUrl/
-// primaryColor (D18). Ca "client cu gui thua field da bo" duoc giu lai lam
-// test hoi quy: Spring Boot mac dinh tat FAIL_ON_UNKNOWN_PROPERTIES nen
-// request kieu do PHAI van 200, khong duoc thanh 400.
 @WebMvcTest(HelpCenterSettingsController.class)
 class HelpCenterSettingsControllerTest {
 

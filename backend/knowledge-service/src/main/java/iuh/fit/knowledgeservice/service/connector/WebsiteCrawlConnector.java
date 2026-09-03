@@ -20,17 +20,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashSet;
 import java.util.Set;
 
-/**
- * Giai đoạn B3 (knowledge-b3-source-connector-interface-plan-v0.1.md, D4) --
- * tách nguyên văn từ {@code SourceSyncRunner.syncWebsite()} (Giai đoạn D6).
- * Hành vi giữ y hệt, chỉ đổi chỗ ở.
- */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class WebsiteCrawlConnector implements SourceConnector {
 
-    /** Ghi tiến độ xuống DB sau mỗi N trang -- UI poll 2s cần thấy số nhích. */
     private static final int PROGRESS_FLUSH_EVERY = 5;
 
     private final SourceSyncRunService runService;
@@ -54,13 +48,6 @@ public class WebsiteCrawlConnector implements SourceConnector {
         counters.skipped += discovery.skippedByRobots() + discovery.skippedByFilter();
         runService.saveProgress(runId, counters);
 
-        // Bug tìm thấy khi bàn về việc lọc seed theo includePatterns (xem
-        // SourceContentUpserter.upsertPage() javadoc) -- backfill PHẢI khớp
-        // đúng URL đã cấu hình cho source, không phải "trang xếp đầu danh
-        // sách". Dựa vào vị trí chỉ tình cờ đúng ở SINGLE_PAGE (nơi seed luôn
-        // là trang duy nhất); SITEMAP không hề đưa seed vào discovery.pages()
-        // nên "trang đầu" của nó có thể là bất kỳ URL nào trong sitemap --
-        // sai ngay cả khi KHÔNG đụng gì tới includePatterns.
         String seedUrl = UrlNormalizer.normalize(config.getUrl()).orElse(config.getUrl());
         Set<String> seenRefs = new LinkedHashSet<>();
         String firstPageError = null;
@@ -77,7 +64,6 @@ public class WebsiteCrawlConnector implements SourceConnector {
                     html = result.getBody();
                 }
                 Document doc = Jsoup.parse(new String(html, StandardCharsets.UTF_8), page.url());
-                // Giai đoạn B -- Markdown sạch, KHÔNG doc.body().text().
                 String body = HtmlContentExtractor.toMarkdown(doc);
                 if (body.isBlank()) {
                     counters.skipped++;
@@ -93,13 +79,8 @@ public class WebsiteCrawlConnector implements SourceConnector {
                 Thread.currentThread().interrupt();
                 throw e;
             } catch (Exception e) {
-                // 1 trang lỗi không làm hỏng cả run -- đếm rồi đi tiếp.
                 log.info("Trang {} lỗi: {}", page.url(), e.getMessage());
                 counters.failed++;
-                // Giữ lỗi ĐẦU TIÊN để hiển thị cùng trạng thái PARTIAL. Không
-                // có dòng này thì UI chỉ thấy "PARTIAL" trống trơn và người
-                // dùng phải mò log server mới biết vì sao (phát hiện khi test
-                // SSRF ở Giai đoạn D: 3 run PARTIAL mà lastError đều null).
                 if (firstPageError == null) {
                     firstPageError = page.url() + " -> " + e.getMessage();
                 }

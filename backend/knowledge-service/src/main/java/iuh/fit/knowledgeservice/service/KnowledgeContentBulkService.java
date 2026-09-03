@@ -10,13 +10,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.ArrayList;
 import java.util.List;
 
-// Epic 1.7 -- knowledge-api-contract-v0.1.md §2. Best-effort per-id, không
-// all-or-nothing. Bean RIÊNG (không phải method nội bộ của
-// KnowledgeContentService) -- gọi contentService.publishContent(...) từ đây
-// đi qua proxy Spring thật, nên @Transactional trên từng method đích áp dụng
-// đúng cho từng id độc lập. Gọi self-invocation (this.publishContent(...) từ
-// trong cùng class) sẽ BỎ QUA proxy và mất transaction -- đây là lý do tách
-// bean, không phải thừa thãi.
 @Service
 public class KnowledgeContentBulkService {
     private final KnowledgeContentService contentService;
@@ -33,9 +26,6 @@ public class KnowledgeContentBulkService {
                 && (request.getTargetFolderId() == null || request.getTargetFolderId().isBlank())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "targetFolderId is required for MOVE");
         }
-        // B0.4 (knowledge-b0-index-sync-fix-plan-v0.1.md §4) -- bulk đổi
-        // trạng thái kênh, khớp "Change AI Agent state"/"Change Copilot
-        // state" của Intercom.
         boolean isChannelAction = request.getAction() == iuh.fit.knowledgeservice.dto.request.BulkActionType.SET_FIN_ENABLED
                 || request.getAction() == iuh.fit.knowledgeservice.dto.request.BulkActionType.SET_COPILOT_ENABLED
                 || request.getAction() == iuh.fit.knowledgeservice.dto.request.BulkActionType.SET_HELPCENTER_ENABLED;
@@ -54,16 +44,10 @@ public class KnowledgeContentBulkService {
                     case ARCHIVE -> contentService.archiveContent(tenantId, id);
                     case DELETE -> contentService.deleteContent(tenantId, id);
                     case MOVE -> contentService.changeFolder(tenantId, id, request.getTargetFolderId());
-                    // Đi qua updateContent() -- KHÔNG tự set field + save
-                    // thẳng vào repository, sẽ tái tạo lại đúng lỗi B0-A
-                    // (sửa content PUBLISHED không đồng bộ chỉ mục AI).
                     case SET_FIN_ENABLED -> contentService.updateContent(tenantId, id,
                             UpdateContentRequest.builder().finEnabled(request.getChannelValue()).build(), userId);
                     case SET_COPILOT_ENABLED -> contentService.updateContent(tenantId, id,
                             UpdateContentRequest.builder().copilotEnabled(request.getChannelValue()).build(), userId);
-                    // updateContent() tự chặn (400) item không phải
-                    // PUBLIC_ARTICLE -- rơi vào ResponseStatusException bên
-                    // dưới, thành 1 dòng failed lẻ, không chặn cả lô.
                     case SET_HELPCENTER_ENABLED -> contentService.updateContent(tenantId, id,
                             UpdateContentRequest.builder().helpcenterEnabled(request.getChannelValue()).build(), userId);
                 }

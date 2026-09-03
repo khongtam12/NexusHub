@@ -27,11 +27,6 @@ import { buildFolderTreeData } from "../lib/folder-tree";
 
 const { Dragger } = Upload;
 
-// D-UI1 (knowledge-b5-github-oauth-connector-plan-v0.1.md) -- nhãn phải nói
-// rõ "public repo, không đăng nhập" NGAY tại điểm chọn, không đợi vào form
-// mới thấy dòng chú thích. Người dùng phản hồi 2026-08-31: tưởng đây là
-// "Connect GitHub account" (OAuth, chọn cả repo riêng tư) -- nhãn cũ "GitHub"
-// trần trụi gây đúng hiểu lầm đó.
 const CONNECTOR_LABELS: Record<ConnectorKind, string> = {
   WEBSITE_CRAWL: "Website",
   PDF_UPLOAD: "PDF file",
@@ -47,45 +42,28 @@ function formatBytes(bytes: number): string {
 }
 
 interface CreateSourceModalProps {
-  // F2 (knowledge-f2-sources-tabs-plan-v0.1.md §5 F2.4) -- CTA "Upload
-  // document" ở card Documents mở modal với connector = PDF_UPLOAD sẵn.
-  // Optional, mặc định WEBSITE_CRAWL giữ nguyên hành vi cũ.
   initialConnectorKind?: ConnectorKind;
-  // F3 (knowledge-f3-unified-new-content-plan-v0.1.md §4.2 D6) -- bật khi
-  // vào từ lưới chọn nguồn (đã chọn connector ở bước trước, hỏi lại là
-  // thừa) -- ẩn dropdown "Source type", thay bằng dòng chữ tĩnh. 2 điểm
-  // vào cũ (Sources CTA, trang Manage "New source") không truyền cờ này,
-  // vẫn cho sửa lại như trước.
   lockConnectorKind?: boolean;
   onClose: () => void;
-  // Giai đoạn B7 (knowledge-b7-github-limits-and-progress-plan-v0.1.md, D6/
-  // D7) -- kèm sourceId+runId để nơi gọi seed activeRuns, cho
-  // SourceProgressCell hiện tiến trình NGAY lúc vừa tạo. Cả 2 đều optional:
-  // nhánh PDF batch (nhiều source/run 1 lúc, không có "1 runId duy nhất")
-  // gọi onCreated() trống, giữ nguyên hành vi cũ.
   onCreated: (sourceId?: string, runId?: string) => void;
 }
 
 interface FormValues {
   connectorKind: ConnectorKind;
   name: string;
-  url?: string; // WEBSITE_CRAWL
-  // Giai đoạn E1 -- chỉ áp dụng khi connectorKind = WEBSITE_CRAWL.
+  url?: string;
   mode?: CrawlMode;
   maxPages?: number;
   maxDepth?: number;
   includePatterns?: string[];
   excludePatterns?: string[];
   pruneMissing?: boolean;
-  // Giai đoạn B4 -- chỉ áp dụng khi connectorKind = GITHUB.
   owner?: string;
   repo?: string;
   branch?: string;
-  // Giai đoạn B7 -- để trống = backend tự dùng trần cứng (200).
   maxFiles?: number;
   contentType: ContentType;
   folderId?: string;
-  // Giai đoạn G1 (knowledge-w1-master-execution-plan-v1.0.md, §DEC-1).
   autoPublish?: boolean;
   defaultFinEnabled?: boolean;
   defaultCopilotEnabled?: boolean;
@@ -153,10 +131,6 @@ function FileRow({
   );
 }
 
-// PDF_UPLOAD / WEBSITE_CRAWL / GITHUB (Giai đoạn B4, chỉ repo công khai --
-// xem knowledge-b4-github-connector-plan-v0.1.md D1) là 3 connector thật.
-// Confluence/Notion/Guru đã bỏ khỏi UI (không có backend, không có kế hoạch
-// gần -- xem thảo luận 2026-08-31), không còn "coming soon" nào ở đây nữa.
 export function CreateSourceModal({
   initialConnectorKind,
   lockConnectorKind,
@@ -168,18 +142,12 @@ export function CreateSourceModal({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { items, addFiles, removeItem, retryItem, reset } = useFileUploadQueue();
 
-  // Giai đoạn E1 -- wizard chỉ áp dụng cho WEBSITE_CRAWL (D làm crawl nhiều
-  // trang cho connector này; PDF_UPLOAD giữ nguyên luồng batch-upload 1
-  // bước, không có gì để "chế độ crawl" áp dụng lên).
   const [websiteStep, setWebsiteStep] = useState(0);
   const [crawlMode, setCrawlMode] = useState<CrawlMode>("SINGLE_PAGE");
   const websiteStepLabels = crawlMode === "SINGLE_PAGE" ? ["URL", "Mode", "Review"] : ["URL", "Mode", "Limits", "Review"];
   const currentStepLabel = websiteStepLabels[websiteStep];
   const isReviewStep = currentStepLabel === "Review";
 
-  // F7 (knowledge-f7-source-folder-assignment-plan-v0.1.md §1) -- chọn
-  // folder có sẵn HOẶC tạo mới ngay trong modal, áp dụng cho cả batch
-  // (mọi source tạo ở lần submit này vào cùng 1 folder).
   const { folders, reload: reloadFolders } = useKnowledgeFolders();
   const [newFolderName, setNewFolderName] = useState("");
   const [isCreatingFolder, setIsCreatingFolder] = useState(false);
@@ -190,8 +158,6 @@ export function CreateSourceModal({
     if (!name) return;
     setIsCreatingFolder(true);
     try {
-      // Tạo làm con của folder đang chọn trong dropdown (chưa chọn gì ->
-      // tạo ở root) -- đúng ngữ nghĩa "tạo sub-folder ngay tại đây".
       const parentId = form.getFieldValue("folderId") ?? null;
       const created = await knowledgeFolderService.createFolder({ parentId, name });
       await reloadFolders();
@@ -205,10 +171,6 @@ export function CreateSourceModal({
     }
   };
 
-  // F6 (knowledge-f6-source-upload-plan-v0.1.md §3.4) -- mỗi file PDF là 1
-  // KnowledgeSource riêng (mô hình backend vốn 1:1 fileUrl<->source), nên
-  // đợi hết upload xong (done/error) rồi mới cho submit -- tránh bỏ sót
-  // silent các file còn "queued"/"uploading" lúc đóng modal.
   const hasPendingUploads = items.some((it) => it.status === "uploading" || it.status === "queued");
   const doneItems = items.filter((it) => it.status === "done" && it.url);
   const pdfSubmitDisabled = connectorKind === "PDF_UPLOAD" && (hasPendingUploads || doneItems.length === 0);
@@ -220,19 +182,12 @@ export function CreateSourceModal({
     for (const r of rejected) {
       toast.error(`${r.file.name}: ${r.reason}`);
     }
-    return false; // luôn tự quản lý upload qua hàng đợi, không để antd tự upload
+    return false;
   };
 
-  // F8 (knowledge-f8-source-content-visibility-plan-v0.1.md §1) -- tạo
-  // source xong tự sync ngay (không bắt người dùng qua trang Manage bấm
-  // Sync tay chỉ để lần đầu content xuất hiện). 3 trạng thái riêng: tạo+sync
-  // đều thành -> "synced"; tạo được nhưng sync lỗi -> vẫn còn source, báo rõ
-  // để tự Sync lại ở Manage; tạo thất bại hẳn -> "failed".
   interface CreateAndSyncResult {
     outcome: "synced" | "syncFailed" | "createFailed";
     sourceId?: string;
-    // Giai đoạn B7 (D6) -- undefined nếu sync thất bại thẳng lúc gọi (không
-    // có run nào để theo dõi) hoặc tạo source thất bại hẳn.
     runId?: string;
   }
 
@@ -283,9 +238,6 @@ export function CreateSourceModal({
     let syncFailed = 0;
     let createFailed = 0;
 
-    // Pool giới hạn song song, cùng nguyên tắc với hàng đợi upload (F6 §3.2)
-    // -- mỗi worker tạo XONG 1 file thì sync ngay file đó rồi mới nhận file
-    // tiếp theo, không tách thành 2 pha (tạo hết rồi mới sync hết).
     const CREATE_CONCURRENCY = 3;
     let cursor = 0;
     const worker = async () => {
@@ -315,8 +267,6 @@ export function CreateSourceModal({
       return;
     }
     reportBatchResult(synced, syncFailed, createFailed);
-    // D7 -- batch nhiều source/run 1 lúc, không có "1 runId duy nhất" để
-    // theo dõi -- giữ nguyên hành vi cũ (không tiến trình live).
     onCreated();
   };
 
@@ -340,9 +290,6 @@ export function CreateSourceModal({
     if (result.outcome === "syncFailed") {
       toast.warning("Source created, but the first sync failed — retry from Manage sources");
     } else {
-      // Giai đoạn B7 (D9) -- syncSource() trả 202 NGAY, sync còn chạy nền --
-      // "and synced" (thì quá khứ) SAI ngay cả với SINGLE_PAGE, vì crawl vẫn
-      // luôn chạy async, không đồng bộ xong trước khi toast này hiện.
       toast.success("Source created — syncing…");
     }
     onCreated(result.sourceId, result.runId);
@@ -385,8 +332,6 @@ export function CreateSourceModal({
     await submitWebsiteSource(values);
   };
 
-  // Trường của TỪNG bước wizard -- validate riêng bước hiện tại trước khi
-  // cho Next, không đợi tới lúc submit mới báo lỗi ở 1 bước đã lùi qua.
   const fieldsForStep = (label: string): string[] => {
     switch (label) {
       case "URL":
@@ -405,7 +350,6 @@ export function CreateSourceModal({
       await form.validateFields(fieldsForStep(currentStepLabel));
       setWebsiteStep((s) => s + 1);
     } catch {
-      // antd tự hiện lỗi field ngay trong form -- không cần toast thêm.
     }
   };
 
@@ -467,7 +411,6 @@ export function CreateSourceModal({
           maxPages: 50,
           maxDepth: 3,
           pruneMissing: false,
-          // Giai đoạn G1 -- mặc định tắt cả ba, không đổi hành vi cũ.
           autoPublish: false,
           defaultFinEnabled: false,
           defaultCopilotEnabled: false,
@@ -514,8 +457,7 @@ export function CreateSourceModal({
               className="mb-5"
             />
 
-            {/* Bước 1: URL — luôn render (form giữ giá trị qua các bước), chỉ
-                ẩn/hiện bằng CSS để antd Form không mất field state. */}
+            {}
             <div className={currentStepLabel === "URL" ? "" : "hidden"}>
               <Form.Item name="name" label="Name" rules={[{ required: true, message: "Enter a name" }]}>
                 <Input placeholder="e.g. Product handbook" />
@@ -525,7 +467,7 @@ export function CreateSourceModal({
               </Form.Item>
             </div>
 
-            {/* Bước 2: Mode */}
+            {}
             <div className={currentStepLabel === "Mode" ? "" : "hidden"}>
               <Form.Item name="mode" label="Crawl mode" rules={[{ required: true }]}>
                 <Select
@@ -538,7 +480,7 @@ export function CreateSourceModal({
               </div>
             </div>
 
-            {/* Bước 3: Limits & patterns — chỉ khi mode != SINGLE_PAGE */}
+            {}
             {crawlMode !== "SINGLE_PAGE" && (
               <div className={currentStepLabel === "Limits" ? "" : "hidden"}>
                 <div className="grid grid-cols-2 gap-3">
@@ -673,9 +615,7 @@ export function CreateSourceModal({
           </>
         )}
 
-        {/* Review (Website) hoặc luôn hiện (PDF, GitHub): folder + content
-            type. Với Website, đây là bước cuối cùng của wizard -- gộp cả
-            tóm tắt config. */}
+        {}
         <div className={connectorKind === "WEBSITE_CRAWL" && !isReviewStep ? "hidden" : ""}>
           {connectorKind === "WEBSITE_CRAWL" && (
             <Form.Item shouldUpdate className="mb-4">
@@ -750,10 +690,7 @@ export function CreateSourceModal({
             />
           </Form.Item>
 
-          {/* Giai đoạn G1 (knowledge-w1-master-execution-plan-v1.0.md,
-              §Ràng buộc bắt buộc của G1/G2) -- cảnh báo NGUYÊN VĂN theo kế
-              hoạch, không phải diễn giải lại. Rào an toàn bắt buộc phải làm
-              cùng lúc với backend, không hoãn. */}
+          {}
           <Form.Item name="autoPublish" valuePropName="checked" className="mb-1">
             <Checkbox>Automatically publish content from this source</Checkbox>
           </Form.Item>
