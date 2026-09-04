@@ -26,14 +26,7 @@ public class EmailService {
     private final JavaMailSender mailSender;
     private final EmailTemplateService emailTemplateService;
 
-    /**
-     * Render template rồi gửi email HTML.
-     *
-     * @param to           Địa chỉ email người nhận
-     * @param subject      Tiêu đề email
-     * @param templateType Loại template (xác định file HTML)
-     * @param variables    Các biến động được inject vào template
-     */
+
     public void sendTemplatedEmail(
             String to,
             String subject,
@@ -44,10 +37,7 @@ public class EmailService {
         sendRawHtml(to, subject, htmlContent);
     }
 
-    /**
-     * Gửi email HTML thuần (fallback nếu không dùng template).
-     * Không nên gọi trực tiếp từ bên ngoài service này trong hầu hết trường hợp.
-     */
+
     public void sendRawHtml(String to, String subject, String htmlBody) throws MessagingException {
         MimeMessage message = mailSender.createMimeMessage();
         MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");

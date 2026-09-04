@@ -201,15 +201,24 @@ public class ChannelService {
     public EmailChannelVerificationResponse verifyEmailChannel(String email) {
         return tenantChannelRepository.findAll().stream()
                 .filter(c -> c.getChannelType() == ChannelType.EMAIL)
+                .filter(c -> c.isActive() && c.getDeletedAt() == null)
                 .filter(c -> c.getConfig() != null && email.equalsIgnoreCase((String) c.getConfig().get("email")))
                 .findFirst()
-                .map(c -> EmailChannelVerificationResponse.builder()
+                .map(c -> {
+                            String targetInboxId = c.getConfig() != null
+                                    ? (String) c.getConfig().get("targetInboxId")
+                                    : null;
+
+
+                            return EmailChannelVerificationResponse.builder()
                         .valid(true)
                         .channelId(c.getId())
                         .tenantId(c.getTenantId())
+                                    .targetInboxId(targetInboxId)
                         .isActive(c.isActive())
                         .config(c.getConfig())
-                        .build())
+                        .build();
+                })
                 .orElse(EmailChannelVerificationResponse.builder().valid(false).build());
     }
 

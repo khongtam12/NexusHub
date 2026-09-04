@@ -28,9 +28,9 @@ func (r *messageRepository) Create(ctx context.Context, msg *domain.Message) err
 	}
 
 	if msg.CreatedAt.IsZero() {
-		msg.CreatedAt = time.Now()
+		msg.CreatedAt = time.Now().UTC()
 	}
-	msg.UpdatedAt = time.Now()
+	msg.UpdatedAt = time.Now().UTC()
 	_, err := r.collection.InsertOne(ctx, msg)
 	return err
 }
@@ -82,7 +82,7 @@ func (r *messageRepository) UpdateStatus(ctx context.Context, messageID string, 
 	_, err := r.collection.UpdateOne(
 		ctx,
 		bson.M{"_id": messageID},
-		bson.M{"$set": bson.M{"delivery_status": status, "updated_at": time.Now()}},
+		bson.M{"$set": bson.M{"delivery_status": status, "updated_at": time.Now().UTC()}},
 	)
 	return err
 }

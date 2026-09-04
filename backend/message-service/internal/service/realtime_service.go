@@ -22,7 +22,7 @@ func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspa
 		Scope:       "conversation",
 		ScopeID:     conversationID,
 		WorkspaceID: workspaceID,
-		Timestamp:   time.Now(),
+		Timestamp:   time.Now().UTC(),
 		Data: map[string]any{
 			"messageId":         msgID,
 			"id":                msgID,
@@ -78,7 +78,7 @@ func (s *RealtimeService) BroadcastConversationUpdated(conversationID, workspace
 		Scope:       "conversation",
 		ScopeID:     conversationID,
 		WorkspaceID: workspaceID,
-		Timestamp:   time.Now(),
+		Timestamp:   time.Now().UTC(),
 		Data:        data,
 	}
 
@@ -108,7 +108,7 @@ func (s *RealtimeService) BroadcastAIProcessEvent(conversationID string, payload
 		Type:      "ai.process",
 		Scope:     "conversation",
 		ScopeID:   conversationID,
-		Timestamp: time.Now(),
+		Timestamp: time.Now().UTC(),
 		Data:      payload,
 	}
 	s.hub.Broadcast("conversation:"+conversationID, event)

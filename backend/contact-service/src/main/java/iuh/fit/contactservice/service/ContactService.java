@@ -471,16 +471,26 @@ public class ContactService {
     }
     @Transactional
     public String getOrCreateEmailContact(String tenantId, String email, String name) {
-        // 1. Tìm contact có sẵn theo tenantId và email
         Optional<Contact> existing = contactRepository.findFirstByTenantIdAndEmail(tenantId, email);
         if (existing.isPresent()) {
             return existing.get().getId();
         }
 
-        // 2. Nếu chưa có -> Tạo Contact mới
+        String cleanedName = name;
+        if (cleanedName != null) {
+            if (cleanedName.contains("<")) {
+                cleanedName = cleanedName.substring(0, cleanedName.indexOf('<')).trim();
+            }
+            cleanedName = cleanedName.replaceAll("^\"|\"$", "").trim();
+        }
+        if (cleanedName == null || cleanedName.isBlank()) {
+            cleanedName = email;
+        }
+
+
         Contact newContact = Contact.builder()
                 .tenantId(tenantId)
-                .name(name != null && !name.isBlank() ? name : email)
+                .name(cleanedName)
                 .email(email)
                 .type(ContactType.IDENTIFIED)
                 .status(ContactStatus.ACTIVE)

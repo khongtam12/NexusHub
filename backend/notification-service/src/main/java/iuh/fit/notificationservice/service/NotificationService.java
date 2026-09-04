@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -24,6 +25,9 @@ public class NotificationService {
     public NotificationResponse sendNotification(NotificationRequest request) {
         String notificationId = "NTF-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
 
+        boolean hasEmail = request.getChannelType() == NotificationType.EMAIL 
+                || request.getChannelType() == NotificationType.BOTH;
+
         Notification notification = Notification.builder()
                 .id(notificationId)
                 .tenantId(request.getTenantId())
@@ -33,20 +37,25 @@ public class NotificationService {
                 .body(request.getBody())
                 .channelType(request.getChannelType())
                 .payload(request.getPayload())
+                .isRead(false)
                 .deliveryStatus(DeliveryStatus.PENDING)
+                .createdAt(LocalDateTime.now(ZoneOffset.UTC))
                 .build();
 
-        // Save initial record
         Notification saved = notificationRepository.save(notification);
 
-        boolean emailSuccess = true;
-        boolean hasEmail = request.getChannelType() == NotificationType.EMAIL || request.getChannelType() == NotificationType.BOTH;
-
-        if (hasEmail) {
+        boolean emailSuccess = false;
+        if (hasEmail && request.getRecipientEmail() != null && !request.getRecipientEmail().isBlank()) {
             try {
-                emailService.sendRawHtml(request.getRecipientEmail(), request.getTitle(), request.getBody());
+                emailService.sendRawHtml(
+                    request.getRecipientEmail(),
+                    request.getTitle(),
+                    request.getBody()
+                );
+                emailSuccess = true;
+                log.info("[Notification] Email sent successfully to {}", request.getRecipientEmail());
             } catch (Exception e) {
-                log.error("Failed to send email for notification {}", notificationId, e);
+                log.error("[Notification] Failed to send email to {}: {}", request.getRecipientEmail(), e.getMessage());
                 emailSuccess = false;
             }
         }
@@ -55,14 +64,14 @@ public class NotificationService {
         if (hasEmail) {
             if (emailSuccess) {
                 saved.setDeliveryStatus(DeliveryStatus.SENT);
-                saved.setSentAt(LocalDateTime.now());
+                saved.setSentAt(LocalDateTime.now(ZoneOffset.UTC));
             } else {
                 saved.setDeliveryStatus(DeliveryStatus.FAILED);
             }
         } else {
             // In-app notifications are instantly available once saved to repository
             saved.setDeliveryStatus(DeliveryStatus.SENT);
-            saved.setSentAt(LocalDateTime.now());
+            saved.setSentAt(LocalDateTime.now(ZoneOffset.UTC));
         }
 
         Notification updated = notificationRepository.save(saved);
@@ -92,7 +101,7 @@ public class NotificationService {
                 .orElseThrow(() -> new IllegalArgumentException("Notification not found with id: " + id));
 
         notification.setRead(true);
-        notification.setReadAt(LocalDateTime.now());
+        notification.setReadAt(LocalDateTime.now(ZoneOffset.UTC));
         Notification updated = notificationRepository.save(notification);
         return mapToResponse(updated);
     }

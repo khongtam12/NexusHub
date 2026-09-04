@@ -16,7 +16,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.ZoneOffset;
 
 @Slf4j
 @Component
@@ -44,15 +44,15 @@ public class RedisMessageSubscriber implements MessageListener {
             Conversation conv = conversationRepository.findByIdWithInbox(event.getConversationId()).orElse(null);
             if (conv != null) {
                 LocalDateTime localTime = event.getSentAt() != null
-                        ? LocalDateTime.ofInstant(event.getSentAt(), ZoneId.of("UTC"))
-                        : LocalDateTime.now();
+                        ? LocalDateTime.ofInstant(event.getSentAt(), ZoneOffset.UTC)
+                        : LocalDateTime.now(ZoneOffset.UTC);
 
                 // Chỉ cập nhật lastMessage nếu không phải ghi chú nội bộ
                 if (!Boolean.TRUE.equals(event.getIsInternal())) {
                     conv.setLastMessageContent(event.getContent());
                     conv.setLastMessageSentAt(localTime);
                     conv.setLastMessageSenderType(event.getSenderType());
-                    conv.setUpdatedAt(LocalDateTime.now());
+                    conv.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
                     conv.setUnreadCount(0);
 
                     if ("AGENT".equals(event.getSenderType())

@@ -49,9 +49,9 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 		msg.DeliveryStatus = domain.DeliveryStatusPending
 	}
 	if msg.CreatedAt.IsZero() {
-		msg.CreatedAt = time.Now()
+		msg.CreatedAt = time.Now().UTC()
 	}
-	msg.SentAt = time.Now()
+	msg.SentAt = time.Now().UTC()
 
 	err := s.messageRepo.Create(ctx, msg)
 	if err != nil {

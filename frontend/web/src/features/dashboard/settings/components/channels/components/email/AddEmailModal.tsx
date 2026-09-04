@@ -5,6 +5,7 @@ import { X, Loader2 } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
 import { channelService } from "@/services/channel.service";
 import { toast } from "@/components/ui/toast";
+import { conversationService } from "@/services/conversation.service";
 
 interface AddEmailModalProps {
   tenantId: string;
@@ -21,6 +22,8 @@ export function AddEmailModal({ tenantId, onClose, onSuccess }: AddEmailModalPro
   const [emailAddress, setEmailAddress] = useState("");
   const [autoForward, setAutoForward] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [inboxes, setInboxes] = useState<{ id: string; name: string }[]>([]);
+  const [selectedInboxId, setSelectedInboxId] = useState("");
 
   useEffect(() => {
     try {
@@ -35,6 +38,9 @@ export function AddEmailModal({ tenantId, onClose, onSuccess }: AddEmailModalPro
       }
     } catch { }
   }, [tenantId]);
+  useEffect(() => {
+    conversationService.getInboxesByTenant(tenantId).then(setInboxes);
+  }, [tenantId])
 
   const isValidEmail = emailAddress.trim().length > 3 && emailAddress.includes("@");
 
@@ -54,6 +60,7 @@ export function AddEmailModal({ tenantId, onClose, onSuccess }: AddEmailModalPro
         tenantId,
         channelType: "EMAIL",
         displayName: finalDisplayName,
+        targetInboxId: selectedInboxId || undefined,
         config: {
           email: emailAddress.trim(),
           displayName: finalDisplayName,
@@ -127,6 +134,28 @@ export function AddEmailModal({ tenantId, onClose, onSuccess }: AddEmailModalPro
                 className="w-full bg-[#13151E] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#F48A5B] transition shadow-inner"
               />
             </div>
+
+            {/* Team Inbox Section */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-white tracking-tight">Assign to Team Inbox</h3>
+                <span className="text-[11px] text-[#A1A3AF]">Optional</span>
+              </div>
+              <p className="text-xs text-[#A1A3AF] leading-relaxed">
+                Incoming emails will be routed to this inbox.
+              </p>
+              <select
+                value={selectedInboxId}
+                onChange={(e) => setSelectedInboxId(e.target.value)}
+                className="w-full bg-[#13151E] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#F48A5B] transition"
+              >
+                <option value="">— No inbox assigned —</option>
+                {inboxes.map((inbox) => (
+                  <option key={inbox.id} value={inbox.id}>{inbox.name}</option>
+                ))}
+              </select>
+            </div>
+
 
             {/* Email Preview Box */}
             <div className="rounded-xl border border-[#2E313D] bg-[#13151E] p-4 text-xs space-y-2">

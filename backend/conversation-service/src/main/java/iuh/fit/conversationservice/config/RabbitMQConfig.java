@@ -2,6 +2,7 @@ package iuh.fit.conversationservice.config;
 
 import iuh.fit.conversationservice.dto.event.ContactMergedEvent;
 import iuh.fit.conversationservice.dto.event.EmailInboundEvent;
+import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.support.converter.DefaultJacksonJavaTypeMapper;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
@@ -13,7 +14,12 @@ import java.util.Map;
 
 @Configuration
 public class RabbitMQConfig {
+    public static final String EMAIL_SAVE_TOPIC = "message:email-save-topic";
 
+    @Bean
+    public Queue emailSaveQueue() {
+        return new Queue(EMAIL_SAVE_TOPIC, true);
+    }
     @Bean
     public MessageConverter jsonMessageConverter() {
         DefaultJacksonJavaTypeMapper typeMapper = new DefaultJacksonJavaTypeMapper();

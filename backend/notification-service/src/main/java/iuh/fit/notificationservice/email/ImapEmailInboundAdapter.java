@@ -73,25 +73,24 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort {
                 try {
                     EmailInboundEvent event = parseMessage(msg);
 
-                    // 2. Lọc bỏ email tự động/mạng xã hội rác nếu cần
+
                     if (isIgnoredSpam(event.getFromAddress())) {
                         log.info("[IMAP] Ignored spam/social email from: {}", event.getFromAddress());
-                        // Đánh dấu đã đọc để không xử lý lại
+
                         msg.setFlag(Flags.Flag.SEEN, true);
                         continue;
                     }
 
-                    // 3. Publish Event sang RabbitMQ
+
                     publisher.publishInboundEvent(event);
 
-                    // 4. CHỈ ĐÁNH DẤU SEEN = TRUE SAU KHI ĐÃ GỬI RABBITMQ THÀNH CÔNG!
+
                     msg.setFlag(Flags.Flag.SEEN, true);
 
                     log.info("[IMAP] Successfully processed & published email: subject='{}'", msg.getSubject());
 
                 } catch (Exception e) {
-                    // Nếu lỗi ở bước 1 hoặc 2 hoặc 3, email VẪN GIỮ SEEN = FALSE
-                    // Lần polling 30 giây sau sẽ được xử lý lại (Không bị nuốt tin nhắn)
+
                     log.error("[IMAP] Skip message parse/publish error for subject='{}': {}",
                             msg.getSubject(), e.getMessage(), e);
                 }
@@ -126,7 +125,7 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort {
 
     private EmailInboundEvent parseMessage(Message message) throws Exception {
         Address[] fromAddresses = message.getFrom();
-        String fromRaw = fromAddresses != null && fromAddresses.length > 0 ? fromAddresses[0].toString() : "unknown";
+        String fromRaw = extractName(fromAddresses);
         String fromAddr = extractEmail(fromAddresses);
 
         Address[] toAddresses = message.getRecipients(Message.RecipientType.TO);
@@ -178,6 +177,27 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort {
             }
         }
         return new String[]{text, html};
+    }
+
+    private String extractName(Address[] addresses) {
+        if (addresses == null || addresses.length == 0) return "Unknown";
+        try {
+            if (addresses[0] instanceof InternetAddress internetAddress) {
+                String personal = internetAddress.getPersonal();
+                if (personal != null && !personal.isBlank()) {
+                    return personal.trim().replaceAll("^\"|\"$", "");
+                }
+            }
+            String raw = addresses[0].toString();
+            if (raw.contains("<")) {
+                String namePart = raw.substring(0, raw.indexOf('<')).trim();
+                namePart = namePart.replaceAll("^\"|\"$", "").trim();
+                if (!namePart.isBlank()) return namePart;
+            }
+            return extractEmail(addresses);
+        } catch (Exception e) {
+            return addresses[0].toString();
+        }
     }
 
     private String extractEmail(Address[] addresses) {

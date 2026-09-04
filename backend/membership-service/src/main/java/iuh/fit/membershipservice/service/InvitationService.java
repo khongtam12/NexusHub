@@ -26,6 +26,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -70,7 +71,7 @@ public class InvitationService {
         invitation.setSeatType(rq.getSeatType() != null ? rq.getSeatType() : SeatType.FULL_SEAT);
         invitation.setCustomPermissions(rq.getCustomPermissions());
         invitation.setStatus(TenantInvitationStatus.PENDING);
-        invitation.setExpiresAt(LocalDateTime.now().plusHours(24));
+        invitation.setExpiresAt(LocalDateTime.now(ZoneOffset.UTC).plusHours(24));
         invitation.setPrimaryInbox(rq.getPrimaryInbox());
         invitation.setSecondaryInbox(rq.getSecondaryInbox());
 
@@ -128,8 +129,8 @@ public class InvitationService {
         log.debug("Found invitation id={}, status={}, expiresAt={}", invitation.getId(), invitation.getStatus(),
                 invitation.getExpiresAt());
 
-        if (invitation.getExpiresAt().isBefore(LocalDateTime.now())) {
-            log.warn("Invitation EXPIRED: expiresAt={}, now={}", invitation.getExpiresAt(), LocalDateTime.now());
+        if (invitation.getExpiresAt().isBefore(LocalDateTime.now(ZoneOffset.UTC))) {
+            log.warn("Invitation EXPIRED: expiresAt={}, now={}", invitation.getExpiresAt(), LocalDateTime.now(ZoneOffset.UTC));
             throw new AppException(ErrorCode.INVITATION_EXPIRED);
         }
 
@@ -159,12 +160,12 @@ public class InvitationService {
                 .customRole(invitation.getCustomRole())
                 .customPermissions(invitation.getCustomPermissions())
                 .status(MembershipStatus.ACTIVE)
-                .joinedAt(LocalDateTime.now())
+                .joinedAt(LocalDateTime.now(ZoneOffset.UTC))
                 .build();
         TenantMember tenant = memberRepository.save(tenantMember);
 
         invitation.setStatus(TenantInvitationStatus.ACCEPTED);
-        invitation.setAcceptedAt(LocalDateTime.now());
+        invitation.setAcceptedAt(LocalDateTime.now(ZoneOffset.UTC));
         invitation.setAcceptedBy(user.getId());
         invitationRepository.save(invitation);
         AssignMemberInboxesRequest assign = AssignMemberInboxesRequest.builder()
@@ -213,7 +214,7 @@ public class InvitationService {
 
         invitation.setTokenHash(tokenHash);
 
-        invitation.setExpiresAt(LocalDateTime.now().plusHours(24));
+        invitation.setExpiresAt(LocalDateTime.now(ZoneOffset.UTC).plusHours(24));
         invitationRepository.save(invitation);
         try {
             TenantInvitationCreatedEvent event = TenantInvitationCreatedEvent.builder()
