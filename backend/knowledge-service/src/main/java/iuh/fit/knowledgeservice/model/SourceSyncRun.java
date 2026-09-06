@@ -63,6 +63,22 @@ public class SourceSyncRun {
     @Builder.Default
     private int pagesMissing = 0;
 
+    @Column(name = "images_found", nullable = false, columnDefinition = "integer not null default 0")
+    @Builder.Default
+    private int imagesFound = 0;
+
+    @Column(name = "images_mirrored", nullable = false, columnDefinition = "integer not null default 0")
+    @Builder.Default
+    private int imagesMirrored = 0;
+
+    @Column(name = "images_skipped", nullable = false, columnDefinition = "integer not null default 0")
+    @Builder.Default
+    private int imagesSkipped = 0;
+
+    @Column(name = "videos_skipped", nullable = false, columnDefinition = "integer not null default 0")
+    @Builder.Default
+    private int videosSkipped = 0;
+
     @Column(name = "started_at")
     private LocalDateTime startedAt;
 

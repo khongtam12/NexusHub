@@ -22,6 +22,10 @@ public class SourceSyncRunResponse {
     private int pagesChangedButSkipped;
     private int pagesFailed;
     private int pagesMissing;
+    private int imagesFound;
+    private int imagesMirrored;
+    private int imagesSkipped;
+    private int videosSkipped;
     private LocalDateTime startedAt;
     private LocalDateTime finishedAt;
     private String lastError;

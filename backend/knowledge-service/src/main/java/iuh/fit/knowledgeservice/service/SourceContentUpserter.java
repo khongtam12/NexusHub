@@ -141,7 +141,13 @@ public class SourceContentUpserter {
                 .orElse(false);
     }
 
-    static String sha256(String value) {
+    @Transactional(readOnly = true)
+    public Optional<String> findContentId(String tenantId, String sourceId, String externalRef) {
+        return contentRepository.findByTenantIdAndSourceIdAndExternalRef(tenantId, sourceId, externalRef)
+                .map(KnowledgeContent::getId);
+    }
+
+    public static String sha256(String value) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(digest.digest(value.getBytes(StandardCharsets.UTF_8)));

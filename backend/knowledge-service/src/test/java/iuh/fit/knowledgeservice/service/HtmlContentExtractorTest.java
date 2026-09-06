@@ -7,8 +7,11 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class HtmlContentExtractorTest {
@@ -104,5 +107,138 @@ class HtmlContentExtractorTest {
 
         assertTrue(markdown.contains("# Cách đổi mật khẩu"));
         assertTrue(markdown.contains("Nhập mật khẩu cũ"));
+    }
+
+    @Test
+    void images_plainImgBecomesMarkdownImageWithAbsoluteUrl() throws IOException {
+        Document doc = parse("images.html", "https://blog.example.com/post");
+        String markdown = HtmlContentExtractor.extract(doc).markdown();
+
+        assertTrue(markdown.contains("![Màn hình bước 1](https://blog.example.com/img/step1.png)"),
+                "img thường phải ra markdown ảnh với URL tuyệt đối:\n" + markdown);
+    }
+
+    @Test
+    void images_lazyLoadPrefersDataSrcOverPlaceholderSrc() throws IOException {
+        Document doc = parse("images.html", "https://blog.example.com/post");
+        String markdown = HtmlContentExtractor.extract(doc).markdown();
+
+        assertTrue(markdown.contains("![Màn hình bước 2](https://blog.example.com/img/step2.png)"),
+                "phải ưu tiên data-src, không lấy src placeholder:\n" + markdown);
+        assertFalse(markdown.contains("placeholder.gif"), "không được lẫn URL placeholder:\n" + markdown);
+    }
+
+    @Test
+    void images_imgInsideFigureIsKept() throws IOException {
+        Document doc = parse("images.html", "https://blog.example.com/post");
+        String markdown = HtmlContentExtractor.extract(doc).markdown();
+
+        assertTrue(markdown.contains("![Bước 3](https://cdn.example.com/step3.jpg)"),
+                "ảnh trong <figure> phải được giữ, URL tuyệt đối để nguyên:\n" + markdown);
+    }
+
+    @Test
+    void images_missingAltBecomesEmptyAltText() throws IOException {
+        Document doc = parse("images.html", "https://blog.example.com/post");
+        String markdown = HtmlContentExtractor.extract(doc).markdown();
+
+        assertTrue(markdown.contains("![](https://blog.example.com/img/step4.png)"),
+                "img không có alt phải ra alt rỗng, không phải lỗi:\n" + markdown);
+    }
+
+    @Test
+    void images_srcsetUsesFirstCandidate() throws IOException {
+        Document doc = parse("images.html", "https://blog.example.com/post");
+        String markdown = HtmlContentExtractor.extract(doc).markdown();
+
+        assertTrue(markdown.contains("![Bước 5](https://blog.example.com/img/step5-320.png)"),
+                "srcset phải lấy ứng viên đầu tiên:\n" + markdown);
+        assertFalse(markdown.contains("step5-640"));
+    }
+
+    @Test
+    void images_extractResultListsAllImageUrlsInOrder() throws IOException {
+        Document doc = parse("images.html", "https://blog.example.com/post");
+        List<String> imageUrls = HtmlContentExtractor.extract(doc).imageUrls();
+
+        assertEquals(List.of(
+                "https://blog.example.com/img/step1.png",
+                "https://blog.example.com/img/step2.png",
+                "https://cdn.example.com/step3.jpg",
+                "https://blog.example.com/img/step4.png",
+                "https://blog.example.com/img/step5-320.png",
+                "https://blog.example.com/img/step6.png"
+        ), imageUrls);
+    }
+
+    @Test
+    void images_imgWrappedInLinkWithNoOwnTextIsKept() throws IOException {
+        Document doc = parse("images.html", "https://blog.example.com/post");
+        String markdown = HtmlContentExtractor.extract(doc).markdown();
+
+        assertTrue(markdown.contains("![Bước 6](https://blog.example.com/img/step6.png)"),
+                "ảnh bọc trong <a> không chữ vẫn phải được giữ:\n" + markdown);
+        assertFalse(markdown.contains("step6-full.png"),
+                "phải lấy src của <img>, không phải href của <a> bọc ngoài:\n" + markdown);
+    }
+
+    @Test
+    void videos_youtubeIframe_becomesVideoFence() throws IOException {
+        Document doc = parse("videos.html", "https://blog.example.com/post");
+        String markdown = HtmlContentExtractor.extract(doc).markdown();
+
+        assertTrue(markdown.contains("```video\nyoutube:dQw4w9WgXcQ\n```"),
+                "iframe YouTube phải sinh khối fence video:\n" + markdown);
+    }
+
+    @Test
+    void videos_adIframeFromUnknownDomain_disappearsFromMarkdown() throws IOException {
+        Document doc = parse("videos.html", "https://blog.example.com/post");
+        String markdown = HtmlContentExtractor.extract(doc).markdown();
+
+        assertFalse(markdown.contains("ads.evil.com"), "iframe domain lạ phải biến mất hoàn toàn:\n" + markdown);
+        assertFalse(markdown.contains("```video\n\n```"), "không được sinh fence rỗng cho iframe bị loại");
+    }
+
+    @Test
+    void videos_liteYoutubeFacade_dataVideoIdIsCaptured() throws IOException {
+        Document doc = parse("videos.html", "https://blog.example.com/post");
+        String markdown = HtmlContentExtractor.extract(doc).markdown();
+
+        assertTrue(markdown.contains("```video\nyoutube:9bZkp7q19f0\n```"),
+                "facade lite-youtube (data-video-id) phải được nhận diện:\n" + markdown);
+    }
+
+    @Test
+    void videos_selfHostedVideoTag_isCountedButNotEmbedded() throws IOException {
+        Document doc = parse("videos.html", "https://blog.example.com/post");
+        HtmlContentExtractor.ExtractResult result = HtmlContentExtractor.extract(doc);
+
+        assertFalse(result.markdown().contains("demo.mp4"),
+                "video tự host chưa hỗ trợ, không được xuất hiện trong markdown:\n" + result.markdown());
+        assertEquals(1, result.selfHostedVideoCount());
+    }
+
+    @Test
+    void videos_wistiaIframe_becomesVideoFence() throws IOException {
+        Document doc = parse("videos.html", "https://blog.example.com/post");
+        String markdown = HtmlContentExtractor.extract(doc).markdown();
+
+        assertTrue(markdown.contains("```video\nwistia:vw0v77a3jn\n```"),
+                "iframe Wistia phải sinh khối fence video:\n" + markdown);
+    }
+
+    @Test
+    void videos_ogVideoMeta_isExtractedForFallbackUse() throws IOException {
+        Document doc = parse("videos.html", "https://blog.example.com/post");
+
+        assertEquals("youtube:dQw4w9WgXcQ", HtmlContentExtractor.extractOgVideoEmbed(doc));
+    }
+
+    @Test
+    void videos_ogVideoMeta_missing_returnsNull() throws IOException {
+        Document doc = parse("with-main.html", "https://docs.example.com/api/auth");
+
+        assertNull(HtmlContentExtractor.extractOgVideoEmbed(doc));
     }
 }

@@ -101,6 +101,10 @@ public class SourceSyncRunService {
                 .pagesChangedButSkipped(run.getPagesChangedButSkipped())
                 .pagesFailed(run.getPagesFailed())
                 .pagesMissing(run.getPagesMissing())
+                .imagesFound(run.getImagesFound())
+                .imagesMirrored(run.getImagesMirrored())
+                .imagesSkipped(run.getImagesSkipped())
+                .videosSkipped(run.getVideosSkipped())
                 .startedAt(run.getStartedAt())
                 .finishedAt(run.getFinishedAt())
                 .lastError(run.getLastError())
@@ -118,6 +122,10 @@ public class SourceSyncRunService {
         public int changedButSkipped;
         public int failed;
         public int missing;
+        public int imagesFound;
+        public int imagesMirrored;
+        public int imagesSkipped;
+        public int videosSkipped;
 
         void applyTo(SourceSyncRun run) {
             run.setPagesFound(found);
@@ -128,6 +136,10 @@ public class SourceSyncRunService {
             run.setPagesChangedButSkipped(changedButSkipped);
             run.setPagesFailed(failed);
             run.setPagesMissing(missing);
+            run.setImagesFound(imagesFound);
+            run.setImagesMirrored(imagesMirrored);
+            run.setImagesSkipped(imagesSkipped);
+            run.setVideosSkipped(videosSkipped);
         }
     }
 }
