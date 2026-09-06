@@ -197,19 +197,20 @@ export function KnowledgeNavSidebar() {
 
   const handleDelete = (folder: FolderResponse) => {
     modal.confirm({
-      title: `Delete "${folder.name}"?`,
-      content: "The folder must be empty (no sub-folders or content) — this cannot be undone.",
-      okText: "Delete",
+      title: `Delete "${folder.name}" and everything inside it?`,
+      content:
+        "This permanently deletes every sub-folder and draft item inside this folder. This cannot be undone.",
+      okText: "Delete all",
       okButtonProps: { danger: true },
       onOk: async () => {
         try {
-          await knowledgeFolderService.deleteFolder(folder.id);
-          toast.success("Folder deleted");
+          const result = await knowledgeFolderService.deleteFolder(folder.id, true);
+          toast.success(
+            `Deleted ${result.deletedFolderCount} folder(s) and ${result.deletedContentCount} content item(s)`
+          );
           loadFolders();
         } catch (err) {
-          toast.error(
-            err instanceof ApiError ? err.message : "Folder is not empty — move or delete its contents first"
-          );
+          toast.error(err instanceof ApiError ? err.message : "Cascade delete failed");
         }
       },
     });

@@ -24,11 +24,14 @@ export interface UpdateFolderRequest {
 }
 
 export interface MoveFolderRequest {
-  // null = di chuyển ra root
   newParentId?: string | null;
 }
 
-// Khớp backend/knowledge-service/.../controller/KnowledgeFolderController.java
+export interface DeleteFolderResponse {
+  deletedFolderCount: number;
+  deletedContentCount: number;
+}
+
 class KnowledgeFolderService {
   async createFolder(payload: CreateFolderRequest): Promise<FolderResponse> {
     const response = await apiClient.post<FolderResponse>("/knowledge/folders", payload);
@@ -56,8 +59,11 @@ class KnowledgeFolderService {
     return response.data;
   }
 
-  async deleteFolder(id: string): Promise<void> {
-    await apiClient.delete(`/knowledge/folders/${id}`);
+  async deleteFolder(id: string, cascade = false): Promise<DeleteFolderResponse> {
+    const response = await apiClient.delete<DeleteFolderResponse>(`/knowledge/folders/${id}`, {
+      params: cascade ? { cascade: true } : undefined,
+    });
+    return response.data;
   }
 }
 
