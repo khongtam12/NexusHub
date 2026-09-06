@@ -35,7 +35,8 @@ export function WebWidgetSettings() {
         try {
             setIsLoading(true);
             if (!tenantId) return;
-            const data = await channelService.getChannelsByTenant(tenantId);
+            // Endpoint trả mọi kênh của tenant; không lọc thì kênh Telegram hiện lẫn vào đây.
+            const data = await channelService.getChannelsByType(tenantId, "WEB_WIDGET");
             setChannels(data);
         } catch (err: any) {
             console.error("Lỗi lấy danh sách kênh:", err);

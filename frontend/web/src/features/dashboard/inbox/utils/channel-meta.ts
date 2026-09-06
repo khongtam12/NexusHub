@@ -35,6 +35,15 @@ export function getChannelMeta(channelType?: string): ChannelMeta {
       containerStyle: "bg-rose-500/15 text-rose-400 border border-rose-500/20",
     };
   }
+  if (normalized.includes("telegram")) {
+    return {
+      icon: "✈️",
+      label: "Telegram",
+      badgeBg: "bg-sky-600",
+      textColor: "text-sky-400",
+      containerStyle: "bg-sky-500/15 text-sky-400 border border-sky-500/20",
+    };
+  }
   if (normalized.includes("zalo")) {
     return {
       icon: "📱",
