@@ -244,11 +244,11 @@ export class ConversationService {
   }
   async getInboxesByTenant(tenantId: string): Promise<TeamInboxItem[]> {
     const response = await apiClient.get(`/team-inboxes/tenant/${tenantId}`);
-    return response.data;
+    return Array.isArray(response.data) ? response.data : [];
   }
   async getAllInboxesByMemberId(agentId: string): Promise<TeamInboxItem[]> {
     const response = await apiClient.get(`/team-inboxes/members/${agentId}`);
-    return response.data;
+    return Array.isArray(response.data) ? response.data : [];
   }
 
   async getUnassignedConversations(tenantId: string): Promise<ConversationListItem[]> {
