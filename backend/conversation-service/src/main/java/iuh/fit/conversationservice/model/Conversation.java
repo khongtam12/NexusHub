@@ -29,6 +29,14 @@ public class Conversation {
     @Column(name = "channel_type")
     private String channelType;
 
+    /**
+     * Kênh cụ thể (tenant_channels.id) mà cuộc hội thoại này thuộc về. Một tenant có
+     * thể có nhiều kênh cùng loại (nhiều bot Telegram, nhiều widget), nên channelType
+     * không đủ để biết phải gửi tin trả lời của agent ra đâu.
+     */
+    @Column(name = "channel_id")
+    private String channelId;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "inbox_id")
     private TeamInbox inbox;

@@ -105,6 +105,21 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
 
     Optional<Conversation> findFirstByContactIdOrderByCreatedAtDesc(String contactId);
 
+    /**
+     * Cuộc hội thoại gần nhất của contact TRÊN ĐÚNG KÊNH đó. Một contact có thể
+     * nhắn từ nhiều kênh (nhiều bot Telegram của cùng tenant, hoặc widget và
+     * Telegram sau khi hai contact được merge), nên tra theo mỗi contactId sẽ trả
+     * nhầm cuộc hội thoại của kênh khác và agent trả lời sẽ đi sai đường.
+     */
+    Optional<Conversation> findFirstByContactIdAndChannelIdOrderByCreatedAtDesc(String contactId, String channelId);
+
+    /**
+     * Dành cho dữ liệu tạo trước khi có cột channel_id: khớp tạm theo loại kênh để
+     * không cắt đứt luồng hội thoại đang chạy, sau đó channel_id sẽ được điền vào.
+     */
+    Optional<Conversation> findFirstByContactIdAndChannelIdIsNullAndChannelTypeOrderByCreatedAtDesc(
+            String contactId, String channelType);
+
     @Query("SELECT c FROM Conversation c WHERE c.status != 'RESOLVED' AND " +
                   "(c.lastMessageSentAt < :cutoff OR (c.lastMessageSentAt IS NULL AND c.updatedAt < :cutoff))")
     List<Conversation> findIdleConversations(@Param("cutoff") LocalDateTime cutoff);

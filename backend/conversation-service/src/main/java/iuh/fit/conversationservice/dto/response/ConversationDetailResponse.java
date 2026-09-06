@@ -27,6 +27,7 @@ public class ConversationDetailResponse {
     private String contactStatus;
     private LocalDateTime contactLastActivityAt;
     private String channelType;
+    private String channelId;
     private ConversationStatus status;
     private String assignedAgentId;
     private LocalDateTime createdAt;
