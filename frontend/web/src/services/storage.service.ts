@@ -12,10 +12,14 @@ export interface UploadResponse {
 }
 
 export class StorageService {
-  async uploadViaPresignedUrl(file: File): Promise<UploadResponse> {
+  async uploadViaPresignedUrl(
+    file: File,
+    folder = "chat/attachments",
+    onProgress?: (percent: number) => void
+  ): Promise<UploadResponse> {
     const timestamp = Date.now();
     const cleanFileName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
-    const key = `chat/attachments/${timestamp}_${cleanFileName}`;
+    const key = `${folder}/${timestamp}_${cleanFileName}`;
     const contentType = file.type || "application/octet-stream";
 
     const response = await apiClient.get<PresignedUrlResponse>(
@@ -24,17 +28,23 @@ export class StorageService {
 
     const { uploadUrl, fileUrl } = response.data;
 
-    const s3UploadRes = await fetch(uploadUrl, {
-      method: "PUT",
-      headers: {
-        "Content-Type": contentType,
-      },
-      body: file,
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", uploadUrl);
+      xhr.setRequestHeader("Content-Type", contentType);
+      if (onProgress) {
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+        };
+      }
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve();
+        else reject(new Error(`Direct S3 upload failed with status: ${xhr.status}`));
+      };
+      xhr.onerror = () => reject(new Error("Direct S3 upload failed: network error"));
+      xhr.onabort = () => reject(new Error("Direct S3 upload aborted"));
+      xhr.send(file);
     });
-
-    if (!s3UploadRes.ok) {
-      throw new Error(`Direct S3 upload failed with status: ${s3UploadRes.status}`);
-    }
 
     return {
       id: key,
