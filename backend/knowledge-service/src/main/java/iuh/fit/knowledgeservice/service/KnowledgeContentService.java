@@ -28,6 +28,7 @@ import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentVersionRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeOutboxEventRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
+import iuh.fit.knowledgeservice.service.media.MediaMirrorService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -52,16 +53,19 @@ public class KnowledgeContentService {
     private final KnowledgeOutboxEventRepository outboxRepository;
     private final KnowledgeMapper mapper;
     private final KnowledgeSourceRepository sourceRepository;
+    private final MediaMirrorService mediaMirrorService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public KnowledgeContentService(KnowledgeContentRepository contentRepository,
             KnowledgeContentVersionRepository versionRepository, KnowledgeOutboxEventRepository outboxRepository,
-            KnowledgeMapper mapper, KnowledgeSourceRepository sourceRepository) {
+            KnowledgeMapper mapper, KnowledgeSourceRepository sourceRepository,
+            MediaMirrorService mediaMirrorService) {
         this.contentRepository = contentRepository;
         this.versionRepository = versionRepository;
         this.outboxRepository = outboxRepository;
         this.mapper = mapper;
         this.sourceRepository = sourceRepository;
+        this.mediaMirrorService = mediaMirrorService;
     }
 
     @Transactional
@@ -323,6 +327,8 @@ public class KnowledgeContentService {
     @Transactional
     public void deleteContent(String tenantId, String id) {
         KnowledgeContent content = requireContent(tenantId, id);
+        mediaMirrorService.unlinkContentMedia(content.getId());
+        versionRepository.deleteByContentId(content.getId());
         contentRepository.delete(content);
         publishChangedEvent(content, ContentChangedAction.DELETED);
     }

@@ -11,6 +11,7 @@ import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentVersionRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeOutboxEventRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
+import iuh.fit.knowledgeservice.service.media.MediaMirrorService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -36,10 +37,12 @@ class KnowledgeContentConnectorKindEnrichmentTest {
     private KnowledgeMapper mapper;
     @Mock
     private KnowledgeSourceRepository sourceRepository;
+    @Mock
+    private MediaMirrorService mediaMirrorService;
 
     private KnowledgeContentService service() {
         return new KnowledgeContentService(contentRepository, versionRepository, outboxRepository, mapper,
-                sourceRepository);
+                sourceRepository, mediaMirrorService);
     }
 
     private KnowledgeContent content(String id, String sourceId) {
