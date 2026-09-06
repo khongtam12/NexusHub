@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { Skeleton } from "antd";
 import ReactMarkdown from "react-markdown";
 import { formatServerTime, fromNowServer } from "@/lib/datetime";
+import { videoAwareMarkdownComponents } from "@/components/knowledge/video-embed-block";
+import { rehypeExtractVideoFence } from "@/lib/rehype-video-fence";
 import {
   knowledgePublicService,
   type HelpCenterCategory,
@@ -103,7 +105,9 @@ export function HelpCenterDetailPage({ tenantId, contentId }: HelpCenterDetailPa
             [&_p]:mt-4 [&_pre]:mt-4 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-slate-950 [&_pre]:p-4 [&_pre]:text-slate-100
             [&_ul]:mt-4 [&_ul]:list-disc [&_ul]:pl-6"
         >
-          <ReactMarkdown>{content.body}</ReactMarkdown>
+          <ReactMarkdown rehypePlugins={[rehypeExtractVideoFence]} components={videoAwareMarkdownComponents}>
+            {content.body}
+          </ReactMarkdown>
         </article>
       </div>
     </HelpCenterShell>
