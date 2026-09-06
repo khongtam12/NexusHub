@@ -2,17 +2,31 @@ package iuh.fit.channelservice.mapper;
 
 import iuh.fit.channelservice.client.WorkspaceClient;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
+import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
+import iuh.fit.channelservice.service.TelegramService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class ChannelMapper {
+
+    public static final String MASK = "****";
+
+    /** Các khoá trong config không bao giờ được trả nguyên văn ra API. */
+    private static final Set<String> SECRET_CONFIG_KEYS = Set.of(
+            TelegramService.CONFIG_BOT_TOKEN,
+            TelegramService.CONFIG_WEBHOOK_SECRET);
+
     @Value("${SCRIPT_EMBEDING:http://192.168.100.187:8080/widget.js}")
     private String script;
 
@@ -20,6 +34,19 @@ public class ChannelMapper {
     private final StringRedisTemplate redisTemplate;
 
     public ChannelResponse toChannelResponse(TenantChannel tenantChannel) {
+        // Snippet nhúng chỉ có nghĩa với Web Widget; kênh khác không cần tra appId
+        // (đỡ một lượt Redis + một lượt gọi workspace-service cho mỗi kênh).
+        if (tenantChannel.getChannelType() != ChannelType.WEB_WIDGET) {
+            return ChannelResponse.builder()
+                    .id(tenantChannel.getId())
+                    .tenantId(tenantChannel.getTenantId())
+                    .channelType(tenantChannel.getChannelType())
+                    .displayName(tenantChannel.getDisplayName())
+                    .config(maskSecrets(tenantChannel.getConfig()))
+                    .isActive(tenantChannel.isActive())
+                    .build();
+        }
+
         String appId = tenantChannel.getTenantId();
 
         String appIdKey = "ws:appid:" + tenantChannel.getTenantId();
@@ -65,9 +92,36 @@ public class ChannelMapper {
                 .tenantId(tenantChannel.getTenantId())
                 .channelType(tenantChannel.getChannelType())
                 .displayName(tenantChannel.getDisplayName())
-                .config(tenantChannel.getConfig())
+                .config(maskSecrets(tenantChannel.getConfig()))
                 .isActive(tenantChannel.isActive())
                 .embedScriptSnippet(snippet)
                 .build();
+    }
+
+    /**
+     * Thay giá trị của các khoá bí mật bằng chuỗi đã che. Bot token của Telegram
+     * nằm chung trong config JSONB với các tuỳ chọn hiển thị, mà cả config được
+     * trả thẳng cho frontend, nên phải lọc ở đây trước khi ra khỏi service.
+     */
+    private Map<String, Object> maskSecrets(Map<String, Object> config) {
+        if (config == null || config.isEmpty()) {
+            return config;
+        }
+        Map<String, Object> masked = new HashMap<>(config);
+        for (String key : SECRET_CONFIG_KEYS) {
+            Object value = masked.get(key);
+            if (value != null) {
+                masked.put(key, mask(String.valueOf(value)));
+            }
+        }
+        return masked;
+    }
+
+    /** Giữ lại 4 ký tự cuối để người dùng nhận ra mình đã dán token nào. */
+    private String mask(String secret) {
+        if (secret.length() <= 4) {
+            return MASK;
+        }
+        return MASK + secret.substring(secret.length() - 4);
     }
 }

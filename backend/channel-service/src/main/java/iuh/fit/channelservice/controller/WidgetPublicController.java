@@ -3,6 +3,7 @@ package iuh.fit.channelservice.controller;
 import iuh.fit.channelservice.dto.request.WidgetMessageRequest;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.dto.response.WidgetMessageResponse;
+import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.service.ChannelService;
 import iuh.fit.channelservice.service.WidgetPublicService;
 import lombok.RequiredArgsConstructor;
@@ -22,7 +23,11 @@ public class WidgetPublicController {
     @GetMapping("/config/{channelId}")
     public ResponseEntity<?> getWidgetConfig(@PathVariable String channelId) {
         ChannelResponse channel = channelService.getChannelById(channelId);
-        Boolean isActive = channel != null ? channel.getIsActive() : false;
+        if (channel == null || channel.getChannelType() != ChannelType.WEB_WIDGET) {
+            // Endpoint public: không tiết lộ cấu hình của kênh thuộc loại khác.
+            return ResponseEntity.badRequest().body("Kênh kết nối web Widget không tồn tại");
+        }
+        Boolean isActive = channel.getIsActive();
         if (Boolean.FALSE.equals(isActive)) {
             return ResponseEntity.badRequest().body("Kênh đang ngưng hoạt động");
         }

@@ -1,11 +1,19 @@
 package iuh.fit.channelservice.client;
 
+import iuh.fit.channelservice.dto.response.ApiResponse;
+import iuh.fit.channelservice.dto.response.ConversationDetailResponse;
 import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 @FeignClient(name = "conversation-service", url = "${conversation.service.base-url:http://localhost:8086}")
 public interface ConversationClient {
+
+        /** Dùng để tra kênh gốc của một cuộc hội thoại khi cần gửi tin ra ngoài. */
+        @GetMapping("/api/v1/conversations/{id}")
+        ApiResponse<ConversationDetailResponse> getConversationById(@PathVariable("id") String id);
 
         @PostMapping("/api/v1/conversations/public/active")
         String getOrCreateActiveConversation(

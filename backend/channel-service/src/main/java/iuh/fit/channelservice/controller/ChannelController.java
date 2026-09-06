@@ -3,6 +3,7 @@ package iuh.fit.channelservice.controller;
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
 import iuh.fit.channelservice.dto.request.UpdateChannelRequest;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
+import iuh.fit.channelservice.exception.TelegramApiException;
 import iuh.fit.channelservice.service.ChannelService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -41,5 +42,29 @@ public class ChannelController {
     public ResponseEntity<Void> deleteChannel(@PathVariable String id){
         channelService.deleteChannel(id);
         return ResponseEntity.noContent().build();
+    }
+
+    /** Trạng thái webhook của kênh Telegram: đang nối đúng chỗ chưa, lỗi gần nhất là gì. */
+    @GetMapping("/{id}/telegram/connection")
+    public ResponseEntity<?> getTelegramConnection(@PathVariable String id){
+        try {
+            return ResponseEntity.ok(channelService.getTelegramConnection(id));
+        } catch (TelegramApiException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
+    }
+
+    /** Đăng ký lại webhook (URL công khai đổi, hoặc kênh tạo lúc chưa cấu hình URL). */
+    @PostMapping("/{id}/telegram/reconnect")
+    public ResponseEntity<?> reconnectTelegram(@PathVariable String id){
+        try {
+            return ResponseEntity.ok(channelService.reconnectTelegram(id));
+        } catch (TelegramApiException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return ResponseEntity.badRequest().body(e.getMessage());
+        }
     }
 }

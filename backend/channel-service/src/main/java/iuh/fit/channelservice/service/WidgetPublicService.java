@@ -34,9 +34,17 @@ public class WidgetPublicService {
         private final StorageClient storageClient;
 
         private TenantChannel findChannelByIdentifier(String identifier) {
-                return tenantChannelRepository.findById(identifier)
+                TenantChannel channel = tenantChannelRepository.findById(identifier)
                                 .orElseThrow(() -> new IllegalArgumentException(
                                                 "Kênh kết nối web Widget không tồn tại"));
+
+                // Endpoint widget là public, không cần đăng nhập. Không chặn loại kênh thì
+                // bất kỳ ai biết id của một kênh Telegram cũng bơm được tin nhắn giả mạo
+                // "từ Telegram" vào inbox của tenant đó.
+                if (channel.getChannelType() != iuh.fit.channelservice.model.ChannelType.WEB_WIDGET) {
+                        throw new IllegalArgumentException("Kênh kết nối web Widget không tồn tại");
+                }
+                return channel;
         }
 
         public WidgetMessageResponse processWidgetMessage(WidgetMessageRequest request) {
