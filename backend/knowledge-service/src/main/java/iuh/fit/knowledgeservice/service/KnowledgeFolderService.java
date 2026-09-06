@@ -9,8 +9,10 @@ import iuh.fit.knowledgeservice.mapper.KnowledgeMapper;
 import iuh.fit.knowledgeservice.model.ContentStatus;
 import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.model.KnowledgeFolder;
+import iuh.fit.knowledgeservice.model.KnowledgeSource;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
+import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,14 +31,16 @@ public class KnowledgeFolderService {
 
     private final KnowledgeFolderRepository folderRepository;
     private final KnowledgeContentRepository contentRepository;
+    private final KnowledgeSourceRepository sourceRepository;
     private final KnowledgeContentService contentService;
     private final KnowledgeMapper mapper;
 
     public KnowledgeFolderService(KnowledgeFolderRepository folderRepository,
-            KnowledgeContentRepository contentRepository, KnowledgeContentService contentService,
-            KnowledgeMapper mapper) {
+            KnowledgeContentRepository contentRepository, KnowledgeSourceRepository sourceRepository,
+            KnowledgeContentService contentService, KnowledgeMapper mapper) {
         this.folderRepository = folderRepository;
         this.contentRepository = contentRepository;
+        this.sourceRepository = sourceRepository;
         this.contentService = contentService;
         this.mapper = mapper;
     }
@@ -134,8 +138,13 @@ public class KnowledgeFolderService {
                         "Folder is not empty (%d sub-folder(s), %d content item(s)) -- move or delete them first",
                         childCount, contentCount));
             }
+            int detachedSources = detachSourcesFrom(tenantId, List.of(id));
             folderRepository.delete(folder);
-            return DeleteFolderResponse.builder().deletedFolderCount(1).deletedContentCount(0).build();
+            return DeleteFolderResponse.builder()
+                    .deletedFolderCount(1)
+                    .deletedContentCount(0)
+                    .detachedSourceCount(detachedSources)
+                    .build();
         }
 
         List<KnowledgeFolder> subtree = collectSubtree(tenantId, folder);
@@ -158,6 +167,7 @@ public class KnowledgeFolderService {
         for (KnowledgeContent content : allContent) {
             contentService.deleteContent(tenantId, content.getId());
         }
+        int detachedSources = detachSourcesFrom(tenantId, subtreeIds);
         List<KnowledgeFolder> deletionOrder = subtree.stream()
                 .sorted(Comparator.comparingInt(KnowledgeFolder::getDepth).reversed())
                 .toList();
@@ -166,7 +176,23 @@ public class KnowledgeFolderService {
         return DeleteFolderResponse.builder()
                 .deletedFolderCount(subtree.size())
                 .deletedContentCount(allContent.size())
+                .detachedSourceCount(detachedSources)
                 .build();
+    }
+
+    // Source KHÔNG bị xoá theo folder -- nó chỉ trỏ tới folder như nơi xếp
+    // content đồng bộ về, không thuộc sở hữu của folder. Trước đây bước này bị
+    // bỏ sót nên xoá folder để lại source.folder_id trỏ tới hàng đã biến mất.
+    // Gỡ liên kết tương đương updateSource(clearFolder=true): source vẫn chạy,
+    // content đồng bộ về sau sẽ không nằm trong folder nào.
+    private int detachSourcesFrom(String tenantId, List<String> folderIds) {
+        List<KnowledgeSource> attached = sourceRepository.findByTenantIdAndFolderIdIn(tenantId, folderIds);
+        if (attached.isEmpty()) {
+            return 0;
+        }
+        attached.forEach(source -> source.setFolder(null));
+        sourceRepository.saveAll(attached);
+        return attached.size();
     }
 
     private KnowledgeFolder requireFolder(String tenantId, String id) {

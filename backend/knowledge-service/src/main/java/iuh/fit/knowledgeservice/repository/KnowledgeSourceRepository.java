@@ -20,6 +20,8 @@ public interface KnowledgeSourceRepository extends JpaRepository<KnowledgeSource
 
     List<KnowledgeSource> findByTenantIdAndConnectorKind(String tenantId, ConnectorKind connectorKind);
 
+    List<KnowledgeSource> findByTenantIdAndFolderIdIn(String tenantId, List<String> folderIds);
+
     @Query("""
             SELECT s FROM KnowledgeSource s
              WHERE s.autoSyncEnabled = true
