@@ -3,7 +3,9 @@ package iuh.fit.knowledgeservice.service.media;
 import iuh.fit.knowledgeservice.client.StorageServiceClient;
 import iuh.fit.knowledgeservice.model.ContentMedia;
 import iuh.fit.knowledgeservice.model.MediaAsset;
+import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.repository.ContentMediaRepository;
+import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.MediaAssetRepository;
 import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,6 +32,8 @@ class MediaLifecycleTest {
     @Mock
     private ContentMediaRepository contentMediaRepository;
     @Mock
+    private KnowledgeContentRepository contentRepository;
+    @Mock
     private SafeHttpFetcher fetcher;
     @Mock
     private MediaUploader uploader;
@@ -41,14 +45,14 @@ class MediaLifecycleTest {
     @BeforeEach
     void setUp() {
         MediaLimits limits = new MediaLimits(5L * 1024 * 1024, 30, 100, List.of("image/png"));
-        service = new MediaMirrorService(assetRepository, contentMediaRepository, limits, fetcher, uploader,
+        service = new MediaMirrorService(assetRepository, contentMediaRepository, contentRepository, limits, fetcher, uploader,
                 storageServiceClient);
     }
 
     @Test
     void twoContentsShareOneAsset_deletingFirstDoesNotDeleteS3File() {
         when(contentMediaRepository.findByContentId("content-1"))
-                .thenReturn(List.of(ContentMedia.builder().contentId("content-1").assetId("asset-1").build()));
+                .thenReturn(List.of(ContentMedia.builder().content(KnowledgeContent.builder().id("content-1").build()).assetId("asset-1").build()));
         when(contentMediaRepository.countByAssetId("asset-1")).thenReturn(1L);
 
         service.unlinkContentMedia("content-1");
@@ -61,7 +65,7 @@ class MediaLifecycleTest {
     @Test
     void lastContentReferencingAsset_deletingItDeletesS3FileAndAssetRow() {
         when(contentMediaRepository.findByContentId("content-2"))
-                .thenReturn(List.of(ContentMedia.builder().contentId("content-2").assetId("asset-1").build()));
+                .thenReturn(List.of(ContentMedia.builder().content(KnowledgeContent.builder().id("content-2").build()).assetId("asset-1").build()));
         when(contentMediaRepository.countByAssetId("asset-1")).thenReturn(0L);
         MediaAsset asset = MediaAsset.builder().id("asset-1").s3Key("knowledge/t1/abc.png").build();
         when(assetRepository.findById("asset-1")).thenReturn(Optional.of(asset));
@@ -86,8 +90,8 @@ class MediaLifecycleTest {
     @Test
     void contentWithTwoAssets_onlyDeletesTheOneWithNoRemainingRefs() {
         when(contentMediaRepository.findByContentId("content-4")).thenReturn(List.of(
-                ContentMedia.builder().contentId("content-4").assetId("asset-shared").build(),
-                ContentMedia.builder().contentId("content-4").assetId("asset-orphaned").build()));
+                ContentMedia.builder().content(KnowledgeContent.builder().id("content-4").build()).assetId("asset-shared").build(),
+                ContentMedia.builder().content(KnowledgeContent.builder().id("content-4").build()).assetId("asset-orphaned").build()));
         when(contentMediaRepository.countByAssetId("asset-shared")).thenReturn(1L);
         when(contentMediaRepository.countByAssetId("asset-orphaned")).thenReturn(0L);
         MediaAsset orphaned = MediaAsset.builder().id("asset-orphaned").s3Key("knowledge/t1/orphan.png").build();

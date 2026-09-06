@@ -3,6 +3,7 @@ package iuh.fit.knowledgeservice.service.media;
 import iuh.fit.knowledgeservice.model.ContentMedia;
 import iuh.fit.knowledgeservice.model.MediaAsset;
 import iuh.fit.knowledgeservice.repository.ContentMediaRepository;
+import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.MediaAssetRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,8 @@ class MediaAssetRepositoryIT {
     private MediaAssetRepository assetRepository;
     @Autowired
     private ContentMediaRepository contentMediaRepository;
+    @Autowired
+    private KnowledgeContentRepository contentRepository;
 
     private final Set<String> createdAssetIds = new LinkedHashSet<>();
     private final Set<String> createdLinkIds = new LinkedHashSet<>();
@@ -58,7 +61,7 @@ class MediaAssetRepositoryIT {
 
         MediaAsset stillLinked = persistAsset(LocalDateTime.now().minusDays(10));
         ContentMedia link = contentMediaRepository.save(ContentMedia.builder()
-                .contentId("it-content-" + UUID.randomUUID())
+                .content(contentRepository.getReferenceById("it-content-" + UUID.randomUUID()))
                 .assetId(stillLinked.getId())
                 .build());
         createdLinkIds.add(link.getId());

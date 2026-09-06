@@ -23,8 +23,10 @@ public class SourceSyncRun {
     @Column(name = "tenant_id", nullable = false)
     private String tenantId;
 
-    @Column(name = "source_id", nullable = false)
-    private String sourceId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "source_id", nullable = false,
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    private KnowledgeSource source;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

@@ -5,6 +5,7 @@ import iuh.fit.knowledgeservice.dto.response.PresignedUrlResponse;
 import iuh.fit.knowledgeservice.model.ContentMedia;
 import iuh.fit.knowledgeservice.model.MediaAsset;
 import iuh.fit.knowledgeservice.repository.ContentMediaRepository;
+import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.MediaAssetRepository;
 import iuh.fit.knowledgeservice.service.SsrfGuard;
 import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
@@ -28,6 +29,7 @@ public class MediaMirrorService {
 
     private final MediaAssetRepository assetRepository;
     private final ContentMediaRepository contentMediaRepository;
+    private final KnowledgeContentRepository contentRepository;
     private final MediaLimits limits;
     private final SafeHttpFetcher fetcher;
     private final MediaUploader uploader;
@@ -86,7 +88,8 @@ public class MediaMirrorService {
         for (String assetId : assetIds) {
             if (!contentMediaRepository.existsByContentIdAndAssetId(contentId, assetId)) {
                 contentMediaRepository.save(ContentMedia.builder()
-                        .contentId(contentId)
+                        // getReferenceById -- chi can khoa ngoai de ghi, khong nap ca content.
+                        .content(contentRepository.getReferenceById(contentId))
                         .assetId(assetId)
                         .build());
             }

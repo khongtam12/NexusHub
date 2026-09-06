@@ -11,6 +11,7 @@ import iuh.fit.knowledgeservice.dto.response.SyncStartedResponse;
 import iuh.fit.knowledgeservice.mapper.KnowledgeMapper;
 import iuh.fit.knowledgeservice.model.*;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
+import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import iuh.fit.knowledgeservice.repository.SourceSyncRunRepository;
 import iuh.fit.knowledgeservice.service.connector.GithubConfig;
@@ -34,6 +35,7 @@ public class KnowledgeSourceService {
 
     private final KnowledgeSourceRepository sourceRepository;
     private final KnowledgeContentRepository contentRepository;
+    private final KnowledgeFolderRepository folderRepository;
     private final KnowledgeContentService contentService;
     private final StorageServiceClient storageServiceClient;
     private final SourceSyncRunService runService;
@@ -43,11 +45,13 @@ public class KnowledgeSourceService {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public KnowledgeSourceService(KnowledgeSourceRepository sourceRepository,
-            KnowledgeContentRepository contentRepository, KnowledgeContentService contentService,
+            KnowledgeContentRepository contentRepository, KnowledgeFolderRepository folderRepository,
+            KnowledgeContentService contentService,
             StorageServiceClient storageServiceClient, SourceSyncRunService runService,
             SourceSyncRunRepository runRepository, SourceSyncRunner syncRunner, KnowledgeMapper mapper) {
         this.sourceRepository = sourceRepository;
         this.contentRepository = contentRepository;
+        this.folderRepository = folderRepository;
         this.contentService = contentService;
         this.storageServiceClient = storageServiceClient;
         this.runService = runService;
@@ -64,7 +68,7 @@ public class KnowledgeSourceService {
                 .name(request.getName())
                 .config(request.getConfig())
                 .contentType(request.getContentType() != null ? request.getContentType() : ContentType.PUBLIC_ARTICLE)
-                .folderId(request.getFolderId())
+                .folder(folderReference(request.getFolderId()))
                 .autoPublish(Boolean.TRUE.equals(request.getAutoPublish()))
                 .defaultFinEnabled(Boolean.TRUE.equals(request.getDefaultFinEnabled()))
                 .defaultCopilotEnabled(Boolean.TRUE.equals(request.getDefaultCopilotEnabled()))
@@ -96,9 +100,9 @@ public class KnowledgeSourceService {
             source.setConfig(request.getConfig());
         }
         if (Boolean.TRUE.equals(request.getClearFolder())) {
-            source.setFolderId(null);
+            source.setFolder(null);
         } else if (request.getFolderId() != null) {
-            source.setFolderId(request.getFolderId());
+            source.setFolder(folderReference(request.getFolderId()));
         }
         if (request.getAutoPublish() != null) {
             source.setAutoPublish(request.getAutoPublish());
@@ -171,6 +175,13 @@ public class KnowledgeSourceService {
                 .orphanedContentCount(0)
                 .deletedContentCount(existingContents.size())
                 .build();
+    }
+
+    // getReferenceById -- chỉ cần khoá ngoại để ghi, không nạp cả folder (tránh
+    // 1 SELECT thừa). Không validate folder có tồn tại hay không: giữ đúng hành
+    // vi cũ khi folder_id còn là String tự do.
+    private KnowledgeFolder folderReference(String folderId) {
+        return folderId != null ? folderRepository.getReferenceById(folderId) : null;
     }
 
     private void deleteSourceFileIfPresent(KnowledgeSource source) {

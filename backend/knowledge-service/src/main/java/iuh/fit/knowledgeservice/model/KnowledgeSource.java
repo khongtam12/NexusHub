@@ -49,8 +49,10 @@ public class KnowledgeSource {
     @Column(name = "last_error")
     private String lastError;
 
-    @Column(name = "folder_id")
-    private String folderId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "folder_id",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    private KnowledgeFolder folder;
 
     @Column(name = "last_content_id")
     private String lastContentId;

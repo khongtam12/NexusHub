@@ -36,7 +36,9 @@ public interface KnowledgeMapper {
     @Mapping(target = "authorAvatarUrl", ignore = true)
     PublicContentResponse toPublicContentSummaryResponse(KnowledgeContent content);
 
+    @Mapping(target = "folderId", source = "folder.id")
     SourceResponse toSourceResponse(KnowledgeSource source);
 
+    @Mapping(target = "contentId", source = "content.id")
     ContentVersionResponse toContentVersionResponse(KnowledgeContentVersion version);
 }
