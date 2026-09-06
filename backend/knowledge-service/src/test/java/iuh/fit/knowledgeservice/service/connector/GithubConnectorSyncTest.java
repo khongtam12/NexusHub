@@ -7,6 +7,7 @@ import iuh.fit.knowledgeservice.service.GithubConnectionService;
 import iuh.fit.knowledgeservice.service.SourceContentUpserter;
 import iuh.fit.knowledgeservice.service.SourceSyncRunService;
 import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
+import iuh.fit.knowledgeservice.service.media.MediaMirrorService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -39,9 +40,11 @@ class GithubConnectorSyncTest {
     private GithubConnectionService connectionService;
     @Mock
     private GithubApiClient apiClient;
+    @Mock
+    private MediaMirrorService mediaMirrorService;
 
     private GithubConnector connector() {
-        return new GithubConnector(runService, upserter, fetcher, connectionService, apiClient);
+        return new GithubConnector(runService, upserter, fetcher, connectionService, apiClient, mediaMirrorService);
     }
 
     private static final String TREE_JSON = """
