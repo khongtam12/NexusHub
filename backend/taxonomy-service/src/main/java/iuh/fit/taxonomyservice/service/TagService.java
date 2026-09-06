@@ -71,7 +71,7 @@ public class TagService {
         if (!alreadyAssigned) {
             TagAssignment assignment = TagAssignment.builder()
                     .tenantId(tenantId)
-                    .tagId(tagId)
+                    .tag(tag)
                     .entityType(request.getEntityType())
                     .entityId(request.getEntityId())
                     .createdBy(request.getCreatedBy())
@@ -97,7 +97,7 @@ public class TagService {
     public List<TagResponse> listTagsForEntity(String tenantId, EntityType entityType, String entityId) {
         List<String> tagIds = tagAssignmentRepository
                 .findByTenantIdAndEntityTypeAndEntityId(tenantId, entityType, entityId).stream()
-                .map(TagAssignment::getTagId)
+                .map(assignment -> assignment.getTag().getId())
                 .toList();
         if (tagIds.isEmpty()) {
             return List.of();
@@ -130,14 +130,15 @@ public class TagService {
         }
 
         Map<String, TagDefinition> tagsById = tagDefinitionRepository
-                .findAllById(assignments.stream().map(TagAssignment::getTagId).distinct().toList()).stream()
+                .findAllById(assignments.stream().map(assignment -> assignment.getTag().getId()).distinct().toList())
+                .stream()
                 .collect(Collectors.toMap(TagDefinition::getId, tag -> tag));
 
         return assignments.stream()
                 .collect(Collectors.groupingBy(
                         TagAssignment::getEntityId,
                         Collectors.mapping(
-                                assignment -> taxonomyMapper.toTagResponse(tagsById.get(assignment.getTagId())),
+                                assignment -> taxonomyMapper.toTagResponse(tagsById.get(assignment.getTag().getId())),
                                 Collectors.toList())));
     }
 }
