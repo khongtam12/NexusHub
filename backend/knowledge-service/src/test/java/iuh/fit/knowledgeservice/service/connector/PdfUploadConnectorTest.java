@@ -66,6 +66,33 @@ class PdfUploadConnectorTest {
     }
 
     @Test
+    void extractPdfText_twoPages_doesNotWipeContentWithoutRealRepetition() throws IOException {
+        try (PDDocument doc = new PDDocument()) {
+            String[] pageOneLines = {"Content unique to page one, does not repeat anywhere else."};
+            String[] pageTwoLines = {"Content unique to page two, also does not repeat."};
+            String[][] pages = {pageOneLines, pageTwoLines};
+            for (String[] lines : pages) {
+                PDPage page = new PDPage(PDRectangle.A4);
+                doc.addPage(page);
+                try (PDPageContentStream cs = new PDPageContentStream(doc, page)) {
+                    PDType1Font font = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+                    cs.beginText();
+                    cs.setFont(font, 12);
+                    cs.newLineAtOffset(50, 750);
+                    cs.showText(lines[0]);
+                    cs.endText();
+                }
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            doc.save(out);
+
+            String text = PdfUploadConnector.extractPdfText(out.toByteArray());
+            assertTrue(text.contains(pageOneLines[0]), "PDF 2 trang không có gì lặp thật thì không được xoá nội dung:\n" + text);
+            assertTrue(text.contains(pageTwoLines[0]), "PDF 2 trang không có gì lặp thật thì không được xoá nội dung:\n" + text);
+        }
+    }
+
+    @Test
     void extractPdfText_singlePage_doesNotFilterAnyLine() throws IOException {
         try (PDDocument doc = new PDDocument()) {
             PDPage page = new PDPage(PDRectangle.A4);
