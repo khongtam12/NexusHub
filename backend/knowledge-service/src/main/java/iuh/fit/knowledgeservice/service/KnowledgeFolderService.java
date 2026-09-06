@@ -3,8 +3,11 @@ package iuh.fit.knowledgeservice.service;
 import iuh.fit.knowledgeservice.dto.request.CreateFolderRequest;
 import iuh.fit.knowledgeservice.dto.request.MoveFolderRequest;
 import iuh.fit.knowledgeservice.dto.request.UpdateFolderRequest;
+import iuh.fit.knowledgeservice.dto.response.DeleteFolderResponse;
 import iuh.fit.knowledgeservice.dto.response.FolderResponse;
 import iuh.fit.knowledgeservice.mapper.KnowledgeMapper;
+import iuh.fit.knowledgeservice.model.ContentStatus;
+import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.model.KnowledgeFolder;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
@@ -15,25 +18,26 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
+import java.util.stream.Collectors;
 
-// Epic 1.1 (knowledge-feature-plan-v0.1.md). Ràng buộc "folder tối đa 10
-// sub-folder" (knowledge-schema-v0.1.md §2.1) đọc là GIỚI HẠN ĐỘ SÂU LỒNG
-// NHAU (depth <= 10), không phải số con trực tiếp -- validate ở đây, không
-// phải CHECK constraint DB, để trả lỗi rõ ràng thay vì lỗi SQL thô.
 @Service
 public class KnowledgeFolderService {
     private static final int MAX_DEPTH = 10;
 
     private final KnowledgeFolderRepository folderRepository;
     private final KnowledgeContentRepository contentRepository;
+    private final KnowledgeContentService contentService;
     private final KnowledgeMapper mapper;
 
     public KnowledgeFolderService(KnowledgeFolderRepository folderRepository,
-            KnowledgeContentRepository contentRepository, KnowledgeMapper mapper) {
+            KnowledgeContentRepository contentRepository, KnowledgeContentService contentService,
+            KnowledgeMapper mapper) {
         this.folderRepository = folderRepository;
         this.contentRepository = contentRepository;
+        this.contentService = contentService;
         this.mapper = mapper;
     }
 
@@ -83,10 +87,6 @@ public class KnowledgeFolderService {
         return mapper.toFolderResponse(folderRepository.save(folder));
     }
 
-    // Di chuyển 1 folder sang cha khác -- tính lại depth cho chính nó VÀ toàn
-    // bộ cây con. Nếu bất kỳ nhánh con nào vượt MAX_DEPTH sau khi move, từ
-    // chối cả thao tác (không move một phần) -- đúng quy tắc đã chốt ở
-    // knowledge-schema-v0.1.md §2.1.
     @Transactional
     public FolderResponse moveFolder(String tenantId, String id, MoveFolderRequest request) {
         KnowledgeFolder folder = requireFolder(tenantId, id);
@@ -123,15 +123,50 @@ public class KnowledgeFolderService {
     }
 
     @Transactional
-    public void deleteFolder(String tenantId, String id) {
+    public DeleteFolderResponse deleteFolder(String tenantId, String id, boolean cascade) {
         KnowledgeFolder folder = requireFolder(tenantId, id);
-        boolean hasChildren = !folderRepository.findByTenantIdAndParentId(tenantId, id).isEmpty();
-        boolean hasContent = !contentRepository.findByTenantIdAndFolderId(tenantId, id).isEmpty();
-        if (hasChildren || hasContent) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Folder is not empty -- move or delete its sub-folders/content first");
+
+        if (!cascade) {
+            int childCount = folderRepository.findByTenantIdAndParentId(tenantId, id).size();
+            int contentCount = contentRepository.findByTenantIdAndFolderId(tenantId, id).size();
+            if (childCount > 0 || contentCount > 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, String.format(
+                        "Folder is not empty (%d sub-folder(s), %d content item(s)) -- move or delete them first",
+                        childCount, contentCount));
+            }
+            folderRepository.delete(folder);
+            return DeleteFolderResponse.builder().deletedFolderCount(1).deletedContentCount(0).build();
         }
-        folderRepository.delete(folder);
+
+        List<KnowledgeFolder> subtree = collectSubtree(tenantId, folder);
+        List<String> subtreeIds = subtree.stream().map(KnowledgeFolder::getId).toList();
+        List<KnowledgeContent> allContent = contentRepository.findByTenantIdAndFolderIdIn(tenantId, subtreeIds);
+
+        List<KnowledgeContent> blocking = allContent.stream()
+                .filter(c -> c.getStatus() != ContentStatus.DRAFT)
+                .toList();
+        if (!blocking.isEmpty()) {
+            String sample = blocking.stream()
+                    .limit(3)
+                    .map(c -> "\"" + c.getTitle() + "\" [" + c.getStatus() + "]")
+                    .collect(Collectors.joining(", "));
+            throw new ResponseStatusException(HttpStatus.CONFLICT, String.format(
+                    "Cannot cascade delete: %d non-draft item(s) block deletion (%s%s) -- delete or move them individually first",
+                    blocking.size(), sample, blocking.size() > 3 ? ", ..." : ""));
+        }
+
+        for (KnowledgeContent content : allContent) {
+            contentService.deleteContent(tenantId, content.getId());
+        }
+        List<KnowledgeFolder> deletionOrder = subtree.stream()
+                .sorted(Comparator.comparingInt(KnowledgeFolder::getDepth).reversed())
+                .toList();
+        folderRepository.deleteAll(deletionOrder);
+
+        return DeleteFolderResponse.builder()
+                .deletedFolderCount(subtree.size())
+                .deletedContentCount(allContent.size())
+                .build();
     }
 
     private KnowledgeFolder requireFolder(String tenantId, String id) {
@@ -139,7 +174,6 @@ public class KnowledgeFolderService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Folder not found: " + id));
     }
 
-    // BFS toàn bộ cây con (bao gồm chính folder truyền vào).
     private List<KnowledgeFolder> collectSubtree(String tenantId, KnowledgeFolder root) {
         List<KnowledgeFolder> result = new ArrayList<>();
         Deque<KnowledgeFolder> queue = new ArrayDeque<>();

@@ -33,7 +33,7 @@ public class KnowledgeFolder {
     private Integer sortOrder = 0;
 
     // Tính tại thời điểm tạo/di chuyển, root = 0. Ràng buộc depth <= 10
-    // (knowledge-feature-plan-v0.1.md §5 "Folder tối đa 10 sub-folder") được
+    // Folder tối đa 10 sub-folder được
     // validate ở KnowledgeFolderService, không phải CHECK constraint DB --
     // cần trả lỗi rõ ràng ở tầng API, không phải lỗi SQL thô.
     @Column(nullable = false)
