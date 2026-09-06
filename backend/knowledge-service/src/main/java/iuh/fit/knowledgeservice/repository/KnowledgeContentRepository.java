@@ -19,6 +19,8 @@ public interface KnowledgeContentRepository extends JpaRepository<KnowledgeConte
 
     List<KnowledgeContent> findByTenantIdAndFolderId(String tenantId, String folderId);
 
+    List<KnowledgeContent> findByTenantIdAndFolderIdIn(String tenantId, List<String> folderIds);
+
     List<KnowledgeContent> findByTenantIdAndStatus(String tenantId, ContentStatus status);
 
     List<KnowledgeContent> findByTenantIdAndIdIn(String tenantId, List<String> ids);

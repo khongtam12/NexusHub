@@ -43,8 +43,10 @@ public class ContentGapSuggestion {
     @Builder.Default
     private GapSuggestionStatus status = GapSuggestionStatus.NEW;
 
-    @Column(name = "promoted_content_id")
-    private String promotedContentId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "promoted_content_id",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    private KnowledgeContent promotedContent;
 
     @Column(name = "detected_at")
     private LocalDateTime detectedAt;

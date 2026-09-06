@@ -3,6 +3,7 @@ package iuh.fit.knowledgeservice.service;
 import iuh.fit.knowledgeservice.dto.response.SourceSyncRunResponse;
 import iuh.fit.knowledgeservice.model.SourceSyncRun;
 import iuh.fit.knowledgeservice.model.SourceSyncRunStatus;
+import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import iuh.fit.knowledgeservice.repository.SourceSyncRunRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -20,6 +21,7 @@ import java.util.List;
 public class SourceSyncRunService {
 
     private final SourceSyncRunRepository runRepository;
+    private final KnowledgeSourceRepository sourceRepository;
 
     private static final List<SourceSyncRunStatus> ACTIVE_STATUSES =
             List.of(SourceSyncRunStatus.PENDING, SourceSyncRunStatus.RUNNING);
@@ -33,7 +35,8 @@ public class SourceSyncRunService {
     public String createPendingRun(String tenantId, String sourceId, String triggeredBy) {
         SourceSyncRun run = SourceSyncRun.builder()
                 .tenantId(tenantId)
-                .sourceId(sourceId)
+                // getReferenceById -- chi can khoa ngoai de ghi, khong nap ca source.
+                .source(sourceRepository.getReferenceById(sourceId))
                 .status(SourceSyncRunStatus.PENDING)
                 .triggeredBy(triggeredBy)
                 .build();
@@ -91,7 +94,7 @@ public class SourceSyncRunService {
     public static SourceSyncRunResponse toResponse(SourceSyncRun run) {
         return SourceSyncRunResponse.builder()
                 .id(run.getId())
-                .sourceId(run.getSourceId())
+                .sourceId(run.getSource().getId())
                 .status(run.getStatus())
                 .pagesFound(run.getPagesFound())
                 .pagesCreated(run.getPagesCreated())
@@ -101,6 +104,10 @@ public class SourceSyncRunService {
                 .pagesChangedButSkipped(run.getPagesChangedButSkipped())
                 .pagesFailed(run.getPagesFailed())
                 .pagesMissing(run.getPagesMissing())
+                .imagesFound(run.getImagesFound())
+                .imagesMirrored(run.getImagesMirrored())
+                .imagesSkipped(run.getImagesSkipped())
+                .videosSkipped(run.getVideosSkipped())
                 .startedAt(run.getStartedAt())
                 .finishedAt(run.getFinishedAt())
                 .lastError(run.getLastError())
@@ -118,6 +125,10 @@ public class SourceSyncRunService {
         public int changedButSkipped;
         public int failed;
         public int missing;
+        public int imagesFound;
+        public int imagesMirrored;
+        public int imagesSkipped;
+        public int videosSkipped;
 
         void applyTo(SourceSyncRun run) {
             run.setPagesFound(found);
@@ -128,6 +139,10 @@ public class SourceSyncRunService {
             run.setPagesChangedButSkipped(changedButSkipped);
             run.setPagesFailed(failed);
             run.setPagesMissing(missing);
+            run.setImagesFound(imagesFound);
+            run.setImagesMirrored(imagesMirrored);
+            run.setImagesSkipped(imagesSkipped);
+            run.setVideosSkipped(videosSkipped);
         }
     }
 }

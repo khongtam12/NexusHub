@@ -78,6 +78,7 @@ export function SourceSyncRunsPanel({ sourceId, refreshKey }: SourceSyncRunsPane
             {run.pagesUnchanged > 0 && ` · ${run.pagesUnchanged} unchanged`}
             {run.pagesFailed > 0 && ` · ${run.pagesFailed} failed`}
             {run.pagesMissing > 0 && ` · ${run.pagesMissing} missing`}
+            {run.imagesMirrored > 0 && ` · ${run.imagesMirrored} images`}
           </span>
         ),
     },

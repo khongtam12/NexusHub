@@ -28,6 +28,7 @@ import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentVersionRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeOutboxEventRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
+import iuh.fit.knowledgeservice.service.media.MediaMirrorService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -52,16 +53,19 @@ public class KnowledgeContentService {
     private final KnowledgeOutboxEventRepository outboxRepository;
     private final KnowledgeMapper mapper;
     private final KnowledgeSourceRepository sourceRepository;
+    private final MediaMirrorService mediaMirrorService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public KnowledgeContentService(KnowledgeContentRepository contentRepository,
             KnowledgeContentVersionRepository versionRepository, KnowledgeOutboxEventRepository outboxRepository,
-            KnowledgeMapper mapper, KnowledgeSourceRepository sourceRepository) {
+            KnowledgeMapper mapper, KnowledgeSourceRepository sourceRepository,
+            MediaMirrorService mediaMirrorService) {
         this.contentRepository = contentRepository;
         this.versionRepository = versionRepository;
         this.outboxRepository = outboxRepository;
         this.mapper = mapper;
         this.sourceRepository = sourceRepository;
+        this.mediaMirrorService = mediaMirrorService;
     }
 
     @Transactional
@@ -126,7 +130,7 @@ public class KnowledgeContentService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Cannot restore an archived content");
         }
         KnowledgeContentVersion target = versionRepository.findById(versionId)
-                .filter(v -> v.getContentId().equals(contentId))
+                .filter(v -> v.getContent().getId().equals(contentId))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Version not found: " + versionId));
 
         content.setTitle(target.getTitleSnapshot());
@@ -134,7 +138,7 @@ public class KnowledgeContentService {
         KnowledgeContent saved = contentRepository.save(content);
 
         KnowledgeContentVersion version = KnowledgeContentVersion.builder()
-                .contentId(saved.getId())
+                .content(saved)
                 .titleSnapshot(saved.getTitle())
                 .bodySnapshot(saved.getBody())
                 .statusSnapshot(saved.getStatus())
@@ -219,7 +223,7 @@ public class KnowledgeContentService {
 
         if (touchesIndex && saved.getStatus() == ContentStatus.PUBLISHED) {
             KnowledgeContentVersion version = KnowledgeContentVersion.builder()
-                    .contentId(saved.getId())
+                    .content(saved)
                     .titleSnapshot(saved.getTitle())
                     .bodySnapshot(saved.getBody())
                     .statusSnapshot(saved.getStatus())
@@ -238,7 +242,7 @@ public class KnowledgeContentService {
             String externalRef, String hash, String title, String body) {
         KnowledgeContent content = KnowledgeContent.builder()
                 .tenantId(tenantId)
-                .folderId(source.getFolderId())
+                .folderId(source.getFolder() != null ? source.getFolder().getId() : null)
                 .type(source.getContentType())
                 .title(title)
                 .body(body)
@@ -258,7 +262,7 @@ public class KnowledgeContentService {
         KnowledgeContent saved = contentRepository.save(content);
 
         KnowledgeContentVersion version = KnowledgeContentVersion.builder()
-                .contentId(saved.getId())
+                .content(saved)
                 .titleSnapshot(saved.getTitle())
                 .bodySnapshot(saved.getBody())
                 .statusSnapshot(saved.getStatus())
@@ -295,7 +299,7 @@ public class KnowledgeContentService {
         KnowledgeContent saved = contentRepository.save(content);
 
         KnowledgeContentVersion version = KnowledgeContentVersion.builder()
-                .contentId(saved.getId())
+                .content(saved)
                 .titleSnapshot(saved.getTitle())
                 .bodySnapshot(saved.getBody())
                 .statusSnapshot(saved.getStatus())
@@ -323,6 +327,8 @@ public class KnowledgeContentService {
     @Transactional
     public void deleteContent(String tenantId, String id) {
         KnowledgeContent content = requireContent(tenantId, id);
+        mediaMirrorService.unlinkContentMedia(content.getId());
+        versionRepository.deleteByContentId(content.getId());
         contentRepository.delete(content);
         publishChangedEvent(content, ContentChangedAction.DELETED);
     }

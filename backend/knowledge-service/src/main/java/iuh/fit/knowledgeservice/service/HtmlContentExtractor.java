@@ -8,9 +8,53 @@ import org.jsoup.nodes.TextNode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public final class HtmlContentExtractor {
     private HtmlContentExtractor() {
+    }
+
+    public record ExtractResult(String markdown, List<String> imageUrls, int selfHostedVideoCount) {
+    }
+
+    private static final Pattern MARKDOWN_IMAGE = Pattern.compile("!\\[[^]]*]\\(([^)]+)\\)");
+
+    public static ExtractResult extract(Document doc) {
+        String markdown = toMarkdown(doc);
+        List<String> imageUrls = new ArrayList<>();
+        Matcher matcher = MARKDOWN_IMAGE.matcher(markdown);
+        while (matcher.find()) {
+            imageUrls.add(matcher.group(1));
+        }
+        return new ExtractResult(markdown, imageUrls, countSelfHostedVideos(doc));
+    }
+
+    private static int countSelfHostedVideos(Document doc) {
+        int count = 0;
+        for (Element video : doc.select("video")) {
+            boolean hasSrc = !video.attr("src").isBlank() || !video.select("source[src]").isEmpty();
+            if (hasSrc) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static final String[] OG_VIDEO_PROPERTIES = {"og:video:secure_url", "og:video:url", "og:video"};
+
+    public static String extractOgVideoEmbed(Document doc) {
+        for (String property : OG_VIDEO_PROPERTIES) {
+            Element meta = doc.selectFirst("meta[property=" + property + "]");
+            if (meta == null) {
+                continue;
+            }
+            String embed = VideoEmbedNormalizer.normalize(meta.attr("content"));
+            if (embed != null) {
+                return embed;
+            }
+        }
+        return null;
     }
 
     private static final String[] CONTENT_SELECTORS = {
@@ -18,7 +62,7 @@ public final class HtmlContentExtractor {
     };
 
     private static final String JUNK_SELECTOR =
-            "script,style,nav,footer,header,aside,form,noscript,iframe,svg,button";
+            "script,style,nav,footer,header,aside,form,noscript,svg,button";
 
     private static final Set<String> BOILERPLATE_EXACT = Set.of(
             "table of contents",
@@ -67,6 +111,11 @@ public final class HtmlContentExtractor {
     }
 
     private static void collectBlock(Element el, List<String> blocks) {
+        String facadeVideoId = el.attr("data-video-id").trim();
+        if (!facadeVideoId.isBlank()) {
+            blocks.add(videoFence("youtube:" + facadeVideoId));
+            return;
+        }
         switch (el.tagName()) {
             case "h1", "h2", "h3", "h4", "h5", "h6" -> {
                 int level = Character.getNumericValue(el.tagName().charAt(1));
@@ -99,8 +148,19 @@ public final class HtmlContentExtractor {
                     blocks.add(rendered);
                 }
             }
+            case "iframe" -> {
+                String src = el.attr("abs:src");
+                if (src.isBlank()) {
+                    src = el.attr("abs:data-src");
+                }
+                String embed = VideoEmbedNormalizer.normalize(src);
+                if (embed != null) {
+                    blocks.add(videoFence(embed));
+                }
+            }
             default -> {
-                boolean hasBlockChild = el.children().stream().anyMatch(c -> BLOCK_TAGS.contains(c.tagName()));
+                boolean hasBlockChild = el.children().stream()
+                        .anyMatch(c -> BLOCK_TAGS.contains(c.tagName()) || "iframe".equals(c.tagName()));
                 if (hasBlockChild) {
                     collectBlocks(el, blocks);
                 } else {
@@ -108,6 +168,10 @@ public final class HtmlContentExtractor {
                 }
             }
         }
+    }
+
+    private static String videoFence(String embed) {
+        return "```video\n" + embed + "\n```";
     }
 
     private static String renderTable(Element table) {
@@ -142,7 +206,11 @@ public final class HtmlContentExtractor {
             case "a" -> {
                 String href = el.attr("abs:href");
                 String text = el.text().trim();
-                if (href.isBlank() || text.isBlank()) {
+                if (text.isBlank()) {
+                    for (Node child : el.childNodes()) {
+                        appendInline(child, sb);
+                    }
+                } else if (href.isBlank()) {
                     sb.append(text);
                 } else {
                     sb.append('[').append(text).append("](").append(href).append(')');
@@ -151,11 +219,53 @@ public final class HtmlContentExtractor {
             case "br" -> sb.append(' ');
             case "script", "style" -> {
             }
+            case "video" -> {
+            }
+            case "img" -> {
+                String src = resolveImageSrc(el);
+                if (src != null && !src.isBlank()) {
+                    String alt = el.attr("alt").trim().replaceAll("\\s+", " ");
+                    sb.append("![").append(alt).append("](").append(src).append(')');
+                }
+            }
             default -> {
                 for (Node child : el.childNodes()) {
                     appendInline(child, sb);
                 }
             }
+        }
+    }
+
+    private static String resolveImageSrc(Element el) {
+        String src = el.attr("abs:data-src");
+        if (!src.isBlank()) {
+            return src;
+        }
+        src = el.attr("abs:data-lazy-src");
+        if (!src.isBlank()) {
+            return src;
+        }
+        src = el.attr("abs:src");
+        if (!src.isBlank()) {
+            return src;
+        }
+        String srcset = el.attr("srcset");
+        if (!srcset.isBlank()) {
+            String firstCandidate = srcset.split(",")[0].trim().split("\\s+")[0];
+            return resolveAgainstBase(el.baseUri(), firstCandidate);
+        }
+        return null;
+    }
+
+    private static String resolveAgainstBase(String baseUri, String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return null;
+        }
+        String trimmed = rawUrl.trim();
+        try {
+            return java.net.URI.create(baseUri).resolve(trimmed).toString();
+        } catch (Exception e) {
+            return trimmed;
         }
     }
 

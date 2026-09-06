@@ -23,8 +23,10 @@ public class SourceSyncRun {
     @Column(name = "tenant_id", nullable = false)
     private String tenantId;
 
-    @Column(name = "source_id", nullable = false)
-    private String sourceId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "source_id", nullable = false,
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    private KnowledgeSource source;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -62,6 +64,22 @@ public class SourceSyncRun {
     @Column(name = "pages_missing", nullable = false)
     @Builder.Default
     private int pagesMissing = 0;
+
+    @Column(name = "images_found", nullable = false, columnDefinition = "integer not null default 0")
+    @Builder.Default
+    private int imagesFound = 0;
+
+    @Column(name = "images_mirrored", nullable = false, columnDefinition = "integer not null default 0")
+    @Builder.Default
+    private int imagesMirrored = 0;
+
+    @Column(name = "images_skipped", nullable = false, columnDefinition = "integer not null default 0")
+    @Builder.Default
+    private int imagesSkipped = 0;
+
+    @Column(name = "videos_skipped", nullable = false, columnDefinition = "integer not null default 0")
+    @Builder.Default
+    private int videosSkipped = 0;
 
     @Column(name = "started_at")
     private LocalDateTime startedAt;
