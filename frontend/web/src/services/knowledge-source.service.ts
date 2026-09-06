@@ -68,6 +68,10 @@ export interface SourceSyncRunResponse {
   pagesChangedButSkipped: number;
   pagesFailed: number;
   pagesMissing: number;
+  imagesFound: number;
+  imagesMirrored: number;
+  imagesSkipped: number;
+  videosSkipped: number;
   startedAt?: string | null;
   finishedAt?: string | null;
   lastError?: string | null;
