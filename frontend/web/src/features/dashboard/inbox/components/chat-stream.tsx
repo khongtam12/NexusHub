@@ -37,7 +37,6 @@ interface ChatStreamProps {
   formatTimestamp: (isoString?: string) => string;
   selectedFiles?: File[];
   onSelectFiles?: (files: File[]) => void;
-  onOpenImageModal?: (imageId: string) => void;
   onToggleReaction?: (messageId: string, emoji: string) => void;
   onReplyMessage?: (message: Message) => void;
   onSelectQuotedMessage?: (originalMessageId: string) => void;
@@ -78,7 +77,6 @@ export function ChatStream({
   formatTimestamp,
   selectedFiles: externalSelectedFiles,
   onSelectFiles: externalOnSelectFiles,
-  onOpenImageModal,
   onToggleReaction,
   onReplyMessage,
   onSelectQuotedMessage,
@@ -502,11 +500,10 @@ export function ChatStream({
                 key={msg.id}
                 message={msg}
                 showSenderHeader={showSenderHeader}
-                showAvatar={showAvatar}
-                contactAvatarUrl={selectedConversation?.contactAvatarUrl}
-                formatTimestamp={formatTimestamp}
-                onOpenImageModal={onOpenImageModal}
-                onToggleReaction={onToggleReaction}
+              showAvatar={showAvatar}
+              contactAvatarUrl={selectedConversation?.contactAvatarUrl}
+              formatTimestamp={formatTimestamp}
+              onToggleReaction={onToggleReaction}
                 onReplyMessage={onReplyMessage}
                 onSelectQuotedMessage={onSelectQuotedMessage}
                 isHighlighted={msg.id === highlightedMessageId}

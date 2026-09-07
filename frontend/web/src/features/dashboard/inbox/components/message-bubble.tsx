@@ -1,17 +1,18 @@
+"use client";
+
 import { useMemo, useState } from "react";
 import {
   Message,
-  Attachment,
   getReactionUserName,
   getReactionUserAvatar,
 } from "@/services/message.service";
 import { DeliveryStatusBadge } from "./delivery-status-badge";
-import { ImageModal } from "./image-modal";
+import { MessageBodyRenderer } from "./message-body-renderer";
+import { MessageAttachmentsRenderer } from "./message-attachments-renderer";
 
 interface MessageBubbleProps {
   message: Message;
   formatTimestamp: (isoString?: string) => string;
-  onOpenImageModal?: (imageId: string) => void;
   onToggleReaction?: (messageId: string, emoji: string) => void;
   onReplyMessage?: (message: Message) => void;
   onSelectQuotedMessage?: (originalMessageId: string) => void;
@@ -28,7 +29,7 @@ const isSystemFilePreview = (content?: string) => {
   if (!content) return true;
   const trimmed = content.trim();
   return (
-    /^📷 \[\d* ?hìn[h|g] ảnh\]$/i.test(trimmed) ||
+    /^📷 \[\d* ?hình ảnh\]$/i.test(trimmed) ||
     /^📎 \[Tệp.*\]$/i.test(trimmed) ||
     /^\[Đính kèm \d+ file.*\]$/i.test(trimmed) ||
     /^\[File đính kèm.*\]$/i.test(trimmed)
@@ -38,7 +39,6 @@ const isSystemFilePreview = (content?: string) => {
 export function MessageBubble({
   message,
   formatTimestamp,
-  onOpenImageModal,
   onToggleReaction,
   onReplyMessage,
   onSelectQuotedMessage,
@@ -48,8 +48,6 @@ export function MessageBubble({
   currentUserId,
   contactAvatarUrl,
 }: MessageBubbleProps) {
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedImgIndex, setSelectedImgIndex] = useState(0);
   const [isExpanded, setIsExpanded] = useState(false);
 
   const isSystem = message.sender_type === "SYSTEM" || message.message_type === "SYSTEM";
@@ -58,17 +56,18 @@ export function MessageBubble({
   const isAgent = !isSystem && !isBot && (message.sender_type === "AGENT" || message.direction === "OUTBOUND");
   const isInternal = !isSystem && (message.direction === "INTERNAL" || message.is_internal);
 
-
   const customerAvatar = message.sender_avatar || contactAvatarUrl;
+  const plainText = useMemo(() => {
+    if (message.content?.trim()) return message.content.trim();
+    if (message.content_html?.trim()) {
+      return message.content_html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    }
+    return "";
+  }, [message.content, message.content_html]);
 
-  const hasAttachments = message.attachments && message.attachments.length > 0;
-  const shouldShowContent =
-    message.content &&
-    message.content.trim() !== "" &&
-    (!hasAttachments || !isSystemFilePreview(message.content));
+  const hasBody = Boolean(message.content_html?.trim() || message.content?.trim());
+  const isLongMessage = plainText.length > 600;
 
-  const isLongMessage = !!(message.content && message.content.length > 400);
-  // Group reactions by Emoji type (kèm thông tin Tên & Avatar người thả)
   const reactionGroups = useMemo(() => {
     if (!message.reactions || message.reactions.length === 0) return [];
     const map = new Map<
@@ -102,16 +101,6 @@ export function MessageBubble({
     return Array.from(map.values());
   }, [message.reactions, currentUserId]);
 
-  const handleImageClick = (e: React.MouseEvent, index: number, attId?: string) => {
-    e.preventDefault();
-    if (onOpenImageModal && attId) {
-      onOpenImageModal(attId);
-    } else {
-      setSelectedImgIndex(index);
-      setIsModalOpen(true);
-    }
-  };
-
   if (isSystem) {
     return (
       <div id={`msg-${message.id}`} className="flex justify-center my-3 w-full scroll-mt-20 transition-all duration-300">
@@ -130,7 +119,6 @@ export function MessageBubble({
         isCustomer ? "justify-start" : "justify-end",
       ].join(" ")}
     >
-      {/* Customer Avatar */}
       {isCustomer && !isBot &&
         (showAvatar ? (
           <div className="h-8 w-8 shrink-0 rounded-full border border-white/10 bg-slate-800 overflow-hidden flex items-center justify-center text-xs font-bold text-slate-200 shadow-sm">
@@ -144,7 +132,6 @@ export function MessageBubble({
           <div className="w-8 shrink-0" />
         ))}
 
-      {/* Bot Avatar */}
       {isBot &&
         (showAvatar ? (
           <div className="h-8 w-8 shrink-0 rounded-full border border-indigo-500/40 bg-indigo-600 flex items-center justify-center text-xs font-bold text-white shadow-md">
@@ -154,7 +141,6 @@ export function MessageBubble({
           <div className="w-8 shrink-0" />
         ))}
 
-      {/* Chat Bubble Card */}
       <div
         className={[
           "group relative flex flex-col max-w-[65%] rounded-2xl shadow-lg transition-all duration-300",
@@ -170,7 +156,6 @@ export function MessageBubble({
                   : "bg-gradient-to-r from-sky-600 to-blue-600 text-white rounded-br-xs",
         ].join(" ")}
       >
-        {/* Hover Quick Action Bar (Reaction + Reply) */}
         <div className="absolute -top-3.5 right-3 hidden group-hover:flex items-center gap-1 bg-[#202028] border border-white/15 p-1 rounded-full shadow-2xl z-20 animate-in fade-in duration-150">
           {onToggleReaction &&
             QUICK_EMOJIS.map((emoji) => (
@@ -195,7 +180,6 @@ export function MessageBubble({
           )}
         </div>
 
-        {/* Message Header Info (Chỉ hiển thị ở tin nhắn đầu tiên trong chuỗi tin nhắn liên tiếp) */}
         {showSenderHeader && (
           <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/5 mb-2">
             <div className="flex items-center gap-1.5">
@@ -227,7 +211,6 @@ export function MessageBubble({
           </div>
         )}
 
-        {/* 💬 Quoted Reply Box (Nếu tin nhắn này là tin nhắn trả lời) */}
         {message.reply && message.reply.content && (
           <div
             onClick={() =>
@@ -239,7 +222,6 @@ export function MessageBubble({
           >
             <div className="font-bold text-[11px] text-indigo-300 mb-0.5 flex items-center justify-between gap-1">
               <span>{message.reply.sender_name || "Tin nhắn gốc"}</span>
-
             </div>
             <div className="text-[11px] text-slate-300/90 italic truncate leading-snug">
               "{message.reply.content}"
@@ -247,32 +229,35 @@ export function MessageBubble({
           </div>
         )}
 
-        {/* Content Body (Kèm cơ chế Xem thêm / Thu gọn nếu tin nhắn dài) */}
-        {shouldShowContent && (
+        {hasBody && (
           <div className="relative">
             <div
-              className={[
-                "text-xs leading-relaxed whitespace-pre-wrap break-words font-normal transition-all duration-300",
-                !isExpanded && isLongMessage ? "max-h-48 overflow-hidden" : "",
-              ].join(" ")}
+              className="transition-all duration-300"
+              style={
+                !isExpanded && isLongMessage
+                  ? {
+                      maxHeight: "260px",
+                      overflow: "hidden",
+                      WebkitMaskImage: "linear-gradient(to bottom, black 65%, transparent 100%)",
+                      maskImage: "linear-gradient(to bottom, black 65%, transparent 100%)",
+                    }
+                  : {}
+              }
             >
-              {message.content}
+              <MessageBodyRenderer message={message} />
             </div>
 
-            {/* Hiệu ứng Mờ Gradient + Nút "Xem thêm" khi chưa mở rộng */}
             {isLongMessage && !isExpanded && (
-              <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-[#1c2230] via-[#1c2230]/90 to-transparent flex items-end justify-center pb-0.5 z-10">
+              <div className="absolute bottom-1 left-0 right-0 flex items-center justify-center z-10">
                 <button
                   onClick={() => setIsExpanded(true)}
-                  className="px-3 py-1 text-[11px] font-bold text-sky-300 bg-[#121620] hover:bg-sky-500 hover:text-white rounded-full shadow-xl border border-sky-400/40 transition cursor-pointer active:scale-95 flex items-center gap-1"
+                  className="px-3 py-1 text-[11px] font-bold text-sky-300 bg-[#121620]/90 hover:bg-sky-500 hover:text-white rounded-full shadow-lg border border-sky-400/40 backdrop-blur-sm transition cursor-pointer active:scale-95 flex items-center gap-1"
                 >
-                  <span> Xem thêm</span>
-                  {/* <span className="opacity-80 text-[10px]">({message.content.length} ký tự)</span> */}
+                  <span>Xem thêm</span>
                 </button>
               </div>
             )}
 
-            {/* Nút "Thu gọn" khi đã mở rộng */}
             {isLongMessage && isExpanded && (
               <div className="mt-2 pt-1 border-t border-white/10 flex justify-end">
                 <button
@@ -287,121 +272,12 @@ export function MessageBubble({
           </div>
         )}
 
-        {/* Attachments Section */}
-        {message.attachments && message.attachments.length > 0 && (() => {
-          const s3BaseUrl = process.env.NEXT_PUBLIC_S3_BASE_URL;
+        <MessageAttachmentsRenderer message={message} />
 
-          const getFileUrl = (att: (typeof message.attachments)[0]) =>
-            att.file_url ||
-            (att as unknown as Record<string, string>).fileUrl ||
-            (att as unknown as Record<string, string>).url ||
-            (att.storage_key ? `${s3BaseUrl}/${att.storage_key}` : "");
-
-          const imageAttachments = message.attachments.filter(
-            (att) =>
-              att.mime_type?.startsWith("image/") ||
-              /\.(png|jpg|jpeg|gif|webp|svg)$/i.test(att.file_name || "")
-          );
-
-          const documentAttachments = message.attachments.filter(
-            (att) =>
-              !att.mime_type?.startsWith("image/") &&
-              !/\.(png|jpg|jpeg|gif|webp|svg)$/i.test(att.file_name || "")
-          );
-
-          return (
-            <div className="mt-2.5 pt-2 border-t border-white/10 space-y-2">
-              {/* 🖼️ Ultra-Compact Image Gallery Grid */}
-              {imageAttachments.length > 0 && (
-                <div
-                  className={[
-                    "grid gap-1 rounded-lg overflow-hidden bg-black/30 p-1 border border-white/10 max-w-[200px]",
-                    imageAttachments.length === 1 ? "grid-cols-1" : "grid-cols-2",
-                  ].join(" ")}
-                >
-                  {imageAttachments.slice(0, 4).map((att, index) => {
-                    const fileUrl = getFileUrl(att);
-                    const isFourthAndMore = index === 3 && imageAttachments.length > 4;
-                    const remainingCount = imageAttachments.length - 4;
-
-                    return (
-                      <a
-                        key={att.id || index}
-                        href={fileUrl || "#"}
-                        onClick={(e) => handleImageClick(e, index, att.id || `${message.id}-${index}`)}
-                        className={[
-                          "relative group block overflow-hidden rounded bg-black/40 cursor-pointer",
-                          imageAttachments.length === 1 ? "h-32 w-full" : "h-20 w-full",
-                        ].join(" ")}
-                      >
-                        <img
-                          src={fileUrl}
-                          alt={att.file_name}
-                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-                        />
-                        {/* Overlay count for remaining images if > 4 */}
-                        {isFourthAndMore ? (
-                          <div className="absolute inset-0 bg-black/75 backdrop-blur-xs flex flex-col items-center justify-center text-white font-bold transition group-hover:bg-black/85">
-                            <span className="text-sm">+{remainingCount + 1}</span>
-                            <span className="text-[9px] opacity-80">xem tất cả</span>
-                          </div>
-                        ) : (
-                          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-all flex items-end p-1">
-                            <span className="text-[9px] text-white opacity-0 group-hover:opacity-100 truncate font-medium drop-shadow-md">
-                              {att.file_name}
-                            </span>
-                          </div>
-                        )}
-                      </a>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* 📄 Document Files List */}
-              {documentAttachments.length > 0 && (
-                <div className="space-y-1.5">
-                  {documentAttachments.map((att) => {
-                    const fileUrl = getFileUrl(att);
-                    return (
-                      <div
-                        key={att.id || att.file_name}
-                        className="rounded-xl bg-black/30 p-2 text-xs border border-white/10 overflow-hidden"
-                      >
-                        <a
-                          href={fileUrl || "#"}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="flex items-center gap-2 hover:opacity-90 transition"
-                        >
-                          <span className="text-lg">📎</span>
-                          <div className="flex-1 truncate">
-                            <div className="font-semibold truncate">{att.file_name}</div>
-                            <div className="text-[10px] opacity-70">
-                              {(att.file_size_byte / 1024).toFixed(1)} KB
-                            </div>
-                          </div>
-                          {fileUrl && fileUrl !== "#" && (
-                            <span className="text-xs bg-white/10 px-2 py-1 rounded-md font-medium">
-                              Mở ↗
-                            </span>
-                          )}
-                        </a>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          );
-        })()}
-
-        {/* Reactions List Badges (kèm Rich Hover Tooltip Tên & Avatar) */}
         {reactionGroups.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 mt-2 pt-1.5 border-t border-white/10">
             {reactionGroups.map((g) => (
               <div key={g.emoji} className="relative group/badge inline-block">
-                {/* Pill Reaction Button */}
                 <button
                   onClick={() => onToggleReaction?.(message.id, g.emoji)}
                   className={[
@@ -415,7 +291,6 @@ export function MessageBubble({
                   <span className="font-bold text-[10px]">{g.count}</span>
                 </button>
 
-                {/* Rich Hover Tooltip (Hiển thị Tên + Avatar người thả) */}
                 <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover/badge:flex flex-col gap-1.5 bg-[#181820] text-white border border-white/15 p-2.5 rounded-xl shadow-2xl z-30 min-w-[140px] max-w-[200px] animate-in fade-in duration-150 pointer-events-none">
                   <div className="flex items-center gap-1.5 pb-1 border-b border-white/10 text-[10px] font-bold text-slate-300">
                     <span>{g.emoji}</span>
@@ -443,17 +318,14 @@ export function MessageBubble({
           </div>
         )}
 
-        {/* Footer: Timestamp & Delivery Status */}
         <div className="flex items-center justify-end gap-2 mt-2 pt-1 border-t border-white/5 text-[10px] text-slate-300/80">
           <span>{formatTimestamp(message.sent_at)}</span>
-
           {(isAgent || message.direction === "OUTBOUND") && (
             <DeliveryStatusBadge status={message.delivery_status} />
           )}
         </div>
       </div>
 
-      {/* Agent Avatar */}
       {isAgent &&
         (showAvatar ? (
           <div className="h-8 w-8 shrink-0 rounded-full border border-sky-400/30 bg-sky-600 flex items-center justify-center text-xs font-bold text-white shadow-md">
@@ -462,37 +334,6 @@ export function MessageBubble({
         ) : (
           <div className="w-8 shrink-0" />
         ))}
-
-      {/* Image Modal Lightbox */}
-      {message.attachments && message.attachments.length > 0 && (() => {
-        const s3BaseUrl = process.env.NEXT_PUBLIC_S3_BASE_URL;
-        const getFileUrl = (att: Attachment) =>
-          att.file_url ||
-          (att as unknown as Record<string, string>).fileUrl ||
-          (att as unknown as Record<string, string>).url ||
-          (att.storage_key ? `${s3BaseUrl}/${att.storage_key}` : "");
-
-        const imageAttachments = message.attachments.filter(
-          (att) =>
-            att.mime_type?.startsWith("image/") ||
-            /\.(png|jpg|jpeg|gif|webp|svg)$/i.test(att.file_name || "")
-        );
-
-        return (
-          <ImageModal
-            isOpen={isModalOpen}
-            images={imageAttachments.map((att) => ({
-              url: getFileUrl(att),
-              fileName: att.file_name,
-            }))}
-            currentIndex={selectedImgIndex}
-            onClose={() => setIsModalOpen(false)}
-            onSelectIndex={setSelectedImgIndex}
-            senderName={message.sender_name || (isCustomer ? "Khách hàng" : isBot ? "Fin AI Bot" : "Agent")}
-            sentAt={formatTimestamp(message.sent_at)}
-          />
-        );
-      })()}
     </div>
   );
 }

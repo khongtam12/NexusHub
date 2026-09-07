@@ -31,8 +31,7 @@ public class GithubConnection {
     @Column(name = "installation_id", nullable = false)
     private String installationId;
 
-    // Tên tổ chức/user GitHub đã cài App -- hiển thị "Connected as acme-corp"
-    // ở trang quản lý, không dùng để gọi API (installationId mới là thứ đó).
+
     @Column(name = "github_account_login", nullable = false)
     private String githubAccountLogin;
 
@@ -45,10 +44,7 @@ public class GithubConnection {
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
-    // connectedAt KHÔNG set ở đây -- đó là sự kiện nghiệp vụ "người dùng bấm
-    // Connect", set tường minh trong GithubConnectionService.connect() (kể
-    // cả khi ghi đè connection cũ theo D12, không chỉ lần insert đầu), khác
-    // với updatedAt là mốc kỹ thuật thuần "row vừa được lưu".
+
     @PrePersist
     @PreUpdate
     protected void onSave() {

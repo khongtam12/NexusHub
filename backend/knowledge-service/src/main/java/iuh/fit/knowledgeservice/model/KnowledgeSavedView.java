@@ -30,9 +30,7 @@ public class KnowledgeSavedView {
     @Column(nullable = false)
     private String name;
 
-    // {type?, status?, folderId?, authorId?, dateFrom?, dateTo?, aiEnabled?}
-    // -- shape tối giản khớp bộ lọc Epic 1.6, không phải query DSL tổng quát.
-    // KHÔNG @Lob -- xem ghi chú ở KnowledgeContent.body.
+
     @Column(name = "filter_json", nullable = false, columnDefinition = "TEXT")
     private String filterJson;
 

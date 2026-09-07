@@ -21,6 +21,9 @@ public class MessageCreatedEvent {
     @JsonProperty("conversationId")
     private String conversationId;
 
+    @JsonProperty("subject")
+    private String subject;
+
     @JsonProperty("content")
     private String content;
 

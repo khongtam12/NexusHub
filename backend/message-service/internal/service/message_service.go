@@ -59,14 +59,25 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 	}
 
 	go func() {
+		subject := ""
+		if msg.Payload != nil {
+			if rawSubject, ok := msg.Payload["subject"]; ok {
+				if subjectValue, ok := rawSubject.(string); ok {
+					subject = subjectValue
+				}
+			}
+		}
+
 		event := dto.MessageCreateEvent{
 
 			MessageID:         msg.ID,
 			ConversationID:    msg.ConversationID,
 			TenantID:          msg.TenantID,
 			Content:           msg.Content,
+			ContentHTML:       msg.ContentHTML,
 			SenderType:        string(msg.SenderType),
 			SenderID:          msg.SenderID,
+			Subject:           subject,
 			SentAt:            msg.SentAt,
 			IsInternal:        msg.IsInternal,
 			MentionedAgentIDs: msg.MentionedAgentIDs,
@@ -87,13 +98,24 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 			replyPtr = &msg.Reply
 		}
 
+		subject := ""
+		if msg.Payload != nil {
+			if rawSubject, ok := msg.Payload["subject"]; ok {
+				if subjectValue, ok := rawSubject.(string); ok {
+					subject = subjectValue
+				}
+			}
+		}
+
 		s.realtime.BroadcastMessageCreated(
 			msg.ID,
 			msg.ConversationID,
 			"",
 			msg.Content,
+			msg.ContentHTML,
 			string(msg.SenderType),
 			msg.SenderID,
+			subject,
 			string(msg.MessageType),
 			string(msg.Direction),
 			replyPtr,

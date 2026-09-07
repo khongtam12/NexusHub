@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,15 +57,19 @@ public class EmailInboundListener {
                     senderName);
 
             Conversation conv = findOrCreate(event, tenantId, contactId, targetInboxId);
+            String lastMessagePreview = buildEmailPreview(event);
 
-            conv.setLastMessageContent(event.getTextBody() != null
-                    ? event.getTextBody().substring(0, Math.min(255, event.getTextBody().length()))
-                    : "(no content)");
+            conv.setEmailSubject(event.getSubject());
+            conv.setLastMessageContent(lastMessagePreview);
             conv.setLastMessageSentAt(LocalDateTime.now(ZoneOffset.UTC));
             conv.setLastMessageSenderType("CUSTOMER");
             conv.setUnreadCount(conv.getUnreadCount() + 1);
             conversationRepository.save(conv);
+//            System.out.println("Mail conversation saved"+conv);
             try {
+                String contentHtml = event.getHtmlBody() != null ? event.getHtmlBody() : "";
+                String contentText = event.getTextBody() != null ? event.getTextBody() : "";
+
                 SaveEmailMessageRequest rq = SaveEmailMessageRequest.builder()
                         .conversationId(conv.getId())
                         .tenantId(tenantId)
@@ -73,16 +78,13 @@ public class EmailInboundListener {
                         .senderId(contactId)
                         .senderName(senderName)
                         .messageType("EMAIL")
-                        .content(event.getTextBody() != null ? event.getTextBody() : "")
+                        .content(contentText)
+                        .contentHtml(contentHtml)
                         .channelMessageId(event.getMessageId())
-                        .payload(Map.of(
-                                "subject", event.getSubject(),
-                                "messageId", event.getMessageId(),
-                                "inReplyTo", event.getInReplyTo() != null ? event.getInReplyTo() : "",
-                                "from", event.getFrom(),
-                                "to", event.getTo(),
-                                "htmlBody", event.getHtmlBody() != null ? event.getHtmlBody() : "",
-                                "textBody", event.getTextBody() != null ? event.getTextBody() : ""))
+                        .rawEmailStorageKey(event.getRawEmailStorageKey())
+                        .rawEmailUrl(event.getRawEmailUrl())
+                        .attachments(event.getAttachments())
+                        .payload(buildEmailPayload(event))
                         .build();
                 rabbitTemplate.convertAndSend(EMAIL_SAVE_TOPIC, rq);
                 log.info("[EmailInbound] Message saved to message-service, conversationId={}", conv.getId());
@@ -138,9 +140,7 @@ public class EmailInboundListener {
                 .emailSubject(event.getSubject())
                 .emailThreadId(event.getMessageId())
                 .emailFrom(event.getFromAddress())
-                .lastMessageContent(event.getTextBody() != null
-                        ? event.getTextBody().substring(0, Math.min(255, event.getTextBody().length()))
-                        : "(no content)")
+                .lastMessageContent(buildEmailPreview(event))
                 .lastMessageSentAt(LocalDateTime.now(ZoneOffset.UTC))
                 .createdAt(LocalDateTime.now(ZoneOffset.UTC))
                 .updatedAt(LocalDateTime.now(ZoneOffset.UTC))
@@ -148,6 +148,32 @@ public class EmailInboundListener {
                 .build();
 
         return conversationRepository.save(conv);
+    }
+
+    private String buildEmailPreview(EmailInboundEvent event) {
+        String subject = event.getSubject();
+        if (subject != null && !subject.isBlank()) {
+            return subject.length() > 255 ? subject.substring(0, 255) : subject;
+        }
+
+        String body = event.getTextBody();
+        if (body != null && !body.isBlank()) {
+            return body.length() > 255 ? body.substring(0, 255) : body;
+        }
+
+        return "(no subject)";
+    }
+
+    private Map<String, Object> buildEmailPayload(EmailInboundEvent event) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("subject", event.getSubject());
+        payload.put("messageId", event.getMessageId());
+        payload.put("inReplyTo", event.getInReplyTo() != null ? event.getInReplyTo() : "");
+        payload.put("from", event.getFrom());
+        payload.put("to", event.getTo());
+        payload.put("htmlBody", event.getHtmlBody() != null ? event.getHtmlBody() : "");
+        payload.put("textBody", event.getTextBody() != null ? event.getTextBody() : "");
+        return payload;
     }
 
     private String cleanName(String raw) {

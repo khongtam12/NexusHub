@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.Instant;
+import java.util.List;
 
 @Data
 @Builder
@@ -22,4 +23,7 @@ public class EmailInboundEvent {
     private String inReplyTo;     // <original@...> nếu là reply
     private Instant receivedAt;
     private String adapterSource; // "IMAP" | "MAILGUN"
+    private String rawEmailStorageKey;
+    private String rawEmailUrl;
+    private List<EmailAttachmentDto> attachments;
 }

@@ -1,8 +1,10 @@
 package iuh.fit.conversationservice.dto.request;
 
+import iuh.fit.conversationservice.dto.event.EmailAttachmentDto;
 import lombok.Builder;
 import lombok.Data;
 
+import java.util.List;
 import java.util.Map;
 
 @Data
@@ -16,6 +18,11 @@ public class SaveEmailMessageRequest {
     private String senderName;
     private String messageType;
     private String content;
+    private String contentHtml;
+
     private String channelMessageId;
+    private String rawEmailStorageKey;
+    private String rawEmailUrl;
+    private List<EmailAttachmentDto> attachments;
     private Map<String, Object> payload;
 }

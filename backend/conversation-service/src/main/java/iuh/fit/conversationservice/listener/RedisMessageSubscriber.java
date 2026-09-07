@@ -49,7 +49,7 @@ public class RedisMessageSubscriber implements MessageListener {
 
                 // Chỉ cập nhật lastMessage nếu không phải ghi chú nội bộ
                 if (!Boolean.TRUE.equals(event.getIsInternal())) {
-                    conv.setLastMessageContent(event.getContent());
+                    conv.setLastMessageContent(resolveLastMessageContent(event));
                     conv.setLastMessageSentAt(localTime);
                     conv.setLastMessageSenderType(event.getSenderType());
                     conv.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
@@ -121,5 +121,21 @@ public class RedisMessageSubscriber implements MessageListener {
             log.error("Failed to process Redis message event", e);
         }
 
+    }
+
+    private String resolveLastMessageContent(MessageCreatedEvent event) {
+        if (event.getSubject() != null && !event.getSubject().isBlank()) {
+            return event.getSubject().length() > 255
+                    ? event.getSubject().substring(0, 255)
+                    : event.getSubject();
+        }
+
+        if (event.getContent() != null && !event.getContent().isBlank()) {
+            return event.getContent().length() > 255
+                    ? event.getContent().substring(0, 255)
+                    : event.getContent();
+        }
+
+        return "(no content)";
     }
 }

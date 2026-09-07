@@ -85,22 +85,31 @@ func (c *EmailConsumer) handleMessage(body []byte) {
 		log.Printf("[EmailConsumer] Error unmarshaling email payload: %v. Raw body: %s", err, string(body))
 		return
 	}
+	msgType := payload.MessageType
+	if msgType == "" {
+		msgType = string(domain.MessageTypeEmail)
+	}
+	attachments := mapAttachments(payload.Attachments)
 
 	msg := &domain.Message{
-		ConversationID:   payload.ConversationID,
-		TenantID:         payload.TenantID,
-		Direction:        domain.MessageDirection(payload.Direction),
-		SenderType:       domain.SenderType(payload.SenderType),
-		SenderID:         payload.SenderID,
-		SenderName:       payload.SenderName,
-		MessageType:      domain.MessageType(payload.MessageType),
-		Content:          payload.Content,
-		ChannelMessageID: payload.ChannelMessageID,
-		Payload:          payload.Payload,
-		DeliveryStatus:   domain.DeliveryStatusDelivered,
-		SentAt:           time.Now().UTC(),
-		CreatedAt:        time.Now().UTC(),
-		UpdatedAt:        time.Now().UTC(),
+		ConversationID:     payload.ConversationID,
+		TenantID:           payload.TenantID,
+		Direction:          domain.MessageDirection(payload.Direction),
+		SenderType:         domain.SenderType(payload.SenderType),
+		SenderID:           payload.SenderID,
+		SenderName:         payload.SenderName,
+		MessageType:        domain.MessageType(payload.MessageType),
+		Content:            payload.Content,
+		ContentHTML:        payload.ContentHTML,
+		RawEmailStorageKey: payload.RawEmailStorageKey,
+		RawEmailURL:        payload.RawEmailURL,
+		ChannelMessageID:   payload.ChannelMessageID,
+		Payload:            payload.Payload,
+		Attachments:        attachments,
+		DeliveryStatus:     domain.DeliveryStatusDelivered,
+		SentAt:             time.Now().UTC(),
+		CreatedAt:          time.Now().UTC(),
+		UpdatedAt:          time.Now().UTC(),
 	}
 
 	savedMsg, err := c.messageService.SendMessage(context.Background(), msg)
@@ -110,4 +119,25 @@ func (c *EmailConsumer) handleMessage(body []byte) {
 	}
 
 	log.Printf("[EmailConsumer] Successfully saved email message ID=%s for conversationID=%s", savedMsg.ID, savedMsg.ConversationID)
+}
+func mapAttachments(src []dto.EmailAttachmentPayload) []domain.Attachment {
+	if len(src) == 0 {
+		return nil
+	}
+
+	out := make([]domain.Attachment, 0, len(src))
+	for _, att := range src {
+		out = append(out, domain.Attachment{
+			ID:           att.StorageKey,
+			StorageKey:   att.StorageKey,
+			FileName:     att.FileName,
+			FileSizeByte: att.FileSize,
+			MimeType:     att.MimeType,
+			FileURL:      att.FileURL,
+			ContentID:    att.ContentID,
+			Disposition:  att.Disposition,
+			Inline:       att.Inline,
+		})
+	}
+	return out
 }

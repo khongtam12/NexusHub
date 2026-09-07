@@ -37,24 +37,15 @@ public class KnowledgeOutboxEvent {
     @Column(name = "tenant_id", nullable = false)
     private String tenantId;
 
-    // = KnowledgeContent.id -- tên cột "aggregate_id" giữ đúng thuật ngữ
-    // outbox pattern (khuôn conversation-service), không phải "content_id".
+
     @Column(name = "aggregate_id", nullable = false)
     private String aggregateId;
 
-    // ContentChangedAction.name() (PUBLISHED/ARCHIVED/DELETED) -- trùng lặp
-    // với field "action" đã có trong payload JSON bên dưới, cố ý: cho phép
-    // lọc/thống kê theo loại sự kiện mà không phải parse JSON mỗi dòng.
+
     @Column(name = "event_type", nullable = false)
     private String eventType;
 
-    // JSON của ContentChangedEvent -- KnowledgeOutboxPublisher deserialize
-    // lại thành đúng POJO đó trước khi gửi, KHÔNG gửi thẳng chuỗi này qua
-    // RabbitTemplate (JacksonJsonMessageConverter sẽ mã hoá 2 lần: 1 lần
-    // lúc build chuỗi này, 1 lần lúc convertAndSend serialize chính chuỗi
-    // đó thành 1 JSON string literal -- ai-service nhận về sẽ parse ra
-    // string thay vì object, mọi event coi như "malformed", bị nuốt âm
-    // thầm).
+
     @Column(name = "payload", nullable = false, columnDefinition = "TEXT")
     private String payload;
 
@@ -67,15 +58,7 @@ public class KnowledgeOutboxEvent {
     @Builder.Default
     private int attempts = 0;
 
-    // Giai đoạn F -- ĐO THẬT lúc test rút dây (2026-08-29): 1 lần
-    // `docker start` RabbitMQ trong môi trường này mất ~35-40s tới
-    // "Server startup complete" (đo 2 lần độc lập: 07:08:01->07:08:42 ~41s,
-    // 07:10:18->07:11:00 ~42s). maxAttempts=5 (khuôn conversation-service
-    // gốc) cộng dồn backoff chỉ ~31s trước lần thử cuối -> event bị đánh
-    // FAILED VĨNH VIỄN sớm hơn lúc Rabbit thật sự sẵn sàng 6-7 giây, tái
-    // hiện được ở CẢ 2 lần thử độc lập, không phải ngẫu nhiên. 6 cho margin
-    // ~2x (~62s cộng dồn trước lần thử cuối) so với thời gian khởi động
-    // thật đã đo, không phải số đoán.
+
     @Column(name = "max_attempts", nullable = false)
     @Builder.Default
     private int maxAttempts = 6;

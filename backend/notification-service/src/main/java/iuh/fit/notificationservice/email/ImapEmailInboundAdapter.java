@@ -1,7 +1,11 @@
 package iuh.fit.notificationservice.email;
 
+import iuh.fit.notificationservice.dto.StorageUploadResult;
+import iuh.fit.notificationservice.dto.event.EmailAttachmentDto;
 import iuh.fit.notificationservice.dto.event.EmailInboundEvent;
+import iuh.fit.notificationservice.service.EmailAttachmentProcessor;
 import iuh.fit.notificationservice.service.EmailEventPublisher;
+import iuh.fit.notificationservice.service.StorageUploadService;
 import jakarta.mail.*;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMultipart;
@@ -14,7 +18,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.io.ByteArrayOutputStream;
 import java.time.Instant;
+import java.util.List;
 import java.util.Properties;
 
 @Component
@@ -28,6 +34,8 @@ import java.util.Properties;
 public class ImapEmailInboundAdapter implements IEmailInboundPort {
 
     private final EmailEventPublisher publisher;
+    private  final EmailAttachmentProcessor attachmentProcessor;
+    private final StorageUploadService storageUploadService;
 
     @Value("${spring.mail.username}")
     private String username;
@@ -73,7 +81,6 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort {
                 try {
                     EmailInboundEvent event = parseMessage(msg);
 
-
                     if (isIgnoredSpam(event.getFromAddress())) {
                         log.info("[IMAP] Ignored spam/social email from: {}", event.getFromAddress());
 
@@ -90,9 +97,22 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort {
                     log.info("[IMAP] Successfully processed & published email: subject='{}'", msg.getSubject());
 
                 } catch (Exception e) {
-
                     log.error("[IMAP] Skip message parse/publish error for subject='{}': {}",
                             msg.getSubject(), e.getMessage(), e);
+
+                    try {
+                        RawEmailArchive rawEmail = archiveRawEmail(msg);
+                        log.warn("[IMAP] Archived failed raw email: storageKey={}, url={}",
+                                rawEmail.storageKey(), rawEmail.url());
+                    } catch (Exception archiveError) {
+                        log.error("[IMAP] Failed to archive raw failed email: {}", archiveError.getMessage(), archiveError);
+                    }
+
+                    try {
+                        msg.setFlag(Flags.Flag.SEEN, true);
+                    } catch (Exception flagError) {
+                        log.error("[IMAP] Failed to mark failed email as SEEN: {}", flagError.getMessage(), flagError);
+                    }
                 }
             }
 
@@ -139,6 +159,8 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort {
 
         String[] bodies = extractBodies(message.getContent(), message.getContentType());
 
+        List<EmailAttachmentDto> attachments = attachmentProcessor.extractAndUpload(message);
+//        System.out.println("Subject = " + message.getSubject());
         return EmailInboundEvent.builder()
                 .from(fromRaw)
                 .fromAddress(fromAddr)
@@ -148,9 +170,25 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort {
                 .htmlBody(bodies[1])
                 .messageId(messageId)
                 .inReplyTo(inReplyTo)
+                .attachments(attachments)
                 .receivedAt(message.getReceivedDate() != null ? message.getReceivedDate().toInstant() : Instant.now())
                 .adapterSource("IMAP")
                 .build();
+    }
+    private record RawEmailArchive(String storageKey, String url) {}
+
+    private RawEmailArchive archiveRawEmail(Message message) throws Exception {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        message.writeTo(bos);
+
+        String[] messageIdHeader = message.getHeader("Message-ID");
+        String messageId = messageIdHeader != null && messageIdHeader.length > 0 ? messageIdHeader[0].trim() : "unknown";
+        String safeFileName = messageId.replaceAll("[^a-zA-Z0-9._-]", "_") + ".eml";
+
+        StorageUploadResult uploaded =
+                storageUploadService.upload(bos.toByteArray(), safeFileName, "message/rfc822", "email-raw");
+
+        return new RawEmailArchive(uploaded.getId(), uploaded.getUrl());
     }
 
     private String[] extractBodies(Object content, String contentType) throws Exception {
