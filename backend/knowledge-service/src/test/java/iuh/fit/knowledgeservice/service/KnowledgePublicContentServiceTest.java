@@ -44,7 +44,7 @@ class KnowledgePublicContentServiceTest {
                 .id(id).tenantId("t1")
                 .type(ContentType.PUBLIC_ARTICLE).status(ContentStatus.PUBLISHED)
                 .helpcenterEnabled(true)
-                .folderId(folderId)
+                .folder(folderId == null ? null : KnowledgeFolder.builder().id(folderId).build())
                 .title("Article " + id)
                 .body("body")
                 .build();

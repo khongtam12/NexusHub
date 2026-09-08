@@ -22,8 +22,10 @@ public class KnowledgeFolder {
     @Column(name = "tenant_id", nullable = false)
     private String tenantId;
 
-    @Column(name = "parent_id")
-    private String parentId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "parent_id",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    private KnowledgeFolder parent;
 
     @Column(nullable = false)
     private String name;

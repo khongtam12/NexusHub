@@ -24,8 +24,10 @@ public class KnowledgeContent {
     @Column(name = "tenant_id", nullable = false)
     private String tenantId;
 
-    @Column(name = "folder_id")
-    private String folderId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "folder_id",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    private KnowledgeFolder folder;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
