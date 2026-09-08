@@ -80,6 +80,18 @@ export class ChannelService {
   async deleteChannel(id: string): Promise<void> {
     await apiClient.delete(`/channels/${id}`);
   }
+
+
+  async startMailboxOAuth(
+    provider: "GMAIL" | "MICROSOFT_GRAPH",
+    payload: { tenantId: string; displayName?: string; redirectUri: string }
+  ) {
+    const response = await apiClient.post<{ provider: string; authUrl: string; state: string }>(
+      `/mailboxes/oauth/${provider}/start`,
+      payload
+    );
+    return response.data;
+  }
 }
 
 export const channelService = new ChannelService();

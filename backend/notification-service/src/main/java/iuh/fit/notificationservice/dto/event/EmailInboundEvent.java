@@ -13,6 +13,8 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 public class EmailInboundEvent {
+    private String provider;       // GMAIL | MICROSOFT_GRAPH | IMAP
+    private String mailboxEmail;   // mailbox đang được sync
     private String from;          // raw: "John <john@example.com>"
     private String fromAddress;   // normalized: "john@example.com"
     private String to;            // workspace email address
@@ -20,6 +22,7 @@ public class EmailInboundEvent {
     private String textBody;
     private String htmlBody;
     private String messageId;     // <abc@gmail.com> – track thread
+    private String threadId;       // Gmail threadId / Graph conversation id
     private String inReplyTo;     // <original@...> nếu là reply
     private Instant receivedAt;
     private String adapterSource; // "IMAP" | "MAILGUN"

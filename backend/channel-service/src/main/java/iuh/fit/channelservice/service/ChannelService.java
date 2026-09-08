@@ -35,7 +35,11 @@ public class ChannelService {
         Map<String, Object> config = request.getConfig() != null ? new HashMap<>(request.getConfig()) : new HashMap<>();
         if (request.getDomain() != null) config.put("domain", request.getDomain());
         if (request.getTargetInboxId() != null) config.put("targetInboxId", request.getTargetInboxId());
-
+        if (request.getChannelType() == ChannelType.EMAIL) {
+            validateEmailConfig(config);
+            config.putIfAbsent("mailboxEmail", config.get("email"));
+            config.putIfAbsent("replyTo", config.get("email"));
+        }
         TenantChannel tenantChannel = TenantChannel.builder()
                 .tenantId(request.getTenantId())
                 .channelType(request.getChannelType())
@@ -91,6 +95,61 @@ public class ChannelService {
 
             throw new RuntimeException("Tạo kênh thất bại: " + ex.getMessage());
         }
+    }
+    private void validateEmailConfig(Map<String, Object> config) {
+        if(config==null) {
+            throw new IllegalArgumentException("Email config is required");
+            }
+            String email=asString(config.get("email"));
+            String mailProvider=asString(config.get("mailProvider"));
+            String targetInboxId=asString(config.get("targetInboxId"));
+            if(email ==null || email.isBlank()){
+                throw new IllegalArgumentException("Email config is required");
+
+            }
+            if (mailProvider == null || mailProvider.isBlank()) {
+                throw new IllegalArgumentException("Mail Provider config is required");
+            }
+            if (targetInboxId == null || targetInboxId.isBlank()) {
+                throw new IllegalArgumentException("TargetInboxId config is required");
+            }
+            if ("SMTP".equalsIgnoreCase(mailProvider)) {
+                String smtpHost = asString(config.get("smtpHost"));
+                Integer smtpPort = asInteger(config.get("smtpPort"));
+                String smtpUsername = asString(config.get("smtpUsername"));
+                String smtpPassword = asString(config.get("smtpPassword"));
+                if (smtpHost == null || smtpHost.isBlank()) {
+                    throw new IllegalArgumentException("config.smtpHost is required for SMTP");
+                }
+                if (smtpPort == null) {
+                    throw new IllegalArgumentException("config.smtpPort is required for SMTP");
+                }
+                if (smtpUsername == null || smtpUsername.isBlank()) {
+                    throw new IllegalArgumentException("config.smtpUsername is required for SMTP");
+                }
+                if (smtpPassword == null || smtpPassword.isBlank()) {
+                    throw new IllegalArgumentException("config.smtpPassword is required for SMTP");
+                }
+            }
+
+        }
+
+    private String asString(Object value){
+        return value== null? null:String.valueOf(value);
+    }
+    private Integer asInteger(Object value){
+        if(value==null) {
+            return null;
+        }
+        if(value instanceof Number number) {
+            return number.intValue();
+        }
+        try{
+            return Integer.parseInt(String.valueOf(value));
+        }catch (Exception e){
+            return null;
+        }
+
     }
     public List<ChannelResponse> getChannelsByTennant(String tennantId){
         return tenantChannelRepository.findByTenantId(tennantId)

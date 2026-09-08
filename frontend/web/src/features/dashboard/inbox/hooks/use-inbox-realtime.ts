@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from "react";
 import { useWebSocket } from "@/hooks/use-websocket";
 import { useSoundNotification } from "@/hooks/use-sound-notification";
@@ -101,26 +102,15 @@ export function useInboxRealtime({
         const incomingData = payload.data;
         const targetId = payload.scopeId || incomingData.conversationId || incomingData.conversation_id;
         const senderType = incomingData.senderType || incomingData.sender_type || "CUSTOMER";
-        const messageType = incomingData.messageType || incomingData.message_type || (Array.isArray(incomingData.attachments) && incomingData.attachments.length > 0 ? "MEDIA" : "TEXT");
-        const subject = incomingData.subject || incomingData.emailSubject || "";
-        const rawHtml = incomingData.contentHtml || incomingData.content_html || "";
-        const rawText = incomingData.content || incomingData.text || "";
+        const rawContent = incomingData.content || incomingData.text || "";
         const attachments = (incomingData.attachments || []) as Attachment[];
         const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
         const isAgentSender = senderType === "AGENT" || incomingData.senderId === userId;
         const nowIso = payload.timestamp || new Date().toISOString();
         const mentionedAgentIds = (incomingData.mentionedAgentIds || incomingData.mentionedAgentIDs || []) as string[];
-        const stripHtml = (html: string) =>
-          html
-            .replace(/<style[\s\S]*?<\/style>/gi, " ")
-            .replace(/<script[\s\S]*?<\/script>/gi, " ")
-            .replace(/<[^>]+>/g, " ")
-            .replace(/\s+/g, " ")
-            .trim();
 
         const displayContent =
-          rawText ||
-          stripHtml(rawHtml) ||
+          rawContent ||
           (hasAttachments
             ? attachments.some(
               (a) =>
@@ -129,12 +119,8 @@ export function useInboxRealtime({
             )
               ? "[Hình ảnh]"
               : "[Tệp đính kèm]"
-          : "");
-        const msgType = messageType;
-        const previewContent =
-          messageType === "EMAIL" && subject
-            ? subject
-            : displayContent;
+            : "");
+        const msgType = incomingData.messageType || incomingData.message_type || (hasAttachments ? "MEDIA" : "TEXT");
 
         const isInternalMsg = Boolean(incomingData.isInternal || incomingData.is_internal);
 
@@ -151,7 +137,6 @@ export function useInboxRealtime({
                 id: incomingMsgId || `msg-${Date.now()}`,
                 conversation_id: targetId,
                 content: displayContent,
-                content_html: rawHtml || undefined,
                 sender_type: senderType,
                 direction: (isInternalMsg || senderType === "SYSTEM")
                   ? "INTERNAL"
@@ -180,7 +165,7 @@ export function useInboxRealtime({
             const shouldUpdateContent = !inboxView.isMentions || isMentioningMe;
             return {
               ...current,
-              lastMessageContent: shouldUpdateContent ? previewContent : current.lastMessageContent,
+              lastMessageContent: shouldUpdateContent ? displayContent : current.lastMessageContent,
               lastMessageSentAt: nowIso,
               lastMessageSenderType: senderType,
               unreadCount:
@@ -202,7 +187,7 @@ export function useInboxRealtime({
               reconcileConversationInVisibleList(updatedList, item.id, inboxView, currentAgentId, (current) => ({
                 ...(current || item),
                 ...item,
-                lastMessageContent: previewContent,
+                lastMessageContent: displayContent,
                 lastMessageSentAt: nowIso,
                 lastMessageSenderType: senderType,
                 unreadCount:
@@ -221,7 +206,7 @@ export function useInboxRealtime({
             (c) => c.id === targetId || (targetId && c.id.toLowerCase() === targetId.toLowerCase())
           );
           const contactName = targetConv?.contactName || incomingData.senderName || "Khách hàng mới";
-          const messageSnippet = previewContent || displayContent || rawHtml || rawText || "Có tin nhắn mới";
+          const messageSnippet = displayContent || rawContent || "Có tin nhắn mới";
 
           if (targetId !== selectedConvId || document.hidden) {
             showToast({

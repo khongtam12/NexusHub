@@ -11,13 +11,25 @@ import { EmailSettings } from "@/features/dashboard/settings/components/channels
 
 interface PageProps {
   searchParams: Promise<{
-    tab?: string
+    tab?: string | string[];
   }>;
+}
+
+function normalizeTab(tab: string | string[] | undefined): string {
+  if (Array.isArray(tab)) {
+    return tab[0] || "general";
+  }
+
+  if (typeof tab === "string" && tab.trim()) {
+    return tab;
+  }
+
+  return "general";
 }
 
 export default async function SettingsPage({ searchParams }: PageProps) {
   const resolvedParams = await searchParams;
-  const tab = resolvedParams.tab || "general";
+  const tab = normalizeTab(resolvedParams.tab);
 
   if (tab === "general") {
     return <GeneralSettings />;
@@ -47,7 +59,6 @@ export default async function SettingsPage({ searchParams }: PageProps) {
   }
 
 
-  // Convert tab key to Title Case for visual presentation
   const tabTitle = tab
     .replace("-", " ")
     .replace(/\b\w/g, (char) => char.toUpperCase());

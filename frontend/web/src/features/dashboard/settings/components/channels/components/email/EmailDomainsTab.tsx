@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useEffect, useCallback, useState } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import { channelService, ChannelResponse } from "@/services/channel.service";
 import { toast } from "@/components/ui/toast";
@@ -13,16 +14,22 @@ export function EmailDomainsTab() {
   const user = useAuthStore((s) => s.user);
   const tenantId = user?.lastActiveTenantId ?? "";
 
+  const searchParams = useSearchParams();
+  const router = useRouter();
+
   const [channels, setChannels] = useState<ChannelResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [oauthResult, setOauthResult] = useState<"success" | "error" | null>(null);
+  const [oauthProvider, setOauthProvider] = useState<"GMAIL" | "MICROSOFT_GRAPH" | null>(null);
 
   const loadEmailChannels = useCallback(async () => {
     if (!tenantId) {
       setIsLoading(false);
       return;
     }
+
     setIsLoading(true);
     try {
       const all = await channelService.getActiveEmailChannelsByTenant(tenantId);
@@ -37,6 +44,22 @@ export function EmailDomainsTab() {
   useEffect(() => {
     loadEmailChannels();
   }, [loadEmailChannels]);
+
+  useEffect(() => {
+    const oauth = searchParams.get("oauth");
+    const provider = searchParams.get("provider");
+
+    if (oauth === "success" || oauth === "error") {
+      setOauthResult(oauth as "success" | "error");
+      setOauthProvider(provider === "MICROSOFT_GRAPH" ? "MICROSOFT_GRAPH" : "GMAIL");
+      setIsModalOpen(true);
+
+      const next = new URLSearchParams(searchParams.toString());
+      next.delete("oauth");
+      next.delete("provider");
+      router.replace(`/dashboard/settings?tab=email&${next.toString()}`, { scroll: false });
+    }
+  }, [searchParams, router]);
 
   const handleToggleStatus = async (ch: ChannelResponse) => {
     try {
@@ -63,10 +86,8 @@ export function EmailDomainsTab() {
 
   return (
     <div className="py-2 space-y-2">
-      {/* Hero Card section */}
       <EmailHeroCard onConnectClick={() => setIsModalOpen(true)} />
 
-      {/* Start Email Setup Card */}
       <StartEmailSetupCard
         channels={channels}
         isLoading={isLoading}
@@ -75,16 +96,17 @@ export function EmailDomainsTab() {
         onDeleteChannel={(id) => setDeleteTargetId(id)}
       />
 
-      {/* Add Email Modal */}
       {isModalOpen && (
         <AddEmailModal
           tenantId={tenantId}
           onClose={() => setIsModalOpen(false)}
           onSuccess={loadEmailChannels}
+          oauthResult={oauthResult}
+          oauthProvider={oauthProvider}
+          onConnected={() => setOauthResult("success")}
         />
       )}
 
-      {/* Confirm Delete Modal */}
       <ConfirmModal
         isOpen={!!deleteTargetId}
         title="Xóa Email Channel"
