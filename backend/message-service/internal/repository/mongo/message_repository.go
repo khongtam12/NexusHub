@@ -35,6 +35,18 @@ func (r *messageRepository) Create(ctx context.Context, msg *domain.Message) err
 	return err
 }
 
+func (r *messageRepository) FindByChannelMessageID(ctx context.Context, tenantID string, channelMessageID string) (*domain.Message, error) {
+	var message domain.Message
+	err := r.collection.FindOne(ctx, bson.M{
+		"tenant_id":          tenantID,
+		"channel_message_id": channelMessageID,
+	}).Decode(&message)
+	if err != nil {
+		return nil, err
+	}
+	return &message, nil
+}
+
 func (r *messageRepository) GetByConversationID(ctx context.Context, conversationID string, limit int, beforeID string, excludeInternal bool) ([]*domain.Message, bool, error) {
 	filter := bson.M{"conversation_id": conversationID}
 

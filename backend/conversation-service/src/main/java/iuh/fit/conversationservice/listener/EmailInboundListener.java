@@ -2,7 +2,9 @@ package iuh.fit.conversationservice.listener;
 
 import iuh.fit.conversationservice.client.ChannelClient;
 import iuh.fit.conversationservice.client.ContactServiceClient;
+import iuh.fit.conversationservice.dto.event.EmailAttachmentDto;
 import iuh.fit.conversationservice.dto.event.EmailInboundEvent;
+import iuh.fit.conversationservice.dto.event.EmailProcessingFailedEvent;
 import iuh.fit.conversationservice.dto.request.SaveEmailMessageRequest;
 import iuh.fit.conversationservice.dto.response.EmailChannelVerificationResponse;
 import iuh.fit.conversationservice.model.*;
@@ -14,12 +16,10 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 @Component
 @RequiredArgsConstructor
@@ -47,12 +47,20 @@ public class EmailInboundListener {
         if (channelInfo == null
                 || !Boolean.TRUE.equals(channelInfo.getValid())
                 || !Boolean.TRUE.equals(channelInfo.getIsActive())) {
+            publishProcessingFailed(
+                    event,
+                    null,
+                    null,
+                    "EMAIL_CHANNEL_INVALID_OR_INACTIVE"
+            );
+
             log.warn("[EmailInbound] DROP EMAIL: Kênh {} không hợp lệ hoặc đang bị TẮT!", event.getTo());
             return;
         }
 
         String tenantId = channelInfo.getTenantId();
         String targetInboxId = channelInfo.getTargetInboxId();
+        String conversationId = null;
 
         try {
 
@@ -64,6 +72,7 @@ public class EmailInboundListener {
                     senderName);
 
             Conversation conv = findOrCreate(event, tenantId, contactId, targetInboxId);
+            conversationId = conv.getId();
             String lastMessagePreview = buildEmailPreview(event);
 
             conv.setEmailSubject(event.getSubject());
@@ -80,40 +89,97 @@ public class EmailInboundListener {
             conv.setUnreadCount(conv.getUnreadCount() + 1);
             conversationRepository.save(conv);
             // System.out.println("Mail conversation saved"+conv);
-            try {
-                String contentHtml = event.getHtmlBody() != null ? event.getHtmlBody() : "";
-                String contentText = event.getTextBody() != null ? event.getTextBody() : "";
+            String contentHtml = event.getHtmlBody() != null ? event.getHtmlBody() : "";
+            String contentText = event.getTextBody() != null ? event.getTextBody() : "";
 
-                SaveEmailMessageRequest rq = SaveEmailMessageRequest.builder()
-                        .conversationId(conv.getId())
-                        .tenantId(tenantId)
-                        .direction("INBOUND")
-                        .senderType("CUSTOMER")
-                        .senderId(contactId)
-                        .senderName(senderName)
-                        .messageType("EMAIL")
-                        .receivedAt(event.getReceivedAt())
-                        .content(contentText)
-                        .contentHtml(contentHtml)
-                        .channelMessageId(event.getMessageId())
-                        .rawEmailStorageKey(event.getRawEmailStorageKey())
-                        .rawEmailUrl(event.getRawEmailUrl())
-                        .attachments(event.getAttachments())
-                        .payload(buildEmailPayload(event))
-                        .build();
-                rabbitTemplate.convertAndSend(EMAIL_SAVE_TOPIC, rq);
-                log.info("[EmailInbound] Message saved to message-service, conversationId={}", conv.getId());
-            } catch (Exception e) {
-                log.error("[EmailInbound] Failed to save message to message-service: {}", e.getMessage());
-            }
+            SaveEmailMessageRequest rq = SaveEmailMessageRequest.builder()
+                    .conversationId(conv.getId())
+                    .tenantId(tenantId)
+                    .direction("INBOUND")
+                    .senderType("CUSTOMER")
+                    .senderId(contactId)
+                    .senderName(senderName)
+                    .messageType("EMAIL")
+                    .receivedAt(event.getReceivedAt())
+                    .content(contentText)
+                    .contentHtml(contentHtml)
+                    .channelMessageId(event.getMessageId())
+                    .rawEmailStorageKey(event.getRawEmailStorageKey())
+                    .rawEmailUrl(event.getRawEmailUrl())
+                    .attachments(event.getAttachments())
+                    .payload(buildEmailPayload(event))
+                    .build();
+            rabbitTemplate.convertAndSend(EMAIL_SAVE_TOPIC, rq);
+
+            log.info("[EmailInbound] Published message save event conversationId={}", conv.getId());
 
             log.info("[EmailInbound] Successfully handled email. conversationId={}, contactId={}", conv.getId(),
                     contactId);
         } catch (Exception e) {
+            publishProcessingFailed(
+                    event,
+                    tenantId,
+                    conversationId,
+                    "CONVERSATION_PROCESSING_FAILED: " + e.getMessage()
+            );
+
+
             log.error("[EmailInbound] Failed to process email: {}", e.getMessage(), e);
         }
     }
 
+    private void publishProcessingFailed(
+            EmailInboundEvent event,
+            String tenantId,
+            String conversationId,
+            String reason
+    ) {
+        try {
+            EmailProcessingFailedEvent failedEvent =
+                    EmailProcessingFailedEvent.builder()
+                            .eventId(UUID.randomUUID().toString())
+                            .tenantId(tenantId)
+                            .mailboxEmail(event.getMailboxEmail())
+                            .messageId(event.getMessageId())
+                            .conversationId(conversationId)
+                            .source("CONVERSATION_SERVICE")
+                            .reason(reason)
+                            .storageKeys(extractStorageKeys(event))
+                            .occurredAt(Instant.now().toString())
+                            .build();
+
+            rabbitTemplate.convertAndSend(
+                    "email.processing.failed",
+                    failedEvent
+            );
+
+            log.info(
+                    "[EmailInbound] Published processing failed event messageId={}",
+                    event.getMessageId()
+            );
+        } catch (Exception publishError) {
+            log.error(
+                    "[EmailInbound] Failed to publish compensation event: {}",
+                    publishError.getMessage(),
+                    publishError
+            );
+            throw new IllegalStateException("Could not publish compensation event", publishError);
+        }
+    }
+    private List<String> extractStorageKeys(
+            EmailInboundEvent event
+    ) {
+        if (event == null || event.getAttachments() == null) {
+            return List.of();
+        }
+
+        return event.getAttachments()
+                .stream()
+                .map(EmailAttachmentDto::getStorageKey)
+                .filter(key -> key != null && !key.isBlank())
+                .distinct()
+                .toList();
+    }
     private Conversation findOrCreate(EmailInboundEvent event, String tenantId, String contactId,
             String targetInboxId) {
         if (event.getThreadId() != null && !event.getThreadId().isBlank()) {

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.conversationservice.client.ContactServiceClient;
 import iuh.fit.conversationservice.client.MembershipClient;
+import iuh.fit.conversationservice.dto.event.EmailAttachmentDto;
+import iuh.fit.conversationservice.dto.event.EmailInboundEvent;
 import iuh.fit.conversationservice.dto.response.*;
 import iuh.fit.conversationservice.dto.request.ConversationRequest;
 import iuh.fit.conversationservice.dto.request.UpdateConversationStatusRequest;
@@ -1310,5 +1312,6 @@ public class ConversationService {
                                 .page(conversationPage.getNumber())
                                 .build();
         }
+
 
 }

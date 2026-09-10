@@ -2,6 +2,7 @@ package iuh.fit.conversationservice.config;
 
 import iuh.fit.conversationservice.dto.event.ContactMergedEvent;
 import iuh.fit.conversationservice.dto.event.EmailInboundEvent;
+import iuh.fit.conversationservice.dto.event.EmailProcessingFailedEvent;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.support.converter.DefaultJacksonJavaTypeMapper;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
@@ -14,7 +15,8 @@ import java.util.Map;
 @Configuration
 public class RabbitMQConfig {
     public static final String EMAIL_SAVE_TOPIC = "message:email-save-topic";
-
+    public static final String EMAIL_PROCESSING_FAILED_QUEUE =
+            "email.processing.failed";
     @Bean
     public Queue emailSaveQueue() {
         return new Queue(EMAIL_SAVE_TOPIC, true);
@@ -25,7 +27,10 @@ public class RabbitMQConfig {
         DefaultJacksonJavaTypeMapper typeMapper = new DefaultJacksonJavaTypeMapper();
         typeMapper.setIdClassMapping(Map.of(
                 "iuh.fit.contactservice.event.ContactMergedEvent", ContactMergedEvent.class,
-                "iuh.fit.notificationservice.dto.event.EmailInboundEvent", EmailInboundEvent.class));
+                "iuh.fit.notificationservice.dto.event.EmailInboundEvent", EmailInboundEvent.class,
+                "iuh.fit.notificationservice.dto.event.EmailProcessingFailedEvent",
+                EmailProcessingFailedEvent.class
+        ));
 
         JacksonJsonMessageConverter converter = new JacksonJsonMessageConverter();
         converter.setJavaTypeMapper(typeMapper);
@@ -36,5 +41,11 @@ public class RabbitMQConfig {
     public Queue emailInboundQueue() {
         return new Queue("email.inbound", true);
     }
-
+    @Bean
+    public Queue emailProcessingFailedQueue() {
+        return new Queue(
+                EMAIL_PROCESSING_FAILED_QUEUE,
+                true
+        );
+    }
 }

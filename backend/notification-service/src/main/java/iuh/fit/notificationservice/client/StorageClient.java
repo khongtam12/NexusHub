@@ -3,6 +3,7 @@ package iuh.fit.notificationservice.client;
 import iuh.fit.notificationservice.dto.StorageUploadResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -16,4 +17,6 @@ public interface StorageClient {
             @RequestPart("file") MultipartFile file,
             @RequestParam(value = "folder", required = false) String folder
     );
+    @DeleteMapping("/api/v1/storage/delete")
+    void deleteFile(@RequestParam("key") String key);
 }

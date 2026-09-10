@@ -1,10 +1,14 @@
 package iuh.fit.notificationservice.config;
 
+import iuh.fit.notificationservice.dto.event.EmailProcessingFailedEvent;
 import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.support.converter.DefaultJackson2JavaTypeMapper;
 import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.util.Map;
 
 @Configuration
 public class RabbitMQConfig {
@@ -13,7 +17,7 @@ public class RabbitMQConfig {
     public static final String OTP_QUEUE = "auth.otp";
     public static final String EMAIL_INBOUND_QUEUE  = "email.inbound";
     public static final String EMAIL_OUTBOUND_QUEUE = "email.outbound";
-
+    public static final String EMAIL_PROCESSING_FAILED_QUEUE ="email.processing.failed";
 
     @Bean public Queue emailInboundQueue()  { return new Queue(EMAIL_INBOUND_QUEUE, true); }
     @Bean public Queue emailOutboundQueue() { return new Queue(EMAIL_OUTBOUND_QUEUE, true); }
@@ -39,6 +43,24 @@ public class RabbitMQConfig {
      */
     @Bean
     public MessageConverter jsonMessageConverter() {
-        return new Jackson2JsonMessageConverter();
+        DefaultJackson2JavaTypeMapper typeMapper = new DefaultJackson2JavaTypeMapper();
+        typeMapper.setTrustedPackages("*");
+        typeMapper.setIdClassMapping(Map.of(
+                "iuh.fit.conversationservice.dto.event.EmailProcessingFailedEvent",
+                EmailProcessingFailedEvent.class,
+                "iuh.fit.notificationservice.dto.event.EmailProcessingFailedEvent",
+                EmailProcessingFailedEvent.class
+        ));
+
+        Jackson2JsonMessageConverter converter = new Jackson2JsonMessageConverter();
+        converter.setJavaTypeMapper(typeMapper);
+        return converter;
+    }
+    @Bean
+    public Queue emailProcessingFailedQueue() {
+        return new Queue(
+                EMAIL_PROCESSING_FAILED_QUEUE,
+                true
+        );
     }
 }
