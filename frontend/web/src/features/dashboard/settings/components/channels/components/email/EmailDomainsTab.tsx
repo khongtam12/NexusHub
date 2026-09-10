@@ -3,6 +3,7 @@
 import { useEffect, useCallback, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
+import { ApiError } from "@/services/api";
 import { channelService, ChannelResponse } from "@/services/channel.service";
 import { toast } from "@/components/ui/toast";
 import { EmailHeroCard } from "./EmailHeroCard";
@@ -23,7 +24,7 @@ export function EmailDomainsTab() {
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [oauthResult, setOauthResult] = useState<"success" | "error" | null>(null);
   const [oauthProvider, setOauthProvider] = useState<"GMAIL" | "MICROSOFT_GRAPH" | null>(null);
-
+  const [oauthErrorMessage, setOauthErrorMessage] = useState<string | null>(null);
   const loadEmailChannels = useCallback(async () => {
     if (!tenantId) {
       setIsLoading(false);
@@ -48,16 +49,28 @@ export function EmailDomainsTab() {
   useEffect(() => {
     const oauth = searchParams.get("oauth");
     const provider = searchParams.get("provider");
+    const message = searchParams.get("message");
 
     if (oauth === "success" || oauth === "error") {
       setOauthResult(oauth as "success" | "error");
-      setOauthProvider(provider === "MICROSOFT_GRAPH" ? "MICROSOFT_GRAPH" : "GMAIL");
+      setOauthProvider(
+        provider === "MICROSOFT_GRAPH"
+          ? "MICROSOFT_GRAPH"
+          : "GMAIL"
+      );
+      setOauthErrorMessage(message);
+
       setIsModalOpen(true);
 
       const next = new URLSearchParams(searchParams.toString());
       next.delete("oauth");
       next.delete("provider");
-      router.replace(`/dashboard/settings?tab=email&${next.toString()}`, { scroll: false });
+      next.delete("message");
+
+      router.replace(
+        `/dashboard/settings?tab=email&${next.toString()}`,
+        { scroll: false }
+      );
     }
   }, [searchParams, router]);
 
@@ -66,8 +79,12 @@ export function EmailDomainsTab() {
       const updated = await channelService.toggleChannelStatus(ch.id);
       setChannels((prev) => prev.map((c) => (c.id === ch.id ? updated : c)));
       toast.success(`Email ${updated.isActive ? "kích hoạt" : "tạm dừng"}`);
-    } catch {
-      toast.error("Không thể thay đổi trạng thái email channel");
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : "Không thể thay đổi trạng thái email channel"
+      );
     }
   };
 
@@ -103,6 +120,7 @@ export function EmailDomainsTab() {
           onSuccess={loadEmailChannels}
           oauthResult={oauthResult}
           oauthProvider={oauthProvider}
+          oauthErrorMessage={oauthErrorMessage}
           onConnected={() => setOauthResult("success")}
         />
       )}

@@ -146,7 +146,8 @@ export function useInboxConversations({
     const targetConv = realConversations.find((c) => c.id === convId);
     const isAssignee = targetConv?.assignedAgentId === currentAgentId;
     const isUnassigned = !targetConv?.assignedAgentId;
-    if (isAssignee || isUnassigned) {
+    const isUnread = (targetConv?.unreadCount ?? 0) > 0;
+    if ((isAssignee || isUnassigned) && isUnread) {
       setRealConversations((prev) =>
         prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
       );
@@ -163,6 +164,9 @@ export function useInboxConversations({
   }, [selectedConvId, realConversations, currentAgentId]);
 
   const handleMarkAsRead = useCallback((convId: string) => {
+    const targetConv = realConversations.find((conversation) => conversation.id === convId);
+    if ((targetConv?.unreadCount ?? 0) <= 0) return;
+
     setRealConversations((prev) =>
       prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
     );
@@ -170,7 +174,7 @@ export function useInboxConversations({
     conversationService.markAsRead(convId).catch((err) => {
       console.error("Failed to mark as read:", err);
     });
-  }, []);
+  }, [realConversations]);
 
   const handleMarkAsUnread = useCallback((convId: string) => {
     setRealConversations((prev) =>

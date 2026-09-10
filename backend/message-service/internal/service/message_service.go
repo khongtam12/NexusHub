@@ -51,7 +51,12 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 	if msg.CreatedAt.IsZero() {
 		msg.CreatedAt = time.Now().UTC()
 	}
-	msg.SentAt = time.Now().UTC()
+	// Preserve the original email timestamp for inbound customer messages.
+	// Outbound agent/bot messages should use the actual send time.
+	if !(msg.Direction == domain.DirectionInbound &&
+		msg.SenderType == domain.SenderCustomer) {
+		msg.SentAt = time.Now().UTC()
+	}
 
 	err := s.messageRepo.Create(ctx, msg)
 	if err != nil {

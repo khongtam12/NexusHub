@@ -6,6 +6,7 @@ import lombok.Data;
 
 import java.util.List;
 import java.util.Map;
+import java.time.Instant;
 
 @Data
 @Builder
@@ -17,6 +18,7 @@ public class SaveEmailMessageRequest {
     private String senderId;
     private String senderName;
     private String messageType;
+    private Instant receivedAt;
     private String content;
     private String contentHtml;
 

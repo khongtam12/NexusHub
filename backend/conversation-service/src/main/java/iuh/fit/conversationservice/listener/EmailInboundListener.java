@@ -37,9 +37,16 @@ public class EmailInboundListener {
     @Transactional
     public void handle(EmailInboundEvent event) {
         log.info("[EmailInbound] Processing email to: {}, subject: '{}'", event.getTo(), event.getSubject());
+        String channelEmail = event.getTo();
 
-        EmailChannelVerificationResponse channelInfo = channelClient.verifyEmailChannel(event.getTo()).getBody();
-        if (!channelInfo.getValid() || !channelInfo.getIsActive()) {
+        if (channelEmail == null || channelEmail.isBlank()) {
+            channelEmail = event.getMailboxEmail();
+        }
+        EmailChannelVerificationResponse channelInfo =
+                channelClient.verifyEmailChannel(channelEmail).getBody();
+        if (channelInfo == null
+                || !Boolean.TRUE.equals(channelInfo.getValid())
+                || !Boolean.TRUE.equals(channelInfo.getIsActive())) {
             log.warn("[EmailInbound] DROP EMAIL: Kênh {} không hợp lệ hoặc đang bị TẮT!", event.getTo());
             return;
         }
@@ -61,11 +68,18 @@ public class EmailInboundListener {
 
             conv.setEmailSubject(event.getSubject());
             conv.setLastMessageContent(lastMessagePreview);
-            conv.setLastMessageSentAt(LocalDateTime.now(ZoneOffset.UTC));
+            LocalDateTime receivedAt = event.getReceivedAt() != null
+                    ? LocalDateTime.ofInstant(
+                            event.getReceivedAt(),
+                            ZoneOffset.UTC)
+                    : LocalDateTime.now(ZoneOffset.UTC);
+
+            conv.setLastMessageSentAt(receivedAt);
+            // conv.setLastMessageSentAt(LocalDateTime.now(ZoneOffset.UTC));
             conv.setLastMessageSenderType("CUSTOMER");
             conv.setUnreadCount(conv.getUnreadCount() + 1);
             conversationRepository.save(conv);
-//            System.out.println("Mail conversation saved"+conv);
+            // System.out.println("Mail conversation saved"+conv);
             try {
                 String contentHtml = event.getHtmlBody() != null ? event.getHtmlBody() : "";
                 String contentText = event.getTextBody() != null ? event.getTextBody() : "";
@@ -78,6 +92,7 @@ public class EmailInboundListener {
                         .senderId(contactId)
                         .senderName(senderName)
                         .messageType("EMAIL")
+                        .receivedAt(event.getReceivedAt())
                         .content(contentText)
                         .contentHtml(contentHtml)
                         .channelMessageId(event.getMessageId())
@@ -99,7 +114,15 @@ public class EmailInboundListener {
         }
     }
 
-    private Conversation findOrCreate(EmailInboundEvent event, String tenantId, String contactId, String targetInboxId) {
+    private Conversation findOrCreate(EmailInboundEvent event, String tenantId, String contactId,
+            String targetInboxId) {
+        if (event.getThreadId() != null && !event.getThreadId().isBlank()) {
+            Optional<Conversation> existing = conversationRepository.findByEmailThreadId(event.getThreadId());
+            if (existing.isPresent()) {
+                return existing.get();
+            }
+        }
+
         if (event.getInReplyTo() != null && !event.getInReplyTo().isBlank()) {
             Optional<Conversation> existing = conversationRepository.findByEmailThreadId(event.getInReplyTo());
             if (existing.isPresent()) {
@@ -112,7 +135,9 @@ public class EmailInboundListener {
             }
         }
 
-        System.out.println("Email: from:"+event.getFrom()+"fromAddress:"+event.getFromAddress()+"to:"+event.getTo()+"subject"+event.getSubject()+"messageId"+event.getMessageId()+"content"+event.getTextBody());
+        System.out.println("Email: from:" + event.getFrom() + "fromAddress:" + event.getFromAddress() + "to:"
+                + event.getTo() + "subject" + event.getSubject() + "messageId" + event.getMessageId() + "content"
+                + event.getTextBody());
         List<Conversation> activeEmailConvs = conversationRepository
                 .findActiveConversationsByContactIdAndChannelType(contactId, "EMAIL");
 
@@ -125,11 +150,17 @@ public class EmailInboundListener {
             return activeConv;
         }
 
-        // 3. Nếu không có cuộc trò chuyện EMAIL nào đang mở -> TẠO MỚI Conversation EMAIL
+        // 3. Nếu không có cuộc trò chuyện EMAIL nào đang mở -> TẠO MỚI Conversation
+        // EMAIL
         TeamInbox inbox = null;
         if (targetInboxId != null && !targetInboxId.isBlank()) {
             inbox = teamInboxRepository.findById(targetInboxId).orElse(null);
         }
+        LocalDateTime receivedAt = event.getReceivedAt() != null
+                ? LocalDateTime.ofInstant(
+                        event.getReceivedAt(),
+                        ZoneOffset.UTC)
+                : LocalDateTime.now(ZoneOffset.UTC);
 
         Conversation conv = Conversation.builder()
                 .tenantId(tenantId)
@@ -141,7 +172,7 @@ public class EmailInboundListener {
                 .emailThreadId(event.getMessageId())
                 .emailFrom(event.getFromAddress())
                 .lastMessageContent(buildEmailPreview(event))
-                .lastMessageSentAt(LocalDateTime.now(ZoneOffset.UTC))
+                .lastMessageSentAt(receivedAt)
                 .createdAt(LocalDateTime.now(ZoneOffset.UTC))
                 .updatedAt(LocalDateTime.now(ZoneOffset.UTC))
                 .unreadCount(0)
@@ -177,7 +208,8 @@ public class EmailInboundListener {
     }
 
     private String cleanName(String raw) {
-        if (raw == null || raw.isBlank()) return "Unknown";
+        if (raw == null || raw.isBlank())
+            return "Unknown";
         String cleaned = raw;
         if (cleaned.contains("<")) {
             cleaned = cleaned.substring(0, cleaned.indexOf('<')).trim();

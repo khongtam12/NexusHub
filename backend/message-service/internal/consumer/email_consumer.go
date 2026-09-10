@@ -90,6 +90,10 @@ func (c *EmailConsumer) handleMessage(body []byte) {
 		msgType = string(domain.MessageTypeEmail)
 	}
 	attachments := mapAttachments(payload.Attachments)
+	receivedAt := payload.ReceivedAt
+	if receivedAt.IsZero() {
+		receivedAt = time.Now().UTC()
+	}
 
 	msg := &domain.Message{
 		ConversationID:     payload.ConversationID,
@@ -107,7 +111,7 @@ func (c *EmailConsumer) handleMessage(body []byte) {
 		Payload:            payload.Payload,
 		Attachments:        attachments,
 		DeliveryStatus:     domain.DeliveryStatusDelivered,
-		SentAt:             time.Now().UTC(),
+		SentAt:             receivedAt,
 		CreatedAt:          time.Now().UTC(),
 		UpdatedAt:          time.Now().UTC(),
 	}

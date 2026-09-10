@@ -45,4 +45,20 @@ public class MailboxConnection {
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;
+
+    private String imapHost;
+
+    private Integer imapPort;
+
+    private String imapUsername;
+
+    private String encryptedImapPassword;
+
+    private String imapFolder;
+
+    private Boolean imapSslEnabled;
+
+    private String channelId;
+
+    private Boolean channelActive;
 }

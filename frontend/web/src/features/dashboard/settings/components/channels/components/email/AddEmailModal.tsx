@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { Loader2, X } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
 import { toast } from "@/components/ui/toast";
+import { ApiError } from "@/services/api";
 import { channelService } from "@/services/channel.service";
 import { conversationService } from "@/services/conversation.service";
 
-type MailProvider = "GMAIL" | "MICROSOFT_GRAPH";
+type MailProvider = "GMAIL" | "MICROSOFT_GRAPH" | "IMAP" | "SMTP";
 
 type EmailChannelDraft = {
   displayName: string;
@@ -22,6 +23,12 @@ type EmailChannelDraft = {
   smtpPort?: number;
   smtpUsername?: string;
   smtpPassword?: string;
+  imapHost?: string;
+  imapPort?: number;
+  imapUsername?: string;
+  imapPassword?: string;
+  imapFolder?: string;
+  imapSslEnabled?: boolean;
 };
 
 type WorkspaceRecord = {
@@ -33,6 +40,21 @@ type ProviderGuide = {
   title: string;
   summary: string;
   items: string[];
+};
+
+type ImapProviderKey = "GMAIL" | "MICROSOFT_365" | "ZOHO" | "YAHOO" | "CUSTOM";
+
+type ImapProviderPreset = {
+  key: ImapProviderKey;
+  label: string;
+  host: string;
+  port: number;
+  folder: string;
+  sslEnabled: boolean;
+  hostHint: string;
+  passwordTitle: string;
+  passwordSteps: string[];
+  passwordNote: string;
 };
 
 const EMAIL_DRAFT_STORAGE_PREFIX = "email_channel_draft";
@@ -47,6 +69,10 @@ const createDefaultDraft = (): EmailChannelDraft => ({
   replyTo: "",
   autoForwardEnabled: true,
   connectionStatus: "DISCONNECTED",
+  imapHost: "imap.gmail.com",
+  imapPort: 993,
+  imapFolder: "INBOX",
+  imapSslEnabled: true,
 });
 
 const loadDraftFromSession = (tenantId: string): EmailChannelDraft => {
@@ -64,7 +90,12 @@ const loadDraftFromSession = (tenantId: string): EmailChannelDraft => {
     return {
       ...createDefaultDraft(),
       ...parsed,
-      provider: parsed.provider === "MICROSOFT_GRAPH" ? "MICROSOFT_GRAPH" : "GMAIL",
+      provider:
+        parsed.provider === "MICROSOFT_GRAPH" ||
+          parsed.provider === "IMAP" ||
+          parsed.provider === "SMTP"
+          ? parsed.provider
+          : "GMAIL",
       autoForwardEnabled: typeof parsed.autoForwardEnabled === "boolean" ? parsed.autoForwardEnabled : true,
       connectionStatus: parsed.connectionStatus || "DISCONNECTED",
     };
@@ -111,7 +142,130 @@ const providerGuides: Record<MailProvider, ProviderGuide> = {
       "Sign in with the mailbox owner or an account that can grant consent.",
       "Confirm the mailbox is the one your agents should send from and reply with.",
     ],
+  },
+  IMAP: {
+    title: "IMAP connect checklist",
+    summary: "Use IMAP credentials for the department mailbox so this inbox can poll incoming emails.",
+    items: [
+      "Use the mailbox address that belongs to this department inbox.",
+      "Use an app password if the provider requires two-step verification.",
+      "Confirm the IMAP folder is correct, usually INBOX.",
+    ],
+  },
+  SMTP: {
+    title: "SMTP setup checklist",
+    summary: "SMTP is for sending email. Use IMAP or Gmail API if you want to pull incoming emails.",
+    items: [
+      "Use SMTP only for outbound replies.",
+      "Use IMAP or Gmail API for incoming email sync.",
+      "Keep sender credentials separate from the system mailbox.",
+    ],
+  },
+};
+
+const imapProviderPresets: Record<ImapProviderKey, ImapProviderPreset> = {
+  GMAIL: {
+    key: "GMAIL",
+    label: "Gmail",
+    host: "imap.gmail.com",
+    port: 993,
+    folder: "INBOX",
+    sslEnabled: true,
+    hostHint: "Gmail IMAP usually uses imap.gmail.com, port 993, SSL on.",
+    passwordTitle: "Gmail app password steps",
+    passwordSteps: [
+      "Open Google Account Security for the mailbox you want to connect.",
+      "Turn on 2-Step Verification if it is not enabled yet.",
+      "Open App Passwords and create one named NexusHub IMAP.",
+      "Paste the 16-character app password here. Remove spaces if Google displays spaces.",
+    ],
+    passwordNote: "Do not use the normal Google login password for Gmail IMAP. Gmail usually requires an app password.",
+  },
+  MICROSOFT_365: {
+    key: "MICROSOFT_365",
+    label: "Microsoft 365",
+    host: "outlook.office365.com",
+    port: 993,
+    folder: "INBOX",
+    sslEnabled: true,
+    hostHint: "Microsoft 365 IMAP usually uses outlook.office365.com, port 993, SSL on.",
+    passwordTitle: "Microsoft 365 password guidance",
+    passwordSteps: [
+      "Ask the Microsoft 365 admin whether IMAP basic authentication is enabled for this mailbox.",
+      "If basic auth is allowed, use the mailbox email as username and the app password or admin-provided mailbox password.",
+      "If the organization blocks password login, connect this mailbox with Microsoft Graph instead.",
+    ],
+    passwordNote: "For Microsoft 365, Microsoft Graph is the safer long-term option because many tenants disable IMAP password login.",
+  },
+  ZOHO: {
+    key: "ZOHO",
+    label: "Zoho",
+    host: "imap.zoho.com",
+    port: 993,
+    folder: "INBOX",
+    sslEnabled: true,
+    hostHint: "Zoho usually uses imap.zoho.com, port 993, SSL on. Some regions use a different Zoho host.",
+    passwordTitle: "Zoho app password guidance",
+    passwordSteps: [
+      "Open the Zoho account security settings for the mailbox.",
+      "If two-factor authentication is enabled, create an app-specific password.",
+      "Use the full mailbox email as username and paste the app password here.",
+    ],
+    passwordNote: "For Zoho Workplace accounts, the admin can restrict IMAP or app passwords. Ask the mail admin if login fails.",
+  },
+  YAHOO: {
+    key: "YAHOO",
+    label: "Yahoo",
+    host: "imap.mail.yahoo.com",
+    port: 993,
+    folder: "INBOX",
+    sslEnabled: true,
+    hostHint: "Yahoo usually uses imap.mail.yahoo.com, port 993, SSL on.",
+    passwordTitle: "Yahoo app password guidance",
+    passwordSteps: [
+      "Open Yahoo Account Security for the mailbox.",
+      "Find Generate app password and create one for NexusHub IMAP.",
+      "Use the full Yahoo email as username and paste the generated app password here.",
+    ],
+    passwordNote: "Yahoo commonly rejects the normal account password for IMAP clients. Use the generated app password.",
+  },
+  CUSTOM: {
+    key: "CUSTOM",
+    label: "Custom",
+    host: "",
+    port: 993,
+    folder: "INBOX",
+    sslEnabled: true,
+    hostHint: "For another provider, copy the IMAP host, port, SSL setting, and folder from their mail client setup guide.",
+    passwordTitle: "Custom provider password guidance",
+    passwordSteps: [
+      "Search the provider's help center for IMAP settings and app password.",
+      "Ask the company mail admin whether IMAP is enabled for this mailbox.",
+      "Use an app password if the provider supports it. Otherwise use the mailbox password only if the provider explicitly allows it.",
+    ],
+    passwordNote: "Each provider handles app passwords differently, so the safest instruction is to follow that provider's IMAP/app-password guide.",
+  },
+};
+
+const imapProviderOrder: ImapProviderKey[] = ["GMAIL", "MICROSOFT_365", "ZOHO", "YAHOO", "CUSTOM"];
+
+const detectImapProvider = (host?: string): ImapProviderKey => {
+  const normalizedHost = (host || "").trim().toLowerCase();
+
+  if (!normalizedHost) return "CUSTOM";
+  if (normalizedHost.includes("gmail.com") || normalizedHost.includes("googlemail.com")) return "GMAIL";
+  if (
+    normalizedHost.includes("office365.com") ||
+    normalizedHost.includes("outlook.com") ||
+    normalizedHost.includes("hotmail.com") ||
+    normalizedHost.includes("live.com")
+  ) {
+    return "MICROSOFT_365";
   }
+  if (normalizedHost.includes("zoho")) return "ZOHO";
+  if (normalizedHost.includes("yahoo")) return "YAHOO";
+
+  return "CUSTOM";
 };
 
 const buildEmailChannelConfig = (draft: EmailChannelDraft) => ({
@@ -124,6 +278,11 @@ const buildEmailChannelConfig = (draft: EmailChannelDraft) => ({
   autoForwardEnabled: draft.autoForwardEnabled,
   oauthConnectionId: draft.oauthConnectionId,
   connectionStatus: draft.connectionStatus || "DISCONNECTED",
+  imapHost: draft.imapHost,
+  imapPort: draft.imapPort,
+  imapUsername: draft.email,
+  imapFolder: draft.imapFolder,
+  imapSslEnabled: draft.imapSslEnabled,
 });
 
 const getWorkspaceName = (tenantId: string) => {
@@ -148,32 +307,57 @@ interface AddEmailModalProps {
   onSuccess: () => void;
   oauthResult?: "success" | "error" | null;
   oauthProvider?: "GMAIL" | "MICROSOFT_GRAPH" | null;
+  oauthErrorMessage?: string | null;
   onConnected?: () => void;
 }
 
-export function AddEmailModal({ tenantId, onClose, onSuccess, oauthResult, oauthProvider, onConnected }: AddEmailModalProps) {
+export function AddEmailModal({
+  tenantId,
+  onClose,
+  onSuccess,
+  oauthResult,
+  oauthProvider,
+  oauthErrorMessage,
+  onConnected,
+}: AddEmailModalProps) {
   const user = useAuthStore((s) => s.user);
   const userName = user?.firstName || user?.name || "Tam";
   const [workspaceName] = useState(() => getWorkspaceName(tenantId));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [inboxes, setInboxes] = useState<{ id: string; name: string }[]>([]);
   const [form, setForm] = useState<EmailChannelDraft>(() => loadDraftFromSession(tenantId));
-  const [connectionStatus, setConnectionStatus] = useState<"DISCONNECTED" | "CONNECTING" | "CONNECTED">(
-    oauthResult === "success" ? "CONNECTED" : "DISCONNECTED"
-  );
+  const [isPasswordGuideOpen, setIsPasswordGuideOpen] = useState(false);
+  const [localConnectionStatus, setLocalConnectionStatus] = useState<"DISCONNECTED" | "CONNECTING" | "CONNECTED">("DISCONNECTED");
+  const connectionStatus =
+    oauthResult === "success"
+      ? "CONNECTED"
+      : oauthResult === "error"
+        ? "DISCONNECTED"
+        : localConnectionStatus === "CONNECTED" || form.connectionStatus === "CONNECTED"
+          ? "CONNECTED"
+          : localConnectionStatus;
 
   useEffect(() => {
     if (oauthResult === "success") {
-      setConnectionStatus("CONNECTED");
+      setForm((prev) => ({
+        ...prev,
+        connectionStatus: "CONNECTED",
+        ...(oauthProvider ? { provider: oauthProvider } : {}),
+      }));
     }
-    if (oauthResult === "error") {
-      setConnectionStatus("DISCONNECTED");
-    }
-  }, [oauthResult]);
+  }, [oauthResult, oauthProvider]);
   useEffect(() => {
     saveDraftToSession(tenantId, form);
   }, [tenantId, form]);
 
+  useEffect(() => {
+    if (oauthResult === "error") {
+      toast.error(
+        oauthErrorMessage ||
+        "Cannot connect to the mailbox. Please try again."
+      );
+    }
+  }, [oauthResult, oauthErrorMessage]);
   useEffect(() => {
     let mounted = true;
     conversationService.getInboxesByTenant(tenantId).then((data) => {
@@ -188,16 +372,74 @@ export function AddEmailModal({ tenantId, onClose, onSuccess, oauthResult, oauth
   const isValidEmail = form.email.trim().length > 3 && form.email.includes("@");
   const previewSenderName = form.displayName.trim() || userName;
   const providerGuide = providerGuides[form.provider];
+  const isImapProvider = form.provider === "IMAP";
+  const imapProviderKey = detectImapProvider(form.imapHost);
+  const imapProviderPreset = imapProviderPresets[imapProviderKey];
+
+  const applyImapPreset = (preset: ImapProviderPreset) => {
+    setForm((prev) => ({
+      ...prev,
+      imapHost: preset.key === "CUSTOM" ? prev.imapHost || "" : preset.host,
+      imapPort: preset.port,
+      imapFolder: prev.imapFolder || preset.folder,
+      imapSslEnabled: preset.sslEnabled,
+    }));
+    setIsPasswordGuideOpen(true);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!form.email.trim()) {
-      toast.error("Vui long nhap dia chi email");
+    const email = form.email.trim().toLowerCase();
+    const replyTo = form.replyTo.trim().toLowerCase();
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailPattern.test(email)) {
+      toast.error("Please enter a valid mailbox email address.");
+      return;
+    }
+    if (!form.targetInboxId.trim()) {
+      toast.error("Please select a Team Inbox for this channel.");
+      return;
+    }
+    if (replyTo && !emailPattern.test(replyTo)) {
+      toast.error("Please enter a valid reply-to email address.");
+      return;
+    }
+    if (form.provider === "SMTP") {
+      toast.error("SMTP inbound channels are not supported yet. Use Gmail, Microsoft 365, or IMAP.");
+      return;
+    }
+    if (connectionStatus !== "CONNECTED") {
+      toast.error("Please connect the mailbox before creating the channel.");
+      return;
+    }
+    if (form.provider === "IMAP") {
+      const port = Number(form.imapPort);
+      if (!form.imapHost?.trim()) {
+        toast.error("Please enter the IMAP host.");
+        return;
+      }
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        toast.error("IMAP port must be a number between 1 and 65535.");
+        return;
+      }
+      if (!form.imapPassword?.trim()) {
+        toast.error("Please enter the IMAP password or app password.");
+        return;
+      }
+      if (!form.imapFolder?.trim()) {
+        toast.error("Please enter the IMAP folder.");
+        return;
+      }
+    }
+
+    if (!form.displayName.trim() && !email.split("@")[0]) {
+      toast.error("Please enter a display name.");
       return;
     }
 
-    const finalDisplayName = form.displayName.trim() || form.email.split("@")[0] || "Support";
+    const finalDisplayName = form.displayName.trim() || email.split("@")[0] || "Support";
 
     setIsSubmitting(true);
     try {
@@ -205,20 +447,26 @@ export function AddEmailModal({ tenantId, onClose, onSuccess, oauthResult, oauth
         tenantId,
         channelType: "EMAIL",
         displayName: finalDisplayName,
-        targetInboxId: form.targetInboxId || undefined,
+        targetInboxId: form.targetInboxId,
         config: buildEmailChannelConfig({
           ...form,
+          email,
           displayName: finalDisplayName,
-          replyTo: form.replyTo || form.email,
+          replyTo: replyTo || email,
+          connectionStatus: "CONNECTED",
         }),
       });
 
       clearDraftFromSession(tenantId);
-      toast.success("Đã thiết lập channel email thành công!");
+      toast.success("Email channel setup completed successfully!");
       onSuccess();
       onClose();
-    } catch {
-      toast.error("Không thể kết nối thành công. Vui lòng thử lại.");
+    } catch (error) {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : "Unable to create the email channel. Please try again."
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -227,7 +475,39 @@ export function AddEmailModal({ tenantId, onClose, onSuccess, oauthResult, oauth
   const handleConnectMailbox = async () => {
     try {
       saveDraftToSession(tenantId, form);
-      setConnectionStatus("CONNECTING");
+      setLocalConnectionStatus("CONNECTING");
+
+      if (form.provider === "IMAP") {
+        if (!form.email.trim() || !form.imapHost?.trim() || !form.imapPassword?.trim()) {
+          setLocalConnectionStatus("DISCONNECTED");
+          toast.error("Please enter the mailbox email, IMAP host, and password.");
+          return;
+        }
+
+        await channelService.connectImapMailbox({
+          tenantId,
+          mailboxEmail: form.email.trim(),
+          displayName: form.displayName || form.email,
+          imapHost: form.imapHost.trim(),
+          imapPort: form.imapPort || 993,
+          imapUsername: form.email.trim(),
+          imapPassword: form.imapPassword,
+          imapFolder: form.imapFolder?.trim() || "INBOX",
+          imapSslEnabled: form.imapSslEnabled ?? true,
+        });
+
+        setLocalConnectionStatus("CONNECTED");
+        setForm((prev) => ({ ...prev, connectionStatus: "CONNECTED" }));
+        toast.success("IMAP mailbox connected successfully.");
+        onConnected?.();
+        return;
+      }
+
+      if (form.provider !== "GMAIL" && form.provider !== "MICROSOFT_GRAPH") {
+        setLocalConnectionStatus("DISCONNECTED");
+        toast.error("This provider doesn't support connecting to inbound mailboxes yet.");
+        return;
+      }
 
       const result = await channelService.startMailboxOAuth(form.provider, {
         tenantId,
@@ -237,9 +517,15 @@ export function AddEmailModal({ tenantId, onClose, onSuccess, oauthResult, oauth
 
       window.location.href = result.authUrl;
     } catch (error) {
-      setConnectionStatus("DISCONNECTED");
-      toast.error("Không thể khởi tạo OAuth kết nối mailbox. Vui lòng thử lại.");
-      console.error("[AddEmailModal] startMailboxOAuth failed:", error);
+      setLocalConnectionStatus("DISCONNECTED");
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : form.provider === "IMAP"
+            ? "Cannot connect to this IMAP mailbox. Please check host, port, username, password, and SSL."
+            : "Cannot initialize OAuth to connect to the mailbox. Please try again."
+      );
+      console.error("[AddEmailModal] handleConnectMailbox failed:", error);
     }
   };
 
@@ -294,7 +580,7 @@ export function AddEmailModal({ tenantId, onClose, onSuccess, oauthResult, oauth
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-white tracking-tight">Assign to Team Inbox</h3>
-                <span className="text-[11px] text-[#A1A3AF]">Optional</span>
+                <span className="text-[11px] text-[#F48A5B]">Required</span>
               </div>
               <p className="text-xs text-[#A1A3AF] leading-relaxed">
                 Incoming emails will be routed to this inbox.
@@ -304,7 +590,7 @@ export function AddEmailModal({ tenantId, onClose, onSuccess, oauthResult, oauth
                 onChange={(e) => setForm((prev) => ({ ...prev, targetInboxId: e.target.value }))}
                 className="w-full bg-[#13151E] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#F48A5B] transition"
               >
-                <option value="">No inbox assigned</option>
+                <option value="">Select a Team Inbox</option>
                 {inboxes.map((inbox) => (
                   <option key={inbox.id} value={inbox.id}>
                     {inbox.name}
@@ -324,15 +610,180 @@ export function AddEmailModal({ tenantId, onClose, onSuccess, oauthResult, oauth
                   setForm((prev) => ({
                     ...prev,
                     provider: e.target.value as MailProvider,
+                    connectionStatus: "DISCONNECTED",
                   }))
                 }
                 className="w-full bg-[#13151E] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#F48A5B] transition"
               >
                 <option value="GMAIL">Gmail</option>
                 <option value="MICROSOFT_GRAPH">Microsoft 365</option>
+                <option value="IMAP">IMAP</option>
                 <option value="SMTP">SMTP Custom</option>
               </select>
             </div>
+
+            {isImapProvider && (
+              <div className="rounded-xl border border-[#2E313D] bg-[#13151E] p-4 space-y-4">
+                <div>
+                  <h3 className="text-sm font-bold text-white tracking-tight">IMAP connection</h3>
+                  <p className="text-xs text-[#A1A3AF] leading-relaxed mt-1">
+                    Configure the department mailbox that this inbox should poll.
+                  </p>
+                </div>
+
+                <div className="rounded-lg border border-[#343846] bg-[#181A24] px-3 py-3 text-[11px] text-[#A1A3AF] leading-relaxed space-y-2">
+                  <p className="font-semibold text-white">Where to find these values</p>
+                  <p>
+                    Use the IMAP settings from your email provider or company mail admin. The username is usually the full mailbox email address.
+                  </p>
+                  <p>
+                    Pick a common provider below to fill host and port automatically. If your provider is different, choose Custom and copy the IMAP settings from that provider.
+                  </p>
+                  <p>
+                    App-password steps are different for each provider, so the password guide will change based on the host you enter.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3">
+                  <div className="flex flex-wrap gap-2">
+                    {imapProviderOrder.map((key) => {
+                      const preset = imapProviderPresets[key];
+                      const isActive = imapProviderKey === key;
+
+                      return (
+                        <button
+                          key={preset.key}
+                          type="button"
+                          onClick={() => applyImapPreset(preset)}
+                          className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${isActive
+                            ? "border-[#F48A5B] bg-[#F48A5B]/15 text-[#FFB08E]"
+                            : "border-[#343846] bg-[#181A24] text-[#A1A3AF] hover:border-[#F48A5B]/70 hover:text-white"
+                            }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <input
+                    type="text"
+                    placeholder="IMAP host, e.g. imap.gmail.com"
+                    value={form.imapHost || ""}
+                    onChange={(e) => setForm((prev) => ({ ...prev, imapHost: e.target.value }))}
+                    className="w-full bg-[#181A24] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#F48A5B] transition"
+                  />
+                  <p className="-mt-1 text-[11px] text-[#858A9A]">
+                    {imapProviderPreset.hostHint}
+                  </p>
+                  <p className="hidden">
+                    The incoming mail server is provided by your email provider, for example imap.gmail.com for Gmail.
+                  </p>
+
+                  <div className="grid grid-cols-[1fr_110px] gap-3">
+                    <input
+                      type="text"
+                      aria-label="IMAP username"
+                      value={form.email.trim()}
+                      readOnly
+                      className="w-full bg-[#181A24] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-slate-400 focus:outline-none focus:border-[#F48A5B] transition"
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      placeholder="993"
+                      value={form.imapPort || 993}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          imapPort: Number(e.target.value) || 993,
+                        }))
+                      }
+                      className="w-full bg-[#181A24] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#F48A5B] transition"
+                    />
+                  </div>
+                  <p className="-mt-1 text-[11px] text-[#858A9A]">
+                    The username is usually the full mailbox email address. The standard secure IMAP port is 993.
+                  </p>
+
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <label className="text-xs font-semibold text-white">Password or app password</label>
+                      <button
+                        type="button"
+                        onClick={() => setIsPasswordGuideOpen((open) => !open)}
+                        className="text-[11px] font-semibold text-[#F48A5B] hover:text-[#FFB08E] transition"
+                      >
+                        {isPasswordGuideOpen ? "Hide guide" : "How to get it"}
+                      </button>
+                    </div>
+                    <input
+                      type="password"
+                      placeholder="Password or app password"
+                      value={form.imapPassword || ""}
+                      onFocus={() => setIsPasswordGuideOpen(true)}
+                      onChange={(e) => setForm((prev) => ({ ...prev, imapPassword: e.target.value }))}
+                      className="w-full bg-[#181A24] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#F48A5B] transition"
+                    />
+                    <p className="text-[11px] text-[#858A9A]">
+                      Prefer an app password for Gmail, Yahoo, and Zoho. Avoid using the main login password when app passwords are available.
+                    </p>
+
+                    {isPasswordGuideOpen && (
+                      <div className="rounded-lg border border-[#3A3E4B] bg-[#181A24] px-3 py-3 text-[11px] text-[#A1A3AF] leading-relaxed space-y-2">
+                        <p className="font-semibold text-white">{imapProviderPreset.passwordTitle}</p>
+                        {imapProviderPreset.passwordSteps.map((step, index) => (
+                          <p key={step}>{index + 1}. {step}</p>
+                        ))}
+                        <p className="border-t border-[#2E313D] pt-2">
+                          {imapProviderPreset.passwordNote}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+
+                  <input
+                    type="text"
+                    placeholder="Folder, e.g. INBOX"
+                    value={form.imapFolder || ""}
+                    onChange={(e) => setForm((prev) => ({ ...prev, imapFolder: e.target.value }))}
+                    className="w-full bg-[#181A24] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#F48A5B] transition"
+                  />
+                  <p className="-mt-1 text-[11px] text-[#858A9A]">
+                    The folder to sync into the system. Most mailboxes use INBOX.
+                  </p>
+
+                  <label className="flex items-center gap-3 text-xs font-semibold text-white">
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={form.imapSslEnabled ?? true}
+                      onClick={() =>
+                        setForm((prev) => {
+                          const nextSslEnabled = !(prev.imapSslEnabled ?? true);
+                          const currentPort = prev.imapPort || 993;
+                          const shouldUseDefaultPort = currentPort === 993 || currentPort === 143;
+
+                          return {
+                            ...prev,
+                            imapSslEnabled: nextSslEnabled,
+                            imapPort: shouldUseDefaultPort ? (nextSslEnabled ? 993 : 143) : currentPort,
+                          };
+                        })
+                      }
+                      className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${form.imapSslEnabled ?? true ? "bg-[#F48A5B]" : "bg-[#2E313D]"
+                        }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow-sm transform transition duration-200 ease-in-out ${form.imapSslEnabled ?? true ? "translate-x-4" : "translate-x-0"
+                          }`}
+                      />
+                    </button>
+                    Use SSL
+                  </label>
+                </div>
+              </div>
+            )}
 
             <div className="rounded-xl border border-[#2E313D] bg-[#13151E] p-4 space-y-3">
               <div className="flex items-start justify-between gap-3">
@@ -386,7 +837,10 @@ export function AddEmailModal({ tenantId, onClose, onSuccess, oauthResult, oauth
               onClick={handleConnectMailbox}
               className="w-full bg-[#13151E] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-white hover:border-[#F48A5B] transition"
             >
-              Connect mailbox via {form.provider === "GMAIL" ? "Google" : "Microsoft"}
+              {form.provider === "GMAIL" && "Connect mailbox via Google"}
+              {form.provider === "MICROSOFT_GRAPH" && "Connect mailbox via Microsoft"}
+              {form.provider === "IMAP" && "Connect mailbox via IMAP"}
+              {form.provider === "SMTP" && "SMTP inbound is not supported"}
             </button>
 
 

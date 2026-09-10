@@ -26,6 +26,18 @@ export interface ChannelConfig {
   emailNotifConversationUpdates?: boolean;
   emailNotifTicketUpdates?: boolean;
   fileHostingMode?: "HOSTED" | "ATTACHED";
+  mailProvider?: "GMAIL" | "MICROSOFT_GRAPH" | "IMAP" | "SMTP";
+  mailboxEmail?: string;
+  fromName?: string;
+  replyTo?: string;
+  autoForwardEnabled?: boolean;
+  oauthConnectionId?: string;
+  connectionStatus?: "DISCONNECTED" | "CONNECTING" | "CONNECTED";
+  imapHost?: string;
+  imapPort?: number;
+  imapUsername?: string;
+  imapFolder?: string;
+  imapSslEnabled?: boolean;
 }
 
 export interface CreateChannelPayload {
@@ -42,7 +54,7 @@ export interface ChannelResponse {
   tenantId: string;
   channelType: "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER" | "EMAIL";
   displayName: string;
-  config: ChannelConfig | any;
+  config: ChannelConfig | Record<string, unknown>;
   isActive: boolean;
   embedScriptSnippet: string;
 }
@@ -91,6 +103,20 @@ export class ChannelService {
       payload
     );
     return response.data;
+  }
+
+  async connectImapMailbox(payload: {
+    tenantId: string;
+    mailboxEmail: string;
+    displayName?: string;
+    imapHost: string;
+    imapPort?: number;
+    imapUsername?: string;
+    imapPassword: string;
+    imapFolder?: string;
+    imapSslEnabled?: boolean;
+  }): Promise<void> {
+    await apiClient.post("/mailboxes/imap/connect", payload);
   }
 }
 

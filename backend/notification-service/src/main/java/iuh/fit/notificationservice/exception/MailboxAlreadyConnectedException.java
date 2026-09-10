@@ -1,4 +1,8 @@
 package iuh.fit.notificationservice.exception;
 
-public class MailboxAlreadyConnectedException {
+public class MailboxAlreadyConnectedException extends RuntimeException {
+
+    public MailboxAlreadyConnectedException(String message) {
+        super(message);
+    }
 }

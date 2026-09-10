@@ -238,32 +238,46 @@ export function useInboxRealtime({
           setRealtimeRefreshKey((prev) => prev + 1);
 
           setRealConversations((prev) => {
-            return reconcileConversationInVisibleList(prev, targetConvId, inboxView, currentAgentId, (current) => {
-              if (!current) return null;
+            const current = prev.find((conversation) => conversation.id === targetConvId);
+            if (!current) return prev;
 
-              return {
-                ...current,
-                inboxId: updatedData.inboxId !== undefined ? updatedData.inboxId : current.inboxId,
-                inboxName: updatedData.inboxName !== undefined ? updatedData.inboxName : current.inboxName,
-                assignedAgentId:
-                  updatedData.assignedAgentId !== undefined ? updatedData.assignedAgentId : current.assignedAgentId,
-                status: updatedData.status !== undefined ? updatedData.status : current.status,
-                isSpam: updatedData.isSpam !== undefined ? updatedData.isSpam : current.isSpam,
-                lastMessageContent:
-                  inboxView.isMentions
-                    ? current.lastMessageContent
-                    : (updatedData.lastMessageContent !== undefined ? updatedData.lastMessageContent : current.lastMessageContent),
-                lastMessageSentAt:
-                  updatedData.lastMessageSentAt !== undefined ? updatedData.lastMessageSentAt : current.lastMessageSentAt,
-                lastMessageSenderType:
-                  updatedData.lastMessageSenderType !== undefined
-                    ? updatedData.lastMessageSenderType
-                    : current.lastMessageSenderType,
-                unreadCount: inboxView.isMentions
-                  ? current.unreadCount
-                  : (updatedData.unreadCount !== undefined ? updatedData.unreadCount : current.unreadCount),
-              };
-            });
+            const next = {
+              ...current,
+              inboxId: updatedData.inboxId !== undefined ? updatedData.inboxId : current.inboxId,
+              inboxName: updatedData.inboxName !== undefined ? updatedData.inboxName : current.inboxName,
+              assignedAgentId:
+                updatedData.assignedAgentId !== undefined ? updatedData.assignedAgentId : current.assignedAgentId,
+              status: updatedData.status !== undefined ? updatedData.status : current.status,
+              isSpam: updatedData.isSpam !== undefined ? updatedData.isSpam : current.isSpam,
+              lastMessageContent:
+                inboxView.isMentions
+                  ? current.lastMessageContent
+                  : (updatedData.lastMessageContent !== undefined ? updatedData.lastMessageContent : current.lastMessageContent),
+              lastMessageSentAt:
+                updatedData.lastMessageSentAt !== undefined ? updatedData.lastMessageSentAt : current.lastMessageSentAt,
+              lastMessageSenderType:
+                updatedData.lastMessageSenderType !== undefined
+                  ? updatedData.lastMessageSenderType
+                  : current.lastMessageSenderType,
+              unreadCount: inboxView.isMentions
+                ? current.unreadCount
+                : (updatedData.unreadCount !== undefined ? updatedData.unreadCount : current.unreadCount),
+            };
+
+            // Reading a conversation must not change its activity order.
+            if (updatedData.eventName === "read_state.changed") {
+              return prev.map((conversation) =>
+                conversation.id === targetConvId ? next : conversation
+              );
+            }
+
+            return reconcileConversationInVisibleList(
+              prev,
+              targetConvId,
+              inboxView,
+              currentAgentId,
+              () => next
+            );
           });
 
           if (!realConversations.some((c) => c.id === targetConvId) && conversationMatchesInboxView(updatedData, inboxView, currentAgentId)) {

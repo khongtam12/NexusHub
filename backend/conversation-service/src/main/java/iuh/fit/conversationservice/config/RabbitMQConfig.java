@@ -11,7 +11,6 @@ import org.springframework.context.annotation.Configuration;
 
 import java.util.Map;
 
-
 @Configuration
 public class RabbitMQConfig {
     public static final String EMAIL_SAVE_TOPIC = "message:email-save-topic";
@@ -20,17 +19,22 @@ public class RabbitMQConfig {
     public Queue emailSaveQueue() {
         return new Queue(EMAIL_SAVE_TOPIC, true);
     }
+
     @Bean
     public MessageConverter jsonMessageConverter() {
         DefaultJacksonJavaTypeMapper typeMapper = new DefaultJacksonJavaTypeMapper();
         typeMapper.setIdClassMapping(Map.of(
                 "iuh.fit.contactservice.event.ContactMergedEvent", ContactMergedEvent.class,
-                "iuh.fit.notificationservice.dto.event.EmailInboundEvent;", EmailInboundEvent.class
-        ));
+                "iuh.fit.notificationservice.dto.event.EmailInboundEvent", EmailInboundEvent.class));
 
         JacksonJsonMessageConverter converter = new JacksonJsonMessageConverter();
         converter.setJavaTypeMapper(typeMapper);
         return converter;
+    }
+
+    @Bean
+    public Queue emailInboundQueue() {
+        return new Queue("email.inbound", true);
     }
 
 }

@@ -16,13 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HexFormat;
 
-/**
- * Khi có domain thật:
- * 1. email.inbound.strategy=MAILGUN
- * 2. email.mailgun.signing-key=key-xxxx
- * 3. Mailgun Inbound Route → forward(https://your-api/api/v1/email/inbound/mailgun)
- * IMAP adapter tự tắt, Mailgun tự bật. Zero code change ở business logic.
- */
+
 @Component
 @ConditionalOnProperty(name = "email.inbound.strategy", havingValue = "MAILGUN")
 @RestController @RequiredArgsConstructor @Slf4j

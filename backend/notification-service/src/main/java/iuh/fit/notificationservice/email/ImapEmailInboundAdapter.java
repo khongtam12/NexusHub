@@ -3,6 +3,9 @@ package iuh.fit.notificationservice.email;
 import iuh.fit.notificationservice.dto.StorageUploadResult;
 import iuh.fit.notificationservice.dto.event.EmailAttachmentDto;
 import iuh.fit.notificationservice.dto.event.EmailInboundEvent;
+import iuh.fit.notificationservice.email.filter.EmailFilterDecision;
+import iuh.fit.notificationservice.email.filter.EmailInboundFilter;
+import iuh.fit.notificationservice.model.MailboxConnection;
 import iuh.fit.notificationservice.service.EmailAttachmentProcessor;
 import iuh.fit.notificationservice.service.EmailEventPublisher;
 import iuh.fit.notificationservice.service.StorageUploadService;
@@ -15,7 +18,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayOutputStream;
@@ -24,24 +26,18 @@ import java.util.List;
 import java.util.Properties;
 
 @Component
-@ConditionalOnProperty(
-        name = "email.inbound.strategy",
-        havingValue = "IMAP",
-        matchIfMissing = true
-)
+
+@ConditionalOnProperty(name = "email.inbound.imap.enabled", havingValue = "true", matchIfMissing = true)
+
 @RequiredArgsConstructor
 @Slf4j
-public class ImapEmailInboundAdapter implements IEmailInboundPort {
+public class ImapEmailInboundAdapter implements IEmailInboundPort,MailboxInboundAdapter {
 
     private final EmailEventPublisher publisher;
     private  final EmailAttachmentProcessor attachmentProcessor;
     private final StorageUploadService storageUploadService;
+    private final EmailInboundFilter emailInboundFilter;
 
-    @Value("${spring.mail.username}")
-    private String username;
-
-    @Value("${spring.mail.password}")
-    private String password;
 
     @Value("${email.imap.host:imap.gmail.com}")
     private String imapHost;
@@ -57,17 +53,58 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort {
         return "IMAP";
     }
 
-    @Scheduled(fixedDelayString = "${email.imap.poll-interval-ms:30000}")
-    public void pollUnseenEmails() {
-        log.debug("[IMAP] Polling {} folder: {}...", imapHost, folderName);
+    @Override
+    public boolean supports(String provider) {
+        return "IMAP".equalsIgnoreCase(provider);
+
+    }
+
+    @Override
+    public void sync(MailboxConnection connection) {
+        if (connection == null || !supports(connection.getProvider())) {
+            return;
+        }
+        if(!"CONNECTED".equalsIgnoreCase(connection.getStatus())){
+            return;
+
+        }
+
+
+        String host = firstNonBlank(connection.getImapHost(), imapHost);
+        int port = connection.getImapPort() != null ? connection.getImapPort() : imapPort;
+        String mailboxUsername = firstNonBlank(connection.getImapUsername(), connection.getMailboxEmail());
+        String mailboxPassword = decryptOrPassThrough(connection.getEncryptedImapPassword());
+        String folder = firstNonBlank(connection.getImapFolder(), folderName);
+        boolean sslEnabled = connection.getImapSslEnabled() == null || connection.getImapSslEnabled();
+
+        if (host.isBlank() || mailboxUsername.isBlank() || mailboxPassword.isBlank()) {
+            log.warn("[IMAP] Missing config for mailbox={}", connection.getMailboxEmail());
+            return;
+        }
+        pollInboxOnce(host, port, mailboxUsername, mailboxPassword, folder, sslEnabled, connection);
+
+
+    }
+
+    private void pollInboxOnce(
+            String host,
+            int port,
+            String username,
+            String password,
+            String folderName,
+            boolean sslEnabled,
+            MailboxConnection connection
+    ) {
+        log.debug("[IMAP] Polling mailbox={} host={} folder={}", connection.getMailboxEmail(), host, folderName);
 
         Store store = null;
         Folder folder = null;
 
         try {
-            Session session = Session.getInstance(buildProps());
-            store = session.getStore("imaps");
-            store.connect(imapHost, imapPort, username, password);
+            String protocol = sslEnabled ? "imaps" : "imap";
+            Session session = Session.getInstance(buildProps(protocol, host, port, sslEnabled));
+            store = session.getStore(protocol);
+            store.connect(host, port, username, password);
 
             folder = store.getFolder(folderName);
             folder.open(Folder.READ_WRITE);
@@ -79,10 +116,14 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort {
 
             for (Message msg : messages) {
                 try {
-                    EmailInboundEvent event = parseMessage(msg);
+                    EmailInboundEvent event = parseMessage(msg,connection);
+                    EmailFilterDecision decision = emailInboundFilter.decide(msg, event);
 
-                    if (isIgnoredSpam(event.getFromAddress())) {
-                        log.info("[IMAP] Ignored spam/social email from: {}", event.getFromAddress());
+                    if (decision != EmailFilterDecision.PROCESS) {
+                        log.info("[IMAP] Ignored email reason={} from={} subject={}",
+                                decision,
+                                event.getFromAddress(),
+                                event.getSubject());
 
                         msg.setFlag(Flags.Flag.SEEN, true);
                         continue;
@@ -133,17 +174,8 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort {
         }
     }
 
-    private boolean isIgnoredSpam(String fromAddress) {
-        if (fromAddress == null || fromAddress.isBlank()) return true;
-        String lower = fromAddress.toLowerCase();
-        return lower.contains("facebookmail.com")
-                || lower.contains("linkedin.com")
-                || lower.contains("jobrobot")
-                || lower.contains("noreply")
-                || lower.contains("no-reply");
-    }
 
-    private EmailInboundEvent parseMessage(Message message) throws Exception {
+    private EmailInboundEvent parseMessage(Message message, MailboxConnection connection) throws Exception {
         Address[] fromAddresses = message.getFrom();
         String fromRaw = extractName(fromAddresses);
         String fromAddr = extractEmail(fromAddresses);
@@ -158,10 +190,11 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort {
         String inReplyTo = inReplyToHeader != null && inReplyToHeader.length > 0 ? inReplyToHeader[0].trim() : null;
 
         String[] bodies = extractBodies(message.getContent(), message.getContentType());
-
         List<EmailAttachmentDto> attachments = attachmentProcessor.extractAndUpload(message);
-//        System.out.println("Subject = " + message.getSubject());
+
         return EmailInboundEvent.builder()
+                .provider("IMAP")
+                .mailboxEmail(connection.getMailboxEmail())
                 .from(fromRaw)
                 .fromAddress(fromAddr)
                 .to(toAddr)
@@ -175,6 +208,7 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort {
                 .adapterSource("IMAP")
                 .build();
     }
+
     private record RawEmailArchive(String storageKey, String url) {}
 
     private RawEmailArchive archiveRawEmail(Message message) throws Exception {
@@ -247,14 +281,34 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort {
         }
     }
 
-    private Properties buildProps() {
+
+
+    private String firstNonBlank(String a, String b) {
+        if (a != null && !a.isBlank()) {
+            return a;
+        }
+        return b == null ? "" : b;
+    }
+
+    private String decryptOrPassThrough(String value) {
+        return value;
+    }
+
+    private Properties buildProps(String protocol, String host, int port, boolean sslEnabled) {
         Properties props = new Properties();
-        props.put("mail.store.protocol", "imaps");
-        props.put("mail.imaps.host", imapHost);
-        props.put("mail.imaps.port", String.valueOf(imapPort));
-        props.put("mail.imaps.ssl.enable", "true");
-        props.put("mail.imaps.connectiontimeout", "10000");
-        props.put("mail.imaps.timeout", "10000");
+        props.put("mail.store.protocol", protocol);
+        props.put("mail." + protocol + ".host", host);
+        props.put("mail." + protocol + ".port", String.valueOf(port));
+        props.put("mail." + protocol + ".connectiontimeout", "10000");
+        props.put("mail." + protocol + ".timeout", "10000");
+
+        if (sslEnabled) {
+            props.put("mail.imaps.ssl.enable", "true");
+        } else {
+            props.put("mail.imap.ssl.enable", "false");
+            props.put("mail.imap.starttls.enable", "true");
+            props.put("mail.imap.starttls.required", "false");
+        }
         return props;
     }
 }

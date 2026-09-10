@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Loader2 } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
+import { ApiError } from "@/services/api";
 import { channelService, ChannelResponse, ChannelConfig } from "@/services/channel.service";
 import { toast } from "@/components/ui/toast";
 import { WorkspaceEmailCard } from "./WorkspaceEmailCard";
@@ -54,9 +55,13 @@ export function EmailSettingsTab() {
           });
           setConfig((c) => ({ ...c, ...updated.config }));
           toast.success("Cập nhật cài đặt thành công");
-        } catch {
+        } catch (error) {
           setConfig((c) => ({ ...c, [key]: prev }));
-          toast.error("Lưu cài đặt thất bại");
+          toast.error(
+            error instanceof ApiError
+              ? error.message
+              : "Lưu cài đặt thất bại"
+          );
         } finally {
           setSavingKey(null);
         }

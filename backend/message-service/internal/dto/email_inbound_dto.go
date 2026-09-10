@@ -1,5 +1,7 @@
 package dto
 
+import "time"
+
 type EmailAttachmentPayload struct {
 	FileName   string `json:"fileName"`
 	MimeType   string `json:"mimeType"`
@@ -13,15 +15,16 @@ type EmailAttachmentPayload struct {
 }
 
 type SaveEmailMessagePayload struct {
-	ConversationID string `json:"conversationId"`
-	TenantID       string `json:"tenantId"`
-	Direction      string `json:"direction"`
-	SenderType     string `json:"senderType"`
-	SenderID       string `json:"senderId"`
-	SenderName     string `json:"senderName"`
-	MessageType    string `json:"messageType"`
-	Content        string `json:"content"`
-	ContentHTML    string `json:"contentHtml"`
+	ConversationID string    `json:"conversationId"`
+	TenantID       string    `json:"tenantId"`
+	Direction      string    `json:"direction"`
+	SenderType     string    `json:"senderType"`
+	SenderID       string    `json:"senderId"`
+	SenderName     string    `json:"senderName"`
+	MessageType    string    `json:"messageType"`
+	ReceivedAt     time.Time `json:"receivedAt"`
+	Content        string    `json:"content"`
+	ContentHTML    string    `json:"contentHtml"`
 
 	ChannelMessageID   string `json:"channelMessageId"`
 	RawEmailStorageKey string `json:"rawEmailStorageKey"`

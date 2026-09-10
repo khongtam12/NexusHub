@@ -1,13 +1,13 @@
 package iuh.fit.channelservice.repository;
 
-import io.micrometer.common.KeyValues;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,4 +24,24 @@ public interface TenantChannelRepository extends JpaRepository<TenantChannel, St
 
 
     List<TenantChannel>  findByTenantIdAndChannelTypeAndIsActiveTrueAndDeletedAtIsNull(String tenantId, ChannelType channelType);
+
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM tenant_channels tc
+                WHERE tc.channel_type = 'EMAIL'
+                  AND tc.is_active = true
+                  AND tc.deleted_at IS NULL
+                  AND lower(COALESCE(
+                        NULLIF(trim(tc.config ->> 'mailboxEmail'), ''),
+                        NULLIF(trim(tc.config ->> 'email'), '')
+                      )) = lower(trim(:mailboxEmail))
+                  AND (:excludeChannelId IS NULL OR tc.id::text <> :excludeChannelId)
+            )
+            """, nativeQuery = true)
+
+    boolean existsActiveEmailChannelByMailboxEmail(
+            @Param("mailboxEmail") String mailboxEmail,
+            @Param("excludeChannelId") String excludeChannelId
+    );
 }
