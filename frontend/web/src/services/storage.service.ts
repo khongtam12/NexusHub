@@ -12,35 +12,39 @@ export interface UploadResponse {
 }
 
 export class StorageService {
-  /**
-   * Upload file trực tiếp từ Browser lên AWS S3 bằng Presigned URL
-   * Giúp giảm tải băng thông cho Backend và tối ưu tốc độ
-   */
-  async uploadViaPresignedUrl(file: File): Promise<UploadResponse> {
+  async uploadViaPresignedUrl(
+    file: File,
+    folder = "chat/attachments",
+    onProgress?: (percent: number) => void
+  ): Promise<UploadResponse> {
     const timestamp = Date.now();
     const cleanFileName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
-    const key = `chat/attachments/${timestamp}_${cleanFileName}`;
+    const key = `${folder}/${timestamp}_${cleanFileName}`;
     const contentType = file.type || "application/octet-stream";
 
-    // 1. Lấy Presigned URL từ Backend (Dùng apiClient để tự động gửi Cookie xác thực / Token & X-Tenant-Id)
     const response = await apiClient.get<PresignedUrlResponse>(
       `/storage/presigned-url?key=${encodeURIComponent(key)}&contentType=${encodeURIComponent(contentType)}`
     );
 
     const { uploadUrl, fileUrl } = response.data;
 
-    // 2. Upload file trực tiếp từ Browser lên AWS S3 qua PUT request
-    const s3UploadRes = await fetch(uploadUrl, {
-      method: "PUT",
-      headers: {
-        "Content-Type": contentType,
-      },
-      body: file,
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT", uploadUrl);
+      xhr.setRequestHeader("Content-Type", contentType);
+      if (onProgress) {
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+        };
+      }
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve();
+        else reject(new Error(`Direct S3 upload failed with status: ${xhr.status}`));
+      };
+      xhr.onerror = () => reject(new Error("Direct S3 upload failed: network error"));
+      xhr.onabort = () => reject(new Error("Direct S3 upload aborted"));
+      xhr.send(file);
     });
-
-    if (!s3UploadRes.ok) {
-      throw new Error(`Direct S3 upload failed with status: ${s3UploadRes.status}`);
-    }
 
     return {
       id: key,
@@ -49,15 +53,6 @@ export class StorageService {
     };
   }
 
-  /**
-   * Upload qua Backend trung gian (Fallback).
-   *
-   * StorageController.uploadFile bọc kết quả thật trong
-   * `{status, message, data: {id, url, fileName}}` -- KHÔNG trả phẳng như
-   * /storage/presigned-url. Từng đọc nhầm response.data như thể đã là
-   * UploadResponse, khiến `url` luôn undefined dù file upload S3 thành công
-   * (knowledge-f6-source-upload-plan-v0.1.md §1 mục 1).
-   */
   async uploadFile(file: File, onProgress?: (percent: number) => void, folder?: string): Promise<UploadResponse> {
     const formData = new FormData();
     formData.append("file", file);

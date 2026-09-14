@@ -9,16 +9,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-// Epic 5.2 -- công khai, không cần đăng nhập. Nằm dưới /api/v1/knowledge/**
-// (route gateway đã có sẵn từ Epic 0.2) thay vì thêm route mới -- khách
-// vãng lai không gửi JWT nên AuthorizationFilter cho qua thẳng (userId =
-// null -> bypass module-permission check), đúng cơ chế
-// /api/v1/public/widget/** của channel-service đang dùng.
-//
-// Help Center admin (rut gon) -- knowledge-helpcenter-admin-plan-v0.1.md §4
-// P3: ha mapping cua lop xuong dung {tenantId} (thay vi co dinh hau to
-// /contents) de bu them /settings, /categories -- 2 duong dan /contents cu
-// giu NGUYEN VEN, khong doi.
 @RestController
 @RequestMapping("/api/v1/knowledge/public/{tenantId}")
 public class KnowledgePublicContentController {

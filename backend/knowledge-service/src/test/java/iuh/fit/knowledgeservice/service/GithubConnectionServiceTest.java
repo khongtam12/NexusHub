@@ -21,10 +21,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-// Giai đoạn B5 (knowledge-b5-github-oauth-connector-plan-v0.1.md) -- CRUD +
-// cache token, mock repository/apiClient, KHÔNG cần Postgres, KHÔNG gọi
-// GitHub thật (getValidInstallationToken riêng ở dưới, các test CRUD khác
-// không đụng apiClient nên không cần stub gì thêm cho nó).
 @ExtendWith(MockitoExtension.class)
 class GithubConnectionServiceTest {
 
@@ -52,7 +48,6 @@ class GithubConnectionServiceTest {
         assertEquals("user-1", result.getConnectedBy());
     }
 
-    // D12 -- người bấm Connect SAU CÙNG thắng, ghi đè thẳng, không tạo row thứ 2.
     @Test
     void connect_whenAlreadyConnected_overwritesExistingRow() {
         GithubConnectionService service = service();
@@ -73,8 +68,6 @@ class GithubConnectionServiceTest {
         verify(connectionRepository, times(1)).save(any());
     }
 
-    // connectedAt phải đổi cả khi GHI ĐÈ (không chỉ lần tạo đầu) -- đây là
-    // mốc "lần kết nối GẦN NHẤT", đổi vì có thể sang tài khoản GitHub khác.
     @Test
     void connect_whenOverwriting_updatesConnectedAtToNow() {
         GithubConnectionService service = service();
@@ -103,9 +96,6 @@ class GithubConnectionServiceTest {
         assertEquals("inst-1", result.orElseThrow().getInstallationId());
     }
 
-    // D9 -- disconnect KHÔNG được đụng gì tới KnowledgeSource/content khác,
-    // chỉ xoá đúng row connection. Ở tầng service không có gì để verify thêm
-    // ngoài việc đúng repository method được gọi, đúng tenantId.
     @Test
     void disconnect_deletesRowByTenantId_touchesNothingElse() {
         GithubConnectionService service = service();
@@ -117,17 +107,12 @@ class GithubConnectionServiceTest {
         verify(connectionRepository, never()).deleteAll();
     }
 
-    // D10 -- các ca cho getValidInstallationToken.
 
     @Test
     void getValidInstallationToken_whenNotConnected_throws409NotGeneric500() {
         GithubConnectionService service = service();
         when(connectionRepository.findByTenantId("t1")).thenReturn(Optional.empty());
 
-        // "Chưa kết nối" là trạng thái bình thường, không phải bug -- phải
-        // là ResponseStatusException (409) để frontend phân biệt được với
-        // lỗi thật, KHÔNG phải IllegalStateException rơi thành 500 chung
-        // chung (bẫy phát hiện lúc test tay bằng curl 2026-08-31).
         ResponseStatusException e = assertThrows(ResponseStatusException.class,
                 () -> service.getValidInstallationToken("t1"));
         assertEquals(409, e.getStatusCode().value());
@@ -161,8 +146,6 @@ class GithubConnectionServiceTest {
         verify(apiClient, times(1)).createInstallationToken("inst-1");
     }
 
-    // Token còn hạn nhưng gần hết (dưới 5 phút, D10) -- phải làm mới TRƯỚC,
-    // không đợi hết hạn thật rồi mới gọi lại.
     @Test
     void getValidInstallationToken_nearExpiry_refreshesEarly() throws Exception {
         GithubConnectionService service = service();
@@ -180,8 +163,6 @@ class GithubConnectionServiceTest {
         verify(apiClient, times(2)).createInstallationToken("inst-1");
     }
 
-    // Bẫy đã sửa lúc viết: cache KHÔNG được phép "sống sót" qua disconnect --
-    // phải tra DB trước, không tin cache mù quáng.
     @Test
     void getValidInstallationToken_afterDisconnect_throwsEvenIfCacheStillLooksValid() throws Exception {
         GithubConnectionService service = service();

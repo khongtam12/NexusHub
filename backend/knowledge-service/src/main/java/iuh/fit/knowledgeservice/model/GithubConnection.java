@@ -5,12 +5,6 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
-// Giai đoạn B5 (knowledge-b5-github-oauth-connector-plan-v0.1.md §3, D2/D3) --
-// 1 row/tenant (unique tenant_id), KHÔNG lưu bí mật nào. installationId
-// KHÔNG phải token -- chỉ là ID cài đặt GitHub App, dùng cùng với
-// GITHUB_APP_PRIVATE_KEY (biến môi trường, secret CỦA APP chứ không phải
-// per-tenant) để tạo installation access token MỚI mỗi lần cần (xem
-// GithubAppAuth). Không có cột nào cần mã hoá at-rest.
 @Getter
 @Setter
 @Builder

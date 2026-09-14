@@ -5,10 +5,6 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
-// Giai đoạn D5 (knowledge-w1-master-execution-plan-v1.0.md, §4.5 v0.1) --
-// 1 dòng cho mỗi lần sync, để UI kể lại được "chuyện gì đã xảy ra" thay vì
-// chỉ có 1 trạng thái tổng ở KnowledgeSource. Cũng là nơi chống chạy chồng:
-// claim bằng UPDATE ... WHERE status='PENDING' (SourceSyncRunRepository).
 @Getter
 @Setter
 @Builder
@@ -27,8 +23,10 @@ public class SourceSyncRun {
     @Column(name = "tenant_id", nullable = false)
     private String tenantId;
 
-    @Column(name = "source_id", nullable = false)
-    private String sourceId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "source_id", nullable = false,
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    private KnowledgeSource source;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -47,16 +45,13 @@ public class SourceSyncRun {
     @Builder.Default
     private int pagesUpdated = 0;
 
-
     @Column(name = "pages_unchanged", nullable = false)
     @Builder.Default
     private int pagesUnchanged = 0;
 
-
     @Column(name = "pages_skipped", nullable = false)
     @Builder.Default
     private int pagesSkipped = 0;
-
 
     @Column(name = "pages_changed_but_skipped", nullable = false)
     @Builder.Default
@@ -66,10 +61,25 @@ public class SourceSyncRun {
     @Builder.Default
     private int pagesFailed = 0;
 
-
     @Column(name = "pages_missing", nullable = false)
     @Builder.Default
     private int pagesMissing = 0;
+
+    @Column(name = "images_found", nullable = false, columnDefinition = "integer not null default 0")
+    @Builder.Default
+    private int imagesFound = 0;
+
+    @Column(name = "images_mirrored", nullable = false, columnDefinition = "integer not null default 0")
+    @Builder.Default
+    private int imagesMirrored = 0;
+
+    @Column(name = "images_skipped", nullable = false, columnDefinition = "integer not null default 0")
+    @Builder.Default
+    private int imagesSkipped = 0;
+
+    @Column(name = "videos_skipped", nullable = false, columnDefinition = "integer not null default 0")
+    @Builder.Default
+    private int videosSkipped = 0;
 
     @Column(name = "started_at")
     private LocalDateTime startedAt;
@@ -80,7 +90,6 @@ public class SourceSyncRun {
     @Column(name = "last_error", columnDefinition = "TEXT")
     private String lastError;
 
-    // userId của người bấm Sync, hoặc "SCHEDULER" (Giai đoạn H).
     @Column(name = "triggered_by", nullable = false)
     private String triggeredBy;
 

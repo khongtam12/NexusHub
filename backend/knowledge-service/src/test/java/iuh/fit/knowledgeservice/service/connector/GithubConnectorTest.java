@@ -4,8 +4,6 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-// Giai đoạn B4 -- test 2 helper tĩnh không phụ thuộc bean (SafeHttpFetcher,
-// SourceContentUpserter... không liên quan gì tới trích tiêu đề/encode path).
 class GithubConnectorTest {
 
     @Test

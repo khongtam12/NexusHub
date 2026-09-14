@@ -32,9 +32,6 @@ import {
   type FolderResponse,
 } from "@/services/knowledge-folder.service";
 
-// Cây folder tĩnh (đọc toàn bộ danh sách 1 lần rồi tự dựng cây phía client) —
-// đơn giản hơn gọi đệ quy theo node mở, đủ dùng cho quy mô hiện tại
-// (knowledge-frontend-plan-v0.1.md §3.1).
 
 function buildTree(folders: FolderResponse[]): TreeDataNode[] {
   const byParent = new Map<string, FolderResponse[]>();
@@ -57,10 +54,6 @@ function buildTree(folders: FolderResponse[]): TreeDataNode[] {
   return sortRows(byParent.get("__root__") ?? []).map(toNode);
 }
 
-// BFS toàn bộ hậu duệ (bao gồm chính node) từ danh sách phẳng đã tải sẵn —
-// dùng để loại các đích không hợp lệ khỏi picker Move (không thể move vào
-// chính nó hoặc vào con cháu của nó, khớp ràng buộc backend
-// KnowledgeFolderService.moveFolder()).
 function collectSubtreeIds(folders: FolderResponse[], rootId: string): Set<string> {
   const byParent = new Map<string, FolderResponse[]>();
   for (const f of folders) {
@@ -130,18 +123,10 @@ export function KnowledgeNavSidebar() {
     hasPermission("knowledge:manage_content") ||
     hasPermission("knowledge:draft_articles") ||
     hasPermission("knowledge:publish_articles");
-  // F5 (knowledge-f5-completion-plan-v0.1.md §3 D9) -- nới từ chỉ
-  // manage_sources sang bất kỳ ai xem được Content cũng xem được, đúng ý
-  // đồ backend đã ghi trong KnowledgeStatsController.java ("ai vào được
-  // Knowledge Hub thì thấy được số đếm"). CTA hành động bên trong trang
-  // Sources không đổi, vẫn đúng manage_sources riêng (D10).
   const canViewSources = canViewContent || hasPermission("knowledge:manage_sources");
   const canViewAnalytics = hasPermission("knowledge:view_analytics");
   const canViewGapSuggestions = hasPermission("knowledge:manage_content");
   const canViewInsights = canViewAnalytics || canViewGapSuggestions;
-  // knowledge-helpcenter-admin-plan-v0.1.md §2 D7 -- tai dung permission co
-  // san (mo ta da dung "manage and publish Help Center articles"), khong
-  // them permission key moi.
   const canManageHelpCenter = hasPermission("knowledge:publish_articles");
 
   const { folders, isLoading, reload: loadFolders } = useKnowledgeFolders();
@@ -212,19 +197,20 @@ export function KnowledgeNavSidebar() {
 
   const handleDelete = (folder: FolderResponse) => {
     modal.confirm({
-      title: `Delete "${folder.name}"?`,
-      content: "The folder must be empty (no sub-folders or content) — this cannot be undone.",
-      okText: "Delete",
+      title: `Delete "${folder.name}" and everything inside it?`,
+      content:
+        "This permanently deletes every sub-folder and draft item inside this folder. This cannot be undone.",
+      okText: "Delete all",
       okButtonProps: { danger: true },
       onOk: async () => {
         try {
-          await knowledgeFolderService.deleteFolder(folder.id);
-          toast.success("Folder deleted");
+          const result = await knowledgeFolderService.deleteFolder(folder.id, true);
+          toast.success(
+            `Deleted ${result.deletedFolderCount} folder(s) and ${result.deletedContentCount} content item(s)`
+          );
           loadFolders();
         } catch (err) {
-          toast.error(
-            err instanceof ApiError ? err.message : "Folder is not empty — move or delete its contents first"
-          );
+          toast.error(err instanceof ApiError ? err.message : "Cascade delete failed");
         }
       },
     });

@@ -8,7 +8,6 @@ import { knowledgeSourceService, type SourceSyncRunResponse, type SourceSyncRunS
 
 interface SourceSyncRunsPanelProps {
   sourceId: string;
-  // Bump để ép tải lại từ ngoài (vd. sau khi 1 lần sync mới vừa hoàn tất).
   refreshKey?: number;
 }
 
@@ -20,9 +19,6 @@ const STATUS_COLORS: Record<SourceSyncRunStatus, string> = {
   FAILED: "red",
 };
 
-// Giai đoạn E2 (knowledge-w1-master-execution-plan-v1.0.md, nối D7) --
-// lịch sử run, mới nhất trước. Tự poll khi có run đang PENDING/RUNNING để
-// danh sách tự cập nhật mà không cần người dùng bấm refresh tay.
 export function SourceSyncRunsPanel({ sourceId, refreshKey }: SourceSyncRunsPanelProps) {
   const [runs, setRuns] = useState<SourceSyncRunResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -71,9 +67,6 @@ export function SourceSyncRunsPanel({ sourceId, refreshKey }: SourceSyncRunsPane
       title: "Progress",
       key: "progress",
       render: (_, run) =>
-        // Bất biến pagesFound = created+updated+unchanged+skipped+failed
-        // (Xác nhận #6 Giai đoạn D) -- hiển thị đúng công thức đó, không suy
-        // ra 1 con số % giả (backend không trả %, chỉ trả từng cột).
         run.status === "PENDING" ? (
           <span className="text-slate-500">Queued…</span>
         ) : (
@@ -85,6 +78,7 @@ export function SourceSyncRunsPanel({ sourceId, refreshKey }: SourceSyncRunsPane
             {run.pagesUnchanged > 0 && ` · ${run.pagesUnchanged} unchanged`}
             {run.pagesFailed > 0 && ` · ${run.pagesFailed} failed`}
             {run.pagesMissing > 0 && ` · ${run.pagesMissing} missing`}
+            {run.imagesMirrored > 0 && ` · ${run.imagesMirrored} images`}
           </span>
         ),
     },

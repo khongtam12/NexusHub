@@ -10,27 +10,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-// Help Center admin (rut gon) -- knowledge-helpcenter-admin-plan-v0.1.md §2
-// D5/D6/D13/D14, §3.2. Ba hanh vi CO Y tach ten ro rang, khong gop chung:
-// - getOrCreateForAdmin(): admin GET, TAO row mac dinh neu tenant chua co.
-// - getForPublic(): public GET, KHONG BAO GIO tao row -- goi voi tenantId
-//   tuy y tu URL (khong xac thuc), tao row o day se cho phep bat ky ai bom
-//   rac vao DB bang UUID ngau nhien (D6).
-// - update(): partial update, validate truoc khi luu -- validate o day
-//   (khong chi o DTO) vi getForPublic() khong di qua DTO request, du lieu
-//   ban lot vao DB bang duong khac se tran thang ra public.
-//
-// knowledge-helpcenter-ui-polish-plan-v0.1.md §4 D18/D19 -- logoUrl va
-// primaryColor da bi cat khoi MOI DTO (request lan response). Cot DB va 2
-// truong entity tuong ung VAN GIU: primary_color dang NOT NULL, bo truong
-// khoi entity se lam ban ghi moi vi pham rang buoc, ma ddl-auto=update thi
-// khong bao gio tu xoa cot. Xoa cot (neu muon) la migration SQL tay rieng.
 @Service
 public class HelpCenterSettingsService {
     static final String DEFAULT_SITE_NAME = "Help Center";
     static final String DEFAULT_TAGLINE = "Browse articles and guides.";
-    // Chi con dung lam gia tri mac dinh cho cot NOT NULL con lai trong DB
-    // (D19) -- KHONG con di ra API, mau hero nam trong help-center-shell.tsx.
     static final String DEFAULT_PRIMARY_COLOR = "#0f172a";
 
     private final HelpCenterSettingsRepository settingsRepository;

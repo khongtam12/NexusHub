@@ -6,10 +6,6 @@ import iuh.fit.knowledgeservice.service.HelpCenterSettingsService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-// knowledge-helpcenter-admin-plan-v0.1.md §4 P2. Route dung /helpcenter/settings
-// (KHONG duoc dat duoi /public/) -- nam duoi /api/v1/knowledge/** da duoc
-// AuthorizationFilter map module "knowledge" o api-gateway, khong tu check
-// quyen o day (dung pattern KnowledgeFolderController).
 @RestController
 @RequestMapping("/api/v1/knowledge/helpcenter/settings")
 public class HelpCenterSettingsController {

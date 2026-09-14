@@ -22,19 +22,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-// Epic 5.2 (Help Center) -- knowledge-feature-plan-v0.1.md Epic 5. Tách
-// riêng khỏi KnowledgeContentService (không phải thêm method vào đó) để
-// KHÔNG ai vô tình gọi nhầm 1 method "list" chung rồi lộ draft/internal
-// content ra public. Mọi query ở đây PHẢI đi qua
-// findBy...TypeAndStatusAndHelpcenterEnabledTrue, không có đường tắt nào
-// khác chạm KnowledgeContentRepository.
-//
-// Help Center admin (rut gon) -- knowledge-helpcenter-admin-plan-v0.1.md §4
-// P3 mo rong them settings/categories, van giu dung nguyen tac tren.
 @Service
 public class KnowledgePublicContentService {
-    // Sentinel cho nhom content khong co folderId -- khong dung null lam key
-    // truc tiep trong map trung gian de tranh nham lan voi "khong tim thay".
     private static final String UNCATEGORIZED_KEY = "";
 
     private final KnowledgeContentRepository contentRepository;
@@ -56,10 +45,7 @@ public class KnowledgePublicContentService {
     @Transactional(readOnly = true)
     public List<PublicContentResponse> listPublicContent(String tenantId) {
         List<KnowledgeContent> contents = publicContents(tenantId);
-        // Tra tên MỘT LẦN cho cả tenant rồi dùng chung -- không gọi
-        // membership-service trong vòng lặp từng bài (D28).
         Map<String, TeammateDirectory.Teammate> teammates = teammateDirectory.forTenant(tenantId);
-        // D36 -- nhánh danh sách KHÔNG trả body (xem KnowledgeMapper).
         return contents.stream()
                 .map(c -> withAuthor(mapper.toPublicContentSummaryResponse(c), c, teammates))
                 .toList();
@@ -75,9 +61,6 @@ public class KnowledgePublicContentService {
                 teammateDirectory.forTenant(tenantId));
     }
 
-    // D26/D28 -- gắn TÊN tác giả (không phải authorId) vào DTO public. Tra
-    // không ra thì để null, không rơi về id rút gọn: trang này ai cũng xem
-    // được, mảnh id nội bộ không có lý do gì để ra ngoài.
     private PublicContentResponse withAuthor(PublicContentResponse response, KnowledgeContent content,
             Map<String, TeammateDirectory.Teammate> teammates) {
         TeammateDirectory.Teammate author = content.getAuthorId() == null
@@ -90,17 +73,11 @@ public class KnowledgePublicContentService {
         return response;
     }
 
-    // D6 -- KHONG duoc goi getOrCreateForAdmin() o day: endpoint public nhan
-    // tenantId tu do tu URL (khong xac thuc), tao row o day se cho phep bat
-    // ky ai bom rac vao DB bang UUID ngau nhien.
     @Transactional(readOnly = true)
     public PublicHelpCenterSettingsResponse getPublicSettings(String tenantId) {
         return helpCenterSettingsService.getForPublic(tenantId);
     }
 
-    // D1/D2/D3/D4 -- gom content public theo folder truc tiep (khong de quy
-    // folder con), sap theo sortOrder/name cua folder, nhom "Uncategorized"
-    // (folderId null HOAC folder da bi xoa) luon o cuoi.
     @Transactional(readOnly = true)
     public List<HelpCenterCategoryResponse> listPublicCategories(String tenantId) {
         List<KnowledgeContent> contents = publicContents(tenantId);
@@ -114,8 +91,6 @@ public class KnowledgePublicContentService {
                 .filter(key -> !key.equals(UNCATEGORIZED_KEY))
                 .collect(Collectors.toSet());
 
-        // Loc them tenantId (khong chi IN id) -- chan ro ri ten folder cheo
-        // tenant neu mot folderId tren content bi lech du lieu o dau do.
         Map<String, KnowledgeFolder> foldersById = folderIds.isEmpty()
                 ? Map.of()
                 : folderRepository.findByTenantIdAndIdIn(tenantId, folderIds).stream()
@@ -124,9 +99,6 @@ public class KnowledgePublicContentService {
         List<KnowledgeFolder> orderedFolders = new ArrayList<>(foldersById.values());
         orderedFolders.sort(Comparator.comparing(KnowledgeFolder::getSortOrder).thenComparing(KnowledgeFolder::getName));
 
-        // D26 -- byline "By <tên>" trên thẻ category, quy đổi từ createdBy.
-        // Chỉ gọi khi thật sự có folder để tra: tenant chưa có category nào
-        // thì không đụng tới membership-service.
         Map<String, TeammateDirectory.Teammate> teammates = orderedFolders.isEmpty()
                 ? Map.of()
                 : teammateDirectory.forTenant(tenantId);
@@ -150,8 +122,6 @@ public class KnowledgePublicContentService {
                     .build());
         }
 
-        // Folder co id tren content nhung khong tra duoc entity (da bi xoa) --
-        // gom vao Uncategorized thay vi lam sap ca trang public.
         for (String folderId : folderIds) {
             if (!foldersById.containsKey(folderId)) {
                 uncategorizedCount += countsByFolderKey.get(folderId);

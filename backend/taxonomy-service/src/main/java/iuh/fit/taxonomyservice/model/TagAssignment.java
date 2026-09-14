@@ -24,8 +24,10 @@ public class TagAssignment {
     @Column(name = "tenant_id", nullable = false)
     private String tenantId;
 
-    @Column(name = "tag_id", nullable = false)
-    private String tagId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "tag_id", nullable = false,
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    private TagDefinition tag;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "entity_type", nullable = false)

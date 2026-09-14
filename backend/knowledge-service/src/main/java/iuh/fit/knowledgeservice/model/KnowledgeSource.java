@@ -5,11 +5,6 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
-// Epic 6 -- Reserved tới khi Epic 1 xong. config gộp JSON thay vì chi tiết
-// hoá thành cột riêng -- cùng lý do ai-service đã áp dụng cho
-// ToolConnector.mapping_config (schema-v0.1.md §3.3 của ai-service: "0 dữ
-// liệu tới v0.2 -- chi tiết hoá sớm dễ sai hình dạng"). Secret không bao giờ
-// lưu thô trong config -- xem knowledge-schema-v0.1.md §4.1.
 @Getter
 @Setter
 @Builder
@@ -57,19 +52,17 @@ public class KnowledgeSource {
     @Column(name = "last_error")
     private String lastError;
 
-
-    @Column(name = "folder_id")
-    private String folderId;
-
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "folder_id",
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    private KnowledgeFolder folder;
 
     @Column(name = "last_content_id")
     private String lastContentId;
 
-
     @Column(name = "auto_publish", nullable = false)
     @Builder.Default
     private boolean autoPublish = false;
-
 
     @Column(name = "default_fin_enabled", nullable = false)
     @Builder.Default
@@ -79,15 +72,12 @@ public class KnowledgeSource {
     @Builder.Default
     private boolean defaultCopilotEnabled = false;
 
-
     @Column(name = "auto_sync_enabled", nullable = false)
     @Builder.Default
     private boolean autoSyncEnabled = false;
 
-
     @Column(name = "sync_interval_minutes")
     private Integer syncIntervalMinutes;
-
 
     @Column(name = "next_sync_at")
     private LocalDateTime nextSyncAt;

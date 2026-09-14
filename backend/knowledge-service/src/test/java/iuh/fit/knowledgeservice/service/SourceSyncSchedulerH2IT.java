@@ -26,22 +26,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/**
- * Giai đoạn H (knowledge-w1-master-execution-plan-v1.0.md §H) -- 4/5 kiểm
- * chứng của Cổng H, chạy trên Postgres THẬT (cùng khuôn
- * {@link SourceContentUpserterG2IT}: tên {@code *IT} nên Surefire không tự
- * chạy trong {@code mvn test} thường; chạy tay bằng
- * {@code mvn -Dtest=SourceSyncSchedulerH2IT test}).
- *
- * <p>Kiểm chứng #5 ("không đốt tiền": 2 chu kỳ liên tiếp trên site không đổi
- * thì Qdrant không đổi) KHÔNG nằm ở đây -- nó cần một site thật và phải đo
- * {@code points_count} của Qdrant trước/sau, làm trực tiếp trên stack Docker.
- *
- * <p>{@code app.source-sync.poll-ms} bị đẩy lên 1 giờ có chủ đích: các test
- * dưới đây tự gọi {@link SourceSyncScheduler#triggerDueSources()} để kiểm
- * soát ĐÚNG thời điểm. Để nhịp 60s mặc định thì bộ đếm giờ nền có thể chen
- * vào giữa bài test ngắt mạch và tạo run thứ 4 không ai chờ.
- */
 @SpringBootTest(properties = "app.source-sync.poll-ms=3600000")
 class SourceSyncSchedulerH2IT {
 
@@ -66,11 +50,6 @@ class SourceSyncSchedulerH2IT {
         sourceRepository.deleteAllById(createdSourceIds);
     }
 
-    /**
-     * Host bắt buộc không phân giải được -- {@code .invalid} là TLD dành
-     * riêng theo RFC 2606, không bao giờ tồn tại thật. Đây chính là ca mà §H
-     * Xác nhận #4 mô tả ("trỏ nguồn vào domain không tồn tại").
-     */
     private static final String DEAD_URL = "https://h-stage-does-not-resolve.invalid/docs";
 
     private KnowledgeSource newSource(String url) {
@@ -89,7 +68,6 @@ class SourceSyncSchedulerH2IT {
         return runRepository.findBySourceIdOrderByCreatedAtDesc(sourceId, PageRequest.of(0, 100));
     }
 
-    /** Chờ tới khi có đúng {@code expected} run và run mới nhất đã ở trạng thái cuối. */
     private SourceSyncRun awaitRunsSettled(String sourceId, int expected) throws InterruptedException {
         long deadline = System.currentTimeMillis() + 40_000;
         while (System.currentTimeMillis() < deadline) {
@@ -103,9 +81,6 @@ class SourceSyncSchedulerH2IT {
                 + " (hiện có: " + runsOf(sourceId).size() + ")");
     }
 
-    // ---------------------------------------------------------------
-    // Xác nhận #1 -- mốc đầu tiên được RẢI, không phải đúng now+interval
-    // ---------------------------------------------------------------
     @Test
     void enablingAutoSync_spreadsFirstRunRandomlyInsideInterval() {
         int intervalMinutes = 60;
@@ -131,9 +106,6 @@ class SourceSyncSchedulerH2IT {
             marks.add(next);
         }
 
-        // Bằng chứng thật sự có rải: 5 nguồn bật gần như cùng lúc mà mốc kế
-        // tiếp khác nhau. Đặt cứng now+interval thì 5 giá trị này chỉ lệch
-        // nhau vài mili giây và cả 5 sẽ nổ cùng một phút, mãi mãi.
         assertTrue(marks.stream().distinct().count() >= 4,
                 "5 nguồn bật cùng lúc phải ra mốc khác nhau (rải ngẫu nhiên), nhận được: " + marks);
     }
@@ -150,14 +122,9 @@ class SourceSyncSchedulerH2IT {
 
         KnowledgeSource off = sourceRepository.findById(source.getId()).orElseThrow();
         assertFalse(off.isAutoSyncEnabled());
-        // Mốc cũ phải bị xoá: giữ lại một mốc đã quá hạn thì lần bật lại sau
-        // sẽ sync NGAY thay vì theo lịch mới.
         assertNull(off.getNextSyncAt());
     }
 
-    // ---------------------------------------------------------------
-    // Xác nhận #2 -- tới hạn thì scheduler tạo run triggered_by=SCHEDULER
-    // ---------------------------------------------------------------
     @Test
     void dueSource_getsRunCreatedBySchedulerAndMarkIsPushedForward() throws Exception {
         KnowledgeSource source = newSource(DEAD_URL);
@@ -172,8 +139,6 @@ class SourceSyncSchedulerH2IT {
         SourceSyncRun run = awaitRunsSettled(source.getId(), 1);
         assertEquals(SourceSyncScheduler.TRIGGERED_BY_SCHEDULER, run.getTriggeredBy());
 
-        // Mốc phải được dời TRƯỚC khi chạy, nếu không mọi chu kỳ sau đều thấy
-        // nguồn "tới hạn" và bắn lại mỗi phút.
         KnowledgeSource reloaded = sourceRepository.findById(source.getId()).orElseThrow();
         assertNotNull(reloaded.getNextSyncAt());
         assertTrue(reloaded.getNextSyncAt().isAfter(beforeTrigger.plusMinutes(59)),
@@ -193,16 +158,6 @@ class SourceSyncSchedulerH2IT {
         assertEquals(0, runsOf(source.getId()).size(), "chưa tới hạn thì không được tạo run nào");
     }
 
-    // ---------------------------------------------------------------
-    // Xác nhận #3 -- 2 instance không chạy chồng
-    // ---------------------------------------------------------------
-    /**
-     * Thay cho việc dựng 2 container knowledge-service: cái quyết định thắng
-     * thua KHÔNG nằm ở tiến trình mà ở câu {@code UPDATE ... WHERE
-     * next_sync_at <= now} chạy trên CÙNG một Postgres. Hai luồng dưới đây
-     * xuất phát cùng lúc (CyclicBarrier) và tranh đúng dòng đó, giống hệt
-     * điều hai instance làm ở cùng một chu kỳ.
-     */
     @Test
     void concurrentClaim_exactlyOneWinner() throws Exception {
         KnowledgeSource source = newSource(DEAD_URL);
@@ -237,13 +192,6 @@ class SourceSyncSchedulerH2IT {
         assertEquals(0, runsOf(source.getId()).size(), "test này chỉ tranh claim, không tạo run");
     }
 
-    /**
-     * Không thuộc 5 kiểm chứng của §H -- đây là hồi quy cho một lỗi lộ ra
-     * lúc DỌN dữ liệu sau khi chạy các bài trên: xoá nguồn qua API xong mà
-     * {@code source_sync_runs} vẫn còn nguyên 12 dòng trỏ vào những nguồn
-     * không còn tồn tại. Đặt bài test ở đây vì đây là nơi duy nhất có sẵn
-     * đồ nghề tạo run thật.
-     */
     @Test
     void deletingSource_alsoRemovesItsRunHistory() throws Exception {
         KnowledgeSource source = newSource(DEAD_URL);
@@ -260,9 +208,6 @@ class SourceSyncSchedulerH2IT {
                 "xoá nguồn phải xoá luôn lịch sử run của nó -- không có FK cascade nào làm hộ");
     }
 
-    // ---------------------------------------------------------------
-    // Xác nhận #4 -- ngắt mạch sau 3 lần FAILED liên tiếp
-    // ---------------------------------------------------------------
     @Test
     void threeConsecutiveFailedRuns_disableAutoSyncAndMarkBroken() throws Exception {
         KnowledgeSource source = newSource(DEAD_URL);
@@ -279,8 +224,6 @@ class SourceSyncSchedulerH2IT {
 
             scheduler.triggerDueSources();
             SourceSyncRun run = awaitRunsSettled(source.getId(), attempt);
-            // Đây là phần SỬA LỖI đi kèm H3: trước đó một nguồn hỏng hoàn
-            // toàn vẫn ra PARTIAL, nên chuỗi FAILED không bao giờ hình thành.
             assertEquals(SourceSyncRunStatus.FAILED, run.getStatus(),
                     "mọi trang đều lỗi thì cả run phải FAILED, không phải PARTIAL");
             assertNotNull(run.getLastError(), "FAILED phải kèm lý do, không để UI thấy chữ FAILED trống trơn");
@@ -292,8 +235,6 @@ class SourceSyncSchedulerH2IT {
         assertNotNull(broken.getLastError(), "phải giữ lý do ở last_error");
         assertNull(broken.getNextSyncAt(), "đã ngắt mạch thì không còn mốc kế tiếp");
 
-        // Đã tắt thì chu kỳ sau không được đụng tới nữa -- đó chính là mục
-        // đích của ngắt mạch: thôi đập vào một nguồn đã hỏng.
         scheduler.triggerDueSources();
         Thread.sleep(500);
         assertEquals(SourceSyncRunner.CONSECUTIVE_FAILURES_TO_BREAK, runsOf(source.getId()).size(),

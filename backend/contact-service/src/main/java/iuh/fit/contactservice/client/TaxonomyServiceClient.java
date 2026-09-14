@@ -16,10 +16,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Client goi sang taxonomy-service. Giai doan 1 (F2/F4) bat dau dung that
- * trong logic nghiep vu cua ContactService.
- */
 @FeignClient(name = "taxonomy", url = "${taxonomy.service.base-url}")
 public interface TaxonomyServiceClient {
 

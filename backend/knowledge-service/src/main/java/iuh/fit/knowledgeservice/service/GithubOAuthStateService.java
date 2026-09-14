@@ -17,29 +17,12 @@ import java.nio.charset.StandardCharsets;
 import java.text.ParseException;
 import java.util.Date;
 
-/**
- * Giai đoạn B5 (knowledge-b5-github-oauth-connector-plan-v0.1.md, D7) -- ký
- * và xác thực tham số {@code state} của luồng cài đặt GitHub App.
- *
- * <p>Callback GitHub gọi về KHÔNG mang theo header xác thực bình thường
- * ({@code X-Tenant-Id}/{@code X-User-Id}) -- frontend tự gắn lại 2 header đó
- * khi gọi backend hoàn tất (vì đang trong session đã đăng nhập), nhưng
- * KHÔNG có gì chứng minh installation_id nhận được thật sự thuộc về đúng
- * người/đúng tenant đã bấm Connect ban đầu. {@code state} là bằng chứng đó:
- * ký bởi backend, mang {@code tenantId}+{@code userId}, hết hạn ngắn. Thiếu
- * bước này, 1 link giả mạo trỏ thẳng tới trang callback với installation_id
- * tuỳ ý có thể gắn nhầm 1 GitHub App installation của kẻ tấn công vào tenant
- * của nạn nhân đang đăng nhập (khai thác lòng tin của session có sẵn, không
- * phải khai thác GitHub).
- */
 @Slf4j
 @Component
 public class GithubOAuthStateService {
 
     private static final long STATE_LIFETIME_SECONDS = 10 * 60;
 
-    // Package-private -- cùng lý do với GithubAppAuth (test set thẳng, không
-    // cần dựng Spring context).
     @Value("${app.github.oauth-state-secret:}")
     String stateSecret;
 
@@ -62,7 +45,6 @@ public class GithubOAuthStateService {
         return signedJWT.serialize();
     }
 
-    /** @throws ResponseStatusException 400 nếu state thiếu, sai chữ ký, hoặc đã hết hạn. */
     public StatePayload verify(String state) {
         if (state == null || state.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thiếu tham số state");

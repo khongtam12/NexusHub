@@ -6,17 +6,6 @@ import { useRouter } from "next/navigation";
 import { SearchOutlined } from "@ant-design/icons";
 import { knowledgePublicService, type PublicHelpCenterSettings } from "@/services/knowledge-public.service";
 
-// knowledge-helpcenter-ui-polish-plan-v0.1.md §4 D22/D23 -- vo rieng cua
-// trang Help Center. Truoc day 2 route /help/** boc MarketingHeader/
-// MarketingFooter cua NexusHub: khach hang cuoi cua tenant nhin thay nav
-// "Product/Pricing" va nut "Start trial"/"View dashboard" dan thang vao
-// dashboard noi bo -- sai doi tuong nguoi xem.
-//
-// KHONG dat hero vao layout.tsx: layout la server component, con siteName/
-// tagline phai fetch client-side (route public khong co session, dung axios
-// tran -- xem knowledge-public.service.ts).
-//
-// D20 -- mau dai hero la HANG SO o day, khong con la cai dat theo tenant.
 const HERO_CLASS = "bg-slate-950 text-white";
 
 const DEFAULT_SETTINGS: PublicHelpCenterSettings = {
@@ -27,11 +16,7 @@ const DEFAULT_SETTINGS: PublicHelpCenterSettings = {
 interface HelpCenterShellProps {
   tenantId: string;
   children: ReactNode;
-  // Chi trang chu co dong tieu de lon giua hero (anh 1). Trang category va
-  // trang bai viet chi co ten site + o tim kiem (anh 2, anh 3).
   showHeadline?: boolean;
-  // Trang chu truyen 2 prop nay de o tim kiem loc tai cho. Cac trang khac bo
-  // trong -> go xong Enter se dieu huong ve trang chu kem ?q= (D33).
   searchValue?: string;
   onSearchChange?: (value: string) => void;
 }
@@ -52,7 +37,6 @@ export function HelpCenterShell({
       .getSettings(tenantId)
       .then(setSettings)
       .catch(() => {
-        /* giu DEFAULT_SETTINGS -- hero khong duoc trong khi settings loi */
       });
   }, [tenantId]);
 

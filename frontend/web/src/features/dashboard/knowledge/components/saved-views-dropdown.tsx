@@ -17,14 +17,10 @@ interface SavedFilterJson {
   copilotEnabled?: boolean;
   helpcenterEnabled?: boolean;
   locale?: string;
-  // Giai đoạn E5 (knowledge-w1-master-execution-plan-v1.0.md, nối C4/N12).
   reviewStatus?: string;
-  // Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D2).
   connectorKind?: string;
 }
 
-// F5 (knowledge-f5-completion-plan-v0.1.md §3 D7) -- thêm copilotEnabled/
-// helpcenterEnabled, đúng khuôn finEnabled đã có.
 function toFilterJson(value: ContentFiltersValue): string {
   const payload: SavedFilterJson = {};
   if (value.search) payload.q = value.search;

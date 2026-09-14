@@ -20,11 +20,6 @@ const STATUS_COLORS: Record<string, string> = { DRAFT: "default", PUBLISHED: "gr
 
 const PAGE_SIZE = 20;
 
-// Giai đoạn E6 (knowledge-w1-master-execution-plan-v1.0.md, nối D) -- "trang
-// chi tiết nguồn: danh sách trang đã crawl (lọc theo sourceId), trạng thái
-// từng trang, link tới URL gốc". Không có GET /sources/{id} riêng ở backend
-// (chỉ có list) -- tìm trong listSources() như manage-sources-page.tsx đã
-// làm, dữ liệu nhỏ theo tenant nên không cần endpoint riêng cho việc này.
 export function SourceDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -36,8 +31,6 @@ export function SourceDetailPage() {
   const [totalElements, setTotalElements] = useState(0);
   const [page, setPage] = useState(0);
   const [isLoadingContents, setIsLoadingContents] = useState(true);
-  // Giai đoạn G0.3 (knowledge-w1-master-execution-plan-v1.0.md §DEC-1) --
-  // toggle filter đi kèm badge "N trang đã thay đổi trên nguồn".
   const [changedOnly, setChangedOnly] = useState(false);
 
   useEffect(() => {
@@ -106,15 +99,12 @@ export function SourceDetailPage() {
       render: (_, c) => (c.reviewStatus === "PENDING_REVIEW" ? <Tag color="orange">Needs review</Tag> : c.reviewStatus),
     },
     {
-      // Giai đoạn G0.3 (§DEC-1) -- đúng khuôn cột "Review" ở trên, báo trang
-      // đã đổi trên site nhưng không tự ghi đè (content đang PUBLISHED).
       title: "Site status",
       key: "hasPendingChange",
       width: 140,
       render: (_, c) => (c.hasPendingChange ? <Tag color="gold">Changed on site</Tag> : null),
     },
     {
-      // Giai đoạn D8 -- URL trang gốc, cùng field citation của Fin dùng.
       title: "Source page",
       key: "externalRef",
       render: (_, c) =>
@@ -174,9 +164,6 @@ export function SourceDetailPage() {
           <Tag color={source.syncStatus === "ACTIVE" ? "green" : "default"}>{source.syncStatus}</Tag>
         )}
         {source.pendingChangeCount > 0 && (
-          // Giai đoạn G0.3 (knowledge-w1-master-execution-plan-v1.0.md
-          // §DEC-1) -- G bị bỏ (không có ai/nhịp duyệt cụ thể, 2026-08-30):
-          // chỉ báo, không tự ghi đè gì. Bấm để lọc đúng các trang đó.
           <Tooltip title="Site nguồn đã đổi ở những trang này, nhưng đang PUBLISHED nên hệ thống không tự ghi đè. Bấm để lọc.">
             <Tag
               color="gold"

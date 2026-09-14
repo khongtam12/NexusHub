@@ -1,0 +1,133 @@
+package iuh.fit.knowledgeservice.service;
+
+import iuh.fit.knowledgeservice.dto.request.CreateGapSuggestionRequest;
+import iuh.fit.knowledgeservice.dto.response.ContentResponse;
+import iuh.fit.knowledgeservice.dto.response.GapSuggestionResponse;
+import iuh.fit.knowledgeservice.model.AuthorityLevel;
+import iuh.fit.knowledgeservice.model.ContentType;
+import iuh.fit.knowledgeservice.model.GapSuggestionStatus;
+import iuh.fit.knowledgeservice.model.KnowledgeContent;
+import iuh.fit.knowledgeservice.model.Visibility;
+import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+
+@DataJpaTest
+@ActiveProfiles("test")
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+@Import(KnowledgeGapSuggestionService.class)
+class KnowledgeGapSuggestionServiceTest {
+
+    private static final String TENANT = "tenant-1";
+
+    @Autowired
+    private KnowledgeGapSuggestionService service;
+    @Autowired
+    private KnowledgeContentRepository contentRepository;
+
+    @MockitoBean
+    private KnowledgeContentService contentService;
+
+    private GapSuggestionResponse createSuggestion(String topic, int impact) {
+        CreateGapSuggestionRequest request = new CreateGapSuggestionRequest();
+        request.setSuggestedTopic(topic);
+        request.setSampleQueries(List.of("how do i " + topic, "where is " + topic));
+        request.setImpactScore(impact);
+        return service.createSuggestion(TENANT, request);
+    }
+
+    private KnowledgeContent persistContent() {
+        return contentRepository.save(KnowledgeContent.builder()
+                .tenantId(TENANT)
+                .type(ContentType.PUBLIC_ARTICLE)
+                .title("Draft from gap")
+                .body("body")
+                .visibility(Visibility.PUBLIC)
+                .authorityLevel(AuthorityLevel.OFFICIAL_POLICY)
+                .authorId("user-1")
+                .build());
+    }
+
+    @Test
+    void createSuggestion_startsAsNewWithoutPromotedContent() {
+        GapSuggestionResponse created = createSuggestion("refunds", 5);
+
+        assertEquals(GapSuggestionStatus.NEW, created.getStatus());
+        assertNull(created.getPromotedContentId());
+        assertEquals(List.of("how do i refunds", "where is refunds"), created.getSampleQueries());
+    }
+
+    @Test
+    void listSuggestions_ordersByImpactScoreDesc() {
+        createSuggestion("low", 1);
+        createSuggestion("high", 9);
+
+        List<GapSuggestionResponse> found = service.listSuggestions(TENANT, GapSuggestionStatus.NEW);
+
+        assertEquals(2, found.size());
+        assertEquals("high", found.get(0).getSuggestedTopic());
+    }
+
+    @Test
+    void dismissSuggestion_marksDismissedAndLeavesPromotedContentNull() {
+        GapSuggestionResponse created = createSuggestion("refunds", 5);
+
+        GapSuggestionResponse dismissed = service.dismissSuggestion(TENANT, created.getId());
+
+        assertEquals(GapSuggestionStatus.DISMISSED, dismissed.getStatus());
+        assertNull(dismissed.getPromotedContentId());
+    }
+
+    @Test
+    void promoteSuggestion_linksTheCreatedContentBackToTheSuggestion() {
+        GapSuggestionResponse created = createSuggestion("refunds", 5);
+        KnowledgeContent content = persistContent();
+        when(contentService.createFromGapSuggestion(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(ContentResponse.builder().id(content.getId()).build());
+
+        GapSuggestionResponse promoted = service.promoteSuggestion(TENANT, "user-1", created.getId());
+
+        assertEquals(GapSuggestionStatus.PROMOTED, promoted.getStatus());
+        assertEquals(content.getId(), promoted.getPromotedContentId());
+    }
+
+    @Test
+    void promoteSuggestion_readBackAfterPromotionStillCarriesThePromotedContentId() {
+        GapSuggestionResponse created = createSuggestion("refunds", 5);
+        KnowledgeContent content = persistContent();
+        when(contentService.createFromGapSuggestion(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(ContentResponse.builder().id(content.getId()).build());
+        service.promoteSuggestion(TENANT, "user-1", created.getId());
+
+        GapSuggestionResponse reloaded = service.listSuggestions(TENANT, GapSuggestionStatus.PROMOTED).get(0);
+
+        assertEquals(content.getId(), reloaded.getPromotedContentId());
+    }
+
+    @Test
+    void promoteSuggestion_rejectsAlreadyPromotedSuggestion() {
+        GapSuggestionResponse created = createSuggestion("refunds", 5);
+        KnowledgeContent content = persistContent();
+        when(contentService.createFromGapSuggestion(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(ContentResponse.builder().id(content.getId()).build());
+        service.promoteSuggestion(TENANT, "user-1", created.getId());
+
+        assertThrows(ResponseStatusException.class,
+                () -> service.promoteSuggestion(TENANT, "user-1", created.getId()));
+    }
+}

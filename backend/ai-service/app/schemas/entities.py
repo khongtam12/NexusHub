@@ -1,4 +1,3 @@
-"""Mirrors docs/spec/schema-v0.1.md. Keep both in sync when either changes."""
 
 from __future__ import annotations
 
@@ -116,35 +115,14 @@ class KBChunk(BaseModel):
     chunk_index: int
     content: str
     embedding_ref: str | None = None
-    # Giai đoạn A2 (knowledge-w1-master-execution-plan-v1.0.md) -- denormalized
-    # from the parent document, same reasoning as visibility/authority_level
-    # below. Needed for citations ("Nguồn: <title>") without a join back to
-    # knowledge-service. knowledge-service must set `touchesIndex = true` on
-    # title edits (KnowledgeContentService.java) or this goes stale silently.
     title: str | None = None
-    # Giai đoạn D8 (knowledge-w1-master-execution-plan-v1.0.md) -- URL trang
-    # gốc với content crawl từ website (KnowledgeContent.external_ref bên
-    # knowledge-service). None với bài viết tay. Đây là thứ cho phép citation
-    # của Fin trỏ về đúng trang nguồn thay vì chỉ có chunk_id -- lý do chính
-    # v0.1 chọn mô hình "1 trang = 1 content" (§3 quyết định #1).
     external_ref: str | None = None
     visibility: Visibility
     owner_id: UUID | None = None
     effective_from: datetime
     effective_to: datetime | None = None
-    # Denormalized from KBDocument, same reasoning as visibility/owner_id/
-    # effective_from/effective_to (schema-v0.1.md §5.2) — api-contract §4.4
-    # RetrievedChunk/§4.4b SafeChunk both require it per-chunk (design-criteria
-    # §6.3 thứ bậc thẩm quyền), so retrieval can't join back to KBDocument for
-    # it. Missing from the original §5.2 field list — gap found wiring
-    # build-plan task 2.9, fixed here rather than left implicit.
     authority_level: AuthorityLevel
     created_at: datetime
-    # B0.5 (knowledge-b0-index-sync-fix-plan-v0.1.md §4) -- denormalized same
-    # as visibility/effective_to: trước B0, copilot_enabled tồn tại ở
-    # knowledge-service nhưng KHÔNG có mặt ở đây -- chunk index-layer filter
-    # (qdrant.py/opensearch.py::search channel=...) chỉ hoạt động đúng khi
-    # mỗi chunk tự mang cờ kênh của chính nó.
     fin_enabled: bool = False
     copilot_enabled: bool = False
 

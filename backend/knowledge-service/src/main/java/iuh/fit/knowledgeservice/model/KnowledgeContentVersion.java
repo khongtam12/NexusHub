@@ -21,8 +21,10 @@ public class KnowledgeContentVersion {
     @GeneratedValue(strategy = GenerationType.UUID)
     private String id;
 
-    @Column(name = "content_id", nullable = false)
-    private String contentId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "content_id", nullable = false,
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    private KnowledgeContent content;
 
     @Column(name = "title_snapshot", nullable = false)
     private String titleSnapshot;

@@ -8,14 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Giai đoạn D2 (knowledge-w1-master-execution-plan-v1.0.md §D, Xác nhận #2).
-// Sai ở đây = crawler đi vòng vô tận trên cùng 1 trang, hoặc tệ hơn: cùng 1
-// trang bị coi là 2 external_ref khác nhau -> nhân đôi content.
 class UrlNormalizerTest {
 
     @Test
     void trackingParamsFragmentAndTrailingSlashCollapseToSameForm() {
-        // Đúng ca đề bài yêu cầu.
         String a = UrlNormalizer.normalize("https://A.com/x/?utm_source=b#top").orElseThrow();
         String b = UrlNormalizer.normalize("https://a.com/x").orElseThrow();
         assertEquals(b, a, "cùng 1 trang phải ra cùng 1 dạng chuẩn");
@@ -42,8 +38,6 @@ class UrlNormalizerTest {
 
     @Test
     void rootPathKeepsItsSingleSlash() {
-        // Bỏ "/" cuối ở gốc sẽ ra "https://a.com" -- khác về ngữ nghĩa khi
-        // ghép URL tương đối, nên phải giữ lại.
         assertEquals("https://a.com/", UrlNormalizer.normalize("https://a.com/").orElseThrow());
     }
 
@@ -70,7 +64,6 @@ class UrlNormalizerTest {
         assertFalse(UrlNormalizer.looksLikeHtmlUrl("https://a.com/tai-lieu.pdf"));
         assertTrue(UrlNormalizer.looksLikeHtmlUrl("https://a.com/docs/gioi-thieu"));
         assertTrue(UrlNormalizer.looksLikeHtmlUrl("https://a.com/docs/index.html"));
-        // Dấu chấm trong thư mục, không phải đuôi file của trang.
         assertTrue(UrlNormalizer.looksLikeHtmlUrl("https://a.com/v1.2/huong-dan"));
     }
 
@@ -79,9 +72,7 @@ class UrlNormalizerTest {
         String url = "https://a.com/docs/bat-dau";
         assertTrue(UrlNormalizer.matchesPatterns(url, List.of("/docs/"), List.of()));
         assertFalse(UrlNormalizer.matchesPatterns(url, List.of("/blog/"), List.of()));
-        // exclude thắng include khi cả 2 cùng khớp.
         assertFalse(UrlNormalizer.matchesPatterns(url, List.of("/docs/"), List.of("bat-dau")));
-        // include rỗng = nhận tất (trừ exclude).
         assertTrue(UrlNormalizer.matchesPatterns(url, List.of(), List.of()));
     }
 

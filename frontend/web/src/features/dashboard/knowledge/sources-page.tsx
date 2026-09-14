@@ -24,15 +24,6 @@ import { useKnowledgeSourceGroups, type SourceGroup, type SourceGroupKind } from
 import { createUntitledContent } from "./lib/create-untitled-content";
 import { CreateSourceModal } from "./components/create-source-modal";
 
-// F2 (knowledge-f2-sources-tabs-plan-v0.1.md) -- trang Sources trở thành
-// tổng quan 4 tab kênh, thay cho bảng phẳng liệt kê source (chuyển sang
-// `/dashboard/knowledge/sources/manage`, xem manage-sources-page.tsx).
-//
-// KHÔNG có 6 ảnh UI Intercom thật để đối chiếu trong phiên dựng trang này
-// -- bố cục dưới đây là suy luận có cơ sở từ chính văn v0.2 §6.2 (đặc biệt
-// ví dụ "No snippets for AI Agent"), không phải sao chép ảnh gốc. Nếu bố
-// cục thật khác, đây là nơi cần sửa trước tiên (§7 rủi ro R1 của tài liệu
-// trên).
 
 type TabKey = "all" | "fin" | "copilot" | "helpcenter";
 
@@ -40,8 +31,6 @@ interface TabConfig {
   key: TabKey;
   label: string;
   metric: "totalActive" | "finCount" | "copilotCount" | "helpcenterCount";
-  // undefined cho tab "All sources" -- không thêm điều kiện kênh khi lọc
-  // sang Content (D6).
   channelParam?: "finEnabled" | "copilotEnabled" | "helpcenterEnabled";
 }
 
@@ -101,9 +90,6 @@ const GROUP_META: Record<SourceGroupKind, GroupMeta> = {
     origin: "external",
     connectorKind: "PDF_UPLOAD",
   },
-  // Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D3) -- trước
-  // đây KHÔNG có dòng nào cho GitHub trên mặt tiền dù backend đã xong từ B4
-  // -- lý do người dùng phải "đi vòng qua Website" mới tới được GitHub.
   GITHUB: {
     label: "GitHub",
     icon: <GithubOutlined />,
@@ -130,21 +116,11 @@ export function SourcesPage() {
   const { hasPermission } = usePermissions();
   const canAddContent = hasPermission("knowledge:manage_content");
   const canManageSources = hasPermission("knowledge:manage_sources");
-  // knowledge-helpcenter-admin-plan-v0.1.md §2 D7 -- cùng key với sidebar
-  // (knowledge-nav-sidebar.tsx), không thêm permission mới.
   const canManageHelpCenter = hasPermission("knowledge:publish_articles");
-  // Trang public thật đã có (Epic 5.2, /help/[tenantId]) nhưng chưa ai link
-  // tới nó từ dashboard -- người quản trị bật "Show on Help Center" xong
-  // không biết vào đâu xem. tenantId lấy qua hook chung toàn app, không bắt
-  // người dùng tự tra ID.
   const activeWorkspaceId = useActiveWorkspace();
 
   const { groups, isLoading, reload } = useKnowledgeSourceGroups();
 
-  // F3 (knowledge-f3-unified-new-content-plan-v0.1.md §4.2 D3) -- "Add
-  // article" tạo tức thời qua createUntitledContent dùng chung, không còn
-  // mở CreateContentModal -- cùng hành động phải cho cùng cảm giác bất kể
-  // bấm từ Sources hay từ "+ New content" ở trang Content.
   const [creatingKind, setCreatingKind] = useState<SourceGroupKind | null>(null);
   const [createSourceKind, setCreateSourceKind] = useState<ConnectorKind | null>(null);
 
@@ -184,10 +160,6 @@ export function SourcesPage() {
       }
       return;
     }
-    // GitHub có 2 luồng tạo khác nhau (public repo dán tay -- B4, connect
-    // account -- B5), không như Website/PDF chỉ có 1 luồng duy nhất. Không
-    // giả định người dùng muốn luồng nào khi chưa có source nào -- luôn đưa
-    // sang Manage Sources, nơi GithubConnectionPanel hiện cả 2 lựa chọn.
     if (kind !== "GITHUB" && group.sourceCount === 0) {
       setCreateSourceKind(meta.connectorKind ?? null);
       return;
@@ -220,11 +192,7 @@ export function SourcesPage() {
 
       <Tabs activeKey={activeTab.key} items={tabItems} onChange={goToTab} className="mb-2" />
 
-      {/* Help Center admin ĐÃ CÓ (knowledge-helpcenter-admin-plan-v0.1.md +
-          -ui-polish-plan-v0.1.md): /dashboard/knowledge/help-center có
-          branding, categories và danh sách bài đang live. Banner này chỉ còn
-          nhiệm vụ dẫn đường -- tab vẫn là số đếm theo kênh như 3 tab kia,
-          KHÔNG dựng lại quản lý bài ở đây (D8/D9). */}
+      {}
       {activeTab.key === "helpcenter" && (
         <Alert
           type="info"
@@ -268,10 +236,6 @@ export function SourcesPage() {
           {GROUP_ORDER.map((kind) => {
             const group = groups[kind];
             const meta = GROUP_META[kind];
-            // Tab Help Center trước đây bị khoá cứng (không click, không CTA)
-            // vì chưa có trang admin. Trang admin đã có nên tab này hành xử
-            // đúng như 3 tab kia: click ra Content đã lọc sẵn
-            // helpcenterEnabled=true.
             const canShowCta = meta.origin === "manual" ? canAddContent : canManageSources;
             const count = group[activeTab.metric];
 

@@ -9,6 +9,7 @@ import iuh.fit.knowledgeservice.dto.response.GapSuggestionResponse;
 import iuh.fit.knowledgeservice.model.ContentGapSuggestion;
 import iuh.fit.knowledgeservice.model.GapSuggestionStatus;
 import iuh.fit.knowledgeservice.repository.ContentGapSuggestionRepository;
+import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,7 @@ import java.util.List;
 @Service
 public class KnowledgeGapSuggestionService {
     private final ContentGapSuggestionRepository repository;
+    private final KnowledgeContentRepository contentRepository;
     private final KnowledgeContentService contentService;
     // spring-boot-starter-webmvc ở phiên bản Spring Boot này auto-config
     // Jackson 3.x (tools.jackson.*), không tự tạo bean cho
@@ -32,8 +34,9 @@ public class KnowledgeGapSuggestionService {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public KnowledgeGapSuggestionService(ContentGapSuggestionRepository repository,
-            KnowledgeContentService contentService) {
+            KnowledgeContentRepository contentRepository, KnowledgeContentService contentService) {
         this.repository = repository;
+        this.contentRepository = contentRepository;
         this.contentService = contentService;
     }
 
@@ -82,7 +85,9 @@ public class KnowledgeGapSuggestionService {
                 tenantId, userId, suggestion.getSuggestedTopic(), buildDraftBody(suggestion));
 
         suggestion.setStatus(GapSuggestionStatus.PROMOTED);
-        suggestion.setPromotedContentId(created.getId());
+        // getReferenceById -- chỉ cần khoá ngoại để ghi, không cần nạp cả content
+        // vừa tạo (tránh thêm 1 SELECT thừa cho dữ liệu không dùng tới).
+        suggestion.setPromotedContent(contentRepository.getReferenceById(created.getId()));
         return toResponse(repository.save(suggestion));
     }
 
@@ -105,7 +110,9 @@ public class KnowledgeGapSuggestionService {
                 .sampleQueries(readJson(suggestion.getSampleQueries()))
                 .impactScore(suggestion.getImpactScore())
                 .status(suggestion.getStatus())
-                .promotedContentId(suggestion.getPromotedContentId())
+                .promotedContentId(suggestion.getPromotedContent() != null
+                        ? suggestion.getPromotedContent().getId()
+                        : null)
                 .detectedAt(suggestion.getDetectedAt())
                 .build();
     }

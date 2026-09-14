@@ -28,8 +28,6 @@ public class SecurityConfig {
         @Value("${jwt.signer-key}")
         private String SECRET;
 
-        // Dev mặc định: localhost:3000/5173/5174. Production: set qua env CORS_ALLOWED_ORIGINS
-        // (danh sách domain FE, phân tách bằng dấu phẩy) — không cần sửa code.
         @Value("${app.cors.allowed-origins}")
         private String allowedOrigins;
 
@@ -46,11 +44,6 @@ public class SecurityConfig {
                                 "/api/v1/auth/logout",
                                 "/widget.js",
                                 "/api/v1/public/widget/**",
-                                // Epic 5.2 (knowledge-service) -- trang Help Center công khai
-                                // (/help/[tenantId]) gọi thẳng route này KHÔNG kèm JWT (khách
-                                // vãng lai chưa từng đăng nhập). Thiếu dòng này thì mọi request
-                                // rơi vào protectedFilterChain bên dưới -> 401 dù
-                                // KnowledgePublicContentController đã tự thiết kế để public.
                                 "/api/v1/knowledge/public/**",
                                 "api/v1/mailboxes/send-test",
                                 "/api/v1/conversations/{conversationId}/email/reply",

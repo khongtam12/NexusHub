@@ -4,9 +4,6 @@ import Link from "next/link";
 import { RightOutlined } from "@ant-design/icons";
 import type { PublicContentSummary } from "@/services/knowledge-public.service";
 
-// knowledge-helpcenter-ui-polish-plan-v0.1.md §3.2 -- hang bai viet theo anh
-// 2: 1 hang co vien, tieu de ben trai, mui ten ben phai. KHONG con doan
-// trich (D36 da bo `body` khoi API danh sach).
 export function ArticleRows({ tenantId, items }: { tenantId: string; items: PublicContentSummary[] }) {
   return (
     <ul className="space-y-3">

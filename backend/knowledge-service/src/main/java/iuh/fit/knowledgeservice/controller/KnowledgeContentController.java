@@ -51,9 +51,6 @@ public class KnowledgeContentController {
         return ResponseEntity.ok(contentService.listContent(tenantId, folderId));
     }
 
-    // Epic 1.6 -- knowledge-api-contract-v0.1.md §1. Đứng trước /{id} trong
-    // file (không ảnh hưởng routing -- Spring MVC luôn ưu tiên path literal
-    // "/search" hơn path variable "/{id}") nhưng đặt gần nhau cho dễ đọc.
     @GetMapping("/search")
     public ResponseEntity<PageResponse<ContentSummaryResponse>> searchContent(
             @RequestHeader("X-Tenant-Id") String tenantId,
@@ -68,22 +65,11 @@ public class KnowledgeContentController {
             @RequestParam(required = false) Boolean copilotEnabled,
             @RequestParam(required = false) Boolean helpcenterEnabled,
             @RequestParam(required = false) String locale,
-            // F8 (knowledge-f8-source-content-visibility-plan-v0.1.md §2b) --
-            // "source" lọc bằng, "sourceNot" lọc khác -- dùng riêng cho 2
-            // bảng Articles/Documents ở knowledge-page.tsx.
             @RequestParam(required = false) ContentSource source,
             @RequestParam(required = false) ContentSource sourceNot,
-            // Giai đoạn C4 (N12) -- dựng view "Cần duyệt" cho content import.
             @RequestParam(required = false) ReviewStatus reviewStatus,
-            // Giai đoạn E -- E3 (đếm trước khi hỏi xoá) + E6 (liệt kê trang
-            // đã crawl của 1 source).
             @RequestParam(required = false) String sourceId,
-            // Giai đoạn B6 (knowledge-b6-source-origin-ui-plan-v0.1.md, D2) --
-            // lọc theo LOẠI connector (WEBSITE_CRAWL/PDF_UPLOAD/GITHUB...),
-            // khác sourceId ở trên (khớp đúng 1 source cụ thể).
             @RequestParam(required = false) ConnectorKind connectorKind,
-            // Giai đoạn G0.3 (§DEC-1) -- filter đi kèm badge "N trang đã thay
-            // đổi trên nguồn" ở trang chi tiết nguồn (E6).
             @RequestParam(required = false) Boolean hasPendingChange,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
@@ -94,22 +80,18 @@ public class KnowledgeContentController {
                 hasPendingChange, page, size, sort));
     }
 
-    // Epic 1.2 gap tìm thấy lúc làm frontend plan -- publishContent() ghi
-    // version từ đầu, chưa từng có endpoint đọc (knowledge-frontend-plan-v0.1.md §1.2).
     @GetMapping("/{id}/versions")
     public ResponseEntity<List<ContentVersionResponse>> listVersions(@RequestHeader("X-Tenant-Id") String tenantId,
             @PathVariable String id) {
         return ResponseEntity.ok(contentService.listVersions(tenantId, id));
     }
 
-    // Giai đoạn C6 (N10) -- versionId lấy từ listVersions() ở trên.
     @PostMapping("/{id}/versions/{versionId}/restore")
     public ResponseEntity<ContentResponse> restoreVersion(@RequestHeader("X-Tenant-Id") String tenantId,
             @RequestHeader("X-User-Id") String userId, @PathVariable String id, @PathVariable String versionId) {
         return ResponseEntity.ok(contentService.restoreVersion(tenantId, id, versionId, userId));
     }
 
-    // Epic 1.7 -- knowledge-api-contract-v0.1.md §2.
     @PostMapping("/bulk")
     public ResponseEntity<BulkActionResult> bulkAction(@RequestHeader("X-Tenant-Id") String tenantId,
             @RequestHeader("X-User-Id") String userId, @RequestBody BulkContentActionRequest request) {
@@ -129,9 +111,6 @@ public class KnowledgeContentController {
         return ResponseEntity.ok(contentService.updateContent(tenantId, id, request, userId));
     }
 
-    // Body tuỳ chọn: "Republish" (editor) truyền title/body sửa dở cùng lúc để
-    // chỉ ghi 1 version PUBLISH thay vì updateContent() + publishContent() rời
-    // nhau ra 2 version trùng nội dung -- xem comment ở service.
     @PostMapping("/{id}/publish")
     public ResponseEntity<ContentResponse> publishContent(@RequestHeader("X-Tenant-Id") String tenantId,
             @RequestHeader("X-User-Id") String userId, @PathVariable String id,
@@ -171,7 +150,6 @@ public class KnowledgeContentController {
         return ResponseEntity.ok(tagService.listTags(tenantId, id));
     }
 
-    // Epic 1.9 -- knowledge-api-contract-v0.1.md §3.
     @PostMapping("/{id}/translations")
     public ResponseEntity<ContentResponse> createTranslation(@RequestHeader("X-Tenant-Id") String tenantId,
             @RequestHeader("X-User-Id") String userId, @PathVariable String id,
