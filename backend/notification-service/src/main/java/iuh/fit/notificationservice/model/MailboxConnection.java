@@ -61,4 +61,16 @@ public class MailboxConnection {
     private String channelId;
 
     private Boolean channelActive;
+
+    private String inboundProvider;
+    private String outboundProvider;
+
+    private String smtpHost;
+    private Integer smtpPort;
+    private String smtpUsername;
+    private String smtpPassword;
+    private Boolean smtpSslEnabled;
+    private Boolean smtpStartTlsEnabled;
+
+
 }

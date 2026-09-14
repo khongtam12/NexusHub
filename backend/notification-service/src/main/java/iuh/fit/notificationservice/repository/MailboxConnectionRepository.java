@@ -56,4 +56,27 @@ public interface MailboxConnectionRepository extends MongoRepository<MailboxConn
             String mailboxEmail,
             String status
     );
+
+    MailboxConnection findByMailboxEmailAndStatusAndChannelActiveAndChannelId(String mailboxEmail, String status, Boolean channelActive, String channelId);
+
+    Optional<MailboxConnection> findByTenantIdAndMailboxEmailIgnoreCaseAndStatusAndChannelActiveAndChannelId(
+            String tenantId,
+            String mailboxEmail,
+            String status,
+            Boolean channelActive,
+            String channelId
+    );
+
+    Optional<MailboxConnection> findFirstByTenantIdAndProviderAndMailboxEmailIgnoreCaseOrderByCreatedAtAsc(
+            String tenantId,
+            String provider,
+            String mailboxEmail
+    );
+
+    Optional<MailboxConnection> findByIdAndTenantIdAndStatusAndChannelActive(
+            String id,
+            String tenantId,
+            String status,
+            Boolean channelActive
+    );
 }

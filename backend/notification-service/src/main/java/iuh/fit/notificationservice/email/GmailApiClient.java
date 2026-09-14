@@ -1,6 +1,11 @@
 package iuh.fit.notificationservice.email;
 
 import iuh.fit.notificationservice.dto.response.GoogleTokenResponse;
+import iuh.fit.notificationservice.email.dto.GmailAttachmentResponse;
+import iuh.fit.notificationservice.email.dto.GmailHistoryResponse;
+import iuh.fit.notificationservice.email.dto.GmailMessageResponse;
+import iuh.fit.notificationservice.email.dto.GmailProfileResponse;
+import iuh.fit.notificationservice.exception.GmailApiException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.*;
 import org.springframework.stereotype.Component;

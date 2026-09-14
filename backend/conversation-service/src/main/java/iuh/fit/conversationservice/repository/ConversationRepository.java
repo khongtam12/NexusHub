@@ -114,6 +114,32 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
 
         Optional<Conversation> findByEmailThreadId(String emailThreadId);
 
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.channelType = 'EMAIL' AND c.channelId = :channelId AND c.emailThreadId = :emailThreadId ORDER BY c.createdAt DESC")
+        List<Conversation> findEmailConversationsByThreadIdAndChannelId(
+                        @Param("tenantId") String tenantId,
+                        @Param("emailThreadId") String emailThreadId,
+                        @Param("channelId") String channelId);
+
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.channelType = 'EMAIL' AND c.mailboxConnectionId = :mailboxConnectionId AND c.emailThreadId = :emailThreadId ORDER BY c.createdAt DESC")
+        List<Conversation> findEmailConversationsByThreadIdAndMailboxConnectionId(
+                        @Param("tenantId") String tenantId,
+                        @Param("emailThreadId") String emailThreadId,
+                        @Param("mailboxConnectionId") String mailboxConnectionId);
+
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.contactId = :contactId AND c.channelType = :channelType AND c.channelId = :channelId AND c.status != 'RESOLVED' ORDER BY c.createdAt DESC")
+        List<Conversation> findActiveConversationsByContactIdAndChannelTypeAndChannelId(
+                        @Param("tenantId") String tenantId,
+                        @Param("contactId") String contactId,
+                        @Param("channelType") String channelType,
+                        @Param("channelId") String channelId);
+
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.contactId = :contactId AND c.channelType = :channelType AND c.mailboxConnectionId = :mailboxConnectionId AND c.status != 'RESOLVED' ORDER BY c.createdAt DESC")
+        List<Conversation> findActiveConversationsByContactIdAndChannelTypeAndMailboxConnectionId(
+                        @Param("tenantId") String tenantId,
+                        @Param("contactId") String contactId,
+                        @Param("channelType") String channelType,
+                        @Param("mailboxConnectionId") String mailboxConnectionId);
+
         @Query("SELECT c FROM Conversation c WHERE c.contactId = :contactId AND c.channelType = :channelType AND c.status != 'RESOLVED' ORDER BY c.createdAt DESC")
         List<Conversation> findActiveConversationsByContactIdAndChannelType(
                         @Param("contactId") String contactId,

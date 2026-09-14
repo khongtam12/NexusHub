@@ -52,6 +52,8 @@ public class SecurityConfig {
                                 // rơi vào protectedFilterChain bên dưới -> 401 dù
                                 // KnowledgePublicContentController đã tự thiết kế để public.
                                 "/api/v1/knowledge/public/**",
+                                "api/v1/mailboxes/send-test",
+                                "/api/v1/conversations/{conversationId}/email/reply",
                                 "/ws",
                                 "/ws/**"))
                                 .csrf(csrfSpec -> csrfSpec.disable())

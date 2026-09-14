@@ -29,6 +29,7 @@ export interface ConversationListItem {
   contactName?: string;
   contactAvatarUrl?: string;
   channelType?: string;
+  channelId?: string;
   status?: string;
   assignedAgentId?: string;
   createdAt?: string;
@@ -71,6 +72,7 @@ export interface CreateTeamInboxRequest {
 
 export interface ConversationDetailItem extends ConversationListItem {
   contactEmail?: string;
+  emailFrom?: string;
   contactPhone?: string;
   contactCompany?: string;
   contactType?: string;
@@ -79,6 +81,13 @@ export interface ConversationDetailItem extends ConversationListItem {
   version?: number;
   selfAssignOnReply?: boolean;
   presenceEnabled?: boolean;
+  emailChannelId?: string;
+  emailChannelStatus?: "ACTIVE" | "PAUSED" | "DELETED" | "MISSING" | "MOVED" | "UNKNOWN" | string;
+  emailChannelCanSend?: boolean;
+  emailChannelUnavailableReason?: string;
+  channelStatus?: "ACTIVE" | "PAUSED" | "DELETED" | "MISSING" | "UNKNOWN" | string;
+  channelCanSend?: boolean;
+  channelUnavailableReason?: string;
 }
 
 export interface ConversationPageResult {

@@ -53,7 +53,7 @@ public class RedisMessageSubscriber implements MessageListener {
                     conv.setLastMessageSentAt(localTime);
                     conv.setLastMessageSenderType(event.getSenderType());
                     conv.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
-                    conv.setUnreadCount(0);
+                    updateUnreadCount(conv, event);
 
                     if ("AGENT".equals(event.getSenderType())
                             && event.getSenderId() != null && !event.getSenderId().isBlank()
@@ -121,6 +121,21 @@ public class RedisMessageSubscriber implements MessageListener {
             log.error("Failed to process Redis message event", e);
         }
 
+    }
+
+    private void updateUnreadCount(Conversation conv, MessageCreatedEvent event) {
+        if ("CUSTOMER".equalsIgnoreCase(event.getSenderType())) {
+            if ("EMAIL".equalsIgnoreCase(event.getMessageType())
+                    && "INBOUND".equalsIgnoreCase(event.getDirection())) {
+                return;
+            }
+
+            int currentUnread = conv.getUnreadCount() != null ? conv.getUnreadCount() : 0;
+            conv.setUnreadCount(currentUnread + 1);
+            return;
+        }
+
+        conv.setUnreadCount(0);
     }
 
     private String resolveLastMessageContent(MessageCreatedEvent event) {

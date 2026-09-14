@@ -2,6 +2,8 @@ package iuh.fit.notificationservice.email;
 
 import iuh.fit.notificationservice.dto.StorageUploadResult;
 import iuh.fit.notificationservice.dto.event.EmailAttachmentDto;
+import iuh.fit.notificationservice.email.dto.GmailAttachmentResponse;
+import iuh.fit.notificationservice.email.dto.GmailMessageResponse;
 import iuh.fit.notificationservice.service.StorageUploadService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

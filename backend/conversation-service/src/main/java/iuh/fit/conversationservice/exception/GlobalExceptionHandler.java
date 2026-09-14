@@ -26,6 +26,15 @@ public class GlobalExceptionHandler {
                         .build());
     }
 
+    @ExceptionHandler(value = IllegalArgumentException.class)
+    ResponseEntity<ApiResponse<?>> handlingIllegalArgumentException(IllegalArgumentException exception) {
+        return ResponseEntity.badRequest().body(
+                ApiResponse.builder()
+                        .status(ErrorCode.INVALID_KEY.getCode())
+                        .message(exception.getMessage())
+                        .build());
+    }
+
     @ExceptionHandler(value = AppException.class)
     ResponseEntity<ApiResponse<?>> handlingAppException(AppException exception) {
         ErrorCode errorCode = exception.getErrorCode();

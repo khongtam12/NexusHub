@@ -168,7 +168,7 @@ apiClient.interceptors.response.use(
           const displayMsg =
             message && message !== "Unauthorized" && !message.includes("Request failed")
               ? message
-              : "Bạn không có quyền truy cập hoặc thực hiện chức năng này!";
+              : "You do not have permission to access or perform this action!";
           
           // Chống trùng lặp thông báo trong vòng 1 giây
           const now = Date.now();
@@ -211,7 +211,7 @@ apiClient.interceptors.response.use(
 
       const status = (refreshError as AxiosError)?.response?.status || 401;
       return Promise.reject(
-        new ApiError(status, "Phiên đăng nhập đã hết hạn")
+        new ApiError(status, "Your session has expired")
       );
     } finally {
       isRefreshing = false;

@@ -244,10 +244,10 @@ export function useInboxConversations({
           )
         );
         setRealtimeRefreshKey((prev) => prev + 1);
-        toast.success("Cập nhật gán cuộc hội thoại thành công!");
+        toast.success("Conversation assignment updated successfully!");
       }
     } catch (err: any) {
-      const errMsg = err?.data?.message || err?.message || "Cuộc trò chuyện đã được nhận bởi một nhân viên khác.";
+      const errMsg = err?.data?.message || err?.message || "This conversation has already been taken by another teammate.";
       toast.error(errMsg);
       // Buộc refresh lại danh sách để đồng bộ trạng thái mới nhất từ server
       setRealtimeRefreshKey((prev) => prev + 1);

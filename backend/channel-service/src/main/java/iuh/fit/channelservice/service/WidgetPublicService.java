@@ -9,7 +9,6 @@ import iuh.fit.channelservice.dto.request.SaveMessageRequest;
 import iuh.fit.channelservice.dto.request.WidgetMessageRequest;
 import iuh.fit.channelservice.dto.request.WidgetPresignedUrlRequest;
 import iuh.fit.channelservice.dto.response.WidgetMessageResponse;
-import iuh.fit.channelservice.dto.response.WidgetMessageResponse;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.client.WorkspaceClient;
@@ -39,12 +38,18 @@ public class WidgetPublicService {
                                                 "Kênh kết nối web Widget không tồn tại"));
         }
 
-        public WidgetMessageResponse processWidgetMessage(WidgetMessageRequest request) {
-                TenantChannel channel = findChannelByIdentifier(request.getChannelId());
-
+        private void assertChannelAvailable(TenantChannel channel) {
+                if (channel.getDeletedAt() != null) {
+                        throw new IllegalStateException("Kênh trò chuyện này đã bị xóa.");
+                }
                 if (!channel.isActive()) {
                         throw new IllegalStateException("Kênh trò chuyện đang tạm ngưng hoạt động.");
                 }
+        }
+
+        public WidgetMessageResponse processWidgetMessage(WidgetMessageRequest request) {
+                TenantChannel channel = findChannelByIdentifier(request.getChannelId());
+                assertChannelAvailable(channel);
 
                 String guestName = request.getGuestName() != null && !request.getGuestName().isBlank()
                                 ? request.getGuestName()
@@ -57,14 +62,12 @@ public class WidgetPublicService {
                                 .channelType(channel.getChannelType().name())
                                 .build();
                 String contactId = contactClient.getOrCreateGuestContact(contactReq);
-                System.out.println("contactId: " + contactId);
 
                 String conversationId = conversationClient.getOrCreateActiveConversation(
                                 contactId,
                                 channel.getChannelType().name(),
                                 channel.getTenantId(),
                                 channel.getId()
-
                 );
 
                 SaveMessageRequest msgReq = SaveMessageRequest.builder()
@@ -100,6 +103,7 @@ public class WidgetPublicService {
 
         public Map<String, Object> getWidgetMessages(String channelId, String guestId, Integer limit, String beforeId) {
                 TenantChannel channel = findChannelByIdentifier(channelId);
+                assertChannelAvailable(channel);
 
                 CreateGuestContactRequest contactReq = CreateGuestContactRequest.builder()
                                 .tenantId(channel.getTenantId())
@@ -108,13 +112,11 @@ public class WidgetPublicService {
                                 .channelType(channel.getChannelType().name())
                                 .build();
                 String contactId = contactClient.getOrCreateGuestContact(contactReq);
-                System.out.println("contactId: " + contactId);
                 String conversationId = conversationClient.getOrCreateActiveConversation(
                                 contactId,
                                 channel.getChannelType().name(),
                                 channel.getTenantId(),
                                 channelId);
-                System.out.println("conversationId: " + conversationId);
 
                 Map<String, Object> msgRes = messageClient.getConversationMessagesByContact(conversationId, limit, beforeId);
                 Map<String, Object> responseMap = new HashMap<>();
@@ -126,19 +128,14 @@ public class WidgetPublicService {
         }
 
         public Map<String, Object> generateWidgetPresignedUrl(WidgetPresignedUrlRequest req) {
-                // 1. Thẩm định Kênh Chat có tồn tại & đang hoạt động hay không
                 TenantChannel channel = findChannelByIdentifier(req.getChannelId());
-                if (!channel.isActive()) {
-                        throw new IllegalStateException("Kênh trò chuyện này đang bị tạm dừng.");
-                }
+                assertChannelAvailable(channel);
 
-                // 2. Giới hạn dung lượng file <= 10MB (10 * 1024 * 1024 bytes)
                 long maxSizeBytes = 10 * 1024 * 1024L;
                 if (req.getFileSize() != null && req.getFileSize() > maxSizeBytes) {
                         throw new IllegalArgumentException("Dung lượng tệp vượt quá giới hạn tối đa (10MB)!");
                 }
 
-                // 3. Whitelist loại MIME Type an toàn (Hình ảnh, PDF, Office, Zip, Text)
                 String mime = req.getContentType() != null ? req.getContentType().toLowerCase() : "";
                 boolean isAllowedMime = mime.startsWith("image/") ||
                                 mime.equals("application/pdf") ||
@@ -152,7 +149,6 @@ public class WidgetPublicService {
                         throw new IllegalArgumentException("Loại tệp không được hỗ trợ để tải lên!");
                 }
 
-                // 4. Khóa vị trí Key trên S3 (Chống ghi đè file khác)
                 String cleanFileName = req.getFileName() != null ? req.getFileName().replaceAll("[^a-zA-Z0-9.-]", "_")
                                 : "file";
                 String safeKey = String.format("widget/%s/%s/%d_%s_%s",
@@ -162,8 +158,6 @@ public class WidgetPublicService {
                                 java.util.UUID.randomUUID().toString().substring(0, 8),
                                 cleanFileName);
 
-                // 5. Gọi ủy quyền nội bộ sang Storage Service lấy Presigned URL
                 return storageClient.getPresignedUrl(safeKey, req.getContentType());
         }
-
 }

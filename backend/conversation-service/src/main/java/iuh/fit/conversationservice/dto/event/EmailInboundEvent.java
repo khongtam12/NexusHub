@@ -10,6 +10,9 @@ import java.util.List;
 @AllArgsConstructor
 public class EmailInboundEvent {
     private String from; // raw: "John <john@example.com>"
+    private String tenantId;
+    private String channelId;
+    private String mailboxConnectionId;
     private String mailboxEmail;
     private String fromAddress; // normalized: "john@example.com"
     private String to; // workspace email address

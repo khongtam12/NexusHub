@@ -103,13 +103,20 @@ const PRESET_LABEL_TO_ID: Record<string, InboxPresetCategoryId> = {
 };
 
 export function isInboxCategory(value: unknown): value is InboxCategory {
-  return Boolean(
-    value &&
-    typeof value === "object" &&
-    "kind" in value &&
-    "id" in value &&
-    ((value as InboxCategory).kind === "preset" || (value as InboxCategory).kind === "team")
-  );
+  if (!value || typeof value !== "object" || !("kind" in value) || !("id" in value)) {
+    return false;
+  }
+
+  const candidate = value as InboxCategory;
+  if (candidate.kind === "team") {
+    return typeof candidate.id === "string" && isUuidLike(candidate.id);
+  }
+
+  if (candidate.kind === "preset") {
+    return Object.values(PRESET_LABEL_TO_ID).includes(candidate.id as InboxPresetCategoryId);
+  }
+
+  return false;
 }
 
 export function isSameInboxCategory(a: InboxCategory, b: InboxCategory): boolean {
@@ -136,9 +143,14 @@ export function parseInboxCategory(rawValue: string | null | undefined): InboxCa
   const normalized = raw.toLowerCase();
 
   if (normalized.startsWith("inbox:")) {
+    const legacyInboxId = raw.slice("inbox:".length);
+    if (!isUuidLike(legacyInboxId)) {
+      return null;
+    }
+
     return {
       kind: "team",
-      id: raw.slice("inbox:".length),
+      id: legacyInboxId,
     };
   }
 
@@ -151,6 +163,10 @@ export function parseInboxCategory(rawValue: string | null | undefined): InboxCa
   }
 
   return null;
+}
+
+function isUuidLike(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
 export function getInboxCategoryInfo(category: InboxCategory): InboxCategoryInfo {

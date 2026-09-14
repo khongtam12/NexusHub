@@ -15,6 +15,7 @@ import (
 )
 
 const EmailSaveQueueName = "message:email-save-topic"
+const EmailOutboundSaveQueueName = "message:email-outbound-save-topic"
 const EmailProcessingFailedQueue = "email.processing.failed"
 const maxEmailRetries = 3
 const retryHeader = "x-email-retry-count"
@@ -93,6 +94,68 @@ func (c *EmailConsumer) StartConsuming(ctx context.Context) {
 	}
 }
 
+func (c *EmailConsumer) StartOutboundConsuming(ctx context.Context) {
+	if rabbitPkg.Client == nil || rabbitPkg.Client.Channel == nil {
+		log.Printf("[EmailOutboundConsumer] RabbitMQ client or channel is nil")
+		return
+	}
+
+	ch := rabbitPkg.Client.Channel
+	q, err := ch.QueueDeclare(EmailOutboundSaveQueueName, true, false, false, false, nil)
+	if err != nil {
+		log.Printf("[EmailOutboundConsumer] Failed to declare queue: %v", err)
+		return
+	}
+	if err := declareEmailFailedQueue(ch); err != nil {
+		log.Printf("[EmailOutboundConsumer] Failed to declare queue %s: %v", EmailProcessingFailedQueue, err)
+		return
+	}
+
+	msgs, err := ch.Consume(q.Name, "", false, false, false, false, nil)
+	if err != nil {
+		log.Printf("[EmailOutboundConsumer] Failed to consume queue: %v", err)
+		return
+	}
+
+	log.Printf("[EmailOutboundConsumer] Started consuming queue: %s", EmailOutboundSaveQueueName)
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case delivery, ok := <-msgs:
+			if !ok {
+				return
+			}
+
+			if err := c.handleOutboundMessage(delivery.Body); err != nil {
+				retryCount := emailRetryCount(delivery.Headers)
+				log.Printf("[EmailOutboundConsumer] Failed to save message retry=%d/%d: %v", retryCount, maxEmailRetries, err)
+
+				if retryCount < maxEmailRetries {
+					if retryErr := republishEmailForRetryToQueue(ch, delivery, retryCount+1, EmailOutboundSaveQueueName); retryErr != nil {
+						log.Printf("[EmailOutboundConsumer] Failed to republish retry: %v", retryErr)
+						_ = delivery.Nack(false, true)
+						continue
+					}
+					_ = delivery.Ack(false)
+					continue
+				}
+
+				if publishErr := publishOutboundProcessingFailed(delivery.Body, err.Error()); publishErr != nil {
+					log.Printf("[EmailOutboundConsumer] Failed to publish compensation event: %v", publishErr)
+					_ = delivery.Nack(false, true)
+					continue
+				}
+				_ = delivery.Ack(false)
+				continue
+			}
+
+			_ = delivery.Ack(false)
+		}
+	}
+}
+
 func (c *EmailConsumer) handleMessage(body []byte) (dto.SaveEmailMessagePayload, error) {
 	var payload dto.SaveEmailMessagePayload
 	if err := json.Unmarshal(body, &payload); err != nil {
@@ -103,7 +166,7 @@ func (c *EmailConsumer) handleMessage(body []byte) (dto.SaveEmailMessagePayload,
 	if msgType == "" {
 		msgType = string(domain.MessageTypeEmail)
 	}
-	receivedAt := payload.ReceivedAt
+	receivedAt := payload.ReceivedAt.Time
 	if receivedAt.IsZero() {
 		receivedAt = time.Now().UTC()
 	}
@@ -174,16 +237,50 @@ func emailRetryCount(headers amqp091.Table) int {
 }
 
 func republishEmailForRetry(ch *amqp091.Channel, delivery amqp091.Delivery, retryCount int) error {
+	return republishEmailForRetryToQueue(ch, delivery, retryCount, EmailSaveQueueName)
+}
+
+func republishEmailForRetryToQueue(ch *amqp091.Channel, delivery amqp091.Delivery, retryCount int, queueName string) error {
 	headers := amqp091.Table{}
 	for key, value := range delivery.Headers {
 		headers[key] = value
 	}
 	headers[retryHeader] = retryCount
-	return ch.Publish("", EmailSaveQueueName, false, false, amqp091.Publishing{
+	return ch.Publish("", queueName, false, false, amqp091.Publishing{
 		ContentType:  delivery.ContentType,
 		Headers:      headers,
 		DeliveryMode: amqp091.Persistent,
 		Body:         delivery.Body,
+	})
+}
+
+func publishOutboundProcessingFailed(body []byte, reason string) error {
+	var event dto.EmailOutboundMessageSaveEvent
+	if err := json.Unmarshal(body, &event); err != nil {
+		return fmt.Errorf("unmarshal outbound compensation event: %w", err)
+	}
+
+	failedEvent := dto.EmailProcessingFailedEvent{
+		EventID:        fmt.Sprintf("%s-%d", event.EventID, time.Now().UnixNano()),
+		TenantID:       event.TenantID,
+		MessageID:      event.ProviderMessageID,
+		ConversationID: event.ConversationID,
+		Source:         "MESSAGE_SERVICE",
+		Reason:         reason,
+		OccurredAt:     time.Now().UTC().Format(time.RFC3339),
+	}
+	for _, attachment := range event.Attachments {
+		if attachment.StorageKey != "" {
+			failedEvent.StorageKeys = append(failedEvent.StorageKeys, attachment.StorageKey)
+		}
+	}
+
+	payload, err := json.Marshal(failedEvent)
+	if err != nil {
+		return err
+	}
+	return rabbitPkg.Client.Channel.Publish("", EmailProcessingFailedQueue, false, false, amqp091.Publishing{
+		ContentType: "application/json", DeliveryMode: amqp091.Persistent, Body: payload,
 	})
 }
 
@@ -197,6 +294,28 @@ func mapAttachments(src []dto.EmailAttachmentPayload) []domain.Attachment {
 			ID: att.StorageKey, StorageKey: att.StorageKey, FileName: att.FileName,
 			FileSizeByte: att.FileSize, MimeType: att.MimeType, FileURL: att.FileURL,
 			ContentID: att.ContentID, Disposition: att.Disposition, Inline: att.Inline,
+		})
+	}
+	return out
+}
+
+func mapOutboundAttachments(src []dto.EmailAttachmentDto) []domain.Attachment {
+	if len(src) == 0 {
+		return nil
+	}
+
+	out := make([]domain.Attachment, 0, len(src))
+	for _, att := range src {
+		out = append(out, domain.Attachment{
+			ID:           att.StorageKey,
+			StorageKey:   att.StorageKey,
+			FileName:     att.FileName,
+			FileSizeByte: att.FileSize,
+			MimeType:     att.MimeType,
+			FileURL:      att.FileURL,
+			ContentID:    att.ContentID,
+			Disposition:  att.Disposition,
+			Inline:       att.Inline,
 		})
 	}
 	return out
@@ -226,4 +345,77 @@ func publishEmailProcessingFailed(payload dto.SaveEmailMessagePayload, reason st
 	return rabbitPkg.Client.Channel.Publish("", EmailProcessingFailedQueue, false, false, amqp091.Publishing{
 		ContentType: "application/json", DeliveryMode: amqp091.Persistent, Body: body,
 	})
+}
+
+func (c *EmailConsumer) handleOutboundMessage(
+	body []byte,
+) error {
+	var event dto.EmailOutboundMessageSaveEvent
+
+	if err := json.Unmarshal(body, &event); err != nil {
+		return fmt.Errorf(
+			"unmarshal outbound email event: %w",
+			err,
+		)
+	}
+
+	if event.EventID == "" {
+		return fmt.Errorf("outbound email eventId is required")
+	}
+
+	channelMessageID := event.ProviderMessageID
+	if channelMessageID == "" {
+		channelMessageID = event.EventID
+	}
+
+	message := &domain.Message{
+		ConversationID: event.ConversationID,
+		TenantID:       event.TenantID,
+
+		Direction:   domain.DirectionOutbound,
+		SenderType:  domain.SenderAgent,
+		MessageType: domain.MessageTypeEmail,
+
+		Content:     event.TextBody,
+		ContentHTML: event.HTMLBody,
+
+		ChannelMessageID: channelMessageID,
+
+		Attachments: mapOutboundAttachments(event.Attachments),
+
+		Payload: map[string]interface{}{
+			"subject":             event.Subject,
+			"mailboxEmail":        event.MailboxEmail,
+			"mailboxConnectionId": event.MailboxConnectionID,
+			"providerMessageId":   event.ProviderMessageID,
+			"senderType":          event.SenderType,
+		},
+
+		DeliveryStatus: domain.DeliveryStatusDelivered,
+		SentAt:         event.SentAt.Time,
+		CreatedAt:      time.Now().UTC(),
+		UpdatedAt:      time.Now().UTC(),
+	}
+
+	ctx, cancel := context.WithTimeout(
+		context.Background(),
+		emailMessageSaveTimeout,
+	)
+	defer cancel()
+
+	_, err := c.messageService.SendMessage(ctx, message)
+	if err != nil {
+		return fmt.Errorf(
+			"save outbound email message: %w",
+			err,
+		)
+	}
+
+	log.Printf(
+		"[EmailConsumer] Outbound email message saved conversationId=%s eventId=%s",
+		event.ConversationID,
+		event.EventID,
+	)
+
+	return nil
 }

@@ -1,10 +1,10 @@
 package iuh.fit.notificationservice.email;
 
+import iuh.fit.notificationservice.email.Inbound.MailboxInboundAdapter;
 import iuh.fit.notificationservice.model.MailboxConnection;
 import iuh.fit.notificationservice.repository.MailboxConnectionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 

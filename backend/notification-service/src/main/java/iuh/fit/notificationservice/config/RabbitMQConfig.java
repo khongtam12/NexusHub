@@ -63,4 +63,8 @@ public class RabbitMQConfig {
                 true
         );
     }
+    @Bean
+    public Queue emailSentQueue() {
+        return new Queue("email.sent", true);
+    }
 }

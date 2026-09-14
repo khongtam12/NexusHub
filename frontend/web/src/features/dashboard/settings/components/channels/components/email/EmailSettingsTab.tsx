@@ -54,13 +54,13 @@ export function EmailSettingsTab() {
             config: { ...config, [key]: value },
           });
           setConfig((c) => ({ ...c, ...updated.config }));
-          toast.success("Cập nhật cài đặt thành công");
+          toast.success("Settings updated successfully");
         } catch (error) {
           setConfig((c) => ({ ...c, [key]: prev }));
           toast.error(
             error instanceof ApiError
               ? error.message
-              : "Lưu cài đặt thất bại"
+              : "Failed to save settings"
           );
         } finally {
           setSavingKey(null);
@@ -69,7 +69,7 @@ export function EmailSettingsTab() {
         // Fallback local save feedback if no channel created yet
         setTimeout(() => {
           setSavingKey(null);
-          toast.success("Đã cập nhật cấu hình mặc định");
+          toast.success("Default configuration updated");
         }, 300);
       }
     },

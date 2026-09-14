@@ -46,7 +46,7 @@ export function AssignmentsGeneralTab() {
                 setPresenceEnabled(detail.presenceEnabled ?? true);
             }
         } catch (error) {
-            console.error("Lỗi khi load settings:", error);
+            console.error("Failed to load settings:", error);
         } finally {
             if (initial) setLoading(false);
         }
@@ -60,8 +60,8 @@ export function AssignmentsGeneralTab() {
             setSelfAssign(detail.selfAssignOnReply);
             setPresenceEnabled(detail.presenceEnabled ?? true);
         } catch (error) {
-            console.error("Lỗi khi load cấu hình inbox:", error);
-            setToastMsg({ text: "Lỗi khi tải cấu hình hộp thư", type: "error" });
+            console.error("Failed to load inbox configuration:", error);
+            setToastMsg({ text: "Failed to load inbox configuration", type: "error" });
         }
     };
 
@@ -76,37 +76,37 @@ export function AssignmentsGeneralTab() {
                     isDefault: ib.id === selectedInboxId,
                 }))
             );
-            setToastMsg({ text: "Đã cập nhật hộp thư mặc định thành công", type: "success" });
+            setToastMsg({ text: "Default inbox updated successfully", type: "success" });
         } catch (e) {
-            setToastMsg({ text: "Lỗi khi cập nhật hộp thư mặc định", type: "error" });
+            setToastMsg({ text: "Failed to update default inbox", type: "error" });
         }
     };
 
     const handleSaveSelfAssign = async (val: boolean) => {
         if (!selectedInboxId) {
-            setToastMsg({ text: "Hãy chọn hộp thư để cấu hình trước", type: "error" });
+            setToastMsg({ text: "Please select an inbox to configure first", type: "error" });
             return;
         }
         try {
             const updated = await conversationService.updateTeamInbox(selectedInboxId, { selfAssignOnReply: val });
             setSelfAssign(updated.selfAssignOnReply);
-            setToastMsg({ text: "Đã lưu cài đặt tự gán", type: "success" });
+            setToastMsg({ text: "Auto-assignment settings saved", type: "success" });
         } catch (e) {
-            setToastMsg({ text: "Lỗi khi lưu cài đặt tự gán", type: "error" });
+            setToastMsg({ text: "Failed to save auto-assignment settings", type: "error" });
         }
     };
 
     const handleSavePresence = async (val: boolean) => {
         if (!selectedInboxId) {
-            setToastMsg({ text: "Hãy chọn hộp thư để cấu hình trước", type: "error" });
+            setToastMsg({ text: "Please select an inbox to configure first", type: "error" });
             return;
         }
         try {
             const updated = await conversationService.updateTeamInbox(selectedInboxId, { presenceEnabled: val });
             setPresenceEnabled(updated.presenceEnabled ?? true);
-            setToastMsg({ text: "Đã lưu cài đặt hiện diện", type: "success" });
+            setToastMsg({ text: "Presence settings saved", type: "success" });
         } catch (e) {
-            setToastMsg({ text: "Lỗi khi lưu cài đặt hiện diện", type: "error" });
+            setToastMsg({ text: "Failed to save presence settings", type: "error" });
         }
     };
 
@@ -131,9 +131,9 @@ export function AssignmentsGeneralTab() {
             {/* Banner Intro */}
             <div className="rounded-xl border border-white/5 bg-[#12141a]/60 p-6 flex items-start gap-4">
                 <div className="flex-1">
-                    <h2 className="text-sm font-bold text-white mb-1">Đảm bảo cuộc trò chuyện đến đúng người</h2>
+                    <h2 className="text-sm font-bold text-white mb-1">Route conversations to the right teammate</h2>
                     <p className="text-xs text-slate-400 leading-relaxed">
-                        Sử dụng cài đặt gán hội thoại để điều hướng công việc cho các phòng ban phù hợp dựa trên tính sẵn sàng và tải lượng công việc của từng thành viên.
+                        Use assignment settings to route work to the right departments based on teammate availability and workload.
                     </p>
                 </div>
             </div>
@@ -141,9 +141,9 @@ export function AssignmentsGeneralTab() {
             {/* Section 1: Select configured inbox and Default inbox */}
             <div className="rounded-xl border border-white/5 bg-[#12141a] p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <h3 className="text-xs font-bold text-white mb-1">Hộp thư cần cấu hình (Inbox to configure)</h3>
+                        <h3 className="text-xs font-bold text-white mb-1">Inbox to configure</h3>
                     <p className="text-[11px] text-slate-400 leading-relaxed">
-                        Chọn hộp thư nhóm cụ thể để thiết lập quy tắc tự gán và các cài đặt liên quan.
+                            Select a specific team inbox to configure auto-assignment rules and related settings.
                     </p>
                 </div>
                 <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
@@ -154,7 +154,7 @@ export function AssignmentsGeneralTab() {
                     >
                         {inboxes.map((i) => (
                             <option key={i.id} value={i.id}>
-                                {i.name} {i.id === defaultInboxId ? "(Mặc định)" : ""}
+                                        {i.name} {i.id === defaultInboxId ? "(Default)" : ""}
                             </option>
                         ))}
                     </select>
@@ -165,11 +165,11 @@ export function AssignmentsGeneralTab() {
                             onClick={handleSetDefaultInbox}
                             className="rounded-md bg-indigo-600/20 hover:bg-indigo-600 text-indigo-300 hover:text-white border border-indigo-500/30 px-3 py-2 text-xs font-semibold transition"
                         >
-                            Đặt làm mặc định
+                                    Set as default
                         </button>
                     ) : (
                         <span className="text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-3 py-2 rounded-md font-semibold text-center">
-                            Đây là hộp thư mặc định
+                                    This is the default inbox
                         </span>
                     )}
                 </div>
@@ -179,10 +179,10 @@ export function AssignmentsGeneralTab() {
             <div className="rounded-xl border border-white/5 bg-[#12141a] p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                     <h3 className="text-xs font-bold text-white mb-1">
-                        Tự gán khi trả lời cho hộp thư "{selectedInbox?.name || ""}"
+                        Auto-assign on reply for inbox "{selectedInbox?.name || ""}"
                     </h3>
                     <p className="text-[11px] text-slate-400 leading-relaxed">
-                        Quyết định điều gì xảy ra khi một agent trả lời cuộc trò chuyện chưa được gán thuộc hộp thư <span className="text-indigo-400 font-semibold">{selectedInbox?.name || ""}</span>.
+                        Decide what happens when an agent replies to an unassigned conversation in <span className="text-indigo-400 font-semibold">{selectedInbox?.name || ""}</span>.
                     </p>
                 </div>
                 <div className="flex flex-col justify-center space-y-3">
@@ -194,7 +194,7 @@ export function AssignmentsGeneralTab() {
                             onChange={() => handleSaveSelfAssign(true)}
                             className="accent-indigo-500"
                         />
-                        <span>Tự gán cuộc trò chuyện cho tôi (Assign it to me)</span>
+                                    <span>Assign the conversation to me</span>
                     </label>
                     <label className="flex items-center gap-2.5 cursor-pointer text-xs text-slate-300 hover:text-white select-none">
                         <input
@@ -204,7 +204,7 @@ export function AssignmentsGeneralTab() {
                             onChange={() => handleSaveSelfAssign(false)}
                             className="accent-indigo-500"
                         />
-                        <span>Giữ nguyên không gán (Keep it unassigned)</span>
+                                    <span>Keep it unassigned</span>
                     </label>
                 </div>
             </div>
@@ -213,10 +213,10 @@ export function AssignmentsGeneralTab() {
             <div className="rounded-xl border border-white/5 bg-[#12141a] p-6 grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                     <h3 className="text-xs font-bold text-white mb-1">
-                        Hiện diện của agent cho hộp thư "{selectedInbox?.name || ""}"
+                        Agent presence for inbox "{selectedInbox?.name || ""}"
                     </h3>
                     <p className="text-[11px] text-slate-400 leading-relaxed">
-                        Hiển thị xem có đồng nghiệp nào khác đang cùng xem hay soạn thảo cùng một cuộc trò chuyện thuộc hộp thư <span className="text-indigo-400 font-semibold">{selectedInbox?.name || ""}</span> để tránh trùng lặp công việc.
+                        Show when other teammates are viewing or typing in the same conversation in <span className="text-indigo-400 font-semibold">{selectedInbox?.name || ""}</span> to avoid duplicate work.
                     </p>
                 </div>
                 <div className="flex items-center md:justify-end">
@@ -228,7 +228,7 @@ export function AssignmentsGeneralTab() {
                             className="sr-only peer"
                         />
                         <div className="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600"></div>
-                        <span className="ml-3 text-xs text-slate-400">Bật hiển thị presence cho hộp thư này</span>
+                            <span className="ml-3 text-xs text-slate-400">Enable presence for this inbox</span>
                     </label>
                 </div>
             </div>
@@ -238,10 +238,10 @@ export function AssignmentsGeneralTab() {
                 <div className="rounded-xl border border-white/5 bg-[#12141a] p-6 flex justify-between items-center">
                     <div>
                         <div className="flex items-center gap-2">
-                            <h3 className="text-xs font-bold text-white">Chế độ tự động vắng (Automatic away mode)</h3>
+                            <h3 className="text-xs font-bold text-white">Automatic away mode</h3>
                             <span className="text-[9px] bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full font-bold">Premium</span>
                         </div>
-                        <p className="text-[11px] text-slate-400 mt-1">Tự động chuyển trạng thái của agent sang vắng mặt khi tắt tab trình duyệt.</p>
+                            <p className="text-[11px] text-slate-400 mt-1">Automatically mark agents as away when they close the browser tab.</p>
                     </div>
                     <button className="text-xs font-bold text-indigo-400 underline">Get the feature</button>
                 </div>

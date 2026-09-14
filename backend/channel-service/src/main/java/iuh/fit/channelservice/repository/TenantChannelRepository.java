@@ -16,14 +16,12 @@ import java.util.Optional;
 public interface TenantChannelRepository extends JpaRepository<TenantChannel, String> {
     List<TenantChannel> findByTenantId(String tenantId);
     List<TenantChannel> findByTenantIdAndIsActive(String tenantId, boolean isActive);
+    List<TenantChannel> findByTenantIdAndChannelTypeAndDeletedAtIsNull(String tenantId, ChannelType channelType);
     Optional<TenantChannel> findFirstByTenantIdAndChannelTypeAndIsActiveTrue(String tenantId, ChannelType channelType);
 
     TenantChannel findByActiveAndConfigContaining(boolean active, Map<String, Object> config);
 
     List<TenantChannel> findByDeletedAtBefore(LocalDateTime deletedAtBefore);
-
-
-    List<TenantChannel>  findByTenantIdAndChannelTypeAndIsActiveTrueAndDeletedAtIsNull(String tenantId, ChannelType channelType);
 
     @Query(value = """
             SELECT EXISTS (
@@ -39,8 +37,25 @@ public interface TenantChannelRepository extends JpaRepository<TenantChannel, St
                   AND (:excludeChannelId IS NULL OR tc.id::text <> :excludeChannelId)
             )
             """, nativeQuery = true)
-
     boolean existsActiveEmailChannelByMailboxEmail(
+            @Param("mailboxEmail") String mailboxEmail,
+            @Param("excludeChannelId") String excludeChannelId
+    );
+
+    @Query(value = """
+            SELECT EXISTS (
+                SELECT 1
+                FROM tenant_channels tc
+                WHERE tc.channel_type = 'EMAIL'
+                  AND tc.deleted_at IS NULL
+                  AND lower(COALESCE(
+                        NULLIF(trim(tc.config ->> 'mailboxEmail'), ''),
+                        NULLIF(trim(tc.config ->> 'email'), '')
+                      )) = lower(trim(:mailboxEmail))
+                  AND (:excludeChannelId IS NULL OR tc.id::text <> :excludeChannelId)
+            )
+            """, nativeQuery = true)
+    boolean existsEmailChannelByMailboxEmail(
             @Param("mailboxEmail") String mailboxEmail,
             @Param("excludeChannelId") String excludeChannelId
     );

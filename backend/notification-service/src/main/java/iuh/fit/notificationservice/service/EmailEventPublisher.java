@@ -18,4 +18,7 @@ public class EmailEventPublisher {
                 event.getFromAddress(), event.getSubject(), event.getAdapterSource());
         rabbitTemplate.convertAndSend(RabbitMQConfig.EMAIL_INBOUND_QUEUE, event);
     }
+
+
+
 }

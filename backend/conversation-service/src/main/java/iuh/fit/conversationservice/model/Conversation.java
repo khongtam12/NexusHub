@@ -29,6 +29,9 @@ public class Conversation {
     @Column(name = "channel_type")
     private String channelType;
 
+    @Column(name = "channel_id", length = 36)
+    private String channelId;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "inbox_id")
     private TeamInbox inbox;
@@ -73,6 +76,12 @@ public class Conversation {
     private String emailThreadId;
     @Column(name = "email_from")
     private String emailFrom;
+
+    @Column(name = "email_mailbox")
+    private String emailMailbox;
+
+    @Column(name = "mailbox_connection_id", length = 64)
+    private String mailboxConnectionId;
 
     @Column(name = "unread_count", nullable = false)
     @Builder.Default

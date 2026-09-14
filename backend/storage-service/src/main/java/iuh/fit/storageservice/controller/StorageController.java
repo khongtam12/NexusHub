@@ -58,4 +58,16 @@ public class StorageController {
             return ResponseEntity.status(500).body(Map.of("message", e.getMessage()));
         }
     }
+    @GetMapping("/download")
+    public ResponseEntity<byte[]> downloadFile(@RequestParam String key) {
+        try {
+            byte[] content = s3Service.downloadFile(key);
+
+            return ResponseEntity.ok()
+                    .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                    .body(content);
+        } catch (Exception e) {
+            return ResponseEntity.notFound().build();
+        }
+    }
 }

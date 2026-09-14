@@ -7,6 +7,7 @@ import iuh.fit.notificationservice.util.ByteArrayMultipartFile;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -37,5 +38,25 @@ public class StorageUploadService {
         StorageUploadResult result = response.getData();
         log.info("[StorageUploadService] Uploaded file={}, url={}", result.getFileName(), result.getUrl());
         return result;
+    }
+
+
+    public byte[] download(String storageKey) {
+        if (storageKey == null || storageKey.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Attachment storageKey is required"
+            );
+        }
+
+        ResponseEntity<byte[]> response =
+                storageClient.downloadFile(storageKey);
+
+        if (response == null || response.getBody() == null) {
+            throw new IllegalStateException(
+                    "Storage download response is empty: " + storageKey
+            );
+        }
+
+        return response.getBody();
     }
 }

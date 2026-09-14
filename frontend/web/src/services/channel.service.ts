@@ -59,6 +59,16 @@ export interface ChannelResponse {
   embedScriptSnippet: string;
 }
 
+export interface EmailChannelResponse {
+  id: string;
+  displayName: string;
+  mailboxEmail: string;
+  mailProvider?: "GMAIL" | "MICROSOFT_GRAPH" | "IMAP" | "SMTP";
+  targetInboxId?: string;
+  targetInboxName?: string;
+  isActive: boolean;
+}
+
 export class ChannelService {
 
   async createChannel(payload: CreateChannelPayload): Promise<ChannelResponse> {
@@ -73,8 +83,12 @@ export class ChannelService {
     console.log("Channels:", response.data);
     return response.data;
   }
-  async getActiveEmailChannelsByTenant(tenantId: string): Promise<ChannelResponse[]> {
-    const response = await apiClient.get<ChannelResponse[]>(`/channels/tenant/email/${tenantId}`);
+  async getWebWidgetChannelsByTenant(tenantId: string): Promise<ChannelResponse[]> {
+    const response = await apiClient.get<ChannelResponse[]>(`/channels/tenant/web-widget/${tenantId}`);
+    return response.data;
+  }
+  async getEmailChannelsByTenant(tenantId: string): Promise<EmailChannelResponse[]> {
+    const response = await apiClient.get<EmailChannelResponse[]>(`/channels/tenant/email/${tenantId}`);
     return response.data;
   }
 
@@ -115,6 +129,12 @@ export class ChannelService {
     imapPassword: string;
     imapFolder?: string;
     imapSslEnabled?: boolean;
+    smtpHost: string;
+    smtpPort: number;
+    smtpUsername: string;
+    smtpPassword: string;
+    smtpSslEnabled?: boolean;
+    smtpStartTlsEnabled?: boolean;
   }): Promise<void> {
     await apiClient.post("/mailboxes/imap/connect", payload);
   }

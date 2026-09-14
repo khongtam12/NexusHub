@@ -21,11 +21,12 @@ public class WidgetPublicController {
 
     @GetMapping("/config/{channelId}")
     public ResponseEntity<?> getWidgetConfig(@PathVariable String channelId) {
-        ChannelResponse channel = channelService.getChannelById(channelId);
-        Boolean isActive = channel != null ? channel.getIsActive() : false;
-        if (Boolean.FALSE.equals(isActive)) {
-            return ResponseEntity.badRequest().body("Kênh đang ngưng hoạt động");
+        var status = channelService.getChannelStatus(channelId);
+        if (!Boolean.TRUE.equals(status.getCanSend())) {
+            return ResponseEntity.badRequest().body(status.getReason());
         }
+
+        ChannelResponse channel = channelService.getChannelById(channelId);
         return ResponseEntity.ok(channel);
     }
 
@@ -78,5 +79,4 @@ public class WidgetPublicController {
             return ResponseEntity.internalServerError().body("Lỗi hệ thống khi tạo Presigned URL: " + e.getMessage());
         }
     }
-
 }

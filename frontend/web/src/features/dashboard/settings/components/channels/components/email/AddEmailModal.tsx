@@ -23,6 +23,8 @@ type EmailChannelDraft = {
   smtpPort?: number;
   smtpUsername?: string;
   smtpPassword?: string;
+  smtpSslEnabled?: boolean;
+  smtpStartTlsEnabled?: boolean;
   imapHost?: string;
   imapPort?: number;
   imapUsername?: string;
@@ -57,6 +59,13 @@ type ImapProviderPreset = {
   passwordNote: string;
 };
 
+type SmtpSettings = {
+  host: string;
+  port: number;
+  sslEnabled: boolean;
+  startTlsEnabled: boolean;
+};
+
 const EMAIL_DRAFT_STORAGE_PREFIX = "email_channel_draft";
 
 const getDraftStorageKey = (tenantId: string) => `${EMAIL_DRAFT_STORAGE_PREFIX}:${tenantId}`;
@@ -64,7 +73,7 @@ const getDraftStorageKey = (tenantId: string) => `${EMAIL_DRAFT_STORAGE_PREFIX}:
 const createDefaultDraft = (): EmailChannelDraft => ({
   displayName: "",
   targetInboxId: "",
-  provider: "GMAIL",
+  provider: "IMAP",
   email: "",
   replyTo: "",
   autoForwardEnabled: true,
@@ -90,12 +99,7 @@ const loadDraftFromSession = (tenantId: string): EmailChannelDraft => {
     return {
       ...createDefaultDraft(),
       ...parsed,
-      provider:
-        parsed.provider === "MICROSOFT_GRAPH" ||
-          parsed.provider === "IMAP" ||
-          parsed.provider === "SMTP"
-          ? parsed.provider
-          : "GMAIL",
+      provider: "IMAP",
       autoForwardEnabled: typeof parsed.autoForwardEnabled === "boolean" ? parsed.autoForwardEnabled : true,
       connectionStatus: parsed.connectionStatus || "DISCONNECTED",
     };
@@ -268,8 +272,25 @@ const detectImapProvider = (host?: string): ImapProviderKey => {
   return "CUSTOM";
 };
 
+const inferSmtpSettings = (host?: string): SmtpSettings | null => {
+  const provider = detectImapProvider(host);
+
+  switch (provider) {
+    case "GMAIL":
+      return { host: "smtp.gmail.com", port: 587, sslEnabled: false, startTlsEnabled: true };
+    case "MICROSOFT_365":
+      return { host: "smtp.office365.com", port: 587, sslEnabled: false, startTlsEnabled: true };
+    case "ZOHO":
+      return { host: "smtp.zoho.com", port: 587, sslEnabled: false, startTlsEnabled: true };
+    case "YAHOO":
+      return { host: "smtp.mail.yahoo.com", port: 587, sslEnabled: false, startTlsEnabled: true };
+    default:
+      return null;
+  }
+};
+
 const buildEmailChannelConfig = (draft: EmailChannelDraft) => ({
-  mailProvider: draft.provider,
+  mailProvider: "IMAP" as const,
   email: draft.email,
   mailboxEmail: draft.email,
   fromName: draft.displayName,
@@ -308,7 +329,6 @@ interface AddEmailModalProps {
   oauthResult?: "success" | "error" | null;
   oauthProvider?: "GMAIL" | "MICROSOFT_GRAPH" | null;
   oauthErrorMessage?: string | null;
-  onConnected?: () => void;
 }
 
 export function AddEmailModal({
@@ -318,7 +338,6 @@ export function AddEmailModal({
   oauthResult,
   oauthProvider,
   oauthErrorMessage,
-  onConnected,
 }: AddEmailModalProps) {
   const user = useAuthStore((s) => s.user);
   const userName = user?.firstName || user?.name || "Tam";
@@ -371,10 +390,11 @@ export function AddEmailModal({
 
   const isValidEmail = form.email.trim().length > 3 && form.email.includes("@");
   const previewSenderName = form.displayName.trim() || userName;
-  const providerGuide = providerGuides[form.provider];
-  const isImapProvider = form.provider === "IMAP";
+  const providerGuide = providerGuides.IMAP;
+  const isImapProvider = true;
   const imapProviderKey = detectImapProvider(form.imapHost);
   const imapProviderPreset = imapProviderPresets[imapProviderKey];
+  const inferredSmtpSettings = inferSmtpSettings(form.imapHost);
 
   const applyImapPreset = (preset: ImapProviderPreset) => {
     setForm((prev) => ({
@@ -406,32 +426,26 @@ export function AddEmailModal({
       toast.error("Please enter a valid reply-to email address.");
       return;
     }
-    if (form.provider === "SMTP") {
-      toast.error("SMTP inbound channels are not supported yet. Use Gmail, Microsoft 365, or IMAP.");
-      return;
-    }
     if (connectionStatus !== "CONNECTED") {
       toast.error("Please connect the mailbox before creating the channel.");
       return;
     }
-    if (form.provider === "IMAP") {
-      const port = Number(form.imapPort);
-      if (!form.imapHost?.trim()) {
-        toast.error("Please enter the IMAP host.");
-        return;
-      }
-      if (!Number.isInteger(port) || port < 1 || port > 65535) {
-        toast.error("IMAP port must be a number between 1 and 65535.");
-        return;
-      }
-      if (!form.imapPassword?.trim()) {
-        toast.error("Please enter the IMAP password or app password.");
-        return;
-      }
-      if (!form.imapFolder?.trim()) {
-        toast.error("Please enter the IMAP folder.");
-        return;
-      }
+    const port = Number(form.imapPort);
+    if (!form.imapHost?.trim()) {
+      toast.error("Please enter the IMAP host.");
+      return;
+    }
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      toast.error("IMAP port must be a number between 1 and 65535.");
+      return;
+    }
+    if (!form.imapPassword?.trim()) {
+      toast.error("Please enter the IMAP password or app password.");
+      return;
+    }
+    if (!form.imapFolder?.trim()) {
+      toast.error("Please enter the IMAP folder.");
+      return;
     }
 
     if (!form.displayName.trim() && !email.split("@")[0]) {
@@ -484,6 +498,19 @@ export function AddEmailModal({
           return;
         }
 
+        const smtpHost = inferredSmtpSettings?.host || form.smtpHost?.trim();
+        const smtpPort = inferredSmtpSettings?.port || form.smtpPort || 587;
+        const smtpUsername = form.smtpUsername?.trim() || form.email.trim();
+        const smtpPassword = form.smtpPassword || form.imapPassword;
+        const smtpSslEnabled = inferredSmtpSettings?.sslEnabled ?? form.smtpSslEnabled ?? false;
+        const smtpStartTlsEnabled = inferredSmtpSettings?.startTlsEnabled ?? form.smtpStartTlsEnabled ?? true;
+
+        if (!smtpHost || !smtpPassword?.trim()) {
+          setLocalConnectionStatus("DISCONNECTED");
+          toast.error("Please fill Advanced SMTP settings for this custom mail server.");
+          return;
+        }
+
         await channelService.connectImapMailbox({
           tenantId,
           mailboxEmail: form.email.trim(),
@@ -494,12 +521,17 @@ export function AddEmailModal({
           imapPassword: form.imapPassword,
           imapFolder: form.imapFolder?.trim() || "INBOX",
           imapSslEnabled: form.imapSslEnabled ?? true,
+          smtpHost,
+          smtpPort,
+          smtpUsername,
+          smtpPassword,
+          smtpSslEnabled,
+          smtpStartTlsEnabled,
         });
 
         setLocalConnectionStatus("CONNECTED");
         setForm((prev) => ({ ...prev, connectionStatus: "CONNECTED" }));
         toast.success("IMAP mailbox connected successfully.");
-        onConnected?.();
         return;
       }
 
@@ -604,22 +636,9 @@ export function AddEmailModal({
                 <h3 className="text-sm font-bold text-white tracking-tight">Mailbox provider</h3>
                 <span className="text-[11px] text-[#A1A3AF]">Required</span>
               </div>
-              <select
-                value={form.provider}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    provider: e.target.value as MailProvider,
-                    connectionStatus: "DISCONNECTED",
-                  }))
-                }
-                className="w-full bg-[#13151E] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-[#F48A5B] transition"
-              >
-                <option value="GMAIL">Gmail</option>
-                <option value="MICROSOFT_GRAPH">Microsoft 365</option>
-                <option value="IMAP">IMAP</option>
-                <option value="SMTP">SMTP Custom</option>
-              </select>
+              <div className="w-full bg-[#13151E] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-white">
+                IMAP
+              </div>
             </div>
 
             {isImapProvider && (
@@ -781,6 +800,94 @@ export function AddEmailModal({
                     </button>
                     Use SSL
                   </label>
+
+                  {inferredSmtpSettings ? (
+                    <div className="rounded-lg border border-[#343846] bg-[#181A24] px-3 py-3 text-[11px] text-[#A1A3AF] leading-relaxed">
+                      <p className="font-semibold text-white">SMTP sending will use</p>
+                      <p>
+                        {inferredSmtpSettings.host}:{inferredSmtpSettings.port}{" "}
+                        {inferredSmtpSettings.startTlsEnabled ? "STARTTLS" : inferredSmtpSettings.sslEnabled ? "SSL" : ""}
+                      </p>
+                      <p>The mailbox email and app password are reused for sending replies.</p>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-[#3A3E4B] bg-[#181A24] p-4 space-y-3">
+                      <div>
+                        <h3 className="text-sm font-bold text-white tracking-tight">Advanced SMTP settings</h3>
+                        <p className="text-[11px] text-[#A1A3AF] leading-relaxed mt-1">
+                          Required for custom IMAP hosts so replies can be sent from this mailbox.
+                        </p>
+                      </div>
+
+                      <input
+                        type="text"
+                        placeholder="SMTP host, e.g. smtp.company.com"
+                        value={form.smtpHost || ""}
+                        onChange={(e) => setForm((prev) => ({ ...prev, smtpHost: e.target.value }))}
+                        className="w-full bg-[#13151E] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#F48A5B] transition"
+                      />
+
+                      <div className="grid grid-cols-[1fr_110px] gap-3">
+                        <input
+                          type="text"
+                          placeholder="SMTP username"
+                          value={form.smtpUsername || form.email.trim()}
+                          onChange={(e) => setForm((prev) => ({ ...prev, smtpUsername: e.target.value }))}
+                          className="w-full bg-[#13151E] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#F48A5B] transition"
+                        />
+                        <input
+                          type="number"
+                          min={1}
+                          placeholder="587"
+                          value={form.smtpPort || 587}
+                          onChange={(e) =>
+                            setForm((prev) => ({
+                              ...prev,
+                              smtpPort: Number(e.target.value) || 587,
+                            }))
+                          }
+                          className="w-full bg-[#13151E] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#F48A5B] transition"
+                        />
+                      </div>
+
+                      <input
+                        type="password"
+                        placeholder="SMTP password or app password"
+                        value={form.smtpPassword || ""}
+                        onChange={(e) => setForm((prev) => ({ ...prev, smtpPassword: e.target.value }))}
+                        className="w-full bg-[#13151E] border border-[#2F3240] rounded-lg px-3.5 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-[#F48A5B] transition"
+                      />
+
+                      <div className="flex flex-wrap gap-4 text-xs font-semibold text-white">
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={form.smtpStartTlsEnabled ?? true}
+                            onChange={(e) =>
+                              setForm((prev) => ({
+                                ...prev,
+                                smtpStartTlsEnabled: e.target.checked,
+                              }))
+                            }
+                          />
+                          STARTTLS
+                        </label>
+                        <label className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={form.smtpSslEnabled ?? false}
+                            onChange={(e) =>
+                              setForm((prev) => ({
+                                ...prev,
+                                smtpSslEnabled: e.target.checked,
+                              }))
+                            }
+                          />
+                          SSL
+                        </label>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}

@@ -4,7 +4,7 @@ import { useEffect, useCallback, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import { ApiError } from "@/services/api";
-import { channelService, ChannelResponse } from "@/services/channel.service";
+import { channelService, EmailChannelResponse } from "@/services/channel.service";
 import { toast } from "@/components/ui/toast";
 import { EmailHeroCard } from "./EmailHeroCard";
 import { StartEmailSetupCard } from "./StartEmailSetupCard";
@@ -18,13 +18,28 @@ export function EmailDomainsTab() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
-  const [channels, setChannels] = useState<ChannelResponse[]>([]);
+  const [channels, setChannels] = useState<EmailChannelResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [oauthResult, setOauthResult] = useState<"success" | "error" | null>(null);
   const [oauthProvider, setOauthProvider] = useState<"GMAIL" | "MICROSOFT_GRAPH" | null>(null);
   const [oauthErrorMessage, setOauthErrorMessage] = useState<string | null>(null);
+
+  const openFreshModal = () => {
+    setOauthResult(null);
+    setOauthProvider(null);
+    setOauthErrorMessage(null);
+    setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setOauthResult(null);
+    setOauthProvider(null);
+    setOauthErrorMessage(null);
+  };
+
   const loadEmailChannels = useCallback(async () => {
     if (!tenantId) {
       setIsLoading(false);
@@ -33,10 +48,10 @@ export function EmailDomainsTab() {
 
     setIsLoading(true);
     try {
-      const all = await channelService.getActiveEmailChannelsByTenant(tenantId);
+      const all = await channelService.getEmailChannelsByTenant(tenantId);
       setChannels(all);
     } catch {
-      toast.error("Không thể tải danh sách email channel");
+      toast.error("Failed to load email channels");
     } finally {
       setIsLoading(false);
     }
@@ -74,16 +89,16 @@ export function EmailDomainsTab() {
     }
   }, [searchParams, router]);
 
-  const handleToggleStatus = async (ch: ChannelResponse) => {
+  const handleToggleStatus = async (ch: EmailChannelResponse) => {
     try {
       const updated = await channelService.toggleChannelStatus(ch.id);
-      setChannels((prev) => prev.map((c) => (c.id === ch.id ? updated : c)));
-      toast.success(`Email ${updated.isActive ? "kích hoạt" : "tạm dừng"}`);
+      setChannels((prev) => prev.map((c) => (c.id === ch.id ? { ...c, isActive: updated.isActive } : c)));
+      toast.success(`Email ${updated.isActive ? "activated" : "paused"}`);
     } catch (error) {
       toast.error(
         error instanceof ApiError
           ? error.message
-          : "Không thể thay đổi trạng thái email channel"
+          : "Failed to update email channel status"
       );
     }
   };
@@ -93,9 +108,9 @@ export function EmailDomainsTab() {
     try {
       await channelService.deleteChannel(deleteTargetId);
       setChannels((prev) => prev.filter((c) => c.id !== deleteTargetId));
-      toast.success("Đã xóa email channel");
+      toast.success("Email channel deleted");
     } catch {
-      toast.error("Xóa thất bại");
+      toast.error("Delete failed");
     } finally {
       setDeleteTargetId(null);
     }
@@ -103,12 +118,12 @@ export function EmailDomainsTab() {
 
   return (
     <div className="py-2 space-y-2">
-      <EmailHeroCard onConnectClick={() => setIsModalOpen(true)} />
+      <EmailHeroCard onConnectClick={openFreshModal} />
 
       <StartEmailSetupCard
         channels={channels}
         isLoading={isLoading}
-        onOpenModal={() => setIsModalOpen(true)}
+        onOpenModal={openFreshModal}
         onToggleStatus={handleToggleStatus}
         onDeleteChannel={(id) => setDeleteTargetId(id)}
       />
@@ -116,20 +131,19 @@ export function EmailDomainsTab() {
       {isModalOpen && (
         <AddEmailModal
           tenantId={tenantId}
-          onClose={() => setIsModalOpen(false)}
+          onClose={closeModal}
           onSuccess={loadEmailChannels}
           oauthResult={oauthResult}
           oauthProvider={oauthProvider}
           oauthErrorMessage={oauthErrorMessage}
-          onConnected={() => setOauthResult("success")}
         />
       )}
 
       <ConfirmModal
         isOpen={!!deleteTargetId}
-        title="Xóa Email Channel"
-        description="Bạn có chắc chắn muốn xóa email channel này? Hành động này không thể hoàn tác."
-        confirmText="Xóa"
+        title="Delete Email Channel"
+        description="Are you sure you want to delete this email channel? This action cannot be undone."
+        confirmText="Delete"
         variant="danger"
         onConfirm={handleDelete}
         onClose={() => setDeleteTargetId(null)}

@@ -30,6 +30,12 @@ public class MessageCreatedEvent {
     @JsonProperty("senderType")
     private String senderType;
 
+    @JsonProperty("messageType")
+    private String messageType;
+
+    @JsonProperty("direction")
+    private String direction;
+
     @JsonProperty("senderId")
     private String senderId;
 

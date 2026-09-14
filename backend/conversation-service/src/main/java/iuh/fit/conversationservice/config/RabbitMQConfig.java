@@ -3,9 +3,10 @@ package iuh.fit.conversationservice.config;
 import iuh.fit.conversationservice.dto.event.ContactMergedEvent;
 import iuh.fit.conversationservice.dto.event.EmailInboundEvent;
 import iuh.fit.conversationservice.dto.event.EmailProcessingFailedEvent;
+import iuh.fit.conversationservice.dto.event.EmailSentEvent;
 import org.springframework.amqp.core.Queue;
-import org.springframework.amqp.support.converter.DefaultJacksonJavaTypeMapper;
-import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
+import org.springframework.amqp.support.converter.DefaultJackson2JavaTypeMapper;
+import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,8 +16,10 @@ import java.util.Map;
 @Configuration
 public class RabbitMQConfig {
     public static final String EMAIL_SAVE_TOPIC = "message:email-save-topic";
-    public static final String EMAIL_PROCESSING_FAILED_QUEUE =
-            "email.processing.failed";
+    public static final String EMAIL_PROCESSING_FAILED_QUEUE = "email.processing.failed";
+    public static final String EMAIL_OUTBOUND_QUEUE = "email.outbound";
+    public static final String EMAIL_OUTBOUND_SAVE_QUEUE =
+            "message:email-outbound-save-topic";
     @Bean
     public Queue emailSaveQueue() {
         return new Queue(EMAIL_SAVE_TOPIC, true);
@@ -24,21 +27,22 @@ public class RabbitMQConfig {
 
     @Bean
     public MessageConverter jsonMessageConverter() {
-        DefaultJacksonJavaTypeMapper typeMapper = new DefaultJacksonJavaTypeMapper();
+        DefaultJackson2JavaTypeMapper typeMapper = new DefaultJackson2JavaTypeMapper();
         typeMapper.setIdClassMapping(Map.of(
                 "iuh.fit.contactservice.event.ContactMergedEvent", ContactMergedEvent.class,
                 "iuh.fit.notificationservice.dto.event.EmailInboundEvent", EmailInboundEvent.class,
-                "iuh.fit.notificationservice.dto.event.EmailProcessingFailedEvent",
-                EmailProcessingFailedEvent.class
+                "iuh.fit.notificationservice.dto.event.EmailProcessingFailedEvent", EmailProcessingFailedEvent.class,
+                "iuh.fit.notificationservice.dto.event.EmailSentEvent", EmailSentEvent.class
         ));
 
-        JacksonJsonMessageConverter converter = new JacksonJsonMessageConverter();
+        Jackson2JsonMessageConverter converter = new Jackson2JsonMessageConverter();
         converter.setJavaTypeMapper(typeMapper);
         return converter;
     }
 
     @Bean
     public Queue emailInboundQueue() {
+
         return new Queue("email.inbound", true);
     }
     @Bean
@@ -47,5 +51,21 @@ public class RabbitMQConfig {
                 EMAIL_PROCESSING_FAILED_QUEUE,
                 true
         );
+    }
+    @Bean
+    public Queue emailOutboundQueue() {
+        return new Queue(
+                EMAIL_OUTBOUND_QUEUE,
+                true
+        );
+    }
+    @Bean
+    public Queue emailSentQueue() {
+        return new Queue("email.sent", true);
+    }
+
+    @Bean
+    public Queue emailOutboundSaveQueue() {
+        return new Queue(EMAIL_OUTBOUND_SAVE_QUEUE, true);
     }
 }

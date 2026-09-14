@@ -165,7 +165,7 @@ export function useInboxMessages({
                 id: att.id || `${msg.id}-${idx}`,
                 url: fileUrl,
                 fileName: att.file_name,
-                senderName: msg.sender_name || (msg.sender_type === "CUSTOMER" ? "Khách hàng" : "Agent"),
+                senderName: msg.sender_name || (msg.sender_type === "CUSTOMER" ? "Customer" : "Agent"),
                 sentAt: formatTimestamp(msg.sent_at),
               });
             }
@@ -207,7 +207,7 @@ export function useInboxMessages({
           );
         }
       } catch (err: any) {
-        const errMsg = err?.data?.message || err?.message || "Cuộc trò chuyện đã được nhận bởi một nhân viên khác.";
+        const errMsg = err?.data?.message || err?.message || "This conversation has already been taken by another teammate.";
         toast.error(errMsg);
         setReplyText(textToSend);
 
@@ -235,7 +235,7 @@ export function useInboxMessages({
             }
           }
         } catch (syncErr) {
-          console.error("Lỗi khi đồng bộ trạng thái cuộc trò chuyện:", syncErr);
+          console.error("Failed to sync conversation status:", syncErr);
         }
 
         return;
@@ -263,8 +263,8 @@ export function useInboxMessages({
 
         attachments = await Promise.all(uploadPromises);
       } catch (err) {
-        console.error("🚨 Lỗi khi upload danh sách file lên S3:", err);
-        alert("Gửi file thất bại! Không thể tải một hoặc nhiều file lên S3. Vui lòng kiểm tra lại dịch vụ Storage Service.");
+        console.error("Failed to upload files to S3:", err);
+        alert("File upload failed! One or more files could not be uploaded to S3. Please check the Storage Service.");
         return;
       }
     }
@@ -285,13 +285,13 @@ export function useInboxMessages({
       if (isOnlyImages) {
         displayContent =
           attachments.length === 1
-            ? "📷 [Hình ảnh]"
-            : `📷 [${attachments.length} hình ảnh]`;
+            ? "[Image]"
+            : `[${attachments.length} images]`;
       } else {
         displayContent =
           attachments.length === 1
-            ? `📎 [Tệp: ${attachments[0].file_name}]`
-            : `📎 [${attachments.length} tệp đính kèm]`;
+            ? `[File: ${attachments[0].file_name}]`
+            : `[${attachments.length} attachments]`;
       }
     }
 
@@ -300,7 +300,7 @@ export function useInboxMessages({
       direction: options?.isInternal ? "INTERNAL" : "OUTBOUND",
       sender_type: "AGENT",
       sender_id: currentAgentId || user?.id || "agent-current",
-      sender_name: user?.name || "Tám Khổng (Agent)",
+      sender_name: user?.name || "Agent",
       message_type: attachments.length > 0 ? "MEDIA" : "TEXT",
       content: displayContent,
       reply: replyingToMessage
@@ -309,7 +309,7 @@ export function useInboxMessages({
           sender_id: replyingToMessage.sender_id,
           sender_name:
             replyingToMessage.sender_name ||
-            (replyingToMessage.direction === "INBOUND" ? "Khách hàng" : "Agent"),
+            (replyingToMessage.direction === "INBOUND" ? "Customer" : "Agent"),
           message_type: replyingToMessage.message_type,
           content: replyingToMessage.content,
           attachments: replyingToMessage.attachments,
@@ -348,7 +348,7 @@ export function useInboxMessages({
       return [
         {
           id: targetConvId,
-          contactName: selectedConversation?.contactName || "Khách hàng",
+          contactName: selectedConversation?.contactName || "Customer",
           channelType: selectedConversation?.channelType || "messenger",
           lastMessageContent: displayContent,
           lastMessageSentAt: nowIso,

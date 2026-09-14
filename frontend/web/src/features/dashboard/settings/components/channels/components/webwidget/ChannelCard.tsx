@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { ChannelResponse } from "@/services/channel.service";
+import { ChannelConfig, ChannelResponse } from "@/services/channel.service";
 import { Settings, Code, Trash2 } from "lucide-react";
 
 interface ChannelCardProps {
@@ -21,6 +21,7 @@ export function ChannelCard({
 }: ChannelCardProps) {
   const isChannelActive = channel.isActive ?? (channel as any).active ?? true;
   const initialChar = (channel.displayName || channel.channelType || "W").charAt(0).toUpperCase();
+  const config = channel.config as ChannelConfig;
 
   return (
     <div className="p-5 rounded-2xl border border-slate-800/80 bg-[#14151b] space-y-4 shadow-xl hover:border-slate-700/80 transition duration-200">
@@ -28,10 +29,10 @@ export function ChannelCard({
         <div className="flex items-center gap-3">
           <div
             className="w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm text-white shadow-md overflow-hidden shrink-0 border border-white/10"
-            style={{ backgroundColor: channel.config?.primaryColor || "#f97316" }}
+            style={{ backgroundColor: config.primaryColor || "#f97316" }}
           >
-            {channel.config?.logoUrl ? (
-              <img src={channel.config.logoUrl} alt="Logo" className="w-full h-full object-cover" />
+            {config.logoUrl ? (
+              <img src={config.logoUrl} alt="Logo" className="w-full h-full object-cover" />
             ) : (
               <span className="font-bold text-base text-white font-mono">{initialChar}</span>
             )}

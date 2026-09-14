@@ -43,7 +43,7 @@ export function AssignmentsTeammateLimitTab() {
         if (tenantId) {
             conversationService.getInboxesByTenant(tenantId).then((res) => {
                 setInboxesList(res.map(i => ({ id: i.id, name: i.name })));
-            }).catch(err => console.error("Lỗi khi tải inboxes:", err));
+        }).catch(err => console.error("Failed to load inboxes:", err));
         }
     }, [tenantId]);
 
@@ -62,8 +62,8 @@ export function AssignmentsTeammateLimitTab() {
             setTotalItems(data.totalElements);
             setTotalPages(data.totalPages);
         } catch (e) {
-            console.error("Lỗi khi tải dữ liệu workloads:", e);
-            setToastMsg({ text: "Không thể tải dữ liệu workload", type: "error" });
+            console.error("Failed to load workload data:", e);
+            setToastMsg({ text: "Failed to load workload data", type: "error" });
         } finally {
             setLoading(false);
         }
@@ -83,11 +83,11 @@ export function AssignmentsTeammateLimitTab() {
     const handleSaveLimit = async (inboxId: string) => {
         try {
             await conversationService.updateTeamInbox(inboxId, { maxAssignmentLimit: tempLimit });
-            setToastMsg({ text: "Cập nhật giới hạn thành công", type: "success" });
+            setToastMsg({ text: "Assignment limit updated successfully", type: "success" });
             setEditingInboxId(null);
             loadTeammateWorkloads();
         } catch (e) {
-            setToastMsg({ text: "Không thể lưu giới hạn", type: "error" });
+            setToastMsg({ text: "Failed to save assignment limit", type: "error" });
         }
     };
 
@@ -107,9 +107,9 @@ export function AssignmentsTeammateLimitTab() {
 
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
-                    <h2 className="text-sm font-bold text-white mb-1">Giới hạn số hội thoại gán (Teammate assignment limit)</h2>
+                <h2 className="text-sm font-bold text-white mb-1">Teammate assignment limit</h2>
                     <p className="text-xs text-slate-400 leading-relaxed">
-                        Thiết lập giới hạn cuộc trò chuyện tối đa mà mỗi thành viên có thể xử lý đồng thời trong mỗi Hộp thư.
+                    Set the maximum number of conversations each teammate can handle at the same time in each inbox.
                     </p>
                 </div>
             </div>
@@ -124,7 +124,7 @@ export function AssignmentsTeammateLimitTab() {
                     </span>
                     <input
                         type="text"
-                        placeholder="Tìm kiếm thành viên bằng tên hoặc email..."
+                    placeholder="Search teammates by name or email..."
                         value={searchQuery}
                         onChange={(e) => {
                             setSearchQuery(e.target.value);
@@ -142,7 +142,7 @@ export function AssignmentsTeammateLimitTab() {
                     }}
                     className="rounded-lg border border-white/10 bg-[#0d0e12] px-3 py-2 text-xs text-white focus:border-indigo-500 focus:outline-none"
                 >
-                    <option value="all">Tất cả hộp thư</option>
+                        <option value="all">All inboxes</option>
                     {inboxesList.map((ib) => (
                         <option key={ib.id} value={ib.id}>
                             {ib.name}
@@ -155,7 +155,7 @@ export function AssignmentsTeammateLimitTab() {
             <div className="rounded-xl border border-white/5 bg-[#12141a] overflow-hidden min-h-[250px] relative">
                 {loading && (
                     <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-[1px] flex items-center justify-center z-10">
-                        <span className="text-slate-400 text-xs">Đang đồng bộ dữ liệu...</span>
+                        <span className="text-slate-400 text-xs">Syncing data...</span>
                     </div>
                 )}
 
@@ -194,7 +194,7 @@ export function AssignmentsTeammateLimitTab() {
                                                     </span>
                                                 ))
                                             ) : (
-                                                <span className="text-slate-500 text-[10px] italic">Chưa phân vào hộp thư</span>
+                                                <span className="text-slate-500 text-[10px] italic">Not assigned to any inbox</span>
                                             )}
                                         </div>
                                     </td>
@@ -218,25 +218,25 @@ export function AssignmentsTeammateLimitTab() {
                                                                 onClick={() => handleSaveLimit(ib.id)}
                                                                 className="text-[10px] text-emerald-400 hover:text-emerald-300 font-bold px-1.5"
                                                             >
-                                                                Lưu
+                                                            Save
                                                             </button>
                                                             <button
                                                                 onClick={() => setEditingInboxId(null)}
                                                                 className="text-[10px] text-slate-400 hover:text-white font-bold"
                                                             >
-                                                                Hủy
+                                                            Cancel
                                                             </button>
                                                         </div>
                                                     ) : (
                                                         <div className="flex items-center gap-2">
                                                             <span className="font-semibold text-white">
-                                                                {ib.maxAssignmentLimit === 0 ? "Không giới hạn" : ib.maxAssignmentLimit}
+                                                        {ib.maxAssignmentLimit === 0 ? "Unlimited" : ib.maxAssignmentLimit}
                                                             </span>
                                                             <button
                                                                 onClick={() => handleStartEdit(ib.id, ib.maxAssignmentLimit)}
                                                                 className="text-[10px] text-indigo-400 hover:text-indigo-300 hover:underline"
                                                             >
-                                                                Sửa
+                                                        Edit
                                                             </button>
                                                         </div>
                                                     )}
@@ -249,7 +249,7 @@ export function AssignmentsTeammateLimitTab() {
                         ) : (
                             <tr>
                                 <td colSpan={3} className="p-8 text-center text-slate-500 italic">
-                                    Không tìm thấy thành viên nào khớp bộ lọc.
+                            No teammates match the current filters.
                                 </td>
                             </tr>
                         )}
@@ -261,12 +261,12 @@ export function AssignmentsTeammateLimitTab() {
             {totalPages > 1 && (
                 <div className="flex items-center justify-between border-t border-white/5 pt-4 text-xs select-none">
                     <span className="text-slate-400">
-                        Hiển thị <span className="text-white font-medium">{showingStart}-{showingEnd}</span> trên tổng số <span className="text-white font-medium">{totalItems}</span> thành viên
+                    Showing <span className="text-white font-medium">{showingStart}-{showingEnd}</span> of <span className="text-white font-medium">{totalItems}</span> teammates
                     </span>
 
                     <div className="flex items-center gap-3">
                         <div className="flex items-center gap-1.5 text-slate-400">
-                            <span>Mỗi trang:</span>
+                    <span>Per page:</span>
                             <select
                                 value={pageSize}
                                 onChange={(e) => {

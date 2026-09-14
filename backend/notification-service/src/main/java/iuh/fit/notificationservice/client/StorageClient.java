@@ -3,6 +3,8 @@ package iuh.fit.notificationservice.client;
 import iuh.fit.notificationservice.dto.StorageUploadResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -19,4 +21,9 @@ public interface StorageClient {
     );
     @DeleteMapping("/api/v1/storage/delete")
     void deleteFile(@RequestParam("key") String key);
+
+    @GetMapping(value = "/api/v1/storage/download", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    ResponseEntity<byte[]> downloadFile(@RequestParam("key") String key);
+
+
 }

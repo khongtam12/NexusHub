@@ -1,13 +1,13 @@
 "use client";
 
 import { Plus, Mail, Trash2, Loader2 } from "lucide-react";
-import { ChannelResponse } from "@/services/channel.service";
+import { EmailChannelResponse } from "@/services/channel.service";
 
 interface StartEmailSetupCardProps {
-  channels: ChannelResponse[];
+  channels: EmailChannelResponse[];
   isLoading: boolean;
   onOpenModal: () => void;
-  onToggleStatus: (channel: ChannelResponse) => void;
+  onToggleStatus: (channel: EmailChannelResponse) => void;
   onDeleteChannel: (channelId: string) => void;
 }
 
@@ -67,7 +67,6 @@ export function StartEmailSetupCard({
         ) : (
           <div className="space-y-2.5">
             {channels.map((ch) => {
-              const email = ch.config?.email || `${ch.displayName.toLowerCase().replace(/\s+/g, '')}@support.domain.com`;
               return (
                 <div
                   key={ch.id}
@@ -79,9 +78,12 @@ export function StartEmailSetupCard({
                     </div>
                     <div>
                       <p className="text-sm font-semibold text-white">
-                        {ch.config?.displayName || ch.displayName}
+                        {ch.displayName}
                       </p>
-                      <p className="text-xs text-[#A1A3AF]">{email}</p>
+                      <p className="text-xs text-[#A1A3AF]">{ch.mailboxEmail}</p>
+                      <p className="text-[11px] text-[#7F8494]">
+                        Inbox: {ch.targetInboxName || ch.targetInboxId || "Unassigned"}
+                      </p>
                     </div>
                   </div>
 

@@ -14,6 +14,9 @@ import java.util.List;
 @AllArgsConstructor
 public class EmailInboundEvent {
     private String provider;       // GMAIL | MICROSOFT_GRAPH | IMAP
+    private String tenantId;
+    private String channelId;
+    private String mailboxConnectionId;
     private String mailboxEmail;   // mailbox đang được sync
     private String from;          // raw: "John <john@example.com>"
     private String fromAddress;   // normalized: "john@example.com"

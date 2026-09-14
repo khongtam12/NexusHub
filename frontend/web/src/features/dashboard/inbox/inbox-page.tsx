@@ -8,7 +8,7 @@ import { MessageToastProvider } from "@/components/notifications/message-toast-p
 
 import { InboxSidebar } from "./components/inbox-sidebar";
 import { ConversationList } from "./components/conversation-list";
-import { ChatStream } from "./components/chat-stream";
+import { ChatStream } from "./components/chat/chat-stream";
 import { InboxDetailsSidebar } from "./components/inbox-details-sidebar";
 import { NotificationBanner } from "./components/notification-banner";
 
@@ -21,7 +21,7 @@ import { getInboxCategoryInfo, formatTimestamp } from "./utils/inbox-helpers";
 
 function InboxPageContent() {
   const { user } = useAuthStore();
-  const currentAgentId = user?.agentId || user?.id || "agent-777";
+  const currentAgentId = user?.agentId || user?.id || "";
   const tenantId = user?.lastActiveTenantId || (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") || "" : "");
 
   const { permission, requestPermission } = useBrowserNotification();

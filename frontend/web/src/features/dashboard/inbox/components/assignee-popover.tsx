@@ -59,7 +59,7 @@ export function AssigneePopover({
         <input
           type="text"
           placeholder="Search teammate by name or email..."
-          aria-label="Tìm kiếm đồng nghiệp theo tên hoặc email"
+          aria-label="Search teammates by name or email"
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           className="w-full bg-[#101117] text-slate-100 placeholder-slate-500 rounded-lg pl-8 pr-2.5 py-1.5 text-xs outline-none border border-white/10 focus:border-sky-500 transition"

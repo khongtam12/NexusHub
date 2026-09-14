@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"time"
 
@@ -45,6 +46,15 @@ func (s *messageService) GetConversationMessagesByContact(ctx context.Context, c
 }
 
 func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (*domain.Message, error) {
+	if msg.Direction == domain.DirectionOutbound && !msg.IsInternal && msg.MessageType != domain.MessageTypeEmail {
+		canSend, reason, err := checkConversationChannelSendable(ctx, msg.ConversationID)
+		if err != nil {
+			log.Printf("Could not verify conversation channel status conversationId=%s: %v", msg.ConversationID, err)
+		} else if !canSend {
+			return nil, fmt.Errorf("%s", reason)
+		}
+	}
+
 	if msg.DeliveryStatus == "" {
 		msg.DeliveryStatus = domain.DeliveryStatusPending
 	}
@@ -59,8 +69,12 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 	}
 	// Preserve the original email timestamp for inbound customer messages.
 	// Outbound agent/bot messages should use the actual send time.
-	if !(msg.Direction == domain.DirectionInbound &&
-		msg.SenderType == domain.SenderCustomer) {
+	preserveInboundReceivedAt := msg.Direction == domain.DirectionInbound &&
+		msg.SenderType == domain.SenderCustomer
+	preserveOutboundEmailSentAt := msg.Direction == domain.DirectionOutbound &&
+		msg.MessageType == domain.MessageTypeEmail &&
+		!msg.SentAt.IsZero()
+	if !(preserveInboundReceivedAt || preserveOutboundEmailSentAt) {
 		msg.SentAt = time.Now().UTC()
 	}
 
@@ -88,6 +102,8 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 			ContentHTML:       msg.ContentHTML,
 			SenderType:        string(msg.SenderType),
 			SenderID:          msg.SenderID,
+			MessageType:       string(msg.MessageType),
+			Direction:         string(msg.Direction),
 			Subject:           subject,
 			SentAt:            msg.SentAt,
 			IsInternal:        msg.IsInternal,
