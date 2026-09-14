@@ -14,6 +14,7 @@ public class EmailOutboundEvent {
     private String eventId;
     private String tenantId;
     private String conversationId;
+    private String senderId;
     private String mailboxConnectionId;
     private String mailboxEmail;
 
@@ -27,6 +28,7 @@ public class EmailOutboundEvent {
 
     private String inReplyTo;
     private String references;
+    private String replyToMessageId;
 
     private List<EmailReplyAttachment> attachments;
 }

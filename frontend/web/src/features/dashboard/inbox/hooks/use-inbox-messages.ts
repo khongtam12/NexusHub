@@ -5,6 +5,7 @@ import { CardChannel } from "../types/inbox.types";
 import { formatTimestamp } from "../utils/inbox-helpers";
 import { ConversationDetailItem, ConversationListItem, conversationService } from "@/services/conversation.service";
 import { toast } from "@/components/ui/toast";
+import { buildEmailReplyTarget, EmailReplyTarget } from "../utils/email-reply-target";
 
 interface UseInboxMessagesOptions {
   selectedConvId: string;
@@ -43,8 +44,31 @@ export function useInboxMessages({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [composerMode, setComposerMode] = useState<"reply" | "internal_note">("reply");
   const [mentionedAgentIds, setMentionedAgentIds] = useState<string[]>([]);
-
+  const [emailReplyTarget, setEmailReplyTarget] = useState<EmailReplyTarget | null>(null);
   // Load 20 newest messages when selecting a new conversation
+
+  const reloadLatestMessages = useCallback(async (conversationId: string) => {
+    if (!conversationId) return;
+    const result = await messageService.getMessagesByConversation(conversationId, 20);
+    setMessages(result.messages);
+    setHasMore(result.hasMore);
+  }, []);
+
+  const handleReplyEmailMessage = useCallback((message: Message) => {
+    const target = buildEmailReplyTarget(message);
+
+    if (!target) {
+      toast.error("This email cannot be replied to because it is missing email headers.");
+      return;
+    }
+
+    setEmailReplyTarget(target);
+  }, []);
+
+  useEffect(() => {
+    setEmailReplyTarget(null);
+  }, [selectedConversation?.id]);
+
   useEffect(() => {
     let isMounted = true;
 
@@ -64,14 +88,9 @@ export function useInboxMessages({
     setHasMore(false);
 
     const conversationId = selectedConvId;
-    messageService
-      .getMessagesByConversation(conversationId, 20)
+    reloadLatestMessages(conversationId)
       .then((result) => {
-        if (isMounted) {
-          setMessages(result.messages);
-          setHasMore(result.hasMore);
-          setIsLoadingMessages(false);
-        }
+        if (isMounted) setIsLoadingMessages(false);
       })
       .catch(() => {
         if (isMounted) setIsLoadingMessages(false);
@@ -81,7 +100,20 @@ export function useInboxMessages({
       isMounted = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedConvId]);
+  }, [selectedConvId, reloadLatestMessages]);
+
+  const handleEmailSent = useCallback(() => {
+    const conversationId = selectedConvId;
+    if (!conversationId) return;
+
+    [0, 800, 2000, 4000].forEach((delayMs) => {
+      window.setTimeout(() => {
+        reloadLatestMessages(conversationId).catch(() => {
+          // Outbound message save is asynchronous; ignore transient refresh failures.
+        });
+      }, delayMs);
+    });
+  }, [selectedConvId, reloadLatestMessages]);
 
   // Scroll to bottom on initial message load or when new message arrives
   useEffect(() => {
@@ -495,5 +527,9 @@ export function useInboxMessages({
     handleSendMessage,
     handleToggleReaction,
     handleJumpToQuotedMessage,
+    emailReplyTarget,
+    onReplyEmailMessage: handleReplyEmailMessage,
+    onCancelEmailReply: () => setEmailReplyTarget(null),
+    onEmailSent: handleEmailSent,
   };
 }

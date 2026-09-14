@@ -16,6 +16,7 @@ public class EmailSentEvent {
 
     private String tenantId;
     private String conversationId;
+    private String senderId;
     private String mailboxConnectionId;
     private String mailboxEmail;
 
@@ -29,6 +30,7 @@ public class EmailSentEvent {
 
     private String inReplyTo;
     private String references;
+    private String replyToMessageId;
 
     private List<EmailAttachmentDto> attachments;
 

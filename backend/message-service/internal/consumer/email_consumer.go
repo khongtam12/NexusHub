@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/rabbitmq/amqp091-go"
@@ -301,7 +302,7 @@ func mapAttachments(src []dto.EmailAttachmentPayload) []domain.Attachment {
 
 func mapOutboundAttachments(src []dto.EmailAttachmentDto) []domain.Attachment {
 	if len(src) == 0 {
-		return nil
+		return []domain.Attachment{}
 	}
 
 	out := make([]domain.Attachment, 0, len(src))
@@ -374,6 +375,7 @@ func (c *EmailConsumer) handleOutboundMessage(
 
 		Direction:   domain.DirectionOutbound,
 		SenderType:  domain.SenderAgent,
+		SenderID:    event.SenderID,
 		MessageType: domain.MessageTypeEmail,
 
 		Content:     event.TextBody,
@@ -387,14 +389,28 @@ func (c *EmailConsumer) handleOutboundMessage(
 			"subject":             event.Subject,
 			"mailboxEmail":        event.MailboxEmail,
 			"mailboxConnectionId": event.MailboxConnectionID,
-			"providerMessageId":   event.ProviderMessageID,
-			"senderType":          event.SenderType,
+			"messageId":           event.ProviderMessageID,
+			"inReplyTo":           event.InReplyTo,
+			"references":          event.References,
 		},
 
 		DeliveryStatus: domain.DeliveryStatusDelivered,
 		SentAt:         event.SentAt.Time,
 		CreatedAt:      time.Now().UTC(),
 		UpdatedAt:      time.Now().UTC(),
+	}
+	if event.ReplyToMessageID != "" {
+		replyContent := strings.TrimSpace(event.Subject)
+		if replyContent == "" {
+			replyContent = "(no subject)"
+		}
+		message.Reply = domain.Reply{
+			OriginalMessageID: event.ReplyToMessageID,
+			SenderName:        "Original email",
+			MessageType:       string(domain.MessageTypeEmail),
+			Content:           replyContent,
+			Attachments:       []domain.Attachment{},
+		}
 	}
 
 	ctx, cancel := context.WithTimeout(

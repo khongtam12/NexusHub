@@ -473,7 +473,10 @@ public class ConversationService {
 
         private String resolveContactName(ContactResponse contact) {
                 if (contact.getName() != null && !contact.getName().isBlank()) {
-                        return contact.getName();
+                        String cleaned = cleanEmailDisplayName(contact.getName());
+                        if (!cleaned.isBlank()) {
+                                return cleaned;
+                        }
                 }
 
                 if (contact.getEmail() != null && !contact.getEmail().isBlank()) {
@@ -485,6 +488,17 @@ public class ConversationService {
                 }
 
                 return resolveFallbackContactName(contact.getId());
+        }
+
+        private String cleanEmailDisplayName(String rawName) {
+                if (rawName == null) {
+                        return "";
+                }
+                String cleaned = rawName;
+                if (cleaned.contains("<")) {
+                        cleaned = cleaned.substring(0, cleaned.indexOf('<')).trim();
+                }
+                return cleaned.replaceAll("^\"|\"$", "").trim();
         }
 
         private String resolveFallbackContactName(String contactId) {

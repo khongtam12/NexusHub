@@ -71,6 +71,7 @@ function InboxPageContent() {
     handleLoadMoreConversations,
     handleAssignAgent,
     handleChangeTeamInbox,
+
   } = useInboxConversations({
     inboxCategory,
     inboxView,
@@ -98,6 +99,10 @@ function InboxPageContent() {
     handleSendMessage,
     handleToggleReaction,
     handleJumpToQuotedMessage,
+    emailReplyTarget,
+    onReplyEmailMessage,
+    onCancelEmailReply,
+
   } = useInboxMessages({
     selectedConvId,
     selectedConversation,
@@ -207,6 +212,9 @@ function InboxPageContent() {
           sendCommand={sendCommand}
           presenceEnabled={activeConversation?.presenceEnabled ?? true}
           aiProcessingStep={aiProcessingStep}
+          emailReplyTarget={emailReplyTarget}
+          onReplyEmailMessage={onReplyEmailMessage}
+          onCancelEmailReply={onCancelEmailReply}
 
         />
 

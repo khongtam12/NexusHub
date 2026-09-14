@@ -13,6 +13,7 @@ public class EmailOutboundMessageSaveEvent {
     private String eventId;
     private String tenantId;
     private String conversationId;
+    private String senderId;
 
     private String providerMessageId;
     private String mailboxConnectionId;
@@ -21,6 +22,9 @@ public class EmailOutboundMessageSaveEvent {
     private String subject;
     private String textBody;
     private String htmlBody;
+    private String inReplyTo;
+    private String references;
+    private String replyToMessageId;
 
     private List<EmailAttachmentDto> attachments;
 

@@ -32,6 +32,7 @@ public class EmailSentEventPublisher {
                         .outboundEventId(outboundEvent.getEventId())
                         .tenantId(outboundEvent.getTenantId())
                         .conversationId(outboundEvent.getConversationId())
+                        .senderId(outboundEvent.getSenderId())
                         .mailboxConnectionId(
                                 outboundEvent.getMailboxConnectionId()
                         )
@@ -44,6 +45,7 @@ public class EmailSentEventPublisher {
                         .htmlBody(outboundEvent.getHtmlBody())
                         .inReplyTo(outboundEvent.getInReplyTo())
                         .references(outboundEvent.getReferences())
+                        .replyToMessageId(outboundEvent.getReplyToMessageId())
                         .attachments(outboundEvent.getAttachments())
                         .provider(provider)
                         .providerMessageId(result.getProviderMessageId())

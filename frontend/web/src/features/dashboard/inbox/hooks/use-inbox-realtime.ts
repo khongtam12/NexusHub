@@ -119,14 +119,17 @@ export function useInboxRealtime({
 
         const senderType = incomingData.senderType || incomingData.sender_type || "CUSTOMER";
         const rawContent = incomingData.content || incomingData.text || "";
+        const subject = typeof incomingData.subject === "string" ? incomingData.subject.trim() : "";
         const contentHtml = incomingData.contentHtml || incomingData.content_html || "";
         const attachments = (incomingData.attachments || []) as Attachment[];
         const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
         const isAgentSender = senderType === "AGENT" || incomingData.senderId === userId;
         const nowIso = payload.timestamp || new Date().toISOString();
         const mentionedAgentIds = (incomingData.mentionedAgentIds || incomingData.mentionedAgentIDs || []) as string[];
+        const msgType = incomingData.messageType || incomingData.message_type || (hasAttachments ? "MEDIA" : "TEXT");
+        const isEmailMessage = msgType === "EMAIL";
 
-        const displayContent =
+        const messageContent =
           rawContent ||
           (hasAttachments
             ? attachments.some(
@@ -137,7 +140,10 @@ export function useInboxRealtime({
               ? "[Image]"
               : "[Attachment]"
             : "");
-        const msgType = incomingData.messageType || incomingData.message_type || (hasAttachments ? "MEDIA" : "TEXT");
+        const conversationPreview =
+          isEmailMessage && subject
+            ? subject
+            : messageContent;
 
         const isInternalMsg = Boolean(incomingData.isInternal || incomingData.is_internal);
 
@@ -152,7 +158,7 @@ export function useInboxRealtime({
               {
                 id: incomingMsgId || `msg-${Date.now()}`,
                 conversation_id: targetId,
-                content: displayContent,
+                content: messageContent,
                 content_html: contentHtml,
                 sender_type: senderType,
                 direction: (isInternalMsg || senderType === "SYSTEM")
@@ -182,7 +188,7 @@ export function useInboxRealtime({
             const shouldUpdateContent = !inboxView.isMentions || isMentioningMe;
             return {
               ...current,
-              lastMessageContent: shouldUpdateContent ? displayContent : current.lastMessageContent,
+              lastMessageContent: shouldUpdateContent ? conversationPreview : current.lastMessageContent,
               lastMessageSentAt: nowIso,
               lastMessageSenderType: senderType,
               unreadCount:
@@ -204,7 +210,7 @@ export function useInboxRealtime({
               reconcileConversationInVisibleList(updatedList, item.id, inboxView, currentAgentId, (current) => ({
                 ...(current || item),
                 ...item,
-                lastMessageContent: displayContent,
+                lastMessageContent: conversationPreview,
                 lastMessageSentAt: nowIso,
                 lastMessageSenderType: senderType,
                 unreadCount:
@@ -223,7 +229,7 @@ export function useInboxRealtime({
             (c) => c.id === targetId || (targetId && c.id.toLowerCase() === targetId.toLowerCase())
           );
           const contactName = targetConv?.contactName || incomingData.senderName || "New customer";
-          const messageSnippet = displayContent || rawContent || "New message";
+          const messageSnippet = conversationPreview || rawContent || "New message";
 
           if (targetId !== selectedConvId || document.hidden) {
             showToast({

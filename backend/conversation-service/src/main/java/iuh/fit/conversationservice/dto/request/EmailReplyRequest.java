@@ -18,6 +18,8 @@ public class EmailReplyRequest {
 
     private String inReplyTo;
     private String references;
+    private String replyToMessageId;
+    private String senderId;
 
     private List<EmailReplyAttachment> attachments;
 }

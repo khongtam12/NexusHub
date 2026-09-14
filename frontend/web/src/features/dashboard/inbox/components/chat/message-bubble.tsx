@@ -67,6 +67,13 @@ export function MessageBubble({
 
   const hasBody = Boolean(message.content_html?.trim() || message.content?.trim());
   const isLongMessage = plainText.length > 600;
+  const payloadSubject =
+    typeof message.payload?.subject === "string" ? message.payload.subject.trim() : "";
+  const shouldShowEmailSubject = message.message_type === "EMAIL" && Boolean(payloadSubject);
+  const hasReplyPreview = Boolean(
+    message.reply?.original_message_id?.trim() || message.reply?.content?.trim()
+  );
+  const replyPreview = message.reply?.content?.trim() || payloadSubject || "(no subject)";
 
   const reactionGroups = useMemo(() => {
     if (!message.reactions || message.reactions.length === 0) return [];
@@ -170,7 +177,7 @@ export function MessageBubble({
             ))}
           {onReplyMessage && (
             <button
-              onClick={() => onReplyMessage(message)}
+              onClick={() => onReplyMessage?.(message)}
               className="h-6 px-2 rounded-full hover:bg-sky-500/30 text-sky-300 flex items-center gap-1 text-[11px] font-semibold transition cursor-pointer border-l border-white/10"
               title="Reply to this message"
             >
@@ -211,7 +218,9 @@ export function MessageBubble({
           </div>
         )}
 
-        {message.reply && message.reply.content && (
+
+
+        {hasReplyPreview && message.reply && (
           <div
             onClick={() =>
               message.reply?.original_message_id &&
@@ -224,8 +233,18 @@ export function MessageBubble({
               <span>{message.reply.sender_name || "Original message"}</span>
             </div>
             <div className="text-[11px] text-slate-300/90 italic truncate leading-snug">
-              "{message.reply.content}"
+              "{replyPreview}"
             </div>
+          </div>
+        )}
+        {shouldShowEmailSubject && (
+          <div className="mb-2 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] leading-snug">
+            <span className={isAgent ? "font-bold text-sky-100/80" : "font-bold text-slate-300"}>
+              Subject:
+            </span>{" "}
+            <span className={isAgent ? "text-white/95" : "text-slate-100"}>
+              {payloadSubject}
+            </span>
           </div>
         )}
 
@@ -236,11 +255,11 @@ export function MessageBubble({
               style={
                 !isExpanded && isLongMessage
                   ? {
-                      maxHeight: "260px",
-                      overflow: "hidden",
-                      WebkitMaskImage: "linear-gradient(to bottom, black 65%, transparent 100%)",
-                      maskImage: "linear-gradient(to bottom, black 65%, transparent 100%)",
-                    }
+                    maxHeight: "260px",
+                    overflow: "hidden",
+                    WebkitMaskImage: "linear-gradient(to bottom, black 65%, transparent 100%)",
+                    maskImage: "linear-gradient(to bottom, black 65%, transparent 100%)",
+                  }
                   : {}
               }
             >

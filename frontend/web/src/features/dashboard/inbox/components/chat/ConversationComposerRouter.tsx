@@ -2,17 +2,23 @@
 
 import type { ReactNode } from "react";
 import { EmailComposer } from "./EmailComposer";
+import { EmailReplyTarget } from "../../utils/email-reply-target";
 
 type ConversationComposerRouterProps = {
   isEmail: boolean;
   conversationId: string;
   customerEmail: string;
   originalSubject?: string | null;
+  originalMessageId?: string | null;
+  originalReferences?: string | null;
+  senderId?: string;
   emailChannelCanSend?: boolean;
   emailChannelStatus?: string | null;
   emailChannelUnavailableReason?: string | null;
   onEmailSent?: () => void;
   children: ReactNode;
+  emailReplyTarget?: EmailReplyTarget | null;
+  onCancelEmailReply?: () => void;
 };
 
 function EmailChannelLockedComposer({
@@ -57,11 +63,16 @@ export function ConversationComposerRouter({
   conversationId,
   customerEmail,
   originalSubject,
+  originalMessageId,
+  originalReferences,
+  senderId,
   emailChannelCanSend = true,
   emailChannelStatus,
   emailChannelUnavailableReason,
   onEmailSent,
   children,
+  emailReplyTarget,
+  onCancelEmailReply,
 }: ConversationComposerRouterProps) {
   if (isEmail) {
     if (!emailChannelCanSend) {
@@ -75,10 +86,14 @@ export function ConversationComposerRouter({
 
     return (
       <EmailComposer
-        key={conversationId}
         conversationId={conversationId}
-        customerEmail={customerEmail}
-        originalSubject={originalSubject}
+        customerEmail={emailReplyTarget?.from || customerEmail}
+        originalSubject={emailReplyTarget?.subject || originalSubject}
+        originalMessageId={emailReplyTarget?.providerMessageId || originalMessageId}
+        originalReferences={emailReplyTarget?.references || originalReferences}
+        replyTarget={emailReplyTarget}
+        senderId={senderId}
+        onCancelReply={onCancelEmailReply}
         onSent={onEmailSent}
       />
     );
