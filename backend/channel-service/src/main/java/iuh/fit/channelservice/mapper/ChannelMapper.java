@@ -1,6 +1,7 @@
 package iuh.fit.channelservice.mapper;
 
 import iuh.fit.channelservice.client.WorkspaceClient;
+import iuh.fit.channelservice.dto.response.EmailChannelVerificationResponse;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.model.TenantChannel;
 import lombok.RequiredArgsConstructor;
@@ -68,6 +69,17 @@ public class ChannelMapper {
                 .config(tenantChannel.getConfig())
                 .isActive(tenantChannel.isActive())
                 .embedScriptSnippet(snippet)
+                .build();
+    }
+
+    public EmailChannelVerificationResponse toChannelEmailResponse(TenantChannel tenantChannel) {
+        return EmailChannelVerificationResponse.builder()
+                .channelId(tenantChannel.getId())
+                .tenantId(tenantChannel.getTenantId())
+                .channelType(tenantChannel.getChannelType())
+                .displayName(tenantChannel.getDisplayName())
+                .config(tenantChannel.getConfig())
+                .isActive(tenantChannel.isActive())
                 .build();
     }
 }

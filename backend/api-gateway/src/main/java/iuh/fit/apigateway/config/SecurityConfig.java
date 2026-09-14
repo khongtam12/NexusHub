@@ -45,6 +45,8 @@ public class SecurityConfig {
                                 "/widget.js",
                                 "/api/v1/public/widget/**",
                                 "/api/v1/knowledge/public/**",
+                                "api/v1/mailboxes/send-test",
+                                "/api/v1/conversations/{conversationId}/email/reply",
                                 "/ws",
                                 "/ws/**"))
                                 .csrf(csrfSpec -> csrfSpec.disable())

@@ -25,6 +25,7 @@ public class GithubConnection {
     @Column(name = "installation_id", nullable = false)
     private String installationId;
 
+
     @Column(name = "github_account_login", nullable = false)
     private String githubAccountLogin;
 
@@ -36,6 +37,7 @@ public class GithubConnection {
 
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
 
     @PrePersist
     @PreUpdate

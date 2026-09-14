@@ -26,7 +26,9 @@ public class ConversationDetailResponse {
     private String contactType;
     private String contactStatus;
     private LocalDateTime contactLastActivityAt;
+    private String emailFrom;
     private String channelType;
+    private String channelId;
     private ConversationStatus status;
     private String assignedAgentId;
     private LocalDateTime createdAt;
@@ -44,4 +46,11 @@ public class ConversationDetailResponse {
     private Integer version;
     private Boolean selfAssignOnReply;
     private Boolean presenceEnabled;
+    private String emailChannelId;
+    private String emailChannelStatus;
+    private Boolean emailChannelCanSend;
+    private String emailChannelUnavailableReason;
+    private String channelStatus;
+    private Boolean channelCanSend;
+    private String channelUnavailableReason;
 }

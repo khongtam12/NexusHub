@@ -42,6 +42,7 @@ import java.security.SecureRandom;
 import java.text.ParseException;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 
@@ -237,7 +238,7 @@ public class AuthenticationService {
         OtpVerification otp = otpVerificationRepository
                 .findByEmailAndOtpCodeAndIsUsedFalse(request.getEmail(), request.getOtpCode())
                 .orElseThrow(() -> new AppException(ErrorCode.INVALID_OTP));
-        if (otp.getExpiryTime().isBefore(LocalDateTime.now())) {
+        if (otp.getExpiryTime().isBefore(LocalDateTime.now(ZoneOffset.UTC))) {
             throw new AppException(ErrorCode.INVALID_OTP);
         }
         otp.setUsed(true);
@@ -264,7 +265,7 @@ public class AuthenticationService {
         OtpVerification otp = OtpVerification.builder()
                 .email(email)
                 .otpCode(otpCode)
-                .expiryTime(LocalDateTime.now().plusMinutes(5))
+                .expiryTime(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5))
                 .isUsed(false)
                 .build();
         otpVerificationRepository.save(otp);
@@ -411,12 +412,12 @@ public class AuthenticationService {
             throw new AppException(ErrorCode.UNAUTHENTICATED);
         }
 
-        if (storedToken.getExpiresAt().isBefore(LocalDateTime.now())) {
+        if (storedToken.getExpiresAt().isBefore(LocalDateTime.now(ZoneOffset.UTC))) {
             throw new AppException(ErrorCode.UNAUTHENTICATED);
         }
 
         // Thu hồi token cũ
-        storedToken.setRevokedAt(LocalDateTime.now());
+        storedToken.setRevokedAt(LocalDateTime.now(ZoneOffset.UTC));
         refreshTokenRepository.save(storedToken);
 
         User user = userRepository.findById(userId)
@@ -439,7 +440,7 @@ public class AuthenticationService {
             JWTClaimsSet claims = verifyRefreshToken(rawRefreshToken);
             String jti = claims.getJWTID();
             refreshTokenRepository.findByJti(jti).ifPresent(t -> {
-                t.setRevokedAt(LocalDateTime.now());
+                t.setRevokedAt(LocalDateTime.now(ZoneOffset.UTC));
                 refreshTokenRepository.save(t);
             });
         } catch (Exception e) {
@@ -534,7 +535,7 @@ public class AuthenticationService {
     @Transactional
     protected String generateRefreshTokenAndSave(User user) {
         String jti = UUID.randomUUID().toString();
-        LocalDateTime expiresAt = LocalDateTime.now().plus(REFRESH_TOKEN_DAYS, ChronoUnit.DAYS);
+        LocalDateTime expiresAt = LocalDateTime.now(ZoneOffset.UTC).plus(REFRESH_TOKEN_DAYS, ChronoUnit.DAYS);
 
         JWSHeader header = new JWSHeader(JWSAlgorithm.HS512);
         JWTClaimsSet claimsSet = new JWTClaimsSet.Builder()

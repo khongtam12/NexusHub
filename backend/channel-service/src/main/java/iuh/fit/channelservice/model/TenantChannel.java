@@ -5,6 +5,7 @@ import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.LocalDateTime;
 import java.util.Map;
 
 @Getter
@@ -37,4 +38,6 @@ public class TenantChannel {
 
     @Column(name = "is_active", nullable = false)
     private boolean isActive;
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
 }

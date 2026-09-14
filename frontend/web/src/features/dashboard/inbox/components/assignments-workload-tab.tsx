@@ -14,14 +14,14 @@ export function AssignmentsWorkloadTab() {
                 </div>
                 <h2 className="text-sm font-bold text-white mb-2">Stay in control with workload management</h2>
                 <p className="text-xs text-slate-400 max-w-md leading-relaxed mb-6">
-                    Phân bổ tự động hội thoại thông minh theo tải lượng công việc thực tế của từng nhân viên. Tránh tình trạng quá tải hoặc phân phối không đều.
+                    Automatically distribute conversations based on each teammate's real workload. Avoid overload and uneven assignment.
                 </p>
                 <div className="flex gap-4">
                     <button className="rounded-md bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-500 transition">
                         Get the feature
                     </button>
                     <button className="text-xs font-bold text-slate-400 hover:text-white transition">
-                        Tìm hiểu Workload management
+                    Learn about workload management
                     </button>
                 </div>
             </div>

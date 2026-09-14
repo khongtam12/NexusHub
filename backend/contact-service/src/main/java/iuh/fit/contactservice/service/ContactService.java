@@ -20,6 +20,7 @@ import iuh.fit.contactservice.repository.ChannelRepository;
 import iuh.fit.contactservice.repository.CompanyRepository;
 import iuh.fit.contactservice.repository.ContactNoteRepository;
 import iuh.fit.contactservice.repository.ContactRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -36,6 +37,7 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
+@Slf4j
 public class ContactService {
     private final ContactRepository contactRepository;
     private final ContactMapper contactMapper;
@@ -279,9 +281,8 @@ public class ContactService {
             }
         }
 
-        Optional<Contact> existing = contactRepository.findByTenantAndChannelUser(
+        Optional<Contact> existing = contactRepository.findByTenantAndlUser(
                 request.getTenantId(),
-                targetChannelType,
                 request.getGuestId());
         if (existing.isPresent()) {
             Contact contact = existing.get();
@@ -468,6 +469,47 @@ public class ContactService {
         }
         return ids.size();
     }
+    @Transactional
+    public String getOrCreateEmailContact(String tenantId, String email, String name) {
+        Optional<Contact> existing = contactRepository.findFirstByTenantIdAndEmail(tenantId, email);
+        if (existing.isPresent()) {
+            return existing.get().getId();
+        }
+
+        String cleanedName = name;
+        if (cleanedName != null) {
+            if (cleanedName.contains("<")) {
+                cleanedName = cleanedName.substring(0, cleanedName.indexOf('<')).trim();
+            }
+            cleanedName = cleanedName.replaceAll("^\"|\"$", "").trim();
+        }
+        if (cleanedName == null || cleanedName.isBlank()) {
+            cleanedName = email;
+        }
+
+
+        Contact newContact = Contact.builder()
+                .tenantId(tenantId)
+                .name(cleanedName)
+                .email(email)
+                .type(ContactType.IDENTIFIED)
+                .status(ContactStatus.ACTIVE)
+                .build();
+
+        ContactChannel channelMapping = ContactChannel.builder()
+                .channelType(ChannelType.EMAIL)
+                .externalUserId(email)
+                .contact(newContact)
+                .build();
+
+        newContact.getChannels().add(channelMapping);
+        Contact saved = contactRepository.save(newContact);
+        channelRepository.save(channelMapping);
+
+        log.info("[contact-service] Created new email contact: id={}, email={}", saved.getId(), email);
+        return saved.getId();
+    }
+
 
     @Transactional(readOnly = true)
     public void exportContacts(String tenantId, ContactStatus status, ContactType type, String q,

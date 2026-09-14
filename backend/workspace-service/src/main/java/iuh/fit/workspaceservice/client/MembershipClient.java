@@ -1,7 +1,7 @@
 package iuh.fit.workspaceservice.client;
 
 import iuh.fit.workspaceservice.dto.request.CreateTenantMemberRequest;
-import iuh.fit.workspaceservice.model.TenantMemberResponse;
+import iuh.fit.workspaceservice.dto.response.TenantMemberResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;

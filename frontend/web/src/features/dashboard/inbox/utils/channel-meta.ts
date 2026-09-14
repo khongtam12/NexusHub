@@ -10,7 +10,7 @@ export function getChannelMeta(channelType?: string): ChannelMeta {
   const normalized = (channelType || "messenger").toLowerCase();
   if (normalized === "email") {
     return {
-      icon: "✉️",
+      icon: "📩",
       label: "Email",
       badgeBg: "bg-indigo-600",
       textColor: "text-indigo-400",

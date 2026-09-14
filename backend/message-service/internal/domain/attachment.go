@@ -7,4 +7,7 @@ type Attachment struct {
 	FileSizeByte int64  `json:"file_size_byte" bson:"file_size_byte"`
 	MimeType     string `json:"mime_type" bson:"mime_type"`
 	FileURL      string `json:"file_url" bson:"file_url"`
+	ContentID    string `json:"content_id" bson:"content_id"`
+	Disposition  string `json:"disposition" bson:"disposition"`
+	Inline       bool   `json:"inline" bson:"is_inline,omitempty"`
 }

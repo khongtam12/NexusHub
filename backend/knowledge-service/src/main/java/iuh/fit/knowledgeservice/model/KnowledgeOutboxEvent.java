@@ -23,11 +23,14 @@ public class KnowledgeOutboxEvent {
     @Column(name = "tenant_id", nullable = false)
     private String tenantId;
 
+
     @Column(name = "aggregate_id", nullable = false)
     private String aggregateId;
 
+
     @Column(name = "event_type", nullable = false)
     private String eventType;
+
 
     @Column(name = "payload", nullable = false, columnDefinition = "TEXT")
     private String payload;
@@ -40,6 +43,7 @@ public class KnowledgeOutboxEvent {
     @Column(nullable = false)
     @Builder.Default
     private int attempts = 0;
+
 
     @Column(name = "max_attempts", nullable = false)
     @Builder.Default

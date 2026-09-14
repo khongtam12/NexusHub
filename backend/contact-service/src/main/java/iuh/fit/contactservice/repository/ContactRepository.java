@@ -33,6 +33,13 @@ public interface ContactRepository extends JpaRepository<Contact, String> {
             @Param("externalUserId") String externalUserId
     );
 
+
+    @Query("SELECT c FROM Contact c JOIN c.channels cc WHERE c.tenantId = :tenantId  AND cc.externalUserId = :externalUserId")
+    Optional<Contact> findByTenantAndlUser(
+            @Param("tenantId") String tenantId,
+            @Param("externalUserId") String externalUserId
+    );
+
     @Query("SELECT c FROM Contact c LEFT JOIN FETCH c.company WHERE c.tenantId = :tenantId "
             + "AND (:status IS NULL OR c.status = :status) "
             + "AND (:type IS NULL OR c.type = :type) "

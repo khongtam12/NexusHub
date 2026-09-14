@@ -16,17 +16,20 @@ func NewRealtimeService(hub *realtime.Hub) *RealtimeService {
 	return &RealtimeService{hub: hub}
 }
 
-func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspaceID, content, senderType, senderID, messageType string, direction string, reply *domain.Reply, attachments []domain.Attachment, isInternal bool, mentionedAgentIDs []string) {
+func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspaceID, content, contentHTML, senderType, senderID, subject, messageType string, direction string, reply *domain.Reply, attachments []domain.Attachment, isInternal bool, mentionedAgentIDs []string) {
 	event := dto.RealtimeEvent{
 		Type:        "message.created",
 		Scope:       "conversation",
 		ScopeID:     conversationID,
 		WorkspaceID: workspaceID,
-		Timestamp:   time.Now(),
+		Timestamp:   time.Now().UTC(),
 		Data: map[string]any{
 			"messageId":         msgID,
 			"id":                msgID,
 			"content":           content,
+			"subject":           subject,
+			"contentHtml":       contentHTML,
+			"content_html":      contentHTML,
 			"senderType":        senderType,
 			"sender_type":       senderType,
 			"senderId":          senderID,
@@ -78,7 +81,7 @@ func (s *RealtimeService) BroadcastConversationUpdated(conversationID, workspace
 		Scope:       "conversation",
 		ScopeID:     conversationID,
 		WorkspaceID: workspaceID,
-		Timestamp:   time.Now(),
+		Timestamp:   time.Now().UTC(),
 		Data:        data,
 	}
 
@@ -108,7 +111,7 @@ func (s *RealtimeService) BroadcastAIProcessEvent(conversationID string, payload
 		Type:      "ai.process",
 		Scope:     "conversation",
 		ScopeID:   conversationID,
-		Timestamp: time.Now(),
+		Timestamp: time.Now().UTC(),
 		Data:      payload,
 	}
 	s.hub.Broadcast("conversation:"+conversationID, event)

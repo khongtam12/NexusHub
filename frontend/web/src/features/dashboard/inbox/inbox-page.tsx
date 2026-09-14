@@ -8,9 +8,8 @@ import { MessageToastProvider } from "@/components/notifications/message-toast-p
 
 import { InboxSidebar } from "./components/inbox-sidebar";
 import { ConversationList } from "./components/conversation-list";
-import { ChatStream } from "./components/chat-stream";
+import { ChatStream } from "./components/chat/chat-stream";
 import { InboxDetailsSidebar } from "./components/inbox-details-sidebar";
-import { ImageModal } from "./components/image-modal";
 import { NotificationBanner } from "./components/notification-banner";
 
 import { useInboxCategory } from "./hooks/use-inbox-category";
@@ -22,7 +21,7 @@ import { getInboxCategoryInfo, formatTimestamp } from "./utils/inbox-helpers";
 
 function InboxPageContent() {
   const { user } = useAuthStore();
-  const currentAgentId = user?.agentId || user?.id || "agent-777";
+  const currentAgentId = user?.agentId || user?.id || "";
   const tenantId = user?.lastActiveTenantId || (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") || "" : "");
 
   const { permission, requestPermission } = useBrowserNotification();
@@ -93,7 +92,6 @@ function InboxPageContent() {
     replyingToMessage,
     setReplyingToMessage,
     highlightedMessageId,
-    allConversationImages,
     messagesEndRef,
     topSentinelRef,
     scrollContainerRef,
@@ -129,8 +127,6 @@ function InboxPageContent() {
   const [detailsTab, setDetailsTab] = useState<"details" | "copilot">("details");
   const [detailsWidth, setDetailsWidth] = useState<number>(280);
   const [isResizingDetails, setIsResizingDetails] = useState<boolean>(false);
-  const [activeModalImageId, setActiveModalImageId] = useState<string | null>(null);
-
   const handleMouseDownDetailsResize = (e: React.MouseEvent) => {
     e.preventDefault();
     setIsResizingDetails(true);
@@ -197,7 +193,6 @@ function InboxPageContent() {
           scrollContainerRef={scrollContainerRef}
           topSentinelRef={topSentinelRef}
           formatTimestamp={formatTimestamp}
-          onOpenImageModal={(imageId) => setActiveModalImageId(imageId)}
           onToggleReaction={handleToggleReaction}
           onReplyMessage={(msg) => setReplyingToMessage(msg)}
           onSelectQuotedMessage={handleJumpToQuotedMessage}
@@ -228,20 +223,6 @@ function InboxPageContent() {
           style={{ width: `${detailsWidth}px` }}
         />
 
-        <ImageModal
-          isOpen={!!activeModalImageId}
-          images={allConversationImages}
-          currentIndex={Math.max(
-            0,
-            allConversationImages.findIndex((img) => img.id === activeModalImageId)
-          )}
-          onClose={() => setActiveModalImageId(null)}
-          onSelectIndex={(index) => {
-            if (allConversationImages[index]) {
-              setActiveModalImageId(allConversationImages[index].id);
-            }
-          }}
-        />
       </div>
     </div>
   );

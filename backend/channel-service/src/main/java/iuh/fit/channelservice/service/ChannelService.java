@@ -1,23 +1,34 @@
 package iuh.fit.channelservice.service;
 
+import iuh.fit.channelservice.dto.event.EmailChannelLifecycleEvent;
+import iuh.fit.channelservice.exception.EmailChannelConflictException;
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
 import iuh.fit.channelservice.dto.request.UpdateChannelRequest;
+import iuh.fit.channelservice.dto.response.ChannelStatusResponse;
+import iuh.fit.channelservice.dto.response.EmailChannelStatusResponse;
+import iuh.fit.channelservice.dto.response.EmailChannelVerificationResponse;
+import iuh.fit.channelservice.dto.response.EmailChannelResponse;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
+import iuh.fit.channelservice.dto.response.TeamInboxResponse;
 import iuh.fit.channelservice.mapper.ChannelMapper;
+import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.client.ConversationClient;
 import iuh.fit.channelservice.client.WorkspaceClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
-
+import iuh.fit.channelservice.config.EmailChannelLifecycleRabbitConfig;
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -26,13 +37,19 @@ public class ChannelService {
     private final ChannelMapper channelMapper;
     private final WorkspaceClient workspaceClient;
     private final ConversationClient conversationClient;
-
-    @Transactional
+    private  final RabbitTemplate   rabbitTemplate;
+   @Transactional
     public ChannelResponse createChannel(CreateChannelRequest request) {
         Map<String, Object> config = request.getConfig() != null ? new HashMap<>(request.getConfig()) : new HashMap<>();
         if (request.getDomain() != null) config.put("domain", request.getDomain());
         if (request.getTargetInboxId() != null) config.put("targetInboxId", request.getTargetInboxId());
-
+        if (request.getChannelType() == ChannelType.EMAIL) {
+            validateEmailConfig(config);
+            config.putIfAbsent("mailboxEmail", config.get("email"));
+            config.putIfAbsent("replyTo", config.get("email"));
+            normalizeEmailConfig(config);
+            assertMailboxNotUsedByAnotherChannel(config, null);
+        }
         TenantChannel tenantChannel = TenantChannel.builder()
                 .tenantId(request.getTenantId())
                 .channelType(request.getChannelType())
@@ -42,6 +59,7 @@ public class ChannelService {
                 .build();
 
         TenantChannel savedTenantChannel = tenantChannelRepository.save(tenantChannel);
+
         String channelId = savedTenantChannel.getId();
 
         try {
@@ -72,22 +90,219 @@ public class ChannelService {
                 log.info("Saga Step 3: Mapping channelId={} to inboxId={}", channelId, targetInboxId);
                 conversationClient.mapChannelToInbox(request.getTenantId(), targetInboxId, channelId);
             }
-
+            publishEmailChannelLifecycleEvent(
+                    savedTenantChannel,
+                    "EMAIL_CHANNEL_CREATED",
+                    EmailChannelLifecycleRabbitConfig.CREATED_ROUTING_KEY
+            );
             return channelMapper.toChannelResponse(savedTenantChannel);
 
         } catch (Exception ex) {
             log.error("❌ Saga Transaction Failed at Step 2/3! Initiating Rollback for channelId={}", channelId, ex);
 
-            // 🛡️ COMPENSATING ACTION (C1): Hoàn tác xóa Kênh vừa tạo dở khỏi DB 1
+
             try {
                 tenantChannelRepository.deleteById(channelId);
                 log.info("✅ Successfully executed Compensating Action C1: Deleted channelId={}", channelId);
+
+
             } catch (Exception undoEx) {
                 log.error("Critical Failure executing Compensating Action C1 for channelId={}", channelId, undoEx);
             }
 
             throw new RuntimeException("Tạo kênh thất bại: " + ex.getMessage());
         }
+    }
+    private void publishEmailChannelLifecycleEvent(
+            TenantChannel channel,
+            String eventType,
+            String routingKey
+    ) {
+        if (channel == null || channel.getChannelType() != ChannelType.EMAIL) {
+            return;
+        }
+
+        EmailChannelLifecycleEvent event = EmailChannelLifecycleEvent.builder()
+                .eventType(eventType)
+                .tenantId(channel.getTenantId())
+                .channelId(channel.getId())
+                .provider(readString(channel.getConfig(), "mailProvider"))
+                .mailboxEmail(readString(channel.getConfig(), "mailboxEmail"))
+                .active(channel.isActive())
+                .build();
+
+        if (event.getProvider() == null || event.getProvider().isBlank()
+                || event.getMailboxEmail() == null || event.getMailboxEmail().isBlank()) {
+            log.warn("[EMAIL_CHANNEL] Skip lifecycle event because provider/mailboxEmail is missing channelId={} eventType={}",
+                    channel.getId(),
+                    eventType);
+            return;
+        }
+
+        try {
+            rabbitTemplate.convertAndSend(
+                    EmailChannelLifecycleRabbitConfig.EXCHANGE,
+                    routingKey,
+                    event
+            );
+
+            log.info("[EMAIL_CHANNEL] Published lifecycle event type={} channelId={} tenantId={} provider={} mailboxEmail={} active={}",
+                    event.getEventType(),
+                    event.getChannelId(),
+                    event.getTenantId(),
+                    event.getProvider(),
+                    event.getMailboxEmail(),
+                    event.getActive());
+        } catch (AmqpException ex) {
+            // Do not delete a valid channel because RabbitMQ is temporarily unavailable.
+            // A transactional outbox/retry worker should be added for guaranteed delivery.
+            log.error("[EMAIL_CHANNEL] Could not publish lifecycle event channelId={} eventType={}",
+                    channel.getId(),
+                    eventType,
+                    ex);
+        }
+    }
+    private String readString(Map<String, Object> config, String key) {
+        if (config == null || config.get(key) == null) {
+            return null;
+        }
+        return String.valueOf(config.get(key));
+    }
+
+    private void normalizeEmailConfig(Map<String, Object> config) {
+        String email = normalizeEmail(readString(config, "email"));
+        String mailboxEmail = normalizeEmail(readString(config, "mailboxEmail"));
+        String replyTo = normalizeEmail(readString(config, "replyTo"));
+
+        if (email != null) {
+            config.put("email", email);
+        }
+        if (mailboxEmail == null && email != null) {
+            mailboxEmail = email;
+        }
+        if (mailboxEmail != null) {
+            config.put("mailboxEmail", mailboxEmail);
+        }
+        if (replyTo == null && email != null) {
+            replyTo = email;
+        }
+        if (replyTo != null) {
+            config.put("replyTo", replyTo);
+        }
+    }
+
+    private void assertMailboxNotUsedByAnotherActiveChannel(Map<String, Object> config, String excludeChannelId) {
+        String mailboxEmail = resolveMailboxEmail(config);
+
+        boolean alreadyActive = tenantChannelRepository.existsActiveEmailChannelByMailboxEmail(
+                mailboxEmail,
+                excludeChannelId
+        );
+
+        if (alreadyActive) {
+            throw new EmailChannelConflictException(
+                    "Mailbox email is already used by another active email channel"
+            );
+        }
+    }
+
+    private void assertMailboxNotUsedByAnotherChannel(Map<String, Object> config, String excludeChannelId) {
+        String mailboxEmail = resolveMailboxEmail(config);
+
+        boolean alreadyUsed = tenantChannelRepository.existsEmailChannelByMailboxEmail(
+                mailboxEmail,
+                excludeChannelId
+        );
+
+        if (alreadyUsed) {
+            throw new EmailChannelConflictException(
+                    "Mailbox email is already used by another email channel"
+            );
+        }
+    }
+
+    private String resolveMailboxEmail(Map<String, Object> config) {
+        String mailboxEmail = normalizeEmail(readString(config, "mailboxEmail"));
+        if (mailboxEmail == null || mailboxEmail.isBlank()) {
+            mailboxEmail = normalizeEmail(readString(config, "email"));
+        }
+
+        if (mailboxEmail == null || mailboxEmail.isBlank()) {
+            throw new IllegalArgumentException("Mailbox email is required");
+        }
+
+        return mailboxEmail;
+    }
+
+    private String normalizeEmail(String email) {
+        if (email == null || email.isBlank()) {
+            return null;
+        }
+        return email.trim().toLowerCase();
+    }
+
+    private void validateEmailConfig(Map<String, Object> config) {
+        if (config == null) {
+            throw new IllegalArgumentException("Email config is required");
+        }
+
+        String email = normalizeEmail(asString(config.get("email")));
+        String mailProvider = asString(config.get("mailProvider"));
+        String targetInboxId = asString(config.get("targetInboxId"));
+        String connectionStatus = asString(config.get("connectionStatus"));
+
+        if (email == null || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+            throw new IllegalArgumentException("A valid mailbox email is required");
+        }
+        if (mailProvider == null || mailProvider.isBlank()) {
+            throw new IllegalArgumentException("Mail provider is required");
+        }
+        if (!("GMAIL".equalsIgnoreCase(mailProvider)
+                || "MICROSOFT_GRAPH".equalsIgnoreCase(mailProvider)
+                || "IMAP".equalsIgnoreCase(mailProvider))) {
+            throw new IllegalArgumentException("Supported providers are GMAIL, MICROSOFT_GRAPH, and IMAP");
+        }
+        if (targetInboxId == null || targetInboxId.isBlank()) {
+            throw new IllegalArgumentException("A Team Inbox is required for an email channel");
+        }
+        if (!"CONNECTED".equalsIgnoreCase(connectionStatus)) {
+            throw new IllegalArgumentException("Mailbox must be connected before creating an email channel");
+        }
+
+        if ("IMAP".equalsIgnoreCase(mailProvider)) {
+            String imapHost = asString(config.get("imapHost"));
+            Integer imapPort = asInteger(config.get("imapPort"));
+            String imapFolder = asString(config.get("imapFolder"));
+            if (imapHost == null || imapHost.isBlank()) {
+                throw new IllegalArgumentException("IMAP host is required");
+            }
+            if (imapPort == null || imapPort < 1 || imapPort > 65535) {
+                throw new IllegalArgumentException("IMAP port must be between 1 and 65535");
+            }
+            if (imapFolder == null || imapFolder.isBlank()) {
+                throw new IllegalArgumentException("IMAP folder is required");
+            }
+        }
+
+        config.put("email", email);
+    }
+
+    private String asString(Object value){
+        return value== null? null:String.valueOf(value);
+    }
+    private Integer asInteger(Object value){
+        if(value==null) {
+            return null;
+        }
+        if(value instanceof Number number) {
+            return number.intValue();
+        }
+        try{
+            return Integer.parseInt(String.valueOf(value));
+        }catch (Exception e){
+            return null;
+        }
+
     }
     public List<ChannelResponse> getChannelsByTennant(String tennantId){
         return tenantChannelRepository.findByTenantId(tennantId)
@@ -96,6 +311,54 @@ public class ChannelService {
                 .collect(Collectors.toList());
 
     }
+
+    public List<ChannelResponse> getWebWidgetChannelsByTenant(String tenantId) {
+        return tenantChannelRepository.findByTenantIdAndChannelTypeAndDeletedAtIsNull(tenantId, ChannelType.WEB_WIDGET)
+                .stream()
+                .map(channelMapper::toChannelResponse)
+                .collect(Collectors.toList());
+    }
+    public List<EmailChannelResponse> getEmailChannelsByTenant(String tenantId) {
+        return tenantChannelRepository
+                .findByTenantIdAndChannelTypeAndDeletedAtIsNull(tenantId, ChannelType.EMAIL)
+                .stream()
+                .map(this::toEmailChannelResponse)
+                .collect(Collectors.toList());
+    }
+
+    private EmailChannelResponse toEmailChannelResponse(TenantChannel channel) {
+        Map<String, Object> config = channel.getConfig() != null ? channel.getConfig() : Map.of();
+        String targetInboxId = readString(config, "targetInboxId");
+
+        return EmailChannelResponse.builder()
+                .id(channel.getId())
+                .displayName(firstNonBlank(readString(config, "fromName"), channel.getDisplayName()))
+                .mailboxEmail(firstNonBlank(readString(config, "mailboxEmail"), readString(config, "email")))
+                .mailProvider(readString(config, "mailProvider"))
+                .targetInboxId(targetInboxId)
+                .targetInboxName(resolveInboxName(targetInboxId))
+                .isActive(channel.isActive())
+                .build();
+    }
+
+    private String resolveInboxName(String inboxId) {
+        if (inboxId == null || inboxId.isBlank()) {
+            return null;
+        }
+
+        try {
+            TeamInboxResponse inbox = conversationClient.getInboxById(inboxId);
+            return inbox != null ? inbox.getName() : null;
+        } catch (Exception ex) {
+            log.warn("Could not resolve inbox name for inboxId={}: {}", inboxId, ex.getMessage());
+            return null;
+        }
+    }
+
+    private String firstNonBlank(String first, String fallback) {
+        return first != null && !first.isBlank() ? first : fallback;
+    }
+
     public ChannelResponse getChannelById(String identifier) {
         return tenantChannelRepository.findById(identifier)
                 .map(channelMapper::toChannelResponse)
@@ -116,6 +379,48 @@ public class ChannelService {
                             .map(channelMapper::toChannelResponse)
                             .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy kênh với ID hoặc AppID: " + identifier));
                 });
+    }
+
+    public ChannelStatusResponse getChannelStatus(String id) {
+        return tenantChannelRepository.findById(id)
+                .map(channel -> {
+                    String status = resolveChannelStatus(channel);
+                    boolean canSend = "ACTIVE".equals(status);
+                    return ChannelStatusResponse.builder()
+                            .channelId(channel.getId())
+                            .tenantId(channel.getTenantId())
+                            .channelType(channel.getChannelType().name())
+                            .status(status)
+                            .canSend(canSend)
+                            .reason(canSend ? null : resolveChannelBlockedReason(status))
+                            .build();
+                })
+                .orElse(ChannelStatusResponse.builder()
+                        .channelId(id)
+                        .status("MISSING")
+                        .canSend(false)
+                        .reason("Channel is missing")
+                        .build());
+    }
+
+    private String resolveChannelStatus(TenantChannel channel) {
+        if (channel.getDeletedAt() != null) {
+            return "DELETED";
+        }
+        if (!channel.isActive()) {
+            return "PAUSED";
+        }
+        return "ACTIVE";
+    }
+
+    private String resolveChannelBlockedReason(String status) {
+        if ("PAUSED".equals(status)) {
+            return "Channel is paused";
+        }
+        if ("DELETED".equals(status)) {
+            return "Channel was deleted";
+        }
+        return "Channel is missing";
     }
     @Transactional
     public ChannelResponse updateChannel(String id, UpdateChannelRequest request){
@@ -159,28 +464,248 @@ public class ChannelService {
             }
         }
 
-        channel.setConfig(config);
+        boolean previousActive = channel.isActive();
+        boolean nextActive = request.getIsActive() != null ? request.getIsActive() : previousActive;
+
+        if (channel.getChannelType() == ChannelType.EMAIL) {
+            config.putIfAbsent("mailboxEmail", config.get("email"));
+            config.putIfAbsent("replyTo", config.get("email"));
+            validateEmailConfig(config);
+            normalizeEmailConfig(config);
+
+            if (nextActive) {
+                assertMailboxNotUsedByAnotherActiveChannel(config, channel.getId());
+            }
+        }
 
         if(request.getIsActive() != null){
             channel.setActive(request.getIsActive());
         }
+        channel.setConfig(config);
         TenantChannel savedTenantChannel=tenantChannelRepository.save(channel);
+        boolean activeChanged = request.getIsActive() != null
+                && previousActive != savedTenantChannel.isActive();
+        if (activeChanged) {
+            publishEmailChannelLifecycleEvent(
+                    savedTenantChannel,
+                    "EMAIL_CHANNEL_STATUS_CHANGED",
+                    EmailChannelLifecycleRabbitConfig.STATUS_CHANGED_ROUTING_KEY
+            );
+        }
+
         return channelMapper.toChannelResponse(savedTenantChannel);
     }
     @Transactional
     public ChannelResponse toggleChannelStatus(String id) {
         TenantChannel channel = tenantChannelRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("Không tìm thấy kênh với ID: " + id));
-        channel.setActive(!channel.isActive());
+        boolean nextActive = !channel.isActive();
+
+        if (nextActive && channel.getChannelType() == ChannelType.EMAIL) {
+            assertMailboxNotUsedByAnotherActiveChannel(channel.getConfig(), channel.getId());
+        }
+
+        channel.setActive(nextActive);
         TenantChannel updated = tenantChannelRepository.save(channel);
+        publishEmailChannelLifecycleEvent(
+                updated,
+                "EMAIL_CHANNEL_STATUS_CHANGED",
+                EmailChannelLifecycleRabbitConfig.STATUS_CHANGED_ROUTING_KEY
+        );
         return channelMapper.toChannelResponse(updated);
     }
     @Transactional
     public void deleteChannel(String id) {
-        if (!tenantChannelRepository.existsById(id)) {
-            throw new IllegalArgumentException("Không tìm thấy kênh với ID: " + id);
-        }
-        tenantChannelRepository.deleteById(id);
+        TenantChannel channel = tenantChannelRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Channel not found"));
+        channel.setDeletedAt(LocalDateTime.now());
+        channel.setActive(false);
+        TenantChannel updated= tenantChannelRepository.save(channel);
+        publishEmailChannelLifecycleEvent(
+                updated,
+                "EMAIL_CHANNEL_STATUS_CHANGED",
+                EmailChannelLifecycleRabbitConfig.STATUS_CHANGED_ROUTING_KEY
+        );
+
+        log.info("[channel-service] Soft deleted channel id={}", id);
     }
+
+
+    public EmailChannelVerificationResponse verifyEmailChannel(String email) {
+        String normalizedEmail = normalizeEmail(extractEmailAddress(email));
+
+        return tenantChannelRepository.findAll().stream()
+                .filter(c -> c.getChannelType() == ChannelType.EMAIL)
+                .filter(c -> c.isActive() && c.getDeletedAt() == null)
+                .filter(c -> {
+                    if (c.getConfig() == null || normalizedEmail == null) {
+                        return false;
+                    }
+
+                    String configuredMailbox = normalizeEmail(
+                            extractEmailAddress(readString(c.getConfig(), "mailboxEmail"))
+                    );
+                    if (configuredMailbox == null) {
+                        configuredMailbox = normalizeEmail(
+                                extractEmailAddress(readString(c.getConfig(), "email"))
+                        );
+                    }
+
+                    return normalizedEmail.equals(configuredMailbox);
+                })
+                .findFirst()
+                .map(c -> {
+                            String targetInboxId = c.getConfig() != null
+                                    ? (String) c.getConfig().get("targetInboxId")
+                                    : null;
+
+
+                            return EmailChannelVerificationResponse.builder()
+                        .valid(true)
+                        .channelId(c.getId())
+                        .tenantId(c.getTenantId())
+                                    .targetInboxId(targetInboxId)
+                        .isActive(c.isActive())
+                        .config(c.getConfig())
+                        .build();
+                })
+                .orElse(EmailChannelVerificationResponse.builder().valid(false).build());
+    }
+
+    public EmailChannelStatusResponse getEmailChannelStatus(String tenantId, String email, String targetInboxId) {
+        String normalizedEmail = normalizeEmail(extractEmailAddress(email));
+        if (tenantId == null || tenantId.isBlank() || normalizedEmail == null || normalizedEmail.isBlank()) {
+            return EmailChannelStatusResponse.builder()
+                    .tenantId(tenantId)
+                    .mailboxEmail(normalizedEmail)
+                    .status("MISSING")
+                    .canSend(false)
+                    .reason("Email channel is missing")
+                    .build();
+        }
+
+        List<TenantChannel> matchingChannels = tenantChannelRepository.findByTenantId(tenantId).stream()
+                .filter(channel -> channel.getChannelType() == ChannelType.EMAIL)
+                .filter(channel -> mailboxMatches(channel, normalizedEmail))
+                .collect(Collectors.toList());
+
+        if (matchingChannels.isEmpty()) {
+            return EmailChannelStatusResponse.builder()
+                    .tenantId(tenantId)
+                    .mailboxEmail(normalizedEmail)
+                    .targetInboxId(targetInboxId)
+                    .status("MISSING")
+                    .canSend(false)
+                    .reason("Email channel is missing")
+                    .build();
+        }
+
+        List<TenantChannel> scopedChannels = targetInboxId == null || targetInboxId.isBlank()
+                ? matchingChannels
+                : matchingChannels.stream()
+                        .filter(channel -> targetInboxId.equals(readString(
+                                channel.getConfig() != null ? channel.getConfig() : Map.of(),
+                                "targetInboxId"
+                        )))
+                        .collect(Collectors.toList());
+
+        if (scopedChannels.isEmpty()) {
+            return EmailChannelStatusResponse.builder()
+                    .tenantId(tenantId)
+                    .mailboxEmail(normalizedEmail)
+                    .targetInboxId(targetInboxId)
+                    .status("MOVED")
+                    .canSend(false)
+                    .reason("Email channel no longer belongs to this inbox")
+                    .build();
+        }
+
+        return scopedChannels.stream()
+                .sorted((left, right) -> Integer.compare(channelStatusPriority(left), channelStatusPriority(right)))
+                .findFirst()
+                .map(channel -> {
+                    String status = resolveEmailChannelStatus(channel);
+                    boolean canSend = "ACTIVE".equals(status);
+                    Map<String, Object> config = channel.getConfig() != null ? channel.getConfig() : Map.of();
+
+                    return EmailChannelStatusResponse.builder()
+                            .channelId(channel.getId())
+                            .tenantId(channel.getTenantId())
+                            .mailboxEmail(normalizedEmail)
+                            .targetInboxId(readString(config, "targetInboxId"))
+                            .status(status)
+                            .canSend(canSend)
+                            .reason(canSend ? null : resolveEmailChannelBlockedReason(status))
+                            .build();
+                })
+                .orElseThrow();
+    }
+
+    private boolean mailboxMatches(TenantChannel channel, String normalizedEmail) {
+        if (channel.getConfig() == null || normalizedEmail == null) {
+            return false;
+        }
+
+        String configuredMailbox = normalizeEmail(
+                extractEmailAddress(readString(channel.getConfig(), "mailboxEmail"))
+        );
+        if (configuredMailbox == null) {
+            configuredMailbox = normalizeEmail(
+                    extractEmailAddress(readString(channel.getConfig(), "email"))
+            );
+        }
+
+        return normalizedEmail.equals(configuredMailbox);
+    }
+
+    private int channelStatusPriority(TenantChannel channel) {
+        if (channel.isActive() && channel.getDeletedAt() == null) {
+            return 0;
+        }
+        if (channel.getDeletedAt() == null) {
+            return 1;
+        }
+        return 2;
+    }
+
+    private String resolveEmailChannelStatus(TenantChannel channel) {
+        if (channel.getDeletedAt() != null) {
+            return "DELETED";
+        }
+        if (!channel.isActive()) {
+            return "PAUSED";
+        }
+        return "ACTIVE";
+    }
+
+    private String resolveEmailChannelBlockedReason(String status) {
+        if ("PAUSED".equals(status)) {
+            return "Email channel is paused";
+        }
+        if ("DELETED".equals(status)) {
+            return "Email channel was deleted";
+        }
+        if ("MOVED".equals(status)) {
+            return "Email channel no longer belongs to this inbox";
+        }
+        return "Email channel is missing";
+    }
+
+    private String extractEmailAddress(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+
+        String trimmed = value.trim();
+        int start = trimmed.indexOf('<');
+        int end = trimmed.indexOf('>', start + 1);
+
+        if (start >= 0 && end > start) {
+            return trimmed.substring(start + 1, end).trim();
+        }
+
+        return trimmed.replaceAll("^\\\"|\\\"$", "").trim();
+    }
+
 
 }

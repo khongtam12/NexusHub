@@ -10,13 +10,13 @@ export function NotificationBanner({ permission, onRequestPermission }: Notifica
     <div className="flex items-center justify-between px-4 py-2 bg-sky-500/10 border-b border-sky-500/20 text-xs text-sky-300 shrink-0">
       <div className="flex items-center gap-2">
         <span>🔔</span>
-        <span>Bật thông báo Trình duyệt ĐỂ nhận Thông báo Desktop ở góc dưới màn hình Windows khi có tin nhắn mới từ khách hàng.</span>
+        <span>Enable browser notifications to receive desktop alerts when customers send new messages.</span>
       </div>
       <button
         onClick={onRequestPermission}
         className="px-3 py-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg transition text-[11px]"
       >
-        Bật thông báo ngay
+        Enable notifications now
       </button>
     </div>
   );

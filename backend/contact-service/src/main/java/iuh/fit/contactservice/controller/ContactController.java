@@ -211,4 +211,14 @@ public class ContactController {
         List<TagResponse> tags = contactService.listContactTags(id, tenantId);
         return tags == null ? ResponseEntity.notFound().build() : ResponseEntity.ok(tags);
     }
+
+    @PostMapping("/get-or-create-email")
+    public ResponseEntity<String> getOrCreateEmailContact(
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestParam String email,
+            @RequestParam(required = false) String name) {
+        String contactId = contactService.getOrCreateEmailContact(tenantId, email, name);
+        return ResponseEntity.ok(contactId);
+    }
+
 }

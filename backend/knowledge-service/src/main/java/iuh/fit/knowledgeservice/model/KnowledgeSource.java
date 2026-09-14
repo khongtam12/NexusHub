@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "knowledge_sources", indexes = {
         @Index(name = "idx_ksource_tenant", columnList = "tenant_id"),
+
         @Index(name = "idx_ksource_next_sync", columnList = "next_sync_at")
 })
 public class KnowledgeSource {
@@ -30,8 +31,10 @@ public class KnowledgeSource {
     @Column(nullable = false)
     private String name;
 
+
     @Column(nullable = false, columnDefinition = "TEXT")
     private String config;
+
 
     @Enumerated(EnumType.STRING)
     @Column(name = "content_type", nullable = false)

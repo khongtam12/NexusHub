@@ -71,14 +71,14 @@ export function ConversationList({
       <div className="flex-1 divide-y divide-white/5">
         {isLoading ? (
           <div className="p-4 text-xs text-slate-500 text-center">
-            <span className="animate-spin mr-1">⏳</span> Đang tải cuộc trò chuyện từ API...
+              <span className="animate-spin mr-1">...</span> Loading conversations from API...
           </div>
         ) : conversations.length > 0 ? (
           conversations.map((conv) => {
             const isSelected = selectedConvId === conv.id;
             const channel = toCardChannel(conv.channelType);
             const meta = getChannelMeta(conv.channelType);
-            const contactName = conv.contactName || conv.contactId || "Khách hàng";
+                  const contactName = conv.contactName || conv.contactId || "Customer";
             const hasUnread = !!(conv.unreadCount && conv.unreadCount > 0);
 
             return (
@@ -126,7 +126,7 @@ export function ConversationList({
                         hasUnread ? "font-bold text-white" : "font-semibold text-slate-300",
                       ].join(" ")}
                     >
-                      {conv.contactName || conv.contactId || "Khách hàng"}
+                          {conv.contactName || conv.contactId || "Customer"}
                     </span>
 
                     <div className="flex items-center gap-1.5 shrink-0">
@@ -152,7 +152,7 @@ export function ConversationList({
                             "h-5 w-5 rounded-full hover:bg-white/15 flex items-center justify-center text-slate-400 hover:text-white transition cursor-pointer text-xs font-bold",
                             openMenuId === conv.id ? "flex bg-white/15 text-white" : "hidden group-hover:flex",
                           ].join(" ")}
-                          title="Tùy chọn khác"
+                          title="More options"
                         >
                           ⋮
                         </span>
@@ -179,7 +179,7 @@ export function ConversationList({
                                   className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-slate-200 hover:text-white hover:bg-white/10 rounded-lg transition text-left cursor-pointer"
                                 >
                                   <span>✓</span>
-                                  <span>Đánh dấu là đã đọc</span>
+                                  <span>Mark as read</span>
                                 </span>
                               ) : (
                                 <span
@@ -191,7 +191,7 @@ export function ConversationList({
                                   className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-slate-200 hover:text-white hover:bg-white/10 rounded-lg transition text-left cursor-pointer"
                                 >
 
-                                  <span>Đánh dấu chưa đọc</span>
+                                  <span>Mark as unread</span>
                                 </span>
                               )}
 
@@ -203,7 +203,7 @@ export function ConversationList({
                                 className="w-full flex items-center gap-2 px-2.5 py-1.5 text-xs text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition text-left cursor-pointer border-t border-white/5 mt-0.5 pt-1.5"
                               >
 
-                                <span>Ghim cuộc hội thoại</span>
+                                <span>Pin conversation</span>
                               </span>
                             </div>
                           </>
@@ -219,7 +219,7 @@ export function ConversationList({
                         hasUnread ? "font-semibold text-slate-200" : "text-slate-400",
                       ].join(" ")}
                     >
-                      {conv.lastMessageContent || "Chưa có tin nhắn"}
+                      {conv.lastMessageContent || "No messages yet"}
                     </p>
                   </div>
                 </div>
@@ -228,13 +228,13 @@ export function ConversationList({
           })
         ) : (
           <div className="p-6 text-center text-xs text-slate-500">
-            Chưa có cuộc hội thoại nào.
+            No conversations yet.
           </div>
         )}
 
         {isLoadingMore && (
           <div className="p-3 text-center text-xs text-slate-400">
-            <span className="animate-spin inline-block mr-1">⏳</span> Đang tải thêm cuộc trò chuyện...
+            <span className="animate-spin inline-block mr-1">...</span> Loading more conversations...
           </div>
         )}
       </div>
