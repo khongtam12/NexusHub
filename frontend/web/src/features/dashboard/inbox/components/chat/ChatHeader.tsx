@@ -20,6 +20,13 @@ interface ChatHeaderProps {
   presenceEnabled?: boolean;
 }
 
+const cleanEmailDisplayName = (value?: string | null) => {
+  if (!value) return "";
+  return value.includes("<")
+    ? value.slice(0, value.indexOf("<")).replace(/^"|"$/g, "").trim()
+    : value.replace(/^"|"$/g, "").trim();
+};
+
 export function ChatHeader({
   selectedConvId,
   selectedCard,
@@ -30,13 +37,17 @@ export function ChatHeader({
   presenceEnabled = true,
 }: ChatHeaderProps) {
   const { icon: channelIcon, label: channelLabel, style: channelStyle } = channelBadge;
+  const displayName =
+    cleanEmailDisplayName(selectedConversation?.contactName) ||
+    selectedConversation?.contactEmail ||
+    selectedCard;
 
   return (
     <div className="flex items-center justify-between border-b border-white/5 px-6 py-3.5 bg-[#171b26] shrink-0">
       <div className="flex items-center gap-3">
         <div className="flex items-center gap-2">
           <span className="font-semibold text-sm capitalize">
-            {selectedConversation?.contactName || selectedCard}
+            {displayName}
           </span>
           <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
         </div>

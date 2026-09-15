@@ -191,7 +191,10 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort, MailboxInboun
 
         String[] bodies = extractBodies(message.getContent(), message.getContentType());
         List<EmailAttachmentDto> attachments = attachmentProcessor.extractAndUpload(message);
-
+        String[] referencesHeader = message.getHeader("References");
+        String references = referencesHeader != null && referencesHeader.length > 0
+                ? referencesHeader[0].trim()
+                : null;
         return EmailInboundEvent.builder()
                 .provider("IMAP")
                 .tenantId(connection.getTenantId())
@@ -209,6 +212,7 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort, MailboxInboun
                 .attachments(attachments)
                 .receivedAt(message.getReceivedDate() != null ? message.getReceivedDate().toInstant() : Instant.now())
                 .adapterSource("IMAP")
+                .references(references)
                 .build();
     }
 

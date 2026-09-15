@@ -14,6 +14,9 @@ interface EmailRichEditorProps {
   resetKey?: number;
   placeholder?: string;
   initialContent?: string;
+  insertText?: string;
+  insertTextKey?: number;
+  editorAreaClassName?: string;
 }
 
 
@@ -59,6 +62,9 @@ export function EmailRichEditor({
   resetKey = 0,
   placeholder = "Write your email content here...",
   initialContent = "",
+  insertText,
+  insertTextKey = 0,
+  editorAreaClassName,
 }: EmailRichEditorProps) {
   const editor = useEditor({
     extensions: [
@@ -146,6 +152,12 @@ export function EmailRichEditor({
       editor.commands.clearContent(true);
     }
   }, [editor, resetKey]);
+
+  useEffect(() => {
+    if (editor && insertText && insertTextKey > 0) {
+      editor.chain().focus().insertContent(insertText).run();
+    }
+  }, [editor, insertText, insertTextKey]);
 
   if (!editor) return null;
 
@@ -313,7 +325,12 @@ export function EmailRichEditor({
       </div>
 
       {/* ── Editor area ── */}
-      <div className="relative px-3 py-2.5 overflow-y-auto no-scrollbar max-h-52">
+      <div
+        className={[
+          "relative px-3 py-2.5 overflow-y-auto no-scrollbar max-h-52",
+          editorAreaClassName || "",
+        ].join(" ")}
+      >
         <EditorContent editor={editor} />
       </div>
     </div>

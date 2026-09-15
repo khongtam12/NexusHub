@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { EmailRichEditor } from "./EmailRichEditor";
 import { storageService } from "@/services/storage.service";
 import { apiClient } from "@/services/api";
+import { EmailReplyTarget } from "../../utils/email-reply-target";
 
 type PendingEmailAttachment = {
     id: string;
@@ -19,6 +20,9 @@ type EmailComposerProps = {
     originalSubject?: string | null;
     originalMessageId?: string | null;
     originalReferences?: string | null;
+    replyTarget?: EmailReplyTarget | null;
+    senderId?: string;
+    onCancelReply?: () => void;
     onSent?: () => void;
 };
 
@@ -42,6 +46,17 @@ const buildReplySubject = (subject?: string | null) => {
     const cleaned = (subject || "").trim();
     if (!cleaned) return "";
     return /^re:/i.test(cleaned) ? cleaned : `Re: ${cleaned}`;
+};
+
+const resolveOutboundSubject = (
+    subject: string,
+    replyTarget?: EmailReplyTarget | null,
+    originalSubject?: string | null
+) => {
+    const cleaned = subject.trim();
+    if (cleaned) return cleaned;
+    if (!replyTarget) return "";
+    return buildReplySubject(replyTarget.subject || originalSubject);
 };
 
 function formatBytes(bytes: number): string {
@@ -100,6 +115,9 @@ export function EmailComposer({
     originalSubject,
     originalMessageId,
     originalReferences,
+    replyTarget,
+    senderId,
+    onCancelReply,
     onSent,
 }: EmailComposerProps) {
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -108,7 +126,9 @@ export function EmailComposer({
     const [showCcBcc, setShowCcBcc] = useState(false);
     const [cc, setCc] = useState("");
     const [bcc, setBcc] = useState("");
-    const [subject, setSubject] = useState(buildReplySubject(originalSubject));
+    const [subject, setSubject] = useState(
+        replyTarget ? buildReplySubject(replyTarget.subject || originalSubject) : ""
+    );
     const [htmlBody, setHtmlBody] = useState("");
     const [attachments, setAttachments] = useState<PendingEmailAttachment[]>([]);
     const [sending, setSending] = useState(false);
@@ -116,17 +136,16 @@ export function EmailComposer({
     const [editorResetKey, setEditorResetKey] = useState(0);
 
     useEffect(() => {
-        setTo(extractEmailAddress(customerEmail || ""));
-        setSubject(buildReplySubject(originalSubject));
-    }, [conversationId, customerEmail, originalSubject]);
+        setTo(extractEmailAddress(replyTarget?.from || customerEmail || ""));
+        setSubject(
+            replyTarget ? buildReplySubject(replyTarget.subject || originalSubject) : ""
+        );
+    }, [replyTarget, customerEmail, originalSubject]);
 
+    const buildRecipients = () => parseEmails(to);
 
     const validateRecipients = () => {
-        const recipients = [
-            ...parseEmails(to),
-            ...parseEmails(cc),
-            ...parseEmails(bcc),
-        ];
+        const recipients = buildRecipients();
         if (recipients.length === 0) {
             toast.error("Please enter at least one recipient.");
             return false;
@@ -258,22 +277,31 @@ export function EmailComposer({
         try {
             setSending(true);
             setUploading(true);
+            const recipients = buildRecipients();
             const outbound = await prepareOutboundContent();
-
-            await apiClient.post(
-                `/conversations/${conversationId}/email/reply`,
-                {
-                    to: parseEmails(to),
-                    cc: parseEmails(cc),
-                    bcc: parseEmails(bcc),
-                    subject: subject.trim(),
-                    htmlBody: outbound.htmlBody,
-                    textBody: outbound.textBody,
-                    inReplyTo: originalMessageId || undefined,
-                    references: originalReferences || originalMessageId || undefined,
-                    attachments: outbound.attachments,
-                }
+            const outboundSubject = resolveOutboundSubject(
+                subject,
+                replyTarget,
+                originalSubject
             );
+
+            await apiClient.post(`/conversations/${conversationId}/email/reply`, {
+                to: recipients,
+                cc: parseEmails(cc),
+                bcc: parseEmails(bcc),
+                subject: outboundSubject,
+                htmlBody: outbound.htmlBody,
+                textBody: outbound.textBody,
+                inReplyTo: replyTarget?.providerMessageId || originalMessageId || undefined,
+                references:
+                    replyTarget?.references ||
+                    originalReferences ||
+                    originalMessageId ||
+                    undefined,
+                replyToMessageId: replyTarget?.messageId,
+                senderId,
+                attachments: outbound.attachments,
+            });
 
             setHtmlBody("");
             setSubject("");
@@ -285,6 +313,7 @@ export function EmailComposer({
             });
             setAttachments([]);
             toast.success("Email sent successfully! ✉️");
+            onCancelReply?.();
             onSent?.();
         } catch (error) {
             console.error("[EmailComposer] send failed", error);
@@ -305,6 +334,26 @@ export function EmailComposer({
     return (
         <div className="flex flex-col bg-[#0d1017] border-t border-white/5 shrink-0">
             {/* Header strip */}
+            {replyTarget && (
+                <div className="mx-3 mb-2 rounded-lg border border-sky-500/20 bg-sky-500/10 px-3 py-2 text-xs text-sky-100">
+                    <div className="flex items-start justify-between gap-3">
+                        <div>
+                            <div className="font-semibold">Replying to {replyTarget.from}</div>
+                            <div className="mt-0.5 line-clamp-1 text-sky-200/70">
+                                {replyTarget.subject || "(no subject)"}
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={onCancelReply}
+                            className="text-sky-200/70 hover:text-white"
+                        >
+                            Cancel
+                        </button>
+                    </div>
+                </div>
+            )}
             <div className="flex items-center gap-2 px-4 py-2 border-b border-white/5 bg-[#111520]">
                 <span className="text-[11px] font-bold tracking-widest uppercase text-indigo-400 flex items-center gap-1.5">
                     <span className="text-sm">✉️</span> Compose Email
@@ -372,24 +421,24 @@ export function EmailComposer({
                     {attachments
                         .filter((attachment) => !attachment.inline)
                         .map((att) => (
-                        <div
-                            key={att.id}
-                            className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/10 border border-indigo-500/25 text-[11px] text-indigo-300 max-w-50"
-                        >
-                            <span>{fileIcon(att.file.type || "")}</span>
-                            <span className="truncate font-medium flex-1">{att.file.name}</span>
-                            <span className="text-[10px] text-slate-500 shrink-0">
-                                {formatBytes(att.file.size)}
-                            </span>
-                            <button
-                                onClick={() => removeAttachment(att.id)}
-                                className="ml-0.5 text-slate-500 hover:text-red-400 font-bold transition-colors shrink-0"
-                                title="Remove attachment"
+                            <div
+                                key={att.id}
+                                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/10 border border-indigo-500/25 text-[11px] text-indigo-300 max-w-50"
                             >
-                                ✕
-                            </button>
-                        </div>
-                    ))}
+                                <span>{fileIcon(att.file.type || "")}</span>
+                                <span className="truncate font-medium flex-1">{att.file.name}</span>
+                                <span className="text-[10px] text-slate-500 shrink-0">
+                                    {formatBytes(att.file.size)}
+                                </span>
+                                <button
+                                    onClick={() => removeAttachment(att.id)}
+                                    className="ml-0.5 text-slate-500 hover:text-red-400 font-bold transition-colors shrink-0"
+                                    title="Remove attachment"
+                                >
+                                    ✕
+                                </button>
+                            </div>
+                        ))}
                 </div>
             )}
 

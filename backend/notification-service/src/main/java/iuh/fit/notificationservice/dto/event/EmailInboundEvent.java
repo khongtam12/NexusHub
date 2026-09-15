@@ -31,5 +31,6 @@ public class EmailInboundEvent {
     private String adapterSource; // "IMAP" | "MAILGUN"
     private String rawEmailStorageKey;
     private String rawEmailUrl;
+    private String references;
     private List<EmailAttachmentDto> attachments;
 }

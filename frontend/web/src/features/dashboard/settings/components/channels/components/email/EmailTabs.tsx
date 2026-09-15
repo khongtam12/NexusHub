@@ -1,6 +1,6 @@
 "use client";
 
-export type EmailTabKey = "domains" | "settings";
+export type EmailTabKey = "domains" | "settings" | "templates";
 
 interface EmailTabsProps {
   activeTab: EmailTabKey;
@@ -11,6 +11,7 @@ export function EmailTabs({ activeTab, onTabChange }: EmailTabsProps) {
   const tabs: { key: EmailTabKey; label: string }[] = [
     { key: "domains", label: "Domains & addresses" },
     { key: "settings", label: "Email settings" },
+    { key: "templates", label: "Templates" },
   ];
 
   return (

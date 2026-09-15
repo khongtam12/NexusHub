@@ -402,7 +402,21 @@ public class EmailInboundListener {
         payload.put("to", event.getTo());
         payload.put("htmlBody", event.getHtmlBody() != null ? event.getHtmlBody() : "");
         payload.put("textBody", event.getTextBody() != null ? event.getTextBody() : "");
+        payload.put("references", resolveReferences(event));
+        payload.put("fromAddress", event.getFromAddress());
+        payload.put("mailboxEmail", event.getMailboxEmail());
+        payload.put("threadId", event.getThreadId());
         return payload;
+    }
+
+    private String resolveReferences(EmailInboundEvent event) {
+        if (event.getReferences() != null && !event.getReferences().isBlank()) {
+            return event.getReferences();
+        }
+        if (event.getInReplyTo() != null && !event.getInReplyTo().isBlank()) {
+            return event.getInReplyTo();
+        }
+        return event.getMessageId() != null ? event.getMessageId() : "";
     }
 
     private String cleanName(String raw) {

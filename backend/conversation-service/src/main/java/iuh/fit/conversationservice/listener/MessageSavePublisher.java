@@ -18,6 +18,7 @@ public class MessageSavePublisher {
                         .eventId(event.getEventId())
                         .tenantId(event.getTenantId())
                         .conversationId(event.getConversationId())
+                        .senderId(event.getSenderId())
                         .providerMessageId(
                                 event.getProviderMessageId()
                         )
@@ -28,6 +29,9 @@ public class MessageSavePublisher {
                         .subject(event.getSubject())
                         .textBody(event.getTextBody())
                         .htmlBody(event.getHtmlBody())
+                        .inReplyTo(event.getInReplyTo())
+                        .references(event.getReferences())
+                        .replyToMessageId(event.getReplyToMessageId())
                         .attachments(event.getAttachments())
                         .sentAt(event.getSentAt())
                         .senderType("AGENT")

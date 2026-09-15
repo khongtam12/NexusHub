@@ -26,6 +26,7 @@ public class EmailInboundEvent {
     private String threadId;
     private String rawEmailStorageKey;
     private String rawEmailUrl;
+    private String references;
     private List<EmailAttachmentDto> attachments;
 
 }

@@ -9,6 +9,7 @@ import { ResolvedBanner } from "./ResolvedBanner";
 import { MessageComposer } from "./MessageComposer";
 import { ConversationComposerRouter } from "./ConversationComposerRouter";
 import { useComposer } from "./hooks/use-composer";
+import type { EmailReplyTarget } from "../../utils/email-reply-target";
 
 interface ChatStreamProps {
   selectedCard: string;
@@ -42,6 +43,9 @@ interface ChatStreamProps {
   presenceEnabled?: boolean;
   aiProcessingStep?: string | null;
   onEmailSent?: () => void;
+  emailReplyTarget?: EmailReplyTarget | null;
+  onReplyEmailMessage?: (message: Message) => void;
+  onCancelEmailReply?: () => void;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -129,6 +133,9 @@ export function ChatStream({
   presenceEnabled = true,
   aiProcessingStep = null,
   onEmailSent,
+  emailReplyTarget,
+  onReplyEmailMessage,
+  onCancelEmailReply,
 }: ChatStreamProps) {
   const isEmailConversation =
     selectedConversation?.channelType?.toUpperCase() === "EMAIL";
@@ -151,7 +158,14 @@ export function ChatStream({
     sendCommand,
     presenceEnabled,
   });
+  const handleReplyMessage = (message: Message) => {
+    if (selectedConversation?.channelType?.toUpperCase() === "EMAIL") {
+      onReplyEmailMessage?.(message);
+      return;
+    }
 
+    onReplyMessage?.(message);
+  };
   const viewerAgents = (viewers || [])
     .map((id) => composer.mentionableAgents.find((a) => a.id === id))
     .filter(Boolean);
@@ -216,8 +230,9 @@ export function ChatStream({
         highlightedMessageId={highlightedMessageId}
         currentUserId={currentUserId}
         onToggleReaction={onToggleReaction}
-        onReplyMessage={onReplyMessage}
+        // onReplyMessage={onReplyMessage}
         onSelectQuotedMessage={onSelectQuotedMessage}
+        onReplyMessage={handleReplyMessage}
       />
 
       {selectedConversation?.status === "RESOLVED" ? (
@@ -236,10 +251,13 @@ export function ChatStream({
             selectedConversation?.contactEmail ||
             ""
           }
-          originalSubject={selectedConversation?.lastMessageContent || ""}
+          originalSubject={null}
+          senderId={currentUserId}
           emailChannelCanSend={selectedConversation?.emailChannelCanSend}
           emailChannelStatus={selectedConversation?.emailChannelStatus}
           emailChannelUnavailableReason={selectedConversation?.emailChannelUnavailableReason}
+          emailReplyTarget={emailReplyTarget}
+          onCancelEmailReply={onCancelEmailReply}
           onEmailSent={onEmailSent}
         >
           <MessageComposer

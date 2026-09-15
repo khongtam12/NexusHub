@@ -172,6 +172,9 @@ public class GmailApiInboundAdapter implements MailboxInboundAdapter {
                         accessToken,
                         message
                 );
+        String rfcMessageId = firstNonBlank(extractHeader(message, "Message-ID"), message.getId());
+        String inReplyTo = extractHeader(message, "In-Reply-To");
+        String references = extractHeader(message, "References");
 
         return EmailInboundEvent.builder()
                 .provider("GMAIL")
@@ -188,8 +191,10 @@ public class GmailApiInboundAdapter implements MailboxInboundAdapter {
                 .subject(subject)
                 .textBody(textBody)
                 .htmlBody(htmlBody)
-                .messageId(message.getId())
-                .threadId(message.getThreadId())
+              .messageId(rfcMessageId)
+              .inReplyTo(inReplyTo)
+              .references(references)
+              .threadId(message.getThreadId())
                 .receivedAt(receivedAt)
                 .attachments(attachments)
                 .adapterSource("GMAIL_API")

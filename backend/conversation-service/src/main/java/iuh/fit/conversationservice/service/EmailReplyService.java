@@ -63,6 +63,11 @@ public class EmailReplyService {
                 conversation.getEmailMailbox(),
                 mailboxResponse.getId(),
                 mailboxResponse.getProvider());
+        if (request.getInReplyTo() == null || request.getInReplyTo().isBlank()) {
+            log.warn("[EMAIL_REPLY] Missing In-Reply-To conversationId={} replyToMessageId={}",
+                    conversationId,
+                    request.getReplyToMessageId());
+        }
         EmailOutboundEvent event =
                 EmailOutboundEvent.builder()
                         .eventId(
@@ -72,6 +77,7 @@ public class EmailReplyService {
                                 conversation.getTenantId()
                         )
                         .conversationId(conversationId)
+                        .senderId(request.getSenderId())
                         .mailboxConnectionId(
                                 mailboxResponse.getId()
                         )
@@ -84,6 +90,7 @@ public class EmailReplyService {
                         .htmlBody(request.getHtmlBody())
                         .inReplyTo(request.getInReplyTo())
                         .references(request.getReferences())
+                        .replyToMessageId(request.getReplyToMessageId())
                         .attachments(
                                 request.getAttachments()
                         )
