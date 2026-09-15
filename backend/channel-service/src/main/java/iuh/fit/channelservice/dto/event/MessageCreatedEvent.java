@@ -4,13 +4,6 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 
-/**
- * Sự kiện message-service (Go) publish lên Redis topic
- * {@code conversation:last-message-topic} sau mỗi lần lưu tin nhắn.
- *
- * Lombok sinh getter {@code isInternal()} nên Jackson sẽ suy ra key "internal";
- * phải khai báo @JsonProperty để khớp key "isInternal" do Go gửi.
- */
 @Getter
 @Setter
 @Builder
@@ -41,4 +34,10 @@ public class MessageCreatedEvent {
 
     @JsonProperty("isInternal")
     private Boolean isInternal;
+
+    @JsonProperty("messageType")
+    private String messageType;
+
+    @JsonProperty("attachmentCount")
+    private Integer attachmentCount;
 }
