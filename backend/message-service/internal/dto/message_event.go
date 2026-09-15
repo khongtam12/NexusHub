@@ -17,5 +17,7 @@ type MessageCreateEvent struct {
 	Reply             *domain.Reply `json:"reply,omitempty"`
 	IsInternal        bool          `json:"isInternal"`
 	MentionedAgentIDs []string      `json:"mentionedAgentIds,omitempty"`
-	ID             string        `json:"id"`
+	ID                string        `json:"id"`
+	MessageType       string        `json:"messageType,omitempty"`
+	AttachmentCount int `json:"attachmentCount,omitempty"`
 }

@@ -40,4 +40,6 @@ type Message struct {
 	UpdatedAt         time.Time              `json:"updated_at" bson:"updated_at"`
 	IsInternal        bool                   `json:"is_internal" bson:"is_internal"`
 	MentionedAgentIDs []string               `json:"mentioned_agent_ids,omitempty" bson:"mentioned_agent_ids,omitempty"`
+
+	EventPublishedAt *time.Time `json:"-" bson:"event_published_at,omitempty"`
 }

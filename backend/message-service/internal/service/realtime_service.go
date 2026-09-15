@@ -103,6 +103,21 @@ func (s *RealtimeService) BroadcastReactionUpdated(msgID, conversationID string,
 	s.hub.Broadcast("conversation:"+conversationID, event)
 }
 
+func (s *RealtimeService) BroadcastMessageStatusUpdated(msgID, conversationID, status string) {
+	event := dto.RealtimeEvent{
+		Type:      "message.status_updated",
+		Scope:     "conversation",
+		ScopeID:   conversationID,
+		Timestamp: time.Now(),
+		Data: map[string]any{
+			"messageId":      msgID,
+			"conversationId": conversationID,
+			"status":         status,
+		},
+	}
+	s.hub.Broadcast("conversation:"+conversationID, event)
+}
+
 func (s *RealtimeService) BroadcastAIProcessEvent(conversationID string, payload map[string]any) {
 	event := dto.RealtimeEvent{
 		Type:      "ai.process",

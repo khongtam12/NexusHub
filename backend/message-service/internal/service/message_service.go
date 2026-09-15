@@ -7,7 +7,6 @@ import (
 
 	goredis "github.com/redis/go-redis/v9"
 	"iuh.fit/message-service/internal/domain"
-	"iuh.fit/message-service/internal/dto"
 	redisPkg "iuh.fit/message-service/pkg"
 )
 
@@ -15,10 +14,12 @@ type messageService struct {
 	messageRepo domain.MessageRepository
 	rdb         *goredis.Client
 	realtime    *RealtimeService
+	publisher   *redisPkg.MessagePublisher
 }
 
-func NewMessageService(repo domain.MessageRepository, rdb *goredis.Client, rt *RealtimeService) domain.MessageService {
-	return &messageService{messageRepo: repo, rdb: rdb, realtime: rt}
+func NewMessageService(repo domain.MessageRepository, rdb *goredis.Client, rt *RealtimeService,
+	publisher *redisPkg.MessagePublisher) domain.MessageService {
+	return &messageService{messageRepo: repo, rdb: rdb, realtime: rt, publisher: publisher}
 }
 
 func (s *messageService) GetConversationMessagesByContact(ctx context.Context, conversationID string, limit int, beforeID string) (*domain.MessagePage, error) {
@@ -59,25 +60,22 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 	}
 
 	go func() {
-		event := dto.MessageCreateEvent{
+		event := NewMessageCreateEvent(msg)
 
-			MessageID:         msg.ID,
-			ConversationID:    msg.ConversationID,
-			TenantID:          msg.TenantID,
-			Content:           msg.Content,
-			SenderType:        string(msg.SenderType),
-			SenderID:          msg.SenderID,
-			SentAt:            msg.SentAt,
-			IsInternal:        msg.IsInternal,
-			MentionedAgentIDs: msg.MentionedAgentIDs,
-			ID:                msg.ID,
-		}
-
-		if msg.Reply.OriginalMessageID != "" {
-			event.Reply = &msg.Reply
-		}
 		if err := redisPkg.PublishMessageCreated(context.Background(), s.rdb, event); err != nil {
 			log.Printf("Failed to publish message created event to Redis: %v", err)
+		}
+
+		if s.publisher != nil {
+			if err := s.publisher.PublishMessageCreated(context.Background(), event); err != nil {
+				log.Printf("Chua publish duoc su kien tin nhan %s sang RabbitMQ, outbox se phat lai: %v", msg.ID, err)
+			} else if err := s.messageRepo.MarkEventPublished(context.Background(), msg.ID); err != nil {
+				log.Printf("Da publish su kien tin nhan %s nhung khong danh dau duoc: %v", msg.ID, err)
+			}
+		} else {
+			if err := s.messageRepo.MarkEventPublished(context.Background(), msg.ID); err != nil {
+				log.Printf("Khong danh dau duoc su kien tin nhan %s: %v", msg.ID, err)
+			}
 		}
 	}()
 
@@ -129,7 +127,14 @@ func (s *messageService) GetConversationMessages(ctx context.Context, conversati
 }
 
 func (s *messageService) UpdateStatus(ctx context.Context, messageID string, status domain.DeliveryStatus) error {
-	return s.messageRepo.UpdateStatus(ctx, messageID, status)
+	conversationID, err := s.messageRepo.UpdateStatus(ctx, messageID, status)
+	if err != nil {
+		return err
+	}
+	if s.realtime != nil && conversationID != "" {
+		s.realtime.BroadcastMessageStatusUpdated(messageID, conversationID, string(status))
+	}
+	return nil
 }
 
 func (s *messageService) ToggleReaction(ctx context.Context, messageID string, reaction domain.Reaction) ([]domain.Reaction, string, error) {

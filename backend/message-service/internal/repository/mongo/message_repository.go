@@ -2,6 +2,7 @@ package mongo
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -33,6 +34,66 @@ func (r *messageRepository) Create(ctx context.Context, msg *domain.Message) err
 	msg.UpdatedAt = time.Now()
 	_, err := r.collection.InsertOne(ctx, msg)
 	return err
+}
+
+const OutboxIndexName = "idx_outbox_pending"
+
+func (r *messageRepository) EnsureOutboxIndex(ctx context.Context) error {
+	_, err := r.collection.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys:    bson.D{{Key: "event_published_at", Value: 1}, {Key: "created_at", Value: 1}},
+		Options: options.Index().SetName(OutboxIndexName),
+	})
+	return err
+}
+
+func (r *messageRepository) MarkEventPublished(ctx context.Context, messageID string) error {
+	now := time.Now()
+	_, err := r.collection.UpdateOne(ctx,
+		bson.M{"_id": messageID},
+		bson.M{"$set": bson.M{"event_published_at": now}})
+	return err
+}
+
+func (r *messageRepository) FindUnpublishedEvents(ctx context.Context, createdBefore time.Time, limit int) ([]*domain.Message, error) {
+	filter := bson.M{
+		"event_published_at": bson.M{"$exists": false},
+		"created_at":         bson.M{"$lt": createdBefore},
+	}
+	opts := options.Find().SetSort(bson.D{{Key: "created_at", Value: 1}}).SetLimit(int64(limit))
+	cursor, err := r.collection.Find(ctx, filter, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer cursor.Close(ctx)
+
+	var messages []*domain.Message
+	if err := cursor.All(ctx, &messages); err != nil {
+		return nil, err
+	}
+	return messages, nil
+}
+
+func (r *messageRepository) MarkExistingEventsPublishedOnce(ctx context.Context) (int64, error) {
+	migrations := r.db.Collection("service_migrations")
+	_, err := migrations.InsertOne(ctx, bson.M{
+		"_id":        "outbox_backfill_v1",
+		"applied_at": time.Now(),
+	})
+	if err != nil {
+		if mongo.IsDuplicateKeyError(err) {
+			return 0, nil
+		}
+		return 0, err
+	}
+
+	now := time.Now()
+	result, err := r.collection.UpdateMany(ctx,
+		bson.M{"event_published_at": bson.M{"$exists": false}},
+		bson.M{"$set": bson.M{"event_published_at": now}})
+	if err != nil {
+		return 0, err
+	}
+	return result.ModifiedCount, nil
 }
 
 func (r *messageRepository) GetByConversationID(ctx context.Context, conversationID string, limit int, beforeID string, excludeInternal bool) ([]*domain.Message, bool, error) {
@@ -78,13 +139,24 @@ func (r *messageRepository) GetByConversationID(ctx context.Context, conversatio
 	return messages, hasMore, nil
 }
 
-func (r *messageRepository) UpdateStatus(ctx context.Context, messageID string, status domain.DeliveryStatus) error {
-	_, err := r.collection.UpdateOne(
-		ctx,
+func (r *messageRepository) UpdateStatus(ctx context.Context, messageID string, status domain.DeliveryStatus) (string, error) {
+	opts := options.FindOneAndUpdate().
+		SetReturnDocument(options.After).
+		SetProjection(bson.M{"conversation_id": 1})
+	var updated struct {
+		ConversationID string `bson:"conversation_id"`
+	}
+	err := r.collection.FindOneAndUpdate(ctx,
 		bson.M{"_id": messageID},
 		bson.M{"$set": bson.M{"delivery_status": status, "updated_at": time.Now()}},
-	)
-	return err
+		opts).Decode(&updated)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return updated.ConversationID, nil
 }
 
 func (r *messageRepository) ToggleReaction(ctx context.Context, messageID string, reaction domain.Reaction) ([]domain.Reaction, string, error) {
