@@ -46,11 +46,7 @@ public class SecurityConfig {
                                 "/api/v1/auth/logout",
                                 "/widget.js",
                                 "/api/v1/public/widget/**",
-                                // Epic 5.2 (knowledge-service) -- trang Help Center công khai
-                                // (/help/[tenantId]) gọi thẳng route này KHÔNG kèm JWT (khách
-                                // vãng lai chưa từng đăng nhập). Thiếu dòng này thì mọi request
-                                // rơi vào protectedFilterChain bên dưới -> 401 dù
-                                // KnowledgePublicContentController đã tự thiết kế để public.
+
                                 "/api/v1/knowledge/public/**",
                                 "api/v1/mailboxes/send-test",
                                 "/api/v1/conversations/{conversationId}/email/reply",
@@ -89,7 +85,14 @@ public class SecurityConfig {
                                                                 "/api/v1/tenant/{tenantId}",
                                                                 "/api/v1/team-inboxes/members/{memberId}",
                                                                 "/api/v1/conversations/inbox/{inboxId}",
-                                                                "/api/v1/team-inboxes/**")
+                                                                "/api/v1/team-inboxes/**",
+                                                        "/api/v1/email/templates",
+                                                        "/api/v1/email/templates/{id}",
+                                                        "/api/v1/email/templates/{id}/toggle",
+                                                        "/api/v1/email/templates/preview",
+                                                        "/api/v1/email/templates/stats"
+
+                                                )
                                                 .hasAuthority("SCOPE_USER")
                                                 .pathMatchers("")
                                                 .hasAuthority("SCOPE_SUPPORT_ADMIN")
