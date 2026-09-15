@@ -7,6 +7,7 @@ import iuh.fit.channelservice.client.TelegramApiClient;
 import iuh.fit.channelservice.dto.request.CreateGuestContactRequest;
 import iuh.fit.channelservice.dto.request.SaveMessageRequest;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
+import iuh.fit.channelservice.dto.telegram.TelegramChat;
 import iuh.fit.channelservice.dto.telegram.TelegramMessage;
 import iuh.fit.channelservice.dto.telegram.TelegramUpdate;
 import iuh.fit.channelservice.dto.telegram.TelegramUser;
@@ -15,16 +16,24 @@ import iuh.fit.channelservice.exception.InvalidWebhookSecretException;
 import iuh.fit.channelservice.exception.TelegramApiException;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
+import iuh.fit.channelservice.repository.TelegramConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.IntConsumer;
+import java.util.regex.Pattern;
 
 /**
  * Tích hợp kênh Telegram: nhận update từ webhook đưa vào pipeline
@@ -47,34 +56,59 @@ public class TelegramService {
     public static final String CONFIG_LAST_INBOUND_ERROR = "lastInboundError";
     public static final String CONFIG_LAST_INBOUND_ERROR_AT = "lastInboundErrorAt";
 
+    public static final Set<String> SECRET_CONFIG_KEYS = Set.of(
+            CONFIG_BOT_TOKEN,
+            CONFIG_WEBHOOK_SECRET);
+
+    public static final Set<String> SYSTEM_ONLY_CONFIG_KEYS = Set.of(
+            CONFIG_WEBHOOK_SECRET,
+            CONFIG_BOT_USERNAME,
+            CONFIG_WEBHOOK_REGISTERED_AT,
+            CONFIG_LAST_INBOUND_ERROR,
+            CONFIG_LAST_INBOUND_ERROR_AT);
+
     private static final String UNSUPPORTED_CONTENT_PLACEHOLDER = "[Loại tin nhắn chưa hỗ trợ]";
     private static final String DEFAULT_GUEST_NAME = "Khách vãng lai";
     private static final int MAX_STORED_ERROR_LENGTH = 500;
+    private static final int MAX_TELEGRAM_TEXT_LENGTH = 4096;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final Pattern BARE_START_COMMAND = Pattern.compile("^/start(@\\w+)?$");
 
     private final TenantChannelRepository tenantChannelRepository;
     private final TelegramApiClient telegramApiClient;
     private final ContactClient contactClient;
     private final ConversationClient conversationClient;
     private final MessageClient messageClient;
+    private final TelegramDeliveryTracker deliveryTracker;
+    private final TelegramConversationBindingRepository bindingRepository;
 
     @Value("${telegram.webhook.public-base-url:}")
     private String webhookPublicBaseUrl;
 
+    @Value("${telegram.webhook.max-connections:1}")
+    private int webhookMaxConnections;
+
     // ---------------------------------------------------------------- inbound
 
-    /**
-     * Xử lý một update Telegram đẩy về. Trả về id message đã lưu, hoặc null nếu
-     * update không phải loại cần xử lý (ví dụ update không kèm message).
-     */
-    public String handleUpdate(String channelId, TelegramUpdate update, String secretTokenHeader) {
+    public TenantChannel assertWebhookSecret(String channelId, String secretTokenHeader) {
         TenantChannel channel = requireTelegramChannel(channelId);
 
         String expectedSecret = configValue(channel, CONFIG_WEBHOOK_SECRET);
-        if (expectedSecret != null && !expectedSecret.equals(secretTokenHeader)) {
+        if (expectedSecret == null || expectedSecret.isBlank()) {
+            throw new InvalidWebhookSecretException(
+                    "Kênh Telegram " + channelId + " chưa có webhookSecret, từ chối update. "
+                            + "Đăng ký lại webhook cho kênh này trước khi nhận tin.");
+        }
+        if (secretTokenHeader == null || !MessageDigest.isEqual(
+                expectedSecret.getBytes(StandardCharsets.UTF_8), secretTokenHeader.getBytes(StandardCharsets.UTF_8))) {
             throw new InvalidWebhookSecretException(
                     "Secret token của webhook không khớp cho channelId=" + channelId);
         }
+        return channel;
+    }
+
+    public String handleUpdate(String channelId, TelegramUpdate update, String secretTokenHeader) {
+        TenantChannel channel = assertWebhookSecret(channelId, secretTokenHeader);
 
         if (!channel.isActive()) {
             throw new IllegalStateException("Kênh Telegram đang tạm ngưng hoạt động.");
@@ -92,6 +126,32 @@ public class TelegramService {
             return null;
         }
 
+        TelegramChat chat = message.getChat();
+        if (chat != null && chat.getType() != null && !"private".equalsIgnoreCase(chat.getType())) {
+            log.warn("Bỏ qua tin nhắn Telegram từ chat '{}' (chưa hỗ trợ hội thoại nhóm), channelId={} chatId={}",
+                    chat.getType(), channelId, chat.getId());
+            return null;
+        }
+
+        if (isBareStartCommand(message.getText())) {
+            log.debug("Bỏ qua lệnh /start không kèm tham số, channelId={}", channelId);
+            return null;
+        }
+
+        if (!deliveryTracker.claimInboundUpdate(channelId, update.getUpdateId())) {
+            return null;
+        }
+
+        try {
+            return persistInboundMessage(channel, channelId, sender, message);
+        } catch (RuntimeException ex) {
+            deliveryTracker.releaseInboundUpdate(channelId, update.getUpdateId());
+            throw ex;
+        }
+    }
+
+    private String persistInboundMessage(TenantChannel channel, String channelId,
+            TelegramUser sender, TelegramMessage message) {
         String guestId = String.valueOf(sender.getId());
         String guestName = resolveSenderName(sender);
 
@@ -108,6 +168,8 @@ public class TelegramService {
                 ChannelType.TELEGRAM.name(),
                 channel.getTenantId(),
                 channel.getId());
+
+        bindingRepository.upsert(conversationId, channel.getId(), chatIdOf(message, guestId), guestId);
 
         SaveMessageRequest msgReq = SaveMessageRequest.builder()
                 .conversationId(conversationId)
@@ -128,32 +190,15 @@ public class TelegramService {
         return messageId;
     }
 
-    /**
-     * Ghi lại lý do một update Telegram xử lý hụt.
-     *
-     * Webhook luôn trả 200 cho Telegram (xem {@code TelegramWebhookController}) để
-     * Telegram không tự vô hiệu hoá kênh. Hệ quả là Telegram không ghi nhận lỗi nào,
-     * nên nếu không lưu ở đây thì sự cố pipeline - contact-service chết,
-     * message-service từ chối... - sẽ mất không dấu vết trong khi UI vẫn báo kênh
-     * khoẻ và tin nhắn của khách thì bốc hơi.
-     */
     public void recordInboundFailure(String channelId, String reason) {
         try {
-            TenantChannel channel = requireTelegramChannel(channelId);
-            Map<String, Object> config = channel.getConfig() != null
-                    ? new HashMap<>(channel.getConfig())
-                    : new HashMap<>();
-            config.put(CONFIG_LAST_INBOUND_ERROR, abbreviate(reason));
-            config.put(CONFIG_LAST_INBOUND_ERROR_AT, Instant.now().getEpochSecond());
-            channel.setConfig(config);
-            tenantChannelRepository.save(channel);
+            tenantChannelRepository.recordInboundError(channelId, abbreviate(reason), Instant.now().getEpochSecond());
         } catch (Exception ex) {
             // Không để việc ghi log lỗi lại làm hỏng thêm luồng webhook.
             log.warn("Không lưu được lỗi xử lý webhook cho channelId={}: {}", channelId, ex.getMessage());
         }
     }
 
-    /** Xoá dấu vết lỗi cũ khi một tin nhắn đã đi hết pipeline, chỉ ghi DB khi thực sự có gì để xoá. */
     private void clearInboundFailure(TenantChannel channel) {
         Map<String, Object> config = channel.getConfig();
         if (config == null
@@ -161,11 +206,7 @@ public class TelegramService {
                         && !config.containsKey(CONFIG_LAST_INBOUND_ERROR_AT))) {
             return;
         }
-        Map<String, Object> updated = new HashMap<>(config);
-        updated.remove(CONFIG_LAST_INBOUND_ERROR);
-        updated.remove(CONFIG_LAST_INBOUND_ERROR_AT);
-        channel.setConfig(updated);
-        tenantChannelRepository.save(channel);
+        tenantChannelRepository.clearInboundError(channel.getId());
     }
 
     private String abbreviate(String reason) {
@@ -211,13 +252,59 @@ public class TelegramService {
         return DEFAULT_GUEST_NAME;
     }
 
+    private boolean isBareStartCommand(String text) {
+        return text != null && BARE_START_COMMAND.matcher(text.trim()).matches();
+    }
+
+    private String chatIdOf(TelegramMessage message, String fallbackUserId) {
+        TelegramChat chat = message.getChat();
+        return chat != null && chat.getId() != null ? String.valueOf(chat.getId()) : fallbackUserId;
+    }
+
     // --------------------------------------------------------------- outbound
 
-    /** Gửi text ra Telegram bằng token của đúng kênh đó. */
-    public void sendOutboundText(TenantChannel channel, String chatId, String text) {
+    public void sendOutboundText(TenantChannel channel, String chatId, String text,
+            int alreadySentParts, IntConsumer onPartSent) {
         String botToken = requireBotToken(channel);
-        telegramApiClient.sendMessage(botToken, chatId, text);
+        List<String> parts = splitForTelegram(text);
+        for (int i = Math.max(alreadySentParts, 0); i < parts.size(); i++) {
+            telegramApiClient.sendMessage(botToken, chatId, parts.get(i));
+            if (onPartSent != null && parts.size() > 1) {
+                onPartSent.accept(i + 1);
+            }
+        }
         log.info("Đã gửi tin nhắn ra Telegram channelId={} chatId={}", channel.getId(), chatId);
+    }
+
+    static List<String> splitForTelegram(String text) {
+        if (text == null || text.isEmpty()) {
+            return List.of("");
+        }
+        if (text.length() <= MAX_TELEGRAM_TEXT_LENGTH) {
+            return List.of(text);
+        }
+
+        List<String> parts = new ArrayList<>();
+        String remaining = text;
+        while (remaining.length() > MAX_TELEGRAM_TEXT_LENGTH) {
+            String window = remaining.substring(0, MAX_TELEGRAM_TEXT_LENGTH);
+            int cut = window.lastIndexOf('\n');
+            if (cut <= 0) {
+                cut = window.lastIndexOf(' ');
+            }
+            if (cut <= 0) {
+                cut = MAX_TELEGRAM_TEXT_LENGTH;
+            }
+            if (Character.isHighSurrogate(remaining.charAt(cut - 1))) {
+                cut--;
+            }
+            parts.add(remaining.substring(0, cut));
+            remaining = remaining.substring(cut).stripLeading();
+        }
+        if (!remaining.isEmpty()) {
+            parts.add(remaining);
+        }
+        return parts;
     }
 
     // ---------------------------------------------------------------- webhook
@@ -259,7 +346,7 @@ public class TelegramService {
                     channel.getId(), ex.getMessage());
         }
 
-        telegramApiClient.setWebhook(botToken, buildWebhookUrl(channel.getId()), secret);
+        telegramApiClient.setWebhook(botToken, buildWebhookUrl(channel.getId()), secret, webhookMaxConnections);
 
         if (bot != null && bot.getUsername() != null) {
             config.put(CONFIG_BOT_USERNAME, bot.getUsername());
@@ -305,6 +392,7 @@ public class TelegramService {
         String expectedUrl = hasPublicBaseUrl() ? buildWebhookUrl(channel.getId()) : null;
         String currentUrl = info != null ? info.getUrl() : null;
         boolean connected = expectedUrl != null && expectedUrl.equals(currentUrl);
+        boolean settingsOutdated = connected && isMaxConnectionsOutdated(info.getMaxConnections());
 
         // Telegram chỉ cập nhật last_error_* khi nó gọi hụt, và không bao giờ tự xoá
         // khi gọi lại thành công. Lỗi xảy ra trước lần đăng ký webhook gần nhất là
@@ -328,11 +416,17 @@ public class TelegramService {
                 .lastErrorStale(lastErrorStale)
                 .lastInboundErrorMessage(inboundError)
                 .lastInboundErrorAt(configLong(channel, CONFIG_LAST_INBOUND_ERROR_AT))
-                .message(describeState(connected, expectedUrl, currentUrl, inboundError))
+                .message(describeState(connected, expectedUrl, currentUrl, inboundError, settingsOutdated))
                 .build();
     }
 
-    private String describeState(boolean connected, String expectedUrl, String currentUrl, String inboundError) {
+    public boolean isMaxConnectionsOutdated(Integer currentMaxConnections) {
+        return webhookMaxConnections >= 1 && currentMaxConnections != null
+                && currentMaxConnections != webhookMaxConnections;
+    }
+
+    private String describeState(boolean connected, String expectedUrl, String currentUrl, String inboundError,
+            boolean settingsOutdated) {
         if (!connected) {
             if (expectedUrl == null) {
                 return "Chưa cấu hình TELEGRAM_WEBHOOK_PUBLIC_URL nên không xác định được webhook mong đợi.";
@@ -347,6 +441,9 @@ public class TelegramService {
         if (inboundError != null && !inboundError.isBlank()) {
             return "Telegram gọi được webhook nhưng hệ thống xử lý tin nhắn thất bại - tin của khách chưa vào Inbox.";
         }
+        if (settingsOutdated) {
+            return "Webhook đang hoạt động nhưng còn dùng cấu hình cũ (nhận tin song song) - bấm Kết nối lại để áp dụng.";
+        }
         return "Webhook đang hoạt động.";
     }
 
@@ -360,18 +457,30 @@ public class TelegramService {
         return webhookPublicBaseUrl != null && !webhookPublicBaseUrl.isBlank();
     }
 
-    /** Gỡ webhook. Không ném lỗi vì thường được gọi lúc xoá/tắt kênh. */
-    public void unregisterWebhook(TenantChannel channel) {
-        String botToken = configValue(channel, CONFIG_BOT_TOKEN);
+    public boolean unregisterWebhook(TenantChannel channel) {
+        return unregisterWebhookByToken(configValue(channel, CONFIG_BOT_TOKEN), channel.getId());
+    }
+
+    public boolean unregisterWebhookByToken(String botToken, String channelId) {
         if (botToken == null || botToken.isBlank()) {
-            return;
+            return true;
         }
         try {
             telegramApiClient.deleteWebhook(botToken);
-            log.info("Đã gỡ webhook Telegram cho channelId={}", channel.getId());
+            log.info("Đã gỡ webhook Telegram cho channelId={}", channelId);
+            return true;
         } catch (TelegramApiException ex) {
-            log.warn("Không gỡ được webhook Telegram cho channelId={}: {}", channel.getId(), ex.getMessage());
+            log.warn("Không gỡ được webhook Telegram cho channelId={}: {}", channelId, ex.getMessage());
+            return false;
         }
+    }
+
+    public String expectedWebhookUrl(TenantChannel channel) {
+        return hasPublicBaseUrl() ? buildWebhookUrl(channel.getId()) : null;
+    }
+
+    public String botTokenOf(TenantChannel channel) {
+        return configValue(channel, CONFIG_BOT_TOKEN);
     }
 
     private String buildWebhookUrl(String channelId) {

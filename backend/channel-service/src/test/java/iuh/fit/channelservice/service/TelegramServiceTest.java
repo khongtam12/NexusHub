@@ -16,6 +16,7 @@ import iuh.fit.channelservice.exception.InvalidWebhookSecretException;
 import iuh.fit.channelservice.exception.TelegramApiException;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
+import iuh.fit.channelservice.repository.TelegramConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,12 +35,15 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -60,6 +64,10 @@ class TelegramServiceTest {
     private ConversationClient conversationClient;
     @Mock
     private MessageClient messageClient;
+    @Mock
+    private TelegramDeliveryTracker deliveryTracker;
+    @Mock
+    private TelegramConversationBindingRepository bindingRepository;
 
     @InjectMocks
     private TelegramService telegramService;
@@ -67,6 +75,8 @@ class TelegramServiceTest {
     @BeforeEach
     void setUp() {
         ReflectionTestUtils.setField(telegramService, "webhookPublicBaseUrl", "https://nexus.example.com");
+        ReflectionTestUtils.setField(telegramService, "webhookMaxConnections", 1);
+        lenient().when(deliveryTracker.claimInboundUpdate(anyString(), any())).thenReturn(true);
     }
 
     private TenantChannel telegramChannel(boolean active) {
@@ -127,6 +137,32 @@ class TelegramServiceTest {
     }
 
     @Test
+    void handleUpdate_hongGiuaChung_thiTraLaiQuyenXuLyDeTelegramGuiLaiDuoc() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+        when(contactClient.getOrCreateGuestContact(any()))
+                .thenThrow(new IllegalStateException("contact-service không phản hồi"));
+
+        org.assertj.core.api.Assertions
+                .assertThatThrownBy(() -> telegramService.handleUpdate(CHANNEL_ID, updateWithText("chào shop"), SECRET))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(deliveryTracker).releaseInboundUpdate(CHANNEL_ID, 1L);
+    }
+
+    @Test
+    void handleUpdate_thanhCong_thiKhongTraLaiQuyenXuLy() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+        when(contactClient.getOrCreateGuestContact(any())).thenReturn("contact-9");
+        when(conversationClient.getOrCreateActiveConversation(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn("conv-9");
+        when(messageClient.saveMessage(any())).thenReturn(Map.of("id", "msg-9"));
+
+        telegramService.handleUpdate(CHANNEL_ID, updateWithText("chào shop"), SECRET);
+
+        verify(deliveryTracker, never()).releaseInboundUpdate(anyString(), any());
+    }
+
+    @Test
     void handleUpdate_tinNhanKhongCoTextThiLuuPlaceholderChuKhongBoQua() {
         when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
         when(contactClient.getOrCreateGuestContact(any())).thenReturn("contact-9");
@@ -142,6 +178,96 @@ class TelegramServiceTest {
     }
 
     @Test
+    void handleUpdate_updateTrungThiKhongLuuLanHai() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+        when(deliveryTracker.claimInboundUpdate(CHANNEL_ID, 1L)).thenReturn(false);
+
+        String result = telegramService.handleUpdate(CHANNEL_ID, updateWithText("chào shop"), SECRET);
+
+        assertThat(result).isNull();
+        verify(messageClient, never()).saveMessage(any());
+        verify(contactClient, never()).getOrCreateGuestContact(any());
+    }
+
+    @Test
+    void handleUpdate_tinNhanTuNhomThiTuChoiTuongMinh() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+
+        TelegramUpdate updateNhom = TelegramUpdate.builder()
+                .updateId(1L)
+                .message(TelegramMessage.builder()
+                        .messageId(10L)
+                        .from(TelegramUser.builder().id(555L).firstName("Lan").build())
+                        .chat(TelegramChat.builder().id(-100200300L).type("supergroup").build())
+                        .text("cả nhóm ơi")
+                        .build())
+                .build();
+
+        String result = telegramService.handleUpdate(CHANNEL_ID, updateNhom, SECRET);
+
+        assertThat(result).isNull();
+        verify(messageClient, never()).saveMessage(any());
+        verify(deliveryTracker, never()).claimInboundUpdate(anyString(), any());
+    }
+
+    @Test
+    void handleUpdate_chatRiengThiVanXuLyBinhThuong() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+        when(deliveryTracker.claimInboundUpdate(anyString(), any())).thenReturn(true);
+        when(contactClient.getOrCreateGuestContact(any())).thenReturn("contact-9");
+        when(conversationClient.getOrCreateActiveConversation(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn("conv-9");
+        when(messageClient.saveMessage(any())).thenReturn(Map.of("id", "msg-9"));
+
+        TelegramUpdate updateRieng = TelegramUpdate.builder()
+                .updateId(1L)
+                .message(TelegramMessage.builder()
+                        .messageId(10L)
+                        .from(TelegramUser.builder().id(555L).firstName("Lan").build())
+                        .chat(TelegramChat.builder().id(555L).type("private").build())
+                        .text("chào shop")
+                        .build())
+                .build();
+
+        assertThat(telegramService.handleUpdate(CHANNEL_ID, updateRieng, SECRET)).isEqualTo("msg-9");
+    }
+
+    @Test
+    void sendOutboundText_tachTinDaiTheoGioiHanCuaTelegram() {
+        TenantChannel channel = telegramChannel(true);
+        String tinDai = "x".repeat(9000);
+
+        telegramService.sendOutboundText(channel, "555", tinDai, 0, null);
+
+        ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
+        verify(telegramApiClient, org.mockito.Mockito.atLeast(2))
+                .sendMessage(eq(BOT_TOKEN), eq("555"), captor.capture());
+
+        assertThat(captor.getAllValues()).allSatisfy(phan -> assertThat(phan.length()).isLessThanOrEqualTo(4096));
+        assertThat(String.join("", captor.getAllValues())).isEqualTo(tinDai);
+    }
+
+    @Test
+    void sendOutboundText_tinNganThiGuiNguyenMotLan() {
+        TenantChannel channel = telegramChannel(true);
+
+        telegramService.sendOutboundText(channel, "555", "Chào bạn", 0, null);
+
+        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "Chào bạn");
+    }
+
+    @Test
+    void tachTin_uuTienNgatOChoXuongDong() {
+        String doan = "a".repeat(4000) + "\n" + "b".repeat(200);
+
+        java.util.List<String> phan = TelegramService.splitForTelegram(doan);
+
+        assertThat(phan).hasSize(2);
+        assertThat(phan.get(0)).isEqualTo("a".repeat(4000));
+        assertThat(phan.get(1)).isEqualTo("b".repeat(200));
+    }
+
+    @Test
     void handleUpdate_secretTokenSaiThiTuChoi() {
         when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
 
@@ -152,23 +278,26 @@ class TelegramServiceTest {
         verify(messageClient, never()).saveMessage(any());
     }
 
-    /**
-     * Webhook luôn trả 200 nên Telegram không ghi nhận gì khi pipeline gãy. Lỗi phải
-     * được lưu lại ở kênh, nếu không tin nhắn của khách mất không dấu vết.
-     */
     @Test
-    void recordInboundFailure_luuLyDoVaThoiDiemVaoConfig() {
-        TenantChannel channel = telegramChannel(true);
-        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(channel));
+    void handleUpdate_kenhChuaCoSecretThiTuChoiChuKhongBoQuaKiemTra() {
+        TenantChannel chuaCoSecret = telegramChannel(true);
+        chuaCoSecret.getConfig().remove(TelegramService.CONFIG_WEBHOOK_SECRET);
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(chuaCoSecret));
 
+        assertThatThrownBy(() -> telegramService.handleUpdate(CHANNEL_ID, updateWithText("hello"), null))
+                .isInstanceOf(InvalidWebhookSecretException.class)
+                .hasMessageContaining("chưa có webhookSecret");
+
+        verify(messageClient, never()).saveMessage(any());
+    }
+
+    @Test
+    void recordInboundFailure_ghiDungKhoaLoiChuKhongLuuCaEntity() {
         telegramService.recordInboundFailure(CHANNEL_ID, "contact-service không truy cập được");
 
-        ArgumentCaptor<TenantChannel> captor = ArgumentCaptor.forClass(TenantChannel.class);
-        verify(tenantChannelRepository).save(captor.capture());
-        Map<String, Object> config = captor.getValue().getConfig();
-        assertThat(config.get(TelegramService.CONFIG_LAST_INBOUND_ERROR))
-                .isEqualTo("contact-service không truy cập được");
-        assertThat(config.get(TelegramService.CONFIG_LAST_INBOUND_ERROR_AT)).isNotNull();
+        verify(tenantChannelRepository).recordInboundError(
+                eq(CHANNEL_ID), eq("contact-service không truy cập được"), anyLong());
+        verify(tenantChannelRepository, never()).save(any());
     }
 
     @Test
@@ -184,11 +313,8 @@ class TelegramServiceTest {
 
         telegramService.handleUpdate(CHANNEL_ID, updateWithText("chào shop"), SECRET);
 
-        ArgumentCaptor<TenantChannel> captor = ArgumentCaptor.forClass(TenantChannel.class);
-        verify(tenantChannelRepository).save(captor.capture());
-        assertThat(captor.getValue().getConfig())
-                .doesNotContainKeys(TelegramService.CONFIG_LAST_INBOUND_ERROR,
-                        TelegramService.CONFIG_LAST_INBOUND_ERROR_AT);
+        verify(tenantChannelRepository).clearInboundError(CHANNEL_ID);
+        verify(tenantChannelRepository, never()).save(any());
     }
 
     /** Không có gì để xoá thì đừng ghi DB mỗi tin nhắn. */
@@ -203,6 +329,7 @@ class TelegramServiceTest {
         telegramService.handleUpdate(CHANNEL_ID, updateWithText("chào shop"), SECRET);
 
         verify(tenantChannelRepository, never()).save(any());
+        verify(tenantChannelRepository, never()).clearInboundError(anyString());
     }
 
     @Test
@@ -258,7 +385,7 @@ class TelegramServiceTest {
 
         ArgumentCaptor<String> urlCaptor = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<String> secretCaptor = ArgumentCaptor.forClass(String.class);
-        verify(telegramApiClient).setWebhook(eq(BOT_TOKEN), urlCaptor.capture(), secretCaptor.capture());
+        verify(telegramApiClient).setWebhook(eq(BOT_TOKEN), urlCaptor.capture(), secretCaptor.capture(), eq(1));
 
         assertThat(urlCaptor.getValue())
                 .isEqualTo("https://nexus.example.com/api/v1/public/telegram/webhook/" + CHANNEL_ID);
@@ -286,7 +413,7 @@ class TelegramServiceTest {
                 .isInstanceOf(TelegramApiException.class)
                 .hasMessageContaining("Unauthorized");
 
-        verify(telegramApiClient, never()).setWebhook(anyString(), anyString(), anyString());
+        verify(telegramApiClient, never()).setWebhook(anyString(), anyString(), anyString(), anyInt());
     }
 
     @Test
@@ -364,7 +491,7 @@ class TelegramServiceTest {
 
         InOrder inOrder = inOrder(telegramApiClient);
         inOrder.verify(telegramApiClient).deleteWebhook(BOT_TOKEN);
-        inOrder.verify(telegramApiClient).setWebhook(eq(BOT_TOKEN), anyString(), eq(SECRET));
+        inOrder.verify(telegramApiClient).setWebhook(eq(BOT_TOKEN), anyString(), eq(SECRET), eq(1));
 
         assertThat(channel.getConfig().get(TelegramService.CONFIG_WEBHOOK_REGISTERED_AT)).isNotNull();
         assertThat(channel.getConfig()).doesNotContainKey(TelegramService.CONFIG_LAST_INBOUND_ERROR);
@@ -381,7 +508,7 @@ class TelegramServiceTest {
 
         telegramService.registerWebhook(channel);
 
-        verify(telegramApiClient).setWebhook(eq(BOT_TOKEN), anyString(), eq(SECRET));
+        verify(telegramApiClient).setWebhook(eq(BOT_TOKEN), anyString(), eq(SECRET), eq(1));
     }
 
     /** Lỗi có trước lần đăng ký gần nhất là tàn dư của sự cố đã xong, không phải tình trạng hiện tại. */
@@ -448,7 +575,7 @@ class TelegramServiceTest {
         TelegramConnectionResponse status = telegramService.reconnect(channel);
 
         verify(telegramApiClient).setWebhook(eq(BOT_TOKEN),
-                eq("https://nexus.example.com/api/v1/public/telegram/webhook/" + CHANNEL_ID), eq(SECRET));
+                eq("https://nexus.example.com/api/v1/public/telegram/webhook/" + CHANNEL_ID), eq(SECRET), eq(1));
         assertThat(status.isConnected()).isTrue();
     }
 
@@ -466,7 +593,7 @@ class TelegramServiceTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("tạm dừng");
 
-        verify(telegramApiClient, never()).setWebhook(anyString(), anyString(), anyString());
+        verify(telegramApiClient, never()).setWebhook(anyString(), anyString(), anyString(), anyInt());
         verify(telegramApiClient, never()).getMe(anyString());
     }
 
@@ -486,8 +613,149 @@ class TelegramServiceTest {
     void sendOutboundText_dungTokenCuaChinhKenhDo() {
         TenantChannel channel = telegramChannel(true);
 
-        telegramService.sendOutboundText(channel, "555", "Chào bạn");
+        telegramService.sendOutboundText(channel, "555", "Chào bạn", 0, null);
 
         verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "Chào bạn");
+    }
+
+    @Test
+    void handleUpdate_ghiBindingTheoChatIdTruocKhiLuuTinNhan() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+        when(contactClient.getOrCreateGuestContact(any())).thenReturn("contact-9");
+        when(conversationClient.getOrCreateActiveConversation(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn("conv-9");
+        when(messageClient.saveMessage(any())).thenReturn(Map.of("id", "msg-9"));
+        TelegramUpdate update = TelegramUpdate.builder()
+                .updateId(1L)
+                .message(TelegramMessage.builder()
+                        .messageId(10L)
+                        .from(TelegramUser.builder().id(555L).firstName("Lan").build())
+                        .chat(TelegramChat.builder().id(777L).type("private").build())
+                        .text("chào shop")
+                        .build())
+                .build();
+
+        telegramService.handleUpdate(CHANNEL_ID, update, SECRET);
+
+        InOrder inOrder = inOrder(bindingRepository, messageClient);
+        inOrder.verify(bindingRepository).upsert("conv-9", CHANNEL_ID, "777", "555");
+        inOrder.verify(messageClient).saveMessage(any());
+    }
+
+    @Test
+    void describeConnection_webhookConDungSoKetNoiCu_thiNhacKetNoiLai() {
+        TenantChannel channel = telegramChannel(true);
+        when(telegramApiClient.getWebhookInfo(BOT_TOKEN)).thenReturn(TelegramWebhookInfo.builder()
+                .url("https://nexus.example.com/api/v1/public/telegram/webhook/" + CHANNEL_ID)
+                .maxConnections(40)
+                .build());
+
+        TelegramConnectionResponse status = telegramService.describeConnection(channel);
+
+        assertThat(status.isConnected()).isTrue();
+        assertThat(status.getMessage()).contains("Kết nối lại");
+    }
+
+    @Test
+    void describeConnection_soKetNoiDungCauHinhThiKhongNhac() {
+        TenantChannel channel = telegramChannel(true);
+        when(telegramApiClient.getWebhookInfo(BOT_TOKEN)).thenReturn(TelegramWebhookInfo.builder()
+                .url("https://nexus.example.com/api/v1/public/telegram/webhook/" + CHANNEL_ID)
+                .maxConnections(1)
+                .build());
+
+        assertThat(telegramService.describeConnection(channel).getMessage()).isEqualTo("Webhook đang hoạt động.");
+    }
+
+    @Test
+    void sendOutboundText_guiTiepTuPhanChuaGuiVaGhiTienDo() {
+        String tinDai = "a".repeat(4000) + "\n" + "b".repeat(4000) + "\n" + "c".repeat(100);
+        java.util.List<Integer> tienDo = new java.util.ArrayList<>();
+
+        telegramService.sendOutboundText(telegramChannel(true), "555", tinDai, 1, tienDo::add);
+
+        verify(telegramApiClient, never()).sendMessage(BOT_TOKEN, "555", "a".repeat(4000));
+        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "b".repeat(4000));
+        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "c".repeat(100));
+        assertThat(tienDo).containsExactly(2, 3);
+    }
+
+    @Test
+    void sendOutboundText_tinNganThiKhongGhiTienDo() {
+        java.util.List<Integer> tienDo = new java.util.ArrayList<>();
+
+        telegramService.sendOutboundText(telegramChannel(true), "555", "Chào bạn", 0, tienDo::add);
+
+        assertThat(tienDo).isEmpty();
+    }
+
+    @Test
+    void tachTin_khongCatDoiEmoji() {
+        String doan = "x".repeat(4095) + "😀" + "y".repeat(10);
+
+        java.util.List<String> phan = TelegramService.splitForTelegram(doan);
+
+        assertThat(String.join("", phan)).isEqualTo(doan);
+        assertThat(phan).allSatisfy(p -> {
+            assertThat(Character.isHighSurrogate(p.charAt(p.length() - 1))).isFalse();
+            assertThat(Character.isLowSurrogate(p.charAt(0))).isFalse();
+        });
+    }
+
+    @Test
+    void handleUpdate_lenhStartTranThiBoQua() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+
+        assertThat(telegramService.handleUpdate(CHANNEL_ID, updateWithText("/start"), SECRET)).isNull();
+
+        verify(contactClient, never()).getOrCreateGuestContact(any());
+        verify(deliveryTracker, never()).claimInboundUpdate(anyString(), any());
+    }
+
+    @Test
+    void handleUpdate_lenhStartKemTenBotThiCungBoQua() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+
+        assertThat(telegramService.handleUpdate(CHANNEL_ID, updateWithText(" /start@nexus_support_bot "), SECRET))
+                .isNull();
+
+        verify(messageClient, never()).saveMessage(any());
+    }
+
+    @Test
+    void handleUpdate_lenhStartKemThamSoThiVanLuu() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+        when(contactClient.getOrCreateGuestContact(any())).thenReturn("contact-9");
+        when(conversationClient.getOrCreateActiveConversation(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn("conv-9");
+        when(messageClient.saveMessage(any())).thenReturn(Map.of("id", "msg-9"));
+
+        telegramService.handleUpdate(CHANNEL_ID, updateWithText("/start khuyen-mai-thang-9"), SECRET);
+
+        ArgumentCaptor<SaveMessageRequest> captor = ArgumentCaptor.forClass(SaveMessageRequest.class);
+        verify(messageClient).saveMessage(captor.capture());
+        assertThat(captor.getValue().getContent()).isEqualTo("/start khuyen-mai-thang-9");
+    }
+
+    @Test
+    void handleUpdate_thieuHeaderSecretThiTuChoi() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+
+        assertThatThrownBy(() -> telegramService.handleUpdate(CHANNEL_ID, updateWithText("hello"), null))
+                .isInstanceOf(InvalidWebhookSecretException.class);
+    }
+
+    @Test
+    void unregisterWebhookByToken_goDungTokenDuocChiDinh() {
+        assertThat(telegramService.unregisterWebhookByToken("999:tokencu", CHANNEL_ID)).isTrue();
+
+        verify(telegramApiClient).deleteWebhook("999:tokencu");
+    }
+
+    @Test
+    void unregisterWebhookByToken_telegramTuChoiThiTraFalseChuKhongNem() {
+        doThrow(new TelegramApiException("Unauthorized", 401)).when(telegramApiClient).deleteWebhook("999:tokencu");
+
+        assertThat(telegramService.unregisterWebhookByToken("999:tokencu", CHANNEL_ID)).isFalse();
     }
 }

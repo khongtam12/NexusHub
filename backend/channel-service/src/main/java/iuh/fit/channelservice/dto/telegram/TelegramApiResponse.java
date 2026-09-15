@@ -24,4 +24,17 @@ public class TelegramApiResponse<T> {
     private Integer errorCode;
 
     private String description;
+
+    private ResponseParameters parameters;
+
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public static class ResponseParameters {
+
+        @JsonProperty("retry_after")
+        private Integer retryAfter;
+    }
 }

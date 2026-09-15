@@ -32,4 +32,7 @@ public class TelegramWebhookInfo {
 
     @JsonProperty("ip_address")
     private String ipAddress;
+
+    @JsonProperty("max_connections")
+    private Integer maxConnections;
 }

@@ -12,13 +12,21 @@ public class TelegramApiException extends RuntimeException {
 
     private final Integer errorCode;
 
+    private final Integer retryAfterSeconds;
+
     public TelegramApiException(String message, Integer errorCode) {
+        this(message, errorCode, null);
+    }
+
+    public TelegramApiException(String message, Integer errorCode, Integer retryAfterSeconds) {
         super(message);
         this.errorCode = errorCode;
+        this.retryAfterSeconds = retryAfterSeconds;
     }
 
     public TelegramApiException(String message, Throwable cause) {
         super(message, cause);
         this.errorCode = null;
+        this.retryAfterSeconds = null;
     }
 }

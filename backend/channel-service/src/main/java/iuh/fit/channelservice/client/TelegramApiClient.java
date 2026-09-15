@@ -5,6 +5,7 @@ import iuh.fit.channelservice.dto.telegram.TelegramMessage;
 import iuh.fit.channelservice.dto.telegram.TelegramUser;
 import iuh.fit.channelservice.dto.telegram.TelegramWebhookInfo;
 import iuh.fit.channelservice.exception.TelegramApiException;
+import iuh.fit.channelservice.util.SecretMasker;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
@@ -61,13 +62,16 @@ public class TelegramApiClient {
      * {@code X-Telegram-Bot-Api-Secret-Token} ở mỗi lần gọi webhook, dùng để chặn
      * request giả mạo từ người biết được channelId.
      */
-    public void setWebhook(String botToken, String webhookUrl, String secretToken) {
+    public void setWebhook(String botToken, String webhookUrl, String secretToken, int maxConnections) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("url", webhookUrl);
         // Chỉ quan tâm tin nhắn thường, bỏ qua edited_message/callback_query...
         body.put("allowed_updates", new String[] { "message" });
         if (secretToken != null && !secretToken.isBlank()) {
             body.put("secret_token", secretToken);
+        }
+        if (maxConnections >= 1 && maxConnections <= 100) {
+            body.put("max_connections", maxConnections);
         }
         call(botToken, "setWebhook", body, new ParameterizedTypeReference<TelegramApiResponse<Boolean>>() {
         });
@@ -120,7 +124,9 @@ public class TelegramApiClient {
                     .body(responseType);
         } catch (RestClientException ex) {
             throw new TelegramApiException(
-                    "Không gọi được Telegram API (" + method + "): " + ex.getMessage(), ex);
+                    "Không gọi được Telegram API (" + method + "): "
+                            + SecretMasker.mask(ex.getMessage(), botToken),
+                    (Integer) null);
         }
 
         if (response == null) {
@@ -128,8 +134,9 @@ public class TelegramApiClient {
         }
         if (!response.isOk()) {
             String description = response.getDescription() != null ? response.getDescription() : "không rõ nguyên nhân";
+            Integer retryAfter = response.getParameters() != null ? response.getParameters().getRetryAfter() : null;
             throw new TelegramApiException("Telegram từ chối yêu cầu " + method + ": " + description,
-                    response.getErrorCode());
+                    response.getErrorCode(), retryAfter);
         }
         return response;
     }
