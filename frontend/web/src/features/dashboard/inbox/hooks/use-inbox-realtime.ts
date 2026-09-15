@@ -302,6 +302,14 @@ export function useInboxRealtime({
           )
         );
       }
+      if (payload.type === "message.status_updated" && payload.data) {
+        const { messageId, status } = payload.data;
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === messageId ? { ...msg, delivery_status: status as Message["delivery_status"] } : msg
+          )
+        );
+      }
       if (payload.type === "mention.created" && payload.data) {
         const data = payload.data;
         const mentionedAgentId = payload.scopeId || data.mentionedAgentId;
