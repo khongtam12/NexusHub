@@ -27,4 +27,16 @@ public class ContactChannel {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "contact_id")
     private Contact contact;
+
+    @JsonIgnore
+    @Column(name = "tenant_id")
+    private String tenantId;
+
+    @PrePersist
+    @PreUpdate
+    void syncTenantFromContact() {
+        if (contact != null) {
+            tenantId = contact.getTenantId();
+        }
+    }
 }
