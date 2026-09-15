@@ -1,5 +1,6 @@
 package iuh.fit.channelservice.model;
 
+import iuh.fit.channelservice.util.ChannelConfigCryptoConverter;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -31,10 +32,19 @@ public class TenantChannel {
     @Column(name = "display_name", nullable = false)
     private String displayName;
 
+    @ToString.Exclude
+    @Convert(converter = ChannelConfigCryptoConverter.class)
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "config", columnDefinition = "jsonb")
     private Map<String, Object> config;
 
+    @Column(name = "bot_token_fingerprint", length = 64)
+    private String botTokenFingerprint;
+
     @Column(name = "is_active", nullable = false)
     private boolean isActive;
+
+    @Version
+    @Column(name = "version", nullable = false, columnDefinition = "bigint default 0")
+    private Long version;
 }
