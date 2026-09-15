@@ -50,7 +50,7 @@ class ChannelMapperTest {
                 .build());
 
         assertThat(response.getConfig().get(TelegramService.CONFIG_BOT_TOKEN)).isEqualTo("****Xyzw");
-        assertThat(response.getConfig().get(TelegramService.CONFIG_WEBHOOK_SECRET)).isEqualTo("****alue");
+        assertThat(response.getConfig()).doesNotContainKey(TelegramService.CONFIG_WEBHOOK_SECRET);
         // Thông tin không nhạy cảm vẫn giữ nguyên để UI hiển thị.
         assertThat(response.getConfig().get(TelegramService.CONFIG_BOT_USERNAME)).isEqualTo("nexus_support_bot");
         // Không được sửa đổi config gốc của entity.

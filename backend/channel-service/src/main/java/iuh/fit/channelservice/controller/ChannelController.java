@@ -3,7 +3,7 @@ package iuh.fit.channelservice.controller;
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
 import iuh.fit.channelservice.dto.request.UpdateChannelRequest;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
-import iuh.fit.channelservice.exception.TelegramApiException;
+import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
 import iuh.fit.channelservice.service.ChannelService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -16,55 +16,69 @@ import java.util.List;
 @RequestMapping("/api/v1/channels")
 @RequiredArgsConstructor
 public class ChannelController {
+
+    private static final String TENANT_HEADER = "X-Tenant-Id";
+
     private final ChannelService channelService;
+
     @PostMapping
-    public ResponseEntity<ChannelResponse>  createChannel(@RequestBody CreateChannelRequest request) {
-        return new ResponseEntity<>(channelService.createChannel(request), HttpStatus.CREATED);
+    public ResponseEntity<ChannelResponse>  createChannel(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestBody CreateChannelRequest request) {
+        return new ResponseEntity<>(channelService.createChannel(request, tenantId), HttpStatus.CREATED);
 
     }
+
     @GetMapping("/tenant/{tennantId}")
-    public  ResponseEntity<List<ChannelResponse>> getChannelsByTenant(@PathVariable String tennantId){
-        return ResponseEntity.ok(channelService.getChannelsByTennant(tennantId));
+    public  ResponseEntity<List<ChannelResponse>> getChannelsByTenant(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String tennantId){
+        return ResponseEntity.ok(channelService.getChannelsByTennant(tenantId));
     }
+
     @GetMapping("/{id}")
-    public  ResponseEntity<ChannelResponse> getChannelById(@PathVariable String id){
-        return ResponseEntity.ok(channelService.getChannelById(id));
+    public  ResponseEntity<ChannelResponse> getChannelById(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id){
+        return ResponseEntity.ok(channelService.getChannelByIdForTenant(id, tenantId));
     }
+
     @PutMapping("/{id}")
-    public ResponseEntity<ChannelResponse> updateChannel(@PathVariable String id, @RequestBody UpdateChannelRequest request){
-        return ResponseEntity.ok(channelService.updateChannel(id, request));
+    public ResponseEntity<ChannelResponse> updateChannel(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id,
+            @RequestBody UpdateChannelRequest request){
+        return ResponseEntity.ok(channelService.updateChannel(id, request, tenantId));
     }
+
     @PatchMapping("/{id}/toggle")
-    public ResponseEntity<ChannelResponse> toggleChannelStatus(@PathVariable String id){
-        return ResponseEntity.ok(channelService.toggleChannelStatus(id));
+    public ResponseEntity<ChannelResponse> toggleChannelStatus(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id){
+        return ResponseEntity.ok(channelService.toggleChannelStatus(id, tenantId));
     }
+
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteChannel(@PathVariable String id){
-        channelService.deleteChannel(id);
+    public ResponseEntity<Void> deleteChannel(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id){
+        channelService.deleteChannel(id, tenantId);
         return ResponseEntity.noContent().build();
     }
 
     /** Trạng thái webhook của kênh Telegram: đang nối đúng chỗ chưa, lỗi gần nhất là gì. */
     @GetMapping("/{id}/telegram/connection")
-    public ResponseEntity<?> getTelegramConnection(@PathVariable String id){
-        try {
-            return ResponseEntity.ok(channelService.getTelegramConnection(id));
-        } catch (TelegramApiException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        }
+    public ResponseEntity<TelegramConnectionResponse> getTelegramConnection(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id){
+        return ResponseEntity.ok(channelService.getTelegramConnection(id, tenantId));
     }
 
     /** Đăng ký lại webhook (URL công khai đổi, hoặc kênh tạo lúc chưa cấu hình URL). */
     @PostMapping("/{id}/telegram/reconnect")
-    public ResponseEntity<?> reconnectTelegram(@PathVariable String id){
-        try {
-            return ResponseEntity.ok(channelService.reconnectTelegram(id));
-        } catch (TelegramApiException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        }
+    public ResponseEntity<TelegramConnectionResponse> reconnectTelegram(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id){
+        return ResponseEntity.ok(channelService.reconnectTelegram(id, tenantId));
     }
 }

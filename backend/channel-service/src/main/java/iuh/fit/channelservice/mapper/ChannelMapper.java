@@ -22,10 +22,7 @@ public class ChannelMapper {
 
     public static final String MASK = "****";
 
-    /** Các khoá trong config không bao giờ được trả nguyên văn ra API. */
-    private static final Set<String> SECRET_CONFIG_KEYS = Set.of(
-            TelegramService.CONFIG_BOT_TOKEN,
-            TelegramService.CONFIG_WEBHOOK_SECRET);
+    private static final Set<String> SECRET_CONFIG_KEYS = TelegramService.SECRET_CONFIG_KEYS;
 
     @Value("${SCRIPT_EMBEDING:http://192.168.100.187:8080/widget.js}")
     private String script;
@@ -108,6 +105,7 @@ public class ChannelMapper {
             return config;
         }
         Map<String, Object> masked = new HashMap<>(config);
+        masked.remove(TelegramService.CONFIG_WEBHOOK_SECRET);
         for (String key : SECRET_CONFIG_KEYS) {
             Object value = masked.get(key);
             if (value != null) {
