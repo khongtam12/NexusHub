@@ -15,17 +15,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-/**
- * Giai đoạn D4 (knowledge-w1-master-execution-plan-v1.0.md, §4.2 v0.1) --
- * quyết định DANH SÁCH URL sẽ lấy nội dung, theo 3 chế độ. Không tự tải nội
- * dung trang về để lưu (việc đó do SourceSyncRunner làm qua cùng
- * {@link SafeHttpFetcher}); ở chế độ CRAWL nó có tải HTML để lần link, và
- * trả luôn phần HTML đã tải để không phải tải lần thứ hai.
- *
- * <p>Mọi request đi qua {@link SafeHttpFetcher} -- SSRF được validate ở từng
- * hop redirect, nhịp 1s/host và User-Agent tường minh nằm sẵn trong đó.
- * Crawler KHÔNG mở HttpClient riêng.
- */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -34,7 +23,6 @@ public class WebCrawler {
     private final SafeHttpFetcher fetcher;
     private final SitemapReader sitemapReader;
 
-    /** 1 trang đã phát hiện. {@code html} != null nghĩa là đã tải sẵn (chế độ CRAWL). */
     public record DiscoveredPage(String url, byte[] html) {
     }
 
@@ -63,8 +51,6 @@ public class WebCrawler {
             if (pages.size() >= config.getMaxPages()) {
                 break;
             }
-            // Sitemap có thể liệt kê URL của host khác (hợp lệ theo chuẩn) --
-            // vẫn giới hạn cùng host, đúng tinh thần "1 source = 1 site".
             if (seedHost.isPresent() && !seedHost.equals(UrlNormalizer.hostOf(url))) {
                 skippedByFilter++;
                 continue;
@@ -111,14 +97,10 @@ public class WebCrawler {
                 Thread.currentThread().interrupt();
                 break;
             } catch (Exception e) {
-                // 1 trang hỏng không làm hỏng cả run -- đếm là failed ở tầng
-                // trên khi thực sự lấy nội dung; ở đây chỉ là không lần được
-                // link tiếp từ nó.
                 log.info("Bỏ qua {} khi lần link: {}", current.url(), e.getMessage());
                 continue;
             }
 
-            // Bỏ qua theo Content-Type khi URL không lộ đuôi (§4.2 v0.1).
             if (!result.isHtml()) {
                 skippedByFilter++;
                 continue;
@@ -132,7 +114,7 @@ public class WebCrawler {
             Document doc = Jsoup.parse(new String(result.getBody(), StandardCharsets.UTF_8), current.url());
             for (var anchor : doc.select("a[href]")) {
                 if (seen.size() > config.getMaxPages() * 10) {
-                    break; // chặn frontier phình vô hạn trên site rất lớn
+                    break;
                 }
                 String absolute = anchor.attr("abs:href");
                 Optional<String> normalized = UrlNormalizer.normalize(absolute);
@@ -144,7 +126,7 @@ public class WebCrawler {
                     continue;
                 }
                 if (seedHost != null && !seedHost.equals(UrlNormalizer.hostOf(next).orElse(null))) {
-                    continue; // khác host -> ngoài phạm vi source này
+                    continue;
                 }
                 if (!UrlNormalizer.looksLikeHtmlUrl(next)
                         || !UrlNormalizer.matchesPatterns(next, config.getIncludePatterns(), config.getExcludePatterns())) {

@@ -3,6 +3,7 @@ package iuh.fit.knowledgeservice.controller;
 import iuh.fit.knowledgeservice.dto.request.CreateFolderRequest;
 import iuh.fit.knowledgeservice.dto.request.MoveFolderRequest;
 import iuh.fit.knowledgeservice.dto.request.UpdateFolderRequest;
+import iuh.fit.knowledgeservice.dto.response.DeleteFolderResponse;
 import iuh.fit.knowledgeservice.dto.response.FolderResponse;
 import iuh.fit.knowledgeservice.service.KnowledgeFolderService;
 import org.springframework.http.ResponseEntity;
@@ -10,11 +11,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-// Route thật đứng sau /api/v1/knowledge/** đã map sẵn ở api-gateway
-// (AuthorizationFilter.PATH_MODULE_MAP -> module "knowledge",
-// knowledge-feature-plan-v0.1.md §3). Không tự check quyền ở đây -- tin
-// tưởng gateway đã chặn ở tầng ngoài, đúng mô hình contact-service/
-// conversation-service đang dùng.
 @RestController
 @RequestMapping("/api/v1/knowledge/folders")
 public class KnowledgeFolderController {
@@ -55,9 +51,8 @@ public class KnowledgeFolderController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteFolder(@RequestHeader("X-Tenant-Id") String tenantId,
-            @PathVariable String id) {
-        folderService.deleteFolder(tenantId, id);
-        return ResponseEntity.noContent().build();
+    public ResponseEntity<DeleteFolderResponse> deleteFolder(@RequestHeader("X-Tenant-Id") String tenantId,
+            @PathVariable String id, @RequestParam(defaultValue = "false") boolean cascade) {
+        return ResponseEntity.ok(folderService.deleteFolder(tenantId, id, cascade));
     }
 }

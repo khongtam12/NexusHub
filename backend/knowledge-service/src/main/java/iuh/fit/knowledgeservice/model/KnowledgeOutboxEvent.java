@@ -5,20 +5,6 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
-/**
- * Giai đoạn F1 (knowledge-w1-master-execution-plan-v1.0.md, N9) -- sao
- * nguyên khuôn {@code conversation-service/model/ConversationOutboxEvent.java},
- * rút gọn cột: knowledge-service chỉ có ĐÚNG 1 queue cố định
- * ({@code knowledge.content.changed}, RabbitMQConfig.java) cho MỌI loại thay
- * đổi content, không như conversation-service phải publish tới nhiều
- * routing key/exchange khác nhau tuỳ loại sự kiện -- nên không cần cột
- * {@code exchange}/{@code routingKey}/{@code workspaceId}/{@code aggregateType}.
- *
- * <p>Trọng tâm của outbox (F2): dòng này được ghi trong CHÍNH transaction
- * nghiệp vụ (KnowledgeContentService), không phải sau khi commit -- content
- * và event outbox cùng commit hoặc cùng rollback, không còn khoảng hở nơi
- * content đã lưu nhưng event bị mất nếu RabbitMQ chết đúng lúc đó.
- */
 @Getter
 @Setter
 @Builder

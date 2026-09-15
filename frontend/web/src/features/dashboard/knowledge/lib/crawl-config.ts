@@ -1,9 +1,5 @@
 import type { CrawlMode, WebsiteCrawlConfig } from "@/services/knowledge-source.service";
 
-// Giai đoạn E (knowledge-w1-master-execution-plan-v1.0.md) -- dùng chung
-// giữa create-source-modal.tsx (wizard tạo mới, E1) và edit-source-modal.tsx
-// (E3), tránh 2 nơi định nghĩa lệch nhau về trần cứng/nhãn chế độ crawl.
-// Trần cứng khớp CrawlConfig.java (backend) -- vượt là 400, không tự cắt.
 export const MAX_ALLOWED_PAGES = 200;
 export const MAX_ALLOWED_DEPTH = 5;
 
@@ -31,9 +27,6 @@ export interface WebsiteConfigFormValues {
   pruneMissing?: boolean;
 }
 
-// Không gửi field không áp dụng (maxDepth vô nghĩa với SITEMAP, patterns
-// rỗng thì bỏ hẳn thay vì gửi mảng rỗng) -- và giữ đúng hình dạng tối giản
-// {"url": ...} cho SINGLE_PAGE, khớp nguồn tạo trước Giai đoạn D.
 export function buildWebsiteConfig(values: WebsiteConfigFormValues): WebsiteCrawlConfig {
   const url = (values.url ?? "").trim();
   if (!values.mode || values.mode === "SINGLE_PAGE") {
@@ -57,8 +50,6 @@ export function buildWebsiteConfig(values: WebsiteConfigFormValues): WebsiteCraw
   return config;
 }
 
-// Đọc config JSON hiện có của 1 source (edit-source-modal.tsx) -- an toàn
-// với config cũ trước Giai đoạn D (chỉ có {"url": ...}, không có mode).
 export function parseWebsiteConfig(configJson: string): WebsiteConfigFormValues {
   try {
     const parsed = JSON.parse(configJson) as Partial<WebsiteCrawlConfig>;

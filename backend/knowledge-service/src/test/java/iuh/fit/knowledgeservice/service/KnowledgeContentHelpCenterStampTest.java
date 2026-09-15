@@ -11,6 +11,7 @@ import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentVersionRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeOutboxEventRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
+import iuh.fit.knowledgeservice.service.media.MediaMirrorService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -23,13 +24,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-// knowledge-helpcenter-ui-polish-plan-v0.1.md §4 P8, D25 -- dau vet "ai dang
-// cho bai nay hien tren Help Center, tu luc nao".
-//
-// Ba nhanh phai phan biet duoc, day la ly do co file test rieng: nhanh
-// true->true DE BI viet nham thanh "luon ghi de", va khi do moi lan bulk
-// "Show on Help Center" lap lai se doi ten nguoi bat sang nguoi vua bam --
-// sai su that ma khong ai nhin ra tren UI.
 @ExtendWith(MockitoExtension.class)
 class KnowledgeContentHelpCenterStampTest {
 
@@ -43,10 +37,12 @@ class KnowledgeContentHelpCenterStampTest {
     private KnowledgeMapper mapper;
     @Mock
     private KnowledgeSourceRepository sourceRepository;
+    @Mock
+    private MediaMirrorService mediaMirrorService;
 
     private KnowledgeContentService service() {
         return new KnowledgeContentService(contentRepository, versionRepository, outboxRepository, mapper,
-                sourceRepository);
+                sourceRepository, mediaMirrorService);
     }
 
     private KnowledgeContent article(boolean helpcenterEnabled) {
@@ -110,8 +106,6 @@ class KnowledgeContentHelpCenterStampTest {
         assertNull(content.getHelpcenterEnabledAt());
     }
 
-    // Request khong dong toi co helpcenterEnabled thi khong duoc dong dau lai
-    // -- moi lan "Save draft" ma ghi de nguoi bat la sai.
     @Test
     void unrelatedUpdate_doesNotTouchStamp() {
         KnowledgeContent content = article(true);

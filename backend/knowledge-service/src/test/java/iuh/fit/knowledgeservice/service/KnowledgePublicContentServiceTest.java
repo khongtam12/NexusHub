@@ -20,8 +20,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
-// knowledge-helpcenter-admin-plan-v0.1.md §4 P3 -- unit test cho phan gom
-// nhom category (mock repository, KHONG can DB).
 @ExtendWith(MockitoExtension.class)
 class KnowledgePublicContentServiceTest {
 

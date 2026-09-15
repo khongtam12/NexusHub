@@ -62,21 +62,11 @@ public class SegmentService {
                 .entityType(request.getEntityType())
                 .rule(request.getRule())
                 .build();
-        // Chi cho tao segment MOI tro toi attribute dang active - khac voi evaluate/preview
-        // (van phai cho phep resolve dataType cua attribute da archive, de segment cu khong vo).
         validateActiveAttributeReferences(tenantId, segment.getEntityType(), segment.getRule());
-        // Chay thu (size=1) de fail-fast ngay luc luu neu rule sai cau truc.
         evaluateRule(tenantId, segment.getEntityType(), segment.getRule(), org.springframework.data.domain.PageRequest.of(0, 1));
         return toResponse(segmentRepository.save(segment));
     }
 
-    /**
-     * Chan tao/sua segment tro toi 1 ATTRIBUTE key da bi archive - dropdown UI da an no,
-     * nhung goi thang API (bo qua UI) truoc day van tao duoc do resolveAttributeDataTypes
-     * (dung cho evaluate) luon includeArchived=true. Chi ap dung luc GHI (create/update),
-     * KHONG ap dung luc evaluate/preview - segment da luu tu truoc van phai evaluate dung
-     * du attribute cua no da bi archive sau do (day chinh la muc dich cua includeArchived).
-     */
     private void validateActiveAttributeReferences(String tenantId, SegmentEntityType entityType, SegmentRule rule) {
         Set<String> keys = new HashSet<>();
         collectAttributeKeys(rule, keys);
@@ -107,7 +97,6 @@ public class SegmentService {
         return segment == null ? null : toResponse(segment);
     }
 
-    /** Dung de canh bao truoc khi archive 1 attribute definition (khong chan cung). */
     @Transactional(readOnly = true)
     public List<SegmentResponse> findSegmentsReferencingAttribute(String tenantId, SegmentEntityType entityType, String attributeKey) {
         return segmentRepository.findByTenantIdAndEntityType(tenantId, entityType).stream()
@@ -178,7 +167,6 @@ public class SegmentService {
         return raw.map(entity -> mapEntity(entityType, entity));
     }
 
-    /** Dung cho bulk action (F6) - chi lay id, re hon SELECT * vi khong can hydrate entity day du. */
     @Transactional(readOnly = true)
     @SuppressWarnings("unchecked")
     public List<String> resolveContactIds(String tenantId, String segmentId) {
@@ -251,7 +239,6 @@ public class SegmentService {
         }
     }
 
-    /** Duyet cay tim toan bo la TAG, goi taxonomy-service resolve 1 lan/tagId (khong lap lai). */
     private Map<String, List<String>> resolveTagConditions(String tenantId, SegmentEntityType entityType, SegmentRule rule) {
         Set<String> tagIds = new HashSet<>();
         collectTagIds(rule, tagIds);
@@ -275,17 +262,12 @@ public class SegmentService {
         }
     }
 
-    /** Duyet cay tim toan bo la ATTRIBUTE, tra ve map key->dataType (dung de CAST dung kieu
-     * khi bien dich GREATER_THAN/LESS_THAN o SegmentQueryBuilder). */
     private Map<String, String> resolveAttributeDataTypes(String tenantId, SegmentEntityType entityType, SegmentRule rule) {
         Set<String> keys = new HashSet<>();
         collectAttributeKeys(rule, keys);
         if (keys.isEmpty()) {
             return Map.of();
         }
-        // includeArchived=true: 1 segment cu co the dung range-compare tren attribute da bi
-        // archive sau do - van can biet dung dataType lich su de evaluate dung, du attribute
-        // khong con tao/sua duoc nua qua UI.
         return taxonomyServiceClient.listAttributeDefinitions(tenantId, entityType.name(), true).stream()
                 .filter(def -> keys.contains(def.getKey()))
                 .collect(Collectors.toMap(AttributeDefinitionResponse::getKey, AttributeDefinitionResponse::getDataType));

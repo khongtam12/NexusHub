@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 class Provider(str, Enum):
     GEMINI = "gemini"
     OPENAI = "openai"
-    ANTHROPIC = "anthropic"  # not implemented yet — see _call_anthropic
+    ANTHROPIC = "anthropic"
     COHERE = "cohere"
 
 
@@ -30,18 +30,8 @@ class Role(str, Enum):
 
 
 
-# Embedding = Gemini `gemini-embedding-001` (Milestone.md 1d — MTEB-leading
-# multilingual, proper asymmetric query/document task types). Reranker =
-# Cohere `rerank-v4.0-pro` (Milestone.md 1d — self-hosted bge-reranker-v2-m3
-# segfaulted on the dev machine's RAM loading a 2.1GB model; moved to a
-# hosted API). Neither has a decorrelation constraint (not verification
-# steps) and `embedContent` is a separate Gemini quota bucket from
-# `generateContent`, so Embedding never competed with Generator/Router/
-# Verifier for the 20/day budget above.
 
 ROLE_CONFIG: dict[Role, tuple[Provider, str]] = {
-    # Temporary production-free setup: use Gemini for the two highest-volume
-    # roles until you are ready to switch Generator/Router back to OpenAI.
     Role.GENERATOR: (Provider.GEMINI, settings.generator_model),
     Role.ROUTER: (Provider.GEMINI, settings.router_model),
     Role.VERIFIER: (Provider.GEMINI, settings.verifier_model),
@@ -51,8 +41,8 @@ ROLE_CONFIG: dict[Role, tuple[Provider, str]] = {
 
 ROLE_FALLBACK_CONFIG: dict[Role, list[tuple[Provider, str]]] = {
     Role.GENERATOR: [
-        (Provider.GEMINI, settings.generator_model),      # primary
-        (Provider.OPENAI, settings.generator_model),       # fallback
+        (Provider.GEMINI, settings.generator_model),
+        (Provider.OPENAI, settings.generator_model),
     ],
     Role.ROUTER: [
         (Provider.GEMINI, settings.router_model),
@@ -73,7 +63,7 @@ _RETRIABLE_STATUS = {429, 500, 502, 503, 504}
 _MAX_RETRIES_PER_PROVIDER = 2
 _RETRY_DELAY_SECONDS = 1.0
 
-EMBEDDING_DIM = 768  # smallest of gemini-embedding-001's recommended MRL sizes (768/1536/3072)
+EMBEDDING_DIM = 768
 
 
 def _require_api_key(value: str, env_name: str, provider: str) -> str:
@@ -84,10 +74,6 @@ def _require_api_key(value: str, env_name: str, provider: str) -> str:
         )
     return value
 
-# api-contract-v0.1.md §4.6 Tier B — adversarial framing is mandatory, not a
-# style choice: ask the model to find reasons the claim is NOT supported,
-# never "confirm this is fine". reason must quote the source verbatim so
-# Trace/audit can check the model didn't just assert a verdict.
 _VERIFY_SYSTEM_PROMPT = """Bạn là bộ kiểm chứng đối kháng. Nhiệm vụ: tìm lý do vì sao CLAIM KHÔNG được NGUỒN ủng hộ, không phải xác nhận nó đúng.
 Chỉ trả SUPPORTED khi nguồn khẳng định/kéo theo claim một cách tường minh, không cần suy diễn thêm.
 CONFLICTING nếu nguồn chứa dữ kiện kiểm chứng được (số/ngày/trạng thái/tên) khác với claim.
@@ -109,12 +95,6 @@ class EmbeddingTaskType(str, Enum):
     DOCUMENT = "RETRIEVAL_DOCUMENT"
 
 
-# --- Schema dialect conversion (Generator/Router/Verifier only) -------------
-# Callers always write schemas in standard JSON Schema (lowercase types,
-# `additionalProperties: false`, every property in `required` — the dialect
-# OpenAI's Structured Outputs already requires natively). Converted to
-# Gemini's dialect (uppercase type names, no `additionalProperties` concept)
-# only here, once, regardless of which role ends up pointed at Gemini.
 
 
 def _to_gemini_schema(schema: Any) -> Any:
@@ -123,7 +103,7 @@ def _to_gemini_schema(schema: Any) -> Any:
     converted: dict[str, Any] = {}
     for key, value in schema.items():
         if key == "additionalProperties":
-            continue  # no Gemini equivalent — silently dropped, not an error
+            continue
         if key == "type" and isinstance(value, str):
             converted[key] = value.upper()
         elif key == "properties" and isinstance(value, dict):
@@ -195,19 +175,6 @@ async def _structured_call(role: Role, prompt: str, schema: dict[str, Any]) -> s
     return await _CALLERS[provider](model, prompt, schema)
 
 async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict[str, Any]) -> str:
-    """
-    Gọi structured call với cơ chế fallback tự động.
-
-    Luồng hoạt động:
-    1. Lấy danh sách fallback từ ROLE_FALLBACK_CONFIG[role]
-    2. Với mỗi (provider, model), thử tối đa _MAX_RETRIES_PER_PROVIDER lần
-    3. Nếu nhận 429/5xx -> sleep rồi retry, sau đó chuyển provider tiếp theo
-    4. Nếu tất cả đều thất bại -> raise exception cuối cùng
-
-    Lý do không thay _structured_call trực tiếp: Embedding và Reranker
-    có shape request/response khác, không dùng _CALLERS dispatch table,
-    nên giữ hai đường riêng biệt.
-    """
     candidates = ROLE_FALLBACK_CONFIG.get(role, [(ROLE_CONFIG[role][0], ROLE_CONFIG[role][1])])
     last_exc: Exception | None = None
 
@@ -221,14 +188,14 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict[s
             except httpx.HTTPStatusError as exc:
                 if exc.response.status_code in _RETRIABLE_STATUS:
                     last_exc = exc
-                    wait = _RETRY_DELAY_SECONDS * (2 ** attempt)  # exponential backoff
+                    wait = _RETRY_DELAY_SECONDS * (2 ** attempt)
                     logger.warning(
                         "role=%s provider=%s status=%d attempt=%d, retrying in %.1fs",
                         role, provider, exc.response.status_code, attempt + 1, wait
                     )
                     await asyncio.sleep(wait)
                 else:
-                    raise  # 4xx không phải rate limit -> không retry
+                    raise
             except httpx.TimeoutException as exc:
                 last_exc = exc
                 logger.warning("role=%s provider=%s timeout attempt=%d", role, provider, attempt + 1)
@@ -237,36 +204,18 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict[s
     raise last_exc or RuntimeError(f"All providers exhausted for role={role}")
 
 async def generate_draft(prompt: str, response_schema: dict) -> str:
-    """Structured-output call to whichever provider ROLE_CONFIG[GENERATOR]
-    names. Returns raw JSON text — parsing into DraftSentence objects is the
-    caller's job (app/pipeline/generation.py, task 3.5)."""
     return await _structured_call_with_fallback(Role.GENERATOR, prompt, response_schema)
 
 
 async def route_call(prompt: str, response_schema: dict) -> str:
-    """Structured-output call to whichever provider ROLE_CONFIG[ROUTER]
-    names. Used by both route() and check_coverage() in
-    app/pipeline/router.py (task 3.2) — same role, two decorrelated calls
-    (§5.4), different prompt/schema each time."""
     return await _structured_call_with_fallback(Role.ROUTER, prompt, response_schema)
 
 
 async def verify_claim(claim: str, source_text: str) -> str:
-    """Structured-output call to whichever provider ROLE_CONFIG[VERIFIER]
-    names, with the fixed adversarial prompt (api-contract-v0.1.md §4.6
-    Tier B). Returns raw JSON text `{"verdict", "reason"}` — mapping to
-    VerifierVerdict is the caller's job
-    (app/pipeline/verification.py::verify_b, task 3.6)."""
     prompt = f"{_VERIFY_SYSTEM_PROMPT}\n\nCLAIM: {claim}\nNGUỒN: {source_text}"
     return await _structured_call_with_fallback(Role.VERIFIER, prompt, _VERIFY_RESPONSE_SCHEMA)
 
 
-# --- Embedding ----------------------------------------------------------
-# Not a "structured JSON output" call like the 3 above — genuinely different
-# request/response shape per provider, so each provider gets its own
-# function (same pattern as _call_gemini/_call_openai, but not sharing their
-# dispatch table since the signatures differ: an embedder needs
-# EmbeddingTaskType, a structured caller needs a JSON schema).
 
 
 async def _embed_gemini(model: str, text: str, task_type: EmbeddingTaskType) -> list[float]:
@@ -285,13 +234,6 @@ async def _embed_gemini(model: str, text: str, task_type: EmbeddingTaskType) -> 
 
 
 async def _embed_openai(model: str, text: str, task_type: EmbeddingTaskType) -> list[float]:
-    """`task_type` intentionally unused -- OpenAI's `/v1/embeddings` has no
-    asymmetric query/document concept the way Gemini's `taskType` does (one
-    embedding space, not two). `dimensions` truncates the native 1536-dim
-    (text-embedding-3-small) / 3072-dim (-large) output down to EMBEDDING_DIM
-    -- official OpenAI feature (Matryoshka truncation), not a hand-rolled
-    slice -- so it stays vector-compatible with the existing Qdrant
-    collection (size=EMBEDDING_DIM) without a schema change."""
     response = await http_client.post(
         "https://api.openai.com/v1/embeddings",
         headers={"Authorization": f"Bearer {settings.openai_api_key}"},
@@ -309,18 +251,10 @@ _EMBEDDERS = {
 
 
 async def embed_text(text: str, task_type: EmbeddingTaskType) -> list[float]:
-    """Embedding call to whichever provider ROLE_CONFIG[EMBEDDING] names.
-    Asymmetric retrieval model — query and document embeddings are NOT
-    interchangeable; always pass the right EmbeddingTaskType."""
     provider, model = ROLE_CONFIG[Role.EMBEDDING]
     return await _EMBEDDERS[provider](model, text, task_type)
 
 
-# --- Reranker -------------------------------------------------------------
-# Also a distinct shape per provider (a rerank call, not JSON-schema
-# generation) — merged in here from the former standalone app/clients/
-# reranker.py (code-organization-refactor-v0.1.md D.2) so every provider
-# assignment lives in the one ROLE_CONFIG table.
 
 
 async def _rerank_cohere(model: str, query: str, documents: list[str]) -> list[float]:
@@ -344,10 +278,6 @@ _RERANKERS = {
 
 
 async def score_pairs(query: str, documents: list[str]) -> list[float]:
-    """One relevance score per document, same order as `documents`, from
-    whichever provider ROLE_CONFIG[RERANKER] names. Scores are provider-
-    defined (Cohere returns [0, 1]) — callers should only compare scores
-    from the same call, not assume a fixed scale across providers."""
     if not documents:
         return []
     provider, model = ROLE_CONFIG[Role.RERANKER]

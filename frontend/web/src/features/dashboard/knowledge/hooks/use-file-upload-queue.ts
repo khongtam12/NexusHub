@@ -20,9 +20,6 @@ export interface RejectedFile {
   reason: string;
 }
 
-// F6 (knowledge-f6-source-upload-plan-v0.1.md §3) -- pool giới hạn song
-// song, không "Promise.all" bắn hết cùng lúc (dễ nghẽn gateway reactive với
-// nhiều multipart request lớn cùng lúc) và không tuần tự thuần (chậm oan).
 const MAX_CONCURRENT_UPLOADS = 3;
 export const MAX_FILES = 10;
 export const MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024;
@@ -45,17 +42,10 @@ export function useFileUploadQueue() {
   const pendingRef = useRef<FileUploadItem[]>([]);
   const runningRef = useRef(0);
 
-  // Cập nhật theo id qua updater hàm: nếu item đã bị removeItem() gỡ khỏi
-  // mảng trước khi request resolve, .map không tìm thấy id nữa và tự bỏ
-  // qua -- đúng hành vi "loại trừ kết quả trả muộn của file đã bị xoá"
-  // (§3.3) mà không cần cờ `cancelled` riêng.
   const patchItem = useCallback((id: string, patch: Partial<FileUploadItem>) => {
     setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
   }, []);
 
-  // runOne và startNext gọi lẫn nhau (1 file xong -> nhường slot cho file
-  // tiếp theo trong hàng đợi) -- dùng ref giữ bản mới nhất của startNext để
-  // tránh tham chiếu "dùng trước khi khai báo" giữa 2 const phụ thuộc vòng.
   const startNextRef = useRef<() => void>(() => {});
 
   const runOne = useCallback(

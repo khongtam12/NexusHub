@@ -8,8 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Giai đoạn D4 (§4.6 v0.1 mục 1) -- tôn trọng robots.txt là bắt buộc, không
-// phải tuỳ chọn. Sai ở đây = crawl vào chỗ site cấm = bị chặn IP.
 class RobotsTxtTest {
 
     private static RobotsTxt parse(String content) {

@@ -16,12 +16,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/**
- * "Xoa" attribute = archive (xem deleteAttributeDefinition), khong con publish
- * AttributeDefinitionDeletedEvent tu day nua - pipeline event/listener/queue
- * (contact-service) van giu nguyen, de danh cho 1 action "purge vinh vien"
- * rieng sau nay (xem docs/phase-5-attribute-lifecycle-and-segment-upgrade-plan.md).
- */
 @Service
 public class AttributeDefinitionService {
     private final AttributeDefinitionRepository attributeDefinitionRepository;
@@ -54,12 +48,6 @@ public class AttributeDefinitionService {
         return taxonomyMapper.toAttributeDefinitionResponse(attributeDefinitionRepository.save(definition));
     }
 
-    /**
-     * includeArchived=true CHI danh cho goi noi bo giua service (vd
-     * SegmentService.resolveAttributeDataTypes can biet dataType cua 1 key du
-     * attribute do da bi archive, de evaluate dung segment cu) - UI luon goi
-     * voi includeArchived=false (mac dinh), khong bao gio can them tham so nay.
-     */
     @Transactional(readOnly = true)
     public List<AttributeDefinitionResponse> listAttributeDefinitions(String tenantId, EntityType entityType, boolean includeArchived) {
         List<AttributeDefinition> definitions = includeArchived
@@ -80,12 +68,6 @@ public class AttributeDefinitionService {
         return taxonomyMapper.toAttributeDefinitionResponse(attributeDefinitionRepository.save(definition));
     }
 
-    /**
-     * Archive (soft delete) thay vi xoa cung - giu nguyen gia tri lich su da luu
-     * tren contact/company, chi an attribute khoi danh sach active (khong con
-     * chinh sua duoc / khong con chon duoc khi tao Segment moi). Key da archive
-     * khong the tai su dung (unique constraint tenant+entityType+key giu nguyen).
-     */
     @Transactional
     public boolean deleteAttributeDefinition(String tenantId, String id) {
         AttributeDefinition definition = attributeDefinitionRepository.findByIdAndTenantId(id, tenantId).orElse(null);

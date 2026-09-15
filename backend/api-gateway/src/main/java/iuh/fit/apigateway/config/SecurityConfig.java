@@ -28,8 +28,6 @@ public class SecurityConfig {
         @Value("${jwt.signer-key}")
         private String SECRET;
 
-        // Dev mặc định: localhost:3000/5173/5174. Production: set qua env CORS_ALLOWED_ORIGINS
-        // (danh sách domain FE, phân tách bằng dấu phẩy) — không cần sửa code.
         @Value("${app.cors.allowed-origins}")
         private String allowedOrigins;
 

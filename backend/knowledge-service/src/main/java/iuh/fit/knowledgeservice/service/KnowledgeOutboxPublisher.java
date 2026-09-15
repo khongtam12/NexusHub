@@ -17,16 +17,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/**
- * Giai đoạn F3 (knowledge-w1-master-execution-plan-v1.0.md, N9) -- sao
- * nguyên khuôn
- * {@code conversation-service/service/ConversationOutboxPublisher.java},
- * khác đúng 1 chỗ: {@link RabbitTemplate} thay {@code StringRedisTemplate}.
- *
- * <p>Deserialize payload (JSON text) về lại đúng {@link ContentChangedEvent}
- * trước khi gửi -- xem javadoc {@code KnowledgeOutboxEvent.payload} để biết
- * vì sao không gửi thẳng chuỗi JSON qua {@link RabbitTemplate#convertAndSend}.
- */
 @Service
 @RequiredArgsConstructor
 @Slf4j
@@ -34,10 +24,6 @@ public class KnowledgeOutboxPublisher {
 
     private final KnowledgeOutboxEventRepository outboxRepository;
     private final RabbitTemplate rabbitTemplate;
-    // Không @RequiredArgsConstructor-inject -- xem ghi chú ở
-    // KnowledgeContentService.objectMapper: không có bean Spring-managed
-    // kiểu com.fasterxml.jackson.databind.ObjectMapper ở phiên bản Spring
-    // Boot này (auto-config chỉ tạo bean Jackson 3.x).
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${app.outbox.max-attempts:5}")

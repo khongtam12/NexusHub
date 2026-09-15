@@ -27,23 +27,16 @@ interface FormValues {
   includePatterns?: string[];
   excludePatterns?: string[];
   pruneMissing?: boolean;
-  // Giai đoạn B4 -- chỉ áp dụng khi connectorKind = GITHUB.
   owner?: string;
   repo?: string;
   branch?: string;
-  // Giai đoạn B7 -- để trống = backend tự dùng trần cứng (200).
   maxFiles?: number;
   folderId?: string;
-  // Giai đoạn G1 -- xem create-source-modal.tsx, cùng ý nghĩa.
   autoPublish?: boolean;
   defaultFinEnabled?: boolean;
   defaultCopilotEnabled?: boolean;
 }
 
-// Giai đoạn E3 (knowledge-w1-master-execution-plan-v1.0.md, nối C2/N7) --
-// trước đây gõ sai URL/tên là phải xoá tạo lại. KHÔNG cho sửa contentType
-// hay connectorKind -- backend (UpdateSourceRequest) không có field đó,
-// nhất quán luật `type` của content không đổi được sau khi tạo.
 export function EditSourceModal({ source, onClose, onUpdated }: EditSourceModalProps) {
   const [form] = Form.useForm<FormValues>();
   const isWebsite = source.connectorKind === "WEBSITE_CRAWL";
@@ -253,8 +246,7 @@ export function EditSourceModal({ source, onClose, onUpdated }: EditSourceModalP
           />
         </Form.Item>
 
-        {/* Giai đoạn G1 -- cảnh báo NGUYÊN VĂN, cùng nội dung với
-            create-source-modal.tsx (xem ghi chú ở đó). */}
+        {}
         <Form.Item name="autoPublish" valuePropName="checked" className="mb-1">
           <Checkbox>Automatically publish content from this source</Checkbox>
         </Form.Item>

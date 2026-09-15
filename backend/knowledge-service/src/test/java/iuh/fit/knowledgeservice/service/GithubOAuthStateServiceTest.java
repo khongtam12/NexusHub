@@ -6,12 +6,9 @@ import org.springframework.web.server.ResponseStatusException;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-// Giai đoạn B5 (knowledge-b5-github-oauth-connector-plan-v0.1.md) D7 --
-// state chống CSRF cho luồng cài đặt GitHub App. Test thuần, KHÔNG cần
-// mạng/GitHub thật.
 class GithubOAuthStateServiceTest {
 
-    private static final String SECRET = "0123456789abcdef0123456789abcdef"; // 33 byte, đủ 32 byte tối thiểu HS256
+    private static final String SECRET = "0123456789abcdef0123456789abcdef";
 
     private static GithubOAuthStateService service() {
         GithubOAuthStateService service = new GithubOAuthStateService();
@@ -45,7 +42,6 @@ class GithubOAuthStateServiceTest {
     void verify_tamperedState_rejected() {
         GithubOAuthStateService service = service();
         String state = service.issue("tenant-1", "user-1");
-        // Đổi 1 ký tự trong phần payload (sau dấu chấm đầu) -- chữ ký không còn khớp.
         int dot = state.indexOf('.');
         char[] chars = state.toCharArray();
         chars[dot + 5] = chars[dot + 5] == 'a' ? 'b' : 'a';

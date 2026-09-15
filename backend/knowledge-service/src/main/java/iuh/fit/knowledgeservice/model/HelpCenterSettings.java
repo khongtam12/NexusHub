@@ -5,9 +5,6 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
-// Help Center admin (rut gon) -- knowledge-helpcenter-admin-plan-v0.1.md §3.3.
-// Dung 1 row/tenant thay vi bang key-value chung: 1 tenant chi can dung 1 bo
-// gia tri, khong can tinh linh hoat cua key-value.
 @Getter
 @Setter
 @Builder

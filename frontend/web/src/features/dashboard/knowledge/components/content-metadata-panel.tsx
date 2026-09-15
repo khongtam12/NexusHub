@@ -27,17 +27,11 @@ interface ContentMetadataPanelProps {
   disabled: boolean;
 }
 
-// F4 (knowledge-f4-editor-plan-v0.1.md) -- Khối Data ở đầu (D1), ma trận
-// kênh × loại phản ánh vào switch Help Center (D5), cảnh báo bắt buộc bật
-// Fin AI trên Internal/Snippet (D6), Scheduling gắn nhãn rõ (§2.3).
 export function ContentMetadataPanel({ content, onChange, disabled }: ContentMetadataPanelProps) {
   const { folders } = useKnowledgeFolders();
   const { resolve } = useTeammateNames();
   const { modal } = App.useApp();
 
-  // "Last updated by" không có trong ContentResponse (đính chính §1.2 tài
-  // liệu trên) -- lấy từ bản version mới nhất, fallback về authorId nếu
-  // content chưa từng publish (D3).
   const [lastEditedBy, setLastEditedBy] = useState<string | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -104,9 +98,7 @@ export function ContentMetadataPanel({ content, onChange, disabled }: ContentMet
           <span className="text-slate-500">Last updated by</span>
           <span className="text-slate-300">{resolve(lastEditedBy ?? content.authorId)}</span>
         </div>
-        {/* knowledge-helpcenter-ui-polish-plan-v0.1.md §4 D24/D26 -- chỉ hiện
-            khi bài ĐANG bật Help Center. Bài bật từ trước thay đổi này có
-            helpcenterEnabledBy/At = null -> hiện "—", không ẩn dòng. */}
+        {}
         {content.helpcenterEnabled && (
           <>
             <div className="flex items-center justify-between">
@@ -138,10 +130,7 @@ export function ContentMetadataPanel({ content, onChange, disabled }: ContentMet
 
       <div>
         <label className="mb-1 block text-xs font-medium text-slate-400">Visibility</label>
-        {/* B1.0 (knowledge-b1-backend-prep-plan-v0.1.md §11.4/§11.5) -- không
-            còn sửa được: nó tự suy từ Type lúc tạo (Public article -> Public,
-            còn lại -> Internal) và không phải cổng chặn Fin nữa -- cổng thật
-            là "Use for Fin AI" bên dưới. Hiện thị để mô tả, không phải chọn. */}
+        {}
         <div className="rounded-md border border-white/8 bg-white/5 px-3 py-1.5 text-sm text-slate-300">
           {VISIBILITY_LABEL[content.visibility]}
         </div>

@@ -19,21 +19,11 @@ interface HelpCenterListPageProps {
   initialQuery?: string;
 }
 
-// Epic 5.2 -- knowledge-frontend-plan-v0.1.md §3.6, rut gon o
-// knowledge-helpcenter-admin-plan-v0.1.md.
-//
-// knowledge-helpcenter-ui-polish-plan-v0.1.md §4 D31 -- trang chu gio CHI
-// liet ke category (anh 1), khong con liet ke thang tung bai. Hai ngoai le
-// deu co chu dich:
-// - dang tim kiem -> hien ket qua bai viet;
-// - endpoint categories loi -> roi ve liet ke bai PHANG, de KHONG BAO GIO
-//   giau mat noi dung chi vi 1 endpoint hong (nguyen tac tu P6 cu).
 export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterListPageProps) {
   const [contents, setContents] = useState<PublicContentSummary[] | null>(null);
   const invalidTenant = !UUID_RE.test(tenantId);
   const [fetchFailed, setFetchFailed] = useState(false);
   const error = invalidTenant || fetchFailed;
-  // null = chua tai xong HOAC tai loi -- ca 2 deu roi ve che do phang.
   const [categories, setCategories] = useState<HelpCenterCategory[] | null>(null);
   const [searchTerm, setSearchTerm] = useState(initialQuery);
 
@@ -47,7 +37,6 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
       .listCategories(tenantId)
       .then(setCategories)
       .catch(() => {
-        /* giu null -- che do phang */
       });
   }, [tenantId, invalidTenant]);
 
@@ -96,7 +85,6 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
         ) : contents.length === 0 ? (
           <Empty description="No articles yet" />
         ) : categories === null ? (
-          // Che do phang -- categories chua tai xong hoac loi vinh vien.
           <ArticleRows tenantId={tenantId} items={sortByPublishedDesc(contents)} />
         ) : (
           <div className="space-y-4">

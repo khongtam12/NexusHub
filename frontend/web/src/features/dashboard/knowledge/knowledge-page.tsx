@@ -21,10 +21,6 @@ const DEEP_LINK_TYPES = new Set(["PUBLIC_ARTICLE", "INTERNAL_ARTICLE", "SNIPPET"
 
 type ContentSectionParams = Omit<SearchContentParams, "page" | "size">;
 
-// F8 (knowledge-f8-source-content-visibility-plan-v0.1.md §2b) -- 1 bảng
-// con độc lập (fetch + phân trang riêng), dùng chung cho cả "Articles"
-// (viết tay/AI gợi ý) và "Documents" (import từ Source PDF/Website). Tách
-// component thay vì lặp lại state x2 trong KnowledgePage.
 function ContentSection({
   title,
   emptyHint,
@@ -67,17 +63,12 @@ function ContentSection({
       setIsLoading(false);
       setHasLoadedOnce(true);
     }
-    // So theo paramsKey (chuỗi ổn định) + reloadKey (bulk action bắn lại) --
-    // không so trực tiếp object `params`, đổi identity mỗi render cha.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paramsKey, reloadKey, page]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  // Đổi filter/folder -> quay lại trang 1. KHÔNG reset khi chỉ reloadKey đổi
-  // (bulk action xong vẫn ở nguyên trang đang xem).
   useEffect(() => {
     setPage(0);
   }, [paramsKey]);
@@ -116,13 +107,6 @@ export function KnowledgePage() {
   const folderId = searchParams.get("folderId");
   const { hasPermission } = usePermissions();
 
-  // F2 (knowledge-f2-sources-tabs-plan-v0.1.md §5 F2.6) -- bấm một dòng ở
-  // Sources đưa sang đây kèm `type`/kênh tương ứng. F5
-  // (knowledge-f5-completion-plan-v0.1.md §3 D8) -- gộp cả 4 field lọc
-  // (kể cả copilotEnabled/helpcenterEnabled, trước đây seed riêng ở state
-  // `channelFilter` tách biệt) vào cùng 1 initializer duy nhất cho
-  // `filters`, đúng khuôn `type`/`finEnabled` đã seed. Chỉ đọc lúc mount,
-  // không đồng bộ lại nếu URL đổi sau đó.
   const seedBoolParam = (key: string) => (searchParams.get(key) === "true" ? "true" : "ANY");
   const [filters, setFilters] = useState<ContentFiltersValue>(() => {
     const type = searchParams.get("type");
@@ -137,10 +121,6 @@ export function KnowledgePage() {
   const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
   const [showEntryModal, setShowEntryModal] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  // Gộp record đã tải từ cả 2 ContentSection (Articles/Documents) -- toolbar
-  // chỉ nhận `selectedIds` (string[]) từ trước tới giờ, không biết type/
-  // status/helpcenterEnabled của item đã chọn để quyết định hiện "Open" hay
-  // "Show on Help Center". Map theo id, không quan tâm section nào tải nó.
   const [contentById, setContentById] = useState<Record<string, ContentSummaryResponse>>({});
   const handleContentsLoaded = useCallback((rows: ContentSummaryResponse[]) => {
     setContentById((prev) => {
@@ -173,9 +153,6 @@ export function KnowledgePage() {
     [filters, folderId]
   );
 
-  // F8 (knowledge-f8-source-content-visibility-plan-v0.1.md §2b) -- 2 bucket
-  // độc lập theo `source`, mỗi bucket phân trang server-side riêng (không
-  // lọc phía client trên 1 trang dữ liệu đã trộn sẵn).
   const articlesParams = useMemo((): ContentSectionParams => ({ ...baseParams, sourceNot: "IMPORT" }), [baseParams]);
   const documentsParams = useMemo((): ContentSectionParams => ({ ...baseParams, source: "IMPORT" }), [baseParams]);
 
@@ -217,9 +194,7 @@ export function KnowledgePage() {
         onClearSelection={() => setSelectedRowKeys([])}
       />
 
-      {/* F8 §2b -- 2 bảng độc lập, phân trang riêng: Articles (viết tay/AI
-          gợi ý) và Documents (import từ Source PDF/Website). Documents ẩn
-          hẳn nếu rỗng, không hiện 1 bảng trống gây rối. */}
+      {}
       <ContentSection
         title="Articles"
         emptyHint="No articles found"

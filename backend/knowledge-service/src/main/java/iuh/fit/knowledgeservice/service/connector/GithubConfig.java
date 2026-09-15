@@ -10,22 +10,12 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Giai đoạn B4 (knowledge-b4-github-connector-plan-v0.1.md §2) -- đọc
- * {@code KnowledgeSource.config} (JSON) thành tham số cho
- * {@link GithubConnector}. Cùng khuôn {@code CrawlConfig} của Website: parse
- * tĩnh, validate ngay khi parse thay vì rải rác trong lúc sync.
- */
 @Getter
 @Builder
 public class GithubConfig {
 
     private static final List<String> DEFAULT_INCLUDE_PATTERNS = List.of(".md", ".mdx");
 
-    // Giai đoạn B7 (knowledge-b7-github-limits-and-progress-plan-v0.1.md, D2)
-    // -- tái dùng ĐÚNG con số của CrawlConfig.MAX_ALLOWED_PAGES (Website),
-    // không tự bịa số riêng cho GitHub. Bảo vệ 2 luồng async dùng chung
-    // (AsyncConfig.corePoolSize=2) khỏi bị 1 repo cực lớn chiếm quá lâu.
     public static final int MAX_ALLOWED_FILES = 200;
 
     private final String owner;
@@ -34,14 +24,7 @@ public class GithubConfig {
     private final List<String> includePatterns;
     private final List<String> excludePatterns;
     private final boolean pruneMissing;
-    // Giai đoạn B5 (knowledge-b5-github-oauth-connector-plan-v0.1.md, D4) --
-    // null/rỗng = repo công khai, luồng B4 KHÔNG đổi (SafeHttpFetcher, không
-    // auth). Có giá trị = tra token qua GithubConnectionService, đọc được cả
-    // repo riêng tư -- xem GithubConnector.sync().
     private final String connectionId;
-    // Giai đoạn B7 (D3) -- null = dùng thẳng MAX_ALLOWED_FILES làm trần
-    // (khác CrawlConfig.maxPages luôn có DEFAULT nhỏ hơn trần -- ở đây không
-    // cần 1 default riêng nhỏ hơn, người dùng muốn thu hẹp thì tự đặt).
     private final Integer maxFiles;
 
     public static GithubConfig parse(ObjectMapper objectMapper, String configJson) {
@@ -90,12 +73,10 @@ public class GithubConfig {
                 .build();
     }
 
-    /** true nếu source này dùng repo riêng tư qua "Connect GitHub account" (B5), false = repo công khai (B4). */
     public boolean isAuthenticated() {
         return connectionId != null;
     }
 
-    /** D3 -- {@code maxFiles} nếu người dùng tự đặt, không thì dùng thẳng trần cứng. */
     public int effectiveMaxFiles() {
         return maxFiles != null ? maxFiles : MAX_ALLOWED_FILES;
     }

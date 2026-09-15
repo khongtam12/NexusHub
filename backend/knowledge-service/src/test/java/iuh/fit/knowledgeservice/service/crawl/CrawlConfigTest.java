@@ -9,16 +9,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Giai đoạn D4 -- trần cứng an toàn (§4.2 v0.1): vượt thì 400, KHÔNG âm thầm
-// cắt. Và tương thích ngược: nguồn tạo trước Giai đoạn D chỉ có {"url": ...}.
 class CrawlConfigTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
     void legacyConfigWithOnlyUrlDefaultsToSinglePage() {
-        // Đây là hình dạng config của MỌI nguồn tạo trước Giai đoạn D. Mặc
-        // định phải là SINGLE_PAGE để không đổi hành vi của chúng.
         CrawlConfig config = CrawlConfig.parse(objectMapper, "{\"url\":\"https://a.com/x\"}");
         assertEquals(CrawlConfig.CrawlMode.SINGLE_PAGE, config.getMode());
         assertEquals("https://a.com/x", config.getUrl());

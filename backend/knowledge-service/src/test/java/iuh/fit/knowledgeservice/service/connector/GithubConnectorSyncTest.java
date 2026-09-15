@@ -7,6 +7,7 @@ import iuh.fit.knowledgeservice.service.GithubConnectionService;
 import iuh.fit.knowledgeservice.service.SourceContentUpserter;
 import iuh.fit.knowledgeservice.service.SourceSyncRunService;
 import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
+import iuh.fit.knowledgeservice.service.media.MediaMirrorService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -26,10 +27,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-// Giai đoạn B5 P3 (knowledge-b5-github-oauth-connector-plan-v0.1.md, D4) --
-// đúng URL/collaborator được gọi tuỳ connectionId có hay không. Đây là phần
-// dễ lẫn lộn nhất của P3 (2 đường lấy content hoàn toàn khác nhau, không
-// phải cùng URL thêm header), nên test tách bạch rõ 2 nhánh.
 @ExtendWith(MockitoExtension.class)
 class GithubConnectorSyncTest {
 
@@ -43,9 +40,11 @@ class GithubConnectorSyncTest {
     private GithubConnectionService connectionService;
     @Mock
     private GithubApiClient apiClient;
+    @Mock
+    private MediaMirrorService mediaMirrorService;
 
     private GithubConnector connector() {
-        return new GithubConnector(runService, upserter, fetcher, connectionService, apiClient);
+        return new GithubConnector(runService, upserter, fetcher, connectionService, apiClient, mediaMirrorService);
     }
 
     private static final String TREE_JSON = """
@@ -86,9 +85,6 @@ class GithubConnectorSyncTest {
                 "tok-abc", "application/vnd.github+json"))
                 .thenReturn(TREE_JSON.getBytes(StandardCharsets.UTF_8));
         when(upserter.isUnchanged("t1", "src-1", "a.md", "sha-a")).thenReturn(false);
-        // Bẫy chính của P3: nội dung repo riêng tư đi qua Contents API
-        // (?ref=branch), KHÔNG PHẢI raw.githubusercontent.com như repo
-        // công khai -- URL này khác hẳn URL trong test ở trên.
         when(apiClient.fetchAuthenticated(
                 "https://api.github.com/repos/octocat/private-repo/contents/a.md?ref=main",
                 "tok-abc", "application/vnd.github.raw+json"))
@@ -103,8 +99,6 @@ class GithubConnectorSyncTest {
         verify(fetcher, never()).fetchBytes(any());
     }
 
-    // D4 -- mất kết nối GitHub (đã disconnect) là lỗi CẤP NGUỒN, phải ném ra
-    // ngoài để cả run FAILED ngay, không lết qua từng file rồi mới báo.
     @Test
     void privateRepo_whenNotConnected_wholeRunFailsImmediately() throws Exception {
         KnowledgeSource source = KnowledgeSource.builder().id("src-1").tenantId("t1")
@@ -119,9 +113,6 @@ class GithubConnectorSyncTest {
                 () -> connector().sync("run-1", "t1", "u1", source, counters));
     }
 
-    // Giai đoạn B7 (knowledge-b7-github-limits-and-progress-plan-v0.1.md, D5)
-    // -- vượt trần phải chặn TRƯỚC vòng lặp tải, không tải file nào cả (đúng
-    // tinh thần "trần cứng, không âm thầm chạy dở dang rồi dừng giữa chừng").
     @Test
     void exceedingMaxFiles_throwsBeforeFetchingAnyFile() throws Exception {
         String twoFileTree = """

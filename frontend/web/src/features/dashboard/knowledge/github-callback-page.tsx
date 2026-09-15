@@ -7,12 +7,6 @@ import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { githubConnectionService } from "@/services/github-connection.service";
 
-// Giai đoạn B5 P4 (knowledge-b5-github-oauth-connector-plan-v0.1.md §4.2) --
-// GitHub KHÔNG gọi thẳng backend, redirect trình duyệt người dùng sang ĐÚNG
-// route này (khai báo cố định trong Setup URL của GitHub App). Trang này
-// đọc installation_id + state từ query string, tự POST lại backend qua
-// apiClient đã xác thực (đã có X-Tenant-Id/X-User-Id từ session đang đăng
-// nhập) -- xem javadoc GithubConnectionController.callback().
 export function GithubCallbackPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -40,9 +34,6 @@ export function GithubCallbackPage() {
         setStatus("error");
         setErrorMessage(err instanceof ApiError ? err.message : "Failed to complete GitHub connection");
       });
-    // Chỉ chạy 1 lần lúc mount -- đọc query string cố định, không phụ thuộc
-    // state nào khác sẽ đổi lại.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (

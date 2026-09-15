@@ -9,9 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// Giai đoạn B4 (knowledge-b4-github-connector-plan-v0.1.md §2) -- cùng khuôn
-// CrawlConfigTest: validate field bắt buộc ngay khi parse, không rải rác
-// trong lúc sync.
 class GithubConfigTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -56,8 +53,6 @@ class GithubConfigTest {
         assertThrows(ResponseStatusException.class, () -> GithubConfig.parse(objectMapper, "khong-phai-json"));
     }
 
-    // Giai đoạn B5 P3 (D4) -- connectionId thiếu/rỗng = repo công khai
-    // (luồng B4 không đổi), có giá trị = repo riêng tư qua connection.
     @Test
     void connectionIdAbsent_isNotAuthenticated() {
         GithubConfig config = GithubConfig.parse(objectMapper,
@@ -81,7 +76,6 @@ class GithubConfigTest {
         assertEquals("conn-1", config.getConnectionId());
     }
 
-    // Giai đoạn B7 (knowledge-b7-github-limits-and-progress-plan-v0.1.md, D2/D3).
 
     @Test
     void maxFiles_absent_effectiveDefaultsToHardCeiling() {
