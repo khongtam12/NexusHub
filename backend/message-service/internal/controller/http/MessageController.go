@@ -113,7 +113,7 @@ func (h *MessageController) ToggleReaction(c *gin.Context) {
 		Emoji:     req.Emoji,
 		UserID:    req.UserID,
 		UserName:  req.UserName,
-		CreatedAt: time.Now(),
+		CreatedAt: time.Now().UTC(),
 	}
 	reactions, conversationID, err := h.service.ToggleReaction(c.Request.Context(), messageID, reaction)
 	if err != nil {

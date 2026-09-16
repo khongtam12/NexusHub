@@ -115,4 +115,19 @@ private  String bucketName ;
         String cleaned = folder.trim().replaceAll("[^a-zA-Z0-9_-]", "");
         return hasText(cleaned) ? cleaned : "applications";
     }
+
+
+    public byte[] downloadFile(String key) {
+        if (key == null || key.isBlank()) {
+            throw new IllegalArgumentException("Storage key is required");
+        }
+
+        GetObjectRequest request = GetObjectRequest.builder()
+                .bucket(bucketName)
+                .key(key)
+                .build();
+
+        return s3Client.getObjectAsBytes(request).asByteArray();
+    }
+
 }

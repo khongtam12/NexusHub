@@ -3,7 +3,11 @@ package iuh.fit.conversationservice.service;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.conversationservice.client.ContactServiceClient;
+import iuh.fit.conversationservice.client.ChannelClient;
 import iuh.fit.conversationservice.client.MembershipClient;
+import iuh.fit.conversationservice.dto.event.EmailAttachmentDto;
+import iuh.fit.conversationservice.dto.event.EmailInboundEvent;
+import iuh.fit.conversationservice.dto.request.EmailReplyRequest;
 import iuh.fit.conversationservice.dto.response.*;
 import iuh.fit.conversationservice.dto.request.ConversationRequest;
 import iuh.fit.conversationservice.dto.request.UpdateConversationStatusRequest;
@@ -50,6 +54,7 @@ public class ConversationService {
         private final ConversationRepository conversationRepository;
         private final ConversationMapper conversationMapper;
         private final ContactServiceClient contactServiceClient;
+        private final ChannelClient channelClient;
         private final TeamInboxRepository teamInboxRepository;
         private final TeamInboxChannelMappingRepository teamInboxChannelMappingRepository;
         private static final String CONVERSATION_REALTIME_TOPIC = "conversation:realtime-topic";
@@ -76,6 +81,7 @@ public class ConversationService {
                                 .tenantId(resolveTenantIdOfContact(rq.getContactId()))
                                 .contactId(rq.getContactId())
                                 .channelType(rq.getChannelType())
+                                .channelId(rq.getChannelId())
                                 .status(initialStatus)
                                 .assignedAgentId(hasAgent ? rq.getAssignedAgentId() : null)
                                 .createdAt(now)
@@ -164,6 +170,44 @@ public class ConversationService {
                 Map<String, ContactResponse> contactMap = fetchContactMap(
                                 conversation.getContactId() == null ? Set.of() : Set.of(conversation.getContactId()));
                 return enrichConversationDetailResponse(conversation, contactMap);
+        }
+
+        public ConversationChannelSendabilityResponse getConversationChannelSendability(String conversationId) {
+                Conversation conversation = conversationRepository.findById(conversationId)
+                                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+
+                if (conversation.getChannelType() == null || "EMAIL".equalsIgnoreCase(conversation.getChannelType())) {
+                        return ConversationChannelSendabilityResponse.builder()
+                                        .conversationId(conversationId)
+                                        .canSend(true)
+                                        .status("ACTIVE")
+                                        .build();
+                }
+
+                if (conversation.getChannelId() == null || conversation.getChannelId().isBlank()) {
+                        return ConversationChannelSendabilityResponse.builder()
+                                        .conversationId(conversationId)
+                                        .canSend(true)
+                                        .status("UNKNOWN")
+                                        .build();
+                }
+
+                ChannelStatusResponse status = channelClient.getChannelStatus(conversation.getChannelId()).getBody();
+                if (status == null) {
+                        return ConversationChannelSendabilityResponse.builder()
+                                        .conversationId(conversationId)
+                                        .canSend(false)
+                                        .status("MISSING")
+                                        .reason("Channel is missing")
+                                        .build();
+                }
+
+                return ConversationChannelSendabilityResponse.builder()
+                                .conversationId(conversationId)
+                                .canSend(Boolean.TRUE.equals(status.getCanSend()))
+                                .status(status.getStatus())
+                                .reason(status.getReason())
+                                .build();
         }
 
         // Tenant cua conversation khong den tu request (client khong duoc tin cay de tu
@@ -348,12 +392,91 @@ public class ConversationService {
                                         ? conversation.getInbox().getPresenceEnabled()
                                         : true);
                 }
+                enrichEmailChannelStatus(conversation, response);
+                enrichChannelStatus(conversation, response);
                 return response;
+        }
+
+        private void enrichEmailChannelStatus(Conversation conversation, ConversationDetailResponse response) {
+                if (conversation.getChannelType() == null
+                                || !"EMAIL".equalsIgnoreCase(conversation.getChannelType())) {
+                        return;
+                }
+
+                String mailboxEmail = conversation.getEmailMailbox();
+                if (mailboxEmail == null || mailboxEmail.isBlank()) {
+                        response.setEmailChannelStatus("MISSING");
+                        response.setEmailChannelCanSend(false);
+                        response.setEmailChannelUnavailableReason("Conversation has no mailbox email");
+                        return;
+                }
+
+                try {
+                        EmailChannelStatusResponse status = channelClient
+                                        .getEmailChannelStatus(
+                                                        conversation.getTenantId(),
+                                                        mailboxEmail,
+                                                        conversation.getInbox() != null ? conversation.getInbox().getId() : null
+                                        )
+                                        .getBody();
+                        if (status == null) {
+                                response.setEmailChannelStatus("MISSING");
+                                response.setEmailChannelCanSend(false);
+                                response.setEmailChannelUnavailableReason("Email channel is missing");
+                                return;
+                        }
+
+                        response.setEmailChannelId(status.getChannelId());
+                        response.setEmailChannelStatus(status.getStatus());
+                        response.setEmailChannelCanSend(Boolean.TRUE.equals(status.getCanSend()));
+                        response.setEmailChannelUnavailableReason(status.getReason());
+                } catch (Exception ex) {
+                        log.warn("Could not resolve email channel status for conversationId={} mailbox={}: {}",
+                                        conversation.getId(), mailboxEmail, ex.getMessage());
+                        response.setEmailChannelStatus("UNKNOWN");
+                        response.setEmailChannelCanSend(false);
+                        response.setEmailChannelUnavailableReason("Cannot verify email channel status");
+                }
+        }
+
+        private void enrichChannelStatus(Conversation conversation, ConversationDetailResponse response) {
+                if (conversation.getChannelType() == null
+                                || "EMAIL".equalsIgnoreCase(conversation.getChannelType())) {
+                        return;
+                }
+
+                if (conversation.getChannelId() == null || conversation.getChannelId().isBlank()) {
+                        response.setChannelStatus("UNKNOWN");
+                        response.setChannelCanSend(true);
+                        return;
+                }
+
+                try {
+                        ChannelStatusResponse status = channelClient.getChannelStatus(conversation.getChannelId()).getBody();
+                        if (status == null) {
+                                response.setChannelStatus("MISSING");
+                                response.setChannelCanSend(false);
+                                response.setChannelUnavailableReason("Channel is missing");
+                                return;
+                        }
+
+                        response.setChannelStatus(status.getStatus());
+                        response.setChannelCanSend(Boolean.TRUE.equals(status.getCanSend()));
+                        response.setChannelUnavailableReason(status.getReason());
+                } catch (Exception ex) {
+                        log.warn("Could not resolve channel status for conversationId={} channelId={}: {}",
+                                        conversation.getId(), conversation.getChannelId(), ex.getMessage());
+                        response.setChannelStatus("UNKNOWN");
+                        response.setChannelCanSend(true);
+                }
         }
 
         private String resolveContactName(ContactResponse contact) {
                 if (contact.getName() != null && !contact.getName().isBlank()) {
-                        return contact.getName();
+                        String cleaned = cleanEmailDisplayName(contact.getName());
+                        if (!cleaned.isBlank()) {
+                                return cleaned;
+                        }
                 }
 
                 if (contact.getEmail() != null && !contact.getEmail().isBlank()) {
@@ -365,6 +488,17 @@ public class ConversationService {
                 }
 
                 return resolveFallbackContactName(contact.getId());
+        }
+
+        private String cleanEmailDisplayName(String rawName) {
+                if (rawName == null) {
+                        return "";
+                }
+                String cleaned = rawName;
+                if (cleaned.contains("<")) {
+                        cleaned = cleaned.substring(0, cleaned.indexOf('<')).trim();
+                }
+                return cleaned.replaceAll("^\"|\"$", "").trim();
         }
 
         private String resolveFallbackContactName(String contactId) {
@@ -1357,5 +1491,7 @@ public class ConversationService {
                                 .page(conversationPage.getNumber())
                                 .build();
         }
+
+
 
 }

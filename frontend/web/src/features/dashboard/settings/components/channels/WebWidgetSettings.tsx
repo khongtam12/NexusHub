@@ -7,9 +7,9 @@ import { toast } from "@/components/ui/toast";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Plus, Globe, MessageSquare, Loader2 } from "lucide-react";
 
-import { ChannelCard } from "./components/ChannelCard";
-import { WidgetModalForm } from "./components/WidgetModalForm";
-import { CodeSnippetModal } from "./components/CodeSnippetModal";
+import { ChannelCard } from "./components/webwidget/ChannelCard";
+import { WidgetModalForm } from "./components/webwidget/WidgetModalForm";
+import { CodeSnippetModal } from "./components/webwidget/CodeSnippetModal";
 
 export function WebWidgetSettings() {
     const user = useAuthStore((state) => state.user);
@@ -35,8 +35,9 @@ export function WebWidgetSettings() {
         try {
             setIsLoading(true);
             if (!tenantId) return;
-            // Endpoint trả mọi kênh của tenant; không lọc thì kênh Telegram hiện lẫn vào đây.
-            const data = await channelService.getChannelsByType(tenantId, "WEB_WIDGET");
+            // Endpoint riêng lọc sẵn đúng loại kênh ở phía server và bỏ kênh đã xoá mềm,
+            // nên trang này không nhận kèm config của kênh Telegram/Email cùng tenant.
+            const data = await channelService.getWebWidgetChannelsByTenant(tenantId);
             setChannels(data);
         } catch (err: any) {
             console.error("Lỗi lấy danh sách kênh:", err);
@@ -205,26 +206,26 @@ export function WebWidgetSettings() {
                 isOpen={isModalOpen}
                 editingChannelId={editingChannel ? editingChannel.id : null}
                 initialDisplayName={editingChannel?.displayName || ""}
-                initialTitle={editingChannel?.config?.title || "Hỗ Trợ Khách Hàng"}
-                initialDomain={editingChannel?.config?.domain || ""}
-                initialTargetInboxId={editingChannel?.config?.targetInboxId || ""}
-                initialPrimaryColor={editingChannel?.config?.primaryColor || "#f97316"}
-                initialLogoUrl={editingChannel?.config?.logoUrl || ""}
-                initialWelcomeMessage={editingChannel?.config?.welcomeMessage || "Xin chào! Chúng tôi có thể giúp gì cho bạn?"}
+                initialTitle={String(editingChannel?.config?.title || "Customer Support")}
+                initialDomain={String(editingChannel?.config?.domain || "")}
+                initialTargetInboxId={String(editingChannel?.config?.targetInboxId || "")}
+                initialPrimaryColor={String(editingChannel?.config?.primaryColor || "#f97316")}
+                initialLogoUrl={String(editingChannel?.config?.logoUrl || "")}
+                initialWelcomeMessage={String(editingChannel?.config?.welcomeMessage || "Hello! How can we help you?")}
                 onClose={() => setIsModalOpen(false)}
                 onSaveSuccess={handleSaveChannel}
             />
 
-            {/* Modal Snippet Mã Nhúng */}
+            {/* Embed snippet modal */}
             <CodeSnippetModal snippet={selectedSnippet} onClose={() => setSelectedSnippet(null)} />
 
-            {/* Modal Xác Nhận Xóa Kênh */}
+            {/* Delete channel confirmation modal */}
             <ConfirmModal
                 isOpen={!!deleteTargetId}
-                title="Xác Nhận Xóa Kênh Kết Nối?"
-                description="Hành động này sẽ xóa hoàn toàn kênh khỏi hệ thống và ngừng tiếp nhận tin nhắn từ Web Widget. Bạn có chắc chắn muốn tiếp tục?"
-                confirmText="Xóa Kênh"
-                cancelText="Hủy Bỏ"
+                title="Delete Channel?"
+                description="This action will remove the channel from the system and stop receiving messages from the Web Widget. Are you sure you want to continue?"
+                confirmText="Delete Channel"
+                cancelText="Cancel"
                 variant="danger"
                 onClose={() => setDeleteTargetId(null)}
                 onConfirm={handleConfirmDelete}

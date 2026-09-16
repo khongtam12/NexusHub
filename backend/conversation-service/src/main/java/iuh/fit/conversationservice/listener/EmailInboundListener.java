@@ -1,0 +1,432 @@
+package iuh.fit.conversationservice.listener;
+
+import iuh.fit.conversationservice.client.ChannelClient;
+import iuh.fit.conversationservice.client.ContactServiceClient;
+import iuh.fit.conversationservice.dto.event.EmailAttachmentDto;
+import iuh.fit.conversationservice.dto.event.EmailInboundEvent;
+import iuh.fit.conversationservice.dto.event.EmailProcessingFailedEvent;
+import iuh.fit.conversationservice.dto.request.SaveEmailMessageRequest;
+import iuh.fit.conversationservice.dto.response.EmailChannelVerificationResponse;
+import iuh.fit.conversationservice.model.*;
+import iuh.fit.conversationservice.repository.*;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.*;
+
+@Component
+@RequiredArgsConstructor
+@Slf4j
+public class EmailInboundListener {
+
+    private final ConversationRepository conversationRepository;
+    private final TeamInboxRepository teamInboxRepository;
+    private final ChannelClient channelClient;
+    private final ContactServiceClient contactServiceClient;
+    private final RabbitTemplate rabbitTemplate;
+    private final String EMAIL_SAVE_TOPIC = "message:email-save-topic";
+
+    @RabbitListener(queues = "email.inbound")
+    @Transactional
+    public void handle(EmailInboundEvent event) {
+        log.info("[EmailInbound] Processing email to: {}, subject: '{}'", event.getTo(), event.getSubject());
+        String channelEmail = event.getTo();
+
+        if (channelEmail == null || channelEmail.isBlank()) {
+            channelEmail = event.getMailboxEmail();
+        }
+        EmailChannelVerificationResponse channelInfo =
+                channelClient.verifyEmailChannel(channelEmail).getBody();
+        if (channelInfo == null
+                || !Boolean.TRUE.equals(channelInfo.getValid())
+                || !Boolean.TRUE.equals(channelInfo.getIsActive())) {
+            publishProcessingFailed(
+                    event,
+                    null,
+                    null,
+                    "EMAIL_CHANNEL_INVALID_OR_INACTIVE"
+            );
+
+            log.warn("[EmailInbound] DROP EMAIL: Kênh {} không hợp lệ hoặc đang bị TẮT!", event.getTo());
+            return;
+        }
+
+        String currentChannelId = resolveCurrentChannelId(event, channelInfo);
+        if (!sameNonBlank(event.getTenantId(), channelInfo.getTenantId())) {
+            publishProcessingFailed(
+                    event,
+                    channelInfo.getTenantId(),
+                    null,
+                    "EMAIL_TENANT_MISMATCH"
+            );
+
+            log.warn("[EmailInbound] DROP EMAIL: eventTenantId={} activeTenantId={} mailbox={}",
+                    event.getTenantId(),
+                    channelInfo.getTenantId(),
+                    channelEmail);
+            return;
+        }
+
+        if (!sameNonBlankChannel(event.getChannelId(), channelInfo.getChannelId())) {
+            publishProcessingFailed(
+                    event,
+                    channelInfo.getTenantId(),
+                    null,
+                    "EMAIL_CHANNEL_MISMATCH"
+            );
+
+            log.warn("[EmailInbound] DROP EMAIL: eventChannelId={} activeChannelId={} mailbox={}",
+                    event.getChannelId(),
+                    channelInfo.getChannelId(),
+                    channelEmail);
+            return;
+        }
+
+        String tenantId = channelInfo.getTenantId();
+        String targetInboxId = channelInfo.getTargetInboxId();
+        String conversationId = null;
+
+        try {
+
+            String senderName = cleanName(event.getFrom());
+
+            String contactId = contactServiceClient.getOrCreateEmailContact(
+                    tenantId,
+                    event.getFromAddress(),
+                    senderName);
+
+            Conversation conv = findOrCreate(event, tenantId, contactId, targetInboxId, currentChannelId);
+            conversationId = conv.getId();
+            String lastMessagePreview = buildEmailPreview(event);
+
+            if (isBlank(conv.getChannelId()) && !isBlank(currentChannelId)) {
+                conv.setChannelId(currentChannelId);
+            }
+            conv.setEmailFrom(event.getFromAddress());
+            conv.setEmailMailbox(resolveMailboxEmail(event));
+            conv.setMailboxConnectionId(event.getMailboxConnectionId());
+            conv.setEmailSubject(event.getSubject());
+            conv.setLastMessageContent(lastMessagePreview);
+            LocalDateTime receivedAt = event.getReceivedAt() != null
+                    ? LocalDateTime.ofInstant(
+                            event.getReceivedAt(),
+                            ZoneOffset.UTC)
+                    : LocalDateTime.now(ZoneOffset.UTC);
+
+            conv.setLastMessageSentAt(receivedAt);
+            // conv.setLastMessageSentAt(LocalDateTime.now(ZoneOffset.UTC));
+            conv.setLastMessageSenderType("CUSTOMER");
+            conv.setUnreadCount(conv.getUnreadCount() + 1);
+            conversationRepository.save(conv);
+            // System.out.println("Mail conversation saved"+conv);
+            String contentHtml = event.getHtmlBody() != null ? event.getHtmlBody() : "";
+            String contentText = event.getTextBody() != null ? event.getTextBody() : "";
+
+            SaveEmailMessageRequest rq = SaveEmailMessageRequest.builder()
+                    .conversationId(conv.getId())
+                    .tenantId(tenantId)
+                    .direction("INBOUND")
+                    .senderType("CUSTOMER")
+                    .senderId(contactId)
+                    .senderName(senderName)
+                    .messageType("EMAIL")
+                    .receivedAt(event.getReceivedAt())
+                    .content(contentText)
+                    .contentHtml(contentHtml)
+                    .channelMessageId(event.getMessageId())
+                    .rawEmailStorageKey(event.getRawEmailStorageKey())
+                    .rawEmailUrl(event.getRawEmailUrl())
+                    .attachments(event.getAttachments())
+                    .payload(buildEmailPayload(event))
+                    .build();
+            rabbitTemplate.convertAndSend(EMAIL_SAVE_TOPIC, rq);
+
+            log.info("[EmailInbound] Published message save event conversationId={}", conv.getId());
+
+            log.info("[EmailInbound] Successfully handled email. conversationId={}, contactId={}", conv.getId(),
+                    contactId);
+        } catch (Exception e) {
+            publishProcessingFailed(
+                    event,
+                    tenantId,
+                    conversationId,
+                    "CONVERSATION_PROCESSING_FAILED: " + e.getMessage()
+            );
+
+
+            log.error("[EmailInbound] Failed to process email: {}", e.getMessage(), e);
+        }
+    }
+
+    private void publishProcessingFailed(
+            EmailInboundEvent event,
+            String tenantId,
+            String conversationId,
+            String reason
+    ) {
+        try {
+            EmailProcessingFailedEvent failedEvent =
+                    EmailProcessingFailedEvent.builder()
+                            .eventId(UUID.randomUUID().toString())
+                            .tenantId(tenantId)
+                            .mailboxEmail(event.getMailboxEmail())
+                            .messageId(event.getMessageId())
+                            .conversationId(conversationId)
+                            .source("CONVERSATION_SERVICE")
+                            .reason(reason)
+                            .storageKeys(extractStorageKeys(event))
+                            .occurredAt(Instant.now().toString())
+                            .build();
+
+            rabbitTemplate.convertAndSend(
+                    "email.processing.failed",
+                    failedEvent
+            );
+
+            log.info(
+                    "[EmailInbound] Published processing failed event messageId={}",
+                    event.getMessageId()
+            );
+        } catch (Exception publishError) {
+            log.error(
+                    "[EmailInbound] Failed to publish compensation event: {}",
+                    publishError.getMessage(),
+                    publishError
+            );
+            throw new IllegalStateException("Could not publish compensation event", publishError);
+        }
+    }
+    private List<String> extractStorageKeys(
+            EmailInboundEvent event
+    ) {
+        if (event == null || event.getAttachments() == null) {
+            return List.of();
+        }
+
+        return event.getAttachments()
+                .stream()
+                .map(EmailAttachmentDto::getStorageKey)
+                .filter(key -> key != null && !key.isBlank())
+                .distinct()
+                .toList();
+    }
+    private Conversation findOrCreate(EmailInboundEvent event, String tenantId, String contactId,
+            String targetInboxId, String currentChannelId) {
+        if (event.getThreadId() != null && !event.getThreadId().isBlank()) {
+            Optional<Conversation> existing = findExistingEmailConversationByThread(
+                    tenantId,
+                    event.getThreadId(),
+                    currentChannelId,
+                    event.getMailboxConnectionId()
+            );
+            if (existing.isPresent()) {
+                return existing.get();
+            }
+        }
+
+        if (event.getInReplyTo() != null && !event.getInReplyTo().isBlank()) {
+            Optional<Conversation> existing = findExistingEmailConversationByThread(
+                    tenantId,
+                    event.getInReplyTo(),
+                    currentChannelId,
+                    event.getMailboxConnectionId()
+            );
+            if (existing.isPresent()) {
+                Conversation conv = existing.get();
+                if (event.getMessageId() != null && !event.getMessageId().isBlank()) {
+                    conv.setEmailThreadId(event.getMessageId());
+                    conversationRepository.save(conv);
+                }
+                return conv;
+            }
+        }
+
+        System.out.println("Email: from:" + event.getFrom() + "fromAddress:" + event.getFromAddress() + "to:"
+                + event.getTo() + "subject" + event.getSubject() + "messageId" + event.getMessageId() + "content"
+                + event.getTextBody());
+        List<Conversation> activeEmailConvs = findActiveEmailConversationsForCurrentChannel(
+                tenantId,
+                contactId,
+                currentChannelId,
+                event.getMailboxConnectionId()
+        );
+
+        if (!activeEmailConvs.isEmpty()) {
+            Conversation activeConv = activeEmailConvs.get(0);
+            if (event.getMessageId() != null && !event.getMessageId().isBlank()) {
+                activeConv.setEmailThreadId(event.getMessageId());
+                conversationRepository.save(activeConv);
+            }
+            return activeConv;
+        }
+
+        // 3. Nếu không có cuộc trò chuyện EMAIL nào đang mở -> TẠO MỚI Conversation
+        // EMAIL
+        TeamInbox inbox = null;
+        if (targetInboxId != null && !targetInboxId.isBlank()) {
+            inbox = teamInboxRepository.findById(targetInboxId).orElse(null);
+        }
+        LocalDateTime receivedAt = event.getReceivedAt() != null
+                ? LocalDateTime.ofInstant(
+                        event.getReceivedAt(),
+                        ZoneOffset.UTC)
+                : LocalDateTime.now(ZoneOffset.UTC);
+
+        Conversation conv = Conversation.builder()
+                .tenantId(tenantId)
+                .contactId(contactId)
+                .channelType("EMAIL")
+                .channelId(currentChannelId)
+                .inbox(inbox)
+                .status(ConversationStatus.PENDING_AGENT)
+                .emailSubject(event.getSubject())
+                .emailThreadId(event.getMessageId())
+                .emailFrom(event.getFromAddress())
+                .emailMailbox(resolveMailboxEmail(event))
+                .mailboxConnectionId(event.getMailboxConnectionId())
+                .lastMessageContent(buildEmailPreview(event))
+                .lastMessageSentAt(receivedAt)
+                .createdAt(LocalDateTime.now(ZoneOffset.UTC))
+                .updatedAt(LocalDateTime.now(ZoneOffset.UTC))
+                .unreadCount(0)
+                .build();
+
+        return conversationRepository.save(conv);
+    }
+
+    private Optional<Conversation> findExistingEmailConversationByThread(
+            String tenantId,
+            String threadId,
+            String currentChannelId,
+            String mailboxConnectionId
+    ) {
+        if (!isBlank(currentChannelId)) {
+            return conversationRepository
+                    .findEmailConversationsByThreadIdAndChannelId(tenantId, threadId, currentChannelId)
+                    .stream()
+                    .findFirst();
+        }
+
+        if (!isBlank(mailboxConnectionId)) {
+            return conversationRepository
+                    .findEmailConversationsByThreadIdAndMailboxConnectionId(tenantId, threadId, mailboxConnectionId)
+                    .stream()
+                    .findFirst();
+        }
+
+        return conversationRepository.findByEmailThreadId(threadId);
+    }
+
+    private List<Conversation> findActiveEmailConversationsForCurrentChannel(
+            String tenantId,
+            String contactId,
+            String currentChannelId,
+            String mailboxConnectionId
+    ) {
+        if (!isBlank(currentChannelId)) {
+            return conversationRepository.findActiveConversationsByContactIdAndChannelTypeAndChannelId(
+                    tenantId,
+                    contactId,
+                    "EMAIL",
+                    currentChannelId
+            );
+        }
+
+        if (!isBlank(mailboxConnectionId)) {
+            return conversationRepository.findActiveConversationsByContactIdAndChannelTypeAndMailboxConnectionId(
+                    tenantId,
+                    contactId,
+                    "EMAIL",
+                    mailboxConnectionId
+            );
+        }
+
+        return conversationRepository.findActiveConversationsByContactIdAndChannelType(contactId, "EMAIL");
+    }
+
+    private String resolveCurrentChannelId(EmailInboundEvent event, EmailChannelVerificationResponse channelInfo) {
+        if (!isBlank(event.getChannelId())) {
+            return event.getChannelId();
+        }
+        return channelInfo != null ? channelInfo.getChannelId() : null;
+    }
+
+    private boolean sameNonBlankChannel(String eventChannelId, String activeChannelId) {
+        return sameNonBlank(eventChannelId, activeChannelId);
+    }
+
+    private boolean sameNonBlank(String first, String second) {
+        return isBlank(first)
+                || isBlank(second)
+                || first.equals(second);
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private String resolveMailboxEmail(EmailInboundEvent event) {
+        if (event.getMailboxEmail() != null && !event.getMailboxEmail().isBlank()) {
+            return event.getMailboxEmail();
+        }
+        return event.getTo();
+    }
+
+    private String buildEmailPreview(EmailInboundEvent event) {
+        String subject = event.getSubject();
+        if (subject != null && !subject.isBlank()) {
+            return subject.length() > 255 ? subject.substring(0, 255) : subject;
+        }
+
+        String body = event.getTextBody();
+        if (body != null && !body.isBlank()) {
+            return body.length() > 255 ? body.substring(0, 255) : body;
+        }
+
+        return "(no subject)";
+    }
+
+    private Map<String, Object> buildEmailPayload(EmailInboundEvent event) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("subject", event.getSubject());
+        payload.put("messageId", event.getMessageId());
+        payload.put("inReplyTo", event.getInReplyTo() != null ? event.getInReplyTo() : "");
+        payload.put("from", event.getFrom());
+        payload.put("to", event.getTo());
+        payload.put("htmlBody", event.getHtmlBody() != null ? event.getHtmlBody() : "");
+        payload.put("textBody", event.getTextBody() != null ? event.getTextBody() : "");
+        payload.put("references", resolveReferences(event));
+        payload.put("fromAddress", event.getFromAddress());
+        payload.put("mailboxEmail", event.getMailboxEmail());
+        payload.put("threadId", event.getThreadId());
+        return payload;
+    }
+
+    private String resolveReferences(EmailInboundEvent event) {
+        if (event.getReferences() != null && !event.getReferences().isBlank()) {
+            return event.getReferences();
+        }
+        if (event.getInReplyTo() != null && !event.getInReplyTo().isBlank()) {
+            return event.getInReplyTo();
+        }
+        return event.getMessageId() != null ? event.getMessageId() : "";
+    }
+
+    private String cleanName(String raw) {
+        if (raw == null || raw.isBlank())
+            return "Unknown";
+        String cleaned = raw;
+        if (cleaned.contains("<")) {
+            cleaned = cleaned.substring(0, cleaned.indexOf('<')).trim();
+        }
+        cleaned = cleaned.replaceAll("^\"|\"$", "").trim();
+        return cleaned.isBlank() ? raw : cleaned;
+    }
+}

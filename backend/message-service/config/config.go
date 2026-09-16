@@ -11,7 +11,7 @@ type Config struct {
 	MongoURI     string
 	DatabaseName string
 	RedisAddr    string
-	RabbitMQURL string
+	RabbitMQURL  string
 }
 
 func Load() (*Config, error) {
@@ -37,13 +37,13 @@ func Load() (*Config, error) {
 		redisAddr = "localhost:6379"
 	}
 
-	rabbitURL := os.Getenv("RABBITMQ_URL")
+	rabbitMQURL := os.Getenv("RABBITMQ_URL")
 
 	return &Config{
 		Port:         port,
 		MongoURI:     mongoURI,
 		DatabaseName: dbName,
 		RedisAddr:    redisAddr,
-		RabbitMQURL:  rabbitURL,
+		RabbitMQURL:  rabbitMQURL,
 	}, nil
 }

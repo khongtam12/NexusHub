@@ -11,12 +11,14 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"iuh.fit/message-service/config"
+	"iuh.fit/message-service/internal/consumer"
 	httpController "iuh.fit/message-service/internal/controller/http"
 	wsController "iuh.fit/message-service/internal/controller/websocket"
 	"iuh.fit/message-service/internal/realtime"
 	mongorepo "iuh.fit/message-service/internal/repository/mongo"
 	"iuh.fit/message-service/internal/service"
 	redisPkg "iuh.fit/message-service/pkg"
+	rabbitPkg "iuh.fit/message-service/pkg/rabbitmq"
 )
 
 func main() {
@@ -47,6 +49,10 @@ func main() {
 	repo := mongorepo.NewMessageRepository(db)
 	rdb := redisPkg.NewRedisClient(cfg.RedisAddr)
 
+	// 4. Connect RabbitMQ
+	rabbitPkg.Connect()
+	defer rabbitPkg.Close()
+
 	hub := realtime.NewHub()
 	go hub.Run()
 	realtimeSvc := service.NewRealtimeService(hub)
@@ -58,6 +64,10 @@ func main() {
 
 	outbox := service.NewOutboxRepublisher(repo, publisher)
 	go outbox.Run(context.Background())
+
+	emailConsumer := consumer.NewEmailConsumer(svc)
+	go emailConsumer.StartConsuming(context.Background())
+	go emailConsumer.StartOutboundConsuming(context.Background())
 
 	subscriber := service.NewConversationEventSubscriber(rdb, realtimeSvc)
 	go subscriber.Run(context.Background())

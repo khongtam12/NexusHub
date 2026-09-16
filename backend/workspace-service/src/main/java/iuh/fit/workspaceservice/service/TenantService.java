@@ -7,7 +7,7 @@ import iuh.fit.workspaceservice.dto.request.TenantDTO;
 import iuh.fit.workspaceservice.dto.request.UpdateWorkspaceSettingsRequest;
 import iuh.fit.workspaceservice.mapper.TenantMapper;
 import iuh.fit.workspaceservice.model.Tenant;
-import iuh.fit.workspaceservice.model.TenantMemberResponse;
+import iuh.fit.workspaceservice.dto.response.TenantMemberResponse;
 import iuh.fit.workspaceservice.model.TenantMode;
 import iuh.fit.workspaceservice.model.TenantStatus;
 import iuh.fit.workspaceservice.repository.TenantRepository;
@@ -22,6 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.text.Normalizer;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -105,7 +106,7 @@ public class TenantService {
             throw new IllegalArgumentException("Confirmation name does not match workspace name");
         }
         tenant.setDeleted(true);
-        tenant.setDeletedAt(LocalDateTime.now().plusDays(14));
+        tenant.setDeletedAt(LocalDateTime.now(ZoneOffset.UTC).plusDays(14));
         tenantRepository.save(tenant);
         // Clear Redis Cache
         redisTemplate.delete(REDIS_CONFIG_PREFIX + tenantId);
@@ -156,7 +157,7 @@ private void cacheConfig(String cacheKey, WorkspaceConfigDto dto) {
             membershipClient.createTenantMember(new CreateTenantMemberRequest(
                     savedTenant.getId(),
                     tenant.getCreatorUserId(),
-                    LocalDateTime.now()
+                    LocalDateTime.now(ZoneOffset.UTC)
             ));
         } catch (Exception ex) {
             tenantRepository.deleteById(savedTenant.getId());

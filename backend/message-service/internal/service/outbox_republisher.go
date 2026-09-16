@@ -89,11 +89,22 @@ func (o *OutboxRepublisher) republishOnce(ctx context.Context) {
 }
 
 func NewMessageCreateEvent(msg *domain.Message) dto.MessageCreateEvent {
+	subject := ""
+	if msg.Payload != nil {
+		if rawSubject, ok := msg.Payload["subject"]; ok {
+			if subjectValue, ok := rawSubject.(string); ok {
+				subject = subjectValue
+			}
+		}
+	}
+
 	event := dto.MessageCreateEvent{
 		MessageID:         msg.ID,
 		ConversationID:    msg.ConversationID,
 		TenantID:          msg.TenantID,
 		Content:           msg.Content,
+		ContentHTML:       msg.ContentHTML,
+		Subject:           subject,
 		SenderType:        string(msg.SenderType),
 		SenderID:          msg.SenderID,
 		SentAt:            msg.SentAt,
@@ -101,6 +112,7 @@ func NewMessageCreateEvent(msg *domain.Message) dto.MessageCreateEvent {
 		MentionedAgentIDs: msg.MentionedAgentIDs,
 		ID:                msg.ID,
 		MessageType:       string(msg.MessageType),
+		Direction:         string(msg.Direction),
 		AttachmentCount:   len(msg.Attachments),
 	}
 	if msg.Reply.OriginalMessageID != "" {

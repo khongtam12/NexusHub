@@ -12,6 +12,9 @@ export interface Attachment {
   file_size_byte: number;
   mime_type: string;
   file_url?: string;
+  content_id?: string;
+  disposition?: string;
+  inline?: boolean;
 }
 
 export interface Reaction {
@@ -53,6 +56,9 @@ export interface Message {
   sender_avatar?: string;
   message_type: MessageType;
   content: string;
+  content_html?: string;
+  raw_email_storage_key?: string;
+  raw_email_url?: string;
   reply?: Reply;
   payload?: Record<string, unknown>;
   channel_message_id?: string;

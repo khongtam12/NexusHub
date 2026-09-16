@@ -21,11 +21,20 @@ public class MessageCreatedEvent {
     @JsonProperty("conversationId")
     private String conversationId;
 
+    @JsonProperty("subject")
+    private String subject;
+
     @JsonProperty("content")
     private String content;
 
     @JsonProperty("senderType")
     private String senderType;
+
+    @JsonProperty("messageType")
+    private String messageType;
+
+    @JsonProperty("direction")
+    private String direction;
 
     @JsonProperty("senderId")
     private String senderId;

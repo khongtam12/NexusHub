@@ -12,6 +12,7 @@ import lombok.NoArgsConstructor;
 public class ConversationRequest {
     private String tenantId;
     private String channelType;
+    private String channelId;
     private String assignedAgentId;
     private String contactId;
 }

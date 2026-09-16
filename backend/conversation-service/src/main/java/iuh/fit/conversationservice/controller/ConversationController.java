@@ -1,24 +1,29 @@
 package iuh.fit.conversationservice.controller;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
-import iuh.fit.conversationservice.dto.request.AssignAgentRequest;
-import iuh.fit.conversationservice.dto.request.ChangeConversationInboxRequest;
-import iuh.fit.conversationservice.dto.request.ConversationRequest;
-import iuh.fit.conversationservice.dto.request.UpdateConversationStatusRequest;
+import iuh.fit.conversationservice.dto.event.EmailOutboundEvent;
+import iuh.fit.conversationservice.dto.request.*;
 import iuh.fit.conversationservice.dto.response.ApiResponse;
+import iuh.fit.conversationservice.dto.response.ConversationChannelSendabilityResponse;
 import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
 import iuh.fit.conversationservice.dto.response.InboxSidebarSummaryResponse;
 import iuh.fit.conversationservice.service.ConversationService;
+import iuh.fit.conversationservice.service.EmailReplyService;
+import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/conversations")
 public class ConversationController {
     private final ConversationService conversationService;
+    private final EmailReplyService emailReplyService;
 
-    public ConversationController(ConversationService conversationService) {
+    public ConversationController(ConversationService conversationService, EmailReplyService emailReplyService) {
         this.conversationService = conversationService;
+        this.emailReplyService = emailReplyService;
     }
 
     @PostMapping
@@ -32,6 +37,11 @@ public class ConversationController {
     public ApiResponse<ConversationDetailResponse> getConversationById(@PathVariable String id,
             @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId) {
         return ApiResponse.success(conversationService.getConversationById(id, tenantId));
+    }
+
+    @GetMapping("/{id}/channel-sendability")
+    public ApiResponse<ConversationChannelSendabilityResponse> getChannelSendability(@PathVariable String id) {
+        return ApiResponse.success(conversationService.getConversationChannelSendability(id));
     }
 
     @GetMapping
@@ -190,6 +200,25 @@ public class ConversationController {
             @RequestParam String status) {
         conversationService.updateAgentStatus(agentId, status);
         return ApiResponse.success(null);
+    }
+    @PostMapping("/{conversationId}/email/reply")
+    public ResponseEntity<?> reply(
+            @PathVariable String conversationId,
+            @Valid @RequestBody EmailReplyRequest request
+    ) {
+        EmailOutboundEvent event =
+                emailReplyService.replyEmail(
+                        conversationId,
+                        request
+                );
+
+        return ResponseEntity.accepted().body(
+                Map.of(
+                        "status", "QUEUED",
+                        "eventId", event.getEventId(),
+                        "conversationId", conversationId
+                )
+        );
     }
 
 }

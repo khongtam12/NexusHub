@@ -80,3 +80,73 @@ h4 {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* ── Tiptap Rich Editor ──────────────────────────────────────────────────── */
+
+/* Prose styles inside editor area */
+.tiptap.ProseMirror {
+  outline: none;
+  min-height: 80px;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: #f1f5f9;
+  word-break: break-word;
+}
+
+.tiptap.ProseMirror p {
+  margin: 0 0 0.4em;
+}
+
+.tiptap.ProseMirror h1 {
+  font-size: 1.25em;
+  font-weight: 700;
+  margin: 0.5em 0 0.3em;
+  letter-spacing: -0.02em;
+}
+
+.tiptap.ProseMirror h2 {
+  font-size: 1.05em;
+  font-weight: 600;
+  margin: 0.4em 0 0.2em;
+}
+
+.tiptap.ProseMirror ul,
+.tiptap.ProseMirror ol {
+  padding-left: 1.2em;
+  margin: 0.3em 0;
+}
+
+.tiptap.ProseMirror li {
+  margin: 0.1em 0;
+}
+
+.tiptap.ProseMirror blockquote {
+  border-left: 3px solid rgba(99, 102, 241, 0.5);
+  margin: 0.4em 0;
+  padding: 0.2em 0.8em;
+  color: #94a3b8;
+  font-style: italic;
+  background: rgba(99, 102, 241, 0.05);
+  border-radius: 0 4px 4px 0;
+}
+
+/* Placeholder */
+.tiptap.ProseMirror p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  color: #475569;
+  pointer-events: none;
+  height: 0;
+}
+
+/* Image: selection highlight handled by ResizableImage node view */
+.tiptap.ProseMirror img {
+  max-width: 100%;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+/* Selection */
+.tiptap.ProseMirror ::selection {
+  background: rgba(99, 102, 241, 0.3);
+}

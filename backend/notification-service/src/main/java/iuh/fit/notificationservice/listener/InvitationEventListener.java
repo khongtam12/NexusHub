@@ -13,6 +13,7 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
 
@@ -56,7 +57,7 @@ public class InvitationEventListener {
                 variables
             );
             notification.setDeliveryStatus(DeliveryStatus.SENT);
-            notification.setSentAt(LocalDateTime.now());
+            notification.setSentAt(LocalDateTime.now(ZoneOffset.UTC));
             log.info("Invitation email sent successfully to {}", event.getEmail());
         } catch (Exception e) {
             notification.setDeliveryStatus(DeliveryStatus.FAILED);

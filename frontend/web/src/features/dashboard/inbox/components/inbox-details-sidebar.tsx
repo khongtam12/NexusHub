@@ -190,7 +190,7 @@ export function InboxDetailsSidebar({
           setSearchResultsTeammates(res || []);
         })
         .catch((err) => {
-          console.error("Lỗi khi tìm kiếm nhân viên từ Server:", err);
+          console.error("Failed to search teammates from server:", err);
         })
         .finally(() => {
           setIsSearchingTeammates(false);
@@ -238,13 +238,13 @@ export function InboxDetailsSidebar({
           role="separator"
           aria-orientation="vertical"
           tabIndex={0}
-          aria-label="Điều chỉnh độ rộng bảng chi tiết"
+          aria-label="Resize details panel"
           aria-valuenow={typeof style?.width === "number" ? style.width : 280}
           aria-valuemin={200}
           aria-valuemax={600}
           onMouseDown={onMouseDownResize}
           className="absolute top-0 bottom-0 left-0 w-1.5 hover:w-2 bg-transparent hover:bg-sky-500/70 active:bg-sky-500 cursor-col-resize transition-all z-40 group flex items-center justify-center -ml-0.5 focus:outline-none focus:bg-sky-500"
-          title="Kéo để điều chỉnh độ rộng"
+          title="Drag to resize"
         >
           <div className="w-0.5 h-8 bg-slate-600/50 group-hover:bg-white rounded-full transition" />
         </div>
@@ -535,7 +535,7 @@ export function InboxDetailsSidebar({
                 <div className="flex items-center justify-between">
                   <span className="text-slate-400">Name</span>
                   <span className="text-slate-200 font-medium">
-                    {selectedConversation?.contactName || "Khách hàng"}
+                    {selectedConversation?.contactName || "Customer"}
                   </span>
                 </div>
                 {selectedConversation?.contactEmail && (

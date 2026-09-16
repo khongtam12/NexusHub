@@ -16,12 +16,10 @@ interface UseWebSocketOptions {
 }
 
 function getWebSocketUrl(userId: string): string {
-    // Ưu tiên biến môi trường NEXT_PUBLIC_WS_URL nếu được cấu hình riêng cho WebSocket
     if (process.env.NEXT_PUBLIC_WS_URL) {
         return `${process.env.NEXT_PUBLIC_WS_URL}/ws?userId=${userId}`;
     }
 
-    // Tự động chuyển từ HTTP API URL -> WebSocket URL qua API Gateway (Port 8080)
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
     const wsBase = apiUrl
         .replace(/^http:/, "ws:")
@@ -37,7 +35,6 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
     const onEventRef = useRef(onEvent);
     const selectedConvIdRef = useRef<string | undefined>(selectedConvId);
 
-    // Luôn giữ ref callback mới nhất để không bị dính Stale Closure trong WebSocket listener
     useEffect(() => {
         onEventRef.current = onEvent;
     }, [onEvent]);
@@ -49,13 +46,12 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
     useEffect(() => {
         if (!userId) return;
 
-        // 1. Khởi tạo kết nối WebSocket đi qua API Gateway (Port 8080)
         const wsUrl = getWebSocketUrl(userId);
         const socket = new WebSocket(wsUrl);
         socketRef.current = socket;
 
         socket.onopen = () => {
-            console.log("🟢 [useWebSocket] Connected to Realtime Gateway!");
+            console.log("[useWebSocket] Connected to Realtime Gateway:", wsUrl);
 
             const initialTopics = ["conversations", `mentions:${userId}`];
             const currentConvId = selectedConvIdRef.current;
@@ -64,24 +60,29 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
                 prevConvIdRef.current = currentConvId;
             }
 
-            socket.send(
-                JSON.stringify({
-                    action: "subscribe",
-                    topics: initialTopics,
-                })
-            );
+            socket.send(JSON.stringify({ action: "subscribe", topics: initialTopics }));
         };
 
         socket.onmessage = (event) => {
             try {
                 const payload: RealtimeEventPayload = JSON.parse(event.data);
-                console.log("📩 [useWebSocket] Received Payload:", payload);
-                if (onEventRef.current) {
-                    onEventRef.current(payload);
-                }
+                console.log("[useWebSocket] Received Payload:", payload);
+                onEventRef.current?.(payload);
             } catch (err) {
-                console.error("❌ [useWebSocket] Error parsing event:", err);
+                console.error("[useWebSocket] Error parsing event:", err);
             }
+        };
+
+        socket.onerror = (event) => {
+            console.error("[useWebSocket] Realtime socket error:", event);
+        };
+
+        socket.onclose = (event) => {
+            console.warn("[useWebSocket] Realtime socket closed:", {
+                code: event.code,
+                reason: event.reason,
+                wasClean: event.wasClean,
+            });
         };
 
         return () => {
@@ -90,7 +91,6 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
         };
     }, [userId]);
 
-    // 2. Tự động Rời phòng cũ (unsubscribe) & Vào phòng mới (subscribe) khi chọn cuộc trò chuyện khác
     useEffect(() => {
         const socket = socketRef.current;
         if (!socket) return;
@@ -99,24 +99,18 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
             if (socket.readyState !== WebSocket.OPEN) return;
 
             if (selectedConvId && selectedConvId !== prevConvIdRef.current) {
-                // Unsubscribe phòng cũ
                 if (prevConvIdRef.current && !prevConvIdRef.current.startsWith("conv-")) {
-                    socket.send(
-                        JSON.stringify({
-                            action: "unsubscribe",
-                            topics: [`conversation:${prevConvIdRef.current}`],
-                        })
-                    );
+                    socket.send(JSON.stringify({
+                        action: "unsubscribe",
+                        topics: [`conversation:${prevConvIdRef.current}`],
+                    }));
                 }
 
-                // Subscribe phòng mới
                 if (!selectedConvId.startsWith("conv-")) {
-                    socket.send(
-                        JSON.stringify({
-                            action: "subscribe",
-                            topics: [`conversation:${selectedConvId}`],
-                        })
-                    );
+                    socket.send(JSON.stringify({
+                        action: "subscribe",
+                        topics: [`conversation:${selectedConvId}`],
+                    }));
                 }
 
                 prevConvIdRef.current = selectedConvId;

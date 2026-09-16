@@ -17,6 +17,7 @@ import java.time.LocalDateTime;
         @Index(name = "idx_kcontent_tenant_type_status", columnList = "tenant_id, type, status")
 })
 public class KnowledgeContent {
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private String id;
@@ -35,6 +36,7 @@ public class KnowledgeContent {
 
     @Column(nullable = false)
     private String title;
+
 
     @Column(nullable = false, columnDefinition = "TEXT")
     private String body;
@@ -60,9 +62,11 @@ public class KnowledgeContent {
     @Builder.Default
     private boolean copilotEnabled = false;
 
+
     @Column(name = "helpcenter_enabled", nullable = false)
     @Builder.Default
     private boolean helpcenterEnabled = false;
+
 
     @Column(name = "helpcenter_enabled_by")
     private String helpcenterEnabledBy;
@@ -90,11 +94,14 @@ public class KnowledgeContent {
     @Column(name = "source_id")
     private String sourceId;
 
+
     @Column(name = "external_ref")
     private String externalRef;
 
+
     @Column(name = "external_hash", length = 64)
     private String externalHash;
+
 
     @Column(name = "pending_hash", length = 64)
     private String pendingHash;

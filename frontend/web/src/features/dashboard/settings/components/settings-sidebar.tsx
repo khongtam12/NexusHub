@@ -78,6 +78,7 @@ export function SettingsSidebar() {
     {
       name: "Channels", items: [
         { id: "web-widget", name: "Web Widget", tabKey: "web-widget" },
+        { id: "email", name: "Email", tabKey: "email" },
         { id: "whatsapp", name: "WhatsApp", tabKey: "whatsapp" },
         { id: "facebook", name: "Facebook", tabKey: "facebook" },
         { id: "instagram", name: "Instagram", tabKey: "instagram" },

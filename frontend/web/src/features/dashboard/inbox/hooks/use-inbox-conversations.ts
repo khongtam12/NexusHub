@@ -146,7 +146,8 @@ export function useInboxConversations({
     const targetConv = realConversations.find((c) => c.id === convId);
     const isAssignee = targetConv?.assignedAgentId === currentAgentId;
     const isUnassigned = !targetConv?.assignedAgentId;
-    if (isAssignee || isUnassigned) {
+    const isUnread = (targetConv?.unreadCount ?? 0) > 0;
+    if ((isAssignee || isUnassigned) && isUnread) {
       setRealConversations((prev) =>
         prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
       );
@@ -163,6 +164,9 @@ export function useInboxConversations({
   }, [selectedConvId, realConversations, currentAgentId]);
 
   const handleMarkAsRead = useCallback((convId: string) => {
+    const targetConv = realConversations.find((conversation) => conversation.id === convId);
+    if ((targetConv?.unreadCount ?? 0) <= 0) return;
+
     setRealConversations((prev) =>
       prev.map((c) => (c.id === convId ? { ...c, unreadCount: 0 } : c))
     );
@@ -170,7 +174,7 @@ export function useInboxConversations({
     conversationService.markAsRead(convId).catch((err) => {
       console.error("Failed to mark as read:", err);
     });
-  }, []);
+  }, [realConversations]);
 
   const handleMarkAsUnread = useCallback((convId: string) => {
     setRealConversations((prev) =>
@@ -240,10 +244,10 @@ export function useInboxConversations({
           )
         );
         setRealtimeRefreshKey((prev) => prev + 1);
-        toast.success("Cập nhật gán cuộc hội thoại thành công!");
+        toast.success("Conversation assignment updated successfully!");
       }
     } catch (err: any) {
-      const errMsg = err?.data?.message || err?.message || "Cuộc trò chuyện đã được nhận bởi một nhân viên khác.";
+      const errMsg = err?.data?.message || err?.message || "This conversation has already been taken by another teammate.";
       toast.error(errMsg);
       // Buộc refresh lại danh sách để đồng bộ trạng thái mới nhất từ server
       setRealtimeRefreshKey((prev) => prev + 1);

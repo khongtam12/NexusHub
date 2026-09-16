@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -53,7 +54,7 @@ public class MemberService {
                 .userId(request.getUserId())
                 .role(MembershipRole.OWNER)
                 .status(MembershipStatus.ACTIVE)
-                .joinedAt(request.getJoinedAt() == null ? LocalDateTime.now() : request.getJoinedAt())
+                .joinedAt(request.getJoinedAt() == null ? LocalDateTime.now(ZoneOffset.UTC) : request.getJoinedAt())
                 .build();
 
         return memberRepository.save(tenantMember);

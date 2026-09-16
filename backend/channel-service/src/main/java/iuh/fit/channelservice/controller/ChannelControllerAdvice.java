@@ -1,6 +1,7 @@
 package iuh.fit.channelservice.controller;
 
 import iuh.fit.channelservice.exception.ChannelNotFoundException;
+import iuh.fit.channelservice.exception.EmailChannelConflictException;
 import iuh.fit.channelservice.exception.TelegramApiException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
@@ -35,6 +36,11 @@ public class ChannelControllerAdvice {
     @ExceptionHandler(TelegramApiException.class)
     public ResponseEntity<String> telegramRejected(TelegramApiException ex) {
         return text(HttpStatus.BAD_REQUEST, ex.getMessage());
+    }
+
+    @ExceptionHandler(EmailChannelConflictException.class)
+    public ResponseEntity<String> emailChannelConflict(EmailChannelConflictException ex) {
+        return text(HttpStatus.CONFLICT, ex.getMessage());
     }
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)

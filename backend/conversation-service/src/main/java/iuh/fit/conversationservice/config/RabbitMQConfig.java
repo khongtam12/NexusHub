@@ -1,35 +1,71 @@
 package iuh.fit.conversationservice.config;
 
 import iuh.fit.conversationservice.dto.event.ContactMergedEvent;
-import org.springframework.amqp.support.converter.DefaultJacksonJavaTypeMapper;
-import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
+import iuh.fit.conversationservice.dto.event.EmailInboundEvent;
+import iuh.fit.conversationservice.dto.event.EmailProcessingFailedEvent;
+import iuh.fit.conversationservice.dto.event.EmailSentEvent;
+import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.support.converter.DefaultJackson2JavaTypeMapper;
+import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 import java.util.Map;
 
-/**
- * contact-service goi ContactMergedEvent voi __TypeId__ header la FQCN ben
- * phia no: "iuh.fit.contactservice.event.ContactMergedEvent". conversation-
- * service khong co class do tren classpath (moi service co DTO event rieng,
- * khong dung chung 1 jar) nen JacksonJsonMessageConverter mac dinh khong
- * resolve duoc type -> rot ve byte[] tho, listener nhan ContactMergedEvent
- * lam tham so se bi MessageConversionException. Anh xa tuong minh id do
- * sang class noi bo cua conversation-service de tranh phai trust ca package
- * cua contact-service (an toan hon setTrustedPackages("iuh.fit.contactservice.*")).
- */
 @Configuration
 public class RabbitMQConfig {
+    public static final String EMAIL_SAVE_TOPIC = "message:email-save-topic";
+    public static final String EMAIL_PROCESSING_FAILED_QUEUE = "email.processing.failed";
+    public static final String EMAIL_OUTBOUND_QUEUE = "email.outbound";
+    public static final String EMAIL_OUTBOUND_SAVE_QUEUE =
+            "message:email-outbound-save-topic";
+    @Bean
+    public Queue emailSaveQueue() {
+        return new Queue(EMAIL_SAVE_TOPIC, true);
+    }
 
     @Bean
     public MessageConverter jsonMessageConverter() {
-        DefaultJacksonJavaTypeMapper typeMapper = new DefaultJacksonJavaTypeMapper();
+        DefaultJackson2JavaTypeMapper typeMapper = new DefaultJackson2JavaTypeMapper();
         typeMapper.setIdClassMapping(Map.of(
-                "iuh.fit.contactservice.event.ContactMergedEvent", ContactMergedEvent.class));
+                "iuh.fit.contactservice.event.ContactMergedEvent", ContactMergedEvent.class,
+                "iuh.fit.notificationservice.dto.event.EmailInboundEvent", EmailInboundEvent.class,
+                "iuh.fit.notificationservice.dto.event.EmailProcessingFailedEvent", EmailProcessingFailedEvent.class,
+                "iuh.fit.notificationservice.dto.event.EmailSentEvent", EmailSentEvent.class
+        ));
 
-        JacksonJsonMessageConverter converter = new JacksonJsonMessageConverter();
+        Jackson2JsonMessageConverter converter = new Jackson2JsonMessageConverter();
         converter.setJavaTypeMapper(typeMapper);
         return converter;
+    }
+
+    @Bean
+    public Queue emailInboundQueue() {
+
+        return new Queue("email.inbound", true);
+    }
+    @Bean
+    public Queue emailProcessingFailedQueue() {
+        return new Queue(
+                EMAIL_PROCESSING_FAILED_QUEUE,
+                true
+        );
+    }
+    @Bean
+    public Queue emailOutboundQueue() {
+        return new Queue(
+                EMAIL_OUTBOUND_QUEUE,
+                true
+        );
+    }
+    @Bean
+    public Queue emailSentQueue() {
+        return new Queue("email.sent", true);
+    }
+
+    @Bean
+    public Queue emailOutboundSaveQueue() {
+        return new Queue(EMAIL_OUTBOUND_SAVE_QUEUE, true);
     }
 }

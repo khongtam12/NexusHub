@@ -192,7 +192,10 @@ class ChannelServiceTest {
         channelService.deleteChannel("telegram-1", TENANT_ID);
 
         verify(telegramService).unregisterWebhook(telegram);
-        verify(tenantChannelRepository).delete(telegram);
+        assertThat(telegram.getDeletedAt()).isNotNull();
+        assertThat(telegram.isActive()).isFalse();
+        verify(tenantChannelRepository).save(telegram);
+        verify(tenantChannelRepository, never()).delete(any());
     }
 
     @Test
@@ -210,7 +213,8 @@ class ChannelServiceTest {
         assertThat(captor.getValue().getBotToken()).isEqualTo("123456:AAEtoken");
         assertThat(captor.getValue().getPreviousChannelId()).isEqualTo("telegram-1");
         assertThat(captor.getValue().isResolved()).isFalse();
-        verify(tenantChannelRepository).delete(telegram);
+        assertThat(telegram.getDeletedAt()).isNotNull();
+        verify(tenantChannelRepository).save(telegram);
     }
 
     @Test
@@ -539,7 +543,9 @@ class ChannelServiceTest {
 
         channelService.deleteChannel("telegram-1", TENANT_ID);
 
-        verify(tenantChannelRepository).delete(telegram);
+        assertThat(telegram.getDeletedAt()).isNotNull();
+        assertThat(telegram.isActive()).isFalse();
+        verify(tenantChannelRepository).save(telegram);
     }
 
     @Test
@@ -573,7 +579,8 @@ class ChannelServiceTest {
                 .isInstanceOf(ChannelNotFoundException.class);
 
         verify(telegramService, never()).unregisterWebhook(any());
-        verify(tenantChannelRepository, never()).delete(any());
+        assertThat(telegram.getDeletedAt()).isNull();
+        verify(tenantChannelRepository, never()).save(any());
     }
 
     @Test
@@ -630,12 +637,24 @@ class ChannelServiceTest {
 
     @Test
     void lietKeKenh_theoTenantDaXacThucChuKhongTheoThamSo() {
-        when(tenantChannelRepository.findByTenantId(TENANT_ID)).thenReturn(List.of());
+        when(tenantChannelRepository.findByTenantIdAndDeletedAtIsNull(TENANT_ID)).thenReturn(List.of());
 
         channelService.getChannelsByTennant(TENANT_ID);
 
-        verify(tenantChannelRepository).findByTenantId(TENANT_ID);
-        verify(tenantChannelRepository, never()).findByTenantId(TENANT_KHAC);
+        verify(tenantChannelRepository).findByTenantIdAndDeletedAtIsNull(TENANT_ID);
+        verify(tenantChannelRepository, never()).findByTenantIdAndDeletedAtIsNull(TENANT_KHAC);
+    }
+
+    /**
+     * Xoá kênh chỉ đánh dấu deleted_at rồi chờ purge sau 30 ngày. Nếu liệt kê không
+     * lọc thì kênh Telegram vừa xoá vẫn hiện trong trang cài đặt suốt thời gian đó.
+     */
+    @Test
+    void lietKeKenh_khongTraVeKenhDaXoaMem() {
+        channelService.getChannelsByTennant(TENANT_ID);
+
+        verify(tenantChannelRepository).findByTenantIdAndDeletedAtIsNull(TENANT_ID);
+        verify(tenantChannelRepository, never()).findByTenantId(any());
     }
 
     @Test

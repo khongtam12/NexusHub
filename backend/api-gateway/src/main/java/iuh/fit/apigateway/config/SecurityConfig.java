@@ -48,6 +48,8 @@ public class SecurityConfig {
                                 // secret token trong header X-Telegram-Bot-Api-Secret-Token.
                                 "/api/v1/public/telegram/**",
                                 "/api/v1/knowledge/public/**",
+                                "api/v1/mailboxes/send-test",
+                                "/api/v1/conversations/{conversationId}/email/reply",
                                 "/ws",
                                 "/ws/**"))
                                 .csrf(csrfSpec -> csrfSpec.disable())
@@ -83,7 +85,14 @@ public class SecurityConfig {
                                                                 "/api/v1/tenant/{tenantId}",
                                                                 "/api/v1/team-inboxes/members/{memberId}",
                                                                 "/api/v1/conversations/inbox/{inboxId}",
-                                                                "/api/v1/team-inboxes/**")
+                                                                "/api/v1/team-inboxes/**",
+                                                        "/api/v1/email/templates",
+                                                        "/api/v1/email/templates/{id}",
+                                                        "/api/v1/email/templates/{id}/toggle",
+                                                        "/api/v1/email/templates/preview",
+                                                        "/api/v1/email/templates/stats"
+
+                                                )
                                                 .hasAuthority("SCOPE_USER")
                                                 .pathMatchers("")
                                                 .hasAuthority("SCOPE_SUPPORT_ADMIN")

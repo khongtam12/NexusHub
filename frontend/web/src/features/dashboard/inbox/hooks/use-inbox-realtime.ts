@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+
+import { useState, useEffect, useRef } from "react";
 import { useWebSocket } from "@/hooks/use-websocket";
 import { useSoundNotification } from "@/hooks/use-sound-notification";
 import { useBrowserNotification } from "@/hooks/use-browser-notification";
@@ -42,6 +43,7 @@ export function useInboxRealtime({
   const [viewers, setViewers] = useState<string[]>([]);
   const [typers, setTypers] = useState<string[]>([]);
   const [aiProcessingStep, setAiProcessingStep] = useState<string | null>(null);
+  const processedMessageEventsRef = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
     setViewers([]);
@@ -66,11 +68,11 @@ export function useInboxRealtime({
         if (targetId === selectedConvId) {
           const eventType = payload.data.type;
           if (eventType === "agent.started") {
-            setAiProcessingStep("AI đang phân tích yêu cầu...");
+            setAiProcessingStep("AI is analyzing the request...");
           } else if (eventType === "agent.processing.step") {
-            setAiProcessingStep(payload.data.step || "AI đang xử lý...");
+            setAiProcessingStep(payload.data.step || "AI is processing...");
           } else if (eventType === "agent.completed" || eventType === "agent.failed") {
-            setAiProcessingStep(null); // Ẩn khi hoàn thành hoặc lỗi
+            setAiProcessingStep(null);
           }
         }
         return;
@@ -100,15 +102,34 @@ export function useInboxRealtime({
       if (payload.type === "message.created" && payload.data) {
         const incomingData = payload.data;
         const targetId = payload.scopeId || incomingData.conversationId || incomingData.conversation_id;
+        const incomingMsgId = incomingData.messageId || incomingData.id;
+        const dedupeKey = incomingMsgId
+          ? `message:${incomingMsgId}`
+          : `message:${targetId}:${incomingData.senderId || incomingData.sender_id || ""}:${incomingData.content || ""}:${payload.timestamp || ""}`;
+        const nowMs = Date.now();
+        processedMessageEventsRef.current.forEach((seenAt, key) => {
+          if (nowMs - seenAt > 10000) {
+            processedMessageEventsRef.current.delete(key);
+          }
+        });
+        if (processedMessageEventsRef.current.has(dedupeKey)) {
+          return;
+        }
+        processedMessageEventsRef.current.set(dedupeKey, nowMs);
+
         const senderType = incomingData.senderType || incomingData.sender_type || "CUSTOMER";
         const rawContent = incomingData.content || incomingData.text || "";
+        const subject = typeof incomingData.subject === "string" ? incomingData.subject.trim() : "";
+        const contentHtml = incomingData.contentHtml || incomingData.content_html || "";
         const attachments = (incomingData.attachments || []) as Attachment[];
         const hasAttachments = Array.isArray(attachments) && attachments.length > 0;
         const isAgentSender = senderType === "AGENT" || incomingData.senderId === userId;
         const nowIso = payload.timestamp || new Date().toISOString();
         const mentionedAgentIds = (incomingData.mentionedAgentIds || incomingData.mentionedAgentIDs || []) as string[];
+        const msgType = incomingData.messageType || incomingData.message_type || (hasAttachments ? "MEDIA" : "TEXT");
+        const isEmailMessage = msgType === "EMAIL";
 
-        const displayContent =
+        const messageContent =
           rawContent ||
           (hasAttachments
             ? attachments.some(
@@ -116,16 +137,18 @@ export function useInboxRealtime({
                 a.mime_type.startsWith("image/") ||
                 /\.(png|jpg|jpeg|gif|webp)$/i.test(a.file_name || a.file_url || "")
             )
-              ? "[Hình ảnh]"
-              : "[Tệp đính kèm]"
+              ? "[Image]"
+              : "[Attachment]"
             : "");
-        const msgType = incomingData.messageType || incomingData.message_type || (hasAttachments ? "MEDIA" : "TEXT");
+        const conversationPreview =
+          isEmailMessage && subject
+            ? subject
+            : messageContent;
 
         const isInternalMsg = Boolean(incomingData.isInternal || incomingData.is_internal);
 
         if (targetId === selectedConvId) {
           setMessages((prev) => {
-            const incomingMsgId = incomingData.messageId || incomingData.id;
             if (incomingMsgId && prev.some((m) => m.id === incomingMsgId)) {
               return prev;
             }
@@ -135,7 +158,8 @@ export function useInboxRealtime({
               {
                 id: incomingMsgId || `msg-${Date.now()}`,
                 conversation_id: targetId,
-                content: displayContent,
+                content: messageContent,
+                content_html: contentHtml,
                 sender_type: senderType,
                 direction: (isInternalMsg || senderType === "SYSTEM")
                   ? "INTERNAL"
@@ -164,7 +188,7 @@ export function useInboxRealtime({
             const shouldUpdateContent = !inboxView.isMentions || isMentioningMe;
             return {
               ...current,
-              lastMessageContent: shouldUpdateContent ? displayContent : current.lastMessageContent,
+              lastMessageContent: shouldUpdateContent ? conversationPreview : current.lastMessageContent,
               lastMessageSentAt: nowIso,
               lastMessageSenderType: senderType,
               unreadCount:
@@ -186,7 +210,7 @@ export function useInboxRealtime({
               reconcileConversationInVisibleList(updatedList, item.id, inboxView, currentAgentId, (current) => ({
                 ...(current || item),
                 ...item,
-                lastMessageContent: displayContent,
+                lastMessageContent: conversationPreview,
                 lastMessageSentAt: nowIso,
                 lastMessageSenderType: senderType,
                 unreadCount:
@@ -204,8 +228,8 @@ export function useInboxRealtime({
           const targetConv = realConversations.find(
             (c) => c.id === targetId || (targetId && c.id.toLowerCase() === targetId.toLowerCase())
           );
-          const contactName = targetConv?.contactName || incomingData.senderName || "Khách hàng mới";
-          const messageSnippet = displayContent || rawContent || "Có tin nhắn mới";
+          const contactName = targetConv?.contactName || incomingData.senderName || "New customer";
+          const messageSnippet = conversationPreview || rawContent || "New message";
 
           if (targetId !== selectedConvId || document.hidden) {
             showToast({
@@ -216,7 +240,7 @@ export function useInboxRealtime({
             });
 
             sendBrowserNotification(
-              `Tin nhắn mới từ ${contactName}`,
+              `New message from ${contactName}`,
               {
                 body: messageSnippet,
                 tag: targetId,
@@ -237,32 +261,46 @@ export function useInboxRealtime({
           setRealtimeRefreshKey((prev) => prev + 1);
 
           setRealConversations((prev) => {
-            return reconcileConversationInVisibleList(prev, targetConvId, inboxView, currentAgentId, (current) => {
-              if (!current) return null;
+            const current = prev.find((conversation) => conversation.id === targetConvId);
+            if (!current) return prev;
 
-              return {
-                ...current,
-                inboxId: updatedData.inboxId !== undefined ? updatedData.inboxId : current.inboxId,
-                inboxName: updatedData.inboxName !== undefined ? updatedData.inboxName : current.inboxName,
-                assignedAgentId:
-                  updatedData.assignedAgentId !== undefined ? updatedData.assignedAgentId : current.assignedAgentId,
-                status: updatedData.status !== undefined ? updatedData.status : current.status,
-                isSpam: updatedData.isSpam !== undefined ? updatedData.isSpam : current.isSpam,
-                lastMessageContent:
-                  inboxView.isMentions
-                    ? current.lastMessageContent
-                    : (updatedData.lastMessageContent !== undefined ? updatedData.lastMessageContent : current.lastMessageContent),
-                lastMessageSentAt:
-                  updatedData.lastMessageSentAt !== undefined ? updatedData.lastMessageSentAt : current.lastMessageSentAt,
-                lastMessageSenderType:
-                  updatedData.lastMessageSenderType !== undefined
-                    ? updatedData.lastMessageSenderType
-                    : current.lastMessageSenderType,
-                unreadCount: inboxView.isMentions
-                  ? current.unreadCount
-                  : (updatedData.unreadCount !== undefined ? updatedData.unreadCount : current.unreadCount),
-              };
-            });
+            const next = {
+              ...current,
+              inboxId: updatedData.inboxId !== undefined ? updatedData.inboxId : current.inboxId,
+              inboxName: updatedData.inboxName !== undefined ? updatedData.inboxName : current.inboxName,
+              assignedAgentId:
+                updatedData.assignedAgentId !== undefined ? updatedData.assignedAgentId : current.assignedAgentId,
+              status: updatedData.status !== undefined ? updatedData.status : current.status,
+              isSpam: updatedData.isSpam !== undefined ? updatedData.isSpam : current.isSpam,
+              lastMessageContent:
+                inboxView.isMentions
+                  ? current.lastMessageContent
+                  : (updatedData.lastMessageContent !== undefined ? updatedData.lastMessageContent : current.lastMessageContent),
+              lastMessageSentAt:
+                updatedData.lastMessageSentAt !== undefined ? updatedData.lastMessageSentAt : current.lastMessageSentAt,
+              lastMessageSenderType:
+                updatedData.lastMessageSenderType !== undefined
+                  ? updatedData.lastMessageSenderType
+                  : current.lastMessageSenderType,
+              unreadCount: inboxView.isMentions
+                ? current.unreadCount
+                : (updatedData.unreadCount !== undefined ? updatedData.unreadCount : current.unreadCount),
+            };
+
+            // Reading a conversation must not change its activity order.
+            if (updatedData.eventName === "read_state.changed") {
+              return prev.map((conversation) =>
+                conversation.id === targetConvId ? next : conversation
+              );
+            }
+
+            return reconcileConversationInVisibleList(
+              prev,
+              targetConvId,
+              inboxView,
+              currentAgentId,
+              () => next
+            );
           });
 
           if (!realConversations.some((c) => c.id === targetConvId) && conversationMatchesInboxView(updatedData, inboxView, currentAgentId)) {

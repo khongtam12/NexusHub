@@ -5,6 +5,7 @@ import { CardChannel } from "../types/inbox.types";
 import { formatTimestamp } from "../utils/inbox-helpers";
 import { ConversationDetailItem, ConversationListItem, conversationService } from "@/services/conversation.service";
 import { toast } from "@/components/ui/toast";
+import { buildEmailReplyTarget, EmailReplyTarget } from "../utils/email-reply-target";
 
 interface UseInboxMessagesOptions {
   selectedConvId: string;
@@ -43,8 +44,31 @@ export function useInboxMessages({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [composerMode, setComposerMode] = useState<"reply" | "internal_note">("reply");
   const [mentionedAgentIds, setMentionedAgentIds] = useState<string[]>([]);
-
+  const [emailReplyTarget, setEmailReplyTarget] = useState<EmailReplyTarget | null>(null);
   // Load 20 newest messages when selecting a new conversation
+
+  const reloadLatestMessages = useCallback(async (conversationId: string) => {
+    if (!conversationId) return;
+    const result = await messageService.getMessagesByConversation(conversationId, 20);
+    setMessages(result.messages);
+    setHasMore(result.hasMore);
+  }, []);
+
+  const handleReplyEmailMessage = useCallback((message: Message) => {
+    const target = buildEmailReplyTarget(message);
+
+    if (!target) {
+      toast.error("This email cannot be replied to because it is missing email headers.");
+      return;
+    }
+
+    setEmailReplyTarget(target);
+  }, []);
+
+  useEffect(() => {
+    setEmailReplyTarget(null);
+  }, [selectedConversation?.id]);
+
   useEffect(() => {
     let isMounted = true;
 
@@ -64,14 +88,9 @@ export function useInboxMessages({
     setHasMore(false);
 
     const conversationId = selectedConvId;
-    messageService
-      .getMessagesByConversation(conversationId, 20)
+    reloadLatestMessages(conversationId)
       .then((result) => {
-        if (isMounted) {
-          setMessages(result.messages);
-          setHasMore(result.hasMore);
-          setIsLoadingMessages(false);
-        }
+        if (isMounted) setIsLoadingMessages(false);
       })
       .catch(() => {
         if (isMounted) setIsLoadingMessages(false);
@@ -81,7 +100,20 @@ export function useInboxMessages({
       isMounted = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedConvId]);
+  }, [selectedConvId, reloadLatestMessages]);
+
+  const handleEmailSent = useCallback(() => {
+    const conversationId = selectedConvId;
+    if (!conversationId) return;
+
+    [0, 800, 2000, 4000].forEach((delayMs) => {
+      window.setTimeout(() => {
+        reloadLatestMessages(conversationId).catch(() => {
+          // Outbound message save is asynchronous; ignore transient refresh failures.
+        });
+      }, delayMs);
+    });
+  }, [selectedConvId, reloadLatestMessages]);
 
   // Scroll to bottom on initial message load or when new message arrives
   useEffect(() => {
@@ -165,7 +197,7 @@ export function useInboxMessages({
                 id: att.id || `${msg.id}-${idx}`,
                 url: fileUrl,
                 fileName: att.file_name,
-                senderName: msg.sender_name || (msg.sender_type === "CUSTOMER" ? "Khách hàng" : "Agent"),
+                senderName: msg.sender_name || (msg.sender_type === "CUSTOMER" ? "Customer" : "Agent"),
                 sentAt: formatTimestamp(msg.sent_at),
               });
             }
@@ -207,7 +239,7 @@ export function useInboxMessages({
           );
         }
       } catch (err: any) {
-        const errMsg = err?.data?.message || err?.message || "Cuộc trò chuyện đã được nhận bởi một nhân viên khác.";
+        const errMsg = err?.data?.message || err?.message || "This conversation has already been taken by another teammate.";
         toast.error(errMsg);
         setReplyText(textToSend);
 
@@ -235,7 +267,7 @@ export function useInboxMessages({
             }
           }
         } catch (syncErr) {
-          console.error("Lỗi khi đồng bộ trạng thái cuộc trò chuyện:", syncErr);
+          console.error("Failed to sync conversation status:", syncErr);
         }
 
         return;
@@ -263,8 +295,8 @@ export function useInboxMessages({
 
         attachments = await Promise.all(uploadPromises);
       } catch (err) {
-        console.error("🚨 Lỗi khi upload danh sách file lên S3:", err);
-        alert("Gửi file thất bại! Không thể tải một hoặc nhiều file lên S3. Vui lòng kiểm tra lại dịch vụ Storage Service.");
+        console.error("Failed to upload files to S3:", err);
+        alert("File upload failed! One or more files could not be uploaded to S3. Please check the Storage Service.");
         return;
       }
     }
@@ -285,13 +317,13 @@ export function useInboxMessages({
       if (isOnlyImages) {
         displayContent =
           attachments.length === 1
-            ? "📷 [Hình ảnh]"
-            : `📷 [${attachments.length} hình ảnh]`;
+            ? "[Image]"
+            : `[${attachments.length} images]`;
       } else {
         displayContent =
           attachments.length === 1
-            ? `📎 [Tệp: ${attachments[0].file_name}]`
-            : `📎 [${attachments.length} tệp đính kèm]`;
+            ? `[File: ${attachments[0].file_name}]`
+            : `[${attachments.length} attachments]`;
       }
     }
 
@@ -300,7 +332,7 @@ export function useInboxMessages({
       direction: options?.isInternal ? "INTERNAL" : "OUTBOUND",
       sender_type: "AGENT",
       sender_id: currentAgentId || user?.id || "agent-current",
-      sender_name: user?.name || "Tám Khổng (Agent)",
+      sender_name: user?.name || "Agent",
       message_type: attachments.length > 0 ? "MEDIA" : "TEXT",
       content: displayContent,
       reply: replyingToMessage
@@ -309,7 +341,7 @@ export function useInboxMessages({
           sender_id: replyingToMessage.sender_id,
           sender_name:
             replyingToMessage.sender_name ||
-            (replyingToMessage.direction === "INBOUND" ? "Khách hàng" : "Agent"),
+            (replyingToMessage.direction === "INBOUND" ? "Customer" : "Agent"),
           message_type: replyingToMessage.message_type,
           content: replyingToMessage.content,
           attachments: replyingToMessage.attachments,
@@ -348,7 +380,7 @@ export function useInboxMessages({
       return [
         {
           id: targetConvId,
-          contactName: selectedConversation?.contactName || "Khách hàng",
+          contactName: selectedConversation?.contactName || "Customer",
           channelType: selectedConversation?.channelType || "messenger",
           lastMessageContent: displayContent,
           lastMessageSentAt: nowIso,
@@ -495,5 +527,9 @@ export function useInboxMessages({
     handleSendMessage,
     handleToggleReaction,
     handleJumpToQuotedMessage,
+    emailReplyTarget,
+    onReplyEmailMessage: handleReplyEmailMessage,
+    onCancelEmailReply: () => setEmailReplyTarget(null),
+    onEmailSent: handleEmailSent,
   };
 }

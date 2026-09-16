@@ -6,6 +6,7 @@ import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.LocalDateTime;
 import java.util.Map;
 
 @Getter
@@ -47,4 +48,7 @@ public class TenantChannel {
     @Version
     @Column(name = "version", nullable = false, columnDefinition = "bigint default 0")
     private Long version;
+
+    @Column(name = "deleted_at")
+    private LocalDateTime deletedAt;
 }

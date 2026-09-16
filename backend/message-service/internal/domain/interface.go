@@ -15,6 +15,7 @@ type MessagePage struct {
 
 type MessageRepository interface {
 	Create(ctx context.Context, msg *Message) error
+	FindByChannelMessageID(ctx context.Context, tenantID string, channelMessageID string) (*Message, error)
 	GetByConversationID(ctx context.Context, conversationID string, limit int, beforeID string, excludeInternal bool) ([]*Message, bool, error)
 	UpdateStatus(ctx context.Context, messageId string, status DeliveryStatus) (string, error)
 	ToggleReaction(ctx context.Context, messageID string, reaction Reaction) ([]Reaction, string, error)

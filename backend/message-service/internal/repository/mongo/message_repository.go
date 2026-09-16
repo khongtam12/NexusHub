@@ -29,9 +29,9 @@ func (r *messageRepository) Create(ctx context.Context, msg *domain.Message) err
 	}
 
 	if msg.CreatedAt.IsZero() {
-		msg.CreatedAt = time.Now()
+		msg.CreatedAt = time.Now().UTC()
 	}
-	msg.UpdatedAt = time.Now()
+	msg.UpdatedAt = time.Now().UTC()
 	_, err := r.collection.InsertOne(ctx, msg)
 	return err
 }
@@ -96,6 +96,18 @@ func (r *messageRepository) MarkExistingEventsPublishedOnce(ctx context.Context)
 	return result.ModifiedCount, nil
 }
 
+func (r *messageRepository) FindByChannelMessageID(ctx context.Context, tenantID string, channelMessageID string) (*domain.Message, error) {
+	var message domain.Message
+	err := r.collection.FindOne(ctx, bson.M{
+		"tenant_id":          tenantID,
+		"channel_message_id": channelMessageID,
+	}).Decode(&message)
+	if err != nil {
+		return nil, err
+	}
+	return &message, nil
+}
+
 func (r *messageRepository) GetByConversationID(ctx context.Context, conversationID string, limit int, beforeID string, excludeInternal bool) ([]*domain.Message, bool, error) {
 	filter := bson.M{"conversation_id": conversationID}
 
@@ -148,7 +160,7 @@ func (r *messageRepository) UpdateStatus(ctx context.Context, messageID string, 
 	}
 	err := r.collection.FindOneAndUpdate(ctx,
 		bson.M{"_id": messageID},
-		bson.M{"$set": bson.M{"delivery_status": status, "updated_at": time.Now()}},
+		bson.M{"$set": bson.M{"delivery_status": status, "updated_at": time.Now().UTC()}},
 		opts).Decode(&updated)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return "", nil

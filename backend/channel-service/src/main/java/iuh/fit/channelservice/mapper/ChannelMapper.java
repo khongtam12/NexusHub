@@ -1,6 +1,7 @@
 package iuh.fit.channelservice.mapper;
 
 import iuh.fit.channelservice.client.WorkspaceClient;
+import iuh.fit.channelservice.dto.response.EmailChannelVerificationResponse;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
@@ -121,5 +122,16 @@ public class ChannelMapper {
             return MASK;
         }
         return MASK + secret.substring(secret.length() - 4);
+    }
+
+    public EmailChannelVerificationResponse toChannelEmailResponse(TenantChannel tenantChannel) {
+        return EmailChannelVerificationResponse.builder()
+                .channelId(tenantChannel.getId())
+                .tenantId(tenantChannel.getTenantId())
+                .channelType(tenantChannel.getChannelType())
+                .displayName(tenantChannel.getDisplayName())
+                .config(tenantChannel.getConfig())
+                .isActive(tenantChannel.isActive())
+                .build();
     }
 }

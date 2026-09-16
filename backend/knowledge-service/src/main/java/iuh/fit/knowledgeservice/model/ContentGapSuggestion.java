@@ -5,9 +5,7 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
-// Epic 3 -- Reserved tới khi Epic 0.1 (persist Turn/Task/Citation ở
-// ai-service) xong. Ghi bởi job offline (đọc design-criteria.md §9.2 của
-// ai-service trước khi implement job đó), không phải người dùng nhập tay.
+
 @Getter
 @Setter
 @Builder
@@ -28,13 +26,11 @@ public class ContentGapSuggestion {
     @Column(name = "suggested_topic", nullable = false)
     private String suggestedTopic;
 
-    // JSON array of string -- vài câu hỏi thật đại diện cho cụm này.
-    // KHÔNG @Lob -- xem ghi chú ở KnowledgeContent.body.
+
     @Column(name = "sample_queries", nullable = false, columnDefinition = "TEXT")
     private String sampleQueries;
 
-    // Đếm số lượt hỏi trượt thuộc cùng cụm -- job offline tính, không phải
-    // người nhập tay.
+
     @Column(name = "impact_score", nullable = false)
     private Integer impactScore;
 

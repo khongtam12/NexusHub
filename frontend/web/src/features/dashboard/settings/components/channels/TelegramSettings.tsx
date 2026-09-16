@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { channelService, ChannelResponse, TelegramConnectionResponse } from "@/services/channel.service";
+import { channelService, ChannelConfig, ChannelResponse, TelegramConnectionResponse } from "@/services/channel.service";
 import { useAuthStore } from "@/stores/auth-store";
 import { toast } from "@/components/ui/toast";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
@@ -166,6 +166,10 @@ export function TelegramSettings() {
         }
     };
 
+    // ChannelResponse.config là union với Record<string, unknown> nên truy cập thẳng
+    // sẽ ra kiểu unknown; thu hẹp một lần ở đây thay vì ép kiểu rải rác trong JSX.
+    const editingConfig = (editingChannel?.config ?? {}) as ChannelConfig;
+
     return (
         <div className="p-8 w-full space-y-6 text-white">
             <div className="flex items-center justify-between">
@@ -233,9 +237,9 @@ export function TelegramSettings() {
                 isOpen={isModalOpen}
                 editingChannelId={editingChannel ? editingChannel.id : null}
                 initialDisplayName={editingChannel?.displayName || ""}
-                initialTargetInboxId={editingChannel?.config?.targetInboxId || ""}
-                maskedBotToken={editingChannel?.config?.botToken}
-                botUsername={editingChannel?.config?.botUsername}
+                initialTargetInboxId={editingConfig.targetInboxId || ""}
+                maskedBotToken={editingConfig.botToken}
+                botUsername={editingConfig.botUsername}
                 onClose={() => {
                     setIsModalOpen(false);
                     setEditingChannel(null);

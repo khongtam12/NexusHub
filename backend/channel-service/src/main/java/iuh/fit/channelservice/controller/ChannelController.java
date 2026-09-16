@@ -2,6 +2,10 @@ package iuh.fit.channelservice.controller;
 
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
 import iuh.fit.channelservice.dto.request.UpdateChannelRequest;
+import iuh.fit.channelservice.dto.response.ChannelStatusResponse;
+import iuh.fit.channelservice.dto.response.EmailChannelStatusResponse;
+import iuh.fit.channelservice.dto.response.EmailChannelVerificationResponse;
+import iuh.fit.channelservice.dto.response.EmailChannelResponse;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
 import iuh.fit.channelservice.service.ChannelService;
@@ -29,11 +33,31 @@ public class ChannelController {
 
     }
 
+    /**
+     * {@code tennantId}/{@code pathTenantId} trong path chỉ giữ để tương thích đường dẫn
+     * frontend đang gọi; danh sách luôn lọc theo tenant trong header đã xác thực, không
+     * tin tenantId do client tự truyền qua path - cùng nguyên tắc với mọi endpoint khác
+     * trong controller này.
+     */
     @GetMapping("/tenant/{tennantId}")
     public  ResponseEntity<List<ChannelResponse>> getChannelsByTenant(
             @RequestHeader(TENANT_HEADER) String tenantId,
             @PathVariable String tennantId){
         return ResponseEntity.ok(channelService.getChannelsByTennant(tenantId));
+    }
+
+    @GetMapping("/tenant/web-widget/{tenantId}")
+    public ResponseEntity<List<ChannelResponse>> getWebWidgetChannelsByTenant(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable("tenantId") String pathTenantId) {
+        return ResponseEntity.ok(channelService.getWebWidgetChannelsByTenant(tenantId));
+    }
+
+    @GetMapping("/tenant/email/{tenantId}")
+    public  ResponseEntity<List<EmailChannelResponse>> getChannelEmailByTenant(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable("tenantId") String pathTenantId){
+        return ResponseEntity.ok(channelService.getEmailChannelsByTenant(tenantId));
     }
 
     @GetMapping("/{id}")
@@ -42,7 +66,10 @@ public class ChannelController {
             @PathVariable String id){
         return ResponseEntity.ok(channelService.getChannelByIdForTenant(id, tenantId));
     }
-
+    @GetMapping("/{id}/status")
+    public ResponseEntity<ChannelStatusResponse> getChannelStatus(@PathVariable String id) {
+        return ResponseEntity.ok(channelService.getChannelStatus(id));
+    }
     @PutMapping("/{id}")
     public ResponseEntity<ChannelResponse> updateChannel(
             @RequestHeader(TENANT_HEADER) String tenantId,
@@ -81,4 +108,19 @@ public class ChannelController {
             @PathVariable String id){
         return ResponseEntity.ok(channelService.reconnectTelegram(id, tenantId));
     }
+
+    @GetMapping("/verify-email")
+    public ResponseEntity<EmailChannelVerificationResponse> verifyEmailChannel(@RequestParam String email) {
+        return ResponseEntity.ok(channelService.verifyEmailChannel(email));
+    }
+
+    @GetMapping("/email/status")
+    public ResponseEntity<EmailChannelStatusResponse> getEmailChannelStatus(
+            @RequestParam String tenantId,
+            @RequestParam String email,
+            @RequestParam(required = false) String targetInboxId
+    ) {
+        return ResponseEntity.ok(channelService.getEmailChannelStatus(tenantId, email, targetInboxId));
+    }
+
 }

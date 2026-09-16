@@ -2,6 +2,7 @@ package iuh.fit.channelservice.controller;
 
 import iuh.fit.channelservice.dto.request.WidgetMessageRequest;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
+import iuh.fit.channelservice.dto.response.ChannelStatusResponse;
 import iuh.fit.channelservice.dto.response.WidgetMessageResponse;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.service.ChannelService;
@@ -22,14 +23,17 @@ public class WidgetPublicController {
 
     @GetMapping("/config/{channelId}")
     public ResponseEntity<?> getWidgetConfig(@PathVariable String channelId) {
-        ChannelResponse channel = channelService.getChannelById(channelId);
-        if (channel == null || channel.getChannelType() != ChannelType.WEB_WIDGET) {
-            // Endpoint public: không tiết lộ cấu hình của kênh thuộc loại khác.
-            return ResponseEntity.badRequest().body("Kênh kết nối web Widget không tồn tại");
+        ChannelStatusResponse status = channelService.getChannelStatus(channelId);
+        if (!Boolean.TRUE.equals(status.getCanSend())) {
+            return ResponseEntity.badRequest().body(status.getReason());
         }
-        Boolean isActive = channel.getIsActive();
-        if (Boolean.FALSE.equals(isActive)) {
-            return ResponseEntity.badRequest().body("Kênh đang ngưng hoạt động");
+
+        ChannelResponse channel = channelService.getChannelById(channelId);
+        // Endpoint public không cần đăng nhập: chỉ kiểm trạng thái là chưa đủ, phải chặn
+        // đúng loại kênh, nếu không config của kênh Telegram/Email cùng tenant sẽ lộ ra
+        // cho bất kỳ ai biết channelId.
+        if (channel == null || channel.getChannelType() != ChannelType.WEB_WIDGET) {
+            return ResponseEntity.badRequest().body("Kênh kết nối web Widget không tồn tại");
         }
         return ResponseEntity.ok(channel);
     }
@@ -83,5 +87,4 @@ public class WidgetPublicController {
             return ResponseEntity.internalServerError().body("Lỗi hệ thống khi tạo Presigned URL: " + e.getMessage());
         }
     }
-
 }

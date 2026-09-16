@@ -20,6 +20,7 @@ public class ConversationListResponse {
     private String contactName;
     private String contactAvatarUrl;
     private String channelType;
+    private String channelId;
     private ConversationStatus status;
     private String assignedAgentId;
     private LocalDateTime createdAt;

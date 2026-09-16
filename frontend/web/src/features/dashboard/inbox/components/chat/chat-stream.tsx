@@ -1,0 +1,299 @@
+"use client";
+
+import { RefObject } from "react";
+import { Message } from "@/services/message.service";
+import { ConversationDetailItem } from "@/services/conversation.service";
+import { ChatHeader } from "./ChatHeader";
+import { MessageList } from "./MessageList";
+import { ResolvedBanner } from "./ResolvedBanner";
+import { MessageComposer } from "./MessageComposer";
+import { ConversationComposerRouter } from "./ConversationComposerRouter";
+import { useComposer } from "./hooks/use-composer";
+import type { EmailReplyTarget } from "../../utils/email-reply-target";
+
+interface ChatStreamProps {
+  selectedCard: string;
+  selectedConvId: string;
+  selectedConversation: ConversationDetailItem | null;
+  messages: Message[];
+  isLoadingMessages: boolean;
+  isLoadingMore?: boolean;
+  hasMore?: boolean;
+  replyText: string;
+  onChangeReplyText: (text: string) => void;
+  onSendMessage: (files?: File[], options?: { isInternal?: boolean; mentionedAgentIds?: string[] }) => void;
+  messagesEndRef: RefObject<HTMLDivElement | null>;
+  scrollContainerRef?: RefObject<HTMLDivElement | null>;
+  topSentinelRef?: RefObject<HTMLDivElement | null>;
+  formatTimestamp: (isoString?: string) => string;
+  selectedFiles?: File[];
+  onSelectFiles?: (files: File[]) => void;
+  onToggleReaction?: (messageId: string, emoji: string) => void;
+  onReplyMessage?: (message: Message) => void;
+  onSelectQuotedMessage?: (originalMessageId: string) => void;
+  highlightedMessageId?: string | null;
+  replyingToMessage?: Message | null;
+  onCancelReply?: () => void;
+  currentUserId?: string;
+  tenantId?: string;
+  currentUserRole?: string;
+  viewers?: string[];
+  typers?: string[];
+  sendCommand?: (action: string, topic: string) => void;
+  presenceEnabled?: boolean;
+  aiProcessingStep?: string | null;
+  onEmailSent?: () => void;
+  emailReplyTarget?: EmailReplyTarget | null;
+  onReplyEmailMessage?: (message: Message) => void;
+  onCancelEmailReply?: () => void;
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function resolveChannelBadge(normalizedChannel: string) {
+  if (normalizedChannel === "email")
+    return { icon: "✉️", label: "Email", style: "bg-indigo-500/15 text-indigo-400 border-indigo-500/20" };
+  if (normalizedChannel === "whatsapp")
+    return { icon: "📞", label: "WhatsApp", style: "bg-emerald-500/15 text-emerald-400 border-emerald-500/20" };
+  if (normalizedChannel === "phone" || normalizedChannel === "sms")
+    return { icon: "☎️", label: "Phone/SMS", style: "bg-rose-500/15 text-rose-400 border-rose-500/20" };
+  if (normalizedChannel.includes("zalo"))
+    return { icon: "📱", label: "Zalo", style: "bg-blue-500/15 text-blue-400 border-blue-500/20" };
+  if (normalizedChannel.includes("widget") || normalizedChannel.includes("web"))
+    return { icon: "🌐", label: "Web Widget", style: "bg-teal-500/15 text-teal-400 border-teal-500/20" };
+  return { icon: "💬", label: "Messenger", style: "bg-sky-500/15 text-sky-400 border-sky-500/20" };
+}
+
+// ── Component ──────────────────────────────────────────────────────────────────
+
+function ChannelLockedComposer({
+  reason,
+  status,
+}: {
+  reason?: string | null;
+  status?: string | null;
+}) {
+  const normalizedStatus = (status || "").toUpperCase();
+  const description =
+    reason ||
+    (normalizedStatus === "PAUSED"
+      ? "The channel for this conversation is paused."
+      : normalizedStatus === "DELETED"
+        ? "The channel for this conversation was deleted."
+        : "Unable to verify the channel status.");
+
+  return (
+    <div className="border-t border-white/5 bg-[#0d1017] p-4 shrink-0">
+      <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3">
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 text-lg">⚠️</span>
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-amber-100">
+              Messages cannot be sent from this conversation
+            </p>
+            <p className="text-xs leading-5 text-amber-100/80">
+              {description} Please reactivate the channel or assign a suitable channel for this inbox.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function ChatStream({
+  selectedCard,
+  selectedConvId,
+  selectedConversation,
+  messages,
+  isLoadingMessages,
+  isLoadingMore = false,
+  hasMore = false,
+  replyText,
+  onChangeReplyText,
+  onSendMessage,
+  messagesEndRef,
+  scrollContainerRef,
+  topSentinelRef,
+  formatTimestamp,
+  selectedFiles: externalSelectedFiles,
+  onSelectFiles: externalOnSelectFiles,
+  onToggleReaction,
+  onReplyMessage,
+  onSelectQuotedMessage,
+  highlightedMessageId,
+  replyingToMessage,
+  onCancelReply,
+  currentUserId,
+  tenantId,
+  currentUserRole,
+  viewers = [],
+  typers = [],
+  sendCommand,
+  presenceEnabled = true,
+  aiProcessingStep = null,
+  onEmailSent,
+  emailReplyTarget,
+  onReplyEmailMessage,
+  onCancelEmailReply,
+}: ChatStreamProps) {
+  const isEmailConversation =
+    selectedConversation?.channelType?.toUpperCase() === "EMAIL";
+  const isChannelLocked = selectedConversation?.channelCanSend === false;
+
+  const channelType = selectedConversation?.channelType || selectedCard;
+  const normalizedChannel = (channelType || "messenger").toLowerCase();
+  const channelBadge = resolveChannelBadge(normalizedChannel);
+
+  const composer = useComposer({
+    selectedConvId,
+    replyText,
+    onChangeReplyText,
+    onSendMessage,
+    externalSelectedFiles,
+    externalOnSelectFiles,
+    tenantId,
+    currentUserRole,
+    inboxId: selectedConversation?.inboxId,
+    sendCommand,
+    presenceEnabled,
+  });
+  const handleReplyMessage = (message: Message) => {
+    if (selectedConversation?.channelType?.toUpperCase() === "EMAIL") {
+      onReplyEmailMessage?.(message);
+      return;
+    }
+
+    onReplyMessage?.(message);
+  };
+  const viewerAgents = (viewers || [])
+    .map((id) => composer.mentionableAgents.find((a) => a.id === id))
+    .filter(Boolean);
+
+  const typerAgents = (typers || [])
+    .map((id) => composer.mentionableAgents.find((a) => a.id === id))
+    .filter(Boolean);
+
+  // ── Trạng thái chưa chọn conversation ──────────────────────────────────────
+
+  if (!selectedConvId) {
+    return (
+      <section className="flex flex-col bg-[#141822] overflow-hidden">
+        <div className="flex items-center justify-between border-b border-white/5 px-6 py-3.5 bg-[#171b26] shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
+              <span className="font-semibold text-sm capitalize">
+                No conversation selected
+              </span>
+            </div>
+          </div>
+        </div>
+        <div className="flex flex-1 items-center justify-center px-6">
+          <div className="max-w-md px-6 py-8 text-center">
+            <h3 className="text-base font-semibold text-white">
+              Select a conversation
+            </h3>
+            <p className="mt-2 text-xs leading-5 text-slate-400">
+              Select a conversation from the list on the left to start reading and replying.
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  // ── Main layout ─────────────────────────────────────────────────────────────
+
+  return (
+    <section className="flex flex-col bg-[#141822] overflow-hidden">
+      <ChatHeader
+        selectedConvId={selectedConvId}
+        selectedCard={selectedCard}
+        selectedConversation={selectedConversation}
+        channelBadge={channelBadge}
+        viewerAgents={viewerAgents}
+        currentUserId={currentUserId}
+        presenceEnabled={presenceEnabled}
+      />
+
+      <MessageList
+        messages={messages}
+        isLoadingMessages={isLoadingMessages}
+        isLoadingMore={isLoadingMore}
+        hasMore={hasMore}
+        aiProcessingStep={aiProcessingStep}
+        selectedConversation={selectedConversation}
+        messagesEndRef={messagesEndRef}
+        scrollContainerRef={scrollContainerRef}
+        topSentinelRef={topSentinelRef}
+        formatTimestamp={formatTimestamp}
+        highlightedMessageId={highlightedMessageId}
+        currentUserId={currentUserId}
+        onToggleReaction={onToggleReaction}
+        // onReplyMessage={onReplyMessage}
+        onSelectQuotedMessage={onSelectQuotedMessage}
+        onReplyMessage={handleReplyMessage}
+      />
+
+      {selectedConversation?.status === "RESOLVED" ? (
+        <ResolvedBanner selectedConvId={selectedConvId} />
+      ) : isChannelLocked ? (
+        <ChannelLockedComposer
+          status={selectedConversation?.channelStatus}
+          reason={selectedConversation?.channelUnavailableReason}
+        />
+      ) : (
+        <ConversationComposerRouter
+          isEmail={isEmailConversation}
+          conversationId={selectedConvId}
+          customerEmail={
+            selectedConversation?.emailFrom ||
+            selectedConversation?.contactEmail ||
+            ""
+          }
+          originalSubject={null}
+          senderId={currentUserId}
+          emailChannelCanSend={selectedConversation?.emailChannelCanSend}
+          emailChannelStatus={selectedConversation?.emailChannelStatus}
+          emailChannelUnavailableReason={selectedConversation?.emailChannelUnavailableReason}
+          emailReplyTarget={emailReplyTarget}
+          onCancelEmailReply={onCancelEmailReply}
+          onEmailSent={onEmailSent}
+        >
+          <MessageComposer
+            replyText={replyText}
+            onChangeReplyText={onChangeReplyText}
+            showEmojiPicker={composer.showEmojiPicker}
+            setShowEmojiPicker={composer.setShowEmojiPicker}
+            showQuickReplies={composer.showQuickReplies}
+            setShowQuickReplies={composer.setShowQuickReplies}
+            showMentionPicker={composer.showMentionPicker}
+            setShowMentionPicker={composer.setShowMentionPicker}
+            setMentionRange={composer.setMentionRange}
+            mentionActiveIndex={composer.mentionActiveIndex}
+            setMentionActiveIndex={composer.setMentionActiveIndex}
+            currentFiles={composer.currentFiles}
+            isInternal={composer.isInternal}
+            selectedMentionIds={composer.selectedMentionIds}
+            filteredMentionAgents={composer.filteredMentionAgents}
+            textareaRef={composer.textareaRef}
+            fileInputRef={composer.fileInputRef}
+            handleFileChange={composer.handleFileChange}
+            handlePaste={composer.handlePaste}
+            handleRemoveFile={composer.handleRemoveFile}
+            updateMentionState={composer.updateMentionState}
+            handleMentionSelect={composer.handleMentionSelect}
+            handleSelectEmoji={composer.handleSelectEmoji}
+            handleSelectQuickReply={composer.handleSelectQuickReply}
+            handleSend={composer.handleSend}
+            handleLocalTyping={composer.handleLocalTyping}
+            replyingToMessage={replyingToMessage}
+            onCancelReply={onCancelReply}
+            typerAgents={typerAgents}
+            presenceEnabled={presenceEnabled}
+          />
+        </ConversationComposerRouter>
+      )}
+    </section>
+  );
+}

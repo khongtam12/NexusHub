@@ -16,7 +16,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.ZoneOffset;
 
 @Slf4j
 @Component
@@ -44,16 +44,16 @@ public class RedisMessageSubscriber implements MessageListener {
             Conversation conv = conversationRepository.findByIdWithInbox(event.getConversationId()).orElse(null);
             if (conv != null) {
                 LocalDateTime localTime = event.getSentAt() != null
-                        ? LocalDateTime.ofInstant(event.getSentAt(), ZoneId.of("UTC"))
-                        : LocalDateTime.now();
+                        ? LocalDateTime.ofInstant(event.getSentAt(), ZoneOffset.UTC)
+                        : LocalDateTime.now(ZoneOffset.UTC);
 
                 // Chỉ cập nhật lastMessage nếu không phải ghi chú nội bộ
                 if (!Boolean.TRUE.equals(event.getIsInternal())) {
-                    conv.setLastMessageContent(event.getContent());
+                    conv.setLastMessageContent(resolveLastMessageContent(event));
                     conv.setLastMessageSentAt(localTime);
                     conv.setLastMessageSenderType(event.getSenderType());
-                    conv.setUpdatedAt(LocalDateTime.now());
-                    conv.setUnreadCount(0);
+                    conv.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
+                    updateUnreadCount(conv, event);
 
                     if ("AGENT".equals(event.getSenderType())
                             && event.getSenderId() != null && !event.getSenderId().isBlank()
@@ -121,5 +121,36 @@ public class RedisMessageSubscriber implements MessageListener {
             log.error("Failed to process Redis message event", e);
         }
 
+    }
+
+    private void updateUnreadCount(Conversation conv, MessageCreatedEvent event) {
+        if ("CUSTOMER".equalsIgnoreCase(event.getSenderType())) {
+            if ("EMAIL".equalsIgnoreCase(event.getMessageType())
+                    && "INBOUND".equalsIgnoreCase(event.getDirection())) {
+                return;
+            }
+
+            int currentUnread = conv.getUnreadCount() != null ? conv.getUnreadCount() : 0;
+            conv.setUnreadCount(currentUnread + 1);
+            return;
+        }
+
+        conv.setUnreadCount(0);
+    }
+
+    private String resolveLastMessageContent(MessageCreatedEvent event) {
+        if (event.getSubject() != null && !event.getSubject().isBlank()) {
+            return event.getSubject().length() > 255
+                    ? event.getSubject().substring(0, 255)
+                    : event.getSubject();
+        }
+
+        if (event.getContent() != null && !event.getContent().isBlank()) {
+            return event.getContent().length() > 255
+                    ? event.getContent().substring(0, 255)
+                    : event.getContent();
+        }
+
+        return "(no content)";
     }
 }
