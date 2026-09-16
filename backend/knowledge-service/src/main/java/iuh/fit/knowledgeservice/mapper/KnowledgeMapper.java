@@ -17,23 +17,28 @@ import org.mapstruct.Mapping;
 
 @Mapper(componentModel = "spring")
 public interface KnowledgeMapper {
+    @Mapping(target = "parentId", source = "parent.id")
     FolderResponse toFolderResponse(KnowledgeFolder folder);
 
     @Mapping(target = "hasPendingChange", expression = "java(content.getPendingHash() != null)")
+    @Mapping(target = "folderId", source = "folder.id")
     ContentResponse toContentResponse(KnowledgeContent content);
 
     @Mapping(target = "hasPendingChange", expression = "java(content.getPendingHash() != null)")
+    @Mapping(target = "folderId", source = "folder.id")
     ContentSummaryResponse toContentSummaryResponse(KnowledgeContent content);
 
     SavedViewResponse toSavedViewResponse(KnowledgeSavedView savedView);
 
     @Mapping(target = "authorName", ignore = true)
     @Mapping(target = "authorAvatarUrl", ignore = true)
+    @Mapping(target = "folderId", source = "folder.id")
     PublicContentResponse toPublicContentResponse(KnowledgeContent content);
 
     @Mapping(target = "body", ignore = true)
     @Mapping(target = "authorName", ignore = true)
     @Mapping(target = "authorAvatarUrl", ignore = true)
+    @Mapping(target = "folderId", source = "folder.id")
     PublicContentResponse toPublicContentSummaryResponse(KnowledgeContent content);
 
     @Mapping(target = "folderId", source = "folder.id")

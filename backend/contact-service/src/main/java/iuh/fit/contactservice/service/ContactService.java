@@ -22,11 +22,13 @@ import iuh.fit.contactservice.repository.ContactNoteRepository;
 import iuh.fit.contactservice.repository.ContactRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Collection;
@@ -48,12 +50,13 @@ public class ContactService {
     private final CompanyRepository companyRepository;
     private final AttributeValueService attributeValueService;
     private final SegmentService segmentService;
+    private final TransactionTemplate transactionTemplate;
 
     public ContactService(ContactRepository contactRepository, ContactMapper contactMapper,
             ChannelRepository channelRepository, ContactNoteRepository contactNoteRepository,
             ApplicationEventPublisher eventPublisher, TaxonomyServiceClient taxonomyServiceClient,
             CompanyRepository companyRepository, AttributeValueService attributeValueService,
-            SegmentService segmentService) {
+            SegmentService segmentService, TransactionTemplate transactionTemplate) {
         this.contactRepository = contactRepository;
         this.contactMapper = contactMapper;
         this.channelRepository = channelRepository;
@@ -63,6 +66,7 @@ public class ContactService {
         this.companyRepository = companyRepository;
         this.attributeValueService = attributeValueService;
         this.segmentService = segmentService;
+        this.transactionTemplate = transactionTemplate;
     }
 
     @Transactional(readOnly = true)
@@ -271,18 +275,32 @@ public class ContactService {
         return true;
     }
 
-    @Transactional
     public String getOrCreateGuestContact(CreateGuestContactRequest request) {
-        ChannelType targetChannelType = ChannelType.WEB_WIDGET;
+        ChannelType targetChannelType = resolveGuestChannelType(request);
+        try {
+            return transactionTemplate.execute(status -> findOrCreateGuestContact(request, targetChannelType));
+        } catch (DataIntegrityViolationException ex) {
+            return transactionTemplate.execute(status -> contactRepository
+                    .findByTenantAndChannelUser(request.getTenantId(), targetChannelType, request.getGuestId())
+                    .map(Contact::getId)
+                    .orElseThrow(() -> ex));
+        }
+    }
+
+    private ChannelType resolveGuestChannelType(CreateGuestContactRequest request) {
         if (request.getChannelType() != null && !request.getChannelType().isBlank()) {
             try {
-                targetChannelType = ChannelType.valueOf(request.getChannelType().toUpperCase());
+                return ChannelType.valueOf(request.getChannelType().toUpperCase());
             } catch (Exception ignored) {
             }
         }
+        return ChannelType.WEB_WIDGET;
+    }
 
-        Optional<Contact> existing = contactRepository.findByTenantAndlUser(
+    private String findOrCreateGuestContact(CreateGuestContactRequest request, ChannelType targetChannelType) {
+        Optional<Contact> existing = contactRepository.findByTenantAndChannelUser(
                 request.getTenantId(),
+                targetChannelType,
                 request.getGuestId());
         if (existing.isPresent()) {
             Contact contact = existing.get();
@@ -315,7 +333,7 @@ public class ContactService {
                 .contact(newContact)
                 .build();
         newContact.getChannels().add(channelMapping);
-        Contact savedContact = contactRepository.save(newContact);
+        Contact savedContact = contactRepository.saveAndFlush(newContact);
         channelRepository.save(channelMapping);
         System.out.println("saved contact: " + savedContact.getId());
         return savedContact.getId();

@@ -56,7 +56,14 @@ func main() {
 	hub := realtime.NewHub()
 	go hub.Run()
 	realtimeSvc := service.NewRealtimeService(hub)
-	svc := service.NewMessageService(repo, rdb, realtimeSvc)
+
+	publisher := redisPkg.NewMessagePublisher(cfg.RabbitMQURL)
+	defer publisher.Close()
+
+	svc := service.NewMessageService(repo, rdb, realtimeSvc, publisher)
+
+	outbox := service.NewOutboxRepublisher(repo, publisher)
+	go outbox.Run(context.Background())
 
 	emailConsumer := consumer.NewEmailConsumer(svc)
 	go emailConsumer.StartConsuming(context.Background())

@@ -47,9 +47,10 @@ public class KnowledgeFolderService {
 
     @Transactional
     public FolderResponse createFolder(String tenantId, String userId, CreateFolderRequest request) {
+        KnowledgeFolder parent = null;
         int depth = 0;
         if (request.getParentId() != null) {
-            KnowledgeFolder parent = requireFolder(tenantId, request.getParentId());
+            parent = requireFolder(tenantId, request.getParentId());
             depth = parent.getDepth() + 1;
             if (depth > MAX_DEPTH) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
@@ -58,7 +59,7 @@ public class KnowledgeFolderService {
         }
         KnowledgeFolder folder = KnowledgeFolder.builder()
                 .tenantId(tenantId)
-                .parentId(request.getParentId())
+                .parent(parent)
                 .name(request.getName())
                 .sortOrder(request.getSortOrder() != null ? request.getSortOrder() : 0)
                 .depth(depth)
@@ -100,9 +101,10 @@ public class KnowledgeFolderService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot move a folder into itself");
         }
 
+        KnowledgeFolder newParent = null;
         int newDepth = 0;
         if (newParentId != null) {
-            KnowledgeFolder newParent = requireFolder(tenantId, newParentId);
+            newParent = requireFolder(tenantId, newParentId);
             newDepth = newParent.getDepth() + 1;
         }
         int delta = newDepth - folder.getDepth();
@@ -121,7 +123,7 @@ public class KnowledgeFolderService {
         for (KnowledgeFolder f : subtree) {
             f.setDepth(f.getDepth() + delta);
         }
-        folder.setParentId(newParentId);
+        folder.setParent(newParent);
         folderRepository.saveAll(subtree);
         return mapper.toFolderResponse(folder);
     }

@@ -82,10 +82,18 @@
 			<artifactId>spring-cloud-starter-openfeign</artifactId>
 			<version>5.0.2</version>
 		</dependency>
+		<!--
+			Dùng starter non-reactive (version do parent Boot quản lý): outbound
+			listener cần RedisMessageListenerContainer - thứ bản reactive không có -
+			và bản 3.2.5 pin tay trước đây lệch hẳn với Spring Boot 4.1 ở parent.
+		-->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-data-redis-reactive</artifactId>
-			<version>3.2.5</version>
+			<artifactId>spring-boot-starter-data-redis</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-amqp</artifactId>
 		</dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
