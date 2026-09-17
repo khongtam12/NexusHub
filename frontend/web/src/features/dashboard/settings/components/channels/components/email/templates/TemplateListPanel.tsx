@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
     Search, Loader2, Plus, LayoutGrid, List,
     ChevronDown, Check, Sparkles,
-    Zap, MessageSquare, CheckCircle2, Palmtree, Flame, Wrench,
+    Zap, MessageSquare, Wrench,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { EmailTemplateType } from "@/services/email-template.service";
@@ -15,7 +15,7 @@ import type { TemplateListPanelProps, ActiveTypeFilter, ActiveStatusFilter } fro
 
 /* ── Icon map ────────────────────────────────────────────────────────── */
 const ICON_MAP: Record<string, LucideIcon> = {
-    Zap, MessageSquare, CheckCircle2, Palmtree, Flame, Wrench,
+    Zap, MessageSquare, Wrench,
 };
 
 /* ── Type filter config ──────────────────────────────────────────────── */
@@ -130,23 +130,49 @@ function StatusDropdown({
 export function TemplateListPanel({
     templates,
     loadingTemplates,
+    loadingMoreTemplates,
     search,
     filtered,
     activeType,
     activeStatus,
+    totalItems,
+    hasNext,
     selectedId,
     showEditor,
     togglingId,
     onSearchChange,
     onTypeChange,
     onStatusChange,
+    onLoadMore,
     onEdit,
     onToggle,
     onDelete,
     onCreate,
 }: TemplateListPanelProps) {
     const pillsRef = useRef<HTMLDivElement>(null);
+    const loadMoreRef = useRef<HTMLDivElement>(null);
     const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+
+    useEffect(() => {
+        const target = loadMoreRef.current;
+        if (!target || !hasNext || loadingTemplates || loadingMoreTemplates) return;
+
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                if (entry.isIntersecting) {
+                    onLoadMore();
+                }
+            },
+            {
+                root: target.parentElement,
+                rootMargin: "120px",
+                threshold: 0.1,
+            }
+        );
+
+        observer.observe(target);
+        return () => observer.disconnect();
+    }, [hasNext, loadingMoreTemplates, loadingTemplates, onLoadMore]);
 
     const countByType = (key: ActiveTypeFilter): number => {
         if (key === "ALL") return templates.length;
@@ -200,6 +226,16 @@ export function TemplateListPanel({
                             ))}
                         </div>
                     )}
+
+                    <button
+                        onClick={onCreate}
+                        className="flex items-center gap-1.5 rounded-lg px-2.5 py-[7px] text-[11px] font-semibold
+                            bg-[#F48A5B] text-white hover:bg-[#f37b44] active:scale-95 transition-all shadow-sm shrink-0"
+                        title="Create new template"
+                    >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">New template</span>
+                    </button>
                 </div>
 
                 {/* Row 2: Type filter pills with icons */}
@@ -260,7 +296,7 @@ export function TemplateListPanel({
 
             {/* ── Template list / grid ────────────────────────────────── */}
             <div className="flex-1 overflow-y-auto py-3 px-3">
-                {loadingTemplates ? (
+                {loadingTemplates && filtered.length === 0 ? (
                     <div className="flex items-center justify-center py-16">
                         <Loader2 className="w-5 h-5 animate-spin text-[#F48A5B]" />
                     </div>
@@ -274,58 +310,72 @@ export function TemplateListPanel({
                         onCreate={onCreate}
                     />
                 ) : effectiveMode === "grid" ? (
-                    <div className="grid gap-3 grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                        {filtered.map((t) => (
-                            <TemplateCard
-                                key={t.id}
-                                template={t}
-                                isSelected={selectedId === t.id && showEditor}
-                                compact={false}
-                                togglingId={togglingId}
-                                onEdit={() => onEdit(t)}
-                                onToggle={() => onToggle(t)}
-                                onDelete={() => onDelete(t)}
-                            />
-                        ))}
+                    <>
+                        <div className="grid gap-3 grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                            {filtered.map((t) => (
+                                <TemplateCard
+                                    key={t.id}
+                                    template={t}
+                                    isSelected={selectedId === t.id && showEditor}
+                                    compact={false}
+                                    togglingId={togglingId}
+                                    onEdit={() => onEdit(t)}
+                                    onToggle={() => onToggle(t)}
+                                    onDelete={() => onDelete(t)}
+                                />
+                            ))}
 
-                        {/* ✦ New template tile */}
-                        <button
-                            onClick={onCreate}
-                            className="group flex flex-col items-center justify-center gap-2.5
+                            {/* ✦ New template tile */}
+                            <button
+                                onClick={onCreate}
+                                className="group flex flex-col items-center justify-center gap-2.5
                                 rounded-2xl border border-dashed border-white/8
                                 bg-transparent min-h-[200px]
                                 hover:border-[#F48A5B]/35 hover:bg-[#F48A5B]/4
                                 transition-all duration-200"
-                        >
-                            <div className="w-10 h-10 rounded-xl border border-white/8 bg-[#181A27] flex items-center justify-center
+                            >
+                                <div className="w-10 h-10 rounded-xl border border-white/8 bg-[#181A27] flex items-center justify-center
                                 group-hover:border-[#F48A5B]/35 group-hover:bg-[#F48A5B]/10 transition-all duration-200">
-                                <Sparkles className="w-4 h-4 text-slate-600 group-hover:text-[#F48A5B] transition-colors" />
-                            </div>
-                            <div className="text-center">
-                                <p className="text-[11px] font-semibold text-slate-500 group-hover:text-slate-300 transition-colors">
-                                    New template
-                                </p>
-                                <p className="text-[9px] text-slate-700 group-hover:text-slate-500 mt-0.5 transition-colors">
-                                    Start from scratch
-                                </p>
-                            </div>
-                        </button>
-                    </div>
+                                    <Sparkles className="w-4 h-4 text-slate-600 group-hover:text-[#F48A5B] transition-colors" />
+                                </div>
+                                <div className="text-center">
+                                    <p className="text-[11px] font-semibold text-slate-500 group-hover:text-slate-300 transition-colors">
+                                        New template
+                                    </p>
+                                    <p className="text-[9px] text-slate-700 group-hover:text-slate-500 mt-0.5 transition-colors">
+                                        Start from scratch
+                                    </p>
+                                </div>
+                            </button>
+                        </div>
+                        <div ref={loadMoreRef} className="h-10 flex items-center justify-center">
+                            {loadingMoreTemplates && (
+                                <Loader2 className="w-4 h-4 animate-spin text-[#F48A5B]" />
+                            )}
+                        </div>
+                    </>
                 ) : (
-                    <div className="space-y-1">
-                        {filtered.map((t) => (
-                            <TemplateCard
-                                key={t.id}
-                                template={t}
-                                isSelected={selectedId === t.id && showEditor}
-                                compact={true}
-                                togglingId={togglingId}
-                                onEdit={() => onEdit(t)}
-                                onToggle={() => onToggle(t)}
-                                onDelete={() => onDelete(t)}
-                            />
-                        ))}
-                    </div>
+                    <>
+                        <div className="space-y-1">
+                            {filtered.map((t) => (
+                                <TemplateCard
+                                    key={t.id}
+                                    template={t}
+                                    isSelected={selectedId === t.id && showEditor}
+                                    compact={true}
+                                    togglingId={togglingId}
+                                    onEdit={() => onEdit(t)}
+                                    onToggle={() => onToggle(t)}
+                                    onDelete={() => onDelete(t)}
+                                />
+                            ))}
+                        </div>
+                        <div ref={loadMoreRef} className="h-10 flex items-center justify-center">
+                            {loadingMoreTemplates && (
+                                <Loader2 className="w-4 h-4 animate-spin text-[#F48A5B]" />
+                            )}
+                        </div>
+                    </>
                 )}
             </div>
 
@@ -333,7 +383,9 @@ export function TemplateListPanel({
             <div className="border-t border-[#222436]">
                 {!loadingTemplates && filtered.length > 0 && (
                     <div className="px-4 py-1.5 text-[10px] text-slate-600">
-                        {filtered.length} template{filtered.length !== 1 ? "s" : ""}
+                        {filtered.length}
+                        {totalItems > filtered.length ? ` / ${totalItems}` : ""} template
+                        {totalItems !== 1 ? "s" : ""}
                         {activeType !== "ALL" && (
                             <span className="ml-1">· {TYPE_META[activeType as EmailTemplateType]?.label}</span>
                         )}

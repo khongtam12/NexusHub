@@ -377,6 +377,7 @@ public class TeamInboxService {
                 .collect(Collectors.toList());
     }
 
+
     @Transactional(readOnly = true)
     public PaginatedTeammateWorkload getTeammateWorkloadsPaged(
             String tenantId, String query, String inboxId, int page, int size) {

@@ -39,6 +39,15 @@ const buildVariablesSchema = (template: EmailTemplatePayload) => {
 export function EmailTemplatesPanel({ tenantId, currentUserId }: Props) {
     const [templates, setTemplates] = useState<EmailTemplate[]>([]);
     const [loadingTemplates, setLoadingTemplates] = useState(false);
+    const [loadingMoreTemplates, setLoadingMoreTemplates] = useState(false);
+    const [templatePage, setTemplatePage] = useState({
+        totalItems: 0,
+        page: 0,
+        size: 15,
+        totalPages: 0,
+        hasNext: false,
+        hasPrevious: false,
+    });
 
     const [search, setSearch] = useState("");
     const [activeType, setActiveType] = useState<ActiveTypeFilter>("ALL");
@@ -57,25 +66,72 @@ export function EmailTemplatesPanel({ tenantId, currentUserId }: Props) {
 
     const [deleteTarget, setDeleteTarget] = useState<EmailTemplate | null>(null);
 
-    const loadTemplates = useCallback(async () => {
+    const loadTemplates = useCallback(async (page = 0) => {
+        const isLoadMore = page > 0;
         try {
-            setLoadingTemplates(true);
+            if (isLoadMore) {
+                setLoadingMoreTemplates(true);
+            } else {
+                setLoadingTemplates(true);
+            }
+            const active =
+                activeStatus === "ACTIVE"
+                    ? true
+                    : activeStatus === "INACTIVE"
+                        ? false
+                        : "";
             const result = await emailTemplateService.listPage({
                 tenantId,
-                page: 0,
-                size: 200,
-                active: "",
+                templateType: activeType !== "ALL" ? activeType : "",
+                search,
+                page,
+                size: 10,
+                active,
             });
-            setTemplates(result.items);
+            setTemplates((prev) => {
+                const nextItems = result.items ?? [];
+                if (!isLoadMore) return nextItems;
+
+                const merged = new Map(prev.map((template) => [template.id, template]));
+                nextItems.forEach((template) => merged.set(template.id, template));
+                return Array.from(merged.values());
+            });
+            setTemplatePage({
+                totalItems: result.totalItems ?? 0,
+                page: result.page ?? page,
+                size: result.size ?? templatePage.size,
+                totalPages: result.totalPages ?? 0,
+                hasNext: Boolean(result.hasNext),
+                hasPrevious: Boolean(result.hasPrevious),
+            });
         } catch {
             toast.error("Failed to load email templates.");
         } finally {
-            setLoadingTemplates(false);
+            if (isLoadMore) {
+                setLoadingMoreTemplates(false);
+            } else {
+                setLoadingTemplates(false);
+            }
         }
-    }, [tenantId]);
+    }, [activeStatus, activeType, search, templatePage.size, tenantId]);
+
+    const handleLoadMoreTemplates = useCallback(() => {
+        if (loadingTemplates || loadingMoreTemplates || !templatePage.hasNext) return;
+        loadTemplates(templatePage.page + 1);
+    }, [
+        loadTemplates,
+        loadingMoreTemplates,
+        loadingTemplates,
+        templatePage.hasNext,
+        templatePage.page,
+    ]);
 
     useEffect(() => {
-        loadTemplates();
+        const timeoutId = window.setTimeout(() => {
+            loadTemplates();
+        }, 250);
+
+        return () => window.clearTimeout(timeoutId);
     }, [loadTemplates]);
 
     const resetEditorForm = () => {
@@ -97,21 +153,6 @@ export function EmailTemplatesPanel({ tenantId, currentUserId }: Props) {
         setEditorTab("edit");
         setEditorResetKey((key) => key + 1);
     };
-
-    /* ── Derived: filtered list ────────────────────────────────────── */
-    const filtered = templates.filter((t) => {
-        const matchType = activeType === "ALL" || t.templateType === activeType;
-        const matchStatus = activeStatus === "ALL" ||
-            (activeStatus === "ACTIVE" && t.active) ||
-            (activeStatus === "INACTIVE" && !t.active);
-        const q = search.toLowerCase();
-        const matchSearch =
-            !q ||
-            t.name.toLowerCase().includes(q) ||
-            t.subject.toLowerCase().includes(q) ||
-            (t.description ?? "").toLowerCase().includes(q);
-        return matchType && matchStatus && matchSearch;
-    });
 
     /* ── Open editor for an existing template ─────────────────────── */
     const handleEdit = (template: EmailTemplate) => {
@@ -230,16 +271,20 @@ export function EmailTemplatesPanel({ tenantId, currentUserId }: Props) {
             <TemplateListPanel
                 templates={templates}
                 loadingTemplates={loadingTemplates}
+                loadingMoreTemplates={loadingMoreTemplates}
                 search={search}
-                filtered={filtered}
+                filtered={templates}
                 activeType={activeType}
                 activeStatus={activeStatus}
+                totalItems={templatePage.totalItems}
+                hasNext={templatePage.hasNext}
                 selectedId={selected?.id}
                 showEditor={showEditor}
                 togglingId={togglingId}
                 onSearchChange={setSearch}
                 onTypeChange={setActiveType}
                 onStatusChange={setActiveStatus}
+                onLoadMore={handleLoadMoreTemplates}
                 onEdit={handleEdit}
                 onToggle={handleToggle}
                 onDelete={(t) => setDeleteTarget(t)}

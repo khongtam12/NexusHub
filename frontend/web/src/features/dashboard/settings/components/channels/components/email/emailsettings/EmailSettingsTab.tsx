@@ -10,6 +10,8 @@ import { WorkspaceEmailCard } from "./WorkspaceEmailCard";
 import { SettingSection } from "./SettingSection";
 import { SettingRow, LinkAction } from "./SettingRow";
 import { ToggleSwitch } from "./ToggleSwitch";
+import { AutoReplyDrawer } from "./auto-reply";
+import { channelSettingsService } from "@/services/channel-settings.service";
 
 export function EmailSettingsTab() {
   const user = useAuthStore((s) => s.user);
@@ -24,23 +26,73 @@ export function EmailSettingsTab() {
   });
   const [isLoading, setIsLoading] = useState(true);
   const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [showAutoReplyModal, setShowAutoReplyModal] = useState(false);
+  const [emailSettings, setEmailSettings] = useState<Record<string, unknown>>({});
+  const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
+  const [loadingAutoReplySetting, setLoadingAutoReplySetting] = useState(false);
 
-  useEffect(() => {
+  const loadEmailSettings = useCallback(async () => {
     if (!tenantId) {
       setIsLoading(false);
       return;
     }
-    channelService
-      .getChannelsByTenant(tenantId)
-      .then((all) => {
-        const emailCh = all.find((c) => c.channelType === "EMAIL") ?? null;
-        setEmailChannel(emailCh);
-        if (emailCh?.config) {
-          setConfig((prev) => ({ ...prev, ...emailCh.config }));
-        }
-      })
-      .finally(() => setIsLoading(false));
+
+    setIsLoading(true);
+    try {
+      const [channels, settingsData] = await Promise.all([
+        channelService.getEmailChannelsByTenant(tenantId),
+        channelSettingsService.getSettings(tenantId, "EMAIL"),
+      ]);
+
+      const firstChannel = channels[0] as unknown as ChannelResponse | undefined;
+      setEmailChannel(firstChannel ?? null);
+
+      if (firstChannel?.config) {
+        setConfig((current) => ({
+          ...current,
+          ...(firstChannel.config as ChannelConfig),
+        }));
+      }
+
+      setEmailSettings(settingsData.settings ?? {});
+      setAutoReplyEnabled(Boolean(settingsData.settings?.autoReplyEnabled));
+    } catch {
+      toast.error("Failed to load email settings.");
+    } finally {
+      setIsLoading(false);
+    }
   }, [tenantId]);
+
+  useEffect(() => {
+    loadEmailSettings();
+  }, [loadEmailSettings]);
+
+
+  const handleToggleAutoReply = async (enabled: boolean) => {
+    const previous = autoReplyEnabled;
+    try {
+      setLoadingAutoReplySetting(true);
+
+
+      setAutoReplyEnabled(enabled);
+
+      const data = await channelSettingsService.updateAutoReplyEnabled(
+        tenantId,
+        "EMAIL",
+        enabled
+      );
+
+      setEmailSettings(data.settings ?? {});
+      setAutoReplyEnabled(Boolean(data.settings?.autoReplyEnabled));
+
+      toast.success(enabled ? "Auto replies enabled." : "Auto replies disabled.");
+    } catch {
+      setAutoReplyEnabled(previous);
+      toast.error("Failed to update auto reply setting.");
+    } finally {
+      setLoadingAutoReplySetting(false);
+    }
+  };
 
   const saveSetting = useCallback(
     async (key: keyof ChannelConfig, value: unknown) => {
@@ -97,13 +149,12 @@ export function EmailSettingsTab() {
           control={
             <div className="flex flex-col items-start md:items-end gap-2.5">
               <ToggleSwitch
-                enabled={!!config.autoReplyEnabled}
-                label="Enable auto replies"
-                saving={savingKey === "autoReplyEnabled"}
-                onChange={(v) => saveSetting("autoReplyEnabled", v)}
+                enabled={autoReplyEnabled}
+                saving={loadingAutoReplySetting}
+                onChange={handleToggleAutoReply}
               />
-              <LinkAction label="Configure auto reply" onClick={() => alert("Configure auto reply modal")} />
-              {config.autoReplyEnabled && (
+              <LinkAction label="Configure auto reply" onClick={() => setShowAutoReplyModal(true)} />
+              {autoReplyEnabled && (
                 <div className="mt-1 flex items-start gap-2 p-3 bg-[#232632] border border-[#3A3D4B] rounded-xl max-w-sm text-[12px] text-[#D0D1D6]">
                   <span className="text-[#F48A5B] font-bold">ℹ</span>
                   <span>If you have any Workflows which use email as a channel, email reply will be automatically overridden.</span>
@@ -295,7 +346,7 @@ export function EmailSettingsTab() {
                 <div>
                   <span className="font-bold text-white">Hosted (recommended)</span>
                   <p className="text-[12px] text-[#A1A3AF] leading-tight mt-0.5">
-                    Files are hosted by Intercom and sent as links. There's no size limit.
+                    Files are hosted by Intercom and sent as links. There&apos;s no size limit.
                   </p>
                 </div>
               </label>
@@ -319,6 +370,14 @@ export function EmailSettingsTab() {
           }
         />
       </SettingSection>
+
+      {/* Configure Auto Reply Drawer */}
+      <AutoReplyDrawer
+        open={showAutoReplyModal}
+        onClose={() => setShowAutoReplyModal(false)}
+        tenantId={tenantId}
+        autoReplyEnabled={autoReplyEnabled}
+      />
     </div>
   );
 }

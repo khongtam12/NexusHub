@@ -1,0 +1,406 @@
+"use client";
+
+import { useState, useEffect, useCallback } from "react";
+import { X, Loader2, Zap } from "lucide-react";
+import {
+  emailAutoReplyService,
+  EmailAutoReplyRule,
+  EmailAutoReplyRulePayload,
+} from "@/services/email-auto-reply.service";
+import { toast } from "@/components/ui/toast";
+
+import type {
+  FormState,
+  AutoReplyDrawerProps,
+  ActiveRuleStatusFilter,
+  HolidayConditions,
+} from "./types";
+import { DEFAULT_FORM } from "./constants";
+import { RuleListPanel } from "./RuleListPanel";
+import { RuleFormPanel } from "./RuleFormPanel";
+import { RuleDeleteConfirmModal } from "./RuleDeleteConfirmModal";
+import { getActiveTenantTimezone } from "@/utils/timezone";
+
+export function AutoReplyDrawer({
+  open,
+  onClose,
+  tenantId,
+  autoReplyEnabled = false,
+}: AutoReplyDrawerProps) {
+  const [rules, setRules] = useState<EmailAutoReplyRule[]>([]);
+  const [loadingRules, setLoadingRules] = useState(false);
+  const [loadingMoreRules, setLoadingMoreRules] = useState(false);
+  const [rulePage, setRulePage] = useState({
+    totalItems: 0,
+    page: 0,
+    size: 20,
+    totalPages: 0,
+    hasNext: false,
+    hasPrevious: false,
+  });
+
+  const [search, setSearch] = useState("");
+  const [activeStatus, setActiveStatus] = useState<ActiveRuleStatusFilter>("ALL");
+
+  const [selectedRule, setSelectedRule] = useState<EmailAutoReplyRule | null>(null);
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState<FormState>(DEFAULT_FORM);
+
+  const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<EmailAutoReplyRule | null>(null);
+
+  const loadRules = useCallback(async (page = 0) => {
+    if (!tenantId) return;
+    const isLoadMore = page > 0;
+    try {
+      if (isLoadMore) {
+        setLoadingMoreRules(true);
+      } else {
+        setLoadingRules(true);
+      }
+      const enabled =
+        activeStatus === "ENABLED"
+          ? true
+          : activeStatus === "DISABLED"
+            ? false
+            : "";
+      const data = await emailAutoReplyService.list({
+        tenantId,
+        search,
+        enabled,
+        page,
+        size: 10,
+      });
+      setRules((prev) => {
+        const nextItems = data.items ?? [];
+        if (!isLoadMore) return nextItems;
+
+        const merged = new Map(prev.map((rule) => [rule.id, rule]));
+        nextItems.forEach((rule) => merged.set(rule.id, rule));
+        return Array.from(merged.values());
+      });
+      setRulePage({
+        totalItems: data.totalItems ?? 0,
+        page: data.page ?? page,
+        size: data.size ?? rulePage.size,
+        totalPages: data.totalPages ?? 0,
+        hasNext: Boolean(data.hasNext),
+        hasPrevious: Boolean(data.hasPrevious),
+      });
+    } catch {
+      toast.error("Failed to load auto reply rules.");
+    } finally {
+      if (isLoadMore) {
+        setLoadingMoreRules(false);
+      } else {
+        setLoadingRules(false);
+      }
+    }
+  }, [activeStatus, rulePage.size, search, tenantId]);
+
+  const handleLoadMoreRules = useCallback(() => {
+    if (loadingRules || loadingMoreRules || !rulePage.hasNext) return;
+    loadRules(rulePage.page + 1);
+  }, [loadRules, loadingMoreRules, loadingRules, rulePage.hasNext, rulePage.page]);
+
+  useEffect(() => {
+    if (open) {
+      const timeoutId = window.setTimeout(() => {
+        loadRules(0);
+      }, 250);
+
+      return () => window.clearTimeout(timeoutId);
+    }
+  }, [open, loadRules]);
+
+  useEffect(() => {
+    if (open) document.body.style.overflow = "hidden";
+    else document.body.style.overflow = "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [open]);
+
+  const handleCreate = () => {
+    const tenantTimezone = getActiveTenantTimezone();
+    setSelectedRule(null);
+    setForm({
+      ...DEFAULT_FORM,
+      conditions: {
+        ...DEFAULT_FORM.conditions,
+        timezone: tenantTimezone,
+        holidays: [],
+      },
+    });
+    setShowForm(true);
+  };
+
+  const handleEdit = (rule: EmailAutoReplyRule) => {
+    setSelectedRule(rule);
+    setForm({
+      name: rule.name,
+      enabled: rule.enabled,
+      scopeType: rule.scopeType,
+      inboxId: rule.inboxId ?? "",
+      channelId: rule.channelId ?? "",
+      triggerType: rule.triggerType,
+      templateId: rule.templateId,
+      sendPolicy: rule.sendPolicy,
+      cooldownMinutes: rule.cooldownMinutes ?? 30,
+      priority: rule.priority,
+      conditions: {
+        ...DEFAULT_FORM.conditions,
+        ...(rule.conditions ?? {}),
+        timezone: getActiveTenantTimezone(),
+      },
+    });
+    setShowForm(true);
+  };
+
+  const handleToggle = async (rule: EmailAutoReplyRule) => {
+    try {
+      setTogglingId(rule.id);
+      const updated = await emailAutoReplyService.toggle(
+        rule.id,
+        tenantId,
+        !rule.enabled
+      );
+      setRules((prev) =>
+        prev.map((r) => (r.id === updated.id ? updated : r))
+      );
+      if (selectedRule?.id === updated.id) {
+        setSelectedRule(updated);
+        setForm((f) => ({ ...f, enabled: updated.enabled }));
+      }
+      await loadRules(0);
+      toast.success(
+        updated.enabled ? "Rule enabled." : "Rule disabled."
+      );
+    } catch {
+      toast.error("Failed to toggle rule.");
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!form.name.trim()) {
+      toast.error("Rule name is required.");
+      return;
+    }
+    if (!form.templateId) {
+      toast.error("Please select a response template.");
+      return;
+    }
+    if (form.scopeType === "INBOX" && !form.inboxId) {
+      toast.error("Please select an inbox.");
+      return;
+    }
+    if (form.scopeType === "CHANNEL" && !form.channelId) {
+      toast.error("Please select a channel.");
+      return;
+    }
+    if (form.triggerType === "HOLIDAY") {
+      const conditions = form.conditions as HolidayConditions;
+      const holidays = conditions.holidays ?? [];
+      const validHolidays = holidays.filter((holiday) => {
+        const startDate = holiday.startDate || holiday.date || "";
+        const endDate = holiday.endDate || startDate;
+        return startDate && endDate && endDate >= startDate;
+      });
+      const hasInvalidRange = holidays.some((holiday) => {
+        const startDate = holiday.startDate || holiday.date || "";
+        const endDate = holiday.endDate || startDate;
+        return Boolean(startDate && endDate && endDate < startDate);
+      });
+
+      if (!conditions.timezone) {
+        toast.error("Please enter a timezone for holiday rules.");
+        return;
+      }
+      if (validHolidays.length === 0) {
+        toast.error("Please add at least one valid holiday date range.");
+        return;
+      }
+      if (hasInvalidRange) {
+        toast.error("Holiday end date must be the same as or after start date.");
+        return;
+      }
+    }
+
+    const normalizedConditions =
+      form.triggerType === "HOLIDAY"
+        ? {
+          ...form.conditions,
+          timezone: getActiveTenantTimezone(),
+          holidays: ((form.conditions as HolidayConditions).holidays ?? [])
+            .map((holiday) => ({
+              startDate: holiday.startDate || holiday.date || "",
+              endDate: holiday.endDate || holiday.startDate || holiday.date || "",
+              name: holiday.name.trim(),
+            }))
+            .filter(
+              (holiday) =>
+                holiday.startDate &&
+                holiday.endDate &&
+                holiday.endDate >= holiday.startDate
+            ),
+        }
+        : form.conditions;
+
+    const payload: EmailAutoReplyRulePayload = {
+      tenantId,
+      name: form.name.trim(),
+      enabled: form.enabled,
+      priority: form.priority,
+      scopeType: form.scopeType,
+      inboxId: form.scopeType === "INBOX" ? form.inboxId || undefined : undefined,
+      channelId:
+        form.scopeType === "CHANNEL" ? form.channelId || undefined : undefined,
+      triggerType: form.triggerType,
+      templateId: form.templateId,
+      sendPolicy: form.sendPolicy,
+      cooldownMinutes:
+        form.sendPolicy === "COOLDOWN" ? form.cooldownMinutes : undefined,
+      conditions: normalizedConditions,
+    };
+
+    try {
+      setSaving(true);
+      if (selectedRule) {
+        await emailAutoReplyService.update(selectedRule.id, payload);
+        toast.success("Rule updated successfully.");
+      } else {
+        await emailAutoReplyService.create(payload);
+        toast.success("Rule created successfully.");
+      }
+      await loadRules(0);
+      setShowForm(false);
+      setSelectedRule(null);
+    } catch {
+      toast.error("Failed to save auto reply rule.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteConfirm = async () => {
+    if (!deleteTarget) return;
+    try {
+      await emailAutoReplyService.delete(deleteTarget.id, tenantId);
+      await loadRules(0);
+      if (selectedRule?.id === deleteTarget.id) {
+        setShowForm(false);
+        setSelectedRule(null);
+      }
+      toast.success("Rule deleted successfully.");
+    } catch {
+      toast.error("Failed to delete rule.");
+    } finally {
+      setDeleteTarget(null);
+    }
+  };
+
+  if (!open) return null;
+  {
+    !autoReplyEnabled && (
+      <div className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+        Auto replies are disabled for this workspace. Rules are saved but will not run until auto replies are enabled.
+      </div>
+    )
+  }
+
+  return (
+    <>
+      {/* Backdrop */}
+      <div
+        className="fixed inset-0 z-[100] bg-black/60 backdrop-blur-sm"
+        onClick={onClose}
+      />
+
+      {/* Main Slide-Over Drawer */}
+      <div
+        className="fixed inset-y-0 right-0 z-[110] w-full max-w-5xl flex bg-[#0f111a] shadow-2xl border-l border-white/6"
+        style={{
+          boxShadow: "-20px 0 80px rgba(0,0,0,0.8)",
+        }}
+      >
+        {/* Left Panel: Rule List */}
+        <RuleListPanel
+          rules={rules}
+          loading={loadingRules}
+          loadingMore={loadingMoreRules}
+          search={search}
+          filtered={rules}
+          activeStatus={activeStatus}
+          totalItems={rulePage.totalItems}
+          hasNext={rulePage.hasNext}
+          selectedId={selectedRule?.id}
+          togglingId={togglingId}
+          onSearchChange={setSearch}
+          onStatusChange={setActiveStatus}
+          onLoadMore={handleLoadMoreRules}
+          onEdit={handleEdit}
+          onToggle={handleToggle}
+          onDelete={(r) => setDeleteTarget(r)}
+          onCreate={handleCreate}
+        />
+
+        {/* Right Panel: Rule Form or Empty Selection State */}
+        {showForm ? (
+          <div className="flex-1 flex flex-col min-w-0">
+            {!autoReplyEnabled && (
+              <div className="mx-6 mt-5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
+                Auto replies are disabled for this workspace. Rules are saved but will not run until auto replies are enabled.
+              </div>
+            )}
+            <RuleFormPanel
+              selectedRule={selectedRule}
+              form={form}
+              saving={saving}
+              onFormChange={(patch) => setForm((f) => ({ ...f, ...patch }))}
+              onSave={handleSave}
+              onClose={() => setShowForm(false)}
+              onDelete={(r) => setDeleteTarget(r)}
+              tenantId={tenantId}
+            />
+          </div>
+        ) : (
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center bg-[#0f111a]">
+            {!autoReplyEnabled && (
+              <div className="mb-5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-100">
+                Auto replies are disabled for this workspace. Rules are saved but will not run until auto replies are enabled.
+              </div>
+            )}
+            {/* <div className="w-14 h-14 rounded-2xl bg-[#F48A5B]/10 border border-[#F48A5B]/20 flex items-center justify-center mb-4">
+              <Zap className="w-7 h-7 text-[#F48A5B]" />
+            </div> */}
+            <h3 className="text-base font-bold text-white mb-1">Auto Reply Rule Management</h3>
+            <p className="text-xs text-slate-400 max-w-md leading-relaxed mb-6">
+              Select a rule from the list on the left to edit its details, scope, triggers, and templates, or create a new auto-reply rule for your team.
+            </p>
+            <button
+              onClick={handleCreate}
+              className="flex items-center gap-2 rounded-xl bg-[#F48A5B] px-4 py-2 text-xs font-semibold text-white hover:bg-[#F07A48] transition shadow-[0_0_16px_rgba(244,138,91,0.3)]"
+            >
+              + Create New Rule
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Delete Confirmation Modal */}
+      {deleteTarget && (
+        <RuleDeleteConfirmModal
+          ruleName={deleteTarget.name}
+          onConfirm={handleDeleteConfirm}
+          onCancel={() => setDeleteTarget(null)}
+        />
+      )}
+    </>
+  );
+}
+
+// Backward-compatibility export alias
+export { AutoReplyDrawer as ConfigureAutoReplyModal };

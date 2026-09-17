@@ -26,27 +26,6 @@ export const TYPE_META: Record<
         color: " text-[#6FB3F5] border border-[#4C9BE8]/25",
         dot: "bg-[#4C9BE8]",
     },
-    CLOSED_CONVERSATION: {
-        label: "Closed Conv",
-        icon: "CheckCircle2",
-        accent: "#9B72CF",
-        color: " text-[#B899E8] border border-[#9B72CF]/25",
-        dot: "bg-[#9B72CF]",
-    },
-    HOLIDAY: {
-        label: "Holiday",
-        icon: "Palmtree",
-        accent: "#2EC4B6",
-        color: " text-[#4DD9CC] border border-[#2EC4B6]/25",
-        dot: "bg-[#2EC4B6]",
-    },
-    HIGH_VOLUME: {
-        label: "High Volume",
-        icon: "Flame",
-        accent: "#F72585",
-        color: " text-[#FF5CA8] border border-[#F72585]/25",
-        dot: "bg-[#F72585]",
-    },
     CUSTOM: {
         label: "Custom",
         icon: "Wrench",

@@ -10,7 +10,7 @@ import {
     PowerOff,
     Trash2,
     Sparkles,
-    Zap, MessageSquare, CheckCircle2, Palmtree, Flame, Wrench,
+    Zap, MessageSquare, Wrench,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { TYPE_META, LANGUAGES, VARIABLE_CHIPS, interpolate } from "./constants";
@@ -21,7 +21,7 @@ import { EmailRichEditor } from "@/features/dashboard/inbox/components/chat/Emai
 
 /* ── Icon map ────────────────────────────────────────────────────────── */
 const ICON_MAP: Record<string, LucideIcon> = {
-    Zap, MessageSquare, CheckCircle2, Palmtree, Flame, Wrench,
+    Zap, MessageSquare, Wrench,
 };
 
 function htmlToPlainText(html: string) {

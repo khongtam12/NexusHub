@@ -3,9 +3,6 @@ import { apiClient } from "./api";
 export type EmailTemplateType =
     | "AUTO_REPLY"
     | "MANUAL_REPLY"
-    | "CLOSED_CONVERSATION"
-    | "HOLIDAY"
-    | "HIGH_VOLUME"
     | "CUSTOM";
 
 export interface EmailTemplateVariablesSchema {
@@ -48,6 +45,7 @@ export interface EmailTemplateFilter {
     tenantId: string;
     templateType?: EmailTemplateType | "";
     active?: boolean | "";
+    search?: string;
     page: number;
     size: number;
 }
@@ -83,6 +81,7 @@ export const emailTemplateService = {
     async listPage(filter: EmailTemplateFilter): Promise<PageResponse<EmailTemplate>> {
         const params = new URLSearchParams({
             tenantId: filter.tenantId,
+            search: filter.search ?? "",
             page: String(filter.page),
             size: String(filter.size),
         });
@@ -96,6 +95,7 @@ export const emailTemplateService = {
         }
 
         const response = await apiClient.get(`/email/templates?${params.toString()}`);
+        console.log("template:", response.data?.data)
         return response.data?.data;
     },
 

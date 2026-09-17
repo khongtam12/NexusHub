@@ -90,7 +90,14 @@ public class SecurityConfig {
                                                         "/api/v1/email/templates/{id}",
                                                         "/api/v1/email/templates/{id}/toggle",
                                                         "/api/v1/email/templates/preview",
-                                                        "/api/v1/email/templates/stats"
+                                                        "/api/v1/email/templates/stats",
+                                                        "/api/v1/email/auto-reply-rules",
+                                                        "/api/v1/email/auto-reply-rules/{id}",
+                                                        "/api/v1/email/auto-reply-rules/{id}/toggle",
+                                                        "/api/v1/channels/tenant/email/{tenantId}/active",
+                                                        "/api/v1/channel-settings/{tenantId}/{channelType}",
+                                                        "/api/v1/channel-settings/{tenantId}/{channelType}/auto-reply",
+                                                        "/api/v1/channel-settings/{tenantId}/{channelType}/auto-reply/enabled"
 
                                                 )
                                                 .hasAuthority("SCOPE_USER")

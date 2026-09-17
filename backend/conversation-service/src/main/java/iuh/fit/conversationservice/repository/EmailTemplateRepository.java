@@ -8,6 +8,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -44,6 +45,27 @@ public interface EmailTemplateRepository extends JpaRepository<EmailTemplate,Str
             Pageable pageable
     );
 
+    @Query("""
+        SELECT t
+        FROM EmailTemplate t
+        WHERE t.tenantId = :tenantId
+          AND (:templateType IS NULL OR t.templateType = :templateType)
+          AND (:active IS NULL OR t.active = :active)
+          AND (
+            :search = ''
+            OR LOWER(t.name) LIKE LOWER(CONCAT('%', :search, '%'))
+            OR LOWER(t.subject) LIKE LOWER(CONCAT('%', :search, '%'))
+            OR LOWER(COALESCE(t.description, '')) LIKE LOWER(CONCAT('%', :search, '%'))
+          )
+    """)
+    Page<EmailTemplate> searchTemplates(
+            @Param("tenantId") String tenantId,
+            @Param("templateType") EmailTemplateType templateType,
+            @Param("active") Boolean active,
+            @Param("search") String search,
+            Pageable pageable
+    );
+
     long countByTenantId(String tenantId);
 
     long countByTenantIdAndActive(String tenantId, Boolean active);
@@ -56,5 +78,3 @@ public interface EmailTemplateRepository extends JpaRepository<EmailTemplate,Str
     """)
     List<EmailTemplateTypeCount> countByType(String tenantId);
 }
-
-

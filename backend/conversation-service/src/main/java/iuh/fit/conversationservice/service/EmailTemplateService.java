@@ -44,7 +44,7 @@ public class EmailTemplateService {
                 .tenantId(request.getTenantId())
                 .name(clean(request.getName()))
                 .description(clean(request.getDescription()))
-                .templateType(request.getTemplateType())
+                .templateType(normalizeTemplateType(request.getTemplateType()))
                 .language(defaultValue(request.getLanguage(), "en"))
                 .subject(clean(request.getSubject()))
                 .bodyHtml(clean(request.getBodyHtml()))
@@ -67,7 +67,7 @@ public class EmailTemplateService {
 
         template.setName(clean(request.getName()));
         template.setDescription(clean(request.getDescription()));
-        template.setTemplateType(request.getTemplateType());
+        template.setTemplateType(normalizeTemplateType(request.getTemplateType()));
         template.setLanguage(defaultValue(request.getLanguage(), "en"));
         template.setSubject(clean(request.getSubject()));
         template.setBodyHtml(clean(request.getBodyHtml()));
@@ -128,6 +128,7 @@ public class EmailTemplateService {
             String tenantId,
             EmailTemplateType templateType,
             Boolean active,
+            String search,
             int page,
             int size
     ) {
@@ -140,33 +141,13 @@ public class EmailTemplateService {
                 Sort.by(Sort.Direction.DESC, "createdAt")
         );
 
-        Page<EmailTemplate> result;
-
-        if (templateType != null && active != null) {
-            result = repository.findByTenantIdAndTemplateTypeAndActive(
-                    tenantId,
-                    templateType,
-                    active,
-                    pageable
-            );
-        } else if (templateType != null) {
-            result = repository.findByTenantIdAndTemplateType(
-                    tenantId,
-                    templateType,
-                    pageable
-            );
-        } else if (active != null) {
-            result = repository.findByTenantIdAndActive(
-                    tenantId,
-                    active,
-                    pageable
-            );
-        } else {
-            result = repository.findByTenantId(
-                    tenantId,
-                    pageable
-            );
-        }
+        Page<EmailTemplate> result = repository.searchTemplates(
+                tenantId,
+                templateType,
+                active,
+                clean(search).trim(),
+                pageable
+        );
 
         return PageResponse.<EmailTemplateResponse>builder()
                 .items(result.getContent().stream().map(item->mapper.toResponse(item)).toList())
@@ -189,6 +170,14 @@ public class EmailTemplateService {
 
     private Map<String, Object> defaultVariablesSchema(Map<String, Object> value) {
         return value == null ? Map.of("variables", List.of()) : value;
+    }
+
+    private EmailTemplateType normalizeTemplateType(EmailTemplateType templateType) {
+        if (templateType == null) {
+            return EmailTemplateType.AUTO_REPLY;
+        }
+
+        return templateType;
     }
 
 

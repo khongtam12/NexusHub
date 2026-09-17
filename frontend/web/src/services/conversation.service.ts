@@ -564,6 +564,7 @@ export class ConversationService {
     const response = await apiClient.get<TeamInboxDetail[]>(`/team-inboxes/tenant/${tenantId}/detailed`);
     return response.data;
   }
+
   async getTeammateWorkloadsPaged(
     tenantId: string,
     params: { query?: string; inboxId?: string; page: number; size: number }
