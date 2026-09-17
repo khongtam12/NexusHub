@@ -70,7 +70,7 @@ export function AutoReplyDrawer({
         search,
         enabled,
         page,
-        size: rulePage.size,
+        size: 10,
       });
       setRules((prev) => {
         const nextItems = data.items ?? [];

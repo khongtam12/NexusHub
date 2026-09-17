@@ -85,7 +85,7 @@ export function EmailTemplatesPanel({ tenantId, currentUserId }: Props) {
                 templateType: activeType !== "ALL" ? activeType : "",
                 search,
                 page,
-                size: templatePage.size,
+                size: 10,
                 active,
             });
             setTemplates((prev) => {

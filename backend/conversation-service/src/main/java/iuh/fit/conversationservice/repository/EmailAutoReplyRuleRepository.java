@@ -28,4 +28,7 @@ public interface EmailAutoReplyRuleRepository extends JpaRepository<EmailAutoRep
             String name,
             Pageable pageable
     );
+    List<EmailAutoReplyRule> findByTenantIdAndEnabledTrueOrderByPriorityAsc(
+            String tenantId
+    );
 }

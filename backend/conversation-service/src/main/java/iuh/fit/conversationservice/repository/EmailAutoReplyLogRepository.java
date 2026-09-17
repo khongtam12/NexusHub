@@ -31,4 +31,11 @@ public interface EmailAutoReplyLogRepository extends JpaRepository<EmailAutoRepl
             String ruleId,
             LocalDateTime after
     );
+    boolean existsByTenantIdAndConversationIdAndRuleIdAndStatusAndCreatedAtAfter(
+            String tenantId,
+            String conversationId,
+            String ruleId,
+            AutoReplyLogStatus status,
+            LocalDateTime after
+    );
 }

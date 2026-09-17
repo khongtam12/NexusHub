@@ -1,5 +1,6 @@
 package iuh.fit.conversationservice.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.conversationservice.client.ContactServiceClient;
 import iuh.fit.conversationservice.config.RabbitMQConfig;
 import iuh.fit.conversationservice.dto.event.EmailInboundEvent;
@@ -13,7 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
+import java.time.*;
 import java.util.*;
 
 @Service
@@ -26,8 +27,13 @@ public class EmailAutoReplyService {
     private final EmailTemplateRenderer renderer;
     private final RabbitTemplate rabbitTemplate;
     private final ContactServiceClient contactServiceClient;
-
-    public void tryAutoReply(Conversation conversation, EmailInboundEvent inboundEvent) {
+    private final ObjectMapper objectMapper;
+    private final OfficeHoursEvaluator officeHoursEvaluator;
+    public void tryAutoReply(
+            Conversation conversation,
+            EmailInboundEvent inboundEvent,
+            boolean firstMessageInConversation
+    ) {
         if (conversation == null || inboundEvent == null) return;
 
         if (isBlank(inboundEvent.getFromAddress())) {
@@ -40,7 +46,12 @@ public class EmailAutoReplyService {
             return;
         }
 
-        EmailAutoReplyRule rule = selectRule(conversation, inboundEvent).orElse(null);
+        EmailAutoReplyRule rule = selectRule(
+                conversation,
+                inboundEvent,
+                firstMessageInConversation
+        ).orElse(null);
+
         if (rule == null) {
             logSkipped(conversation, null, null, inboundEvent, "NO_MATCHING_RULE");
             return;
@@ -57,7 +68,7 @@ public class EmailAutoReplyService {
             return;
         }
 
-        Map<String, String> variables = buildVariables(conversation, inboundEvent);
+        Map<String, String> variables = buildVariablesSafely(conversation, inboundEvent);
 
         String subject = renderer.render(template.getSubject(), variables);
         String htmlBody = renderer.render(template.getBodyHtml(), variables);
@@ -119,21 +130,173 @@ public class EmailAutoReplyService {
         }
     }
 
-    private Optional<EmailAutoReplyRule> selectRule(Conversation conversation, EmailInboundEvent event) {
+    private Map<String, String> buildVariablesSafely(
+            Conversation conversation,
+            EmailInboundEvent event
+    ) {
+        try {
+            return buildVariables(conversation, event);
+        } catch (Exception ex) {
+            log.warn("[AutoReply] Cannot load contact variables. Use fallback. conversationId={}",
+                    conversation.getId(), ex);
+
+            Map<String, String> variables = new HashMap<>();
+            variables.put("customer_name", defaultValue(event.getFromAddress(), ""));
+            variables.put("customer_email", defaultValue(event.getFromAddress(), ""));
+            variables.put("inbox_name", conversation.getInbox() == null ? "" : conversation.getInbox().getName());
+            variables.put("workspace_name", "NexusHub");
+            variables.put("mailbox_email", defaultValue(conversation.getEmailMailbox(), event.getMailboxEmail()));
+            variables.put("subject", defaultValue(event.getSubject(), ""));
+            return variables;
+        }
+    }
+    private Optional<EmailAutoReplyRule> selectRule(
+            Conversation conversation,
+            EmailInboundEvent event,
+            boolean firstMessageInConversation
+    ) {
         List<EmailAutoReplyRule> candidates =
-                ruleRepository.findByTenantIdAndEnabledTrueAndTriggerTypeOrderByPriorityAsc(
-                        conversation.getTenantId(),
-                        AutoReplyTriggerType.ALWAYS
+                ruleRepository.findByTenantIdAndEnabledTrueOrderByPriorityAsc(
+                        conversation.getTenantId()
                 );
 
         return candidates.stream()
                 .filter(rule -> matchesScope(rule, conversation, event))
+                .filter(rule -> matchesTrigger(
+                        rule,
+                        conversation,
+                        event,
+                        firstMessageInConversation
+                ))
                 .sorted(Comparator
                         .comparingInt(this::scopeRank)
+                        .thenComparingInt(this::triggerRank)
                         .thenComparing(EmailAutoReplyRule::getPriority))
                 .findFirst();
     }
+    private boolean matchesTrigger(
+            EmailAutoReplyRule rule,
+            Conversation conversation,
+            EmailInboundEvent event,
+            boolean firstMessageInConversation
+    ) {
+        if (rule.getTriggerType() == AutoReplyTriggerType.ALWAYS) {
+            return true;
+        }
 
+        if (rule.getTriggerType() == AutoReplyTriggerType.FIRST_MESSAGE_ONLY) {
+            return firstMessageInConversation;
+        }
+
+        if (rule.getTriggerType() == AutoReplyTriggerType.OUTSIDE_OFFICE_HOURS) {
+            return isOutsideOfficeHours(rule, conversation, event);
+        }
+
+        if (rule.getTriggerType() == AutoReplyTriggerType.HOLIDAY) {
+            return isHoliday(rule, event);
+        }
+
+        if (rule.getTriggerType() == AutoReplyTriggerType.CUSTOM_RULE) {
+            return matchesCustomRule(rule, conversation, event);
+        }
+
+        return false;
+    }
+    private boolean matchesCustomRule(
+            EmailAutoReplyRule rule,
+            Conversation conversation,
+            EmailInboundEvent event
+    ) {
+        Map<String, Object> conditions = rule.getConditions();
+        if (conditions == null || conditions.isEmpty()) {
+            return false;
+        }
+
+        Object subjectContains = conditions.get("subjectContains");
+        if (subjectContains != null) {
+            String expected = subjectContains.toString().toLowerCase();
+            String subject = defaultValue(event.getSubject(), "").toLowerCase();
+            if (!subject.contains(expected)) {
+                return false;
+            }
+        }
+
+        Object fromDomain = conditions.get("fromDomain");
+        if (fromDomain != null) {
+            String expectedDomain = fromDomain.toString().toLowerCase();
+            String from = defaultValue(event.getFromAddress(), "").toLowerCase();
+            if (!from.endsWith("@" + expectedDomain)) {
+                return false;
+            }
+        }
+
+        Object hasAttachment = conditions.get("hasAttachment");
+        if (hasAttachment != null) {
+            boolean expected = Boolean.parseBoolean(hasAttachment.toString());
+            boolean actual = event.getAttachments() != null && !event.getAttachments().isEmpty();
+            if (actual != expected) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+    @SuppressWarnings("unchecked")
+    private boolean isOutsideOfficeHours(
+            EmailAutoReplyRule rule,
+            Conversation conversation,
+            EmailInboundEvent event
+    ) {
+        TeamInbox inbox = resolveInboxForOfficeHours(rule, conversation);
+
+        if (inbox == null) {
+            log.info(
+                    "[AutoReply] No inbox found for outside-office-hours ruleId={} conversationId={}",
+                    rule.getId(),
+                    conversation.getId()
+            );
+            return false;
+        }
+
+        Instant receivedAt = event.getReceivedAt();
+
+        boolean outside = officeHoursEvaluator.isOutsideOfficeHours(
+                inbox,
+                receivedAt
+        );
+
+        log.info(
+                "[AutoReply] Outside office hours evaluated ruleId={} conversationId={} inboxId={} outside={}",
+                rule.getId(),
+                conversation.getId(),
+                inbox.getId(),
+                outside
+        );
+
+        return outside;
+    }
+    private TeamInbox resolveInboxForOfficeHours(
+            EmailAutoReplyRule rule,
+            Conversation conversation
+    ) {
+        if (rule.getScopeType() == AutoReplyScopeType.INBOX
+                && rule.getInbox() != null) {
+            return rule.getInbox();
+        }
+
+        if (conversation.getInbox() != null) {
+            return conversation.getInbox();
+        }
+
+        return null;
+    }
+    private int triggerRank(EmailAutoReplyRule rule) {
+        if (rule.getTriggerType() == AutoReplyTriggerType.HOLIDAY) return 1;
+        if (rule.getTriggerType() == AutoReplyTriggerType.OUTSIDE_OFFICE_HOURS) return 2;
+        if (rule.getTriggerType() == AutoReplyTriggerType.FIRST_MESSAGE_ONLY) return 3;
+        if (rule.getTriggerType() == AutoReplyTriggerType.CUSTOM_RULE) return 4;
+        return 5;
+    }
     private boolean matchesScope(EmailAutoReplyRule rule, Conversation conversation, EmailInboundEvent event) {
         if (rule.getScopeType() == AutoReplyScopeType.WORKSPACE) {
             return true;
@@ -141,12 +304,70 @@ public class EmailAutoReplyService {
 
         if (rule.getScopeType() == AutoReplyScopeType.INBOX) {
             return rule.getInbox() != null
+                    && conversation.getInbox() != null
                     && Objects.equals(rule.getInbox().getId(), conversation.getInbox().getId());
         }
 
         if (rule.getScopeType() == AutoReplyScopeType.CHANNEL) {
             return !isBlank(rule.getChannelId())
                     && Objects.equals(rule.getChannelId(), conversation.getChannelId());
+        }
+
+        return false;
+    }
+    @SuppressWarnings("unchecked")
+    private boolean isHoliday(EmailAutoReplyRule rule, EmailInboundEvent event) {
+        Map<String, Object> conditions = rule.getConditions();
+        if (conditions == null) return false;
+
+        String timezone = defaultValue((String) conditions.get("timezone"), "UTC");
+
+        ZoneId zoneId;
+        try {
+            zoneId = ZoneId.of(timezone);
+        } catch (Exception ex) {
+            log.warn("[AutoReply] Invalid holiday timezone ruleId={} timezone={}",
+                    rule.getId(), timezone);
+            return false;
+        }
+
+        LocalDate today = ZonedDateTime.now(zoneId).toLocalDate();
+
+        Object holidaysObject = conditions.get("holidays");
+        if (!(holidaysObject instanceof List<?> holidays)) {
+            return false;
+        }
+
+        for (Object item : holidays) {
+            if (!(item instanceof Map<?, ?> holiday)) continue;
+
+            Object startDateValue = holiday.get("startDate");
+            if (startDateValue == null) {
+                startDateValue = holiday.get("date");
+            }
+
+            String startDateRaw = Objects.toString(startDateValue, "");
+
+            Object endDateValue = holiday.get("endDate");
+            if (endDateValue == null) {
+                endDateValue = startDateRaw;
+            }
+
+            String endDateRaw = Objects.toString(endDateValue, "");
+
+            if (isBlank(startDateRaw) || isBlank(endDateRaw)) continue;
+
+            try {
+                LocalDate startDate = LocalDate.parse(startDateRaw);
+                LocalDate endDate = LocalDate.parse(endDateRaw);
+
+                if (!today.isBefore(startDate) && !today.isAfter(endDate)) {
+                    return true;
+                }
+            } catch (Exception ex) {
+                log.warn("[AutoReply] Invalid holiday date ruleId={} startDate={} endDate={}",
+                        rule.getId(), startDateRaw, endDateRaw);
+            }
         }
 
         return false;
@@ -188,10 +409,11 @@ public class EmailAutoReplyService {
 
         if (rule.getSendPolicy() == AutoReplySendPolicy.COOLDOWN) {
             int minutes = rule.getCooldownMinutes() == null ? 60 : rule.getCooldownMinutes();
-            return logRepository.existsByTenantIdAndConversationIdAndRuleIdAndCreatedAtAfter(
+            return logRepository.existsByTenantIdAndConversationIdAndRuleIdAndStatusAndCreatedAtAfter(
                     conversation.getTenantId(),
                     conversation.getId(),
                     rule.getId(),
+                    AutoReplyLogStatus.SENT,
                     LocalDateTime.now().minusMinutes(minutes)
             );
         }

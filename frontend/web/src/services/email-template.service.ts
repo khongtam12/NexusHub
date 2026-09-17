@@ -3,9 +3,6 @@ import { apiClient } from "./api";
 export type EmailTemplateType =
     | "AUTO_REPLY"
     | "MANUAL_REPLY"
-    | "CLOSED_CONVERSATION"
-    | "HOLIDAY"
-    | "HIGH_VOLUME"
     | "CUSTOM";
 
 export interface EmailTemplateVariablesSchema {
@@ -98,6 +95,7 @@ export const emailTemplateService = {
         }
 
         const response = await apiClient.get(`/email/templates?${params.toString()}`);
+        console.log("template:", response.data?.data)
         return response.data?.data;
     },
 

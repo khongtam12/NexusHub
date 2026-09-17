@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import {
     Search, Loader2, Plus, LayoutGrid, List,
     ChevronDown, Check, Sparkles,
-    Zap, MessageSquare, CheckCircle2, Palmtree, Flame, Wrench,
+    Zap, MessageSquare, Wrench,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { EmailTemplateType } from "@/services/email-template.service";
@@ -15,7 +15,7 @@ import type { TemplateListPanelProps, ActiveTypeFilter, ActiveStatusFilter } fro
 
 /* ── Icon map ────────────────────────────────────────────────────────── */
 const ICON_MAP: Record<string, LucideIcon> = {
-    Zap, MessageSquare, CheckCircle2, Palmtree, Flame, Wrench,
+    Zap, MessageSquare, Wrench,
 };
 
 /* ── Type filter config ──────────────────────────────────────────────── */
@@ -226,6 +226,16 @@ export function TemplateListPanel({
                             ))}
                         </div>
                     )}
+
+                    <button
+                        onClick={onCreate}
+                        className="flex items-center gap-1.5 rounded-lg px-2.5 py-[7px] text-[11px] font-semibold
+                            bg-[#F48A5B] text-white hover:bg-[#f37b44] active:scale-95 transition-all shadow-sm shrink-0"
+                        title="Create new template"
+                    >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span className="hidden sm:inline">New template</span>
+                    </button>
                 </div>
 
                 {/* Row 2: Type filter pills with icons */}
@@ -301,70 +311,70 @@ export function TemplateListPanel({
                     />
                 ) : effectiveMode === "grid" ? (
                     <>
-                    <div className="grid gap-3 grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-                        {filtered.map((t) => (
-                            <TemplateCard
-                                key={t.id}
-                                template={t}
-                                isSelected={selectedId === t.id && showEditor}
-                                compact={false}
-                                togglingId={togglingId}
-                                onEdit={() => onEdit(t)}
-                                onToggle={() => onToggle(t)}
-                                onDelete={() => onDelete(t)}
-                            />
-                        ))}
+                        <div className="grid gap-3 grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                            {filtered.map((t) => (
+                                <TemplateCard
+                                    key={t.id}
+                                    template={t}
+                                    isSelected={selectedId === t.id && showEditor}
+                                    compact={false}
+                                    togglingId={togglingId}
+                                    onEdit={() => onEdit(t)}
+                                    onToggle={() => onToggle(t)}
+                                    onDelete={() => onDelete(t)}
+                                />
+                            ))}
 
-                        {/* ✦ New template tile */}
-                        <button
-                            onClick={onCreate}
-                            className="group flex flex-col items-center justify-center gap-2.5
+                            {/* ✦ New template tile */}
+                            <button
+                                onClick={onCreate}
+                                className="group flex flex-col items-center justify-center gap-2.5
                                 rounded-2xl border border-dashed border-white/8
                                 bg-transparent min-h-[200px]
                                 hover:border-[#F48A5B]/35 hover:bg-[#F48A5B]/4
                                 transition-all duration-200"
-                        >
-                            <div className="w-10 h-10 rounded-xl border border-white/8 bg-[#181A27] flex items-center justify-center
+                            >
+                                <div className="w-10 h-10 rounded-xl border border-white/8 bg-[#181A27] flex items-center justify-center
                                 group-hover:border-[#F48A5B]/35 group-hover:bg-[#F48A5B]/10 transition-all duration-200">
-                                <Sparkles className="w-4 h-4 text-slate-600 group-hover:text-[#F48A5B] transition-colors" />
-                            </div>
-                            <div className="text-center">
-                                <p className="text-[11px] font-semibold text-slate-500 group-hover:text-slate-300 transition-colors">
-                                    New template
-                                </p>
-                                <p className="text-[9px] text-slate-700 group-hover:text-slate-500 mt-0.5 transition-colors">
-                                    Start from scratch
-                                </p>
-                            </div>
-                        </button>
-                    </div>
-                    <div ref={loadMoreRef} className="h-10 flex items-center justify-center">
-                        {loadingMoreTemplates && (
-                            <Loader2 className="w-4 h-4 animate-spin text-[#F48A5B]" />
-                        )}
-                    </div>
+                                    <Sparkles className="w-4 h-4 text-slate-600 group-hover:text-[#F48A5B] transition-colors" />
+                                </div>
+                                <div className="text-center">
+                                    <p className="text-[11px] font-semibold text-slate-500 group-hover:text-slate-300 transition-colors">
+                                        New template
+                                    </p>
+                                    <p className="text-[9px] text-slate-700 group-hover:text-slate-500 mt-0.5 transition-colors">
+                                        Start from scratch
+                                    </p>
+                                </div>
+                            </button>
+                        </div>
+                        <div ref={loadMoreRef} className="h-10 flex items-center justify-center">
+                            {loadingMoreTemplates && (
+                                <Loader2 className="w-4 h-4 animate-spin text-[#F48A5B]" />
+                            )}
+                        </div>
                     </>
                 ) : (
                     <>
-                    <div className="space-y-1">
-                        {filtered.map((t) => (
-                            <TemplateCard
-                                key={t.id}
-                                template={t}
-                                isSelected={selectedId === t.id && showEditor}
-                                compact={true}
-                                togglingId={togglingId}
-                                onEdit={() => onEdit(t)}
-                                onToggle={() => onToggle(t)}
-                                onDelete={() => onDelete(t)}
-                            />
-                        ))}
-                    </div>
-                    <div ref={loadMoreRef} className="h-10 flex items-center justify-center">
-                        {loadingMoreTemplates && (
-                            <Loader2 className="w-4 h-4 animate-spin text-[#F48A5B]" />
-                        )}
-                    </div>
+                        <div className="space-y-1">
+                            {filtered.map((t) => (
+                                <TemplateCard
+                                    key={t.id}
+                                    template={t}
+                                    isSelected={selectedId === t.id && showEditor}
+                                    compact={true}
+                                    togglingId={togglingId}
+                                    onEdit={() => onEdit(t)}
+                                    onToggle={() => onToggle(t)}
+                                    onDelete={() => onDelete(t)}
+                                />
+                            ))}
+                        </div>
+                        <div ref={loadMoreRef} className="h-10 flex items-center justify-center">
+                            {loadingMoreTemplates && (
+                                <Loader2 className="w-4 h-4 animate-spin text-[#F48A5B]" />
+                            )}
+                        </div>
                     </>
                 )}
             </div>

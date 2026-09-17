@@ -2,7 +2,7 @@
 
 import {
     Pencil, Trash2, Loader2,
-    Zap, MessageSquare, CheckCircle2, Palmtree, Flame, Wrench,
+    Zap, MessageSquare, Wrench,
     Power, PowerOff, ArrowRight,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
@@ -12,7 +12,7 @@ import type { EmailTemplateType } from "@/services/email-template.service";
 
 /* ─── Icon map ────────────────────────────────────────────────────────── */
 const ICON_MAP: Record<string, LucideIcon> = {
-    Zap, MessageSquare, CheckCircle2, Palmtree, Flame, Wrench,
+    Zap, MessageSquare, Wrench,
 };
 
 function TypeIcon({ name, className, style }: { name: string; className?: string; style?: React.CSSProperties }) {

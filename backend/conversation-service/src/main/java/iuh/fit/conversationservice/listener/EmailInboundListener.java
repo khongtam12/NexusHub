@@ -94,7 +94,6 @@ public class EmailInboundListener {
         String tenantId = channelInfo.getTenantId();
         String targetInboxId = channelInfo.getTargetInboxId();
         String conversationId = null;
-
         try {
 
             String senderName = cleanName(event.getFrom());
@@ -104,7 +103,15 @@ public class EmailInboundListener {
                     event.getFromAddress(),
                     senderName);
 
-            Conversation conv = findOrCreate(event, tenantId, contactId, targetInboxId, currentChannelId);
+            ConversationResolution resolution = findOrCreate(
+                    event,
+                    tenantId,
+                    contactId,
+                    targetInboxId,
+                    currentChannelId
+            );
+            Conversation conv = resolution.conversation();
+            boolean firstMessageInConversation = resolution.created();
             conversationId = conv.getId();
             String lastMessagePreview = buildEmailPreview(event);
 
@@ -180,7 +187,7 @@ public class EmailInboundListener {
                 return;
             }
 
-            emailAutoReplyService.tryAutoReply(conv, event);
+            emailAutoReplyService.tryAutoReply(conv, event, firstMessageInConversation);
         } catch (Exception e) {
             publishProcessingFailed(
                     event,
@@ -246,7 +253,7 @@ public class EmailInboundListener {
                 .distinct()
                 .toList();
     }
-    private Conversation findOrCreate(EmailInboundEvent event, String tenantId, String contactId,
+    private ConversationResolution findOrCreate(EmailInboundEvent event, String tenantId, String contactId,
             String targetInboxId, String currentChannelId) {
         if (event.getThreadId() != null && !event.getThreadId().isBlank()) {
             Optional<Conversation> existing = findExistingEmailConversationByThread(
@@ -256,7 +263,7 @@ public class EmailInboundListener {
                     event.getMailboxConnectionId()
             );
             if (existing.isPresent()) {
-                return existing.get();
+                return new ConversationResolution(existing.get(), false);
             }
         }
 
@@ -273,7 +280,7 @@ public class EmailInboundListener {
                     conv.setEmailThreadId(event.getMessageId());
                     conversationRepository.save(conv);
                 }
-                return conv;
+                return new ConversationResolution(conv, false);
             }
         }
 
@@ -293,7 +300,7 @@ public class EmailInboundListener {
                 activeConv.setEmailThreadId(event.getMessageId());
                 conversationRepository.save(activeConv);
             }
-            return activeConv;
+            return new ConversationResolution(activeConv, false);
         }
 
         // 3. Nếu không có cuộc trò chuyện EMAIL nào đang mở -> TẠO MỚI Conversation
@@ -327,7 +334,10 @@ public class EmailInboundListener {
                 .unreadCount(0)
                 .build();
 
-        return conversationRepository.save(conv);
+        return new ConversationResolution(conversationRepository.save(conv), true);
+    }
+
+    private record ConversationResolution(Conversation conversation, boolean created) {
     }
 
     private Optional<Conversation> findExistingEmailConversationByThread(
