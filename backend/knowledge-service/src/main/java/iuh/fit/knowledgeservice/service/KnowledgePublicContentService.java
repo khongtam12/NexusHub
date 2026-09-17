@@ -84,7 +84,7 @@ public class KnowledgePublicContentService {
 
         Map<String, Long> countsByFolderKey = contents.stream()
                 .collect(Collectors.groupingBy(
-                        c -> c.getFolderId() == null ? UNCATEGORIZED_KEY : c.getFolderId(),
+                        c -> c.getFolder() == null ? UNCATEGORIZED_KEY : c.getFolder().getId(),
                         Collectors.counting()));
 
         Set<String> folderIds = countsByFolderKey.keySet().stream()

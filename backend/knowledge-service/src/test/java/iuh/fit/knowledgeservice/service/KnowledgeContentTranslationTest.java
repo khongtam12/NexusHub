@@ -85,7 +85,7 @@ class KnowledgeContentTranslationTest {
         ContentResponse translation = translate(original.getId(), "en", "Getting started (EN)");
 
         assertEquals(folderId, translation.getFolderId());
-        assertEquals(folderId, contentRepository.findById(translation.getId()).orElseThrow().getFolderId());
+        assertEquals(folderId, contentRepository.findById(translation.getId()).orElseThrow().getFolder().getId());
     }
 
     @Test

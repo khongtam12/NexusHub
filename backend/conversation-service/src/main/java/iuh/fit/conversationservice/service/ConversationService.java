@@ -639,8 +639,28 @@ public class ConversationService {
         @Transactional
         public String getOrCreateActiveConversation(String contactId, String channelType, String tenantId,
                         String channelId) {
-                Optional<Conversation> latestOpt = conversationRepository
-                                .findFirstByContactIdOrderByCreatedAtDesc(contactId);
+                String effectiveChannelType = channelType != null && !channelType.isBlank()
+                                ? channelType
+                                : "WEB_WIDGET";
+
+                // Phải tìm theo đúng kênh, không phải chỉ theo contact: cùng một người có
+                // thể nhắn cho hai bot Telegram khác nhau của cùng tenant (contact được
+                // khoá theo channelType + guestId nên là cùng một contact), hoặc có cả
+                // kênh widget lẫn Telegram sau khi hai contact được merge. Tra theo mỗi
+                // contactId thì tin nhắn rơi vào cuộc hội thoại của kênh khác và câu trả
+                // lời của agent sẽ được gửi ra sai kênh.
+                Optional<Conversation> latestOpt = Optional.empty();
+                if (channelId != null && !channelId.isBlank()) {
+                        latestOpt = conversationRepository
+                                        .findFirstByContactIdAndChannelIdOrderByCreatedAtDesc(contactId, channelId);
+                }
+                if (latestOpt.isEmpty()) {
+                        // Hội thoại tạo trước khi có cột channel_id: nhận theo loại kênh rồi
+                        // điền channel_id ở dưới, để luồng đang chạy không bị cắt làm đôi.
+                        latestOpt = conversationRepository
+                                        .findFirstByContactIdAndChannelIdIsNullAndChannelTypeOrderByCreatedAtDesc(
+                                                        contactId, effectiveChannelType);
+                }
 
                 if (latestOpt.isPresent()) {
                         Conversation existing = latestOpt.get();
@@ -656,9 +676,10 @@ public class ConversationService {
                                         needSave = true;
                                 }
 
+                                // Conversation tạo trước khi có cột channel_id (hoặc do luồng khác tạo)
+                                // vẫn cần biết kênh gốc để agent trả lời gửi ra đúng nơi.
                                 if ((existing.getChannelId() == null || existing.getChannelId().isBlank())
-                                                && channelId != null
-                                                && !channelId.isBlank()) {
+                                                && channelId != null && !channelId.isBlank()) {
                                         existing.setChannelId(channelId);
                                         needSave = true;
                                 }
@@ -696,6 +717,11 @@ public class ConversationService {
                         if (closedAt != null && closedAt.plusHours(reopenThresholdHours).isAfter(now)) {
                                 ConversationStatus fromStatus = existing.getStatus();
                                 ConversationStatus toStatus;
+
+                                if ((existing.getChannelId() == null || existing.getChannelId().isBlank())
+                                                && channelId != null && !channelId.isBlank()) {
+                                        existing.setChannelId(channelId);
+                                }
 
                                 // Xác định trạng thái mở lại
                                 if (existing.getAssignedAgentId() != null && !existing.getAssignedAgentId().isBlank()) {
@@ -753,7 +779,7 @@ public class ConversationService {
                 Conversation newConv = Conversation.builder()
                                 .tenantId(tenantId)
                                 .contactId(contactId)
-                                .channelType(channelType != null ? channelType : "WEB_WIDGET")
+                                .channelType(effectiveChannelType)
                                 .channelId(channelId)
                                 .inbox(targetInbox)
                                 .status(ConversationStatus.BOT_HANDLED) // Đăng ký mới mặc định cho Bot
@@ -800,13 +826,25 @@ public class ConversationService {
                 System.out.println("tenantId=" + tenantId + " channelId=" + channelId + " customerContactId="
                                 + customerContactId + " channelType=" + channelType);
 
+                String finalChannelType = (channelType != null && !channelType.isBlank()) ? channelType : "WEB_WIDGET";
+
+                // Cùng lý do như getOrCreateActiveConversation: chỉ tái dùng cuộc hội thoại
+                // thuộc đúng kênh, nếu không tin nhắn của kênh này sẽ rơi vào kênh khác.
                 List<Conversation> activeList = conversationRepository
                                 .findActiveConversationsByContactId(customerContactId);
-                if (!activeList.isEmpty()) {
-                        return activeList.get(0).getId();
+                Optional<Conversation> sameChannel = activeList.stream()
+                                .filter(c -> channelId != null && channelId.equals(c.getChannelId()))
+                                .findFirst();
+                if (sameChannel.isEmpty()) {
+                        // Dữ liệu cũ chưa có channel_id -> khớp tạm theo loại kênh.
+                        sameChannel = activeList.stream()
+                                        .filter(c -> c.getChannelId() == null
+                                                        && finalChannelType.equals(c.getChannelType()))
+                                        .findFirst();
                 }
-
-                String finalChannelType = (channelType != null && !channelType.isBlank()) ? channelType : "WEB_WIDGET";
+                if (sameChannel.isPresent()) {
+                        return sameChannel.get().getId();
+                }
 
                 TeamInbox targetInbox = teamInboxChannelMappingRepository.findByChannelId(channelId)
                                 .map(mapping -> mapping.getInbox())
@@ -821,6 +859,7 @@ public class ConversationService {
                                 .tenantId(tenantId)
                                 .contactId(customerContactId)
                                 .channelType(finalChannelType)
+                                .channelId(channelId)
                                 .status(ConversationStatus.PENDING_AGENT)
                                 .inbox(targetInbox)
                                 .createdAt(LocalDateTime.now())

@@ -35,6 +35,8 @@ export function WebWidgetSettings() {
         try {
             setIsLoading(true);
             if (!tenantId) return;
+            // Endpoint riêng lọc sẵn đúng loại kênh ở phía server và bỏ kênh đã xoá mềm,
+            // nên trang này không nhận kèm config của kênh Telegram/Email cùng tenant.
             const data = await channelService.getWebWidgetChannelsByTenant(tenantId);
             setChannels(data);
         } catch (err: any) {

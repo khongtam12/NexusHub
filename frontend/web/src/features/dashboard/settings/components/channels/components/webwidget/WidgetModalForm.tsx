@@ -199,7 +199,7 @@ export function WidgetModalForm({
               className="w-full bg-[#090a0d] border border-slate-800 rounded-xl p-2.5 text-xs text-white outline-none focus:border-orange-500"
             >
               <option value="">-- Mặc định (General / Unassigned Inbox) --</option>
-              {teamInboxes.map((inbox) => (
+              {(Array.isArray(teamInboxes) ? teamInboxes : []).map((inbox) => (
                 <option key={inbox.id} value={inbox.id}>
                   {inbox.name} ({inbox.name || "Phòng ban"})
                 </option>
