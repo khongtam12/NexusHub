@@ -21,6 +21,7 @@ public class UserDTO {
     SystemRole systemRole;
     UserStatus status;
     String lastActiveTenantId;
+    String timezone;
     String agentId;
     String tenantRole;
     String conversationAccess;

@@ -5,7 +5,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { EmailHeader } from "./components/email/EmailHeader";
 import { EmailTabs, EmailTabKey } from "./components/email/EmailTabs";
 import { EmailDomainsTab } from "./components/email/EmailDomainsTab";
-import { EmailSettingsTab } from "./components/email/EmailSettingsTab";
+import { EmailSettingsTab } from "./components/email/emailsettings/EmailSettingsTab";
 import { EmailTemplatesPanel } from "./components/email/templates";
 
 export function EmailSettings() {

@@ -130,23 +130,49 @@ function StatusDropdown({
 export function TemplateListPanel({
     templates,
     loadingTemplates,
+    loadingMoreTemplates,
     search,
     filtered,
     activeType,
     activeStatus,
+    totalItems,
+    hasNext,
     selectedId,
     showEditor,
     togglingId,
     onSearchChange,
     onTypeChange,
     onStatusChange,
+    onLoadMore,
     onEdit,
     onToggle,
     onDelete,
     onCreate,
 }: TemplateListPanelProps) {
     const pillsRef = useRef<HTMLDivElement>(null);
+    const loadMoreRef = useRef<HTMLDivElement>(null);
     const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+
+    useEffect(() => {
+        const target = loadMoreRef.current;
+        if (!target || !hasNext || loadingTemplates || loadingMoreTemplates) return;
+
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                if (entry.isIntersecting) {
+                    onLoadMore();
+                }
+            },
+            {
+                root: target.parentElement,
+                rootMargin: "120px",
+                threshold: 0.1,
+            }
+        );
+
+        observer.observe(target);
+        return () => observer.disconnect();
+    }, [hasNext, loadingMoreTemplates, loadingTemplates, onLoadMore]);
 
     const countByType = (key: ActiveTypeFilter): number => {
         if (key === "ALL") return templates.length;
@@ -260,7 +286,7 @@ export function TemplateListPanel({
 
             {/* ── Template list / grid ────────────────────────────────── */}
             <div className="flex-1 overflow-y-auto py-3 px-3">
-                {loadingTemplates ? (
+                {loadingTemplates && filtered.length === 0 ? (
                     <div className="flex items-center justify-center py-16">
                         <Loader2 className="w-5 h-5 animate-spin text-[#F48A5B]" />
                     </div>
@@ -274,6 +300,7 @@ export function TemplateListPanel({
                         onCreate={onCreate}
                     />
                 ) : effectiveMode === "grid" ? (
+                    <>
                     <div className="grid gap-3 grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                         {filtered.map((t) => (
                             <TemplateCard
@@ -311,7 +338,14 @@ export function TemplateListPanel({
                             </div>
                         </button>
                     </div>
+                    <div ref={loadMoreRef} className="h-10 flex items-center justify-center">
+                        {loadingMoreTemplates && (
+                            <Loader2 className="w-4 h-4 animate-spin text-[#F48A5B]" />
+                        )}
+                    </div>
+                    </>
                 ) : (
+                    <>
                     <div className="space-y-1">
                         {filtered.map((t) => (
                             <TemplateCard
@@ -326,6 +360,12 @@ export function TemplateListPanel({
                             />
                         ))}
                     </div>
+                    <div ref={loadMoreRef} className="h-10 flex items-center justify-center">
+                        {loadingMoreTemplates && (
+                            <Loader2 className="w-4 h-4 animate-spin text-[#F48A5B]" />
+                        )}
+                    </div>
+                    </>
                 )}
             </div>
 
@@ -333,7 +373,9 @@ export function TemplateListPanel({
             <div className="border-t border-[#222436]">
                 {!loadingTemplates && filtered.length > 0 && (
                     <div className="px-4 py-1.5 text-[10px] text-slate-600">
-                        {filtered.length} template{filtered.length !== 1 ? "s" : ""}
+                        {filtered.length}
+                        {totalItems > filtered.length ? ` / ${totalItems}` : ""} template
+                        {totalItems !== 1 ? "s" : ""}
                         {activeType !== "ALL" && (
                             <span className="ml-1">· {TYPE_META[activeType as EmailTemplateType]?.label}</span>
                         )}

@@ -128,6 +128,7 @@ public class EmailTemplateService {
             String tenantId,
             EmailTemplateType templateType,
             Boolean active,
+            String search,
             int page,
             int size
     ) {
@@ -140,33 +141,13 @@ public class EmailTemplateService {
                 Sort.by(Sort.Direction.DESC, "createdAt")
         );
 
-        Page<EmailTemplate> result;
-
-        if (templateType != null && active != null) {
-            result = repository.findByTenantIdAndTemplateTypeAndActive(
-                    tenantId,
-                    templateType,
-                    active,
-                    pageable
-            );
-        } else if (templateType != null) {
-            result = repository.findByTenantIdAndTemplateType(
-                    tenantId,
-                    templateType,
-                    pageable
-            );
-        } else if (active != null) {
-            result = repository.findByTenantIdAndActive(
-                    tenantId,
-                    active,
-                    pageable
-            );
-        } else {
-            result = repository.findByTenantId(
-                    tenantId,
-                    pageable
-            );
-        }
+        Page<EmailTemplate> result = repository.searchTemplates(
+                tenantId,
+                templateType,
+                active,
+                clean(search).trim(),
+                pageable
+        );
 
         return PageResponse.<EmailTemplateResponse>builder()
                 .items(result.getContent().stream().map(item->mapper.toResponse(item)).toList())

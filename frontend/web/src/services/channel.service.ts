@@ -91,6 +91,11 @@ export class ChannelService {
     const response = await apiClient.get<EmailChannelResponse[]>(`/channels/tenant/email/${tenantId}`);
     return response.data;
   }
+  async getEmailChannelsActiveByTenant(tenantId: string): Promise<EmailChannelResponse[]> {
+    const response = await apiClient.get<EmailChannelResponse[]>(`/channels/tenant/email/${tenantId}/active`);
+    console.log("channel active:", response.data)
+    return response.data;
+  }
 
 
   async toggleChannelStatus(id: string): Promise<ChannelResponse> {

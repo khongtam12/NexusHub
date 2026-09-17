@@ -37,6 +37,11 @@ public class ChannelController {
     public  ResponseEntity<List<EmailChannelResponse>> getChannelEmailByTenant(@PathVariable String tenantId){
         return ResponseEntity.ok(channelService.getEmailChannelsByTenant(tenantId));
     }
+    @GetMapping("/tenant/email/{tenantId}/active")
+    public  ResponseEntity<List<EmailChannelResponse>> getChannelEmailActiveByTenant(@PathVariable String tenantId){
+        return ResponseEntity.ok(channelService.getEmailChannelIsActivesByTenant(tenantId));
+    }
+
     @GetMapping("/{id}")
     public  ResponseEntity<ChannelResponse> getChannelById(@PathVariable String id){
         return ResponseEntity.ok(channelService.getChannelById(id));

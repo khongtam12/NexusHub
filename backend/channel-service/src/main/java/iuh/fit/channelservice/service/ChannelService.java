@@ -325,6 +325,14 @@ public class ChannelService {
                 .map(this::toEmailChannelResponse)
                 .collect(Collectors.toList());
     }
+    public List<EmailChannelResponse> getEmailChannelIsActivesByTenant(String tenantId) {
+        return tenantChannelRepository
+                .findByTenantIdAndChannelTypeAndIsActiveTrueAndDeletedAtIsNull(tenantId,ChannelType.EMAIL,null)
+                .stream()
+                .map(this::toEmailChannelResponse)
+                .collect(Collectors.toList());
+    }
+
 
     private EmailChannelResponse toEmailChannelResponse(TenantChannel channel) {
         Map<String, Object> config = channel.getConfig() != null ? channel.getConfig() : Map.of();

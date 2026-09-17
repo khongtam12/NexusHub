@@ -309,7 +309,11 @@ public class AuthenticationService {
 
                 if (workspaceDetail != null && workspaceDetail.getAppId() != null) {
                     dto.setAppId(workspaceDetail.getAppId());
+                    if(workspaceDetail.getTimezone() != null) {
+                        dto.setTimezone(workspaceDetail.getTimezone());
+                    }
                 }
+
             } catch (Exception e) {
                 log.warn("Could not fetch workspaceDetail from workspace-service for tenantId={}: {}",
                         user.getLastActiveTenantId(), e.getMessage());

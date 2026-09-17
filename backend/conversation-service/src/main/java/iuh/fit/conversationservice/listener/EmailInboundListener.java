@@ -9,6 +9,7 @@ import iuh.fit.conversationservice.dto.request.SaveEmailMessageRequest;
 import iuh.fit.conversationservice.dto.response.EmailChannelVerificationResponse;
 import iuh.fit.conversationservice.model.*;
 import iuh.fit.conversationservice.repository.*;
+import iuh.fit.conversationservice.service.EmailAutoReplyService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -32,6 +33,7 @@ public class EmailInboundListener {
     private final ContactServiceClient contactServiceClient;
     private final RabbitTemplate rabbitTemplate;
     private final String EMAIL_SAVE_TOPIC = "message:email-save-topic";
+    private final EmailAutoReplyService emailAutoReplyService;
 
     @RabbitListener(queues = "email.inbound")
     @Transactional
@@ -148,10 +150,37 @@ public class EmailInboundListener {
                     .build();
             rabbitTemplate.convertAndSend(EMAIL_SAVE_TOPIC, rq);
 
+
+
             log.info("[EmailInbound] Published message save event conversationId={}", conv.getId());
 
             log.info("[EmailInbound] Successfully handled email. conversationId={}, contactId={}", conv.getId(),
                     contactId);
+            boolean autoReplyEnabled;
+            try {
+                autoReplyEnabled = Boolean.TRUE.equals(
+                        channelClient.isAutoReplyEnabled(conv.getTenantId(), "EMAIL")
+                );
+            } catch (Exception ex) {
+                log.warn(
+                        "[EmailInbound] Cannot check auto-reply setting. Skip auto reply. tenantId={}, conversationId={}",
+                        conv.getTenantId(),
+                        conv.getId(),
+                        ex
+                );
+                return;
+            }
+
+            if (!autoReplyEnabled) {
+                log.info(
+                        "[EmailInbound] Auto reply disabled. Skip auto reply. tenantId={}, conversationId={}",
+                        conv.getTenantId(),
+                        conv.getId()
+                );
+                return;
+            }
+
+            emailAutoReplyService.tryAutoReply(conv, event);
         } catch (Exception e) {
             publishProcessingFailed(
                     event,

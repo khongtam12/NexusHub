@@ -48,6 +48,7 @@ export interface EmailTemplateFilter {
     tenantId: string;
     templateType?: EmailTemplateType | "";
     active?: boolean | "";
+    search?: string;
     page: number;
     size: number;
 }
@@ -83,6 +84,7 @@ export const emailTemplateService = {
     async listPage(filter: EmailTemplateFilter): Promise<PageResponse<EmailTemplate>> {
         const params = new URLSearchParams({
             tenantId: filter.tenantId,
+            search: filter.search ?? "",
             page: String(filter.page),
             size: String(filter.size),
         });

@@ -24,16 +24,20 @@ export interface TemplateCardProps {
 export interface TemplateListPanelProps {
     templates: EmailTemplate[];
     loadingTemplates: boolean;
+    loadingMoreTemplates: boolean;
     search: string;
     filtered: EmailTemplate[];
     activeType: ActiveTypeFilter;
     activeStatus: ActiveStatusFilter;
+    totalItems: number;
+    hasNext: boolean;
     selectedId: string | undefined;
     showEditor: boolean;
     togglingId: string | null;
     onSearchChange: (v: string) => void;
     onTypeChange: (type: ActiveTypeFilter) => void;
     onStatusChange: (status: ActiveStatusFilter) => void;
+    onLoadMore: () => void;
     onEdit: (t: EmailTemplate) => void;
     onToggle: (t: EmailTemplate) => void;
     onDelete: (t: EmailTemplate) => void;

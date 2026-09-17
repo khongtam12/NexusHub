@@ -18,6 +18,7 @@ export interface User {
   systemRole?: string;
   status?: string;
   name?: string;
+  timezone?: string
   avatarUrl?: string;
   lastActiveTenantId?: string;
   agentId?: string;
@@ -45,6 +46,7 @@ type CurrentUserDto = {
   lastName?: string;
   systemRole?: string;
   status?: string;
+  timezone?: string
   lastActiveTenantId?: string;
   agentId?: string;
   tenantRole?: string;
@@ -129,6 +131,7 @@ class AuthService {
         lastName: dto.lastName,
         systemRole: dto.systemRole,
         status: dto.status,
+        timezone: dto.timezone,
         name: [dto.firstName, dto.lastName].filter(Boolean).join(" ") || dto.email,
         lastActiveTenantId: dto.lastActiveTenantId,
         agentId: dto.agentId || dto.id,
