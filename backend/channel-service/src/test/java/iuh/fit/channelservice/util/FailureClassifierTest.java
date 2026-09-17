@@ -1,0 +1,44 @@
+package iuh.fit.channelservice.util;
+
+import iuh.fit.channelservice.exception.TelegramApiException;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.CannotCreateTransactionException;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class FailureClassifierTest {
+
+    @Test
+    void telegramTuChoiRoRang_laLoiVinhVien() {
+        for (int code : new int[] {400, 401, 403, 404}) {
+            assertThat(FailureClassifier.isPermanentFailure(new TelegramApiException("x", code)))
+                    .as("mã %d", code)
+                    .isTrue();
+        }
+    }
+
+    @Test
+    void telegramQuaTaiHoacHongHoacMatMang_laLoiTamThoi() {
+        assertThat(FailureClassifier.isPermanentFailure(new TelegramApiException("x", 429, 5))).isFalse();
+        assertThat(FailureClassifier.isPermanentFailure(new TelegramApiException("x", 502))).isFalse();
+        assertThat(FailureClassifier.isPermanentFailure(new TelegramApiException("x", (Integer) null))).isFalse();
+    }
+
+    @Test
+    void loiTelegramBocTrongExceptionKhac_vanNhanRa() {
+        assertThat(FailureClassifier.isPermanentFailure(
+                new RuntimeException("bọc ngoài", new TelegramApiException("x", 403)))).isTrue();
+    }
+
+    @Test
+    void databaseMatKetNoi_laLoiNhatThoi() {
+        assertThat(FailureClassifier.isTransientFailure(new DataAccessResourceFailureException("down"))).isTrue();
+        assertThat(FailureClassifier.isTransientFailure(new CannotCreateTransactionException("down"))).isTrue();
+    }
+
+    @Test
+    void loiKhongNhanRa_khongPhaiNhatThoi() {
+        assertThat(FailureClassifier.isTransientFailure(new IllegalStateException("khác"))).isFalse();
+    }
+}

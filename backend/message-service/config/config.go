@@ -38,9 +38,6 @@ func Load() (*Config, error) {
 	}
 
 	rabbitMQURL := os.Getenv("RABBITMQ_URL")
-	if rabbitMQURL == "" {
-		rabbitMQURL = "amqp://guest:guest@localhost:5672/"
-	}
 
 	return &Config{
 		Port:         port,

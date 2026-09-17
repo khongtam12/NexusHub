@@ -44,7 +44,8 @@ public class AuthorizationFilter implements WebFilter {
     private static final java.util.List<String> TENANT_SCOPED_PATH_PREFIXES = java.util.List.of(
             "/api/v1/contacts", "/api/v1/conversations",
             "/api/v1/tags", "/api/v1/attribute-definitions",
-            "/api/v1/companies", "/api/v1/segments"
+            "/api/v1/companies", "/api/v1/segments",
+            "/api/v1/channels"
     );
 
     private static final java.util.Set<String> PLATFORM_ADMIN_SCOPE_AUTHORITIES = java.util.Set.of(
@@ -136,7 +137,10 @@ public class AuthorizationFilter implements WebFilter {
                 })
                 .onErrorResume(e -> {
                     log.error("Unhandled error in AuthorizationFilter for path={}: {}", path, e.getMessage(), e);
-                    // Fail-safe: Nếu filter gặp lỗi bất ngờ, cho phép request trôi tiếp thay vì trả 500
+                    if (tenantScoped) {
+                        exchange.getResponse().setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
+                        return exchange.getResponse().setComplete();
+                    }
                     return chain.filter(exchange);
                 });
     }
@@ -182,7 +186,7 @@ public class AuthorizationFilter implements WebFilter {
                 .onErrorResume(e -> {
                     log.warn("Failed to fetch permissions from membership-service for tenantId={}, userId={}: {}",
                             tenantId, userId, e.getMessage());
-                    return Mono.just("");
+                    return Mono.error(e);
                 });
     }
 

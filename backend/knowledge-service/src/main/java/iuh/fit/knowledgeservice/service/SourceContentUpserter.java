@@ -61,7 +61,7 @@ public class SourceContentUpserter {
             }
             KnowledgeContent content = KnowledgeContent.builder()
                     .tenantId(tenantId)
-                    .folderId(source.getFolder() != null ? source.getFolder().getId() : null)
+                    .folder(source.getFolder())
                     .type(source.getContentType())
                     .title(title)
                     .body(body)

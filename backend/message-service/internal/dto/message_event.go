@@ -22,4 +22,5 @@ type MessageCreateEvent struct {
 	IsInternal        bool          `json:"isInternal"`
 	MentionedAgentIDs []string      `json:"mentionedAgentIds,omitempty"`
 	ID                string        `json:"id"`
+	AttachmentCount   int           `json:"attachmentCount,omitempty"`
 }

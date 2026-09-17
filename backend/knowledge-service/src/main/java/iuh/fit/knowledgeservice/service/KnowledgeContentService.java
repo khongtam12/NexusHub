@@ -18,6 +18,7 @@ import iuh.fit.knowledgeservice.model.ContentStatus;
 import iuh.fit.knowledgeservice.model.ContentType;
 import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.model.KnowledgeContentVersion;
+import iuh.fit.knowledgeservice.model.KnowledgeFolder;
 import iuh.fit.knowledgeservice.model.KnowledgeOutboxEvent;
 import iuh.fit.knowledgeservice.model.KnowledgeSource;
 import iuh.fit.knowledgeservice.model.OutboxStatus;
@@ -26,6 +27,7 @@ import iuh.fit.knowledgeservice.model.VersionTrigger;
 import iuh.fit.knowledgeservice.model.Visibility;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentVersionRepository;
+import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeOutboxEventRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import iuh.fit.knowledgeservice.service.media.MediaMirrorService;
@@ -53,26 +55,35 @@ public class KnowledgeContentService {
     private final KnowledgeOutboxEventRepository outboxRepository;
     private final KnowledgeMapper mapper;
     private final KnowledgeSourceRepository sourceRepository;
+    private final KnowledgeFolderRepository folderRepository;
     private final MediaMirrorService mediaMirrorService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public KnowledgeContentService(KnowledgeContentRepository contentRepository,
             KnowledgeContentVersionRepository versionRepository, KnowledgeOutboxEventRepository outboxRepository,
             KnowledgeMapper mapper, KnowledgeSourceRepository sourceRepository,
-            MediaMirrorService mediaMirrorService) {
+            KnowledgeFolderRepository folderRepository, MediaMirrorService mediaMirrorService) {
         this.contentRepository = contentRepository;
         this.versionRepository = versionRepository;
         this.outboxRepository = outboxRepository;
         this.mapper = mapper;
         this.sourceRepository = sourceRepository;
+        this.folderRepository = folderRepository;
         this.mediaMirrorService = mediaMirrorService;
+    }
+
+    // getReferenceById -- chỉ cần khoá ngoại để ghi, không nạp cả folder (tránh
+    // 1 SELECT thừa). Không validate folder có tồn tại hay không: giữ đúng hành
+    // vi cũ khi folder_id còn là String tự do.
+    private KnowledgeFolder folderReference(String folderId) {
+        return folderId != null ? folderRepository.getReferenceById(folderId) : null;
     }
 
     @Transactional
     public ContentResponse createContent(String tenantId, String userId, CreateContentRequest request) {
         KnowledgeContent content = KnowledgeContent.builder()
                 .tenantId(tenantId)
-                .folderId(request.getFolderId())
+                .folder(folderReference(request.getFolderId()))
                 .type(request.getType())
                 .title(request.getTitle())
                 .body(request.getBody())
@@ -164,9 +175,9 @@ public class KnowledgeContentService {
         boolean touchesIndex = false;
 
         if (Boolean.TRUE.equals(request.getClearFolder())) {
-            content.setFolderId(null);
+            content.setFolder(null);
         } else if (request.getFolderId() != null) {
-            content.setFolderId(request.getFolderId());
+            content.setFolder(folderReference(request.getFolderId()));
         }
         if (request.getTitle() != null) {
             content.setTitle(request.getTitle());
@@ -242,7 +253,7 @@ public class KnowledgeContentService {
             String externalRef, String hash, String title, String body) {
         KnowledgeContent content = KnowledgeContent.builder()
                 .tenantId(tenantId)
-                .folderId(source.getFolder() != null ? source.getFolder().getId() : null)
+                .folder(source.getFolder())
                 .type(source.getContentType())
                 .title(title)
                 .body(body)
@@ -357,7 +368,7 @@ public class KnowledgeContentService {
     @Transactional
     public ContentResponse changeFolder(String tenantId, String id, String folderId) {
         KnowledgeContent content = requireContent(tenantId, id);
-        content.setFolderId(folderId);
+        content.setFolder(folderReference(folderId));
         return mapper.toContentResponse(contentRepository.save(content));
     }
 
@@ -420,7 +431,7 @@ public class KnowledgeContentService {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), status));
         }
         if (folderId != null) {
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("folderId"), folderId));
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("folder").get("id"), folderId));
         }
         if (authorId != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("authorId"), authorId));
@@ -496,7 +507,7 @@ public class KnowledgeContentService {
         }
         KnowledgeContent translation = KnowledgeContent.builder()
                 .tenantId(tenantId)
-                .folderId(source.getFolderId())
+                .folder(source.getFolder())
                 .type(source.getType())
                 .title(request.getTitle())
                 .body(request.getBody())

@@ -6,6 +6,7 @@ import iuh.fit.knowledgeservice.model.ContentType;
 import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentVersionRepository;
+import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeOutboxEventRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import iuh.fit.knowledgeservice.service.media.MediaMirrorService;
@@ -35,11 +36,13 @@ class KnowledgeContentServiceMediaLifecycleTest {
     @Mock
     private KnowledgeSourceRepository sourceRepository;
     @Mock
+    private KnowledgeFolderRepository folderRepository;
+    @Mock
     private MediaMirrorService mediaMirrorService;
 
     private KnowledgeContentService service() {
         return new KnowledgeContentService(contentRepository, versionRepository, outboxRepository, mapper,
-                sourceRepository, mediaMirrorService);
+                sourceRepository, folderRepository, mediaMirrorService);
     }
 
     private static KnowledgeContent content(ContentStatus status) {
