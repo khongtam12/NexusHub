@@ -8,11 +8,13 @@ import iuh.fit.channelservice.dto.response.ContactChannelResponse;
 import iuh.fit.channelservice.dto.response.ConversationDetailResponse;
 import iuh.fit.channelservice.exception.TelegramApiException;
 import iuh.fit.channelservice.model.ChannelType;
-import iuh.fit.channelservice.model.TelegramConversationBinding;
+import iuh.fit.channelservice.model.ChannelConversationBinding;
 import iuh.fit.channelservice.model.TenantChannel;
-import iuh.fit.channelservice.repository.TelegramConversationBindingRepository;
+import iuh.fit.channelservice.outbound.ChatChannelSenders;
+import iuh.fit.channelservice.outbound.TelegramChatSender;
+import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
-import iuh.fit.channelservice.service.TelegramDeliveryTracker;
+import iuh.fit.channelservice.service.ChannelDeliveryTracker;
 import iuh.fit.channelservice.service.TelegramService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -58,11 +60,11 @@ class OutboundMessageListenerTest {
     @Mock
     private TenantChannelRepository tenantChannelRepository;
     @Mock
-    private TelegramConversationBindingRepository bindingRepository;
+    private ChannelConversationBindingRepository bindingRepository;
     @Mock
     private TelegramService telegramService;
     @Mock
-    private TelegramDeliveryTracker deliveryTracker;
+    private ChannelDeliveryTracker deliveryTracker;
     @Mock
     private MessageStatusNotifier statusNotifier;
 
@@ -72,8 +74,11 @@ class OutboundMessageListenerTest {
     }
 
     private OutboundMessageListener newListener() {
+        // Sender thật bọc TelegramService giả: các verify trên telegramService bên dưới vẫn
+        // kiểm tra đúng những gì thực sự được gửi ra Telegram.
+        ChatChannelSenders senders = new ChatChannelSenders(List.of(new TelegramChatSender(telegramService)));
         return new OutboundMessageListener(objectMapper, conversationClient, contactClient,
-                tenantChannelRepository, bindingRepository, telegramService, deliveryTracker, statusNotifier);
+                tenantChannelRepository, bindingRepository, senders, deliveryTracker, statusNotifier);
     }
 
     private String event(String senderType, boolean internal, String content) {
@@ -213,6 +218,39 @@ class OutboundMessageListenerTest {
         verify(deliveryTracker).markSkipped(eq("m1"), contains("Không tìm thấy kênh"));
         verify(statusNotifier).failed("m1");
         verify(telegramService, never()).sendOutboundText(any(), anyString(), anyString(), anyInt(), any());
+    }
+
+    /** Kênh đã xoá cứng và conversation thuộc kênh không gửi ra ngoài (email): không đụng tới sổ gửi. */
+    @Test
+    void kenhDaBiXoaCuaLoaiKhongCoSender_thiKhongGhiGi() {
+        stubConversation(conversation("EMAIL", CHANNEL_ID));
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.empty());
+
+        listener().onMessage(event("AGENT", false, "Chào bạn"));
+
+        verify(deliveryTracker, never()).claimOutbound(anyString(), any());
+        verifyNoInteractions(statusNotifier);
+    }
+
+    @Test
+    void kenhDaBiXoaVaLoaiKenhLa_thiKhongGhiGi() {
+        stubConversation(conversation("KENH_LA", CHANNEL_ID));
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.empty());
+
+        listener().onMessage(event("AGENT", false, "Chào bạn"));
+
+        verify(deliveryTracker, never()).claimOutbound(anyString(), any());
+        verifyNoInteractions(statusNotifier);
+    }
+
+    /** Lý do bỏ qua hiển thị cho agent, không được đổi chữ khi tổng quát hoá pipeline. */
+    @Test
+    void lyDoBoQuaGiuNguyenVanBanCu() {
+        stubTelegramConversation();
+
+        listener().onMessage(eventWithAttachments("", 1));
+
+        verify(deliveryTracker).markSkipped("m1", "Chưa hỗ trợ gửi file đính kèm ra Telegram");
     }
 
     @Test
@@ -384,11 +422,11 @@ class OutboundMessageListenerTest {
         verify(deliveryTracker, never()).markSkipped(anyString(), anyString());
     }
 
-    private TelegramConversationBinding binding(String channelId, String chatId) {
-        return TelegramConversationBinding.builder()
+    private ChannelConversationBinding binding(String channelId, String chatId) {
+        return ChannelConversationBinding.builder()
                 .conversationId(CONVERSATION_ID)
                 .channel(TenantChannel.builder().id(channelId).build())
-                .chatId(chatId)
+                .externalChatId(chatId)
                 .build();
     }
 
