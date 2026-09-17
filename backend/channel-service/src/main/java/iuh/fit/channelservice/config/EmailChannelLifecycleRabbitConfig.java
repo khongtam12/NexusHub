@@ -4,7 +4,6 @@ import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
-import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -20,18 +19,19 @@ public class EmailChannelLifecycleRabbitConfig {
         return new TopicExchange(EXCHANGE, true, false);
     }
 
+    /**
+     * Không khai báo converter này là bean MessageConverter dùng chung: Spring Boot tự gắn
+     * bean MessageConverter đang có trong context vào listener container factory mặc định,
+     * và OutboundMessageListener.onMessage(String) lại cần payload thô (tự parse JSON bằng
+     * ObjectMapper), không qua Jackson message converter. Từng để lộ ra ngoài như một @Bean
+     * MessageConverter đã âm thầm làm hỏng mọi lượt gửi agent ra Telegram kể từ khi thêm
+     * (JacksonJsonMessageConverter cố ép JSON object vào tham số String rồi ném
+     * MismatchedInputException, tin bị đẩy thẳng vào dead-letter queue sau khi hết lượt thử).
+     */
     @Bean
-    public MessageConverter jsonMessageConverter() {
-        return new JacksonJsonMessageConverter();
-    }
-
-    @Bean
-    public RabbitTemplate rabbitTemplate(
-            ConnectionFactory connectionFactory,
-            MessageConverter jsonMessageConverter
-    ) {
+    public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory) {
         RabbitTemplate rabbitTemplate = new RabbitTemplate(connectionFactory);
-        rabbitTemplate.setMessageConverter(jsonMessageConverter);
+        rabbitTemplate.setMessageConverter(new JacksonJsonMessageConverter());
         return rabbitTemplate;
     }
 }

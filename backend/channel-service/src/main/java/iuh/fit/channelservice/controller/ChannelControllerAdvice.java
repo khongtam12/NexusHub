@@ -2,7 +2,7 @@ package iuh.fit.channelservice.controller;
 
 import iuh.fit.channelservice.exception.ChannelNotFoundException;
 import iuh.fit.channelservice.exception.EmailChannelConflictException;
-import iuh.fit.channelservice.exception.TelegramApiException;
+import iuh.fit.channelservice.exception.ChannelApiException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -33,8 +33,9 @@ public class ChannelControllerAdvice {
         return text(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
-    @ExceptionHandler(TelegramApiException.class)
-    public ResponseEntity<String> telegramRejected(TelegramApiException ex) {
+    /** Nền tảng kênh ngoài từ chối (Telegram: token sai...): trả nguyên lý do cho người dùng. */
+    @ExceptionHandler(ChannelApiException.class)
+    public ResponseEntity<String> channelApiRejected(ChannelApiException ex) {
         return text(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 

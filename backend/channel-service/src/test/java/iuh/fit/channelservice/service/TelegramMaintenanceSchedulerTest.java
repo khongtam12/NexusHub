@@ -4,11 +4,9 @@ import iuh.fit.channelservice.client.TelegramApiClient;
 import iuh.fit.channelservice.dto.telegram.TelegramWebhookInfo;
 import iuh.fit.channelservice.exception.TelegramApiException;
 import iuh.fit.channelservice.model.ChannelType;
-import iuh.fit.channelservice.model.TelegramWebhookCleanupTask;
+import iuh.fit.channelservice.model.ChannelCleanupTask;
 import iuh.fit.channelservice.model.TenantChannel;
-import iuh.fit.channelservice.repository.TelegramInboundUpdateRepository;
-import iuh.fit.channelservice.repository.TelegramOutboundDeliveryRepository;
-import iuh.fit.channelservice.repository.TelegramWebhookCleanupTaskRepository;
+import iuh.fit.channelservice.repository.ChannelCleanupTaskRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.util.SecretCipher;
 import ch.qos.logback.classic.Level;
@@ -45,11 +43,7 @@ class TelegramMaintenanceSchedulerTest {
     private static final String EXPECTED_URL = "https://webhooks.example.com/api/v1/public/telegram/webhook/channel-1";
 
     @Mock
-    private TelegramInboundUpdateRepository inboundUpdateRepository;
-    @Mock
-    private TelegramWebhookCleanupTaskRepository cleanupTaskRepository;
-    @Mock
-    private TelegramOutboundDeliveryRepository outboundDeliveryRepository;
+    private ChannelCleanupTaskRepository cleanupTaskRepository;
     @Mock
     private TenantChannelRepository tenantChannelRepository;
     @Mock
@@ -76,12 +70,13 @@ class TelegramMaintenanceSchedulerTest {
         return channel;
     }
 
-    private TelegramWebhookCleanupTask cleanupTask(int attempts) {
-        return TelegramWebhookCleanupTask.builder()
+    private ChannelCleanupTask cleanupTask(int attempts) {
+        return ChannelCleanupTask.builder()
                 .id("task-1")
                 .previousChannelId(CHANNEL_ID)
-                .botToken("123456:AAEtoken")
-                .botUsername("nexus_bot")
+                .channelType(ChannelType.TELEGRAM)
+                .credential("123456:AAEtoken")
+                .label("nexus_bot")
                 .createdAt(Instant.now())
                 .attempts(attempts)
                 .resolved(false)
@@ -156,14 +151,14 @@ class TelegramMaintenanceSchedulerTest {
 
     @Test
     void goWebhookConNo_thanhCongThiDanhDauXong() {
-        when(cleanupTaskRepository.findByResolvedFalseAndAttemptsLessThan(anyInt()))
+        when(cleanupTaskRepository.findByChannelTypeAndResolvedFalseAndAttemptsLessThan(eq(ChannelType.TELEGRAM), anyInt()))
                 .thenReturn(List.of(cleanupTask(1)));
 
         scheduler.goNotWebhookConNo();
 
         verify(telegramApiClient).deleteWebhook("123456:AAEtoken");
-        ArgumentCaptor<TelegramWebhookCleanupTask> captor =
-                ArgumentCaptor.forClass(TelegramWebhookCleanupTask.class);
+        ArgumentCaptor<ChannelCleanupTask> captor =
+                ArgumentCaptor.forClass(ChannelCleanupTask.class);
         verify(cleanupTaskRepository).save(captor.capture());
         assertThat(captor.getValue().isResolved()).isTrue();
         assertThat(captor.getValue().getResolvedAt()).isNotNull();
@@ -171,15 +166,15 @@ class TelegramMaintenanceSchedulerTest {
 
     @Test
     void goWebhookConNo_hongThiTangSoLanThu() {
-        when(cleanupTaskRepository.findByResolvedFalseAndAttemptsLessThan(anyInt()))
+        when(cleanupTaskRepository.findByChannelTypeAndResolvedFalseAndAttemptsLessThan(eq(ChannelType.TELEGRAM), anyInt()))
                 .thenReturn(List.of(cleanupTask(1)));
         doThrow(new TelegramApiException("Unauthorized", 401))
                 .when(telegramApiClient).deleteWebhook(anyString());
 
         scheduler.goNotWebhookConNo();
 
-        ArgumentCaptor<TelegramWebhookCleanupTask> captor =
-                ArgumentCaptor.forClass(TelegramWebhookCleanupTask.class);
+        ArgumentCaptor<ChannelCleanupTask> captor =
+                ArgumentCaptor.forClass(ChannelCleanupTask.class);
         verify(cleanupTaskRepository).save(captor.capture());
         assertThat(captor.getValue().isResolved()).isFalse();
         assertThat(captor.getValue().getAttempts()).isEqualTo(2);
@@ -188,32 +183,18 @@ class TelegramMaintenanceSchedulerTest {
 
     @Test
     void goWebhookConNo_tokenDangDuocKenhKhacDung_thiKhongGo() {
-        when(cleanupTaskRepository.findByResolvedFalseAndAttemptsLessThan(anyInt()))
+        when(cleanupTaskRepository.findByChannelTypeAndResolvedFalseAndAttemptsLessThan(eq(ChannelType.TELEGRAM), anyInt()))
                 .thenReturn(List.of(cleanupTask(1)));
         when(secretCipher.fingerprint("123456:AAEtoken")).thenReturn("van-tay");
-        when(tenantChannelRepository.findFirstByBotTokenFingerprint("van-tay"))
+        when(tenantChannelRepository.findFirstByIdentityFingerprint("TELEGRAM", "van-tay"))
                 .thenReturn(java.util.Optional.of(TenantChannel.builder().id("kenh-moi").build()));
 
         scheduler.goNotWebhookConNo();
 
         verify(telegramApiClient, never()).deleteWebhook(anyString());
-        ArgumentCaptor<TelegramWebhookCleanupTask> captor =
-                ArgumentCaptor.forClass(TelegramWebhookCleanupTask.class);
+        ArgumentCaptor<ChannelCleanupTask> captor =
+                ArgumentCaptor.forClass(ChannelCleanupTask.class);
         verify(cleanupTaskRepository).save(captor.capture());
         assertThat(captor.getValue().isResolved()).isTrue();
-    }
-
-    @Test
-    void donDauVetCu_xoaTheoMocThoiGian() {
-        when(inboundUpdateRepository.deleteProcessedBefore(org.mockito.ArgumentMatchers.any())).thenReturn(5);
-
-        scheduler.donDauVetInboundCu();
-
-        verify(inboundUpdateRepository).deleteProcessedBefore(org.mockito.ArgumentMatchers.any());
-        verify(cleanupTaskRepository).deleteByResolvedTrueAndResolvedAtBefore(org.mockito.ArgumentMatchers.any());
-        verify(outboundDeliveryRepository).deleteByStatusCreatedBefore(
-                eq(List.of("SENT", "SKIPPED")), org.mockito.ArgumentMatchers.any());
-        verify(outboundDeliveryRepository).deleteByStatusCreatedBefore(
-                eq(List.of("FAILED")), org.mockito.ArgumentMatchers.any());
     }
 }

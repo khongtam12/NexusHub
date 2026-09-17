@@ -1,7 +1,5 @@
 package iuh.fit.channelservice.service;
 
-import iuh.fit.channelservice.dto.event.EmailChannelLifecycleEvent;
-import iuh.fit.channelservice.exception.EmailChannelConflictException;
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
 import iuh.fit.channelservice.dto.request.UpdateChannelRequest;
 import iuh.fit.channelservice.dto.response.ChannelStatusResponse;
@@ -12,44 +10,45 @@ import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
 import iuh.fit.channelservice.dto.response.TeamInboxResponse;
 import iuh.fit.channelservice.exception.ChannelNotFoundException;
+import iuh.fit.channelservice.lifecycle.ChannelLifecycleHandler;
+import iuh.fit.channelservice.lifecycle.ChannelLifecycleHandlers;
+import iuh.fit.channelservice.lifecycle.ChannelOperation;
+import iuh.fit.channelservice.lifecycle.EmailChannelHandler;
 import iuh.fit.channelservice.mapper.ChannelMapper;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
+import iuh.fit.channelservice.policy.ChannelConfigPolicies;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.client.ConversationClient;
 import iuh.fit.channelservice.client.WorkspaceClient;
-import iuh.fit.channelservice.model.TelegramWebhookCleanupTask;
-import iuh.fit.channelservice.repository.TelegramWebhookCleanupTaskRepository;
-import iuh.fit.channelservice.util.SecretCipher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.amqp.AmqpException;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
-import java.time.Instant;
 import java.util.Map;
 import java.util.stream.Collectors;
-import iuh.fit.channelservice.config.EmailChannelLifecycleRabbitConfig;
+
+/**
+ * Phần chung của vòng đời kênh. Logic riêng của từng loại kênh (Telegram, Email...) nằm
+ * trong {@link ChannelLifecycleHandler}; thứ tự gọi các hook được mô tả ở interface đó.
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class ChannelService {
 
-    static final String BOT_TOKEN_FINGERPRINT_INDEX = "ux_tenant_channels_bot_token_fingerprint";
+    static final String IDENTITY_FINGERPRINT_INDEX = "ux_tenant_channels_identity_fingerprint";
     private final TenantChannelRepository tenantChannelRepository;
     private final ChannelMapper channelMapper;
     private final WorkspaceClient workspaceClient;
     private final ConversationClient conversationClient;
-    private final RabbitTemplate rabbitTemplate;
     private final TelegramService telegramService;
-    private final SecretCipher secretCipher;
-    private final TelegramWebhookCleanupTaskRepository cleanupTaskRepository;
+    private final ChannelConfigPolicies configPolicies;
+    private final ChannelLifecycleHandlers lifecycleHandlers;
 
     private TenantChannel requireOwnedChannel(String id, String callerTenantId) {
         TenantChannel channel = tenantChannelRepository.findById(id)
@@ -64,86 +63,47 @@ public class ChannelService {
         return channel;
     }
 
-    private void assertBotTokenNotUsedElsewhere(String botToken, String currentChannelId) {
-        String fingerprint = secretCipher.fingerprint(botToken);
-        if (fingerprint == null) {
-            return;
-        }
-        tenantChannelRepository.findFirstByBotTokenFingerprint(fingerprint)
-                .filter(other -> currentChannelId == null || !currentChannelId.equals(other.getId()))
-                .ifPresent(other -> {
-                    log.warn("Từ chối dùng lại bot token: token này đã gắn cho channelId={} của tenant {}",
-                            other.getId(), other.getTenantId());
-                    throw duplicateBotTokenException();
-                });
-    }
-
-    private void enqueueWebhookCleanup(String channelId, String botToken, String botUsername) {
-        if (botToken == null || botToken.isBlank()) {
-            log.error("CHƯA gỡ được webhook của bot từng gắn với channelId={} và cũng không "
-                    + "còn token để thử lại. Cần gỡ thủ công bằng BotFather.", channelId);
-            return;
-        }
-        try {
-            cleanupTaskRepository.save(TelegramWebhookCleanupTask.builder()
-                    .previousChannelId(channelId)
-                    .botToken(botToken)
-                    .botUsername(botUsername)
-                    .createdAt(Instant.now())
-                    .attempts(1)
-                    .lastError("Gỡ webhook thất bại")
-                    .resolved(false)
-                    .build());
-            log.warn("Chưa gỡ được webhook của bot @{} (từng gắn với channelId={}). "
-                    + "Đã ghi vào danh sách cần gỡ, job định kỳ sẽ thử lại.", botUsername, channelId);
-        } catch (Exception ex) {
-            log.error("CHƯA gỡ được webhook của bot @{} (từng gắn với channelId={}) và cũng không "
-                    + "ghi được việc cần gỡ: {}. Cần gỡ thủ công bằng BotFather.",
-                    botUsername, channelId, ex.getMessage());
-        }
-    }
-
-    private void retireBotWebhook(String channelId, String botToken, String botUsername) {
-        if (botToken == null || botToken.isBlank()) {
-            return;
-        }
-        if (!telegramService.unregisterWebhookByToken(botToken, channelId)) {
-            enqueueWebhookCleanup(channelId, botToken, botUsername);
-        }
-    }
-
-    private IllegalArgumentException duplicateBotTokenException() {
-        return new IllegalArgumentException(
-                "Bot token này đã được kết nối ở một kênh khác. "
-                        + "Mỗi bot Telegram chỉ dùng được cho một kênh, "
-                        + "vì Telegram chỉ giữ một webhook cho mỗi bot.");
-    }
-
     private TenantChannel saveChannel(TenantChannel channel) {
         try {
             return tenantChannelRepository.save(channel);
         } catch (DataIntegrityViolationException ex) {
-            if (isBotTokenFingerprintViolation(ex)) {
-                log.warn("Hai request cùng đăng ký một bot token, unique index đã chặn: channelId={}",
+            if (isIdentityFingerprintViolation(ex)) {
+                log.warn("Hai request cùng đăng ký một danh tính kênh, unique index đã chặn: channelId={}",
                         channel.getId());
-                throw duplicateBotTokenException();
+                throw lifecycleHandlers.forType(channel.getChannelType()).duplicateIdentityException();
             }
             throw ex;
         }
     }
 
-    private boolean isBotTokenFingerprintViolation(DataIntegrityViolationException ex) {
+    private boolean isIdentityFingerprintViolation(DataIntegrityViolationException ex) {
         String message = ex.getMostSpecificCause().getMessage();
-        return message != null && message.contains(BOT_TOKEN_FINGERPRINT_INDEX);
+        return message != null && message.contains(IDENTITY_FINGERPRINT_INDEX);
     }
 
-    private void syncBotTokenFingerprint(TenantChannel channel, Map<String, Object> config) {
-        if (channel.getChannelType() != ChannelType.TELEGRAM) {
-            channel.setBotTokenFingerprint(null);
+    /**
+     * Ghi lại dấu vân tay danh tính của kênh vào config, là thứ unique index dựa vào để
+     * chặn hai kênh cùng dùng một bot. Luôn gán map mới thay vì sửa tại chỗ: config có thể
+     * là map bất biến hoặc chính là map mà Hibernate đang giữ làm bản chụp.
+     */
+    private void syncIdentityFingerprint(TenantChannel channel) {
+        Map<String, Object> config = channel.getConfig() != null ? new HashMap<>(channel.getConfig()) : new HashMap<>();
+        String fingerprint = lifecycleHandlers.forType(channel.getChannelType()).identityFingerprint(config);
+        if (fingerprint == null) {
+            config.remove(ChannelConfigPolicies.IDENTITY_FINGERPRINT);
+        } else {
+            config.put(ChannelConfigPolicies.IDENTITY_FINGERPRINT, fingerprint);
+        }
+        channel.setConfig(config);
+    }
+
+    private void clearIdentityFingerprint(TenantChannel channel) {
+        if (channel.getConfig() == null || !channel.getConfig().containsKey(ChannelConfigPolicies.IDENTITY_FINGERPRINT)) {
             return;
         }
-        channel.setBotTokenFingerprint(
-                secretCipher.fingerprint(configString(config, TelegramService.CONFIG_BOT_TOKEN)));
+        Map<String, Object> config = new HashMap<>(channel.getConfig());
+        config.remove(ChannelConfigPolicies.IDENTITY_FINGERPRINT);
+        channel.setConfig(config);
     }
 
     private String requireCallerTenant(String callerTenantId) {
@@ -157,20 +117,15 @@ public class ChannelService {
         request.setTenantId(requireCallerTenant(callerTenantId));
 
         Map<String, Object> config = request.getConfig() != null ? new HashMap<>(request.getConfig()) : new HashMap<>();
+        // Cùng lý do với updateChannel: khoá hệ thống do client gửi lên (ví dụ webhookSecret)
+        // sẽ được registerWebhook dùng lại nguyên văn nếu không bỏ đi ở đây.
+        config.keySet().removeAll(configPolicies.systemOnlyKeys());
         if (request.getDomain() != null) config.put("domain", request.getDomain());
         if (request.getTargetInboxId() != null) config.put("targetInboxId", request.getTargetInboxId());
 
-        if (request.getChannelType() == ChannelType.TELEGRAM) {
-            assertBotTokenNotUsedElsewhere(configString(config, TelegramService.CONFIG_BOT_TOKEN), null);
-        }
-
-        if (request.getChannelType() == ChannelType.EMAIL) {
-            validateEmailConfig(config);
-            config.putIfAbsent("mailboxEmail", config.get("email"));
-            config.putIfAbsent("replyTo", config.get("email"));
-            normalizeEmailConfig(config);
-            assertMailboxNotUsedByAnotherChannel(config, null);
-        }
+        ChannelLifecycleHandler handler = lifecycleHandlers.forType(request.getChannelType());
+        ChannelOperation op = ChannelOperation.forCreate(request.getChannelType(), config);
+        handler.validateAndNormalize(op);
 
         TenantChannel tenantChannel = TenantChannel.builder()
                 .tenantId(request.getTenantId())
@@ -180,11 +135,11 @@ public class ChannelService {
                 .isActive(true)
                 .build();
 
-        syncBotTokenFingerprint(tenantChannel, config);
+        syncIdentityFingerprint(tenantChannel);
         TenantChannel savedTenantChannel = saveChannel(tenantChannel);
         String channelId = savedTenantChannel.getId();
+        op.setChannel(savedTenantChannel);
 
-        boolean webhookRegistered = false;
         try {
             // STEP 2 (T2): Gọi workspace-service để lưu TẤT CẢ các Domain vào tenant_domain (isVerified = true)
             String domainInput = request.getDomain();
@@ -214,28 +169,21 @@ public class ChannelService {
                 conversationClient.mapChannelToInbox(request.getTenantId(), targetInboxId, channelId);
             }
 
-            // STEP 4 (T4): Kênh Telegram cần đăng ký webhook với Bot API. Token sai thì
-            // bước này ném lỗi và saga rollback, tránh để lại kênh chết trong DB.
-            if (savedTenantChannel.getChannelType() == ChannelType.TELEGRAM) {
-                log.info("Saga Step 4: Registering Telegram webhook for channelId={}", channelId);
-                telegramService.registerWebhook(savedTenantChannel);
-                webhookRegistered = true;
-                savedTenantChannel = saveChannel(savedTenantChannel);
+            // STEP 4 (T4): Bước riêng của loại kênh (Telegram: đăng ký webhook). Lỗi ở đây
+            // cũng đi vào nhánh bồi hoàn, tránh để lại kênh chết trong DB.
+            handler.afterCreated(op);
+            if (op.isResaveRequested()) {
+                op.setChannel(saveChannel(op.getChannel()));
             }
+            op.setSavedChannel(op.getChannel());
 
-            publishEmailChannelLifecycleEvent(
-                    savedTenantChannel,
-                    "EMAIL_CHANNEL_CREATED",
-                    EmailChannelLifecycleRabbitConfig.CREATED_ROUTING_KEY
-            );
-            return channelMapper.toChannelResponse(savedTenantChannel);
+            handler.afterCreateSaved(op);
+            return channelMapper.toChannelResponse(op.getChannel());
 
         } catch (Exception ex) {
             log.error("❌ Saga Transaction Failed at Step 2/3! Initiating Rollback for channelId={}", channelId, ex);
 
-            if (webhookRegistered) {
-                telegramService.unregisterWebhook(savedTenantChannel);
-            }
+            handler.compensateCreate(op);
 
             try {
                 tenantChannelRepository.deleteById(channelId);
@@ -249,55 +197,7 @@ public class ChannelService {
             throw ex;
         }
     }
-    private void publishEmailChannelLifecycleEvent(
-            TenantChannel channel,
-            String eventType,
-            String routingKey
-    ) {
-        if (channel == null || channel.getChannelType() != ChannelType.EMAIL) {
-            return;
-        }
 
-        EmailChannelLifecycleEvent event = EmailChannelLifecycleEvent.builder()
-                .eventType(eventType)
-                .tenantId(channel.getTenantId())
-                .channelId(channel.getId())
-                .provider(readString(channel.getConfig(), "mailProvider"))
-                .mailboxEmail(readString(channel.getConfig(), "mailboxEmail"))
-                .active(channel.isActive())
-                .build();
-
-        if (event.getProvider() == null || event.getProvider().isBlank()
-                || event.getMailboxEmail() == null || event.getMailboxEmail().isBlank()) {
-            log.warn("[EMAIL_CHANNEL] Skip lifecycle event because provider/mailboxEmail is missing channelId={} eventType={}",
-                    channel.getId(),
-                    eventType);
-            return;
-        }
-
-        try {
-            rabbitTemplate.convertAndSend(
-                    EmailChannelLifecycleRabbitConfig.EXCHANGE,
-                    routingKey,
-                    event
-            );
-
-            log.info("[EMAIL_CHANNEL] Published lifecycle event type={} channelId={} tenantId={} provider={} mailboxEmail={} active={}",
-                    event.getEventType(),
-                    event.getChannelId(),
-                    event.getTenantId(),
-                    event.getProvider(),
-                    event.getMailboxEmail(),
-                    event.getActive());
-        } catch (AmqpException ex) {
-            // Do not delete a valid channel because RabbitMQ is temporarily unavailable.
-            // A transactional outbox/retry worker should be added for guaranteed delivery.
-            log.error("[EMAIL_CHANNEL] Could not publish lifecycle event channelId={} eventType={}",
-                    channel.getId(),
-                    eventType,
-                    ex);
-        }
-    }
     private String readString(Map<String, Object> config, String key) {
         if (config == null || config.get(key) == null) {
             return null;
@@ -305,141 +205,10 @@ public class ChannelService {
         return String.valueOf(config.get(key));
     }
 
-    private void normalizeEmailConfig(Map<String, Object> config) {
-        String email = normalizeEmail(readString(config, "email"));
-        String mailboxEmail = normalizeEmail(readString(config, "mailboxEmail"));
-        String replyTo = normalizeEmail(readString(config, "replyTo"));
-
-        if (email != null) {
-            config.put("email", email);
-        }
-        if (mailboxEmail == null && email != null) {
-            mailboxEmail = email;
-        }
-        if (mailboxEmail != null) {
-            config.put("mailboxEmail", mailboxEmail);
-        }
-        if (replyTo == null && email != null) {
-            replyTo = email;
-        }
-        if (replyTo != null) {
-            config.put("replyTo", replyTo);
-        }
-    }
-
-    private void assertMailboxNotUsedByAnotherActiveChannel(Map<String, Object> config, String excludeChannelId) {
-        String mailboxEmail = resolveMailboxEmail(config);
-
-        boolean alreadyActive = tenantChannelRepository.existsActiveEmailChannelByMailboxEmail(
-                mailboxEmail,
-                excludeChannelId
-        );
-
-        if (alreadyActive) {
-            throw new EmailChannelConflictException(
-                    "Mailbox email is already used by another active email channel"
-            );
-        }
-    }
-
-    private void assertMailboxNotUsedByAnotherChannel(Map<String, Object> config, String excludeChannelId) {
-        String mailboxEmail = resolveMailboxEmail(config);
-
-        boolean alreadyUsed = tenantChannelRepository.existsEmailChannelByMailboxEmail(
-                mailboxEmail,
-                excludeChannelId
-        );
-
-        if (alreadyUsed) {
-            throw new EmailChannelConflictException(
-                    "Mailbox email is already used by another email channel"
-            );
-        }
-    }
-
-    private String resolveMailboxEmail(Map<String, Object> config) {
-        String mailboxEmail = normalizeEmail(readString(config, "mailboxEmail"));
-        if (mailboxEmail == null || mailboxEmail.isBlank()) {
-            mailboxEmail = normalizeEmail(readString(config, "email"));
-        }
-
-        if (mailboxEmail == null || mailboxEmail.isBlank()) {
-            throw new IllegalArgumentException("Mailbox email is required");
-        }
-
-        return mailboxEmail;
-    }
-
     private String normalizeEmail(String email) {
-        if (email == null || email.isBlank()) {
-            return null;
-        }
-        return email.trim().toLowerCase();
+        return EmailChannelHandler.normalizeEmail(email);
     }
 
-    private void validateEmailConfig(Map<String, Object> config) {
-        if (config == null) {
-            throw new IllegalArgumentException("Email config is required");
-        }
-
-        String email = normalizeEmail(asString(config.get("email")));
-        String mailProvider = asString(config.get("mailProvider"));
-        String targetInboxId = asString(config.get("targetInboxId"));
-        String connectionStatus = asString(config.get("connectionStatus"));
-
-        if (email == null || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
-            throw new IllegalArgumentException("A valid mailbox email is required");
-        }
-        if (mailProvider == null || mailProvider.isBlank()) {
-            throw new IllegalArgumentException("Mail provider is required");
-        }
-        if (!("GMAIL".equalsIgnoreCase(mailProvider)
-                || "MICROSOFT_GRAPH".equalsIgnoreCase(mailProvider)
-                || "IMAP".equalsIgnoreCase(mailProvider))) {
-            throw new IllegalArgumentException("Supported providers are GMAIL, MICROSOFT_GRAPH, and IMAP");
-        }
-        if (targetInboxId == null || targetInboxId.isBlank()) {
-            throw new IllegalArgumentException("A Team Inbox is required for an email channel");
-        }
-        if (!"CONNECTED".equalsIgnoreCase(connectionStatus)) {
-            throw new IllegalArgumentException("Mailbox must be connected before creating an email channel");
-        }
-
-        if ("IMAP".equalsIgnoreCase(mailProvider)) {
-            String imapHost = asString(config.get("imapHost"));
-            Integer imapPort = asInteger(config.get("imapPort"));
-            String imapFolder = asString(config.get("imapFolder"));
-            if (imapHost == null || imapHost.isBlank()) {
-                throw new IllegalArgumentException("IMAP host is required");
-            }
-            if (imapPort == null || imapPort < 1 || imapPort > 65535) {
-                throw new IllegalArgumentException("IMAP port must be between 1 and 65535");
-            }
-            if (imapFolder == null || imapFolder.isBlank()) {
-                throw new IllegalArgumentException("IMAP folder is required");
-            }
-        }
-
-        config.put("email", email);
-    }
-
-    private String asString(Object value){
-        return value== null? null:String.valueOf(value);
-    }
-    private Integer asInteger(Object value){
-        if(value==null) {
-            return null;
-        }
-        if(value instanceof Number number) {
-            return number.intValue();
-        }
-        try{
-            return Integer.parseInt(String.valueOf(value));
-        }catch (Exception e){
-            return null;
-        }
-
-    }
     public List<ChannelResponse> getChannelsByTennant(String callerTenantId){
         // Kênh xoá chỉ bị đánh dấu deleted_at rồi chờ purge sau 30 ngày; không lọc thì
         // kênh đã xoá vẫn hiện trong trang cài đặt suốt thời gian đó.
@@ -583,13 +352,13 @@ public class ChannelService {
         }
 
         Map<String, Object> config = channel.getConfig() != null ? new HashMap<>(channel.getConfig()) : new HashMap<>();
-        String previousBotToken = configString(config, TelegramService.CONFIG_BOT_TOKEN);
+        Map<String, Object> previousConfig = new HashMap<>(config);
         if(request.getConfig() != null){
             Map<String, Object> incoming = new HashMap<>(request.getConfig());
 
-            incoming.keySet().removeAll(TelegramService.SYSTEM_ONLY_CONFIG_KEYS);
+            incoming.keySet().removeAll(configPolicies.systemOnlyKeys());
 
-            for (String secretKey : TelegramService.SECRET_CONFIG_KEYS) {
+            for (String secretKey : configPolicies.secretKeys()) {
                 Object incomingSecret = incoming.get(secretKey);
                 if (incomingSecret != null && String.valueOf(incomingSecret).contains(ChannelMapper.MASK)) {
                     incoming.remove(secretKey);
@@ -628,107 +397,47 @@ public class ChannelService {
             }
         }
 
-        boolean previousActive = channel.isActive();
-        boolean nextActive = request.getIsActive() != null ? request.getIsActive() : previousActive;
+        boolean nextActive = request.getIsActive() != null ? request.getIsActive() : channel.isActive();
+        ChannelLifecycleHandler handler = lifecycleHandlers.forType(channel.getChannelType());
+        ChannelOperation op = ChannelOperation.forUpdate(channel, config, previousConfig, nextActive);
 
-        if (channel.getChannelType() == ChannelType.EMAIL) {
-            config.putIfAbsent("mailboxEmail", config.get("email"));
-            config.putIfAbsent("replyTo", config.get("email"));
-            validateEmailConfig(config);
-            normalizeEmailConfig(config);
+        handler.validateAndNormalize(op);
 
-            if (nextActive) {
-                assertMailboxNotUsedByAnotherActiveChannel(config, channel.getId());
-            }
-        }
-
-        boolean wasActive = channel.isActive();
         if(request.getIsActive() != null){
             channel.setActive(request.getIsActive());
         }
 
         channel.setConfig(config);
 
-        boolean botChanged = false;
-        String previousBotUsername = configString(config, TelegramService.CONFIG_BOT_USERNAME);
-        if (channel.getChannelType() == ChannelType.TELEGRAM) {
-            String newBotToken = configString(config, TelegramService.CONFIG_BOT_TOKEN);
-            if (newBotToken != null && !newBotToken.isBlank() && !newBotToken.equals(previousBotToken)) {
-                assertBotTokenNotUsedElsewhere(newBotToken, channel.getId());
-                config.remove(TelegramService.CONFIG_WEBHOOK_SECRET);
-                botChanged = true;
-            }
-        }
+        handler.beforeUpdateSave(op);
 
-        boolean activeChanged = wasActive != channel.isActive();
-        boolean webhookRegistered = false;
-        if (channel.getChannelType() == ChannelType.TELEGRAM
-                && (botChanged || (activeChanged && telegramService.isConfigured(channel)))) {
-            if (channel.isActive()) {
-                telegramService.registerWebhook(channel);
-                webhookRegistered = true;
-            } else if (!botChanged) {
-                telegramService.unregisterWebhook(channel);
-            }
-        }
-
-        syncBotTokenFingerprint(channel, channel.getConfig());
+        syncIdentityFingerprint(channel);
         TenantChannel savedTenantChannel;
         try {
             savedTenantChannel = saveChannel(channel);
         } catch (RuntimeException ex) {
-            if (webhookRegistered) {
-                telegramService.unregisterWebhook(channel);
-            }
+            handler.onUpdateSaveFailed(op);
             throw ex;
         }
+        op.setSavedChannel(savedTenantChannel);
 
-        if (botChanged) {
-            retireBotWebhook(channel.getId(), previousBotToken, previousBotUsername);
-        }
-
-        if (activeChanged) {
-            publishEmailChannelLifecycleEvent(
-                    savedTenantChannel,
-                    "EMAIL_CHANNEL_STATUS_CHANGED",
-                    EmailChannelLifecycleRabbitConfig.STATUS_CHANGED_ROUTING_KEY
-            );
-        }
+        handler.afterUpdateSaved(op);
         return channelMapper.toChannelResponse(savedTenantChannel);
-    }
-
-    private String configString(Map<String, Object> config, String key) {
-        Object value = config != null ? config.get(key) : null;
-        return value != null ? String.valueOf(value) : null;
     }
 
     public ChannelResponse toggleChannelStatus(String id, String callerTenantId) {
         TenantChannel channel = requireOwnedChannel(id, callerTenantId);
         boolean nowActive = !channel.isActive();
+        ChannelLifecycleHandler handler = lifecycleHandlers.forType(channel.getChannelType());
+        ChannelOperation op = ChannelOperation.forExisting(channel, nowActive);
 
-        if (nowActive && channel.getChannelType() == ChannelType.EMAIL) {
-            assertMailboxNotUsedByAnotherActiveChannel(channel.getConfig(), channel.getId());
-        }
+        handler.beforeToggleSave(op);
 
         channel.setActive(nowActive);
 
-        // Tắt kênh mà vẫn để webhook thì Telegram cứ gửi tin về rồi bị từ chối: tin
-        // nhắn của khách mất lặng lẽ, log thì đầy lỗi. Tắt là gỡ hẳn webhook, bật lại
-        // thì đăng ký lại.
-        if (channel.getChannelType() == ChannelType.TELEGRAM && telegramService.isConfigured(channel)) {
-            if (nowActive) {
-                telegramService.registerWebhook(channel);
-            } else {
-                telegramService.unregisterWebhook(channel);
-            }
-        }
-
         TenantChannel updated = tenantChannelRepository.save(channel);
-        publishEmailChannelLifecycleEvent(
-                updated,
-                "EMAIL_CHANNEL_STATUS_CHANGED",
-                EmailChannelLifecycleRabbitConfig.STATUS_CHANGED_ROUTING_KEY
-        );
+        op.setSavedChannel(updated);
+        handler.afterToggleSaved(op);
         return channelMapper.toChannelResponse(updated);
     }
 
@@ -754,32 +463,23 @@ public class ChannelService {
 
     public void deleteChannel(String id, String callerTenantId) {
         TenantChannel channel = requireOwnedChannel(id, callerTenantId);
+        ChannelLifecycleHandler handler = lifecycleHandlers.forType(channel.getChannelType());
+        ChannelOperation op = ChannelOperation.forExisting(channel, false);
 
-        // Kênh chỉ bị xoá mềm, nhưng webhook phải gỡ ngay: để nguyên thì Telegram vẫn
-        // đẩy tin về một kênh đã ngừng phục vụ trong suốt 30 ngày chờ purge.
-        if (channel.getChannelType() == ChannelType.TELEGRAM) {
-            if (!telegramService.unregisterWebhook(channel)) {
-                enqueueWebhookCleanup(channel.getId(), telegramService.botTokenOf(channel),
-                        configString(channel.getConfig(), TelegramService.CONFIG_BOT_USERNAME));
-            }
-        }
+        handler.beforeDeleteSave(op);
 
         channel.setDeletedAt(LocalDateTime.now());
         channel.setActive(false);
         // Hàng xoá mềm vẫn nằm trong unique index dấu vân tay, nên nếu giữ nguyên thì
         // chính bot đó không nối lại được vào kênh mới cho tới khi purge sau 30 ngày,
         // và job dọn webhook sẽ tưởng token đang được dùng lại nên bỏ qua việc gỡ.
-        channel.setBotTokenFingerprint(null);
+        clearIdentityFingerprint(channel);
         TenantChannel updated = tenantChannelRepository.save(channel);
-        publishEmailChannelLifecycleEvent(
-                updated,
-                "EMAIL_CHANNEL_STATUS_CHANGED",
-                EmailChannelLifecycleRabbitConfig.STATUS_CHANGED_ROUTING_KEY
-        );
+        op.setSavedChannel(updated);
+        handler.afterDeleteSaved(op);
 
         log.info("[channel-service] Soft deleted channel id={}", id);
     }
-
 
     public EmailChannelVerificationResponse verifyEmailChannel(String email) {
         String normalizedEmail = normalizeEmail(extractEmailAddress(email));

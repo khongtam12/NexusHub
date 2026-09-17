@@ -16,7 +16,7 @@ import iuh.fit.channelservice.exception.InvalidWebhookSecretException;
 import iuh.fit.channelservice.exception.TelegramApiException;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
-import iuh.fit.channelservice.repository.TelegramConversationBindingRepository;
+import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,7 +31,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.IntConsumer;
 import java.util.regex.Pattern;
 
@@ -56,17 +55,6 @@ public class TelegramService {
     public static final String CONFIG_LAST_INBOUND_ERROR = "lastInboundError";
     public static final String CONFIG_LAST_INBOUND_ERROR_AT = "lastInboundErrorAt";
 
-    public static final Set<String> SECRET_CONFIG_KEYS = Set.of(
-            CONFIG_BOT_TOKEN,
-            CONFIG_WEBHOOK_SECRET);
-
-    public static final Set<String> SYSTEM_ONLY_CONFIG_KEYS = Set.of(
-            CONFIG_WEBHOOK_SECRET,
-            CONFIG_BOT_USERNAME,
-            CONFIG_WEBHOOK_REGISTERED_AT,
-            CONFIG_LAST_INBOUND_ERROR,
-            CONFIG_LAST_INBOUND_ERROR_AT);
-
     private static final String UNSUPPORTED_CONTENT_PLACEHOLDER = "[Loại tin nhắn chưa hỗ trợ]";
     private static final String DEFAULT_GUEST_NAME = "Khách vãng lai";
     private static final int MAX_STORED_ERROR_LENGTH = 500;
@@ -79,8 +67,8 @@ public class TelegramService {
     private final ContactClient contactClient;
     private final ConversationClient conversationClient;
     private final MessageClient messageClient;
-    private final TelegramDeliveryTracker deliveryTracker;
-    private final TelegramConversationBindingRepository bindingRepository;
+    private final ChannelDeliveryTracker deliveryTracker;
+    private final ChannelConversationBindingRepository bindingRepository;
 
     @Value("${telegram.webhook.public-base-url:}")
     private String webhookPublicBaseUrl;
@@ -138,14 +126,15 @@ public class TelegramService {
             return null;
         }
 
-        if (!deliveryTracker.claimInboundUpdate(channelId, update.getUpdateId())) {
+        String updateId = update.getUpdateId() != null ? String.valueOf(update.getUpdateId()) : null;
+        if (!deliveryTracker.claimInboundEvent(channelId, updateId)) {
             return null;
         }
 
         try {
             return persistInboundMessage(channel, channelId, sender, message);
         } catch (RuntimeException ex) {
-            deliveryTracker.releaseInboundUpdate(channelId, update.getUpdateId());
+            deliveryTracker.releaseInboundEvent(channelId, updateId);
             throw ex;
         }
     }

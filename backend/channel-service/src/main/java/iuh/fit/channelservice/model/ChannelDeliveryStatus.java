@@ -1,6 +1,6 @@
 package iuh.fit.channelservice.model;
 
-public enum TelegramDeliveryStatus {
+public enum ChannelDeliveryStatus {
 
     PENDING,
 

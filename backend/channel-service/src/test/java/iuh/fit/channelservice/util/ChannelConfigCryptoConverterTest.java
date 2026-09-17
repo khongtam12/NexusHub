@@ -1,11 +1,14 @@
 package iuh.fit.channelservice.util;
 
+import iuh.fit.channelservice.policy.ChannelConfigPolicies;
+import iuh.fit.channelservice.policy.TelegramConfigPolicy;
 import iuh.fit.channelservice.service.TelegramService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,7 +27,8 @@ class ChannelConfigCryptoConverterTest {
     void setUp() {
         cipher = new SecretCipher(KEY);
         cipher.initKey();
-        converter = new ChannelConfigCryptoConverter(cipher);
+        converter = new ChannelConfigCryptoConverter(cipher,
+                new ChannelConfigPolicies(List.of(new TelegramConfigPolicy())));
     }
 
     private Map<String, Object> config() {

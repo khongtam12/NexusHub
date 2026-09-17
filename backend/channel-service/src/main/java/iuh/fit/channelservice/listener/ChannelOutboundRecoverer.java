@@ -2,7 +2,7 @@ package iuh.fit.channelservice.listener;
 
 import iuh.fit.channelservice.client.MessageStatusNotifier;
 import iuh.fit.channelservice.dto.event.MessageCreatedEvent;
-import iuh.fit.channelservice.service.TelegramDeliveryTracker;
+import iuh.fit.channelservice.service.ChannelDeliveryTracker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.core.Message;
@@ -13,10 +13,10 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @RequiredArgsConstructor
 @Slf4j
-public class TelegramOutboundRecoverer extends RejectAndDontRequeueRecoverer {
+public class ChannelOutboundRecoverer extends RejectAndDontRequeueRecoverer {
 
     private final ObjectMapper objectMapper;
-    private final TelegramDeliveryTracker deliveryTracker;
+    private final ChannelDeliveryTracker deliveryTracker;
     private final MessageStatusNotifier statusNotifier;
 
     @Override

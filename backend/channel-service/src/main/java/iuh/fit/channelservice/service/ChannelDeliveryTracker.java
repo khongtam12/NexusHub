@@ -1,11 +1,11 @@
 package iuh.fit.channelservice.service;
 
-import iuh.fit.channelservice.model.TelegramDeliveryStatus;
-import iuh.fit.channelservice.model.TelegramInboundUpdate;
-import iuh.fit.channelservice.model.TelegramOutboundDelivery;
+import iuh.fit.channelservice.model.ChannelDeliveryStatus;
+import iuh.fit.channelservice.model.ChannelInboundEvent;
+import iuh.fit.channelservice.model.ChannelOutboundDelivery;
 import iuh.fit.channelservice.model.TenantChannel;
-import iuh.fit.channelservice.repository.TelegramInboundUpdateRepository;
-import iuh.fit.channelservice.repository.TelegramOutboundDeliveryRepository;
+import iuh.fit.channelservice.repository.ChannelInboundEventRepository;
+import iuh.fit.channelservice.repository.ChannelOutboundDeliveryRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -16,36 +16,37 @@ import java.util.Optional;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-public class TelegramDeliveryTracker {
+public class ChannelDeliveryTracker {
 
     private static final int MAX_STORED_ERROR_LENGTH = 500;
 
     private static final int STALE_PENDING_MINUTES = 5;
 
-    private final TelegramInboundUpdateRepository inboundRepository;
-    private final TelegramOutboundDeliveryRepository outboundRepository;
+    private final ChannelInboundEventRepository inboundRepository;
+    private final ChannelOutboundDeliveryRepository outboundRepository;
 
-    public boolean claimInboundUpdate(String channelId, Long updateId) {
-        if (updateId == null) {
+    /** Sự kiện không có mã định danh thì không chống trùng được, vẫn cho xử lý như trước. */
+    public boolean claimInboundEvent(String channelId, String externalEventId) {
+        if (externalEventId == null) {
             return true;
         }
-        String id = TelegramInboundUpdate.idOf(channelId, updateId);
-        boolean claimed = inboundRepository.tryClaim(id, channelId, updateId) > 0;
+        String id = ChannelInboundEvent.idOf(channelId, externalEventId);
+        boolean claimed = inboundRepository.tryClaim(id, channelId, externalEventId) > 0;
         if (!claimed) {
-            log.info("Bỏ qua update Telegram trùng: channelId={} updateId={}", channelId, updateId);
+            log.info("Bỏ qua sự kiện trùng: channelId={} externalEventId={}", channelId, externalEventId);
         }
         return claimed;
     }
 
-    public void releaseInboundUpdate(String channelId, Long updateId) {
-        if (updateId == null) {
+    public void releaseInboundEvent(String channelId, String externalEventId) {
+        if (externalEventId == null) {
             return;
         }
         try {
-            inboundRepository.release(TelegramInboundUpdate.idOf(channelId, updateId));
+            inboundRepository.release(ChannelInboundEvent.idOf(channelId, externalEventId));
         } catch (Exception ex) {
-            log.error("Không trả lại được quyền xử lý update {} của kênh {}: lần Telegram gửi lại "
-                    + "sẽ bị coi là trùng và tin nhắn này mất. Lỗi: {}", updateId, channelId, ex.getMessage());
+            log.error("Không trả lại được quyền xử lý sự kiện {} của kênh {}: lần nền tảng gửi lại "
+                    + "sẽ bị coi là trùng và tin nhắn này mất. Lỗi: {}", externalEventId, channelId, ex.getMessage());
         }
     }
 
@@ -75,7 +76,7 @@ public class TelegramDeliveryTracker {
 
     public int sentParts(String messageId) {
         try {
-            return outboundRepository.findById(messageId).map(TelegramOutboundDelivery::getSentParts).orElse(0);
+            return outboundRepository.findById(messageId).map(ChannelOutboundDelivery::getSentParts).orElse(0);
         } catch (Exception ex) {
             log.warn("Không tra được tiến độ gửi của messageId={}: {}", messageId, ex.getMessage());
             return 0;
@@ -90,24 +91,24 @@ public class TelegramDeliveryTracker {
         }
     }
 
-    public void markSent(String messageId, TenantChannel channel, String chatId) {
+    public void markSent(String messageId, TenantChannel channel, String recipientExternalId) {
         update(messageId, delivery -> {
-            delivery.setStatus(TelegramDeliveryStatus.SENT);
+            delivery.setStatus(ChannelDeliveryStatus.SENT);
             delivery.setChannel(channel);
-            delivery.setChatId(chatId);
+            delivery.setRecipientExternalId(recipientExternalId);
             delivery.setSentAt(Instant.now());
             delivery.setLastError(null);
         });
     }
 
-    public void markFailed(String messageId, TenantChannel channel, String chatId, String reason) {
+    public void markFailed(String messageId, TenantChannel channel, String recipientExternalId, String reason) {
         update(messageId, delivery -> {
-            delivery.setStatus(TelegramDeliveryStatus.FAILED);
+            delivery.setStatus(ChannelDeliveryStatus.FAILED);
             if (channel != null) {
                 delivery.setChannel(channel);
             }
-            if (chatId != null) {
-                delivery.setChatId(chatId);
+            if (recipientExternalId != null) {
+                delivery.setRecipientExternalId(recipientExternalId);
             }
             delivery.setLastError(abbreviate(reason));
         });
@@ -115,19 +116,19 @@ public class TelegramDeliveryTracker {
 
     public void markSkipped(String messageId, String reason) {
         update(messageId, delivery -> {
-            delivery.setStatus(TelegramDeliveryStatus.SKIPPED);
+            delivery.setStatus(ChannelDeliveryStatus.SKIPPED);
             delivery.setLastError(abbreviate(reason));
         });
     }
 
-    private void update(String messageId, java.util.function.Consumer<TelegramOutboundDelivery> mutation) {
+    private void update(String messageId, java.util.function.Consumer<ChannelOutboundDelivery> mutation) {
         try {
-            Optional<TelegramOutboundDelivery> found = outboundRepository.findById(messageId);
+            Optional<ChannelOutboundDelivery> found = outboundRepository.findById(messageId);
             if (found.isEmpty()) {
                 log.warn("Không tìm thấy bản ghi gửi cho messageId={}", messageId);
                 return;
             }
-            TelegramOutboundDelivery delivery = found.get();
+            ChannelOutboundDelivery delivery = found.get();
             mutation.accept(delivery);
             outboundRepository.save(delivery);
         } catch (Exception ex) {

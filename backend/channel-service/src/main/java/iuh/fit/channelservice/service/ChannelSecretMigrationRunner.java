@@ -1,8 +1,6 @@
 package iuh.fit.channelservice.service;
 
-import iuh.fit.channelservice.model.TelegramConversationBinding;
-import iuh.fit.channelservice.model.TelegramInboundUpdate;
-import iuh.fit.channelservice.model.TelegramOutboundDelivery;
+import iuh.fit.channelservice.policy.ChannelConfigPolicies;
 import iuh.fit.channelservice.util.SecretCipher;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.Query;
@@ -23,28 +21,11 @@ import java.util.Map;
 @Slf4j
 public class ChannelSecretMigrationRunner implements ApplicationRunner {
 
-    private static final List<String> SECRET_KEYS = List.of(
-            TelegramService.CONFIG_BOT_TOKEN,
-            TelegramService.CONFIG_WEBHOOK_SECRET);
-
-    static final List<ChannelForeignKey> CHANNEL_FOREIGN_KEYS = List.of(
-            new ChannelForeignKey("telegram_inbound_updates", TelegramInboundUpdate.CHANNEL_FK, "CASCADE",
-                    "DELETE FROM telegram_inbound_updates t"
-                            + " WHERE NOT EXISTS (SELECT 1 FROM tenant_channels c WHERE c.id = t.channel_id)"),
-            new ChannelForeignKey("telegram_outbound_deliveries", TelegramOutboundDelivery.CHANNEL_FK, "SET NULL",
-                    "UPDATE telegram_outbound_deliveries t SET channel_id = NULL WHERE t.channel_id IS NOT NULL"
-                            + " AND NOT EXISTS (SELECT 1 FROM tenant_channels c WHERE c.id = t.channel_id)"),
-            new ChannelForeignKey("telegram_conversation_bindings", TelegramConversationBinding.CHANNEL_FK, "CASCADE",
-                    "DELETE FROM telegram_conversation_bindings t"
-                            + " WHERE NOT EXISTS (SELECT 1 FROM tenant_channels c WHERE c.id = t.channel_id)"));
-
-    record ChannelForeignKey(String table, String name, String onDelete, String orphanCleanupSql) {
-    }
-
     private final EntityManager entityManager;
     private final SecretCipher secretCipher;
     private final ObjectMapper objectMapper;
     private final TransactionTemplate transactionTemplate;
+    private final ChannelConfigPolicies configPolicies;
 
     @Override
     public void run(ApplicationArguments args) {
@@ -67,29 +48,12 @@ public class ChannelSecretMigrationRunner implements ApplicationRunner {
         }
 
         try {
-            int filled = backfillBotTokenFingerprints();
-            if (filled > 0) {
-                log.info("Đã điền dấu vân tay bot token cho {} kênh", filled);
-            }
+            ensureIdentityFingerprintIndex();
         } catch (Exception ex) {
-            log.error("Không điền được dấu vân tay bot token: {}", ex.getMessage(), ex);
-        }
-
-        try {
-            ensureBotTokenFingerprintIndex();
-        } catch (Exception ex) {
-            log.error("Không tạo được unique index cho dấu vân tay bot token. Chặn trùng token vẫn "
+            log.error("Không tạo được unique index cho dấu vân tay danh tính kênh. Chặn trùng bot vẫn "
                     + "hoạt động ở tầng ứng dụng, nhưng khe hở đua thì chưa đóng. Nếu lỗi nói về vi "
                     + "phạm ràng buộc duy nhất thì đang có hai kênh dùng chung một bot, cần xử lý "
                     + "bằng tay. Lỗi: {}", ex.getMessage());
-        }
-
-        for (ChannelForeignKey fk : CHANNEL_FOREIGN_KEYS) {
-            try {
-                ensureChannelForeignKey(fk);
-            } catch (Exception ex) {
-                log.error("Không tạo được khoá ngoại {} trên {}: {}", fk.name(), fk.table(), ex.getMessage(), ex);
-            }
         }
     }
 
@@ -100,82 +64,26 @@ public class ChannelSecretMigrationRunner implements ApplicationRunner {
         return updated != null ? updated : 0;
     }
 
-    boolean ensureChannelForeignKey(ChannelForeignKey fk) {
-        Number existing = (Number) entityManager
-                .createNativeQuery("SELECT count(*) FROM pg_constraint WHERE conname = :name")
-                .setParameter("name", fk.name())
-                .getSingleResult();
-        if (existing.longValue() > 0) {
-            return false;
-        }
-        transactionTemplate.executeWithoutResult(status -> {
-            int cleaned = entityManager.createNativeQuery(fk.orphanCleanupSql()).executeUpdate();
-            if (cleaned > 0) {
-                log.warn("Đã dọn {} hàng của {} trỏ tới kênh không còn tồn tại trước khi tạo {}",
-                        cleaned, fk.table(), fk.name());
-            }
-            entityManager.createNativeQuery("ALTER TABLE " + fk.table() + " ADD CONSTRAINT " + fk.name()
-                    + " FOREIGN KEY (channel_id) REFERENCES tenant_channels (id) ON DELETE " + fk.onDelete())
-                    .executeUpdate();
-        });
-        log.info("Đã tạo khoá ngoại {} trên {}", fk.name(), fk.table());
-        return true;
-    }
-
-    void ensureBotTokenFingerprintIndex() {
+    /**
+     * Hibernate không sinh được index trên biểu thức JSONB nên phải tạo tay. Kèm
+     * channel_type để danh tính của hai loại kênh khác nhau không bao giờ đụng nhau.
+     */
+    void ensureIdentityFingerprintIndex() {
+        String key = ChannelConfigPolicies.IDENTITY_FINGERPRINT;
         transactionTemplate.executeWithoutResult(status -> entityManager.createNativeQuery(
-                "CREATE UNIQUE INDEX IF NOT EXISTS " + ChannelService.BOT_TOKEN_FINGERPRINT_INDEX
-                        + " ON tenant_channels (bot_token_fingerprint) "
-                        + "WHERE bot_token_fingerprint IS NOT NULL")
+                "CREATE UNIQUE INDEX IF NOT EXISTS " + ChannelService.IDENTITY_FINGERPRINT_INDEX
+                        + " ON tenant_channels (channel_type, (config ->> '" + key + "')) "
+                        + "WHERE config ->> '" + key + "' IS NOT NULL")
                 .executeUpdate());
     }
 
-    int backfillBotTokenFingerprints() {
-        Query select = entityManager.createNativeQuery(
-                "SELECT id, config::text FROM tenant_channels "
-                        + "WHERE channel_type = 'TELEGRAM' AND bot_token_fingerprint IS NULL "
-                        + "AND config ->> '" + TelegramService.CONFIG_BOT_TOKEN + "' IS NOT NULL");
-
-        @SuppressWarnings("unchecked")
-        List<Object[]> rows = select.getResultList();
-        int filled = 0;
-        for (Object[] row : rows) {
-            String id = String.valueOf(row[0]);
-            try {
-                Boolean done = transactionTemplate.execute(status -> fillFingerprint(id, String.valueOf(row[1])));
-                filled += Boolean.TRUE.equals(done) ? 1 : 0;
-            } catch (Exception ex) {
-                log.error("Không điền được dấu vân tay cho kênh {}: {}", id, ex.getMessage());
-            }
-        }
-        return filled;
-    }
-
-    private boolean fillFingerprint(String id, String rawConfig) {
-        if (rawConfig == null || rawConfig.isBlank()) {
-            return false;
-        }
-        @SuppressWarnings("unchecked")
-        Map<String, Object> config = objectMapper.readValue(rawConfig, Map.class);
-        if (!(config.get(TelegramService.CONFIG_BOT_TOKEN) instanceof String stored) || stored.isBlank()) {
-            return false;
-        }
-        String fingerprint = secretCipher.fingerprint(secretCipher.decrypt(stored));
-        if (fingerprint == null) {
-            return false;
-        }
-        Query update = entityManager.createNativeQuery(
-                "UPDATE tenant_channels SET bot_token_fingerprint = :fingerprint WHERE id = :id");
-        update.setParameter("fingerprint", fingerprint);
-        update.setParameter("id", id);
-        update.executeUpdate();
-        return true;
-    }
-
     int migratePlaintextSecrets() {
+        if (configPolicies.secretKeys().isEmpty()) {
+            return 0;
+        }
         String pattern = SecretCipher.PREFIX + "%";
         StringBuilder where = new StringBuilder();
-        for (String secretKey : SECRET_KEYS) {
+        for (String secretKey : configPolicies.secretKeys()) {
             if (where.length() > 0) {
                 where.append(" OR ");
             }
@@ -211,7 +119,7 @@ public class ChannelSecretMigrationRunner implements ApplicationRunner {
         Map<String, Object> updated = new LinkedHashMap<>(config);
 
         boolean changed = false;
-        for (String secretKey : SECRET_KEYS) {
+        for (String secretKey : configPolicies.secretKeys()) {
             if (updated.get(secretKey) instanceof String value
                     && !value.isEmpty()
                     && !secretCipher.isEncrypted(value)) {
