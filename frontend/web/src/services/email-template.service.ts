@@ -22,6 +22,7 @@ export interface EmailTemplate {
     bodyText?: string;
     variablesSchema?: EmailTemplateVariablesSchema;
     active: boolean;
+    attachments?: EmailTemplateAttachment[];
     createdAt?: string;
     updatedAt?: string;
 }
@@ -61,6 +62,7 @@ export interface EmailTemplatePayload {
     variablesSchema?: EmailTemplateVariablesSchema;
     active?: boolean;
     actorId?: string;
+    attachments?: EmailTemplateAttachment[];
 }
 
 export interface EmailTemplatePreviewPayload {
@@ -69,13 +71,59 @@ export interface EmailTemplatePreviewPayload {
     bodyText?: string;
     variables: Record<string, string>;
 }
+export interface EmailTemplateAttachment {
+    id?: string;
+    fileName: string;
+    mimeType: string;
+    fileSize: number;
+    storageKey: string;
+    fileUrl?: string;
+    contentId?: string;
+    inline: boolean;
+}
+
+function unwrapApiData<T>(responseData: unknown): T | undefined {
+    if (
+        responseData &&
+        typeof responseData === "object" &&
+        "data" in responseData
+    ) {
+        return (responseData as { data?: T }).data;
+    }
+
+    return responseData as T | undefined;
+}
+
+function emptyPage<T>(
+    page: number,
+    size: number
+): PageResponse<T> {
+    return {
+        items: [],
+        totalItems: 0,
+        page,
+        size,
+        totalPages: 0,
+        hasNext: false,
+        hasPrevious: false,
+    };
+}
 
 export const emailTemplateService = {
     async stats(tenantId: string): Promise<EmailTemplateStats> {
         const response = await apiClient.get(
             `/email/templates/stats?tenantId=${encodeURIComponent(tenantId)}`
         );
-        return response.data?.data;
+        return unwrapApiData<EmailTemplateStats>(response.data) ?? {
+            inactive: 0,
+            active: 0,
+            total: 0,
+            byType: {
+                AUTO_REPLY: 0,
+                MANUAL_REPLY: 0,
+                CUSTOM: 0,
+            },
+        };
     },
 
     async listPage(filter: EmailTemplateFilter): Promise<PageResponse<EmailTemplate>> {
@@ -95,29 +143,30 @@ export const emailTemplateService = {
         }
 
         const response = await apiClient.get(`/email/templates?${params.toString()}`);
-        console.log("template:", response.data?.data)
-        return response.data?.data;
+        const page = unwrapApiData<PageResponse<EmailTemplate>>(response.data);
+
+        return page?.items ? page : emptyPage<EmailTemplate>(filter.page, filter.size);
     },
 
     async create(payload: EmailTemplatePayload): Promise<EmailTemplate> {
         const response = await apiClient.post("/email/templates", payload);
-        return response.data?.data;
+        return unwrapApiData<EmailTemplate>(response.data) as EmailTemplate;
     },
 
     async update(id: string, payload: EmailTemplatePayload): Promise<EmailTemplate> {
         const response = await apiClient.put(`/email/templates/${id}`, payload);
-        return response.data?.data;
+        return unwrapApiData<EmailTemplate>(response.data) as EmailTemplate;
     },
 
     async toggle(id: string, tenantId: string, active: boolean): Promise<EmailTemplate> {
         const response = await apiClient.patch(
             `/email/templates/${id}/toggle?tenantId=${tenantId}&active=${active}`
         );
-        return response.data?.data;
+        return unwrapApiData<EmailTemplate>(response.data) as EmailTemplate;
     },
 
     async preview(payload: EmailTemplatePreviewPayload) {
         const response = await apiClient.post("/email/templates/preview", payload);
-        return response.data?.data;
+        return unwrapApiData(response.data);
     },
 };

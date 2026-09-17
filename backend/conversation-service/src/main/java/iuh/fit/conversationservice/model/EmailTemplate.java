@@ -1,5 +1,6 @@
 package iuh.fit.conversationservice.model;
 
+import iuh.fit.conversationservice.dto.common.EmailTemplateAttachmentDto;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -57,6 +58,11 @@ public class EmailTemplate {
 
     @Column(name = "updated_by")
     private String updatedBy;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "attachments", columnDefinition = "jsonb")
+    @Builder.Default
+    private List<EmailTemplateAttachmentDto> attachments = new ArrayList<>();
 
     @Enumerated(EnumType.STRING)
     @Column(name = "template_type", nullable = false)

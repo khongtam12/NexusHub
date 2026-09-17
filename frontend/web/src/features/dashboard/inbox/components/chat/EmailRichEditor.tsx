@@ -143,15 +143,15 @@ export function EmailRichEditor({
 
   useEffect(() => {
     if (editor && initialContent && editor.isEmpty) {
-      editor.commands.setContent(initialContent);
+      editor.commands.setContent(initialContent, { emitUpdate: false });
     }
   }, [editor, initialContent]);
 
   useEffect(() => {
     if (editor && resetKey > 0) {
-      editor.commands.clearContent(true);
+      editor.commands.setContent(initialContent || "", { emitUpdate: false });
     }
-  }, [editor, resetKey]);
+  }, [editor, initialContent, resetKey]);
 
   useEffect(() => {
     if (editor && insertText && insertTextKey > 0) {

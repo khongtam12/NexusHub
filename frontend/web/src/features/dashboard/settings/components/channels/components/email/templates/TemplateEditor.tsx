@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import {
     Pencil,
     Eye,
@@ -10,34 +9,86 @@ import {
     PowerOff,
     Trash2,
     Sparkles,
-    Zap, MessageSquare, Wrench,
+    Zap, MessageSquare, Wrench, Paperclip, ExternalLink,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { TYPE_META, LANGUAGES, VARIABLE_CHIPS, interpolate } from "./constants";
 import { FormField, FormSelect } from "./TemplateFormField";
 import type { TemplateEditorProps } from "./types";
-import type { EmailTemplateType } from "@/services/email-template.service";
+import type { EmailTemplateAttachment, EmailTemplateType } from "@/services/email-template.service";
 import { EmailRichEditor } from "@/features/dashboard/inbox/components/chat/EmailRichEditor";
-
-/* ── Icon map ────────────────────────────────────────────────────────── */
+import { useRef, useState } from "react";
+import { toast } from "@/components/ui/toast";
+import { useEmailAttachments } from "@/features/dashboard/shared/email/use-email-attachments";
+import { EmailAttachmentList } from "@/features/dashboard/shared/email/EmailAttachmentList";
+import { fileIcon, formatBytes } from "@/features/dashboard/shared/email/email-file-utils";
+import {
+    getPlainTextFromHtml,
+    hydrateCidImagesForEditor,
+    persistEditorImagesAsCid,
+} from "@/features/dashboard/shared/email/email-html-utils";
+/* Ã¢â€â‚¬Ã¢â€â‚¬ Icon map Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
 const ICON_MAP: Record<string, LucideIcon> = {
     Zap, MessageSquare, Wrench,
 };
 
-function htmlToPlainText(html: string) {
-    if (!html) return "";
+function SavedTemplateAttachmentList({
+    attachments = [],
+    onRemove,
+}: {
+    attachments?: EmailTemplateAttachment[];
+    onRemove: (id: string) => void;
+}) {
+    const visibleAttachments = attachments.filter((attachment) => !attachment.inline);
 
-    const normalized = html
-        .replace(/<br\s*\/?>/gi, "\n")
-        .replace(/<\/p>/gi, "\n")
-        .replace(/<\/div>/gi, "\n")
-        .replace(/<\/li>/gi, "\n");
+    if (visibleAttachments.length === 0) return null;
 
-    const document = new DOMParser().parseFromString(normalized, "text/html");
+    return (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+            {visibleAttachments.map((attachment) => {
+                const attachmentId = attachment.id || attachment.storageKey || attachment.fileName;
+                const href = attachment.fileUrl || "";
 
-    return document.body.textContent
-        ?.replace(/\n{3,}/g, "\n\n")
-        .trim() || "";
+                return (
+                    <div
+                        key={attachmentId}
+                        className="flex max-w-64 items-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] text-emerald-300"
+                    >
+                        <span>{fileIcon(attachment.mimeType || "")}</span>
+                        {href ? (
+                            <a
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex min-w-0 flex-1 items-center gap-1 hover:text-emerald-200"
+                                title={attachment.fileName}
+                            >
+                                <span className="truncate font-medium">
+                                    {attachment.fileName}
+                                </span>
+                                <ExternalLink className="h-3 w-3 shrink-0" />
+                            </a>
+                        ) : (
+                            <span className="min-w-0 flex-1 truncate font-medium" title={attachment.fileName}>
+                                {attachment.fileName}
+                            </span>
+                        )}
+                        <span className="shrink-0 text-[10px] text-slate-500">
+                            {formatBytes(attachment.fileSize || 0)}
+                        </span>
+                        <button
+                            type="button"
+                            onClick={() => onRemove(attachmentId)}
+                            className="ml-0.5 shrink-0 font-bold text-slate-500 transition-colors hover:text-red-400"
+                            title="Remove saved attachment"
+                        >
+                            ×
+                        </button>
+                    </div>
+                );
+            })}
+        </div>
+    );
 }
 
 function textToHtml(text: string) {
@@ -67,12 +118,63 @@ export function TemplateEditor({
 }: TemplateEditorProps) {
     const activeMeta = TYPE_META[form.templateType] || TYPE_META.AUTO_REPLY;
     const IconComponent = ICON_MAP[activeMeta.icon] ?? Wrench;
-    const editorInitialContent = form.bodyHtml || textToHtml(form.bodyText || "");
+    const editorInitialContent = hydrateCidImagesForEditor(
+        form.bodyHtml || textToHtml(form.bodyText || ""),
+        form.attachments ?? []
+    );
+    const previewHtml = hydrateCidImagesForEditor(form.bodyHtml || "", form.attachments ?? []);
+    const savedFileAttachments = (form.attachments ?? []).filter((attachment) => !attachment.inline);
+    const [draftUploadId] = useState(() => crypto.randomUUID());
     const [insertVariable, setInsertVariable] = useState({
         text: "",
         key: 0,
     });
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const templateUploadFolder = selected
+        ? `email/templates/${form.tenantId}/${selected.id}`
+        : `email/templates/${form.tenantId}/drafts/${draftUploadId}`;
+    const {
+        attachments,
+        uploading,
+        addPendingImage,
+        addFiles,
+        removeAttachment,
+        clearAttachments,
+        prepareHtmlAndUploadAttachments,
+    } = useEmailAttachments({ uploadFolder: templateUploadFolder });
 
+    const handleSave = async () => {
+        try {
+            const prepared = await prepareHtmlAndUploadAttachments(form.bodyHtml || "");
+            const persistedHtml = persistEditorImagesAsCid(prepared.htmlBody);
+            const saved = await onSave({
+                bodyHtml: persistedHtml,
+                bodyText: getPlainTextFromHtml(persistedHtml),
+                attachments: [
+                    ...(form.attachments ?? []),
+                    ...prepared.attachments,
+                ],
+            });
+            if (saved) {
+                clearAttachments();
+            }
+        } catch (error) {
+            toast.error(
+                error instanceof Error
+                    ? error.message
+                    : "Failed to prepare template attachments."
+            );
+        }
+    };
+
+    const removeSavedAttachment = (attachmentId: string) => {
+        onFormChange({
+            attachments: (form.attachments ?? []).filter((attachment) => {
+                const currentId = attachment.id || attachment.storageKey || attachment.fileName;
+                return currentId !== attachmentId;
+            }),
+        });
+    };
     return (
         <div className="flex flex-col flex-1 overflow-hidden  animate-in slide-in-from-right-4 duration-200 border-l border-[#242838]">
 
@@ -82,22 +184,22 @@ export function TemplateEditor({
             // style={{ backgroundColor: activeMeta.accent }}
             />
 
-            {/* ── Editor Header ──────────────────────────── */}
+            {/* Ã¢â€â‚¬Ã¢â€â‚¬ Editor Header Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */}
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#242838] bg-[#141824]">
                 <div className="flex items-center gap-3">
                     <div className="flex items-center gap-2">
-                        {/* <div
+                        <div
                             className="w-7 h-7 rounded-lg flex items-center justify-center text-white shadow-sm"
                             style={{ backgroundColor: `${activeMeta.accent}25`, color: activeMeta.accent }}
                         >
-                            {/* <IconComponent className="w-4 h-4" /> */}
-                        {/* </div> */}
+                            <IconComponent className="w-4 h-4" />
+                        </div>
                         <div>
                             <h3 className="text-sm font-semibold text-white leading-tight">
                                 {selected ? selected.name : "New Email Template"}
                             </h3>
                             <p className="text-[10px] text-slate-400">
-                                {selected ? `ID: ${selected.id.slice(0, 8)}…` : "Create custom automated response"}
+                                {selected ? `ID: ${selected.id.slice(0, 8)}â€¦` : "Create custom automated response"}
                             </p>
                         </div>
                     </div>
@@ -142,7 +244,7 @@ export function TemplateEditor({
                 </div>
             </div>
 
-            {/* ── EDIT TAB ──────────────────────────────── */}
+            {/* Ã¢â€â‚¬Ã¢â€â‚¬ EDIT TAB Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */}
             {editorTab === "edit" && (
                 <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
                     {/* Row 1: Name + Type */}
@@ -152,7 +254,7 @@ export function TemplateEditor({
                             required
                             value={form.name}
                             onChange={(v) => onFormChange({ name: v })}
-                            placeholder="e.g. Auto Reply — Support Inquiry"
+                            placeholder="e.g. Auto Reply â€” Support Inquiry"
                         />
                         <FormSelect
                             label="Template Type"
@@ -191,7 +293,7 @@ export function TemplateEditor({
                         <input
                             value={form.description || ""}
                             onChange={(e) => onFormChange({ description: e.target.value })}
-                            placeholder="Describe when and how this email template is triggered…"
+                            placeholder="Describe when and how this email template is triggeredâ€¦"
                             className="w-full rounded-xl border border-white/10 bg-[#0B0D14] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#73747a]/50 focus:ring-1 focus:ring-[#73747a]/20 transition"
                         />
                     </div>
@@ -228,25 +330,70 @@ export function TemplateEditor({
                         </div>
 
                         <EmailRichEditor
-                            key={selected?.id || "new-template"}
                             initialContent={editorInitialContent}
-                            resetKey={editorResetKey}
-                            placeholder="Write your email template..."
-                            insertText={insertVariable.text}
-                            insertTextKey={insertVariable.key}
-                            editorAreaClassName="min-h-[250px] "
                             onChange={(html) =>
                                 onFormChange({
                                     bodyHtml: html,
-                                    bodyText: htmlToPlainText(html),
+                                    bodyText: getPlainTextFromHtml(html),
                                 })
                             }
+                            onImageFile={addPendingImage}
+                            resetKey={editorResetKey}
+                            insertText={insertVariable.text}
+                            insertTextKey={insertVariable.key}
+                            placeholder="Write your email template..."
+                            editorAreaClassName="min-h-[300px] max-h-[460px]"
+                        />
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            multiple
+                            hidden
+                            onChange={(event) => {
+                                const files = Array.from(event.target.files || []);
+
+                                try {
+                                    const count = addFiles(files);
+                                    toast.success(`Added ${count} file(s).`);
+                                } catch (error) {
+                                    toast.error(error instanceof Error ? error.message : "Invalid file.");
+                                } finally {
+                                    event.target.value = "";
+                                }
+                            }}
+                        />
+
+                        <div className="mt-3 flex items-center gap-3">
+                            <button
+                                type="button"
+                                onClick={() => fileInputRef.current?.click()}
+                                disabled={uploading}
+                                className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-1.5 text-xs text-slate-300 hover:text-white hover:bg-white/5 disabled:opacity-50"
+                            >
+                                <Paperclip className="h-3.5 w-3.5" />
+                                {uploading ? "Uploading..." : "Attach file"}
+                            </button>
+                            {savedFileAttachments.length > 0 && (
+                                <span className="text-[11px] text-slate-500">
+                                    {savedFileAttachments.length} saved attachment(s)
+                                </span>
+                            )}
+                        </div>
+
+                        <SavedTemplateAttachmentList
+                            attachments={form.attachments}
+                            onRemove={removeSavedAttachment}
+                        />
+
+                        <EmailAttachmentList
+                            attachments={attachments}
+                            onRemove={removeAttachment}
                         />
                     </div>
                 </div>
             )}
 
-            {/* ── PREVIEW TAB ───────────────────────────── */}
+            {/* Ã¢â€â‚¬Ã¢â€â‚¬ PREVIEW TAB Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */}
             {editorTab === "preview" && (
                 <div className="flex-1 overflow-y-auto px-6 py-5">
                     {/* Sample-data badge */}
@@ -285,7 +432,7 @@ export function TemplateEditor({
                             <div className="w-8" />
                         </div>
                         <div className="p-6 bg-white min-h-[220px]">
-                            {form.bodyHtml ? (
+                            {previewHtml ? (
                                 <div
                                     className="prose prose-sm max-w-none text-slate-800"
                                     style={{
@@ -294,7 +441,7 @@ export function TemplateEditor({
                                         lineHeight: "1.6",
                                     }}
                                     dangerouslySetInnerHTML={{
-                                        __html: interpolate(form.bodyHtml),
+                                        __html: interpolate(previewHtml),
                                     }}
                                 />
                             ) : (
@@ -307,17 +454,17 @@ export function TemplateEditor({
                 </div>
             )}
 
-            {/* ── Action Bar ────────────────────────────── */}
+            {/* Ã¢â€â‚¬Ã¢â€â‚¬ Action Bar Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */}
             <div className="flex items-center justify-between px-6 py-4 border-t border-[#242838] bg-[#0E1018]">
                 {/* Left: Save + Cancel */}
                 <div className="flex items-center gap-3">
                     <button
-                        onClick={onSave}
-                        disabled={loading}
+                        onClick={handleSave}
+                        disabled={loading || uploading}
                         className="flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#F48A5B] to-[#FF7043] px-5 py-2.5 text-xs font-bold text-white shadow-[0_2px_12px_rgba(244,138,91,0.3)] transition-all hover:from-[#e07a4a] hover:to-[#f46030] hover:shadow-[0_4px_16px_rgba(244,138,91,0.4)] disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 cursor-pointer"
                     >
-                        {loading && <Loader2 className="w-3 h-3 animate-spin" />}
-                        {loading ? "Saving Template…" : "Save Template"}
+                        {(loading || uploading) && <Loader2 className="w-3 h-3 animate-spin" />}
+                        {loading || uploading ? "Saving Template..." : "Save Template"}
                     </button>
 
                     <button
