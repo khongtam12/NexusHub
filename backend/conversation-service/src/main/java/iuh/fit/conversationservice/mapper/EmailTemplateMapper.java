@@ -21,6 +21,7 @@ public interface EmailTemplateMapper {
                 .name(entity.getName())
                 .description(entity.getDescription())
                 .templateType(entity.getTemplateType())
+                .triggerContext(entity.getTriggerContext())
                 .language(entity.getLanguage())
                 .subject(entity.getSubject())
                 .bodyHtml(entity.getBodyHtml())

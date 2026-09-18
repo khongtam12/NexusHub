@@ -1,6 +1,6 @@
 package iuh.fit.channelservice.repository;
 
-import iuh.fit.channelservice.entity.TenantChannelSetting;
+import iuh.fit.channelservice.model.TenantChannelSetting;
 import iuh.fit.channelservice.model.ChannelType;
 import org.springframework.data.jpa.repository.JpaRepository;
 

@@ -150,6 +150,7 @@ export function EmailTemplatesPanel({ tenantId, currentUserId }: Props) {
             actorId: currentUserId,
             templateType:
                 activeType !== "ALL" ? (activeType as EmailTemplateType) : "AUTO_REPLY",
+            triggerContext: "GENERAL",
         });
         setEditorTab("edit");
         setEditorResetKey((key) => key + 1);
@@ -163,6 +164,7 @@ export function EmailTemplatesPanel({ tenantId, currentUserId }: Props) {
             name: template.name,
             description: template.description ?? "",
             templateType: template.templateType,
+            triggerContext: template.triggerContext ?? (template.templateType === "AUTO_REPLY" ? "GENERAL" : null),
             language: template.language ?? "en",
             subject: template.subject,
             bodyHtml: template.bodyHtml ?? "",
@@ -207,6 +209,7 @@ export function EmailTemplatesPanel({ tenantId, currentUserId }: Props) {
             active: nextForm.active ?? true,
             actorId: currentUserId,
             attachments: nextForm.attachments ?? [],
+            triggerContext: nextForm.templateType === "AUTO_REPLY" ? (nextForm.triggerContext ?? "GENERAL") : null,
         };
 
         try {

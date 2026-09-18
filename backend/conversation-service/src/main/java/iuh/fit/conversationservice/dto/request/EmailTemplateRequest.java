@@ -1,6 +1,7 @@
 package iuh.fit.conversationservice.dto.request;
 
 import iuh.fit.conversationservice.dto.common.EmailTemplateAttachmentDto;
+import iuh.fit.conversationservice.model.AutoReplyTriggerType;
 import iuh.fit.conversationservice.model.EmailTemplateType;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -23,6 +24,8 @@ public class EmailTemplateRequest {
 
     @NotNull
     private EmailTemplateType templateType;
+
+    private AutoReplyTriggerType triggerContext;
 
     private String language;
 

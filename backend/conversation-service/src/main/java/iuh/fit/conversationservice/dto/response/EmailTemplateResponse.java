@@ -1,6 +1,7 @@
 package iuh.fit.conversationservice.dto.response;
 
 import iuh.fit.conversationservice.dto.common.EmailTemplateAttachmentDto;
+import iuh.fit.conversationservice.model.AutoReplyTriggerType;
 import iuh.fit.conversationservice.model.EmailTemplateType;
 import lombok.Builder;
 import lombok.Data;
@@ -17,6 +18,7 @@ public class EmailTemplateResponse {
     private String name;
     private String description;
     private EmailTemplateType templateType;
+    private AutoReplyTriggerType triggerContext;
     private String language;
     private String subject;
     private String bodyHtml;

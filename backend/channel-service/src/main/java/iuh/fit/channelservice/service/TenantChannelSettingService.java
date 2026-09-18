@@ -1,7 +1,7 @@
 package iuh.fit.channelservice.service;
 
 import iuh.fit.channelservice.dto.response.TenantChannelSettingResponse;
-import iuh.fit.channelservice.entity.TenantChannelSetting;
+import iuh.fit.channelservice.model.TenantChannelSetting;
 import iuh.fit.channelservice.mapper.TenantChannelSettingMapper;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.repository.TenantChannelSettingRepository;

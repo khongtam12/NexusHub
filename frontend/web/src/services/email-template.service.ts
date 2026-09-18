@@ -5,9 +5,30 @@ export type EmailTemplateType =
     | "MANUAL_REPLY"
     | "CUSTOM";
 
+export type AutoReplyTriggerContext =
+    | "GENERAL"
+    | "ALWAYS"
+    | "FIRST_MESSAGE_ONLY"
+    | "OUTSIDE_OFFICE_HOURS"
+    | "HOLIDAY"
+    | "CUSTOM_RULE";
+
 export interface EmailTemplateVariablesSchema {
     variables: string[];
     [key: string]: unknown;
+}
+
+export interface EmailTemplateVariable {
+    key: string;
+    token: string;
+    label: string;
+    category: string;
+    description?: string;
+    example?: string;
+    required?: boolean;
+    templateTypes?: EmailTemplateType[];
+    triggerTypes?: string[];
+    scopeTypes?: string[];
 }
 
 export interface EmailTemplate {
@@ -16,6 +37,7 @@ export interface EmailTemplate {
     name: string;
     description?: string;
     templateType: EmailTemplateType;
+    triggerContext?: AutoReplyTriggerContext | null;
     language?: string;
     subject: string;
     bodyHtml?: string;
@@ -26,6 +48,7 @@ export interface EmailTemplate {
     createdAt?: string;
     updatedAt?: string;
 }
+
 export interface PageResponse<T> {
     items: T[];
     totalItems: number;
@@ -42,19 +65,23 @@ export interface EmailTemplateStats {
     total: number;
     byType: Record<EmailTemplateType, number>;
 }
+
 export interface EmailTemplateFilter {
     tenantId: string;
     templateType?: EmailTemplateType | "";
+    triggerContext?: AutoReplyTriggerContext | "";
     active?: boolean | "";
     search?: string;
     page: number;
     size: number;
 }
+
 export interface EmailTemplatePayload {
     tenantId: string;
     name: string;
     description?: string;
     templateType: EmailTemplateType;
+    triggerContext?: AutoReplyTriggerContext | null;
     language?: string;
     subject: string;
     bodyHtml?: string;
@@ -71,6 +98,7 @@ export interface EmailTemplatePreviewPayload {
     bodyText?: string;
     variables: Record<string, string>;
 }
+
 export interface EmailTemplateAttachment {
     id?: string;
     fileName: string;
@@ -138,6 +166,10 @@ export const emailTemplateService = {
             params.set("templateType", filter.templateType);
         }
 
+        if (filter.triggerContext) {
+            params.set("triggerContext", filter.triggerContext);
+        }
+
         if (filter.active !== "") {
             params.set("active", String(filter.active));
         }
@@ -165,8 +197,51 @@ export const emailTemplateService = {
         return unwrapApiData<EmailTemplate>(response.data) as EmailTemplate;
     },
 
+    /**
+     * Lấy danh sách template phù hợp để chọn khi tạo / sửa Auto Reply Rule.
+     * Server tự sắp xếp: exact triggerContext match trước, GENERAL sau.
+     */
+    async forRule(params: {
+        tenantId: string;
+        triggerContext?: AutoReplyTriggerContext | null;
+    }): Promise<EmailTemplate[]> {
+        const query = new URLSearchParams({ tenantId: params.tenantId });
+        if (params.triggerContext) {
+            query.set("triggerContext", params.triggerContext);
+        }
+        const response = await apiClient.get(`/email/templates/for-rule?${query.toString()}`);
+        return unwrapApiData<EmailTemplate[]>(response.data) ?? [];
+    },
+
     async preview(payload: EmailTemplatePreviewPayload) {
         const response = await apiClient.post("/email/templates/preview", payload);
         return unwrapApiData(response.data);
+    },
+
+    async variables(filter?: {
+        templateType?: EmailTemplateType;
+        triggerType?: string;
+        scopeType?: string;
+    }): Promise<EmailTemplateVariable[]> {
+        const params = new URLSearchParams();
+
+        if (filter?.templateType) {
+            params.set("templateType", filter.templateType);
+        }
+
+        if (filter?.triggerType) {
+            params.set("triggerType", filter.triggerType);
+        }
+
+        if (filter?.scopeType) {
+            params.set("scopeType", filter.scopeType);
+        }
+
+        const query = params.toString();
+        const response = await apiClient.get(
+            `/email/templates/variables${query ? `?${query}` : ""}`
+        );
+
+        return unwrapApiData<EmailTemplateVariable[]>(response.data) ?? [];
     },
 };

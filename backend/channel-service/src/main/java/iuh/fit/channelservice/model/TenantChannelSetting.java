@@ -1,6 +1,5 @@
-package iuh.fit.channelservice.entity;
+package iuh.fit.channelservice.model;
 
-import iuh.fit.channelservice.model.ChannelType;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;

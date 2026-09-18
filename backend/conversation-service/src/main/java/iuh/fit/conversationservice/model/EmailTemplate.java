@@ -68,6 +68,10 @@ public class EmailTemplate {
     @Column(name = "template_type", nullable = false)
     private EmailTemplateType templateType;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "trigger_context")
+    private AutoReplyTriggerType triggerContext;
+
     @OneToMany(mappedBy = "template", fetch = FetchType.LAZY)
     @Builder.Default
     private List<EmailAutoReplyRule> autoReplyRules = new ArrayList<>();

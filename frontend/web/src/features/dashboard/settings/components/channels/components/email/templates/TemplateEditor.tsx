@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import {
     Pencil,
@@ -12,12 +12,18 @@ import {
     Zap, MessageSquare, Wrench, Paperclip, ExternalLink,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { TYPE_META, LANGUAGES, VARIABLE_CHIPS, interpolate } from "./constants";
+import { TYPE_META, LANGUAGES, VARIABLE_CHIPS, SAMPLE_VARIABLES, interpolate } from "./constants";
 import { FormField, FormSelect } from "./TemplateFormField";
 import type { TemplateEditorProps } from "./types";
-import type { EmailTemplateAttachment, EmailTemplateType } from "@/services/email-template.service";
+import {
+    emailTemplateService,
+    type EmailTemplateAttachment,
+    type EmailTemplateType,
+    type EmailTemplateVariable,
+    type AutoReplyTriggerContext,
+} from "@/services/email-template.service";
 import { EmailRichEditor } from "@/features/dashboard/inbox/components/chat/EmailRichEditor";
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/toast";
 import { useEmailAttachments } from "@/features/dashboard/shared/email/use-email-attachments";
 import { EmailAttachmentList } from "@/features/dashboard/shared/email/EmailAttachmentList";
@@ -27,10 +33,19 @@ import {
     hydrateCidImagesForEditor,
     persistEditorImagesAsCid,
 } from "@/features/dashboard/shared/email/email-html-utils";
-/* Ã¢â€â‚¬Ã¢â€â‚¬ Icon map Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */
+
 const ICON_MAP: Record<string, LucideIcon> = {
     Zap, MessageSquare, Wrench,
 };
+
+const TRIGGER_CONTEXT_OPTIONS: { value: AutoReplyTriggerContext; label: string }[] = [
+    { value: "GENERAL", label: "General (any trigger)" },
+    { value: "ALWAYS", label: "Always" },
+    { value: "FIRST_MESSAGE_ONLY", label: "First message only" },
+    { value: "OUTSIDE_OFFICE_HOURS", label: "Outside office hours" },
+    { value: "HOLIDAY", label: "Holiday" },
+    { value: "CUSTOM_RULE", label: "Custom rule" },
+];
 
 function SavedTemplateAttachmentList({
     attachments = [],
@@ -129,6 +144,8 @@ export function TemplateEditor({
         text: "",
         key: 0,
     });
+    const [templateVariables, setTemplateVariables] = useState<EmailTemplateVariable[]>([]);
+    const [variablesLoading, setVariablesLoading] = useState(false);
     const fileInputRef = useRef<HTMLInputElement>(null);
     const templateUploadFolder = selected
         ? `email/templates/${form.tenantId}/${selected.id}`
@@ -142,6 +159,59 @@ export function TemplateEditor({
         clearAttachments,
         prepareHtmlAndUploadAttachments,
     } = useEmailAttachments({ uploadFolder: templateUploadFolder });
+
+    useEffect(() => {
+        let mounted = true;
+
+        setVariablesLoading(true);
+        emailTemplateService
+            .variables({
+                templateType: form.templateType,
+                triggerType: form.templateType === "AUTO_REPLY" && form.triggerContext
+                    ? form.triggerContext
+                    : undefined,
+            })
+            .then((variables) => {
+                if (mounted) {
+                    setTemplateVariables(variables);
+                }
+            })
+            .catch(() => {
+                if (mounted) {
+                    setTemplateVariables([]);
+                }
+            })
+            .finally(() => {
+                if (mounted) {
+                    setVariablesLoading(false);
+                }
+            });
+
+        return () => {
+            mounted = false;
+        };
+    }, [form.templateType, form.triggerContext]);
+
+    const variableChips = useMemo<EmailTemplateVariable[]>(() => {
+        if (templateVariables.length > 0) return templateVariables;
+
+        return VARIABLE_CHIPS.map((key) => ({
+            key,
+            token: `{{${key}}}`,
+            label: key,
+            category: "General",
+            example: SAMPLE_VARIABLES[key] ?? "",
+        }));
+    }, [templateVariables]);
+
+    const previewVariables = useMemo(
+        () =>
+            variableChips.reduce<Record<string, string>>((acc, variable) => {
+                acc[variable.key] = variable.example || SAMPLE_VARIABLES[variable.key] || variable.token;
+                return acc;
+            }, {}),
+        [variableChips]
+    );
 
     const handleSave = async () => {
         try {
@@ -254,7 +324,7 @@ export function TemplateEditor({
                             required
                             value={form.name}
                             onChange={(v) => onFormChange({ name: v })}
-                            placeholder="e.g. Auto Reply â€” Support Inquiry"
+                            placeholder="e.g. Auto Reply - Support Inquiry"
                         />
                         <FormSelect
                             label="Template Type"
@@ -263,9 +333,42 @@ export function TemplateEditor({
                                 value: k,
                                 label: v.label,
                             }))}
-                            onChange={(v) => onFormChange({ templateType: v as EmailTemplateType })}
+                            onChange={(v) => onFormChange({
+                                templateType: v as EmailTemplateType,
+                                triggerContext: v === "AUTO_REPLY" ? (form.triggerContext ?? "GENERAL") : null,
+                            })}
                         />
                     </div>
+
+                    {/* Trigger Context - only for AUTO_REPLY */}
+                    {form.templateType === "AUTO_REPLY" && (
+                        <div>
+                            <label className="block mb-1.5 text-xs font-semibold text-slate-300">
+                                Trigger Context
+                                <span className="ml-1 font-normal text-slate-500">(template nay dung cho trigger nao)</span>
+                            </label>
+                            <div className="flex flex-wrap gap-1.5">
+                                {TRIGGER_CONTEXT_OPTIONS.map((opt) => (
+                                    <button
+                                        key={opt.value}
+                                        type="button"
+                                        onClick={() => onFormChange({ triggerContext: opt.value })}
+                                        className={[
+                                            "rounded-lg border px-3 py-1.5 text-xs font-medium transition-all",
+                                            form.triggerContext === opt.value
+                                                ? "border-[#F48A5B]/60 bg-[#F48A5B]/15 text-[#F48A5B] shadow-[0_0_8px_rgba(244,138,91,0.2)]"
+                                                : "border-white/10 bg-white/5 text-slate-400 hover:border-white/20 hover:text-slate-200",
+                                        ].join(" ")}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </div>
+                            <p className="mt-1.5 text-[10px] text-slate-500">
+                                Chon "General" neu template co the dung cho nhieu loai trigger khac nhau.
+                            </p>
+                        </div>
+                    )}
 
                     {/* Row 2: Language + Subject */}
                     <div className="grid grid-cols-2 gap-4">
@@ -293,7 +396,7 @@ export function TemplateEditor({
                         <input
                             value={form.description || ""}
                             onChange={(e) => onFormChange({ description: e.target.value })}
-                            placeholder="Describe when and how this email template is triggeredâ€¦"
+                                                        placeholder="Describe when and how this email template is triggered..."
                             className="w-full rounded-xl border border-white/10 bg-[#0B0D14] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#73747a]/50 focus:ring-1 focus:ring-[#73747a]/20 transition"
                         />
                     </div>
@@ -311,20 +414,25 @@ export function TemplateEditor({
 
                         {/* Click-to-insert variable chips */}
                         <div className="flex flex-wrap gap-1.5 mb-2.5 p-2 rounded-xl bg-[#0B0D14]/80 border border-white/5">
-                            {VARIABLE_CHIPS.map((v) => (
+                            {variablesLoading && (
+                                <span className="px-2 py-1 text-[11px] text-slate-500">
+                                    Loading variables...
+                                </span>
+                            )}
+                            {variableChips.map((variable) => (
                                 <button
-                                    key={v}
+                                    key={variable.key}
                                     type="button"
                                     onClick={() =>
                                         setInsertVariable((current) => ({
-                                            text: `{{${v}}}`,
+                                            text: variable.token,
                                             key: current.key + 1,
                                         }))
                                     }
-                                    title={`Insert {{${v}}}`}
+                                    title={`${variable.label}${variable.description ? ` - ${variable.description}` : ""}`}
                                     className="rounded-md bg-[#181C2B] border border-[#2D3348] px-2 py-1 text-[11px] font-mono  hover:bg-[#2D3348]/10 hover:border-[rgb(118,120,130)]/50 transition-all active:scale-95 cursor-pointer shadow-sm"
                                 >
-                                    {`{{${v}}}`}
+                                    {variable.token}
                                 </button>
                             ))}
                         </div>
@@ -412,7 +520,7 @@ export function TemplateEditor({
                             Subject Line Output
                         </span>
                         <p className="mt-1 text-sm font-semibold text-white">
-                            {interpolate(form.subject) || (
+                            {interpolate(form.subject, previewVariables) || (
                                 <span className="text-slate-500 italic">No subject provided</span>
                             )}
                         </p>
@@ -441,7 +549,7 @@ export function TemplateEditor({
                                         lineHeight: "1.6",
                                     }}
                                     dangerouslySetInnerHTML={{
-                                        __html: interpolate(previewHtml),
+                                        __html: interpolate(previewHtml, previewVariables),
                                     }}
                                 />
                             ) : (
