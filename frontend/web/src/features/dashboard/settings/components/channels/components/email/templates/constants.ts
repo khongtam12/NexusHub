@@ -54,6 +54,10 @@ export const SAMPLE_VARIABLES: Record<string, string> = {
     workspace_name: "NexusHub",
     mailbox_email: "support@nexushub.io",
     response_time: "24 hours",
+    office_hours: "Mon-Fri, 08:00-17:00",
+    holiday_name: "New Year Holiday",
+    subject: "Need help with my order",
+    conversation_id: "03e2c0eb-5501-4d64-b60e-992e87b29618",
 };
 
 export const VARIABLE_CHIPS = Object.keys(SAMPLE_VARIABLES);
@@ -62,6 +66,7 @@ export const DEFAULT_TEMPLATE: Omit<EmailTemplatePayload, "tenantId"> = {
     name: "",
     description: "",
     templateType: "AUTO_REPLY",
+    triggerContext: "GENERAL",
     language: "en",
     subject: "We received your message",
     bodyHtml:
@@ -71,6 +76,9 @@ export const DEFAULT_TEMPLATE: Omit<EmailTemplatePayload, "tenantId"> = {
     active: true,
 };
 
-export function interpolate(text: string): string {
-    return text.replace(/\{\{(\w+)\}\}/g, (_, key) => SAMPLE_VARIABLES[key] ?? `{{${key}}}`);
+export function interpolate(
+    text: string,
+    variables: Record<string, string> = SAMPLE_VARIABLES
+): string {
+    return text.replace(/\{\{(\w+)\}\}/g, (_, key) => variables[key] ?? `{{${key}}}`);
 }

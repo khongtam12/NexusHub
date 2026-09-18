@@ -1,10 +1,13 @@
 package iuh.fit.conversationservice.dto.response;
 
+import iuh.fit.conversationservice.dto.common.EmailTemplateAttachmentDto;
+import iuh.fit.conversationservice.model.AutoReplyTriggerType;
 import iuh.fit.conversationservice.model.EmailTemplateType;
 import lombok.Builder;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 @Data
@@ -15,6 +18,7 @@ public class EmailTemplateResponse {
     private String name;
     private String description;
     private EmailTemplateType templateType;
+    private AutoReplyTriggerType triggerContext;
     private String language;
     private String subject;
     private String bodyHtml;
@@ -25,4 +29,5 @@ public class EmailTemplateResponse {
     private String updatedBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private List<EmailTemplateAttachmentDto> attachments;
 }

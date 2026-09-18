@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { X, Loader2, Trash2 } from "lucide-react";
 import { emailTemplateService, EmailTemplate } from "@/services/email-template.service";
+import type { AutoReplyTriggerContext } from "@/services/email-template.service";
 import { conversationService, TeamInboxDetail } from "@/services/conversation.service";
 import { channelService, EmailChannelResponse } from "@/services/channel.service";
 import { toast } from "@/components/ui/toast";
@@ -91,24 +92,25 @@ export function RuleFormPanel({
     });
   };
 
+  // triggerType của rule tương ứng triggerContext khi gọi API
+  const ruleTriggerContext = (form.triggerType ?? null) as AutoReplyTriggerContext | null;
+
   const loadTemplates = useCallback(async () => {
     if (!tenantId) return;
     try {
       setLoadingTemplates(true);
-      const result = await emailTemplateService.listPage({
+      const items = await emailTemplateService.forRule({
         tenantId,
-        templateType: "AUTO_REPLY",
-        active: true,
-        page: 0,
-        size: 100,
+        triggerContext: ruleTriggerContext,
       });
-      setTemplates(result.items);
+      setTemplates(items);
     } catch {
       toast.error("Failed to load templates.");
     } finally {
       setLoadingTemplates(false);
     }
-  }, [tenantId]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenantId, form.triggerType]);
 
   const loadInboxes = useCallback(async () => {
     if (!tenantId) return;
@@ -407,6 +409,11 @@ export function RuleFormPanel({
         {/* 5. Template */}
         <div>
           <SectionLabel>Response Template</SectionLabel>
+          {form.triggerType && (
+            <p className="mb-2 text-[10px] text-[#7A7D8E] leading-relaxed">
+              Showing templates for <span className="text-[#F48A5B] font-semibold">{form.triggerType.replace(/_/g, " ")}</span> trigger (exact match + General).
+            </p>
+          )}
           <TemplateSelect
             templates={templates}
             loading={loadingTemplates}
@@ -415,7 +422,7 @@ export function RuleFormPanel({
           />
           {templates.length === 0 && !loadingTemplates && (
             <p className="mt-2 text-[11px] text-[#F48A5B]/80 leading-relaxed">
-              No active AUTO_REPLY templates found. Please create one in Email Templates first.
+              No matching AUTO_REPLY templates found. Create one with Trigger Context = <strong>{form.triggerType?.replace(/_/g, " ") ?? "AUTO_REPLY"}</strong> or General.
             </p>
           )}
         </div>

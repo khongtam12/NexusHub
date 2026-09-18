@@ -9,21 +9,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 
-/**
- * Gom khai báo khoá config của mọi loại kênh.
- *
- * Trả về hợp của tất cả các kênh chứ không tách theo loại: converter không biết dòng
- * đang đọc thuộc loại kênh nào, và việc che / chặn một khoá bí mật ở cả những kênh
- * không dùng nó thì vô hại, còn bỏ sót thì lộ secret.
- */
 @Component
 public class ChannelConfigPolicies {
 
-    /**
-     * Dấu vân tay danh tính của kênh (Telegram: HMAC của bot token), dùng cho unique
-     * index chặn hai kênh cùng một bot. Chung cho mọi kênh nên luôn là khoá hệ thống và
-     * luôn bị giấu; không mã hoá vì index phải so sánh được giá trị.
-     */
+
     public static final String IDENTITY_FINGERPRINT = "identityFingerprint";
 
     private final Set<String> secretKeys;

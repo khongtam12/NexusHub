@@ -5,6 +5,7 @@ import iuh.fit.conversationservice.client.ContactServiceClient;
 import iuh.fit.conversationservice.config.RabbitMQConfig;
 import iuh.fit.conversationservice.dto.event.EmailInboundEvent;
 import iuh.fit.conversationservice.dto.event.EmailOutboundEvent;
+import iuh.fit.conversationservice.dto.request.EmailReplyAttachment;
 import iuh.fit.conversationservice.dto.response.ContactResponse;
 import iuh.fit.conversationservice.model.*;
 import iuh.fit.conversationservice.repository.EmailAutoReplyLogRepository;
@@ -90,12 +91,11 @@ public class EmailAutoReplyService {
                 .inReplyTo(inboundEvent.getMessageId())
                 .references(buildReferences(inboundEvent))
                 .replyToMessageId(inboundEvent.getMessageId())
-                .attachments(List.of())
+                .attachments(mapTemplateAttachments(template))
                 .build();
 
         try {
             rabbitTemplate.convertAndSend(RabbitMQConfig.EMAIL_OUTBOUND_QUEUE, outboundEvent);
-
             logRepository.save(EmailAutoReplyLog.builder()
                     .tenantId(conversation.getTenantId())
                     .conversation(conversation)
@@ -129,7 +129,25 @@ public class EmailAutoReplyService {
                     conversation.getId(), rule.getId(), error);
         }
     }
+    private List<EmailReplyAttachment> mapTemplateAttachments(EmailTemplate template) {
+        if (template.getAttachments() == null || template.getAttachments().isEmpty()) {
+            return List.of();
+        }
 
+        return template.getAttachments().stream()
+                .map(attachment -> {
+                    EmailReplyAttachment replyAttachment = new EmailReplyAttachment();
+                    replyAttachment.setFileName(attachment.getFileName());
+                    replyAttachment.setMimeType(attachment.getMimeType());
+                    replyAttachment.setFileSize(attachment.getFileSize() == null ? 0L : attachment.getFileSize());
+                    replyAttachment.setStorageKey(attachment.getStorageKey());
+                    replyAttachment.setContentId(attachment.getContentId());
+                    replyAttachment.setInline(Boolean.TRUE.equals(attachment.getInline()));
+                    replyAttachment.setDisposition(Boolean.TRUE.equals(attachment.getInline()) ? "inline" : "attachment");
+                    return replyAttachment;
+                })
+                .toList();
+    }
     private Map<String, String> buildVariablesSafely(
             Conversation conversation,
             EmailInboundEvent event

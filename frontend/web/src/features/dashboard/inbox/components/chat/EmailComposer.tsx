@@ -3,16 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { EmailRichEditor } from "./EmailRichEditor";
-import { storageService } from "@/services/storage.service";
 import { apiClient } from "@/services/api";
 import { EmailReplyTarget } from "../../utils/email-reply-target";
+import { useEmailAttachments } from "@/features/dashboard/shared/email/use-email-attachments";
+import { EmailAttachmentList } from "@/features/dashboard/shared/email/EmailAttachmentList";
+import { getPlainTextFromHtml } from "@/features/dashboard/shared/email/email-html-utils";
 
-type PendingEmailAttachment = {
-    id: string;
-    file: File;
-    inline: boolean;
-    previewUrl: string;
-};
 
 type EmailComposerProps = {
     conversationId: string;
@@ -59,19 +55,8 @@ const resolveOutboundSubject = (
     return buildReplySubject(replyTarget.subject || originalSubject);
 };
 
-function formatBytes(bytes: number): string {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
-function fileIcon(contentType: string): string {
-    if (contentType.startsWith("image/")) return "🖼️";
-    if (contentType === "application/pdf") return "📄";
-    if (contentType.includes("word")) return "📝";
-    if (contentType.includes("sheet") || contentType.includes("excel")) return "📊";
-    return "📎";
-}
+
 
 
 interface FieldRowProps {
@@ -120,6 +105,15 @@ export function EmailComposer({
     onCancelReply,
     onSent,
 }: EmailComposerProps) {
+    const {
+        attachments,
+        uploading,
+        addPendingImage,
+        addFiles,
+        removeAttachment,
+        clearAttachments,
+        prepareHtmlAndUploadAttachments,
+    } = useEmailAttachments();
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const [to, setTo] = useState(extractEmailAddress(customerEmail || ""));
@@ -130,9 +124,9 @@ export function EmailComposer({
         replyTarget ? buildReplySubject(replyTarget.subject || originalSubject) : ""
     );
     const [htmlBody, setHtmlBody] = useState("");
-    const [attachments, setAttachments] = useState<PendingEmailAttachment[]>([]);
+    // const [attachments, setAttachments] = useState<PendingEmailAttachment[]>([]);
     const [sending, setSending] = useState(false);
-    const [uploading, setUploading] = useState(false);
+    // const [uploading, setUploading] = useState(false);
     const [editorResetKey, setEditorResetKey] = useState(0);
 
     useEffect(() => {
@@ -154,7 +148,7 @@ export function EmailComposer({
             toast.error("One or more email addresses are invalid.");
             return false;
         }
-        const stripped = getPlainText(htmlBody);
+        const stripped = getPlainTextFromHtml(htmlBody);
         if (!stripped) {
             toast.error("Email content is required.");
             return false;
@@ -163,112 +157,27 @@ export function EmailComposer({
     };
 
     // Files stay local while the agent is composing. S3 upload starts only on Send.
-    const addPendingImage = (file: File, id: string) => {
-        setAttachments((current) => [
-            ...current,
-            {
-                id,
-                file,
-                inline: true,
-                previewUrl: URL.createObjectURL(file),
-            },
-        ]);
-    };
+
 
     const handleFilesSelected = (e: React.ChangeEvent<HTMLInputElement>) => {
         const files = Array.from(e.target.files || []);
         if (files.length === 0) return;
 
-        const maxFileSize = 25 * 1024 * 1024;
-        const invalidFile = files.find((f) => f.size > maxFileSize);
-        if (invalidFile) {
-            toast.error(`${invalidFile.name} exceeds the 25MB limit.`);
+        try {
+            const count = addFiles(files);
+            toast.success(`Added ${count} file(s).`);
+        } catch (error) {
+            toast.error(error instanceof Error ? error.message : "Invalid file.");
+        } finally {
             e.target.value = "";
-            return;
         }
-
-        const pendingFiles = files.map((file) => ({
-            id: crypto.randomUUID(),
-            file,
-            inline: false,
-            previewUrl: URL.createObjectURL(file),
-        }));
-
-        setAttachments((current) => [...current, ...pendingFiles]);
-        toast.success(`Added ${pendingFiles.length} file(s).`);
-        e.target.value = "";
     };
 
-    const removeAttachment = (id: string) => {
-        setAttachments((current) => {
-            const item = current.find((attachment) => attachment.id === id);
-            if (item) URL.revokeObjectURL(item.previewUrl);
-            return current.filter((attachment) => attachment.id !== id);
-        });
-    };
 
-    const getPlainText = (html: string) => {
-        const document = new DOMParser().parseFromString(html, "text/html");
-        return document.body.textContent?.trim() ?? "";
-    };
 
-    const prepareOutboundContent = async () => {
-        const document = new DOMParser().parseFromString(htmlBody, "text/html");
-        const images = Array.from(document.querySelectorAll("img[data-upload-id]"));
-        const referencedIds = new Set(
-            images
-                .map((image) => image.getAttribute("data-upload-id"))
-                .filter((id): id is string => Boolean(id))
-        );
 
-        const filesToUpload = attachments.filter(
-            (attachment) => !attachment.inline || referencedIds.has(attachment.id)
-        );
 
-        const uploaded = await Promise.all(
-            filesToUpload.map(async (attachment) => {
-                const result = await storageService.uploadViaPresignedUrl(
-                    attachment.file
-                );
 
-                return {
-                    attachment,
-                    storageKey: result.id,
-                    fileUrl: result.url,
-                    contentId: attachment.inline
-                        ? `img-${attachment.id}`
-                        : undefined,
-                };
-            })
-        );
-
-        const uploadedById = new Map(
-            uploaded.map((item) => [item.attachment.id, item])
-        );
-
-        images.forEach((image) => {
-            const id = image.getAttribute("data-upload-id");
-            const item = id ? uploadedById.get(id) : undefined;
-            if (!item?.contentId) return;
-
-            image.setAttribute("src", `cid:${item.contentId}`);
-            image.removeAttribute("data-upload-id");
-        });
-
-        return {
-            htmlBody: document.body.innerHTML,
-            textBody: getPlainText(document.body.innerHTML),
-            attachments: uploaded.map((item) => ({
-                fileName: item.attachment.file.name,
-                mimeType:
-                    item.attachment.file.type || "application/octet-stream",
-                fileSize: item.attachment.file.size,
-                storageKey: item.storageKey,
-                contentId: item.contentId,
-                inline: item.attachment.inline,
-            })),
-        };
-    };
 
 
     const handleSend = async () => {
@@ -276,9 +185,8 @@ export function EmailComposer({
 
         try {
             setSending(true);
-            setUploading(true);
             const recipients = buildRecipients();
-            const outbound = await prepareOutboundContent();
+            const outbound = await prepareHtmlAndUploadAttachments(htmlBody);
             const outboundSubject = resolveOutboundSubject(
                 subject,
                 replyTarget,
@@ -291,7 +199,7 @@ export function EmailComposer({
                 bcc: parseEmails(bcc),
                 subject: outboundSubject,
                 htmlBody: outbound.htmlBody,
-                textBody: outbound.textBody,
+                textBody: getPlainTextFromHtml(outbound.htmlBody),
                 inReplyTo: replyTarget?.providerMessageId || originalMessageId || undefined,
                 references:
                     replyTarget?.references ||
@@ -308,10 +216,7 @@ export function EmailComposer({
             setCc("");
             setBcc("");
             setEditorResetKey((value) => value + 1);
-            attachments.forEach((attachment) => {
-                URL.revokeObjectURL(attachment.previewUrl);
-            });
-            setAttachments([]);
+            clearAttachments();
             toast.success("Email sent successfully! ✉️");
             onCancelReply?.();
             onSent?.();
@@ -319,12 +224,11 @@ export function EmailComposer({
             console.error("[EmailComposer] send failed", error);
             toast.error(error instanceof Error ? error.message : "Failed to send email.");
         } finally {
-            setUploading(false);
             setSending(false);
         }
     };
 
-    const stripped = getPlainText(htmlBody);
+    const stripped = getPlainTextFromHtml(htmlBody);
     const canSend = !sending
         && !uploading
         && stripped.length > 0
@@ -416,31 +320,11 @@ export function EmailComposer({
             </div>
 
             {/* Attachments list */}
-            {attachments.filter((attachment) => !attachment.inline).length > 0 && (
-                <div className="mx-3 mb-2 flex flex-wrap gap-1.5">
-                    {attachments
-                        .filter((attachment) => !attachment.inline)
-                        .map((att) => (
-                            <div
-                                key={att.id}
-                                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-500/10 border border-indigo-500/25 text-[11px] text-indigo-300 max-w-50"
-                            >
-                                <span>{fileIcon(att.file.type || "")}</span>
-                                <span className="truncate font-medium flex-1">{att.file.name}</span>
-                                <span className="text-[10px] text-slate-500 shrink-0">
-                                    {formatBytes(att.file.size)}
-                                </span>
-                                <button
-                                    onClick={() => removeAttachment(att.id)}
-                                    className="ml-0.5 text-slate-500 hover:text-red-400 font-bold transition-colors shrink-0"
-                                    title="Remove attachment"
-                                >
-                                    ✕
-                                </button>
-                            </div>
-                        ))}
-                </div>
-            )}
+            <EmailAttachmentList
+                attachments={attachments}
+                onRemove={removeAttachment}
+                className="mx-3 mb-2"
+            />
 
             {/* Hidden file input */}
             <input
@@ -470,12 +354,6 @@ export function EmailComposer({
                         <><span>📎</span> Attach</>
                     )}
                 </button>
-
-                {attachments.filter((attachment) => !attachment.inline).length > 0 && (
-                    <span className="text-[10px] text-slate-500">
-                        {attachments.filter((attachment) => !attachment.inline).length} attachments
-                    </span>
-                )}
 
                 <div className="flex-1" />
 

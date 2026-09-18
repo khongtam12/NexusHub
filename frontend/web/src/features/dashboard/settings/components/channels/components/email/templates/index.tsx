@@ -89,7 +89,7 @@ export function EmailTemplatesPanel({ tenantId, currentUserId }: Props) {
                 active,
             });
             setTemplates((prev) => {
-                const nextItems = result.items ?? [];
+                const nextItems = result?.items ?? [];
                 if (!isLoadMore) return nextItems;
 
                 const merged = new Map(prev.map((template) => [template.id, template]));
@@ -145,10 +145,12 @@ export function EmailTemplatesPanel({ tenantId, currentUserId }: Props) {
             bodyHtml: "",
             bodyText: "",
             variablesSchema: { variables: [] },
+            attachments: [],
             active: true,
             actorId: currentUserId,
             templateType:
                 activeType !== "ALL" ? (activeType as EmailTemplateType) : "AUTO_REPLY",
+            triggerContext: "GENERAL",
         });
         setEditorTab("edit");
         setEditorResetKey((key) => key + 1);
@@ -162,15 +164,18 @@ export function EmailTemplatesPanel({ tenantId, currentUserId }: Props) {
             name: template.name,
             description: template.description ?? "",
             templateType: template.templateType,
+            triggerContext: template.triggerContext ?? (template.templateType === "AUTO_REPLY" ? "GENERAL" : null),
             language: template.language ?? "en",
             subject: template.subject,
             bodyHtml: template.bodyHtml ?? "",
             bodyText: template.bodyText ?? "",
             variablesSchema: template.variablesSchema ?? { variables: [] },
+            attachments: template.attachments ?? [],
             active: template.active,
             actorId: currentUserId,
         });
         setEditorTab("edit");
+        setEditorResetKey((key) => key + 1);
         setShowEditor(true);
     };
 
@@ -187,21 +192,24 @@ export function EmailTemplatesPanel({ tenantId, currentUserId }: Props) {
     };
 
     /* ── Save (create or update) ──────────────────────────────────── */
-    const handleSave = async () => {
-        if (!form.name.trim()) { toast.error("Template name is required."); return; }
-        if (!form.subject.trim()) { toast.error("Subject is required."); return; }
+    const handleSave = async (patch?: Partial<EmailTemplatePayload>) => {
+        const nextForm = { ...form, ...patch };
+        if (!nextForm.name.trim()) { toast.error("Template name is required."); return false; }
+        if (!nextForm.subject.trim()) { toast.error("Subject is required."); return false; }
         const payload: EmailTemplatePayload = {
-            ...form,
+            ...nextForm,
             tenantId,
-            name: form.name.trim(),
-            description: form.description ?? "",
-            language: form.language || "en",
-            subject: form.subject.trim(),
-            bodyHtml: form.bodyHtml ?? "",
-            bodyText: form.bodyText ?? "",
-            variablesSchema: buildVariablesSchema(form),
-            active: form.active ?? true,
+            name: nextForm.name.trim(),
+            description: nextForm.description ?? "",
+            language: nextForm.language || "en",
+            subject: nextForm.subject.trim(),
+            bodyHtml: nextForm.bodyHtml ?? "",
+            bodyText: nextForm.bodyText ?? "",
+            variablesSchema: buildVariablesSchema(nextForm),
+            active: nextForm.active ?? true,
             actorId: currentUserId,
+            attachments: nextForm.attachments ?? [],
+            triggerContext: nextForm.templateType === "AUTO_REPLY" ? (nextForm.triggerContext ?? "GENERAL") : null,
         };
 
         try {
@@ -213,15 +221,18 @@ export function EmailTemplatesPanel({ tenantId, currentUserId }: Props) {
                 );
                 toast.success("Template updated.");
                 resetEditorForm();
+                return true;
             } else {
                 const created = await emailTemplateService.create(payload);
                 setTemplates((prev) => [created, ...prev]);
                 toast.success("Template created.");
                 resetEditorForm();
+                return true;
             }
         } catch (error) {
             console.error("[EmailTemplatesPanel] save failed", error);
             toast.error("Failed to save template.");
+            return false;
         } finally {
             setSaving(false);
         }

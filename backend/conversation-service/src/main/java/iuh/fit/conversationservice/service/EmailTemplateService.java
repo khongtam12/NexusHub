@@ -1,9 +1,11 @@
 package iuh.fit.conversationservice.service;
 
+import iuh.fit.conversationservice.dto.common.EmailTemplateAttachmentDto;
 import iuh.fit.conversationservice.dto.request.EmailTemplatePreviewRequest;
 import iuh.fit.conversationservice.dto.request.EmailTemplateRequest;
 import iuh.fit.conversationservice.dto.response.*;
 import iuh.fit.conversationservice.mapper.EmailTemplateMapper;
+import iuh.fit.conversationservice.model.AutoReplyTriggerType;
 import iuh.fit.conversationservice.model.EmailTemplate;
 import iuh.fit.conversationservice.model.EmailTemplateType;
 import iuh.fit.conversationservice.repository.EmailTemplateRepository;
@@ -45,6 +47,10 @@ public class EmailTemplateService {
                 .name(clean(request.getName()))
                 .description(clean(request.getDescription()))
                 .templateType(normalizeTemplateType(request.getTemplateType()))
+                .triggerContext(normalizeTriggerContext(
+                        request.getTemplateType(),
+                        request.getTriggerContext()
+                ))
                 .language(defaultValue(request.getLanguage(), "en"))
                 .subject(clean(request.getSubject()))
                 .bodyHtml(clean(request.getBodyHtml()))
@@ -53,6 +59,7 @@ public class EmailTemplateService {
                 .active(request.getActive() == null || request.getActive())
                 .createdBy(clean(request.getActorId()))
                 .updatedBy(clean(request.getActorId()))
+                .attachments(defaultAttachments(request.getAttachments()))
                 .build();
 
         return mapper.toResponse(repository.save(template));
@@ -68,12 +75,16 @@ public class EmailTemplateService {
         template.setName(clean(request.getName()));
         template.setDescription(clean(request.getDescription()));
         template.setTemplateType(normalizeTemplateType(request.getTemplateType()));
+        template.setTriggerContext(normalizeTriggerContext(
+                request.getTemplateType(),
+                request.getTriggerContext()
+        ));
         template.setLanguage(defaultValue(request.getLanguage(), "en"));
         template.setSubject(clean(request.getSubject()));
         template.setBodyHtml(clean(request.getBodyHtml()));
         template.setBodyText(clean(request.getBodyText()));
         template.setVariablesSchema(defaultVariablesSchema(request.getVariablesSchema()));
-
+        template.setAttachments(defaultAttachments(request.getAttachments()));
         if (request.getActive() != null) {
             template.setActive(request.getActive());
         }
@@ -81,6 +92,11 @@ public class EmailTemplateService {
         template.setUpdatedBy(clean(request.getActorId()));
 
         return mapper.toResponse(repository.save(template));
+    }
+    private List<EmailTemplateAttachmentDto> defaultAttachments(
+            List<EmailTemplateAttachmentDto> attachments
+    ) {
+        return attachments == null ? List.of() : attachments;
     }
     public EmailTemplateResponse toggle(String id, String tenantId, boolean active) {
         EmailTemplate template = repository.findById(id)
@@ -127,6 +143,7 @@ public class EmailTemplateService {
     public PageResponse<EmailTemplateResponse> listPage(
             String tenantId,
             EmailTemplateType templateType,
+            AutoReplyTriggerType triggerContext,
             Boolean active,
             String search,
             int page,
@@ -144,6 +161,7 @@ public class EmailTemplateService {
         Page<EmailTemplate> result = repository.searchTemplates(
                 tenantId,
                 templateType,
+                triggerContext,
                 active,
                 clean(search).trim(),
                 pageable
@@ -158,6 +176,18 @@ public class EmailTemplateService {
                 .hasNext(result.hasNext())
                 .hasPrevious(result.hasPrevious())
                 .build();
+    }
+
+    /**
+     * Trả về danh sách template phù hợp để chọn khi tạo / sửa Auto Reply Rule.
+     * - Nếu triggerContext != null: trả về exact match + GENERAL, exact trước.
+     * - Nếu triggerContext == null: trả về toàn bộ AUTO_REPLY active.
+     */
+    public List<EmailTemplateResponse> listForRule(String tenantId, AutoReplyTriggerType triggerContext) {
+        return repository.findForRule(tenantId, triggerContext)
+                .stream()
+                .map(mapper::toResponse)
+                .toList();
     }
 
     private String clean(String value) {
@@ -178,6 +208,15 @@ public class EmailTemplateService {
         }
 
         return templateType;
+    }
+
+    private AutoReplyTriggerType normalizeTriggerContext(
+            EmailTemplateType templateType,
+            AutoReplyTriggerType triggerContext
+    ) {
+        return normalizeTemplateType(templateType) == EmailTemplateType.AUTO_REPLY
+                ? triggerContext
+                : null;
     }
 
 
