@@ -5,7 +5,7 @@ import iuh.fit.channelservice.dto.response.EmailChannelVerificationResponse;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
-import iuh.fit.channelservice.service.TelegramService;
+import iuh.fit.channelservice.policy.ChannelConfigPolicies;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,7 +14,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
@@ -23,13 +22,12 @@ public class ChannelMapper {
 
     public static final String MASK = "****";
 
-    private static final Set<String> SECRET_CONFIG_KEYS = TelegramService.SECRET_CONFIG_KEYS;
-
     @Value("${SCRIPT_EMBEDING:http://192.168.100.187:8080/widget.js}")
     private String script;
 
     private final WorkspaceClient workspaceClient;
     private final StringRedisTemplate redisTemplate;
+    private final ChannelConfigPolicies configPolicies;
 
     public ChannelResponse toChannelResponse(TenantChannel tenantChannel) {
         // Snippet nhúng chỉ có nghĩa với Web Widget; kênh khác không cần tra appId
@@ -106,8 +104,8 @@ public class ChannelMapper {
             return config;
         }
         Map<String, Object> masked = new HashMap<>(config);
-        masked.remove(TelegramService.CONFIG_WEBHOOK_SECRET);
-        for (String key : SECRET_CONFIG_KEYS) {
+        masked.keySet().removeAll(configPolicies.hiddenKeys());
+        for (String key : configPolicies.secretKeys()) {
             Object value = masked.get(key);
             if (value != null) {
                 masked.put(key, mask(String.valueOf(value)));

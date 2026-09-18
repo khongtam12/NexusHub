@@ -26,7 +26,19 @@ public interface TenantChannelRepository extends JpaRepository<TenantChannel, St
 
     List<TenantChannel> findByChannelType(ChannelType channelType);
 
-    Optional<TenantChannel> findFirstByBotTokenFingerprint(String botTokenFingerprint);
+    /**
+     * Tìm kênh (kể cả đã xoá mềm nhưng chưa bỏ dấu vân tay) đang giữ một danh tính,
+     * ví dụ một bot Telegram. Cùng điều kiện với unique index
+     * ux_tenant_channels_identity_fingerprint.
+     */
+    @Query(value = """
+            SELECT * FROM tenant_channels
+            WHERE channel_type = :channelType
+              AND config ->> 'identityFingerprint' = :fingerprint
+            LIMIT 1
+            """, nativeQuery = true)
+    Optional<TenantChannel> findFirstByIdentityFingerprint(@Param("channelType") String channelType,
+            @Param("fingerprint") String fingerprint);
 
     @Modifying
     @Transactional

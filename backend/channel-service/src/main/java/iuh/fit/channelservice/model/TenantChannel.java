@@ -39,9 +39,6 @@ public class TenantChannel {
     @Column(name = "config", columnDefinition = "jsonb")
     private Map<String, Object> config;
 
-    @Column(name = "bot_token_fingerprint", length = 64)
-    private String botTokenFingerprint;
-
     @Column(name = "is_active", nullable = false)
     private boolean isActive;
 

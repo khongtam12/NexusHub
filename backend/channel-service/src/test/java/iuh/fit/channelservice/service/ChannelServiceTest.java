@@ -8,21 +8,27 @@ import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
 import iuh.fit.channelservice.exception.ChannelNotFoundException;
 import iuh.fit.channelservice.exception.TelegramApiException;
+import iuh.fit.channelservice.lifecycle.ChannelLifecycleHandlers;
+import iuh.fit.channelservice.lifecycle.EmailChannelHandler;
+import iuh.fit.channelservice.lifecycle.TelegramChannelHandler;
 import iuh.fit.channelservice.mapper.ChannelMapper;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
-import iuh.fit.channelservice.model.TelegramWebhookCleanupTask;
-import iuh.fit.channelservice.repository.TelegramWebhookCleanupTaskRepository;
+import iuh.fit.channelservice.model.ChannelCleanupTask;
+import iuh.fit.channelservice.policy.ChannelConfigPolicies;
+import iuh.fit.channelservice.policy.TelegramConfigPolicy;
+import iuh.fit.channelservice.repository.ChannelCleanupTaskRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.util.SecretCipher;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 import java.util.HashMap;
 import java.util.List;
@@ -54,7 +60,7 @@ class ChannelServiceTest {
     @Mock
     private TelegramService telegramService;
     @Mock
-    private TelegramWebhookCleanupTaskRepository cleanupTaskRepository;
+    private ChannelCleanupTaskRepository cleanupTaskRepository;
 
     @Spy
     private SecretCipher secretCipher = cipherThat();
@@ -66,8 +72,25 @@ class ChannelServiceTest {
         return cipher;
     }
 
-    @InjectMocks
+    @Mock
+    private RabbitTemplate rabbitTemplate;
+
+    private final ChannelConfigPolicies configPolicies = new ChannelConfigPolicies(List.of(new TelegramConfigPolicy()));
+
     private ChannelService channelService;
+
+    /**
+     * Handler thật dựng trên các mock: các test dưới đây kiểm tra hành vi của cả luồng
+     * (ChannelService + handler), không phải từng mảnh riêng.
+     */
+    @BeforeEach
+    void setUp() {
+        ChannelLifecycleHandlers handlers = new ChannelLifecycleHandlers(List.of(
+                new TelegramChannelHandler(tenantChannelRepository, telegramService, secretCipher, cleanupTaskRepository),
+                new EmailChannelHandler(tenantChannelRepository, rabbitTemplate)));
+        channelService = new ChannelService(tenantChannelRepository, channelMapper, workspaceClient,
+                conversationClient, telegramService, configPolicies, handlers);
+    }
 
     private String vanTay(String botToken) {
         return secretCipher.fingerprint(botToken);
@@ -139,6 +162,44 @@ class ChannelServiceTest {
     }
 
     /**
+     * registerWebhook giữ lại webhookSecret đang có trong config. Nếu lúc tạo kênh không
+     * bỏ khoá hệ thống thì client tự chọn được secret, và ai biết secret đó cũng giả được
+     * update gửi vào webhook của kênh.
+     */
+    @Test
+    void createChannel_khongChoClientTuDatKeyHeThong() {
+        Map<String, Object> config = new HashMap<>();
+        config.put(TelegramService.CONFIG_BOT_TOKEN, "123456:AAEtoken");
+        config.put(TelegramService.CONFIG_WEBHOOK_SECRET, "secret-client-tu-dat");
+        config.put(TelegramService.CONFIG_BOT_USERNAME, "bot_gia");
+        config.put(TelegramService.CONFIG_LAST_INBOUND_ERROR, "lỗi giả");
+        config.put("targetInboxId", "inbox-1");
+        CreateChannelRequest request = CreateChannelRequest.builder()
+                .tenantId(TENANT_ID)
+                .channelType(ChannelType.TELEGRAM)
+                .displayName("Bot hỗ trợ")
+                .config(config)
+                .build();
+        java.util.concurrent.atomic.AtomicReference<Map<String, Object>> configLucDangKy =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        when(tenantChannelRepository.save(any(TenantChannel.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+        org.mockito.Mockito.doAnswer(invocation -> {
+            TenantChannel arg = invocation.getArgument(0);
+            configLucDangKy.set(new HashMap<>(arg.getConfig()));
+            return null;
+        }).when(telegramService).registerWebhook(any(TenantChannel.class));
+
+        channelService.createChannel(request, TENANT_ID);
+
+        assertThat(configLucDangKy.get())
+                .doesNotContainKeys(TelegramService.CONFIG_WEBHOOK_SECRET, TelegramService.CONFIG_BOT_USERNAME,
+                        TelegramService.CONFIG_LAST_INBOUND_ERROR)
+                .containsEntry(TelegramService.CONFIG_BOT_TOKEN, "123456:AAEtoken")
+                .containsEntry("targetInboxId", "inbox-1");
+    }
+
+    /**
      * Token sai thì đăng ký webhook hỏng; kênh vừa tạo phải được xoá đi, nếu không
      * người dùng còn lại một kênh chết không bao giờ nhận được tin nhắn.
      */
@@ -207,10 +268,11 @@ class ChannelServiceTest {
 
         channelService.deleteChannel("telegram-1", TENANT_ID);
 
-        org.mockito.ArgumentCaptor<TelegramWebhookCleanupTask> captor =
-                org.mockito.ArgumentCaptor.forClass(TelegramWebhookCleanupTask.class);
+        org.mockito.ArgumentCaptor<ChannelCleanupTask> captor =
+                org.mockito.ArgumentCaptor.forClass(ChannelCleanupTask.class);
         verify(cleanupTaskRepository).save(captor.capture());
-        assertThat(captor.getValue().getBotToken()).isEqualTo("123456:AAEtoken");
+        assertThat(captor.getValue().getCredential()).isEqualTo("123456:AAEtoken");
+        assertThat(captor.getValue().getChannelType()).isEqualTo(ChannelType.TELEGRAM);
         assertThat(captor.getValue().getPreviousChannelId()).isEqualTo("telegram-1");
         assertThat(captor.getValue().isResolved()).isFalse();
         assertThat(telegram.getDeletedAt()).isNotNull();
@@ -341,7 +403,7 @@ class ChannelServiceTest {
     @Test
     void taoKenh_dungLaiTokenCuaKenhKhacThiTuChoi() {
         TenantChannel dangDung = channel("telegram-1", ChannelType.TELEGRAM);
-        when(tenantChannelRepository.findFirstByBotTokenFingerprint(vanTay("123456:AAEtoken")))
+        when(tenantChannelRepository.findFirstByIdentityFingerprint(ChannelType.TELEGRAM.name(), vanTay("123456:AAEtoken")))
                 .thenReturn(Optional.of(dangDung));
 
         CreateChannelRequest request = CreateChannelRequest.builder()
@@ -367,7 +429,7 @@ class ChannelServiceTest {
                 .config(Map.of(TelegramService.CONFIG_BOT_TOKEN, "123456:AAEtoken"))
                 .isActive(true)
                 .build();
-        when(tenantChannelRepository.findFirstByBotTokenFingerprint(vanTay("123456:AAEtoken")))
+        when(tenantChannelRepository.findFirstByIdentityFingerprint(ChannelType.TELEGRAM.name(), vanTay("123456:AAEtoken")))
                 .thenReturn(Optional.of(cuaTenantKhac));
 
         CreateChannelRequest request = CreateChannelRequest.builder()
@@ -393,7 +455,7 @@ class ChannelServiceTest {
                 .isActive(true)
                 .build();
         when(tenantChannelRepository.findById("telegram-1")).thenReturn(Optional.of(dangSua));
-        when(tenantChannelRepository.findFirstByBotTokenFingerprint(vanTay("999999:AAEtokenmoi")))
+        when(tenantChannelRepository.findFirstByIdentityFingerprint(ChannelType.TELEGRAM.name(), vanTay("999999:AAEtokenmoi")))
                 .thenReturn(Optional.of(kenhKhac));
 
         assertThatThrownBy(() -> channelService.updateChannel("telegram-1", UpdateChannelRequest.builder()
@@ -408,7 +470,7 @@ class ChannelServiceTest {
     void giuNguyenTokenCuaChinhKenhDo_khongBiCoiLaTrung() {
         TenantChannel telegram = channel("telegram-1", ChannelType.TELEGRAM);
         when(tenantChannelRepository.findById("telegram-1")).thenReturn(Optional.of(telegram));
-        when(tenantChannelRepository.findFirstByBotTokenFingerprint(vanTay("123456:AAEtoken")))
+        when(tenantChannelRepository.findFirstByIdentityFingerprint(ChannelType.TELEGRAM.name(), vanTay("123456:AAEtoken")))
                 .thenReturn(Optional.of(telegram));
         when(tenantChannelRepository.save(any(TenantChannel.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -418,6 +480,118 @@ class ChannelServiceTest {
                 .build(), TENANT_ID);
 
         assertThat(telegram.getDisplayName()).isEqualTo("Đổi mỗi tên");
+    }
+
+    private String dauVanTayCua(TenantChannel channel) {
+        Object value = channel.getConfig().get(ChannelConfigPolicies.IDENTITY_FINGERPRINT);
+        return value != null ? String.valueOf(value) : null;
+    }
+
+    @Test
+    void taoKenhTelegram_thiLuuDauVanTayCuaTokenVaoConfig() {
+        CreateChannelRequest request = CreateChannelRequest.builder()
+                .channelType(ChannelType.TELEGRAM)
+                .displayName("Bot hỗ trợ")
+                .config(Map.of(TelegramService.CONFIG_BOT_TOKEN, "123456:AAEtoken"))
+                .build();
+        java.util.List<String> dauVanTayMoiLanLuu = new java.util.ArrayList<>();
+        when(tenantChannelRepository.save(any(TenantChannel.class))).thenAnswer(invocation -> {
+            TenantChannel saved = invocation.getArgument(0);
+            dauVanTayMoiLanLuu.add(dauVanTayCua(saved));
+            return saved;
+        });
+
+        channelService.createChannel(request, TENANT_ID);
+
+        // Lưu lần đầu (trước khi đăng ký webhook) đã phải có, để unique index chặn được
+        // hai request đua nhau; lần lưu sau khi đăng ký webhook cũng không được làm mất.
+        assertThat(dauVanTayMoiLanLuu).containsExactly(vanTay("123456:AAEtoken"), vanTay("123456:AAEtoken"));
+    }
+
+    @Test
+    void taoKenh_clientTuGuiDauVanTay_thiBiThayBangGiaTriTinhTuToken() {
+        Map<String, Object> config = new HashMap<>();
+        config.put(TelegramService.CONFIG_BOT_TOKEN, "123456:AAEtoken");
+        config.put(ChannelConfigPolicies.IDENTITY_FINGERPRINT, "van-tay-cua-bot-nguoi-khac");
+        when(tenantChannelRepository.save(any(TenantChannel.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        channelService.createChannel(CreateChannelRequest.builder()
+                .channelType(ChannelType.TELEGRAM)
+                .displayName("Bot hỗ trợ")
+                .config(config)
+                .build(), TENANT_ID);
+
+        org.mockito.ArgumentCaptor<TenantChannel> captor = org.mockito.ArgumentCaptor.forClass(TenantChannel.class);
+        verify(tenantChannelRepository, org.mockito.Mockito.atLeastOnce()).save(captor.capture());
+        assertThat(dauVanTayCua(captor.getValue())).isEqualTo(vanTay("123456:AAEtoken"));
+    }
+
+    @Test
+    void taoKenhWidget_clientTuGuiDauVanTay_thiKhongLuu() {
+        Map<String, Object> config = new HashMap<>();
+        config.put(ChannelConfigPolicies.IDENTITY_FINGERPRINT, "van-tay-gia");
+        when(tenantChannelRepository.save(any(TenantChannel.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        channelService.createChannel(CreateChannelRequest.builder()
+                .channelType(ChannelType.WEB_WIDGET)
+                .displayName("Widget")
+                .config(config)
+                .build(), TENANT_ID);
+
+        org.mockito.ArgumentCaptor<TenantChannel> captor = org.mockito.ArgumentCaptor.forClass(TenantChannel.class);
+        verify(tenantChannelRepository).save(captor.capture());
+        assertThat(captor.getValue().getConfig()).doesNotContainKey(ChannelConfigPolicies.IDENTITY_FINGERPRINT);
+    }
+
+    @Test
+    void doiToken_thiDauVanTayDoiTheo() {
+        TenantChannel telegram = kenhDangChayBotCu();
+        telegram.getConfig().put(ChannelConfigPolicies.IDENTITY_FINGERPRINT, vanTay("123456:AAEtoken"));
+
+        channelService.updateChannel("telegram-1", doiSangBotMoi(), TENANT_ID);
+
+        assertThat(dauVanTayCua(telegram)).isEqualTo(vanTay("999999:AAEtokenmoi"));
+    }
+
+    @Test
+    void suaKenh_clientKhongGhiDeDuocDauVanTay() {
+        TenantChannel telegram = kenhDangChayBotCu();
+        telegram.getConfig().put(ChannelConfigPolicies.IDENTITY_FINGERPRINT, vanTay("123456:AAEtoken"));
+
+        channelService.updateChannel("telegram-1", UpdateChannelRequest.builder()
+                .config(Map.of(ChannelConfigPolicies.IDENTITY_FINGERPRINT, "van-tay-gia"))
+                .build(), TENANT_ID);
+
+        assertThat(dauVanTayCua(telegram)).isEqualTo(vanTay("123456:AAEtoken"));
+    }
+
+    @Test
+    void xoaKenh_thiBoDauVanTayDeBotDungLaiDuocNgay() {
+        TenantChannel telegram = channel("telegram-1", ChannelType.TELEGRAM);
+        telegram.getConfig().put(ChannelConfigPolicies.IDENTITY_FINGERPRINT, vanTay("123456:AAEtoken"));
+        when(tenantChannelRepository.findById("telegram-1")).thenReturn(Optional.of(telegram));
+        when(telegramService.unregisterWebhook(telegram)).thenReturn(true);
+
+        channelService.deleteChannel("telegram-1", TENANT_ID);
+
+        org.mockito.ArgumentCaptor<TenantChannel> captor = org.mockito.ArgumentCaptor.forClass(TenantChannel.class);
+        verify(tenantChannelRepository).save(captor.capture());
+        assertThat(captor.getValue().getConfig()).doesNotContainKey(ChannelConfigPolicies.IDENTITY_FINGERPRINT);
+        // Token vẫn giữ lại cho job dọn webhook còn nợ.
+        assertThat(captor.getValue().getConfig()).containsKey(TelegramService.CONFIG_BOT_TOKEN);
+    }
+
+    @Test
+    void luuHongVi_uniqueIndexDanhTinh_thiBaoTrungBot() {
+        TenantChannel telegram = kenhDangChayBotCu();
+        when(tenantChannelRepository.save(any(TenantChannel.class))).thenThrow(
+                new org.springframework.dao.DataIntegrityViolationException("could not execute statement",
+                        new RuntimeException("duplicate key value violates unique constraint \""
+                                + ChannelService.IDENTITY_FINGERPRINT_INDEX + "\"")));
+
+        assertThatThrownBy(() -> channelService.updateChannel("telegram-1", doiSangBotMoi(), TENANT_ID))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("đã được kết nối ở một kênh khác");
     }
 
     @Test
@@ -785,11 +959,12 @@ class ChannelServiceTest {
 
         channelService.updateChannel("telegram-1", doiSangBotMoi(), TENANT_ID);
 
-        org.mockito.ArgumentCaptor<TelegramWebhookCleanupTask> captor =
-                org.mockito.ArgumentCaptor.forClass(TelegramWebhookCleanupTask.class);
+        org.mockito.ArgumentCaptor<ChannelCleanupTask> captor =
+                org.mockito.ArgumentCaptor.forClass(ChannelCleanupTask.class);
         verify(cleanupTaskRepository).save(captor.capture());
-        assertThat(captor.getValue().getBotToken()).isEqualTo("123456:AAEtoken");
-        assertThat(captor.getValue().getBotUsername()).isEqualTo("bot_cu");
+        assertThat(captor.getValue().getCredential()).isEqualTo("123456:AAEtoken");
+        assertThat(captor.getValue().getChannelType()).isEqualTo(ChannelType.TELEGRAM);
+        assertThat(captor.getValue().getLabel()).isEqualTo("bot_cu");
         assertThat(captor.getValue().getPreviousChannelId()).isEqualTo("telegram-1");
     }
 
@@ -817,5 +992,256 @@ class ChannelServiceTest {
 
         verify(telegramService).unregisterWebhook(telegram);
         verify(telegramService, never()).unregisterWebhookByToken(any(), any());
+    }
+
+    // ------------------------------------------------ thứ tự saga và luồng email
+
+    @Test
+    void taoKenhTelegram_dungThuTuSaga() {
+        CreateChannelRequest request = CreateChannelRequest.builder()
+                .channelType(ChannelType.TELEGRAM)
+                .displayName("Bot")
+                .domain("shop.example.com")
+                .targetInboxId("inbox-1")
+                .config(Map.of(TelegramService.CONFIG_BOT_TOKEN, "123456:AAEtoken"))
+                .build();
+        when(tenantChannelRepository.save(any(TenantChannel.class))).thenAnswer(invocation -> {
+            TenantChannel saved = invocation.getArgument(0);
+            saved.setId("channel-moi");
+            return saved;
+        });
+
+        channelService.createChannel(request, TENANT_ID);
+
+        org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(
+                tenantChannelRepository, workspaceClient, conversationClient, telegramService, channelMapper);
+        inOrder.verify(tenantChannelRepository).findFirstByIdentityFingerprint(any(), any());
+        inOrder.verify(tenantChannelRepository).save(any(TenantChannel.class));
+        inOrder.verify(workspaceClient).registerVerifiedDomain(TENANT_ID, "shop.example.com");
+        inOrder.verify(conversationClient).mapChannelToInbox(TENANT_ID, "inbox-1", "channel-moi");
+        inOrder.verify(telegramService).registerWebhook(any(TenantChannel.class));
+        inOrder.verify(tenantChannelRepository).save(any(TenantChannel.class));
+        inOrder.verify(channelMapper).toChannelResponse(any(TenantChannel.class));
+    }
+
+    @Test
+    void sagaHongSauKhiDangKyWebhook_goWebhookRoiMoiXoaKenh() {
+        CreateChannelRequest request = CreateChannelRequest.builder()
+                .channelType(ChannelType.TELEGRAM)
+                .displayName("Bot")
+                .config(Map.of(TelegramService.CONFIG_BOT_TOKEN, "123456:AAEtoken"))
+                .build();
+        when(tenantChannelRepository.save(any(TenantChannel.class))).thenAnswer(invocation -> {
+            TenantChannel saved = invocation.getArgument(0);
+            saved.setId("channel-moi");
+            return saved;
+        });
+        when(channelMapper.toChannelResponse(any(TenantChannel.class))).thenThrow(new RuntimeException("hỏng"));
+
+        assertThatThrownBy(() -> channelService.createChannel(request, TENANT_ID)).hasMessage("hỏng");
+
+        org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(telegramService, tenantChannelRepository);
+        inOrder.verify(telegramService).unregisterWebhook(any(TenantChannel.class));
+        inOrder.verify(tenantChannelRepository).deleteById("channel-moi");
+    }
+
+    /** Lưu lại sau khi đăng ký webhook mà đụng unique index (đua) thì vẫn phải gỡ webhook vừa đăng ký. */
+    @Test
+    void luuLaiSauDangKyWebhookBiChanTrung_thiGoWebhookVaXoaKenh() {
+        CreateChannelRequest request = CreateChannelRequest.builder()
+                .channelType(ChannelType.TELEGRAM)
+                .displayName("Bot")
+                .config(Map.of(TelegramService.CONFIG_BOT_TOKEN, "123456:AAEtoken"))
+                .build();
+        java.util.concurrent.atomic.AtomicInteger lanLuu = new java.util.concurrent.atomic.AtomicInteger();
+        when(tenantChannelRepository.save(any(TenantChannel.class))).thenAnswer(invocation -> {
+            if (lanLuu.incrementAndGet() == 2) {
+                throw new org.springframework.dao.DataIntegrityViolationException("dup",
+                        new RuntimeException("violates unique constraint \"" + ChannelService.IDENTITY_FINGERPRINT_INDEX + "\""));
+            }
+            TenantChannel saved = invocation.getArgument(0);
+            saved.setId("channel-moi");
+            return saved;
+        });
+
+        assertThatThrownBy(() -> channelService.createChannel(request, TENANT_ID))
+                .hasMessageContaining("đã được kết nối ở một kênh khác");
+
+        verify(telegramService).unregisterWebhook(any(TenantChannel.class));
+        verify(tenantChannelRepository).deleteById("channel-moi");
+    }
+
+    @Test
+    void taoKenhWidget_khongGoiRaNgoaiNgoaiDomainVaInbox() {
+        when(tenantChannelRepository.save(any(TenantChannel.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        channelService.createChannel(CreateChannelRequest.builder()
+                .channelType(ChannelType.WEB_WIDGET)
+                .displayName("Widget")
+                .config(Map.of("color", "#fff"))
+                .build(), TENANT_ID);
+
+        verify(tenantChannelRepository).save(any(TenantChannel.class));
+        org.mockito.Mockito.verifyNoInteractions(telegramService, rabbitTemplate, cleanupTaskRepository);
+    }
+
+    private Map<String, Object> emailConfig() {
+        Map<String, Object> config = new HashMap<>();
+        config.put("email", " Support@Shop.com ");
+        config.put("mailProvider", "IMAP");
+        config.put("targetInboxId", "inbox-1");
+        config.put("connectionStatus", "CONNECTED");
+        config.put("imapHost", "imap.shop.com");
+        config.put("imapPort", 993);
+        config.put("imapFolder", "INBOX");
+        return config;
+    }
+
+    private TenantChannel emailChannel(boolean active) {
+        Map<String, Object> config = emailConfig();
+        config.put("email", "support@shop.com");
+        config.put("mailboxEmail", "support@shop.com");
+        config.put("replyTo", "support@shop.com");
+        TenantChannel channel = TenantChannel.builder()
+                .id("email-1")
+                .tenantId(TENANT_ID)
+                .channelType(ChannelType.EMAIL)
+                .displayName("Hỗ trợ")
+                .config(config)
+                .isActive(active)
+                .build();
+        when(tenantChannelRepository.findById("email-1")).thenReturn(Optional.of(channel));
+        when(tenantChannelRepository.save(any(TenantChannel.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        return channel;
+    }
+
+    private iuh.fit.channelservice.dto.event.EmailChannelLifecycleEvent capturedEmailEvent(String routingKey) {
+        org.mockito.ArgumentCaptor<Object> captor = org.mockito.ArgumentCaptor.forClass(Object.class);
+        verify(rabbitTemplate).convertAndSend(org.mockito.ArgumentMatchers.eq(
+                iuh.fit.channelservice.config.EmailChannelLifecycleRabbitConfig.EXCHANGE),
+                org.mockito.ArgumentMatchers.eq(routingKey), captor.capture());
+        return (iuh.fit.channelservice.dto.event.EmailChannelLifecycleEvent) captor.getValue();
+    }
+
+    @Test
+    void taoKenhEmail_chuanHoaConfigVaBaoNotificationService() {
+        when(tenantChannelRepository.save(any(TenantChannel.class))).thenAnswer(invocation -> {
+            TenantChannel saved = invocation.getArgument(0);
+            saved.setId("email-moi");
+            return saved;
+        });
+
+        channelService.createChannel(CreateChannelRequest.builder()
+                .channelType(ChannelType.EMAIL)
+                .displayName("Hỗ trợ")
+                .config(emailConfig())
+                .build(), TENANT_ID);
+
+        org.mockito.ArgumentCaptor<TenantChannel> saved = org.mockito.ArgumentCaptor.forClass(TenantChannel.class);
+        verify(tenantChannelRepository).save(saved.capture());
+        assertThat(saved.getValue().getConfig())
+                .containsEntry("email", "support@shop.com")
+                .containsEntry("mailboxEmail", "support@shop.com")
+                .containsEntry("replyTo", "support@shop.com")
+                .doesNotContainKey(ChannelConfigPolicies.IDENTITY_FINGERPRINT);
+        verify(tenantChannelRepository).existsEmailChannelByMailboxEmail("support@shop.com", null);
+
+        var event = capturedEmailEvent(
+                iuh.fit.channelservice.config.EmailChannelLifecycleRabbitConfig.CREATED_ROUTING_KEY);
+        assertThat(event.getEventType()).isEqualTo("EMAIL_CHANNEL_CREATED");
+        assertThat(event.getChannelId()).isEqualTo("email-moi");
+        assertThat(event.getMailboxEmail()).isEqualTo("support@shop.com");
+        assertThat(event.getProvider()).isEqualTo("IMAP");
+        verifyNoTelegram();
+    }
+
+    @Test
+    void taoKenhEmail_mailboxDaDung_thiKhongLuu() {
+        when(tenantChannelRepository.existsEmailChannelByMailboxEmail("support@shop.com", null)).thenReturn(true);
+
+        assertThatThrownBy(() -> channelService.createChannel(CreateChannelRequest.builder()
+                .channelType(ChannelType.EMAIL)
+                .displayName("Hỗ trợ")
+                .config(emailConfig())
+                .build(), TENANT_ID))
+                .isInstanceOf(iuh.fit.channelservice.exception.EmailChannelConflictException.class);
+
+        verify(tenantChannelRepository, never()).save(any());
+        org.mockito.Mockito.verifyNoInteractions(rabbitTemplate);
+    }
+
+    @Test
+    void batKenhEmail_mailboxDangChayOKenhKhac_thiChanTruocKhiLuu() {
+        emailChannel(false);
+        when(tenantChannelRepository.existsActiveEmailChannelByMailboxEmail("support@shop.com", "email-1"))
+                .thenReturn(true);
+
+        assertThatThrownBy(() -> channelService.toggleChannelStatus("email-1", TENANT_ID))
+                .isInstanceOf(iuh.fit.channelservice.exception.EmailChannelConflictException.class);
+
+        verify(tenantChannelRepository, never()).save(any());
+        org.mockito.Mockito.verifyNoInteractions(rabbitTemplate);
+    }
+
+    @Test
+    void tatKenhEmail_thiBaoDoiTrangThai() {
+        emailChannel(true);
+
+        channelService.toggleChannelStatus("email-1", TENANT_ID);
+
+        var event = capturedEmailEvent(
+                iuh.fit.channelservice.config.EmailChannelLifecycleRabbitConfig.STATUS_CHANGED_ROUTING_KEY);
+        assertThat(event.getEventType()).isEqualTo("EMAIL_CHANNEL_STATUS_CHANGED");
+        assertThat(event.getActive()).isFalse();
+        verify(tenantChannelRepository, never()).existsActiveEmailChannelByMailboxEmail(any(), any());
+        verifyNoTelegram();
+    }
+
+    @Test
+    void suaKenhEmail_doiTrangThai_thiBaoSauKhiLuu() {
+        emailChannel(true);
+
+        channelService.updateChannel("email-1", UpdateChannelRequest.builder().isActive(false).build(), TENANT_ID);
+
+        org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(tenantChannelRepository, rabbitTemplate);
+        inOrder.verify(tenantChannelRepository).save(any(TenantChannel.class));
+        inOrder.verify(rabbitTemplate).convertAndSend(any(String.class), any(String.class), any(Object.class));
+        assertThat(capturedEmailEvent(
+                iuh.fit.channelservice.config.EmailChannelLifecycleRabbitConfig.STATUS_CHANGED_ROUTING_KEY).getActive())
+                .isFalse();
+    }
+
+    @Test
+    void suaKenhEmail_khongDoiTrangThai_thiKhongBao() {
+        emailChannel(true);
+
+        channelService.updateChannel("email-1", UpdateChannelRequest.builder().displayName("Tên mới").build(), TENANT_ID);
+
+        org.mockito.Mockito.verifyNoInteractions(rabbitTemplate);
+        verify(tenantChannelRepository).existsActiveEmailChannelByMailboxEmail("support@shop.com", "email-1");
+    }
+
+    @Test
+    void xoaKenhEmail_thiBaoDoiTrangThaiVaKhongDungToiTelegram() {
+        emailChannel(true);
+
+        channelService.deleteChannel("email-1", TENANT_ID);
+
+        assertThat(capturedEmailEvent(
+                iuh.fit.channelservice.config.EmailChannelLifecycleRabbitConfig.STATUS_CHANGED_ROUTING_KEY).getActive())
+                .isFalse();
+        verifyNoTelegram();
+    }
+
+    private void verifyNoTelegram() {
+        org.mockito.Mockito.verifyNoInteractions(telegramService, cleanupTaskRepository);
+    }
+
+    @Test
+    void haiHandlerChoCungMotKenh_thiTuChoiKhoiDong() {
+        assertThatThrownBy(() -> new ChannelLifecycleHandlers(List.of(
+                new EmailChannelHandler(tenantChannelRepository, rabbitTemplate),
+                new EmailChannelHandler(tenantChannelRepository, rabbitTemplate))))
+                .isInstanceOf(IllegalStateException.class);
     }
 }

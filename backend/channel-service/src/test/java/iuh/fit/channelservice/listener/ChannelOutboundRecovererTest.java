@@ -1,7 +1,7 @@
 package iuh.fit.channelservice.listener;
 
 import iuh.fit.channelservice.client.MessageStatusNotifier;
-import iuh.fit.channelservice.service.TelegramDeliveryTracker;
+import iuh.fit.channelservice.service.ChannelDeliveryTracker;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -20,15 +20,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class TelegramOutboundRecovererTest {
+class ChannelOutboundRecovererTest {
 
     @Mock
-    private TelegramDeliveryTracker deliveryTracker;
+    private ChannelDeliveryTracker deliveryTracker;
     @Mock
     private MessageStatusNotifier statusNotifier;
 
-    private TelegramOutboundRecoverer recoverer() {
-        return new TelegramOutboundRecoverer(JsonMapper.builder().build(), deliveryTracker, statusNotifier);
+    private ChannelOutboundRecoverer recoverer() {
+        return new ChannelOutboundRecoverer(JsonMapper.builder().build(), deliveryTracker, statusNotifier);
     }
 
     private Message message() {

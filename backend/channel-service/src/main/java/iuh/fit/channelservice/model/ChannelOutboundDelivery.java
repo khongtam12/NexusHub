@@ -13,10 +13,10 @@ import java.time.Instant;
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity
-@Table(name = "telegram_outbound_deliveries")
-public class TelegramOutboundDelivery {
+@Table(name = "channel_outbound_deliveries")
+public class ChannelOutboundDelivery {
 
-    public static final String CHANNEL_FK = "fk_tg_outbound_deliveries_channel";
+    public static final String CHANNEL_FK = "fk_channel_outbound_deliveries_channel";
 
     @Id
     @Column(name = "message_id", nullable = false, updatable = false)
@@ -30,12 +30,13 @@ public class TelegramOutboundDelivery {
     @OnDelete(action = OnDeleteAction.SET_NULL)
     private TenantChannel channel;
 
-    @Column(name = "chat_id")
-    private String chatId;
+    /** Người nhận phía nền tảng ngoài (Telegram: chat_id). */
+    @Column(name = "recipient_external_id", length = 128)
+    private String recipientExternalId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private TelegramDeliveryStatus status;
+    private ChannelDeliveryStatus status;
 
     @Column(nullable = false)
     private int attempts;

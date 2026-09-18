@@ -1,11 +1,11 @@
 package iuh.fit.channelservice.service;
 
-import iuh.fit.channelservice.model.TelegramDeliveryStatus;
-import iuh.fit.channelservice.model.TelegramInboundUpdate;
-import iuh.fit.channelservice.model.TelegramOutboundDelivery;
+import iuh.fit.channelservice.model.ChannelDeliveryStatus;
+import iuh.fit.channelservice.model.ChannelInboundEvent;
+import iuh.fit.channelservice.model.ChannelOutboundDelivery;
 import iuh.fit.channelservice.model.TenantChannel;
-import iuh.fit.channelservice.repository.TelegramInboundUpdateRepository;
-import iuh.fit.channelservice.repository.TelegramOutboundDeliveryRepository;
+import iuh.fit.channelservice.repository.ChannelInboundEventRepository;
+import iuh.fit.channelservice.repository.ChannelOutboundDeliveryRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -26,43 +26,43 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
-class TelegramDeliveryTrackerTest {
+class ChannelDeliveryTrackerTest {
 
     private static final String CHANNEL_ID = "channel-1";
     private static final String MESSAGE_ID = "msg-1";
 
     @Mock
-    private TelegramInboundUpdateRepository inboundRepository;
+    private ChannelInboundEventRepository inboundRepository;
     @Mock
-    private TelegramOutboundDeliveryRepository outboundRepository;
+    private ChannelOutboundDeliveryRepository outboundRepository;
 
     @InjectMocks
-    private TelegramDeliveryTracker tracker;
+    private ChannelDeliveryTracker tracker;
 
     @Test
     void updateLanDau_thiGianhDuoc() {
         when(inboundRepository.tryClaim(anyString(), anyString(), any())).thenReturn(1);
 
-        assertThat(tracker.claimInboundUpdate(CHANNEL_ID, 42L)).isTrue();
-        verify(inboundRepository).tryClaim(TelegramInboundUpdate.idOf(CHANNEL_ID, 42L), CHANNEL_ID, 42L);
+        assertThat(tracker.claimInboundEvent(CHANNEL_ID, "42")).isTrue();
+        verify(inboundRepository).tryClaim(ChannelInboundEvent.idOf(CHANNEL_ID, "42"), CHANNEL_ID, "42");
     }
 
     @Test
     void updateDaXuLy_thiKhongGianhDuoc() {
         when(inboundRepository.tryClaim(anyString(), anyString(), any())).thenReturn(0);
 
-        assertThat(tracker.claimInboundUpdate(CHANNEL_ID, 42L)).isFalse();
+        assertThat(tracker.claimInboundEvent(CHANNEL_ID, "42")).isFalse();
     }
 
     @Test
     void khoaChongTrungGomCaKenhLanUpdateId() {
-        assertThat(TelegramInboundUpdate.idOf("kenh-a", 7L))
-                .isNotEqualTo(TelegramInboundUpdate.idOf("kenh-b", 7L));
+        assertThat(ChannelInboundEvent.idOf("kenh-a", "7"))
+                .isNotEqualTo(ChannelInboundEvent.idOf("kenh-b", "7"));
     }
 
     @Test
     void updateKhongCoUpdateId_thiVanChoDiTiep() {
-        assertThat(tracker.claimInboundUpdate(CHANNEL_ID, null)).isTrue();
+        assertThat(tracker.claimInboundEvent(CHANNEL_ID, null)).isTrue();
         verify(inboundRepository, never()).tryClaim(anyString(), anyString(), any());
     }
 
@@ -86,10 +86,10 @@ class TelegramDeliveryTrackerTest {
 
         tracker.markSent(MESSAGE_ID, channel(), "555");
 
-        TelegramOutboundDelivery saved = captureSaved();
-        assertThat(saved.getStatus()).isEqualTo(TelegramDeliveryStatus.SENT);
+        ChannelOutboundDelivery saved = captureSaved();
+        assertThat(saved.getStatus()).isEqualTo(ChannelDeliveryStatus.SENT);
         assertThat(saved.getChannel().getId()).isEqualTo(CHANNEL_ID);
-        assertThat(saved.getChatId()).isEqualTo("555");
+        assertThat(saved.getRecipientExternalId()).isEqualTo("555");
         assertThat(saved.getSentAt()).isNotNull();
     }
 
@@ -99,8 +99,8 @@ class TelegramDeliveryTrackerTest {
 
         tracker.markFailed(MESSAGE_ID, channel(),"555", "Telegram từ chối: bot bị chặn");
 
-        TelegramOutboundDelivery saved = captureSaved();
-        assertThat(saved.getStatus()).isEqualTo(TelegramDeliveryStatus.FAILED);
+        ChannelOutboundDelivery saved = captureSaved();
+        assertThat(saved.getStatus()).isEqualTo(ChannelDeliveryStatus.FAILED);
         assertThat(saved.getLastError()).contains("bot bị chặn");
         assertThat(saved.getSentAt()).isNull();
     }
@@ -132,7 +132,7 @@ class TelegramDeliveryTrackerTest {
 
     @Test
     void tienDoGui_docTuBanGhi() {
-        TelegramOutboundDelivery existing = delivery();
+        ChannelOutboundDelivery existing = delivery();
         existing.setSentParts(2);
         when(outboundRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(existing));
 
@@ -169,35 +169,35 @@ class TelegramDeliveryTrackerTest {
 
     @Test
     void ghiNhanGuiHongKhiChuaBietKenh_thiGiuNguyenKenhVaDichCu() {
-        TelegramOutboundDelivery existing = delivery();
+        ChannelOutboundDelivery existing = delivery();
         existing.setChannel(channel());
-        existing.setChatId("555");
+        existing.setRecipientExternalId("555");
         when(outboundRepository.findById(MESSAGE_ID)).thenReturn(Optional.of(existing));
 
         tracker.markFailed(MESSAGE_ID, null, null, "conversation-service chết");
 
-        TelegramOutboundDelivery saved = captureSaved();
+        ChannelOutboundDelivery saved = captureSaved();
         assertThat(saved.getChannel().getId()).isEqualTo(CHANNEL_ID);
-        assertThat(saved.getChatId()).isEqualTo("555");
+        assertThat(saved.getRecipientExternalId()).isEqualTo("555");
     }
 
     private TenantChannel channel() {
         return TenantChannel.builder().id(CHANNEL_ID).build();
     }
 
-    private TelegramOutboundDelivery delivery() {
-        return TelegramOutboundDelivery.builder()
+    private ChannelOutboundDelivery delivery() {
+        return ChannelOutboundDelivery.builder()
                 .messageId(MESSAGE_ID)
                 .conversationId("conv-1")
-                .status(TelegramDeliveryStatus.PENDING)
+                .status(ChannelDeliveryStatus.PENDING)
                 .attempts(0)
                 .createdAt(Instant.now())
                 .build();
     }
 
-    private TelegramOutboundDelivery captureSaved() {
-        ArgumentCaptor<TelegramOutboundDelivery> captor =
-                ArgumentCaptor.forClass(TelegramOutboundDelivery.class);
+    private ChannelOutboundDelivery captureSaved() {
+        ArgumentCaptor<ChannelOutboundDelivery> captor =
+                ArgumentCaptor.forClass(ChannelOutboundDelivery.class);
         verify(outboundRepository).save(captor.capture());
         return captor.getValue();
     }

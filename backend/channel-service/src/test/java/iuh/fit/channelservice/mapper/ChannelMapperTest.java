@@ -4,15 +4,19 @@ import iuh.fit.channelservice.client.WorkspaceClient;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
+import iuh.fit.channelservice.policy.ChannelConfigPolicies;
+import iuh.fit.channelservice.policy.TelegramConfigPolicy;
 import iuh.fit.channelservice.service.TelegramService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -29,6 +33,8 @@ class ChannelMapperTest {
     private WorkspaceClient workspaceClient;
     @Mock
     private StringRedisTemplate redisTemplate;
+    @Spy
+    private ChannelConfigPolicies configPolicies = new ChannelConfigPolicies(List.of(new TelegramConfigPolicy()));
 
     @InjectMocks
     private ChannelMapper channelMapper;
@@ -39,6 +45,7 @@ class ChannelMapperTest {
         config.put(TelegramService.CONFIG_BOT_TOKEN, "123456:AAEsecretTokenXyzw");
         config.put(TelegramService.CONFIG_WEBHOOK_SECRET, "super-secret-value");
         config.put(TelegramService.CONFIG_BOT_USERNAME, "nexus_support_bot");
+        config.put(TelegramService.CONFIG_LAST_INBOUND_ERROR, "conversation-service không phản hồi");
 
         ChannelResponse response = channelMapper.toChannelResponse(TenantChannel.builder()
                 .id("channel-1")
@@ -53,6 +60,9 @@ class ChannelMapperTest {
         assertThat(response.getConfig()).doesNotContainKey(TelegramService.CONFIG_WEBHOOK_SECRET);
         // Thông tin không nhạy cảm vẫn giữ nguyên để UI hiển thị.
         assertThat(response.getConfig().get(TelegramService.CONFIG_BOT_USERNAME)).isEqualTo("nexus_support_bot");
+        // Khoá chỉ hệ thống được ghi vẫn đọc được: chặn ghi không có nghĩa là giấu đi.
+        assertThat(response.getConfig().get(TelegramService.CONFIG_LAST_INBOUND_ERROR))
+                .isEqualTo("conversation-service không phản hồi");
         // Không được sửa đổi config gốc của entity.
         assertThat(config.get(TelegramService.CONFIG_BOT_TOKEN)).isEqualTo("123456:AAEsecretTokenXyzw");
     }

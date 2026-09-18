@@ -1,5 +1,6 @@
 package iuh.fit.channelservice.util;
 
+import iuh.fit.channelservice.exception.ChannelApiException;
 import iuh.fit.channelservice.exception.TelegramApiException;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -29,6 +30,15 @@ class FailureClassifierTest {
     void loiTelegramBocTrongExceptionKhac_vanNhanRa() {
         assertThat(FailureClassifier.isPermanentFailure(
                 new RuntimeException("bọc ngoài", new TelegramApiException("x", 403)))).isTrue();
+    }
+
+    /** Kênh khác (không phải Telegram) cũng phải được phân loại như nhau để pipeline gửi dùng chung. */
+    @Test
+    void loiApiCuaKenhBatKy_phanLoaiTheoMaLoi() {
+        assertThat(FailureClassifier.isPermanentFailure(new ChannelApiException("x", 403, null))).isTrue();
+        assertThat(FailureClassifier.isPermanentFailure(new ChannelApiException("x", 429, 10))).isFalse();
+        assertThat(FailureClassifier.isPermanentFailure(new ChannelApiException("mất mạng", new java.io.IOException())))
+                .isFalse();
     }
 
     @Test
