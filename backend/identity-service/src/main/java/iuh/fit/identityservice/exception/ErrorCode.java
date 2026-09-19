@@ -16,6 +16,8 @@ public enum ErrorCode {
     PASSWORD_INCORRECT(1012, "Mật khẩu hiện tại không chính xác"),
     GOOGLE_TOKEN_INVALID(1013, "Token Google không hợp lệ hoặc đã hết hạn"),
     GOOGLE_EMAIL_NOT_VERIFIED(1014, "Email Google chưa được xác thực"),
+    ADMIN_CANNOT_CHANGE_OWN_ROLE(1015, "Không thể tự thay đổi vai trò hệ thống của chính mình"),
+    ADMIN_LAST_SUPER_ADMIN(1016, "Không thể hạ cấp SUPER_ADMIN cuối cùng của hệ thống"),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;
