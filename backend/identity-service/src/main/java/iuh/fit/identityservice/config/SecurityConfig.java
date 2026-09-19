@@ -1,7 +1,10 @@
 package iuh.fit.identityservice.config;
 
+import iuh.fit.identityservice.security.AdminAccessFailureHandler;
+import iuh.fit.identityservice.security.AdminAuthenticationFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -9,6 +12,8 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
 
 @Configuration
 @EnableWebSecurity
@@ -23,15 +28,30 @@ public class SecurityConfig {
             "/api/v1/identity/ping"
     };
 
+    public static final String ADMIN_PATTERN = "/api/v1/admin/**";
+    public static final String SCOPE_SUPER_ADMIN = "SCOPE_SUPER_ADMIN";
+    public static final String SCOPE_SUPPORT_ADMIN = "SCOPE_SUPPORT_ADMIN";
+
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http,
+            AdminAuthenticationFilter adminAuthenticationFilter,
+            AdminAccessFailureHandler adminAccessFailureHandler) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
+                        // Đọc: cả hai vai trò admin. Ghi: chỉ SUPER_ADMIN.
+                        .requestMatchers(HttpMethod.GET, ADMIN_PATTERN)
+                                .hasAnyAuthority(SCOPE_SUPER_ADMIN, SCOPE_SUPPORT_ADMIN)
+                        .requestMatchers(ADMIN_PATTERN).hasAuthority(SCOPE_SUPER_ADMIN)
                         .anyRequest().permitAll()
-                );
+                )
+                .exceptionHandling(handling -> handling
+                        .defaultAuthenticationEntryPointFor(adminAccessFailureHandler,
+                                new AntPathRequestMatcher(ADMIN_PATTERN))
+                        .accessDeniedHandler(adminAccessFailureHandler))
+                .addFilterBefore(adminAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }
