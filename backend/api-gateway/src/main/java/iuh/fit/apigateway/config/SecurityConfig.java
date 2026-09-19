@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpCookie;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
@@ -101,9 +102,10 @@ public class SecurityConfig {
 
                                                 )
                                                 .hasAuthority("SCOPE_USER")
-                                                .pathMatchers("")
-                                                .hasAuthority("SCOPE_SUPPORT_ADMIN")
-                                                .pathMatchers("")
+                                                // Khu vực quản trị: đọc cho cả hai vai trò admin, ghi chỉ SUPER_ADMIN.
+                                                .pathMatchers(HttpMethod.GET, "/api/v1/admin/**")
+                                                .hasAnyAuthority("SCOPE_SUPER_ADMIN", "SCOPE_SUPPORT_ADMIN")
+                                                .pathMatchers("/api/v1/admin/**")
                                                 .hasAuthority("SCOPE_SUPER_ADMIN")
                                                 .anyExchange().authenticated())
                                 .oauth2ResourceServer(oauth2 -> oauth2

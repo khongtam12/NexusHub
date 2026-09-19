@@ -48,9 +48,10 @@ public class AuthorizationFilter implements WebFilter {
             "/api/v1/channels"
     );
 
-    private static final java.util.Set<String> PLATFORM_ADMIN_SCOPE_AUTHORITIES = java.util.Set.of(
-            "SCOPE_SUPPORT_ADMIN", "SCOPE_SUPER_ADMIN"
-    );
+    // Khu vực quản trị không thuộc phạm vi phân quyền theo tenant: identity-service tự
+    // xác thực lại scope. Nếu để lọt vào luồng dưới, resolveModuleKey sẽ suy ra module
+    // "admin" từ path và chặn nhầm khi request có kèm X-Tenant-Id.
+    private static final String ADMIN_PATH_PREFIX = "/api/v1/admin";
 
     public AuthorizationFilter(
             ReactiveStringRedisTemplate redisTemplate,
@@ -64,6 +65,10 @@ public class AuthorizationFilter implements WebFilter {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         String path = exchange.getRequest().getURI().getPath();
+        if (path.startsWith(ADMIN_PATH_PREFIX)) {
+            return chain.filter(exchange);
+        }
+
         String tenantId = exchange.getRequest().getHeaders().getFirst("X-Tenant-Id");
         boolean tenantScoped = isTenantScopedPath(path);
 
@@ -76,16 +81,14 @@ public class AuthorizationFilter implements WebFilter {
                 .flatMap(authCtx -> processRequest(exchange, chain, path, tenantId, tenantScoped, authCtx));
     }
 
-    private record AuthContext(String userId, boolean isPlatformAdmin) {
-        static final AuthContext ANONYMOUS = new AuthContext(null, false);
+    private record AuthContext(String userId) {
+        static final AuthContext ANONYMOUS = new AuthContext(null);
     }
 
     private Mono<AuthContext> resolveAuthContext(ServerWebExchange exchange) {
         return exchange.getPrincipal()
                 .cast(Authentication.class)
-                .map(auth -> new AuthContext(auth.getName(),
-                        auth.getAuthorities().stream()
-                                .anyMatch(a -> PLATFORM_ADMIN_SCOPE_AUTHORITIES.contains(a.getAuthority()))))
+                .map(auth -> new AuthContext(auth.getName()))
                 .defaultIfEmpty(AuthContext.ANONYMOUS)
                 .onErrorReturn(AuthContext.ANONYMOUS);
     }
@@ -122,12 +125,15 @@ public class AuthorizationFilter implements WebFilter {
                         return evaluateModulePermission(exchange, chain, path, jsonPermissions);
                     }
 
-                    // Path tenant-scoped: trước tiên phải là THÀNH VIÊN thật của tenant trong
-                    // X-Tenant-Id (jsonPermissions == "{}" nghĩa là không phải thành viên —
-                    // xem MemberService.getMemberPermissionsJson), trừ khi là platform admin.
+                    // Path tenant-scoped: phải là THÀNH VIÊN thật của tenant trong X-Tenant-Id
+                    // (jsonPermissions == "{}" nghĩa là không phải thành viên — xem
+                    // MemberService.getMemberPermissionsJson). Platform admin KHÔNG được miễn
+                    // trừ ở đây: gateway không ghi được audit nên việc admin đọc dữ liệu khách
+                    // hàng sẽ không để lại vết. Quyền xuyên tenant sẽ mở lại cùng tính năng
+                    // impersonate có kiểm soát.
                     boolean isMember = jsonPermissions != null && !jsonPermissions.isBlank()
                             && !jsonPermissions.equals("{}");
-                    if (!isMember && !authCtx.isPlatformAdmin()) {
+                    if (!isMember) {
                         log.warn("Blocking non-member tenant-scoped request: path={}, tenantId={}, userId={}",
                                 path, tenantId, userId);
                         exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
