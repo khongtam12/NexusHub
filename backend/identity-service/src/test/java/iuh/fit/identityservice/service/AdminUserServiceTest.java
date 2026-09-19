@@ -1,5 +1,6 @@
 package iuh.fit.identityservice.service;
 
+import iuh.fit.identityservice.client.MembershipClient;
 import iuh.fit.identityservice.exception.AppException;
 import iuh.fit.identityservice.exception.ErrorCode;
 import iuh.fit.identityservice.model.AdminAuditLog;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -42,6 +44,8 @@ class AdminUserServiceTest {
     private AdminAuditLogRepository auditLogRepository;
     @Autowired
     private TestEntityManager entityManager;
+    @MockBean
+    private MembershipClient membershipClient;
 
     private User superAdmin;
     private AdminActor actor;

@@ -29,6 +29,7 @@ public class SecurityConfig {
     };
 
     public static final String ADMIN_PATTERN = "/api/v1/admin/**";
+    public static final String FORCE_LOGOUT_PATTERN = "/api/v1/admin/users/*/force-logout";
     public static final String SCOPE_SUPER_ADMIN = "SCOPE_SUPER_ADMIN";
     public static final String SCOPE_SUPPORT_ADMIN = "SCOPE_SUPPORT_ADMIN";
 
@@ -41,8 +42,11 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
-                        // Đọc: cả hai vai trò admin. Ghi: chỉ SUPER_ADMIN.
+                        // Đọc: cả hai vai trò admin. Ghi: chỉ SUPER_ADMIN, trừ buộc đăng
+                        // xuất — thao tác hỗ trợ, hồi phục được bằng cách đăng nhập lại.
                         .requestMatchers(HttpMethod.GET, ADMIN_PATTERN)
+                                .hasAnyAuthority(SCOPE_SUPER_ADMIN, SCOPE_SUPPORT_ADMIN)
+                        .requestMatchers(HttpMethod.POST, FORCE_LOGOUT_PATTERN)
                                 .hasAnyAuthority(SCOPE_SUPER_ADMIN, SCOPE_SUPPORT_ADMIN)
                         .requestMatchers(ADMIN_PATTERN).hasAuthority(SCOPE_SUPER_ADMIN)
                         .anyRequest().permitAll()

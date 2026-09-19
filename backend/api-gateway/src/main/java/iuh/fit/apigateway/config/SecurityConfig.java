@@ -102,8 +102,11 @@ public class SecurityConfig {
 
                                                 )
                                                 .hasAuthority("SCOPE_USER")
-                                                // Khu vực quản trị: đọc cho cả hai vai trò admin, ghi chỉ SUPER_ADMIN.
+                                                // Khu vực quản trị: đọc cho cả hai vai trò admin, ghi chỉ
+                                                // SUPER_ADMIN, trừ buộc đăng xuất là thao tác hỗ trợ.
                                                 .pathMatchers(HttpMethod.GET, "/api/v1/admin/**")
+                                                .hasAnyAuthority("SCOPE_SUPER_ADMIN", "SCOPE_SUPPORT_ADMIN")
+                                                .pathMatchers(HttpMethod.POST, "/api/v1/admin/users/*/force-logout")
                                                 .hasAnyAuthority("SCOPE_SUPER_ADMIN", "SCOPE_SUPPORT_ADMIN")
                                                 .pathMatchers("/api/v1/admin/**")
                                                 .hasAuthority("SCOPE_SUPER_ADMIN")

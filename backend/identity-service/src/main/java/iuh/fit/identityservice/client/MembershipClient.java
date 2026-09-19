@@ -1,6 +1,7 @@
 package iuh.fit.identityservice.client;
 
 import iuh.fit.identityservice.dto.request.CreateTenantMemberRequest;
+import iuh.fit.identityservice.dto.response.TenantMembershipResponse;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -22,6 +23,9 @@ public interface MembershipClient {
 
     @PostMapping("/api/v1/member")
     Optional<?> create(@RequestBody CreateTenantMemberRequest request);
+
+    @GetMapping("/api/v1/member/user/{userId}")
+    List<TenantMembershipResponse> getMembershipsByUserId(@PathVariable("userId") String userId);
 
     @GetMapping("api/v1/member/permissions/user")
     String getMemberPermissionsJson(
