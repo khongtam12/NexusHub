@@ -246,6 +246,11 @@ public class AuthenticationService {
 
         User user = userRepository.findUserByEmail(request.getEmail())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+
+        // Tài khoản bị admin khoá KHÔNG được tự mở khoá bằng cách xác thực OTP.
+        if (user.getStatus() == UserStatus.SUSPENDED) {
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
         user.setStatus(UserStatus.ACTIVE);
         userRepository.save(user);
 
@@ -287,6 +292,10 @@ public class AuthenticationService {
     public void resendOtp(ResendOtpRequest request) {
         User user = userRepository.findUserByEmail(request.getEmail())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+        // Không phát OTP mới cho tài khoản bị khoá: đó là bước đầu của đường tự gỡ khoá.
+        if (user.getStatus() == UserStatus.SUSPENDED) {
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
         if (user.getStatus() == UserStatus.ACTIVE) {
             throw new IllegalStateException("Tài khoản đã xác thực trước đó");
         }
@@ -426,6 +435,12 @@ public class AuthenticationService {
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+
+        // Khoá tài khoản phải chặn được cả đường gia hạn, nếu không refresh token còn hạn
+        // 7 ngày vẫn đẻ ra access token mới cho người đã bị khoá.
+        if (user.getStatus() == UserStatus.SUSPENDED) {
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
 
         String newAccessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES);
         String newRefreshToken = generateRefreshTokenAndSave(user);
