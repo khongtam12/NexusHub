@@ -1,12 +1,13 @@
 package iuh.fit.identityservice.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import iuh.fit.identityservice.model.converter.SystemRoleConverter;
+import iuh.fit.identityservice.model.converter.UserStatusConverter;
 import iuh.fit.identityservice.model.enums.SystemRole;
 import iuh.fit.identityservice.model.enums.UserStatus;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -62,12 +63,14 @@ public class User {
     @Column(name = "avatar_url", length = 500)
     private String avatarUrl;
 
-    @Enumerated(EnumType.STRING)
+    // Dùng converter thay cho @Enumerated để không bị gắn CHECK constraint — xem
+    // AdminAuditActionConverter để biết đầy đủ lý do.
+    @Convert(converter = UserStatusConverter.class)
     @Column(nullable = false, length = 20)
     @Builder.Default
     private UserStatus status = UserStatus.ACTIVE;
 
-    @Enumerated(EnumType.STRING)
+    @Convert(converter = SystemRoleConverter.class)
     @Column(nullable = false, length = 30)
     @Builder.Default
     private SystemRole systemRole = SystemRole.USER;

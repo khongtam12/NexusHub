@@ -7,7 +7,7 @@ public enum ErrorCode {
     USERNAME_INVALID(1003, "Username must be at least 3 characters"),
     INVALID_PASSWORD(1004, "Password must be at least 8 characters"),
     USER_NOT_EXISTED(1005, "User not existed"),
-    UNAUTHENTICATED(1006, "Unauthenticate"),
+    UNAUTHENTICATED(1006, "Xác thực không thành công. Vui lòng kiểm tra lại thông tin đăng nhập."),
     USER_EMAIL_EXISTED(1007, "Email đã tồn tại"),
     USERNAME_EXISTED(1008, "Tên đăng nhập đã tồn tại"),
     INVALID_OTP(1009, "Mã OTP không hợp lệ hoặc đã hết hạn"),
@@ -20,6 +20,12 @@ public enum ErrorCode {
     ADMIN_LAST_SUPER_ADMIN(1016, "Không thể hạ cấp SUPER_ADMIN cuối cùng của hệ thống"),
     ADMIN_CANNOT_CHANGE_OWN_STATUS(1017, "Không thể tự thay đổi trạng thái tài khoản của chính mình"),
     ADMIN_UNSUPPORTED_STATUS(1018, "Admin chỉ được đặt trạng thái ACTIVE hoặc SUSPENDED"),
+    ADMIN_ROLE_NOT_ADMIN(1019, "Vai trò phải là SUPPORT_ADMIN hoặc SUPER_ADMIN"),
+    ADMIN_TARGET_NOT_ADMIN(1020,
+            "Không thể phong tài khoản khách hàng thành admin. Hãy tạo tài khoản vận hành riêng."),
+    PASSWORD_UNCHANGED(1022, "Mật khẩu mới phải khác mật khẩu hiện tại"),
+    ACCOUNT_SUSPENDED(1021,
+            "Tài khoản của bạn đã bị tạm khoá. Vui lòng liên hệ quản trị viên để được hỗ trợ."),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

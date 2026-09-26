@@ -1,10 +1,12 @@
 package iuh.fit.identityservice.config;
 
+import iuh.fit.identityservice.util.EmailNormalizer;
 import iuh.fit.identityservice.model.AdminAuditLog;
 import iuh.fit.identityservice.model.User;
 import iuh.fit.identityservice.model.enums.AdminAuditAction;
 import iuh.fit.identityservice.model.enums.AdminAuditOutcome;
 import iuh.fit.identityservice.model.enums.SystemRole;
+import iuh.fit.identityservice.model.enums.UserStatus;
 import iuh.fit.identityservice.repository.UserRepository;
 import iuh.fit.identityservice.security.AdminActor;
 import iuh.fit.identityservice.service.AdminAuditService;
@@ -13,16 +15,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
 
-/**
- * Tạo SUPER_ADMIN đầu tiên. Không có bước này thì hệ thống bế tắc: cần SUPER_ADMIN
- * để cấp quyền SUPER_ADMIN. Chạy mỗi lần khởi động nên bắt buộc phải idempotent,
- * và không được làm sập ứng dụng khi cấu hình thiếu hoặc email chưa tồn tại.
- */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -30,46 +28,59 @@ public class AdminBootstrapRunner implements ApplicationRunner {
 
     private final UserRepository userRepository;
     private final AdminAuditService auditService;
+    private final PasswordEncoder passwordEncoder;
 
     @Value("${admin.bootstrap.email:}")
     private String bootstrapEmail;
 
+    @Value("${admin.bootstrap.password:}")
+    private String bootstrapPassword;
+
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        if (bootstrapEmail == null || bootstrapEmail.isBlank()) {
-            log.info("admin.bootstrap.email chưa được cấu hình, bỏ qua bootstrap SUPER_ADMIN");
+        if (isBlank(bootstrapEmail) || isBlank(bootstrapPassword)) {
+            log.info("Chưa cấu hình admin.bootstrap.email/password, bỏ qua bootstrap tài khoản vận hành");
             return;
         }
 
-        String email = bootstrapEmail.trim();
-        Optional<User> found = userRepository.findUserByEmail(email);
-        if (found.isEmpty()) {
-            log.warn("Không tìm thấy user {} để bootstrap SUPER_ADMIN. "
-                    + "Hãy đăng ký tài khoản này rồi khởi động lại service.", email);
+        String email = EmailNormalizer.normalize(bootstrapEmail);
+        Optional<User> existing = userRepository.findUserByEmail(email);
+
+        if (existing.isPresent()) {
+            User user = existing.get();
+            if (user.getSystemRole() == SystemRole.USER) {
+                log.error("Email {} đang là tài khoản khách hàng nên KHÔNG được nâng thành admin. "
+                        + "Hãy đặt admin.bootstrap.email sang một email chưa từng dùng trong hệ thống.", email);
+                return;
+            }
+            log.info("Tài khoản vận hành {} đã tồn tại với vai trò {}, không cần bootstrap",
+                    email, user.getSystemRole());
             return;
         }
 
-        User user = found.get();
-        if (user.getSystemRole() == SystemRole.SUPER_ADMIN) {
-            log.info("User {} đã là SUPER_ADMIN, không cần bootstrap", email);
-            return;
-        }
-
-        SystemRole previousRole = user.getSystemRole();
-        user.setSystemRole(SystemRole.SUPER_ADMIN);
-        userRepository.save(user);
+        User admin = userRepository.save(User.builder()
+                .email(email)
+                .password(passwordEncoder.encode(bootstrapPassword))
+                .firstName("Platform")
+                .lastName("Admin")
+                .status(UserStatus.ACTIVE)
+                .systemRole(SystemRole.SUPER_ADMIN)
+                .build());
 
         auditService.record(AdminAuditLog.builder()
                 .action(AdminAuditAction.BOOTSTRAP_SUPER_ADMIN)
                 .targetType("USER")
-                .targetId(user.getId())
-                .valueBefore(previousRole.name())
+                .targetId(admin.getId())
                 .valueAfter(SystemRole.SUPER_ADMIN.name())
-                .reason("Bootstrap từ cấu hình admin.bootstrap.email")
+                .reason("Tạo tài khoản vận hành đầu tiên từ cấu hình admin.bootstrap")
                 .outcome(AdminAuditOutcome.SUCCESS)
                 .build(), AdminActor.SYSTEM);
 
-        log.warn("Đã nâng {} lên SUPER_ADMIN qua bootstrap", email);
+        log.warn("Đã tạo tài khoản vận hành đầu tiên: {}. Hãy đổi mật khẩu ngay sau lần đăng nhập đầu.", email);
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }

@@ -2,6 +2,7 @@ package iuh.fit.identityservice.config;
 
 import iuh.fit.identityservice.security.AdminAccessFailureHandler;
 import iuh.fit.identityservice.security.AdminAuthenticationFilter;
+import iuh.fit.identityservice.security.InternalServiceAuthFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -36,14 +37,13 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
             AdminAuthenticationFilter adminAuthenticationFilter,
+            InternalServiceAuthFilter internalServiceAuthFilter,
             AdminAccessFailureHandler adminAccessFailureHandler) throws Exception {
         http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
-                        // Đọc: cả hai vai trò admin. Ghi: chỉ SUPER_ADMIN, trừ buộc đăng
-                        // xuất — thao tác hỗ trợ, hồi phục được bằng cách đăng nhập lại.
                         .requestMatchers(HttpMethod.GET, ADMIN_PATTERN)
                                 .hasAnyAuthority(SCOPE_SUPER_ADMIN, SCOPE_SUPPORT_ADMIN)
                         .requestMatchers(HttpMethod.POST, FORCE_LOGOUT_PATTERN)
@@ -55,7 +55,8 @@ public class SecurityConfig {
                         .defaultAuthenticationEntryPointFor(adminAccessFailureHandler,
                                 new AntPathRequestMatcher(ADMIN_PATTERN))
                         .accessDeniedHandler(adminAccessFailureHandler))
-                .addFilterBefore(adminAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(adminAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(internalServiceAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
     }

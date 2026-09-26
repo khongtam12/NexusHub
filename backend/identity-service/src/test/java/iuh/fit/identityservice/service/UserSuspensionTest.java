@@ -63,11 +63,25 @@ class UserSuspensionTest {
     }
 
     @Test
-    void suspendedUserCannotLogIn() {
+    void suspendedUserWithTheRightPasswordIsToldTheAccountIsSuspended() {
         User user = saveUser("victim@nexushub.test", UserStatus.ACTIVE, SystemRole.USER);
         adminUserService.changeStatus(user.getId(), UserStatus.SUSPENDED, "spam", admin);
 
         assertThatThrownBy(() -> authenticationService.authenticate(login("victim@nexushub.test")))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode())
+                .isEqualTo(ErrorCode.ACCOUNT_SUSPENDED);
+    }
+
+    @Test
+    void suspensionIsNotRevealedToSomeoneWhoDoesNotKnowThePassword() {
+        User user = saveUser("victim@nexushub.test", UserStatus.ACTIVE, SystemRole.USER);
+        adminUserService.changeStatus(user.getId(), UserStatus.SUSPENDED, "spam", admin);
+
+        AuthenticationRequest wrongPassword = login("victim@nexushub.test");
+        wrongPassword.setPassword("SomethingElse999!");
+
+        assertThatThrownBy(() -> authenticationService.authenticate(wrongPassword))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
                 .isEqualTo(ErrorCode.UNAUTHENTICATED);
@@ -84,7 +98,7 @@ class UserSuspensionTest {
         assertThatThrownBy(() -> authenticationService.refreshToken(refreshToken))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
-                .isEqualTo(ErrorCode.UNAUTHENTICATED);
+                .isEqualTo(ErrorCode.ACCOUNT_SUSPENDED);
     }
 
     @Test
@@ -100,7 +114,7 @@ class UserSuspensionTest {
         assertThatThrownBy(() -> authenticationService.refreshToken(session.getRefreshToken()))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
-                .isEqualTo(ErrorCode.UNAUTHENTICATED);
+                .isEqualTo(ErrorCode.ACCOUNT_SUSPENDED);
     }
 
     @Test
@@ -126,7 +140,7 @@ class UserSuspensionTest {
         assertThatThrownBy(() -> authenticationService.verifyOtp(verify("victim@nexushub.test", "123456")))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode())
-                .isEqualTo(ErrorCode.UNAUTHENTICATED);
+                .isEqualTo(ErrorCode.ACCOUNT_SUSPENDED);
 
         assertThat(userRepository.findById(user.getId()).orElseThrow().getStatus())
                 .isEqualTo(UserStatus.SUSPENDED);

@@ -5,6 +5,7 @@ import iuh.fit.identityservice.dto.request.ChangeUserStatusRequest;
 import iuh.fit.identityservice.dto.request.ForceLogoutRequest;
 import iuh.fit.identityservice.dto.response.AdminUserResponse;
 import iuh.fit.identityservice.dto.response.AdminUserDetailResponse;
+import iuh.fit.identityservice.dto.response.AdminUserStatsResponse;
 import iuh.fit.identityservice.dto.response.ApiResponse;
 import iuh.fit.identityservice.dto.response.PageResponse;
 import iuh.fit.identityservice.model.enums.SystemRole;
@@ -52,6 +53,11 @@ public class AdminUserController {
 
         return ResponseEntity.ok(ApiResponse.success(PageResponse.of(
                 adminUserService.search(query, status, systemRole, pageable), r -> r)));
+    }
+
+    @GetMapping("/stats")
+    public ResponseEntity<ApiResponse<AdminUserStatsResponse>> stats() {
+        return ResponseEntity.ok(ApiResponse.success(adminUserService.stats()));
     }
 
     @GetMapping("/{userId}")

@@ -1,5 +1,6 @@
 package iuh.fit.identityservice.service;
 
+import iuh.fit.identityservice.util.EmailNormalizer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
@@ -60,6 +61,7 @@ public class AuthenticationService {
     private final RabbitTemplate rabbitTemplate;
     private final ObjectMapper objectMapper;
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
+    private final TokenRevocationService tokenRevocationService;
     @NonFinal
     @Value("${jwt.signer-key}")
     protected String JWT_SIGNER_KEY;
@@ -72,12 +74,14 @@ public class AuthenticationService {
         User user = userRepository.findUserByEmail(request.getEmail())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
 
-        if (user.getStatus() == UserStatus.SUSPENDED) {
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             throw new AppException(ErrorCode.UNAUTHENTICATED);
         }
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        // Chỉ báo "bị khoá" SAU khi mật khẩu đúng: người không có thông tin đăng nhập không
+        // biết được trạng thái tài khoản, còn chủ tài khoản thì nhận thông điệp rõ ràng.
+        if (user.getStatus() == UserStatus.SUSPENDED) {
+            throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
         }
 
         String accessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES);
@@ -98,7 +102,7 @@ public class AuthenticationService {
         }
 
         User user = User.builder()
-                .email(request.getEmail())
+                .email(EmailNormalizer.normalize(request.getEmail()))
                 .password(passwordEncoder.encode(request.getPassword()))
                 .firstName(request.getFirstName())
                 .lastName(request.getLastName())
@@ -181,8 +185,9 @@ public class AuthenticationService {
                 .or(() -> userRepository.findUserByEmail(email))
                 .orElse(null);
 
+        // Google đã xác minh danh tính, nên báo rõ lý do cũng không lộ thông tin cho người lạ.
         if (existing != null && existing.getStatus() == UserStatus.SUSPENDED) {
-            throw new AppException(ErrorCode.UNAUTHENTICATED);
+            throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
         }
 
         User user;
@@ -211,7 +216,7 @@ public class AuthenticationService {
             // qua form — cứ đăng nhập thẳng vào dashboard sẽ mất bước setup này. Để lastActiveTenantId
             // trống, FE (login-page.tsx) sẽ tự điều hướng user sang /workspace/new để họ tự chọn.
             user = User.builder()
-                    .email(email)
+                    .email(EmailNormalizer.normalize(email))
                     .password(passwordEncoder.encode(UUID.randomUUID().toString()))
                     .googleId(googleId)
                     .firstName(firstName)
@@ -247,9 +252,10 @@ public class AuthenticationService {
         User user = userRepository.findUserByEmail(request.getEmail())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
 
-        // Tài khoản bị admin khoá KHÔNG được tự mở khoá bằng cách xác thực OTP.
+        // Tài khoản bị admin khoá KHÔNG được tự mở khoá bằng cách xác thực OTP. Có OTP hợp lệ
+        // nghĩa là đã chứng minh sở hữu email, nên báo rõ lý do.
         if (user.getStatus() == UserStatus.SUSPENDED) {
-            throw new AppException(ErrorCode.UNAUTHENTICATED);
+            throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
         }
         user.setStatus(UserStatus.ACTIVE);
         userRepository.save(user);
@@ -268,7 +274,7 @@ public class AuthenticationService {
     private void generateAndSendOtp(String email, String firstName) {
         String otpCode = String.format("%06d", new SecureRandom().nextInt(1000000));
         OtpVerification otp = OtpVerification.builder()
-                .email(email)
+                .email(EmailNormalizer.normalize(email))
                 .otpCode(otpCode)
                 .expiryTime(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5))
                 .isUsed(false)
@@ -407,6 +413,15 @@ public class AuthenticationService {
         String jti = claims.getJWTID();
         String userId = claims.getStringClaim("userId");
 
+        // Kiểm tra trước mọi thứ khác: khoá tài khoản đã thu hồi refresh token, nếu để nhánh
+        // "token đã bị thu hồi" chạy trước thì người bị khoá chỉ nhận lỗi chung chung. Refresh
+        // token hợp lệ (đã ký) là thông tin đăng nhập, nên báo rõ lý do không lộ gì cho người lạ.
+        userRepository.findById(userId)
+                .filter(u -> u.getStatus() == UserStatus.SUSPENDED)
+                .ifPresent(u -> {
+                    throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
+                });
+
         UserRefreshToken storedToken = refreshTokenRepository.findByJti(jti)
                 .orElseThrow(() -> new AppException(ErrorCode.UNAUTHENTICATED));
 
@@ -436,10 +451,8 @@ public class AuthenticationService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
 
-        // Khoá tài khoản phải chặn được cả đường gia hạn, nếu không refresh token còn hạn
-        // 7 ngày vẫn đẻ ra access token mới cho người đã bị khoá.
         if (user.getStatus() == UserStatus.SUSPENDED) {
-            throw new AppException(ErrorCode.UNAUTHENTICATED);
+            throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
         }
 
         String newAccessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES);
@@ -479,11 +492,17 @@ public class AuthenticationService {
             throw new AppException(ErrorCode.PASSWORD_INCORRECT);
         }
 
+        if (passwordEncoder.matches(request.getNewPassword(), user.getPassword())) {
+            throw new AppException(ErrorCode.PASSWORD_UNCHANGED);
+        }
+
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
 
-        // Thu hồi tất cả refresh token khi đổi mật khẩu
+        // Đổi mật khẩu phải cắt mọi phiên ngay: huỷ refresh token (chặn gia hạn) và đánh dấu access
+        // token đang cầm là vô hiệu ở gateway, kể cả phiên vừa đổi — người dùng đăng nhập lại.
         refreshTokenRepository.revokeAllByUserId(userId);
+        tokenRevocationService.revokeSessionsIssuedUntilNow(userId);
     }
 
     @Transactional

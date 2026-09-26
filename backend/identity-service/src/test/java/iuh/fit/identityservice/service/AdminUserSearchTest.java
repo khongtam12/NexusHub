@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.util.List;
@@ -28,7 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 @DataJpaTest
-@Import({AdminUserService.class, AdminAuditService.class})
+@Import({AdminUserService.class, AdminAuditService.class, BCryptPasswordEncoder.class})
 @ActiveProfiles("test")
 class AdminUserSearchTest {
 
@@ -40,6 +41,8 @@ class AdminUserSearchTest {
     private UserRepository userRepository;
     @MockBean
     private MembershipClient membershipClient;
+    @MockBean
+    private TokenRevocationService tokenRevocationService;
 
     @BeforeEach
     void setUp() {

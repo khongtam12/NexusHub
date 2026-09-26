@@ -2,11 +2,13 @@ package iuh.fit.identityservice.model;
 
 import iuh.fit.identityservice.model.enums.AdminAuditAction;
 import iuh.fit.identityservice.model.enums.AdminAuditOutcome;
+import iuh.fit.identityservice.model.converter.AdminAuditActionConverter;
+import iuh.fit.identityservice.model.converter.AdminAuditOutcomeConverter;
+import iuh.fit.identityservice.model.converter.SystemRoleConverter;
 import iuh.fit.identityservice.model.enums.SystemRole;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -47,11 +49,15 @@ public class AdminAuditLog {
     @Column(name = "actor_email", length = 255)
     private String actorEmail;
 
-    @Enumerated(EnumType.STRING)
+    // Cùng enum SystemRole với User.systemRole — dùng chung converter, xem
+    // SystemRoleConverter để biết vì sao không dùng @Enumerated.
+    @Convert(converter = SystemRoleConverter.class)
     @Column(name = "actor_role", length = 30)
     private SystemRole actorRole;
 
-    @Enumerated(EnumType.STRING)
+    // Dùng converter thay cho @Enumerated để cột này không bị gắn CHECK constraint —
+    // xem AdminAuditActionConverter để biết vì sao.
+    @Convert(converter = AdminAuditActionConverter.class)
     @Column(nullable = false, length = 40)
     private AdminAuditAction action;
 
@@ -70,7 +76,7 @@ public class AdminAuditLog {
     @Column(length = 500)
     private String reason;
 
-    @Enumerated(EnumType.STRING)
+    @Convert(converter = AdminAuditOutcomeConverter.class)
     @Column(nullable = false, length = 20)
     private AdminAuditOutcome outcome;
 
