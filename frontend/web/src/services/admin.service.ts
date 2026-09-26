@@ -39,7 +39,8 @@ export type AdminAuditAction =
   | "ACTIVATE_TENANT"
   | "DELETE_TENANT"
   | "RESTORE_TENANT"
-  | "UPDATE_TENANT_QUOTA";
+  | "UPDATE_TENANT_QUOTA"
+  | "SEND_PASSWORD_RESET";
 export type AdminAuditOutcome = "SUCCESS" | "DENIED" | "FAILED";
 
 export interface AdminUserResponse {
@@ -205,6 +206,11 @@ class AdminService {
 
   async forceLogout(userId: string, payload: ForceLogoutRequest): Promise<void> {
     await apiClient.post<AdminApiResponse<null>>(`/admin/users/${userId}/force-logout`, payload);
+  }
+
+  /** Mã chỉ tới hộp thư của user; admin không bao giờ thấy mã hay mật khẩu mới. */
+  async sendPasswordReset(userId: string, payload: ForceLogoutRequest): Promise<void> {
+    await apiClient.post<AdminApiResponse<null>>(`/admin/users/${userId}/send-password-reset`, payload);
   }
 
   async listAuditLogs(

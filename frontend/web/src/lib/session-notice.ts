@@ -1,5 +1,5 @@
 export type SessionEndReason = "session-ended" | "account-suspended";
-export type SessionNoticeReason = SessionEndReason | "password-changed";
+export type SessionNoticeReason = SessionEndReason | "password-changed" | "password-reset";
 
 // Trùng với ErrorCode.ACCOUNT_SUSPENDED của identity-service.
 export const ACCOUNT_SUSPENDED_CODE = 1021;
@@ -17,6 +17,7 @@ const NOTICES: Record<SessionNoticeReason, SessionNotice> = {
   },
   // The change-password UI is English-only by decision.
   "password-changed": { message: "Password changed. Please sign in again.", tone: "success" },
+  "password-reset": { message: "Password reset. Please sign in with your new password.", tone: "success" },
 };
 
 export function getSessionNotice(reason: string | null): SessionNotice | null {

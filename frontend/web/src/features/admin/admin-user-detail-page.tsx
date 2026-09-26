@@ -38,7 +38,7 @@ const ROLE_COLOR: Record<SystemRole, string> = {
   USER: "default",
 };
 
-type ActiveModal = "role" | "status" | "logout" | null;
+type ActiveModal = "role" | "status" | "logout" | "passwordReset" | null;
 
 function formatDate(value: string | null): string {
   // null với tài khoản tạo trước khi thêm cột — dấu gạch, không "Invalid Date"
@@ -205,6 +205,22 @@ export function AdminUserDetailPage() {
             </Button>
           )}
           <Button onClick={() => setActiveModal("logout")}>Buộc đăng xuất</Button>
+          {/* Cả hai vai trò admin đều được gửi, như buộc đăng xuất. Hai điều kiện chặn là quy tắc cố
+              định của backend, biết chắc từ dữ liệu đã tải: không gửi cho tài khoản admin, và không
+              gửi cho tài khoản đang bị khoá. */}
+          <Button
+            disabled={!isCustomerAccount || isSuspended}
+            title={
+              !isCustomerAccount
+                ? "Không gửi mã đặt lại mật khẩu cho tài khoản quản trị"
+                : isSuspended
+                  ? "Tài khoản đang bị khoá — mở khoá trước khi gửi mã đặt lại mật khẩu"
+                  : undefined
+            }
+            onClick={() => setActiveModal("passwordReset")}
+          >
+            Gửi mã đặt lại mật khẩu
+          </Button>
         </div>
       </Card>
 
@@ -276,6 +292,21 @@ export function AdminUserDetailPage() {
         onCancel={closeModal}
         onConfirm={(reason) =>
           runAction(() => adminService.forceLogout(user.id, { reason }), "Đã buộc đăng xuất")
+        }
+      />
+
+      <ReasonConfirmModal
+        open={activeModal === "passwordReset"}
+        title="Gửi mã đặt lại mật khẩu"
+        description={`Gửi mã 6 số tới ${user.email}, hiệu lực 10 phút. Người dùng tự đặt mật khẩu mới ở trang "Quên mật khẩu" — bạn không thấy mã hay mật khẩu. Mã cũ chưa dùng (nếu có) mất hiệu lực.`}
+        confirmText="Gửi mã"
+        loading={submitting}
+        onCancel={closeModal}
+        onConfirm={(reason) =>
+          runAction(
+            () => adminService.sendPasswordReset(user.id, { reason }),
+            "Đã gửi mã đặt lại mật khẩu"
+          )
         }
       />
     </div>

@@ -288,10 +288,13 @@ function LoginForm() {
                   </span>
                 </label>
                 <a
-                  href="#"
+                  href="/forgot-password"
                   onClick={(e) => {
                     e.preventDefault();
-                    alert("Instructions sent to email.");
+                    const trimmed = email.trim();
+                    router.push(
+                      trimmed ? `/forgot-password?email=${encodeURIComponent(trimmed)}` : "/forgot-password"
+                    );
                   }}
                   className="text-[13px] font-normal text-slate-400 hover:text-slate-700"
                 >

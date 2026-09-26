@@ -27,6 +27,7 @@ const ACTION_OPTIONS: { label: string; value: AdminAuditAction }[] = [
   { label: "Khoá tài khoản", value: "SUSPEND_USER" },
   { label: "Mở khoá tài khoản", value: "ACTIVATE_USER" },
   { label: "Buộc đăng xuất", value: "FORCE_LOGOUT" },
+  { label: "Gửi mã đặt lại mật khẩu", value: "SEND_PASSWORD_RESET" },
   { label: "Truy cập admin bị từ chối", value: "ADMIN_ACCESS_DENIED" },
   { label: "Khoá tenant", value: "SUSPEND_TENANT" },
   { label: "Mở khoá tenant", value: "ACTIVATE_TENANT" },

@@ -38,8 +38,8 @@ const ROLE_OPTIONS: { label: string; value: FormValues["systemRole"] }[] = [
  *
  * Cẩn trọng có chủ đích vì đây là tài khoản quyền cao:
  * - Mặc định SUPPORT_ADMIN (quyền tối thiểu); chọn SUPER_ADMIN thì cảnh báo và nút xác nhận đỏ.
- * - Hệ thống chưa có đặt lại mật khẩu (quên mật khẩu) và không buộc đổi ở lần đăng nhập đầu, nên mật
- *   khẩu được cấp có thể được dùng lâu dài: có nút tạo ngẫu nhiên, ô xác nhận để tránh gõ sai, và
+ * - Hệ thống không buộc đổi mật khẩu ở lần đăng nhập đầu, nên mật khẩu được cấp có thể được dùng
+ *   lâu dài: có nút tạo ngẫu nhiên, ô xác nhận để tránh gõ sai, và
  *   mật khẩu chỉ nằm trong bộ nhớ của modal — hiển thị đúng một lần sau khi tạo rồi xoá khi đóng,
  *   không ghi log, không lưu ở đâu khác. Người nhận tự đổi ở mục "Change password" của menu tài khoản.
  * - Email không phân biệt hoa/thường; backend lưu dạng chữ thường, nên màn thành công hiển thị đúng
