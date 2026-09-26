@@ -83,7 +83,7 @@ public class AuthorizationFilter implements WebFilter {
             WebClient.Builder webClientBuilder,
             @Value("${tenantmember.service.base-url:http://localhost:8083}") String membershipBaseUrl,
             @Value("${workspace.service.base-url:http://localhost:8082}") String workspaceBaseUrl,
-            @Value("${tenant.lock-enforcement.mode:shadow}") String enforcementModeRaw) {
+            @Value("${tenant.lock-enforcement.mode:enforce}") String enforcementModeRaw) {
         this.redisTemplate = redisTemplate;
         this.webClient = webClientBuilder.baseUrl(membershipBaseUrl).build();
         this.workspaceWebClient = webClientBuilder.baseUrl(workspaceBaseUrl).build();
@@ -93,14 +93,14 @@ public class AuthorizationFilter implements WebFilter {
 
     private static TenantLockEnforcementMode parseEnforcementMode(String raw) {
         if (raw == null || raw.isBlank()) {
-            return TenantLockEnforcementMode.SHADOW;
+            return TenantLockEnforcementMode.ENFORCE;
         }
         try {
             return TenantLockEnforcementMode.valueOf(raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            log.warn("Giá trị tenant.lock-enforcement.mode không hợp lệ: '{}'. Dùng SHADOW (chỉ log, không chặn).",
+            log.warn("Giá trị tenant.lock-enforcement.mode không hợp lệ: '{}'. Dùng ENFORCE (chặn tenant bị khoá).",
                     raw);
-            return TenantLockEnforcementMode.SHADOW;
+            return TenantLockEnforcementMode.ENFORCE;
         }
     }
 
