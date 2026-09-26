@@ -77,7 +77,6 @@ export function SettingsSidebar() {
 
       ],
     },
-    // Hidden for Google-linked accounts: they have no password of their own to change.
     ...(googleLinked
       ? []
       : [{ name: "Account", items: [{ id: "account", name: "Password", tabKey: "account" }] }]),

@@ -16,19 +16,6 @@ interface LoginFormValues {
   password: string;
 }
 
-/**
- * Trang đăng nhập admin (F1, docs/admin-frontend-plan.md).
- *
- * Chỉ mật khẩu, không Google — authenticateWithGoogle (backend) tự tạo User mới khi email
- * chưa từng tồn tại, một hành vi không được phép xảy ra ở cổng vận hành. Không có liên kết
- * đăng ký hay quên mật khẩu: admin không tự đăng ký, được cấp qua bootstrap/system-role.
- *
- * Dùng chung /auth/login với tenant (quyết định ở mục 1 của plan) — không có endpoint admin
- * riêng. Sau khi login thành công, tự kiểm tra lại systemRole qua /auth/me: nếu KHÔNG phải
- * admin thì đăng xuất ngay tại đây (không để phiên nửa vời) và báo lỗi rõ ràng, thay vì để
- * AdminGuard ở trang sau xử lý — người dùng cần biết ngay tại đây, không phải sau một lần
- * điều hướng nữa.
- */
 function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -52,9 +39,6 @@ function AdminLoginForm() {
 
       const role = user.systemRole;
       if (role !== "SUPER_ADMIN" && role !== "SUPPORT_ADMIN") {
-        // Không để lại phiên nửa vời: tài khoản này đăng nhập được (mật khẩu đúng, không bị
-        // khoá) nhưng không phải admin — đăng xuất ngay, đừng để AdminGuard ở trang sau mới
-        // phát hiện và người dùng phải chờ thêm một vòng điều hướng.
         await authService.logout();
         setError(
           "Tài khoản này không phải tài khoản vận hành hệ thống. Khu vực quản trị chỉ dành cho SUPPORT_ADMIN và SUPER_ADMIN."

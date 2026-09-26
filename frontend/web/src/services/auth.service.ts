@@ -26,7 +26,6 @@ export interface User {
   tenantRole?: string;
   conversationAccess?: ConversationAccessScope;
   permissions?: string[];
-  /** Account is linked to Google; used to hide the change-password UI. */
   googleLinked?: boolean;
 }
 
@@ -115,27 +114,15 @@ class AuthService {
     }
   }
 
-  /**
-   * The server revokes every session on success (and clears the auth cookies), so the caller must
-   * send the user to a sign-in page afterwards; local state is cleared here to match.
-   */
   async changePassword(payload: { currentPassword: string; newPassword: string }): Promise<void> {
     await apiClient.post("/auth/change-password", payload);
     this.clearStoredUser();
   }
 
-  /**
-   * The server answers identically whether or not the email has an account, so a successful call
-   * says nothing about whether a code was actually sent.
-   */
   async requestPasswordReset(email: string): Promise<void> {
     await apiClient.post("/auth/forgot-password", { email });
   }
 
-  /**
-   * The server revokes every session on success and does not sign the user in, so the caller must
-   * send the user to the sign-in page afterwards.
-   */
   async resetPassword(payload: { email: string; otpCode: string; newPassword: string }): Promise<void> {
     await apiClient.post("/auth/reset-password", payload);
     this.clearStoredUser();

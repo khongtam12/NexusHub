@@ -61,14 +61,6 @@ function parsePage(raw: string | null): number {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
 }
 
-/**
- * Nhật ký quản trị (F4, docs/admin-frontend-plan.md). Đọc, không có thao tác ghi nào ở đây.
- *
- * `from`/`to` gửi lên backend dưới dạng ISO-8601 đầy đủ (`.toISOString()`), KHÔNG phải
- * "YYYY-MM-DD" trơn — backend khai @DateTimeFormat(iso = ISO.DATE_TIME), gửi thiếu giờ sẽ bị
- * từ chối parse (mục 5.3 của plan). RangePicker chỉ hỏi ngày; quy ước ở đây là lấy trọn ngày
- * đã chọn — startOf('day') cho mốc đầu, endOf('day') cho mốc cuối.
- */
 export function AdminAuditLogPage() {
   const router = useRouter();
   const pathname = usePathname();
@@ -91,7 +83,6 @@ export function AdminAuditLogPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Debounce ô tìm theo actorUserId 400ms, cùng cách làm với admin-users-page.tsx.
   useEffect(() => {
     const handle = setTimeout(() => {
       const trimmed = actorInput.trim();
@@ -104,7 +95,6 @@ export function AdminAuditLogPage() {
   const from = dateRange ? dateRange[0].startOf("day").toISOString() : undefined;
   const to = dateRange ? dateRange[1].endOf("day").toISOString() : undefined;
 
-  // Đồng bộ filter/trang vào query string, cùng cách làm với admin-users-page.tsx.
   useEffect(() => {
     const params = new URLSearchParams();
     if (actorUserId) params.set("actorUserId", actorUserId);
@@ -132,7 +122,6 @@ export function AdminAuditLogPage() {
       setTotal(result.totalElements);
     } catch (err) {
       console.error("Failed to load admin audit logs", err);
-      // Ưu tiên message thật từ backend, giống admin-users-page.tsx (F5.2).
       const message = err instanceof ApiError ? err.message : "Không tải được nhật ký quản trị";
       setLoadError(message);
       toast.error(message);
@@ -278,8 +267,6 @@ export function AdminAuditLogPage() {
             dataSource={data}
             scroll={{ x: true }}
             locale={{ emptyText: "Chưa có nhật ký nào khớp bộ lọc" }}
-            // Dòng bị từ chối/thất bại nổi bật hơn — đây là thông tin đáng giá hơn cả thao
-            // tác hợp lệ (xem AdminAuditService: ghi audit cả khi bị từ chối quyền).
             rowClassName={(record) => (record.outcome !== "SUCCESS" ? "bg-red-500/5" : "")}
             pagination={{
               current: page + 1,

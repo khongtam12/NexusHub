@@ -4,12 +4,6 @@ import { CrmAntdProvider } from "@/components/providers/antd-provider";
 import { ChangePasswordForm } from "@/components/account/change-password-form";
 import { useAuthStore } from "@/stores/auth-store";
 
-/**
- * Personal account security (change password). The settings area has no antd provider of its own, so
- * it is wrapped here, the same way the admin login page does it. Hidden for Google-linked accounts:
- * an account created through Google has a random password nobody knows, so "current password" can
- * never be supplied. The sidebar entry is hidden too; this text covers a direct link to the tab.
- */
 export function AccountSecuritySettings() {
   const googleLinked = useAuthStore((state) => state.user?.googleLinked);
 

@@ -24,11 +24,6 @@ interface LoadState<T> {
   error: string | null;
 }
 
-/**
- * Mỗi khối dashboard tải độc lập: một khối lỗi không làm hỏng các khối còn lại. State chỉ được
- * đặt trong callback bất đồng bộ (không đặt đồng bộ trong effect); loading=true khi bấm làm mới
- * được đặt ở trình xử lý sự kiện.
- */
 function useAdminLoad<T>(loader: () => Promise<T>, errorMessage: string, refreshKey: number) {
   const [state, setState] = useState<LoadState<T>>({ data: null, loading: true, error: null });
 
@@ -51,7 +46,6 @@ function useAdminLoad<T>(loader: () => Promise<T>, errorMessage: string, refresh
     return () => {
       cancelled = true;
     };
-    // loader và errorMessage ổn định theo từng lời gọi; chỉ tải lại khi refreshKey đổi.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshKey]);
 
@@ -77,11 +71,6 @@ function formatDate(value: string): string {
   return new Date(value).toLocaleString("vi-VN");
 }
 
-/**
- * Trang tổng quan khu vực admin (docs/admin-dashboard-plan.md): số liệu người dùng và
- * workspace từ hai endpoint thống kê, cùng 10 hoạt động admin gần nhất. Chỉ đọc; cả hai vai trò
- * admin đều xem được nên không có phần nào bị ẩn theo vai trò.
- */
 export function AdminHomePage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);

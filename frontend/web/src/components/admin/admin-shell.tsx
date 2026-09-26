@@ -18,11 +18,6 @@ import { useAuthStore } from "@/stores/auth-store";
 
 const { Sider, Header, Content } = Layout;
 
-/**
- * Khung giao diện cố định cho toàn khu vực admin — Sider + Header + Content, KHÔNG dùng
- * DashboardShell của tenant (docs/admin-frontend-plan.md, F0 mục 1). Cả "Người dùng" (F2) và
- * "Nhật ký quản trị" (F4) đã có trang thật, không còn mục nào bị `disabled`.
- */
 export function AdminShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();

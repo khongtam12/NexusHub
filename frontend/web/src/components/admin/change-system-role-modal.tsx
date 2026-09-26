@@ -16,20 +16,11 @@ interface ChangeSystemRoleModalProps {
   onConfirm: (values: ChangeSystemRoleFormValues) => void;
 }
 
-// Chỉ hai vai trò admin — backend từ chối mọi giá trị khác (ADMIN_ROLE_NOT_ADMIN), và đường
-// USER -> admin / admin -> USER không tồn tại theo mô hình đã chốt (xem A1,
-// docs/admin-security-findings.md).
 const ROLE_OPTIONS: { label: string; value: SystemRole }[] = [
   { label: "SUPPORT_ADMIN", value: "SUPPORT_ADMIN" },
   { label: "SUPER_ADMIN", value: "SUPER_ADMIN" },
 ];
 
-/**
- * Modal đổi vai trò hệ thống (F3). Nơi gọi (admin-user-detail-page) đã disable nút mở modal
- * này khi target đang là USER — trường hợp còn lại (hạ cấp SUPER_ADMIN cuối cùng...) vẫn
- * không tự đoán ở đây, để backend quyết định (docs/admin-frontend-plan.md, mục 5.1). Lỗi trả
- * về hiển thị nguyên văn ở nơi gọi.
- */
 export function ChangeSystemRoleModal({
   open,
   currentRole,

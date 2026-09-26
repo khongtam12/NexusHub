@@ -8,18 +8,6 @@ import { AdminAccessDenied } from "./admin-access-denied";
 
 type GuardStatus = "checking" | "allowed" | "denied";
 
-/**
- * Guard cho toàn bộ khu vực /admin (trừ /admin/login, nằm ngoài nhóm layout này).
- *
- * Luôn tự gọi /auth/me khi mount, không dựa vào cờ `initialized` dùng chung với
- * AuthBootstrap của khu vực tenant — cờ đó do một component khác sở hữu vòng đời, và đây là
- * một ranh giới có ý nghĩa bảo mật nên không nên tin trạng thái do nơi khác quyết định khi
- * đặt chân vào đây, dù có tốn thêm một lần gọi mạng.
- *
- * Hai kết cục khi không phải admin: CHƯA đăng nhập → điều hướng /admin/login (redirect, vì
- * chưa có gì để mất); ĐÃ đăng nhập nhưng không phải admin → hiện trang từ chối tại chỗ,
- * không im lặng điều hướng (docs/admin-frontend-plan.md, F0 mục 4).
- */
 export function AdminGuard({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();

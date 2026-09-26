@@ -41,23 +41,9 @@ const ROLE_COLOR: Record<SystemRole, string> = {
 type ActiveModal = "role" | "status" | "logout" | "passwordReset" | null;
 
 function formatDate(value: string | null): string {
-  // null với tài khoản tạo trước khi thêm cột — dấu gạch, không "Invalid Date"
-  // (docs/admin-frontend-plan.md mục 4).
   return value ? new Date(value).toLocaleString("vi-VN") : "—";
 }
 
-/**
- * Chi tiết người dùng + bốn thao tác (F3, docs/admin-frontend-plan.md).
- *
- * Phân quyền trên giao diện chỉ là lớp tiện dụng (ẩn/hiện nút) — backend mới là nơi quyết
- * định, nên KHÔNG tự đoán trước mọi quy tắc nghiệp vụ. Hai ngoại lệ biết chắc chắn từ dữ liệu
- * đã tải, không phải suy đoán trạng thái động: chặn thao tác lên chính mình (targetId ===
- * actorId), và chặn đổi vai trò hệ thống khi target đang là USER — mô hình tài khoản admin
- * tách biệt vĩnh viễn khỏi khách hàng (docs/admin-account-model-fix-plan.md mục 2), backend
- * luôn trả ADMIN_TARGET_NOT_ADMIN cho trường hợp này nên bấm được cũng chỉ để nhận lỗi. Các
- * quy tắc còn lại (không hạ cấp SUPER_ADMIN cuối cùng...) để backend tự trả lỗi, hiển thị
- * nguyên văn message (mục 5.1 của plan).
- */
 export function AdminUserDetailPage() {
   const params = useParams<{ userId: string }>();
   const router = useRouter();
@@ -101,8 +87,6 @@ export function AdminUserDetailPage() {
       await loadDetail();
     } catch (err) {
       console.error("Admin action failed", err);
-      // Lỗi nghiệp vụ (không tự đổi vai trò mình, không hạ SUPER_ADMIN cuối...) đều trả 400,
-      // không phân biệt loại (docs/admin-frontend-plan.md mục 5.1) — hiển thị thẳng message.
       toast.error(err instanceof ApiError ? err.message : "Thao tác thất bại, thử lại");
     } finally {
       setSubmitting(false);
@@ -205,9 +189,6 @@ export function AdminUserDetailPage() {
             </Button>
           )}
           <Button onClick={() => setActiveModal("logout")}>Buộc đăng xuất</Button>
-          {/* Cả hai vai trò admin đều được gửi, như buộc đăng xuất. Hai điều kiện chặn là quy tắc cố
-              định của backend, biết chắc từ dữ liệu đã tải: không gửi cho tài khoản admin, và không
-              gửi cho tài khoản đang bị khoá. */}
           <Button
             disabled={!isCustomerAccount || isSuspended}
             title={

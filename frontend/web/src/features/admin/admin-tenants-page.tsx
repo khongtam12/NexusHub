@@ -46,13 +46,6 @@ function parsePage(raw: string | null): number {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
 }
 
-/**
- * Danh sách tenant (P2 frontend). Cùng cấu trúc với admin-users-page.tsx: phân trang phía
- * server, tìm theo tên/slug, lọc theo trạng thái, đồng bộ vào query string.
- *
- * Không có thao tác nào ở trang này — bấm vào một dòng để sang trang chi tiết
- * (/admin/tenants/[tenantId]), nơi các thao tác khoá/mở khoá/xoá/khôi phục thực hiện.
- */
 export function AdminTenantsPage() {
   const router = useRouter();
   const pathname = usePathname();
@@ -146,7 +139,6 @@ export function AdminTenantsPage() {
       dataIndex: "createdAt",
       key: "createdAt",
       render: (createdAt: string | null) =>
-        // Tenant tạo trước Phase 1 (backend) chưa có createdAt — dấu gạch, không "Invalid Date".
         createdAt ? new Date(createdAt).toLocaleString("vi-VN") : "—",
     },
   ];

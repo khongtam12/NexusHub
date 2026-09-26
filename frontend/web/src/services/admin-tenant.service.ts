@@ -1,12 +1,6 @@
 import { apiClient } from "./api";
 import type { AdminPageResponse } from "./admin.service";
 
-/**
- * Hình dạng response của workspace-service cho nhánh /admin/tenants — cùng shape
- * `{status, message, data}` với identity-service (xem AdminApiResponse trong admin.service.ts),
- * khai riêng ở đây vì đây là domain khác (tenant, không phải user), theo đúng quy ước "mỗi
- * domain một file" (docs/admin-frontend-plan.md mục 2).
- */
 interface AdminApiResponse<T> {
   status: number;
   message: string;
@@ -28,7 +22,6 @@ export interface AdminTenantResponse {
   maxKbSizeMb: number | null;
   createdAt: string | null;
   updatedAt: string | null;
-  /** Mốc hết hạn khôi phục khi status=DELETING — null ở mọi trạng thái khác. */
   deletedAt: string | null;
 }
 
@@ -46,12 +39,9 @@ export interface AdminTenantDetailResponse {
   tenant: AdminTenantResponse;
   members: AdminTenantMemberResponse[];
   owner: AdminTenantMemberResponse | null;
-  /** true khi membership-service không phản hồi — members/owner khi đó rỗng, không phải
-   *  "tenant không có thành viên nào". */
   membersUnavailable: boolean;
 }
 
-/** createdLast* chỉ tính workspace có ngày tạo; workspace cũ chưa ghi ngày tạo không nằm trong đó. */
 export interface AdminTenantStatsResponse {
   total: number;
   byStatus: Record<TenantStatus, number>;
@@ -59,29 +49,22 @@ export interface AdminTenantStatsResponse {
   createdLast30Days: number;
 }
 
-/** `lastInboundErrorAt` chỉ kênh TELEGRAM mới ghi; kênh khác luôn null. */
 export interface AdminChannelDiagnostics {
   id: string;
   channelType: string;
   displayName: string;
   active: boolean;
-  /** Khác null nghĩa là kênh đã xoá mềm — đừng tính vào số kênh đang dùng. */
   deletedAt: string | null;
   lastInboundError: string | null;
   lastInboundErrorAt: string | null;
 }
 
-/**
- * Không có trường bí mật nào (access token, refresh token, mật khẩu IMAP/SMTP) — backend lọc theo
- * danh sách trường được phép, không phải loại trừ.
- */
 export interface AdminMailboxDiagnostics {
   id: string;
   provider: string;
   mailboxEmail: string;
   displayName: string | null;
   status: string;
-  /** Chỉ kết nối OAuth mới có hạn token; IMAP/SMTP dùng mật khẩu nên luôn null. */
   tokenExpiresAt: string | null;
   inboundProvider: string | null;
   outboundProvider: string | null;
@@ -95,10 +78,6 @@ export interface AdminMailboxDiagnostics {
   updatedAt: string | null;
 }
 
-/**
- * Mỗi nguồn có cờ unavailable riêng. Khi cờ bật, danh sách rỗng nghĩa là "không đọc được", KHÔNG
- * phải "tenant không có kênh nào" — giao diện phải phân biệt hai trường hợp này.
- */
 export interface AdminTenantDiagnosticsResponse {
   channels: AdminChannelDiagnostics[];
   channelsUnavailable: boolean;
@@ -173,7 +152,6 @@ class AdminTenantService {
     return response.data.data;
   }
 
-  /** `reason` đi qua query param ở backend (@RequestParam), không phải body — khác 3 action còn lại. */
   async delete(tenantId: string, reason: string): Promise<AdminTenantResponse> {
     const response = await apiClient.delete<AdminApiResponse<AdminTenantResponse>>(
       `/admin/tenants/${tenantId}`,

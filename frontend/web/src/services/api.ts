@@ -71,9 +71,6 @@ const apiClient = axios.create({
 // dung 1 thu tu uu tien nhu useActiveWorkspace() (hooks/use-active-workspace.ts)
 // dang dung cho ca app de tranh lech pha.
 apiClient.interceptors.request.use((config) => {
-  // Nhánh admin (Đ2, docs/admin-frontend-plan.md): X-Tenant-Id vô nghĩa với các request
-  // /admin/**, gateway đã cho nhánh này thoát sớm khỏi luồng kiểm tra quyền theo tenant. Bỏ
-  // header để không ai đọc code sau này hiểu nhầm là admin bị ràng buộc theo tenant.
   const isAdminRequest = config.url?.startsWith("/admin");
 
   if (!isAdminRequest) {
@@ -178,10 +175,6 @@ apiClient.interceptors.response.use(
         error.message || "Request failed"
       );
 
-      // Tenant bị khoá/xoá (gateway AuthorizationFilter, chặn thật khi
-      // TENANT_LOCK_ENFORCEMENT_MODE=enforce): báo qua sự kiện toàn cục để TenantLockBanner xử
-      // lý, KHÔNG toast chung ở đây — tránh báo trùng/sai loại lỗi ("không đủ quyền" và "workspace
-      // bị khoá" là hai chuyện khác nhau).
       const isTenantLocked =
         status === 403 && !!data && typeof data === "object" && (data as { error?: unknown }).error === "TENANT_LOCKED";
 
@@ -235,8 +228,6 @@ apiClient.interceptors.response.use(
       // Refresh thất bại → reject tất cả request đang đợi → redirect login
       processQueue(refreshError as AxiosError);
 
-      // Refresh là lúc backend biết chắc lý do (tài khoản bị khoá) và có thể báo cho chủ
-      // tài khoản; các lý do khác (hết hạn, bị buộc đăng xuất) chỉ là "phiên đã kết thúc".
       const refreshBody = (refreshError as AxiosError)?.response?.data as { status?: number } | undefined;
       handleUnauthorized(
         refreshBody?.status === ACCOUNT_SUSPENDED_CODE ? "account-suspended" : "session-ended"

@@ -2,12 +2,6 @@
 
 import { useEffect, useState } from "react";
 
-/**
- * Banner báo workspace hiện tại đang bị khoá/xoá bởi admin (P2 frontend). Lắng sự kiện
- * "tenant-locked" (phát từ services/api.ts khi bất kỳ request nào ăn 403 TENANT_LOCKED từ
- * gateway) và "workspace-changed" (phát từ dashboard-sidebar.tsx khi đổi workspace — chuyển
- * sang workspace khác thì banner cũ không còn lý do để giữ).
- */
 export function TenantLockBanner() {
   const [locked, setLocked] = useState(false);
   const [dismissed, setDismissed] = useState(false);

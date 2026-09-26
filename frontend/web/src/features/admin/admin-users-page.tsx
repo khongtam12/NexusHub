@@ -55,14 +55,6 @@ function parsePage(raw: string | null): number {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
 }
 
-/**
- * Danh sách người dùng (F2, docs/admin-frontend-plan.md). Phân trang phía server, tìm kiếm
- * theo email/tên, lọc theo trạng thái và vai trò hệ thống — toàn bộ trạng thái này đồng bộ
- * vào query string để tải lại trang không mất bộ lọc (mục 3).
- *
- * Không có thao tác nào ở trang này (đổi vai trò, khoá, buộc đăng xuất) — bấm vào một dòng để
- * sang trang chi tiết (F3, /admin/users/[userId]), nơi các thao tác đó thực hiện.
- */
 export function AdminUsersPage() {
   const router = useRouter();
   const pathname = usePathname();
@@ -70,8 +62,6 @@ export function AdminUsersPage() {
   const { isSuperAdmin } = useAdminRole();
   const [createOpen, setCreateOpen] = useState(false);
 
-  // Khởi tạo từ URL một lần duy nhất — sau đó URL chỉ là bản phản chiếu của state, không đọc
-  // lại searchParams theo từng render để tránh state và URL giành quyền ghi lẫn nhau.
   const [query, setQuery] = useState(() => searchParams.get("query") ?? "");
   const [searchInput, setSearchInput] = useState(query);
   const [status, setStatus] = useState<UserStatus | undefined>(
@@ -87,8 +77,6 @@ export function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Debounce ô tìm kiếm 400ms trước khi áp thành filter thật — gõ xong mới gọi API, không
-  // gọi theo từng phím.
   useEffect(() => {
     const handle = setTimeout(() => {
       const trimmed = searchInput.trim();
@@ -98,7 +86,6 @@ export function AdminUsersPage() {
     return () => clearTimeout(handle);
   }, [searchInput]);
 
-  // Đồng bộ filter/trang hiện tại vào query string (F2 mục 3).
   useEffect(() => {
     const params = new URLSearchParams();
     if (query) params.set("query", query);
@@ -124,8 +111,6 @@ export function AdminUsersPage() {
       setTotal(result.totalElements);
     } catch (err) {
       console.error("Failed to load admin users", err);
-      // Ưu tiên message thật từ backend, chỉ rơi về câu chung khi lỗi không phải từ API
-      // (mất mạng, timeout...) — thống nhất cách làm với admin-user-detail-page.tsx (F5.2).
       const message = err instanceof ApiError ? err.message : "Không tải được danh sách người dùng";
       setLoadError(message);
       toast.error(message);
@@ -169,8 +154,6 @@ export function AdminUsersPage() {
       dataIndex: "createdAt",
       key: "createdAt",
       render: (createdAt: string | null) =>
-        // null với tài khoản tạo trước khi thêm cột — dấu gạch, không "Invalid Date"
-        // (docs/admin-frontend-plan.md mục 4).
         createdAt ? new Date(createdAt).toLocaleString("vi-VN") : "—",
     },
   ];

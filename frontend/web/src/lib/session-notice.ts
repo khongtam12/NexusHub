@@ -1,7 +1,6 @@
 export type SessionEndReason = "session-ended" | "account-suspended";
 export type SessionNoticeReason = SessionEndReason | "password-changed" | "password-reset";
 
-// Trùng với ErrorCode.ACCOUNT_SUSPENDED của identity-service.
 export const ACCOUNT_SUSPENDED_CODE = 1021;
 
 export interface SessionNotice {
@@ -15,7 +14,6 @@ const NOTICES: Record<SessionNoticeReason, SessionNotice> = {
     message: "Tài khoản của bạn đã bị tạm khoá. Vui lòng liên hệ quản trị viên để được hỗ trợ.",
     tone: "error",
   },
-  // The change-password UI is English-only by decision.
   "password-changed": { message: "Password changed. Please sign in again.", tone: "success" },
   "password-reset": { message: "Password reset. Please sign in with your new password.", tone: "success" },
 };

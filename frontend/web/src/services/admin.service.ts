@@ -1,22 +1,11 @@
 import { apiClient } from "./api";
 
-/**
- * Hình dạng response thật của identity-service cho nhánh /admin —
- * `{status, message, data}`, KHÔNG phải `{code, message, data}` mà `ApiResponse<T>` trong
- * ./api.ts khai (xem Đ3 trong docs/admin-frontend-plan.md). Tự khai riêng ở đây, giống cách
- * auth.service.ts đã làm với BackendResponse, để không lẫn với kiểu cũ.
- */
 interface AdminApiResponse<T> {
   status: number;
   message: string;
   data: T;
 }
 
-/**
- * Khớp iuh.fit.identityservice.dto.response.PageResponse (record) — CHÚ Ý: đây là field
- * "page", không phải "number" như PageResponse trong contact.service.ts (khác endpoint,
- * khác hình dạng, dù trùng tên). Không dùng chung type đó.
- */
 export interface AdminPageResponse<T> {
   content: T[];
   page: number;
@@ -52,7 +41,6 @@ export interface AdminUserResponse {
   systemRole: SystemRole;
   status: UserStatus;
   lastActiveTenantId: string | null;
-  /** null với tài khoản tạo trước khi thêm cột — hiển thị dấu gạch, không "Invalid Date". */
   createdAt: string | null;
   updatedAt: string | null;
 }
@@ -68,8 +56,6 @@ export interface TenantMembershipResponse {
 export interface AdminUserDetailResponse {
   user: AdminUserResponse;
   memberships: TenantMembershipResponse[];
-  /** true khi membership-service không phản hồi — memberships khi đó rỗng, không phải "user
-   *  không có workspace nào". Hiển thị cảnh báo suy giảm, không hiển thị rỗng như bình thường. */
   membershipsUnavailable: boolean;
 }
 
@@ -90,7 +76,6 @@ export interface AdminAuditLogResponse {
   createdAt: string;
 }
 
-/** createdLast* chỉ tính tài khoản có ngày tạo; tài khoản cũ chưa ghi ngày tạo không nằm trong đó. */
 export interface AdminUserStatsResponse {
   total: number;
   byStatus: Record<UserStatus, number>;
@@ -110,8 +95,6 @@ export interface ListAdminUsersParams {
 export interface ListAdminAuditLogsParams {
   actorUserId?: string;
   action?: AdminAuditAction;
-  /** ISO-8601 datetime đầy đủ (vd 2026-09-19T00:00:00), backend khai ISO.DATE_TIME — gửi
-   *  YYYY-MM-DD trơn sẽ bị từ chối parse. */
   from?: string;
   to?: string;
   page?: number;
@@ -128,7 +111,6 @@ export interface ChangeUserStatusRequest {
   reason: string;
 }
 
-/** Tài khoản vận hành chỉ có hai vai trò admin; backend từ chối USER (ADMIN_ROLE_NOT_ADMIN). */
 export interface CreateAdminAccountRequest {
   email: string;
   password: string;
@@ -208,7 +190,6 @@ class AdminService {
     await apiClient.post<AdminApiResponse<null>>(`/admin/users/${userId}/force-logout`, payload);
   }
 
-  /** Mã chỉ tới hộp thư của user; admin không bao giờ thấy mã hay mật khẩu mới. */
   async sendPasswordReset(userId: string, payload: ForceLogoutRequest): Promise<void> {
     await apiClient.post<AdminApiResponse<null>>(`/admin/users/${userId}/send-password-reset`, payload);
   }

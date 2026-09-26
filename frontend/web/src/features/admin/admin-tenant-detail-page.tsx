@@ -34,9 +34,6 @@ const STATUS_COLOR: Record<TenantStatus, string> = {
   DELETED: "default",
 };
 
-// Khớp LOCK_TOGGLEABLE_STATUSES ở AdminTenantService (backend) — chỉ hai trạng thái này mới
-// đổi qua lại được bằng nút khoá/mở khoá. Ẩn hẳn nút ở trạng thái khác thay vì để bấm rồi ăn 409,
-// vì đây là quy tắc chắc chắn biết trước từ backend, không phải suy đoán.
 const LOCK_TOGGLEABLE_STATUSES: TenantStatus[] = ["ACTIVE", "SUSPENDED"];
 
 type ActiveModal = "status" | "delete" | "restore" | null;
@@ -45,12 +42,6 @@ function formatDate(value: string | null): string {
   return value ? new Date(value).toLocaleString("vi-VN") : "—";
 }
 
-/**
- * Chi tiết tenant + bốn thao tác: khoá/mở khoá, xoá (mềm), khôi phục (P2 frontend).
- *
- * Cùng cấu trúc với admin-user-detail-page.tsx: phân quyền trên giao diện chỉ là lớp tiện dụng
- * (ẩn/hiện nút theo isSuperAdmin) — backend mới là nơi quyết định thật.
- */
 export function AdminTenantDetailPage() {
   const params = useParams<{ tenantId: string }>();
   const router = useRouter();

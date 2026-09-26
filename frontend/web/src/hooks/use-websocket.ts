@@ -51,9 +51,6 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
         let retryCount = 0;
         let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-        // Gateway giờ bắt buộc JWT lúc bắt tay. Cookie access_token có thể vừa hết hạn khi trang
-        // mới tải (request API đầu tiên mới làm interceptor refresh), nên phải tự kết nối lại,
-        // nếu không realtime sẽ im lặng chết cho tới khi tải lại trang.
         const connect = () => {
             const socket = new WebSocket(wsUrl);
             socketRef.current = socket;

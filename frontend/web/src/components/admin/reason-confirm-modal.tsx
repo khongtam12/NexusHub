@@ -18,15 +18,6 @@ interface ReasonConfirmModalProps {
   onConfirm: (reason: string) => void;
 }
 
-/**
- * Modal xác nhận dùng chung cho các thao tác chỉ cần một lý do — khoá/mở khoá, buộc đăng
- * xuất (F3, docs/admin-frontend-plan.md). Đổi vai trò hệ thống KHÔNG dùng cái này vì cần
- * thêm trường chọn vai trò mới, xem change-system-role-modal.tsx.
- *
- * `reason` là @NotBlank ở backend (ba DTO ghi đều vậy) — validate bắt buộc ở đây không phải
- * tiện ích, nếu lọt qua thì backend trả về "Invalid key" không giải thích được gì cho người
- * dùng (docs/admin-frontend-plan.md, ghi chú mục 4).
- */
 export function ReasonConfirmModal({
   open,
   title,
@@ -44,7 +35,6 @@ export function ReasonConfirmModal({
       .validateFields()
       .then((values) => onConfirm(values.reason.trim()))
       .catch(() => {
-        // Lỗi validate — antd tự hiển thị dưới field, không cần xử lý thêm.
       });
   };
 

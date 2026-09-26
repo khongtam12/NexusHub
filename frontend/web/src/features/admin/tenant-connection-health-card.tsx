@@ -13,7 +13,6 @@ import {
 
 const { Text } = Typography;
 
-/** Dưới mốc này coi là sắp hết hạn để admin kịp xử lý trước khi mail ngừng về. */
 const TOKEN_EXPIRY_WARNING_HOURS = 24;
 
 const MS_PER_HOUR = 3_600_000;
@@ -22,7 +21,6 @@ interface DiagnosticsState {
   data: AdminTenantDiagnosticsResponse | null;
   loading: boolean;
   error: string | null;
-  /** Mốc "bây giờ" chốt lúc tải xong, để phần render không gọi Date.now(). */
   loadedAt: number | null;
 }
 
@@ -31,7 +29,6 @@ function formatDate(value: string | null): string {
 }
 
 function TokenExpiry({ value, now }: { value: string | null; now: number }) {
-  // Kết nối bằng mật khẩu (IMAP/SMTP) không có token nên không có hạn — khác hẳn "hạn bị thiếu".
   if (!value) {
     return <Text type="secondary">Không dùng token</Text>;
   }
@@ -133,17 +130,6 @@ function buildMailboxColumns(now: number) {
   ];
 }
 
-/**
- * Tình trạng kết nối kênh của một tenant. Tải độc lập với phần còn lại của trang chi tiết: hai
- * service nguồn có thể chết mà không được làm hỏng cả trang.
- *
- * Phạm vi có giới hạn thật, đã ghi rõ trên giao diện: khối này trả lời "kênh có kết nối được
- * không", KHÔNG trả lời "một tin nhắn cụ thể có tới khách không". Lịch sử gửi tin chỉ tồn tại cho
- * Telegram và không gắn được vào tenant, còn kết quả gửi email thì không được lưu ở đâu cả.
- *
- * State chỉ đặt trong callback bất đồng bộ, không đặt đồng bộ trong effect; loading khi bấm làm
- * mới đặt ở trình xử lý sự kiện — cùng cách admin-home-page.tsx đã làm.
- */
 export function TenantConnectionHealthCard({ tenantId }: { tenantId: string }) {
   const [refreshKey, setRefreshKey] = useState(0);
   const [state, setState] = useState<DiagnosticsState>({

@@ -32,11 +32,6 @@ export function GeneralSettings() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [deletionScheduled, setDeletionScheduled] = useState(false);
 
-  // null = tải được bình thường (form dưới hiển thị dữ liệu thật). Khác null = KHÔNG render
-  // form với dữ liệu mặc định giả — trước đây lỗi tải chỉ console.error rồi vẫn hiện form với
-  // `settings` khởi tạo (tên giả "NexusHub Workspace"...), khiến owner tưởng sửa được trong khi
-  // mọi request đều sẽ thất bại. Vô hại trước P2 vì khoá tenant chưa có tác dụng thật; giờ
-  // gateway chặn thật (403 TENANT_LOCKED) nên phải phân biệt rõ.
   const [loadError, setLoadError] = useState<{ locked: boolean; message: string } | null>(null);
 
   useEffect(() => {
@@ -105,8 +100,6 @@ export function GeneralSettings() {
     try {
       await workspaceService.deleteWorkspace(activeTenantId, deleteConfirmName);
       showToast("Workspace scheduled for deletion in 14 days", "info");
-      // Từ đây mọi request tới workspace này (kể cả tải lại settings) sẽ ăn 403 TENANT_LOCKED —
-      // không gọi lại loadSettings, chuyển thẳng sang panel xác nhận riêng.
       setDeletionScheduled(true);
     } catch (err) {
       showToast("Failed to delete workspace. Check your name confirmation.", "error");

@@ -33,18 +33,6 @@ const ROLE_OPTIONS: { label: string; value: FormValues["systemRole"] }[] = [
   { label: "SUPER_ADMIN — toàn quyền vận hành", value: "SUPER_ADMIN" },
 ];
 
-/**
- * Tạo tài khoản vận hành (chỉ SUPER_ADMIN, backend POST /api/v1/admin/accounts).
- *
- * Cẩn trọng có chủ đích vì đây là tài khoản quyền cao:
- * - Mặc định SUPPORT_ADMIN (quyền tối thiểu); chọn SUPER_ADMIN thì cảnh báo và nút xác nhận đỏ.
- * - Hệ thống không buộc đổi mật khẩu ở lần đăng nhập đầu, nên mật khẩu được cấp có thể được dùng
- *   lâu dài: có nút tạo ngẫu nhiên, ô xác nhận để tránh gõ sai, và
- *   mật khẩu chỉ nằm trong bộ nhớ của modal — hiển thị đúng một lần sau khi tạo rồi xoá khi đóng,
- *   không ghi log, không lưu ở đâu khác. Người nhận tự đổi ở mục "Change password" của menu tài khoản.
- * - Email không phân biệt hoa/thường; backend lưu dạng chữ thường, nên màn thành công hiển thị đúng
- *   email đã lưu thay vì chuỗi vừa gõ.
- */
 export function CreateAdminAccountModal({ onClose, onViewDetail }: CreateAdminAccountModalProps) {
   const [form] = Form.useForm<FormValues>();
   const [submitting, setSubmitting] = useState(false);
@@ -53,8 +41,6 @@ export function CreateAdminAccountModal({ onClose, onViewDetail }: CreateAdminAc
   const [error, setError] = useState("");
   const selectedRole = Form.useWatch("systemRole", form);
 
-  // Nơi gọi gỡ (unmount) component khi đóng, nên form, mật khẩu đã cấp và thông báo lỗi đều bị
-  // huỷ cùng lúc — mỗi lần mở là một phiên hoàn toàn mới, không mang dữ liệu cũ sang.
   const close = () => onClose(created);
 
   const fillGeneratedPassword = () => {

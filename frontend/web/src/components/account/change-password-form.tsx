@@ -15,13 +15,10 @@ interface FormValues {
 }
 
 interface ChangePasswordFormProps {
-  /** Called after the server accepted the change. Every session is already revoked at that point. */
   onChanged: () => void;
   onCancel?: () => void;
 }
 
-// Keyed by the numeric code identity-service returns in the response body (ErrorCode); the backend
-// messages are Vietnamese, so this UI maps the codes it knows to English.
 const ERROR_BY_CODE: Record<number, string> = {
   1012: "Current password is incorrect.",
   1004: "New password must be at least 8 characters.",
@@ -36,11 +33,6 @@ function toEnglishError(err: unknown): string {
   return "Could not change your password. Please try again.";
 }
 
-/**
- * Shared by the admin area (modal) and the customer settings page. English only, by decision.
- * The form never stores the passwords anywhere except its own state, and a generated password is
- * shown so it can be copied before it is saved (there is no password reset flow to recover it).
- */
 export function ChangePasswordForm({ onChanged, onCancel }: ChangePasswordFormProps) {
   const [form] = Form.useForm<FormValues>();
   const [submitting, setSubmitting] = useState(false);

@@ -6,9 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { authService } from "@/services/auth.service";
 import { ApiError } from "@/services/api";
 
-/** Khớp thời gian chờ giữa hai lần xin mã ở PasswordResetService (backend). */
 const RESEND_COOLDOWN_SECONDS = 60;
-/** Khớp @Size(min = 8) của ResetPasswordRequest (backend). */
 const MIN_PASSWORD_LENGTH = 8;
 
 type Step = "email" | "reset";
@@ -32,14 +30,6 @@ function primaryButtonClass(enabled: boolean): string {
   ].join(" ");
 }
 
-/**
- * Quên mật khẩu, hai bước trên cùng một trang: nhập email để nhận mã, rồi nhập mã kèm mật khẩu mới.
- *
- * Bước một luôn chuyển sang bước hai dù email có tồn tại hay không — backend cố ý trả cùng một
- * phản hồi để đường này không bị dùng để dò email, nên giao diện cũng không được phân biệt.
- * Đặt lại xong không tự đăng nhập: backend đã thu hồi mọi phiên, người dùng đăng nhập lại bằng
- * mật khẩu mới.
- */
 function ForgotPasswordForm() {
   const router = useRouter();
   const searchParams = useSearchParams();

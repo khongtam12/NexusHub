@@ -4,13 +4,6 @@ import { Button, Result } from "antd";
 import { useRouter } from "next/navigation";
 import { authService } from "@/services/auth.service";
 
-/**
- * Trang từ chối truy cập cho tài khoản đã đăng nhập nhưng systemRole là USER.
- *
- * Cố ý hiện trang này thay vì im lặng redirect (docs/admin-frontend-plan.md, F0 mục 4) —
- * một người dùng thường lỡ vào /admin cần biết rõ họ không có quyền, không phải bị đẩy đi
- * đâu đó mà không hiểu vì sao.
- */
 export function AdminAccessDenied() {
   const router = useRouter();
 
