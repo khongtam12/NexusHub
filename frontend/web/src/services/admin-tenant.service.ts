@@ -59,6 +59,53 @@ export interface AdminTenantStatsResponse {
   createdLast30Days: number;
 }
 
+/** `lastInboundErrorAt` chỉ kênh TELEGRAM mới ghi; kênh khác luôn null. */
+export interface AdminChannelDiagnostics {
+  id: string;
+  channelType: string;
+  displayName: string;
+  active: boolean;
+  /** Khác null nghĩa là kênh đã xoá mềm — đừng tính vào số kênh đang dùng. */
+  deletedAt: string | null;
+  lastInboundError: string | null;
+  lastInboundErrorAt: string | null;
+}
+
+/**
+ * Không có trường bí mật nào (access token, refresh token, mật khẩu IMAP/SMTP) — backend lọc theo
+ * danh sách trường được phép, không phải loại trừ.
+ */
+export interface AdminMailboxDiagnostics {
+  id: string;
+  provider: string;
+  mailboxEmail: string;
+  displayName: string | null;
+  status: string;
+  /** Chỉ kết nối OAuth mới có hạn token; IMAP/SMTP dùng mật khẩu nên luôn null. */
+  tokenExpiresAt: string | null;
+  inboundProvider: string | null;
+  outboundProvider: string | null;
+  channelId: string | null;
+  channelActive: boolean | null;
+  imapHost: string | null;
+  imapPort: number | null;
+  smtpHost: string | null;
+  smtpPort: number | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+/**
+ * Mỗi nguồn có cờ unavailable riêng. Khi cờ bật, danh sách rỗng nghĩa là "không đọc được", KHÔNG
+ * phải "tenant không có kênh nào" — giao diện phải phân biệt hai trường hợp này.
+ */
+export interface AdminTenantDiagnosticsResponse {
+  channels: AdminChannelDiagnostics[];
+  channelsUnavailable: boolean;
+  mailboxes: AdminMailboxDiagnostics[];
+  mailboxesUnavailable: boolean;
+}
+
 export interface ListAdminTenantsParams {
   query?: string;
   status?: TenantStatus;
@@ -104,6 +151,13 @@ class AdminTenantService {
   async getById(tenantId: string): Promise<AdminTenantDetailResponse> {
     const response = await apiClient.get<AdminApiResponse<AdminTenantDetailResponse>>(
       `/admin/tenants/${tenantId}`
+    );
+    return response.data.data;
+  }
+
+  async getDiagnostics(tenantId: string): Promise<AdminTenantDiagnosticsResponse> {
+    const response = await apiClient.get<AdminApiResponse<AdminTenantDiagnosticsResponse>>(
+      `/admin/tenants/${tenantId}/diagnostics`
     );
     return response.data.data;
   }

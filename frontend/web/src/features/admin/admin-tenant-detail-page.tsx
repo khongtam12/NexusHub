@@ -14,6 +14,7 @@ import {
 } from "@/services/admin-tenant.service";
 import { useAdminRole } from "@/hooks/use-admin-role";
 import { ReasonConfirmModal } from "@/components/admin/reason-confirm-modal";
+import { TenantConnectionHealthCard } from "./tenant-connection-health-card";
 
 const { Title } = Typography;
 
@@ -196,6 +197,8 @@ export function AdminTenantDetailPage() {
           </div>
         </Card>
       )}
+
+      <TenantConnectionHealthCard tenantId={tenant.id} />
 
       <Card title="Thành viên">
         {membersUnavailable && (
