@@ -21,6 +21,10 @@ export interface WorkspaceResponse {
     name: string;
     maxAgents?: number;
     creatorUserId?: string;
+    /** ACTIVE/SUSPENDED/TRIAL_EXPIRED/DELETING/DELETED — tenant bị khoá/xoá vẫn phải hiện
+     *  trong danh sách này kèm đúng trạng thái, không lọc mất (Quyết định 7,
+     *  docs/admin-p2-tenant-backend-plan.md). */
+    status?: string;
 }
 
 export interface WorkspaceSettings {
