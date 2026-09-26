@@ -251,9 +251,20 @@ services:
     ports:
       - "${NOTIFICATION_PORT}:8085"
     environment:
-      MONGO_URI: ${MONGO_URI_NOTIFICATION}
+      # Ten bien phai la MONGO_URI_NOTIFICATION: application.properties doc dung ten do, nen
+      # dat ten MONGO_URI nhu truoc la khong co tac dung va service roi ve URI hardcode.
+      MONGO_URI_NOTIFICATION: ${MONGO_URI_NOTIFICATION}
       MAIL_USERNAME: ${MAIL_USERNAME}
       MAIL_PASSWORD: ${MAIL_PASSWORD}
+      STORAGE_SERVICE_BASE_URL: ${STORAGE_SERVICE_BASE_URL}
+      WEB_BASE_URL: ${WEB_BASE_URL}
+      # De trong la binh thuong; chi can khi dung ket noi mailbox bang OAuth.
+      GMAIL_CLIENT_ID: ${GMAIL_CLIENT_ID:-}
+      GMAIL_CLIENT_SECRET: ${GMAIL_CLIENT_SECRET:-}
+      GMAIL_REDIRECT_URI: ${GMAIL_REDIRECT_URI:-}
+      GRAPH_CLIENT_ID: ${GRAPH_CLIENT_ID:-}
+      GRAPH_CLIENT_SECRET: ${GRAPH_CLIENT_SECRET:-}
+      GRAPH_REDIRECT_URI: ${GRAPH_REDIRECT_URI:-}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
