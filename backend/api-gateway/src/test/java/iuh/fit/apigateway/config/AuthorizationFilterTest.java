@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -37,7 +37,7 @@ class AuthorizationFilterTest {
     void setUp() {
         redisTemplate = mock(ReactiveStringRedisTemplate.class);
         valueOperations = mock(ReactiveValueOperations.class);
-        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083");
+        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce");
         chainCalled = new AtomicBoolean(false);
         chain = exchange -> {
             chainCalled.set(true);
@@ -114,7 +114,8 @@ class AuthorizationFilterTest {
 
     private void cachedPermissions(String json) {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
-        when(valueOperations.get(anyString())).thenReturn(Mono.just(json));
+        when(valueOperations.get(startsWith("perm:"))).thenReturn(Mono.just(json));
+        when(valueOperations.get(startsWith("tenant:status:"))).thenReturn(Mono.just("ACTIVE"));
     }
 
     private ServerWebExchange withPrincipal(ServerWebExchange exchange, String userId, String authority) {
