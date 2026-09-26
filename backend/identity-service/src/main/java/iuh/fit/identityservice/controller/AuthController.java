@@ -9,6 +9,7 @@ import iuh.fit.identityservice.exception.ErrorCode;
 import iuh.fit.identityservice.service.AuthenticationService;
 import iuh.fit.identityservice.util.CookieUtil;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -205,7 +206,8 @@ public class AuthController {
     public ResponseEntity<?> changePassword(
             @CookieValue(value = "access_token", required = false) String cookieToken,
             @RequestHeader(value = "Authorization", required = false) String authHeader,
-            @RequestBody ChangePasswordRequest request) {
+            @Valid @RequestBody ChangePasswordRequest request,
+            HttpServletResponse response) {
 
         String token = CookieUtil.extractToken(cookieToken, authHeader);
         if (token == null) {
@@ -217,10 +219,15 @@ public class AuthController {
 
         try {
             authService.changePassword(token, request);
+            // Mọi phiên đã bị thu hồi, xoá luôn cookie để trình duyệt không giữ token chết.
+            cookieUtil.clearAuthCookies(response);
             return ResponseEntity.ok(ApiResponse.success("Đổi mật khẩu thành công"));
         } catch (AppException e) {
-            HttpStatus status = e.getErrorCode() == ErrorCode.PASSWORD_INCORRECT
-                    ? HttpStatus.BAD_REQUEST : HttpStatus.UNAUTHORIZED;
+            // 400 (không phải 401) cho lỗi do dữ liệu nhập: 401 sẽ kích hoạt cơ chế tự gia hạn phiên
+            // của frontend.
+            boolean clientError = e.getErrorCode() == ErrorCode.PASSWORD_INCORRECT
+                    || e.getErrorCode() == ErrorCode.PASSWORD_UNCHANGED;
+            HttpStatus status = clientError ? HttpStatus.BAD_REQUEST : HttpStatus.UNAUTHORIZED;
             return ResponseEntity.status(status).body(ApiResponse.builder()
                     .status(e.getErrorCode().getCode())
                     .message(e.getErrorCode().getMessage())
