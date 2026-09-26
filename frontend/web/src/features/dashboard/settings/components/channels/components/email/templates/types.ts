@@ -53,7 +53,7 @@ export interface TemplateEditorProps {
     togglingId: string | null;
     onTabChange: (tab: EditorTab) => void;
     onFormChange: (patch: Partial<EmailTemplatePayload>) => void;
-    onSave: () => void;
+    onSave: (patch?: Partial<EmailTemplatePayload>) => boolean | Promise<boolean>;
     onClose: () => void;
     onToggle: (t: EmailTemplate) => void;
     onDelete: (t: EmailTemplate) => void;

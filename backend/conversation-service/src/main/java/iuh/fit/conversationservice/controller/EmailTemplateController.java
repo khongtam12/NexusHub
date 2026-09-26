@@ -3,8 +3,11 @@ package iuh.fit.conversationservice.controller;
 import iuh.fit.conversationservice.dto.request.EmailTemplatePreviewRequest;
 import iuh.fit.conversationservice.dto.request.EmailTemplateRequest;
 import iuh.fit.conversationservice.dto.response.ApiResponse;
+import iuh.fit.conversationservice.model.AutoReplyScopeType;
+import iuh.fit.conversationservice.model.AutoReplyTriggerType;
 import iuh.fit.conversationservice.model.EmailTemplateType;
 import iuh.fit.conversationservice.service.EmailTemplateService;
+import iuh.fit.conversationservice.service.EmailTemplateVariableService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
@@ -15,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 public class EmailTemplateController {
 
     private final EmailTemplateService service;
+    private final EmailTemplateVariableService variableService;
 
 
 
@@ -59,10 +63,39 @@ public class EmailTemplateController {
         );
     }
 
+    @GetMapping("/variables")
+    public ApiResponse<?> variables(
+            @RequestParam(required = false) EmailTemplateType templateType,
+            @RequestParam(required = false) AutoReplyTriggerType triggerType,
+            @RequestParam(required = false) AutoReplyScopeType scopeType
+    ) {
+        return ApiResponse.success(
+                variableService.list(templateType, triggerType, scopeType)
+        );
+    }
+
+    /**
+     * GET /email/templates/for-rule
+     * Trả về danh sách template phù hợp khi tạo / sửa Auto Reply Rule.
+     *
+     * @param tenantId      (required)
+     * @param triggerContext Rule's triggerType (HOLIDAY, ALWAYS, ...). Nếu null → trả về toàn bộ AUTO_REPLY active.
+     */
+    @GetMapping("/for-rule")
+    public ApiResponse<?> forRule(
+            @RequestParam String tenantId,
+            @RequestParam(required = false) AutoReplyTriggerType triggerContext
+    ) {
+        return ApiResponse.success(
+                service.listForRule(tenantId, triggerContext)
+        );
+    }
+
     @GetMapping
     public ApiResponse<?> list(
             @RequestParam String tenantId,
             @RequestParam(required = false) EmailTemplateType templateType,
+            @RequestParam(required = false) AutoReplyTriggerType triggerContext,
             @RequestParam(required = false) Boolean active,
             @RequestParam(required = false, defaultValue = "") String search,
             @RequestParam(defaultValue = "0") int page,
@@ -72,6 +105,7 @@ public class EmailTemplateController {
                 service.listPage(
                         tenantId,
                         templateType,
+                        triggerContext,
                         active,
                         search,
                         page,

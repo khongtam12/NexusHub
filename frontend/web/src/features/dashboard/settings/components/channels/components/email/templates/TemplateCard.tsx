@@ -8,7 +8,16 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { TYPE_META, interpolate } from "./constants";
 import type { TemplateCardProps } from "./types";
-import type { EmailTemplateType } from "@/services/email-template.service";
+
+
+const TRIGGER_CTX_META: Record<string, { label: string; color: string }> = {
+    GENERAL: { label: "General", color: "text-slate-400 bg-slate-800/50 border-slate-600/40" },
+    ALWAYS: { label: "Always", color: "text-blue-400 bg-blue-900/20 border-blue-500/30" },
+    FIRST_MESSAGE_ONLY: { label: "First Msg", color: "text-violet-400 bg-violet-900/20 border-violet-500/30" },
+    OUTSIDE_OFFICE_HOURS: { label: "Off-Hours", color: "text-amber-400 bg-amber-900/20 border-amber-500/30" },
+    HOLIDAY: { label: "Holiday", color: "text-emerald-400 bg-emerald-900/20 border-emerald-500/30" },
+    CUSTOM_RULE: { label: "Custom", color: "text-rose-400 bg-rose-900/20 border-rose-500/30" },
+};
 
 /* ─── Icon map ────────────────────────────────────────────────────────── */
 const ICON_MAP: Record<string, LucideIcon> = {
@@ -103,6 +112,16 @@ export function TemplateCard({
                 <span className={`rounded-full px-2 py-0.5 text-[9px] font-bold flex-shrink-0 ${meta.color}`}>
                     {meta.label}
                 </span>
+
+                {/* Trigger context badge (AUTO_REPLY only) */}
+                {template.templateType === "AUTO_REPLY" && template.triggerContext && (() => {
+                    const ctxMeta = TRIGGER_CTX_META[template.triggerContext];
+                    return ctxMeta ? (
+                        <span className={`rounded border px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide flex-shrink-0 ${ctxMeta.color}`}>
+                            {ctxMeta.label}
+                        </span>
+                    ) : null;
+                })()}
             </div>
         );
     }

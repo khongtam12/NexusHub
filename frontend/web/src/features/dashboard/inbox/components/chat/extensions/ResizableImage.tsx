@@ -125,6 +125,14 @@ export const ResizableImage = Node.create({
             ? { "data-upload-id": attributes.uploadId }
             : {},
       },
+      contentId: {
+        default: null,
+        parseHTML: (element) => element.getAttribute("data-content-id"),
+        renderHTML: (attributes) =>
+          attributes.contentId
+            ? { "data-content-id": attributes.contentId }
+            : {},
+      },
     };
   },
 

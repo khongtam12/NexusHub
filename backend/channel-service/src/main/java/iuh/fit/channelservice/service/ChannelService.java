@@ -32,10 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/**
- * Phần chung của vòng đời kênh. Logic riêng của từng loại kênh (Telegram, Email...) nằm
- * trong {@link ChannelLifecycleHandler}; thứ tự gọi các hook được mô tả ở interface đó.
- */
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
