@@ -40,7 +40,7 @@ func (h *Hub) Run() {
 			h.removeClient(sub.topic, sub.client)
 
 		case msg := <-h.broadcast:
-			h.sendToTopic(msg.Topic, msg.Payload)
+			h.sendToTopic(msg.Topic, msg.Payload, msg.StaffOnly)
 		}
 	}
 }
@@ -54,14 +54,24 @@ func (h *Hub) Unsubscribe(client *Client, topic string) {
 }
 
 func (h *Hub) Broadcast(topic string, payload any) {
+	h.publish(topic, payload, false)
+}
+
+// BroadcastStaffOnly phát như Broadcast nhưng bỏ qua kết nối khách (widget).
+func (h *Hub) BroadcastStaffOnly(topic string, payload any) {
+	h.publish(topic, payload, true)
+}
+
+func (h *Hub) publish(topic string, payload any, staffOnly bool) {
 	data, err := json.Marshal(payload)
 	if err != nil {
 		log.Printf("failed to marshal broadcast payload for topic=%s: %v", topic, err)
 		return
 	}
 	h.broadcast <- OutboundMessage{
-		Topic:   topic,
-		Payload: data,
+		Topic:     topic,
+		Payload:   data,
+		StaffOnly: staffOnly,
 	}
 }
 
@@ -167,7 +177,7 @@ func (h *Hub) removeClientAllTopics(client *Client) {
 	client.topics = make(map[string]struct{})
 }
 
-func (h *Hub) sendToTopic(topic string, payload []byte) {
+func (h *Hub) sendToTopic(topic string, payload []byte, staffOnly bool) {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 
@@ -177,6 +187,9 @@ func (h *Hub) sendToTopic(topic string, payload []byte) {
 	}
 
 	for client := range room {
+		if staffOnly && client.guest {
+			continue
+		}
 		select {
 		case client.send <- payload:
 		default:
