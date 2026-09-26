@@ -1,9 +1,11 @@
 package iuh.fit.apigateway.config;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpCookie;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.server.reactive.ServerHttpRequest;
@@ -32,6 +34,9 @@ public class SecurityConfig {
         @Value("${app.cors.allowed-origins}")
         private String allowedOrigins;
 
+        @Autowired
+        private ReactiveStringRedisTemplate redisTemplate;
+
         @Bean
         @Order(1)
         public SecurityWebFilterChain publicFilterChain(ServerHttpSecurity http) {
@@ -51,8 +56,9 @@ public class SecurityConfig {
                                 "/api/v1/knowledge/public/**",
                                 "api/v1/mailboxes/send-test",
                                 "/api/v1/conversations/{conversationId}/email/reply",
-                                "/ws",
-                                "/ws/**"))
+                                // Chỉ đường của khách (widget, không có JWT) là công khai; /ws của nhân
+                                // viên đi qua protectedFilterChain và bắt buộc JWT hợp lệ.
+                                "/ws/guest"))
                                 .csrf(csrfSpec -> csrfSpec.disable())
                                 .cors(corsSpec -> corsSpec.configurationSource(corsConfigurationSource()))
                                 .authorizeExchange(ex -> ex.anyExchange().permitAll())
@@ -174,8 +180,9 @@ public class SecurityConfig {
         @Bean
         public ReactiveJwtDecoder jwtDecoder() {
                 SecretKeySpec key = new SecretKeySpec(SECRET.getBytes(), "HmacSHA512");
-                return NimbusReactiveJwtDecoder.withSecretKey(key)
+                ReactiveJwtDecoder signatureDecoder = NimbusReactiveJwtDecoder.withSecretKey(key)
                                 .macAlgorithm(MacAlgorithm.HS512)
                                 .build();
+                return new RevocationAwareJwtDecoder(signatureDecoder, redisTemplate);
         }
 }
