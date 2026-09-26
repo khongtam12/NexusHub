@@ -8,7 +8,9 @@ import com.nimbusds.jose.crypto.MACSigner;
 import com.nimbusds.jwt.JWTClaimsSet;
 import iuh.fit.workspaceservice.client.AdminActorClient;
 import iuh.fit.workspaceservice.client.AdminAuditClient;
+import iuh.fit.workspaceservice.client.ChannelDiagnosticsClient;
 import iuh.fit.workspaceservice.dto.internal.ActorResponse;
+import iuh.fit.workspaceservice.dto.internal.ChannelDiagnosticsResponse;
 import iuh.fit.workspaceservice.dto.response.ApiResponse;
 import iuh.fit.workspaceservice.model.Tenant;
 import iuh.fit.workspaceservice.model.TenantMode;
@@ -16,6 +18,7 @@ import iuh.fit.workspaceservice.model.TenantStatus;
 import iuh.fit.workspaceservice.repository.TenantRepository;
 import iuh.fit.workspaceservice.security.AdminSystemRole;
 import iuh.fit.workspaceservice.support.FakeAdminAuditClient;
+import iuh.fit.workspaceservice.support.FakeChannelDiagnosticsClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,6 +32,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -57,6 +61,7 @@ class AdminTenantControllerTest {
             "test-signer-key-must-be-at-least-64-bytes-long-for-hs512-algorithm-padding";
     private static final FakeAdminActorClient FAKE_ACTOR_CLIENT = new FakeAdminActorClient();
     private static final FakeAdminAuditClient FAKE_AUDIT_CLIENT = new FakeAdminAuditClient();
+    private static final FakeChannelDiagnosticsClient FAKE_CHANNEL_CLIENT = new FakeChannelDiagnosticsClient();
 
     @Autowired
     private MockMvc mockMvc;
@@ -66,6 +71,8 @@ class AdminTenantControllerTest {
     private AdminActorClient adminActorClient;
     @TestBean(methodName = "adminAuditClientOverride")
     private AdminAuditClient adminAuditClient;
+    @TestBean(methodName = "channelDiagnosticsClientOverride")
+    private ChannelDiagnosticsClient channelDiagnosticsClient;
 
     private Tenant tenant;
 
@@ -77,10 +84,17 @@ class AdminTenantControllerTest {
         return FAKE_AUDIT_CLIENT;
     }
 
+    static ChannelDiagnosticsClient channelDiagnosticsClientOverride() {
+        return FAKE_CHANNEL_CLIENT;
+    }
+
     @BeforeEach
     void setUp() {
         FAKE_AUDIT_CLIENT.throwOnCall = false;
         FAKE_AUDIT_CLIENT.lastRequest = null;
+        FAKE_CHANNEL_CLIENT.throwOnCall = false;
+        FAKE_CHANNEL_CLIENT.channels = List.of();
+        FAKE_CHANNEL_CLIENT.lastTenantId = null;
         tenantRepository.deleteAll();
         tenant = tenantRepository.save(Tenant.builder()
                 .name("Acme Support")
@@ -159,6 +173,67 @@ class AdminTenantControllerTest {
         mockMvc.perform(get("/api/v1/admin/tenants/{id}", "does-not-exist")
                         .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN)))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void bothAdminRolesReadDiagnosticsWhenBothSourcesAreDown() throws Exception {
+        FAKE_CHANNEL_CLIENT.throwOnCall = true;
+
+        for (AdminSystemRole role : new AdminSystemRole[] {AdminSystemRole.SUPER_ADMIN, AdminSystemRole.SUPPORT_ADMIN}) {
+            mockMvc.perform(get("/api/v1/admin/tenants/{id}/diagnostics", tenant.getId())
+                            .header("Authorization", bearerFor(role)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.channelsUnavailable").value(true))
+                    .andExpect(jsonPath("$.data.channels").isEmpty())
+                    .andExpect(jsonPath("$.data.mailboxesUnavailable").value(true))
+                    .andExpect(jsonPath("$.data.mailboxes").isEmpty());
+        }
+    }
+
+    @Test
+    void diagnosticsDegradesPerSourceIndependently() throws Exception {
+        // channel-service trả về dữ liệu thật, notification-service không được override nên lời
+        // gọi thật sẽ lỗi kết nối. Một nguồn chết không được kéo nguồn còn lại xuống theo.
+        FAKE_CHANNEL_CLIENT.channels = List.of(new ChannelDiagnosticsResponse(
+                "chan-1",
+                "TELEGRAM",
+                "Bot ho tro",
+                true,
+                null,
+                "Webhook bi tu choi",
+                Instant.parse("2026-09-20T10:15:30Z")));
+
+        mockMvc.perform(get("/api/v1/admin/tenants/{id}/diagnostics", tenant.getId())
+                        .header("Authorization", bearerFor(AdminSystemRole.SUPPORT_ADMIN)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.channelsUnavailable").value(false))
+                .andExpect(jsonPath("$.data.channels[0].id").value("chan-1"))
+                .andExpect(jsonPath("$.data.channels[0].channelType").value("TELEGRAM"))
+                .andExpect(jsonPath("$.data.channels[0].active").value(true))
+                .andExpect(jsonPath("$.data.channels[0].lastInboundError").value("Webhook bi tu choi"))
+                // Khang dinh dang serialize cua Instant la chuoi ISO-8601, khong phai so epoch:
+                // frontend parse bang new Date(value) nen sai dang la hien sai gio ma khong bao loi.
+                .andExpect(jsonPath("$.data.channels[0].lastInboundErrorAt").value("2026-09-20T10:15:30Z"))
+                .andExpect(jsonPath("$.data.mailboxesUnavailable").value(true));
+
+        org.junit.jupiter.api.Assertions.assertEquals(tenant.getId(), FAKE_CHANNEL_CLIENT.lastTenantId);
+    }
+
+    @Test
+    void unknownTenantDiagnosticsReturnsNotFound() throws Exception {
+        // Phải kiểm tồn tại tenant TRƯỚC khi gọi service khác, không trả 200 rỗng cho id bừa.
+        mockMvc.perform(get("/api/v1/admin/tenants/{id}/diagnostics", "does-not-exist")
+                        .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN)))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void plainUserAndMissingTokenAreRejectedFromDiagnostics() throws Exception {
+        mockMvc.perform(get("/api/v1/admin/tenants/{id}/diagnostics", tenant.getId())
+                        .header("Authorization", bearerFor(AdminSystemRole.USER)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/admin/tenants/{id}/diagnostics", tenant.getId()))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

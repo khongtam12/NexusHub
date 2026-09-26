@@ -3,6 +3,7 @@ package iuh.fit.workspaceservice.controller;
 import iuh.fit.workspaceservice.dto.request.ChangeTenantStatusRequest;
 import iuh.fit.workspaceservice.dto.request.RestoreTenantRequest;
 import iuh.fit.workspaceservice.dto.response.AdminTenantDetailResponse;
+import iuh.fit.workspaceservice.dto.response.AdminTenantDiagnosticsResponse;
 import iuh.fit.workspaceservice.dto.response.AdminTenantResponse;
 import iuh.fit.workspaceservice.dto.response.AdminTenantStatsResponse;
 import iuh.fit.workspaceservice.dto.response.ApiResponse;
@@ -10,6 +11,7 @@ import iuh.fit.workspaceservice.dto.response.PageResponse;
 import iuh.fit.workspaceservice.model.TenantStatus;
 import iuh.fit.workspaceservice.security.AdminActor;
 import iuh.fit.workspaceservice.security.TenantAdminAuthenticationFilter;
+import iuh.fit.workspaceservice.service.AdminTenantDiagnosticsService;
 import iuh.fit.workspaceservice.service.AdminTenantService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -39,6 +41,7 @@ public class AdminTenantController {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final AdminTenantService adminTenantService;
+    private final AdminTenantDiagnosticsService adminTenantDiagnosticsService;
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<AdminTenantResponse>>> search(
@@ -66,6 +69,11 @@ public class AdminTenantController {
     @GetMapping("/{tenantId}")
     public ResponseEntity<ApiResponse<AdminTenantDetailResponse>> getById(@PathVariable String tenantId) {
         return ResponseEntity.ok(ApiResponse.success(adminTenantService.getById(tenantId)));
+    }
+
+    @GetMapping("/{tenantId}/diagnostics")
+    public ResponseEntity<ApiResponse<AdminTenantDiagnosticsResponse>> diagnostics(@PathVariable String tenantId) {
+        return ResponseEntity.ok(ApiResponse.success(adminTenantDiagnosticsService.diagnostics(tenantId)));
     }
 
     @PatchMapping("/{tenantId}/status")
