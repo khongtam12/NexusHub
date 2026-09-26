@@ -25,8 +25,6 @@ type Client struct {
 	userID   string
 	presence PresenceManager
 
-	// guest: kết nối của khách truy cập (widget), không có JWT. guestTopic chỉ được đọc/ghi
-	// trong ReadPump nên không cần khoá.
 	guest      bool
 	guestTopic string
 }
@@ -61,7 +59,6 @@ func NewGuestClient(hub *Hub, conn *websocket.Conn, userID string, presence Pres
 	return client
 }
 
-// subscribeAllowed: nhân viên đăng ký như cũ; khách chỉ được đúng một topic conversation:{id}.
 func (c *Client) subscribeAllowed(topic string) bool {
 	if !c.guest {
 		return true
@@ -78,7 +75,6 @@ func (c *Client) subscribeAllowed(topic string) bool {
 	return true
 }
 
-// typingAllowed: khách chỉ được phát sự kiện gõ phím vào cuộc hội thoại của chính mình.
 func (c *Client) typingAllowed(topic string) bool {
 	return !c.guest || (c.guestTopic != "" && topic == c.guestTopic)
 }

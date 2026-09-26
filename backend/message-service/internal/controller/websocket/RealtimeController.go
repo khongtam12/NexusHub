@@ -24,8 +24,6 @@ func NewRealtimeController(r *gin.Engine, hub *realtime.Hub, presence *service.P
 	r.GET("/ws/guest", ctrl.HandleGuestWebSocket)
 }
 
-// HandleGuestWebSocket phục vụ widget của khách truy cập (không có JWT): chỉ được nghe đúng một
-// cuộc hội thoại và không nhận ghi chú nội bộ (xem Client.subscribeAllowed, Hub.BroadcastStaffOnly).
 func (h *RealtimeController) HandleGuestWebSocket(c *gin.Context) {
 	guestID := c.Query("userId")
 	if guestID == "" {

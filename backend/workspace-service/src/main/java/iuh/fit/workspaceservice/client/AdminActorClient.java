@@ -7,12 +7,6 @@ import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
-/**
- * Gọi GET /internal/admin/actors/{userId} ở identity-service — nguồn sự thật duy nhất cho
- * danh tính/vai trò actor admin. TenantAdminAuthenticationFilter chỉ verify chữ ký/hạn JWT tại
- * chỗ rồi tra actor thật qua đây, không tin systemRole trong claim (token cũ có thể mang vai
- * trò đã bị thu hồi).
- */
 @FeignClient(
         name = "identity-service-internal-actor",
         url = "${identity.service.base-url}",

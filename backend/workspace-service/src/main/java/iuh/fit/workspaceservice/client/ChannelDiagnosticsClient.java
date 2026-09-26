@@ -8,10 +8,6 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 import java.util.List;
 
-/**
- * Đọc tình trạng kênh của một tenant từ channel-service, cho trang chi tiết tenant ở khu vực
- * quản trị. Dùng InternalAuthFeignConfig để đính X-Internal-Secret giống AdminActorClient.
- */
 @FeignClient(
         name = "channel-service-internal-diagnostics",
         url = "${channel.service.base-url}",

@@ -12,13 +12,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.Instant;
 import java.util.List;
 
-/**
- * Đường nội bộ cho workspace-service đọc tình trạng kênh của một tenant, phục vụ trang chi tiết
- * tenant ở khu vực quản trị. Đặt ngoài /api/v1 nên gateway không route tới; xác thực bằng
- * X-Internal-Secret ở InternalServiceAuthFilter.
- *
- * Chỉ đọc, không đổi trạng thái gì, nên không ghi audit ở đây — bên gọi mới biết actor là ai.
- */
 @RestController
 @RequestMapping("/internal/admin/tenants")
 @RequiredArgsConstructor
@@ -38,7 +31,6 @@ public class InternalAdminChannelController {
                         Boolean.TRUE.equals(view.getActive()),
                         view.getDeletedAt(),
                         view.getLastInboundError(),
-                        // TelegramService ghi mốc này bằng getEpochSecond(), không phải millis.
                         view.getLastInboundErrorAt() == null
                                 ? null
                                 : Instant.ofEpochSecond(view.getLastInboundErrorAt())))

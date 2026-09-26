@@ -103,12 +103,6 @@ public class TelegramService {
             throw new IllegalStateException("Kênh Telegram đang tạm ngưng hoạt động.");
         }
 
-        // Webhook đi qua chuỗi public của gateway, nơi không có kiểm tra trạng thái tenant, nên khoá
-        // hay xoá tenant phải được chặn tại đây — cùng chốt với widget. Đặt sau bước kiểm secret để
-        // request giả mạo không kéo được lời gọi sang workspace-service, và trước bước chống trùng để
-        // update bị bỏ không để lại dấu vết. Trả null (Telegram nhận 200) thay vì ném lỗi: lỗi sẽ ghi
-        // lastInboundError khiến kênh trông như hỏng, còn 503 thì Telegram gửi lại suốt cả ngày.
-        // Webhook vẫn giữ đăng ký để mở khoá là tin chảy vào lại ngay.
         if (!tenantStatusGuard.isTenantActive(channel.getTenantId())) {
             log.info("Bỏ qua update Telegram vì tenant không hoạt động, tenantId={} channelId={}",
                     channel.getTenantId(), channelId);

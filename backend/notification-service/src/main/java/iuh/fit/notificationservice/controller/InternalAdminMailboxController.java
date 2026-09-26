@@ -11,13 +11,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Đường nội bộ cho workspace-service đọc tình trạng mailbox của một tenant, phục vụ trang chi
- * tiết tenant ở khu vực quản trị. Đặt ngoài /api/v1 nên gateway không route tới; xác thực bằng
- * X-Internal-Secret ở InternalServiceAuthFilter.
- *
- * Chỉ đọc. Việc lọc trường bí mật nằm ở bước map sang DTO dưới đây — không trả entity thẳng ra.
- */
 @RestController
 @RequestMapping("/internal/admin/tenants")
 @RequiredArgsConstructor

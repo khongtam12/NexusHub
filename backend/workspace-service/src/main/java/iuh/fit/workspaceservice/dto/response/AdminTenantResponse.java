@@ -18,7 +18,6 @@ public record AdminTenantResponse(
         Integer maxKbSizeMb,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
-        /** Mốc hết hạn khôi phục khi status=DELETING (null ở mọi trạng thái khác). */
         LocalDateTime deletedAt) {
 
     public static AdminTenantResponse from(Tenant tenant) {

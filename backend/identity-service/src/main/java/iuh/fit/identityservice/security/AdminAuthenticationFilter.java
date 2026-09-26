@@ -93,16 +93,9 @@ public class AdminAuthenticationFilter extends OncePerRequestFilter {
 
             User user = found.get();
             if (user.getStatus() != UserStatus.ACTIVE) {
-                // Tài khoản bị khoá coi như token vô hiệu, kể cả khi chữ ký và hạn còn
-                // đúng — không set Authentication để rơi về ẩn danh (401), không phải
-                // "xác thực nhưng thiếu quyền" (403), đúng với "khoá = mất quyền truy cập".
                 return;
             }
 
-            // Vai trò lấy từ DB, không lấy từ claim trong token — token cũ vẫn mang vai
-            // trò cũ tới 15 phút sau khi bị hạ cấp. Set authority cho MỌI vai trò (kể cả
-            // USER) để tầng phân quyền ở SecurityConfig tự quyết định 403 khi không đủ
-            // quyền, giữ đúng ngữ nghĩa "đã xác thực nhưng không đủ quyền".
             SystemRole role = user.getSystemRole();
             AdminActor actor = new AdminActor(user.getId(), user.getEmail(), role);
 

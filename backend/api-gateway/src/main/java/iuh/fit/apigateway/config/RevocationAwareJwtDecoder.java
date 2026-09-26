@@ -11,17 +11,11 @@ import reactor.core.publisher.Mono;
 import java.time.Duration;
 import java.time.Instant;
 
-/**
- * Từ chối JWT còn hạn nhưng phát trước lúc identity-service khoá tài khoản / buộc đăng xuất.
- * Fail-open khi Redis lỗi: sự cố Redis không được biến thành 401 toàn hệ thống; kẻ hưởng lợi
- * chỉ là tài khoản vừa bị khoá và chỉ trong cửa sổ Redis chết (không tệ hơn độ trễ 15 phút cũ).
- */
 @Slf4j
 public class RevocationAwareJwtDecoder implements ReactiveJwtDecoder {
 
     static final String KEY_PREFIX = "user:revoked-before:";
 
-    // Redis chết thì Lettuce mặc định chờ lệnh tới 60 giây; không để mỗi request bị treo chừng đó.
     static final Duration REDIS_TIMEOUT = Duration.ofMillis(500);
 
     private final ReactiveJwtDecoder delegate;

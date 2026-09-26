@@ -7,7 +7,6 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.FieldDefaults;
 
-// message là tên ErrorCode: GlobalExceptionHandler dịch nó thành mã lỗi + thông điệp tương ứng.
 @Data
 @NoArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE)

@@ -28,14 +28,6 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * Quên mật khẩu bằng mã OTP gửi qua email.
- *
- * Mã đặt lại mật khẩu là thứ đủ để chiếm tài khoản, nên khác mã xác minh đăng ký ở ba điểm:
- * mỗi mã chỉ được nhập sai {@link #MAX_FAILED_ATTEMPTS} lần, phát mã mới thì mã cũ mất hiệu lực,
- * và mỗi email chỉ xin được mã mới sau {@link #RESEND_COOLDOWN}. Gộp lại, trong thời hạn của một
- * mã, kẻ dò chỉ thử được vài chục trên một triệu tổ hợp.
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -54,11 +46,6 @@ public class PasswordResetService {
 
     private final SecureRandom random = new SecureRandom();
 
-    /**
-     * Không trả gì và không ném lỗi trong mọi trường hợp: email không tồn tại, tài khoản bị khoá hay
-     * đang trong thời gian chờ đều trông giống hệt trường hợp đã gửi mã, để đường này không bị dùng
-     * để dò email hay trạng thái tài khoản.
-     */
     @Transactional
     public void requestReset(String email) {
         Optional<User> found = userRepository.findUserByEmail(email);
@@ -66,7 +53,6 @@ public class PasswordResetService {
             return;
         }
         User user = found.get();
-        // Không phát mã cho tài khoản bị khoá: đặt lại mật khẩu không được thành đường tự gỡ khoá.
         if (user.getStatus() == UserStatus.SUSPENDED) {
             return;
         }
@@ -76,10 +62,6 @@ public class PasswordResetService {
         issueCode(user);
     }
 
-    /**
-     * Admin gửi mã thay cho user. Không có thời gian chờ vì admin đã phải nhập lý do, và báo lỗi rõ
-     * ràng vì admin cần biết vì sao không gửi được — khác với người lạ ở {@link #requestReset}.
-     */
     @Transactional
     public void issueForAdmin(User user) {
         if (user.getStatus() == UserStatus.SUSPENDED) {
@@ -88,10 +70,6 @@ public class PasswordResetService {
         issueCode(user);
     }
 
-    /**
-     * Không rollback khi ném AppException: lần nhập sai phải được đếm dù request thất bại, nếu không
-     * giới hạn số lần thử chỉ tồn tại trên giấy.
-     */
     @Transactional(noRollbackFor = AppException.class)
     public void resetPassword(ResetPasswordRequest request) {
         String email = EmailNormalizer.normalize(request.getEmail());
@@ -99,8 +77,6 @@ public class PasswordResetService {
             throw new AppException(ErrorCode.INVALID_OTP);
         }
 
-        // Lấy theo email rồi mới so mã, không tìm theo cặp (email, mã) như verifyOtp: mã sai thì
-        // cặp đó không khớp hàng nào, và sẽ không còn chỗ để đếm số lần sai.
         List<OtpVerification> candidates =
                 otpRepository.findUnusedByPurposeNewestFirst(email, OtpPurpose.PASSWORD_RESET);
         if (candidates.isEmpty()) {
@@ -123,8 +99,6 @@ public class PasswordResetService {
 
         User user = userRepository.findUserByEmail(email)
                 .orElseThrow(() -> new AppException(ErrorCode.INVALID_OTP));
-        // Mã có thể đã phát trước khi admin khoá tài khoản. Có mã đúng là đã chứng minh sở hữu email,
-        // nên báo rõ lý do cũng không lộ gì cho người lạ.
         if (user.getStatus() == UserStatus.SUSPENDED) {
             throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
         }
@@ -133,13 +107,11 @@ public class PasswordResetService {
         otpRepository.save(otp);
 
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
-        // Nhận được mã qua email là đã xác minh email, giống nhánh đăng nhập Google.
         if (user.getStatus() == UserStatus.PENDING_VERIFICATION) {
             user.setStatus(UserStatus.ACTIVE);
         }
         userRepository.save(user);
 
-        // Người quên mật khẩu có thể chính là người bị lộ mật khẩu: cắt mọi phiên đang mở.
         refreshTokenRepository.revokeAllByUserId(user.getId());
         tokenRevocationService.revokeSessionsIssuedUntilNow(user.getId());
     }

@@ -49,14 +49,10 @@ public class AdminAuditLog {
     @Column(name = "actor_email", length = 255)
     private String actorEmail;
 
-    // Cùng enum SystemRole với User.systemRole — dùng chung converter, xem
-    // SystemRoleConverter để biết vì sao không dùng @Enumerated.
     @Convert(converter = SystemRoleConverter.class)
     @Column(name = "actor_role", length = 30)
     private SystemRole actorRole;
 
-    // Dùng converter thay cho @Enumerated để cột này không bị gắn CHECK constraint —
-    // xem AdminAuditActionConverter để biết vì sao.
     @Convert(converter = AdminAuditActionConverter.class)
     @Column(nullable = false, length = 40)
     private AdminAuditAction action;

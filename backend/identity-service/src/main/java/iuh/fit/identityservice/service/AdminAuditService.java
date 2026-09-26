@@ -39,10 +39,6 @@ public class AdminAuditService {
         entry.setActorRole(actor.systemRole());
         entry.setCreatedAt(LocalDateTime.now(ZoneOffset.UTC));
 
-        // Chỉ tự suy ra ip/userAgent từ request hiện tại khi caller chưa tự đặt sẵn. Lời gọi
-        // nội bộ từ workspace-service (InternalAdminController) đã điền hai trường này bằng
-        // dữ liệu của request gốc từ trình duyệt — nếu ghi đè ở đây sẽ lấy nhầm thành IP/UA
-        // của chính lời gọi Feign giữa hai service.
         HttpServletRequest request = currentRequest();
         if (request != null) {
             if (entry.getIpAddress() == null) {

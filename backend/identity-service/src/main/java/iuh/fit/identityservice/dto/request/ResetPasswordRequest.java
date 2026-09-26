@@ -6,7 +6,6 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
 
-// message là tên ErrorCode: GlobalExceptionHandler dịch nó thành mã lỗi + thông điệp tương ứng.
 @Getter
 @Setter
 public class ResetPasswordRequest {

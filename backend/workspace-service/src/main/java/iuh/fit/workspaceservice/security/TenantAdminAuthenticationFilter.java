@@ -19,17 +19,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.Date;
 
-/**
- * Lớp xác thực + phân quyền cho nhánh /api/v1/admin/tenants/**. workspace-service không có DB
- * user và không dùng Spring Security ở bất kỳ endpoint nào khác — dùng lại đúng mô hình
- * OncePerRequestFilter mà identity-service đã dùng cho AdminAuthenticationFilter, viết gộp
- * thêm phần phân quyền vào cùng filter vì không có tầng authorizeHttpRequests nào khác trong
- * service này để giao việc đó cho.
- *
- * JWT chỉ được verify chữ ký + hạn tại chỗ (không tra DB, vì không có DB user ở đây). Vai trò
- * thật luôn tra lại qua AdminActorClient — không tin claim "scope" trong token, vì token cũ
- * (sống tới 15 phút) vẫn mang vai trò/trạng thái đã bị thu hồi bên identity-service.
- */
 @Slf4j
 @Component
 public class TenantAdminAuthenticationFilter extends OncePerRequestFilter {
@@ -63,8 +52,6 @@ public class TenantAdminAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        // Đọc: cả hai vai trò admin. Ghi: chỉ SUPER_ADMIN — cùng quy tắc gateway đã áp
-        // (SecurityConfig protectedFilterChain), lặp lại ở đây để phòng thủ theo chiều sâu.
         boolean isRead = "GET".equalsIgnoreCase(request.getMethod());
         boolean authorized = isRead ? actor.isAtLeastSupportAdmin() : actor.isSuperAdmin();
         if (!authorized) {
@@ -94,8 +81,6 @@ public class TenantAdminAuthenticationFilter extends OncePerRequestFilter {
                 return null;
             }
 
-            // Nguồn sự thật là identity-service, không phải claim "scope" trong token — actor
-            // vừa bị khoá/hạ cấp phải mất quyền ngay ở lời gọi kế tiếp, không chờ token hết hạn.
             ActorResponse actorResponse = adminActorClient.getActor(userId).getData();
             if (actorResponse == null) {
                 return null;

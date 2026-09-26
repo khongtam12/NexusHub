@@ -126,7 +126,6 @@ public class AuthController {
         }
 }
 
-    /** Luôn trả cùng một phản hồi, kể cả khi email không tồn tại — xem PasswordResetService. */
     @PostMapping("/forgot-password")
     public ResponseEntity<ApiResponse<String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         passwordResetService.requestReset(request.getEmail());
@@ -134,15 +133,10 @@ public class AuthController {
                 "Nếu email này đã đăng ký tài khoản, mã đặt lại mật khẩu đã được gửi tới hộp thư."));
     }
 
-    /**
-     * Lỗi đi qua GlobalExceptionHandler nên luôn là 400, không bao giờ 401: 401 sẽ kích hoạt cơ chế
-     * tự gia hạn phiên của frontend, trong khi người đang đặt lại mật khẩu không có phiên nào.
-     */
     @PostMapping("/reset-password")
     public ResponseEntity<ApiResponse<String>> resetPassword(@Valid @RequestBody ResetPasswordRequest request,
                                                              HttpServletResponse response) {
         passwordResetService.resetPassword(request);
-        // Mọi phiên đã bị thu hồi; trình duyệt này có thể còn giữ cookie của phiên cũ.
         cookieUtil.clearAuthCookies(response);
         return ResponseEntity.ok(ApiResponse.success("Đặt lại mật khẩu thành công. Hãy đăng nhập bằng mật khẩu mới."));
     }
@@ -242,12 +236,9 @@ public class AuthController {
 
         try {
             authService.changePassword(token, request);
-            // Mọi phiên đã bị thu hồi, xoá luôn cookie để trình duyệt không giữ token chết.
             cookieUtil.clearAuthCookies(response);
             return ResponseEntity.ok(ApiResponse.success("Đổi mật khẩu thành công"));
         } catch (AppException e) {
-            // 400 (không phải 401) cho lỗi do dữ liệu nhập: 401 sẽ kích hoạt cơ chế tự gia hạn phiên
-            // của frontend.
             boolean clientError = e.getErrorCode() == ErrorCode.PASSWORD_INCORRECT
                     || e.getErrorCode() == ErrorCode.PASSWORD_UNCHANGED;
             HttpStatus status = clientError ? HttpStatus.BAD_REQUEST : HttpStatus.UNAUTHORIZED;

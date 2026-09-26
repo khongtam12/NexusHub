@@ -15,7 +15,6 @@ public enum EmailTemplateType {
     /** Chào mừng thành viên mới sau khi chấp nhận lời mời */
     WELCOME("welcome"),
 
-    /** Mã OTP đặt lại mật khẩu (luồng quên mật khẩu và admin gửi thay user) */
     PASSWORD_RESET("password-reset"),
     OTP_VERIFICATION("otp-verification");
 

@@ -8,13 +8,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-/**
- * Ghi audit log cho thao tác admin trên tenant, qua identity-service (không có bảng audit log
- * riêng ở workspace-service — xem AdminAuditClient). Phải gọi TRƯỚC khi service nghiệp vụ
- * commit, và nếu ghi audit lỗi thì phải rollback toàn bộ thao tác — vì vậy lỗi ở đây được ném
- * lại thành unchecked exception (không catch-and-continue), để @Transactional của service gọi
- * nó cuộn lại đúng cách.
- */
 @Service
 @RequiredArgsConstructor
 public class AdminAuditRecorder {

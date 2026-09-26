@@ -126,9 +126,6 @@ public class AdminUserService {
         User target = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
 
-        // Vai trò hệ thống chỉ đổi được TRONG nhóm vận hành. Tài khoản khách hàng không có
-        // đường lên admin, và tài khoản admin không bị hạ xuống khách hàng — muốn thu hồi
-        // quyền vận hành thì khoá tài khoản đó (changeStatus).
         if (!isAdminRole(newRole)) {
             throw new AppException(ErrorCode.ADMIN_ROLE_NOT_ADMIN);
         }
@@ -147,9 +144,6 @@ public class AdminUserService {
         target.setSystemRole(newRole);
         User saved = userRepository.save(target);
 
-        // Thu hồi quyền phải có hiệu lực ngay: scope nằm trong access token nên phải huỷ cả
-        // refresh token (chặn gia hạn) lẫn access token đang cầm (cờ thu hồi ở gateway).
-        // Cấp thêm quyền thì không cần — chấp nhận độ trễ tối đa một vòng đời access token.
         if (previousRole == SystemRole.SUPER_ADMIN && newRole == SystemRole.SUPPORT_ADMIN) {
             refreshTokenRepository.revokeAllByUserId(targetUserId);
             tokenRevocationService.revokeSessionsIssuedUntilNow(targetUserId);
@@ -185,8 +179,6 @@ public class AdminUserService {
 
         UserStatus previousStatus = target.getStatus();
 
-        // Khoá nốt SUPER_ADMIN đang hoạt động cuối cùng sẽ làm cả hệ thống mất quyền vận
-        // hành vĩnh viễn, vì không còn ai cấp lại quyền được nữa.
         boolean losesAnActiveSuperAdmin = target.getSystemRole() == SystemRole.SUPER_ADMIN
                 && previousStatus == UserStatus.ACTIVE
                 && newStatus != UserStatus.ACTIVE;
@@ -197,8 +189,6 @@ public class AdminUserService {
         target.setStatus(newStatus);
         User saved = userRepository.save(target);
 
-        // Khoá tài khoản mà không thu hồi refresh token thì người bị khoá vẫn dùng tiếp
-        // được tới 7 ngày; access token đang cầm bị chặn ngay ở gateway qua cờ thu hồi.
         if (newStatus == UserStatus.SUSPENDED) {
             refreshTokenRepository.revokeAllByUserId(targetUserId);
             tokenRevocationService.revokeSessionsIssuedUntilNow(targetUserId);
@@ -245,11 +235,6 @@ public class AdminUserService {
                 targetUserId, target.getEmail(), actor.email());
     }
 
-    /**
-     * Gửi mã đặt lại mật khẩu tới email của user. Admin không bao giờ thấy mã hay mật khẩu mới, nên
-     * đây là thao tác hỗ trợ như buộc đăng xuất và SUPPORT_ADMIN cũng được làm. Tài khoản admin bị
-     * loại trừ: một admin không được mở đường đổi mật khẩu của admin khác.
-     */
     @Transactional
     public void sendPasswordReset(String targetUserId, String reason, AdminActor actor) {
         User target = userRepository.findById(targetUserId)
@@ -272,10 +257,6 @@ public class AdminUserService {
                 targetUserId, target.getEmail(), actor.email());
     }
 
-    /**
-     * Tạo một tài khoản vận hành mới. Đây là đường DUY NHẤT để có thêm admin ngoài seeder —
-     * không có đường nào biến tài khoản khách hàng sẵn có thành admin.
-     */
     @Transactional
     public AdminUserResponse createAdminAccount(String email, String rawPassword, String firstName,
             String lastName, SystemRole systemRole, String reason, AdminActor actor) {

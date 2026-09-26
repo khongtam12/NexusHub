@@ -107,15 +107,6 @@ public interface TenantChannelRepository extends JpaRepository<TenantChannel, St
 
     List<TenantChannel> findByTenantIdAndChannelTypeAndIsActiveTrueAndDeletedAtIsNull(String tenantId, ChannelType channelType, LocalDateTime deletedAt);
 
-    /**
-     * Tình trạng kênh cho khu vực quản trị. Cố tình KHÔNG tải cột config vào bộ nhớ: chỉ rút
-     * đúng hai khoá chẩn đoán không phải bí mật bằng toán tử jsonb. Nhờ vậy bot token và mật
-     * khẩu SMTP (nằm cùng trong config, được mã hoá qua ChannelConfigCryptoConverter) không có
-     * đường lọt ra endpoint admin, kể cả khi ai đó sửa DTO về sau.
-     *
-     * Alias để trong ngoặc kép vì Postgres hạ chữ thường alias không trích dẫn, làm projection
-     * theo camelCase không khớp được.
-     */
     @Query(value = """
             SELECT tc.id AS "id",
                    tc.channel_type AS "channelType",

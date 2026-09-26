@@ -2,7 +2,6 @@ package iuh.fit.workspaceservice.dto.internal;
 
 import java.time.LocalDateTime;
 
-/** Khớp InternalMailboxDiagnosticsResponse của notification-service. */
 public record MailboxDiagnosticsResponse(
         String id,
         String provider,

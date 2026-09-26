@@ -57,7 +57,6 @@ func (h *Hub) Broadcast(topic string, payload any) {
 	h.publish(topic, payload, false)
 }
 
-// BroadcastStaffOnly phát như Broadcast nhưng bỏ qua kết nối khách (widget).
 func (h *Hub) BroadcastStaffOnly(topic string, payload any) {
 	h.publish(topic, payload, true)
 }

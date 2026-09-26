@@ -28,11 +28,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Bảo vệ bởi TenantAdminAuthenticationFilter (chặn theo path prefix, không dùng Spring
- * Security) — đọc mở cho cả SUPPORT_ADMIN lẫn SUPER_ADMIN, ghi chỉ SUPER_ADMIN (filter tự
- * phân quyền theo method, controller không cần kiểm tra lại).
- */
 @RestController
 @RequestMapping("/api/v1/admin/tenants")
 @RequiredArgsConstructor
@@ -50,8 +45,6 @@ public class AdminTenantController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
 
-        // Tenant cũ (trước Phase 1) chưa có createdAt nên phải đẩy null xuống cuối, và sắp
-        // theo name để thứ tự ổn định giữa các lần gọi.
         PageRequest pageable = PageRequest.of(
                 Math.max(page, 0),
                 Math.min(Math.max(size, 1), MAX_PAGE_SIZE),

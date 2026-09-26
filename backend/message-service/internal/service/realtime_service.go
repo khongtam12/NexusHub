@@ -47,7 +47,6 @@ func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspa
 		},
 	}
 
-	// Ghi chú nội bộ là của nhân viên: không bao giờ gửi tới kết nối khách (widget).
 	broadcast := s.hub.Broadcast
 	if isInternal {
 		broadcast = s.hub.BroadcastStaffOnly

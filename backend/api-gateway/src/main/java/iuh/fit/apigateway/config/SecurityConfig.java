@@ -58,8 +58,6 @@ public class SecurityConfig {
                                 "/api/v1/knowledge/public/**",
                                 "api/v1/mailboxes/send-test",
                                 "/api/v1/conversations/{conversationId}/email/reply",
-                                // Chỉ đường của khách (widget, không có JWT) là công khai; /ws của nhân
-                                // viên đi qua protectedFilterChain và bắt buộc JWT hợp lệ.
                                 "/ws/guest"))
                                 .csrf(csrfSpec -> csrfSpec.disable())
                                 .cors(corsSpec -> corsSpec.configurationSource(corsConfigurationSource()))
@@ -110,9 +108,6 @@ public class SecurityConfig {
 
                                                 )
                                                 .hasAuthority("SCOPE_USER")
-                                                // Khu vực quản trị: đọc cho cả hai vai trò admin, ghi chỉ
-                                                // SUPER_ADMIN, trừ buộc đăng xuất và gửi mã đặt lại mật
-                                                // khẩu là thao tác hỗ trợ.
                                                 .pathMatchers(HttpMethod.GET, "/api/v1/admin/**")
                                                 .hasAnyAuthority("SCOPE_SUPER_ADMIN", "SCOPE_SUPPORT_ADMIN")
                                                 .pathMatchers(HttpMethod.POST,

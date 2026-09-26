@@ -79,8 +79,6 @@ public class AuthenticationService {
             throw new AppException(ErrorCode.UNAUTHENTICATED);
         }
 
-        // Chỉ báo "bị khoá" SAU khi mật khẩu đúng: người không có thông tin đăng nhập không
-        // biết được trạng thái tài khoản, còn chủ tài khoản thì nhận thông điệp rõ ràng.
         if (user.getStatus() == UserStatus.SUSPENDED) {
             throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
         }
@@ -186,7 +184,6 @@ public class AuthenticationService {
                 .or(() -> userRepository.findUserByEmail(email))
                 .orElse(null);
 
-        // Google đã xác minh danh tính, nên báo rõ lý do cũng không lộ thông tin cho người lạ.
         if (existing != null && existing.getStatus() == UserStatus.SUSPENDED) {
             throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
         }
@@ -254,8 +251,6 @@ public class AuthenticationService {
         User user = userRepository.findUserByEmail(request.getEmail())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
 
-        // Tài khoản bị admin khoá KHÔNG được tự mở khoá bằng cách xác thực OTP. Có OTP hợp lệ
-        // nghĩa là đã chứng minh sở hữu email, nên báo rõ lý do.
         if (user.getStatus() == UserStatus.SUSPENDED) {
             throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
         }
@@ -418,9 +413,6 @@ public class AuthenticationService {
         String jti = claims.getJWTID();
         String userId = claims.getStringClaim("userId");
 
-        // Kiểm tra trước mọi thứ khác: khoá tài khoản đã thu hồi refresh token, nếu để nhánh
-        // "token đã bị thu hồi" chạy trước thì người bị khoá chỉ nhận lỗi chung chung. Refresh
-        // token hợp lệ (đã ký) là thông tin đăng nhập, nên báo rõ lý do không lộ gì cho người lạ.
         userRepository.findById(userId)
                 .filter(u -> u.getStatus() == UserStatus.SUSPENDED)
                 .ifPresent(u -> {
@@ -504,8 +496,6 @@ public class AuthenticationService {
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
 
-        // Đổi mật khẩu phải cắt mọi phiên ngay: huỷ refresh token (chặn gia hạn) và đánh dấu access
-        // token đang cầm là vô hiệu ở gateway, kể cả phiên vừa đổi — người dùng đăng nhập lại.
         refreshTokenRepository.revokeAllByUserId(userId);
         tokenRevocationService.revokeSessionsIssuedUntilNow(userId);
     }

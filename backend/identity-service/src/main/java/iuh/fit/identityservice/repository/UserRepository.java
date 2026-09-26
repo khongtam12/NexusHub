@@ -16,11 +16,6 @@ import java.util.Optional;
 @Repository
 public interface UserRepository extends JpaRepository<User,String>, JpaSpecificationExecutor<User> {
 
-    /**
-     * Điểm tra cứu duy nhất theo email: không phân biệt hoa/thường. So khớp trên lower(u.email) phía
-     * cơ sở dữ liệu (không so chuỗi đã chuẩn hoá với cột) để tài khoản cũ còn lưu chữ hoa vẫn tìm được.
-     * Nếu tồn tại hai bản ghi chỉ khác kiểu chữ thì ném lỗi thay vì chọn nhầm một tài khoản.
-     */
     default Optional<User> findUserByEmail(String email) {
         String normalized = EmailNormalizer.normalize(email);
         return normalized == null ? Optional.empty() : findByNormalizedEmail(normalized);

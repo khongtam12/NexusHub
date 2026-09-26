@@ -14,14 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
-/**
- * Gộp tình trạng kết nối kênh của một tenant từ channel-service và notification-service.
- *
- * Tách khỏi AdminTenantService có chủ đích: service kia lo vòng đời tenant và đã được bốn test
- * @DataJpaTest dựng bằng tay, thêm hai FeignClient vào nó sẽ buộc cả bốn test phải khai báo
- * override dù không liên quan gì tới chẩn đoán. Đây cũng là một mối quan tâm khác hẳn — chỉ đọc,
- * không ghi audit, không đổi trạng thái.
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -31,12 +23,7 @@ public class AdminTenantDiagnosticsService {
     private final ChannelDiagnosticsClient channelDiagnosticsClient;
     private final MailboxDiagnosticsClient mailboxDiagnosticsClient;
 
-    /**
-     * Hai nguồn gọi độc lập: nguồn nào hỏng thì chỉ nguồn đó bị đánh dấu unavailable, theo đúng
-     * mẫu suy giảm mềm của AdminTenantService.getById với membership-service.
-     */
     public AdminTenantDiagnosticsResponse diagnostics(String tenantId) {
-        // Kiểm tenant tồn tại trước, để id bừa trả 404 thay vì 200 với hai danh sách rỗng.
         if (!tenantRepository.existsById(tenantId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tenant not found");
         }

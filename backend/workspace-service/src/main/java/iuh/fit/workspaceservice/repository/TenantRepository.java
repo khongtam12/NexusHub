@@ -20,6 +20,5 @@ public interface TenantRepository extends JpaRepository<Tenant,String>, JpaSpeci
 
     long countByCreatedAtAfter(LocalDateTime from);
 
-    /** Dùng bởi TenantPurgeScheduler — tenant đã quá cửa sổ khôi phục (Phase 5). */
     List<Tenant> findByStatusAndDeletedAtLessThanEqual(TenantStatus status, LocalDateTime cutoff);
 }

@@ -63,8 +63,6 @@ public class User {
     @Column(name = "avatar_url", length = 500)
     private String avatarUrl;
 
-    // Dùng converter thay cho @Enumerated để không bị gắn CHECK constraint — xem
-    // AdminAuditActionConverter để biết đầy đủ lý do.
     @Convert(converter = UserStatusConverter.class)
     @Column(nullable = false, length = 20)
     @Builder.Default
