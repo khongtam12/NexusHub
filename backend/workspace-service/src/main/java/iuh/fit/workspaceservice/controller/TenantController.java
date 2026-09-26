@@ -5,6 +5,7 @@ import iuh.fit.workspaceservice.dto.request.TenantDTO;
 import iuh.fit.workspaceservice.dto.request.UpdateWorkspaceSettingsRequest;
 import iuh.fit.workspaceservice.dto.response.ApiResponse;
 import iuh.fit.workspaceservice.dto.response.TenantResponse;
+import iuh.fit.workspaceservice.dto.response.TenantStatusResponse;
 import iuh.fit.workspaceservice.mapper.TenantMapper;
 import iuh.fit.workspaceservice.model.Tenant;
 import iuh.fit.workspaceservice.service.TenantService;
@@ -44,6 +45,10 @@ public class TenantController {
     @GetMapping("/{tenantId}/settings")
     public ResponseEntity<WorkspaceConfigDto> getSettings(@PathVariable String tenantId) {
         return ResponseEntity.ok(tenantService.getWorkspaceSettings(tenantId));
+    }
+    @GetMapping("/{tenantId}/status")
+    public ResponseEntity<TenantStatusResponse> getStatus(@PathVariable String tenantId) {
+        return ResponseEntity.ok(new TenantStatusResponse(tenantService.getStatus(tenantId)));
     }
     @PutMapping("/{tenantId}/settings")
     public ResponseEntity<WorkspaceConfigDto> updateSettings(

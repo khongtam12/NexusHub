@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -43,6 +44,11 @@ public class Tenant {
     @Column(name = "app_id", unique = true, length = 20)
     private String appId;
 
+    // @Enumerated(STRING), không phải AttributeConverter: đã thử converter và xác nhận bằng
+    // thực nghiệm trên Postgres thật rằng trên Hibernate 7 (Boot 4.1) nó KHÔNG mang lại khác
+    // biệt gì so với @Enumerated — Hibernate vẫn sinh CHECK constraint y hệt trong cả hai
+    // trường hợp. Giữ @Enumerated cho đơn giản, không thêm lớp converter cho một thứ không có
+    // tác dụng.
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private TenantStatus status;
@@ -100,4 +106,24 @@ public class Tenant {
     )
     @Builder.Default
     private List<TenantDomain> domains = new ArrayList<>();
+
+    // Nullable: ddl-auto=update thêm cột vào bảng đã có dữ liệu, các bản ghi cũ để trống —
+    // cùng cách xử lý User.createdAt ở identity-service (P0 Phase 4).
+    @Column(name = "created_at", updatable = false)
+    private LocalDateTime createdAt;
+
+    @Column(name = "updated_at")
+    private LocalDateTime updatedAt;
+
+    @PrePersist
+    void onCreate() {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        createdAt = now;
+        updatedAt = now;
+    }
+
+    @PreUpdate
+    void onUpdate() {
+        updatedAt = LocalDateTime.now(ZoneOffset.UTC);
+    }
 }

@@ -3,6 +3,7 @@ package iuh.fit.workspaceservice.service;
 import iuh.fit.workspaceservice.dto.WorkspaceConfigDto;
 import iuh.fit.workspaceservice.model.Tenant;
 import iuh.fit.workspaceservice.model.TenantDomain;
+import iuh.fit.workspaceservice.model.TenantStatus;
 import iuh.fit.workspaceservice.repository.TenantDomainRepository;
 import iuh.fit.workspaceservice.repository.TenantRepository;
 import lombok.RequiredArgsConstructor;
@@ -63,6 +64,9 @@ public class TenantDomainService {
                 .trim();
 
         return tenantRepository.findByAppId(appId)
+                // Tenant bị khoá coi như appId không tồn tại — không lộ ra ngoài rằng tenant
+                // này có tồn tại nhưng đang bị khoá (widget công khai, Phase 4).
+                .filter(tenant -> tenant.getStatus() == TenantStatus.ACTIVE)
                 .map(tenant -> {
                     return tenantDomainRepository.findByDomain(cleanDomain)
                             .map(td -> td.getTenant().getId().equals(tenant.getId())
@@ -76,7 +80,10 @@ public class TenantDomainService {
     public java.util.Optional<String> getTenantIdByAppId(String appId) {
         if (appId == null || appId.isBlank())
             return java.util.Optional.empty();
-        return tenantRepository.findByAppId(appId).map(Tenant::getId);
+        return tenantRepository.findByAppId(appId)
+                // Cùng lý do ở trên: tenant bị khoá coi như appId không tồn tại.
+                .filter(tenant -> tenant.getStatus() == TenantStatus.ACTIVE)
+                .map(Tenant::getId);
     }
 
     @Transactional(readOnly = true)

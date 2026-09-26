@@ -38,7 +38,8 @@ public class TenantService {
     private final StringRedisTemplate redisTemplate;
     private  final ObjectMapper objectMapper;
     private final TenantMapper tenantMapper;
-    private static final String REDIS_CONFIG_PREFIX = "ws:config:";
+    private final TenantCacheEvictor cacheEvictor;
+    private static final String REDIS_CONFIG_PREFIX = TenantCacheKeys.CONFIG_PREFIX;
 
     public WorkspaceConfigDto getWorkspaceSettings(String tenantId) {
         String cacheKey = REDIS_CONFIG_PREFIX + tenantId;
@@ -62,6 +63,13 @@ public class TenantService {
         cacheConfig(cacheKey, dto);
         return dto;
     }
+
+    public TenantStatus getStatus(String tenantId) {
+        return tenantRepository.findById(tenantId)
+                .map(Tenant::getStatus)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found"));
+    }
+
     @Transactional
     public WorkspaceConfigDto updateWorkspaceSettings(String tenantId, UpdateWorkspaceSettingsRequest request) {
         Tenant tenant = tenantRepository.findById(tenantId)
@@ -101,15 +109,33 @@ public class TenantService {
     @Transactional
     public void deleteWorkspace(String tenantId, String confirmName) {
         Tenant tenant = tenantRepository.findById(tenantId)
-                .orElseThrow(() -> new RuntimeException("Workspace not found"));
-        if (!tenant.getName().equalsIgnoreCase(confirmName.trim())) {
-            throw new IllegalArgumentException("Confirmation name does not match workspace name");
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found"));
+        if (confirmName == null || !tenant.getName().equalsIgnoreCase(confirmName.trim())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Confirmation name does not match workspace name");
         }
+        scheduleForDeletion(tenantId);
+    }
+
+    @Transactional
+    public TenantDeletionResult scheduleForDeletion(String tenantId) {
+        Tenant tenant = tenantRepository.findById(tenantId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found"));
+
+        if (tenant.getStatus() == TenantStatus.DELETING || tenant.getStatus() == TenantStatus.DELETED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Tenant is already " + tenant.getStatus());
+        }
+
+        TenantStatus previousStatus = tenant.getStatus();
+        tenant.setStatus(TenantStatus.DELETING);
         tenant.setDeleted(true);
         tenant.setDeletedAt(LocalDateTime.now(ZoneOffset.UTC).plusDays(14));
-        tenantRepository.save(tenant);
-        // Clear Redis Cache
-        redisTemplate.delete(REDIS_CONFIG_PREFIX + tenantId);
+        Tenant saved = tenantRepository.save(tenant);
+
+        cacheEvictor.evictAfterCommit(REDIS_CONFIG_PREFIX + tenantId);
+        cacheEvictor.evictAfterCommit(TenantCacheKeys.STATUS_PREFIX + tenantId);
+
+        return new TenantDeletionResult(previousStatus, saved);
     }
 
 private void cacheConfig(String cacheKey, WorkspaceConfigDto dto) {
@@ -131,7 +157,6 @@ private void cacheConfig(String cacheKey, WorkspaceConfigDto dto) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "creatorUserId is required");
         }
 
-        // Check for duplicate workspace/tenant name created by this user
         List<Tenant> existingUserTenants = getTenantsByUserId(tenant.getCreatorUserId());
         String newTenantNameTrimmed = tenant.getName().trim();
         for (Tenant existing : existingUserTenants) {
@@ -141,7 +166,6 @@ private void cacheConfig(String cacheKey, WorkspaceConfigDto dto) {
         }
 
         Tenant tenantEntity = new Tenant();
-        // KHÔNG gán id thủ công vì @GeneratedValue(strategy = GenerationType.UUID) trong Tenant.java sẽ tự động sinh id khi save
         tenantEntity.setName(tenant.getName());
         tenantEntity.setSlug(slugify(tenant.getName()) + "-" + UUID.randomUUID().toString().substring(0, 8));
         tenantEntity.setAppId(generateAppId());
