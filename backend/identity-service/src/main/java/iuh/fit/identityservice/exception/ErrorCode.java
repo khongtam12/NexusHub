@@ -26,6 +26,10 @@ public enum ErrorCode {
     PASSWORD_UNCHANGED(1022, "Mật khẩu mới phải khác mật khẩu hiện tại"),
     ACCOUNT_SUSPENDED(1021,
             "Tài khoản của bạn đã bị tạm khoá. Vui lòng liên hệ quản trị viên để được hỗ trợ."),
+    PASSWORD_RESET_TARGET_SUSPENDED(1023,
+            "Tài khoản đang bị khoá. Mở khoá tài khoản trước khi gửi mã đặt lại mật khẩu."),
+    PASSWORD_RESET_TARGET_ADMIN(1024,
+            "Không gửi mã đặt lại mật khẩu cho tài khoản quản trị qua thao tác này."),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

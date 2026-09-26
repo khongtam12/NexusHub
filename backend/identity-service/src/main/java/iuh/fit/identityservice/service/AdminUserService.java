@@ -45,6 +45,7 @@ public class AdminUserService {
     private final MembershipClient membershipClient;
     private final PasswordEncoder passwordEncoder;
     private final TokenRevocationService tokenRevocationService;
+    private final PasswordResetService passwordResetService;
 
     @Transactional(readOnly = true)
     public AdminUserStatsResponse stats() {
@@ -241,6 +242,33 @@ public class AdminUserService {
                 .build(), actor);
 
         log.info("Forced logout for userId={} ({}) by {}",
+                targetUserId, target.getEmail(), actor.email());
+    }
+
+    /**
+     * Gửi mã đặt lại mật khẩu tới email của user. Admin không bao giờ thấy mã hay mật khẩu mới, nên
+     * đây là thao tác hỗ trợ như buộc đăng xuất và SUPPORT_ADMIN cũng được làm. Tài khoản admin bị
+     * loại trừ: một admin không được mở đường đổi mật khẩu của admin khác.
+     */
+    @Transactional
+    public void sendPasswordReset(String targetUserId, String reason, AdminActor actor) {
+        User target = userRepository.findById(targetUserId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+        if (target.getSystemRole() != SystemRole.USER) {
+            throw new AppException(ErrorCode.PASSWORD_RESET_TARGET_ADMIN);
+        }
+
+        passwordResetService.issueForAdmin(target);
+
+        auditService.record(AdminAuditLog.builder()
+                .action(AdminAuditAction.SEND_PASSWORD_RESET)
+                .targetType("USER")
+                .targetId(targetUserId)
+                .reason(reason)
+                .outcome(AdminAuditOutcome.SUCCESS)
+                .build(), actor);
+
+        log.info("Password reset code sent for userId={} ({}) by {}",
                 targetUserId, target.getEmail(), actor.email());
     }
 

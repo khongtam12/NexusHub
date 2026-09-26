@@ -3,6 +3,7 @@ package iuh.fit.identityservice.controller;
 import iuh.fit.identityservice.dto.request.ChangeSystemRoleRequest;
 import iuh.fit.identityservice.dto.request.ChangeUserStatusRequest;
 import iuh.fit.identityservice.dto.request.ForceLogoutRequest;
+import iuh.fit.identityservice.dto.request.SendPasswordResetRequest;
 import iuh.fit.identityservice.dto.response.AdminUserResponse;
 import iuh.fit.identityservice.dto.response.AdminUserDetailResponse;
 import iuh.fit.identityservice.dto.response.AdminUserStatsResponse;
@@ -71,6 +72,15 @@ public class AdminUserController {
             @Valid @RequestBody ForceLogoutRequest request,
             @AuthenticationPrincipal AdminActor actor) {
         adminUserService.forceLogout(userId, request.getReason(), actor);
+        return ResponseEntity.ok(ApiResponse.success(null));
+    }
+
+    @PostMapping("/{userId}/send-password-reset")
+    public ResponseEntity<ApiResponse<Void>> sendPasswordReset(
+            @PathVariable String userId,
+            @Valid @RequestBody SendPasswordResetRequest request,
+            @AuthenticationPrincipal AdminActor actor) {
+        adminUserService.sendPasswordReset(userId, request.getReason(), actor);
         return ResponseEntity.ok(ApiResponse.success(null));
     }
 

@@ -24,6 +24,7 @@ import iuh.fit.identityservice.exception.ErrorCode;
 import iuh.fit.identityservice.model.OtpVerification;
 import iuh.fit.identityservice.model.User;
 import iuh.fit.identityservice.model.UserRefreshToken;
+import iuh.fit.identityservice.model.enums.OtpPurpose;
 import iuh.fit.identityservice.model.enums.UserStatus;
 import iuh.fit.identityservice.repository.OtpVerificationRepository;
 import iuh.fit.identityservice.repository.UserRefreshTokenRepository;
@@ -241,7 +242,8 @@ public class AuthenticationService {
     @Transactional
     public AuthenticationResponse verifyOtp(VerifyOtpRequest request) {
         OtpVerification otp = otpVerificationRepository
-                .findByEmailAndOtpCodeAndIsUsedFalse(request.getEmail(), request.getOtpCode())
+                .findByEmailAndOtpCodeAndIsUsedFalse(request.getEmail(), request.getOtpCode(),
+                        OtpPurpose.EMAIL_VERIFICATION)
                 .orElseThrow(() -> new AppException(ErrorCode.INVALID_OTP));
         if (otp.getExpiryTime().isBefore(LocalDateTime.now(ZoneOffset.UTC))) {
             throw new AppException(ErrorCode.INVALID_OTP);
@@ -278,6 +280,8 @@ public class AuthenticationService {
                 .otpCode(otpCode)
                 .expiryTime(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5))
                 .isUsed(false)
+                .purpose(OtpPurpose.EMAIL_VERIFICATION)
+                .createdAt(LocalDateTime.now(ZoneOffset.UTC))
                 .build();
         otpVerificationRepository.save(otp);
 
@@ -285,6 +289,7 @@ public class AuthenticationService {
                 .email(email)
                 .otpCode(otpCode)
                 .name(firstName != null ? firstName : "Bạn")
+                .purpose(OtpPurpose.EMAIL_VERIFICATION.name())
                 .build();
         try {
             rabbitTemplate.convertAndSend("auth.otp", event);

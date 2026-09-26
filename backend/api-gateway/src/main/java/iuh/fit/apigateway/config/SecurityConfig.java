@@ -46,6 +46,8 @@ public class SecurityConfig {
                                 "/api/v1/auth/register",
                                 "/api/v1/auth/verify-otp",
                                 "/api/v1/auth/resend-otp",
+                                "/api/v1/auth/forgot-password",
+                                "/api/v1/auth/reset-password",
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/logout",
                                 "/widget.js",
@@ -109,10 +111,13 @@ public class SecurityConfig {
                                                 )
                                                 .hasAuthority("SCOPE_USER")
                                                 // Khu vực quản trị: đọc cho cả hai vai trò admin, ghi chỉ
-                                                // SUPER_ADMIN, trừ buộc đăng xuất là thao tác hỗ trợ.
+                                                // SUPER_ADMIN, trừ buộc đăng xuất và gửi mã đặt lại mật
+                                                // khẩu là thao tác hỗ trợ.
                                                 .pathMatchers(HttpMethod.GET, "/api/v1/admin/**")
                                                 .hasAnyAuthority("SCOPE_SUPER_ADMIN", "SCOPE_SUPPORT_ADMIN")
-                                                .pathMatchers(HttpMethod.POST, "/api/v1/admin/users/*/force-logout")
+                                                .pathMatchers(HttpMethod.POST,
+                                                                "/api/v1/admin/users/*/force-logout",
+                                                                "/api/v1/admin/users/*/send-password-reset")
                                                 .hasAnyAuthority("SCOPE_SUPER_ADMIN", "SCOPE_SUPPORT_ADMIN")
                                                 .pathMatchers("/api/v1/admin/**")
                                                 .hasAuthority("SCOPE_SUPER_ADMIN")

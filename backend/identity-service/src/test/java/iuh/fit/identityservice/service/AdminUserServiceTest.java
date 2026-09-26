@@ -54,6 +54,8 @@ class AdminUserServiceTest {
     private MembershipClient membershipClient;
     @MockBean
     private TokenRevocationService tokenRevocationService;
+    @MockBean
+    private PasswordResetService passwordResetService;
 
     private User superAdmin;
     private AdminActor actor;

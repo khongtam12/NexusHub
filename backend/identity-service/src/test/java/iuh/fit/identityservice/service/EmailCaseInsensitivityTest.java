@@ -6,6 +6,7 @@ import iuh.fit.identityservice.dto.request.VerifyOtpRequest;
 import iuh.fit.identityservice.exception.AppException;
 import iuh.fit.identityservice.exception.ErrorCode;
 import iuh.fit.identityservice.model.OtpVerification;
+import iuh.fit.identityservice.model.enums.OtpPurpose;
 import iuh.fit.identityservice.model.User;
 import iuh.fit.identityservice.model.enums.SystemRole;
 import iuh.fit.identityservice.model.enums.UserStatus;
@@ -156,6 +157,7 @@ class EmailCaseInsensitivityTest {
                 .email("Newbie@Nexushub.Test")
                 .otpCode("123456")
                 .expiryTime(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5))
+                .purpose(OtpPurpose.EMAIL_VERIFICATION)
                 .build());
 
         VerifyOtpRequest verify = new VerifyOtpRequest();

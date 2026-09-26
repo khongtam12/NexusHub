@@ -13,5 +13,7 @@ public class SendOtpEvent {
     private String email;
     private String otpCode;
     private String name;
+    /** Tên của OtpPurpose; notification-service chọn template theo trường này. */
+    private String purpose;
 
 }

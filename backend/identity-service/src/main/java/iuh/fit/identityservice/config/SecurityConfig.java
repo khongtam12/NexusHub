@@ -31,6 +31,7 @@ public class SecurityConfig {
 
     public static final String ADMIN_PATTERN = "/api/v1/admin/**";
     public static final String FORCE_LOGOUT_PATTERN = "/api/v1/admin/users/*/force-logout";
+    public static final String SEND_PASSWORD_RESET_PATTERN = "/api/v1/admin/users/*/send-password-reset";
     public static final String SCOPE_SUPER_ADMIN = "SCOPE_SUPER_ADMIN";
     public static final String SCOPE_SUPPORT_ADMIN = "SCOPE_SUPPORT_ADMIN";
 
@@ -46,7 +47,7 @@ public class SecurityConfig {
                         .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
                         .requestMatchers(HttpMethod.GET, ADMIN_PATTERN)
                                 .hasAnyAuthority(SCOPE_SUPER_ADMIN, SCOPE_SUPPORT_ADMIN)
-                        .requestMatchers(HttpMethod.POST, FORCE_LOGOUT_PATTERN)
+                        .requestMatchers(HttpMethod.POST, FORCE_LOGOUT_PATTERN, SEND_PASSWORD_RESET_PATTERN)
                                 .hasAnyAuthority(SCOPE_SUPER_ADMIN, SCOPE_SUPPORT_ADMIN)
                         .requestMatchers(ADMIN_PATTERN).hasAuthority(SCOPE_SUPER_ADMIN)
                         .anyRequest().permitAll()

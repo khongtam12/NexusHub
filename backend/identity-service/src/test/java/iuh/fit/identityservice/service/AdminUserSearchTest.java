@@ -43,6 +43,8 @@ class AdminUserSearchTest {
     private MembershipClient membershipClient;
     @MockBean
     private TokenRevocationService tokenRevocationService;
+    @MockBean
+    private PasswordResetService passwordResetService;
 
     @BeforeEach
     void setUp() {

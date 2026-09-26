@@ -7,6 +7,7 @@ import iuh.fit.identityservice.dto.response.AuthenticationResponse;
 import iuh.fit.identityservice.exception.AppException;
 import iuh.fit.identityservice.exception.ErrorCode;
 import iuh.fit.identityservice.model.OtpVerification;
+import iuh.fit.identityservice.model.enums.OtpPurpose;
 import iuh.fit.identityservice.model.User;
 import iuh.fit.identityservice.model.enums.SystemRole;
 import iuh.fit.identityservice.model.enums.UserStatus;
@@ -213,6 +214,7 @@ class UserSuspensionTest {
                 .email(email)
                 .otpCode(code)
                 .expiryTime(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5))
+                .purpose(OtpPurpose.EMAIL_VERIFICATION)
                 .build());
     }
 

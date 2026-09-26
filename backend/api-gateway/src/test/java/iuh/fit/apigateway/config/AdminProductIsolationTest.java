@@ -62,6 +62,44 @@ class AdminProductIsolationTest {
         assertForbidden("USER", "/api/v1/admin/audit-logs");
     }
 
+    @Test
+    void supportAdminCanSendAPasswordResetButNotOtherWrites() {
+        // Gửi mã đặt lại mật khẩu là thao tác hỗ trợ như buộc đăng xuất; mọi thao tác ghi khác
+        // vẫn chỉ dành cho SUPER_ADMIN.
+        assertThat(postStatus("SUPPORT_ADMIN", "/api/v1/admin/users/u1/send-password-reset"))
+                .isNotEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(postStatus("SUPER_ADMIN", "/api/v1/admin/users/u1/send-password-reset"))
+                .isNotEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(postStatus("USER", "/api/v1/admin/users/u1/send-password-reset"))
+                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(postStatus("SUPPORT_ADMIN", "/api/v1/admin/users/u1/other-write"))
+                .isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void passwordResetEndpointsNeedNoToken() {
+        // Người quên mật khẩu không có phiên nào; gateway đòi JWT ở đây là khoá chết luồng.
+        for (String path : new String[]{"/api/v1/auth/forgot-password", "/api/v1/auth/reset-password"}) {
+            HttpStatus status = HttpStatus.valueOf(webTestClient.post()
+                    .uri(path)
+                    .exchange()
+                    .returnResult(Void.class)
+                    .getStatus()
+                    .value());
+            assertThat(status).as(path).isNotIn(HttpStatus.UNAUTHORIZED, HttpStatus.FORBIDDEN);
+        }
+    }
+
+    private HttpStatus postStatus(String scope, String path) {
+        return HttpStatus.valueOf(webTestClient.post()
+                .uri(path)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token(scope))
+                .exchange()
+                .returnResult(Void.class)
+                .getStatus()
+                .value());
+    }
+
     private void assertForbidden(String scope, String path) {
         HttpStatus status = statusFor(scope, path);
         assertThat(status)
