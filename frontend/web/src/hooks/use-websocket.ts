@@ -47,46 +47,64 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
         if (!userId) return;
 
         const wsUrl = getWebSocketUrl(userId);
-        const socket = new WebSocket(wsUrl);
-        socketRef.current = socket;
+        let disposed = false;
+        let retryCount = 0;
+        let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
-        socket.onopen = () => {
-            console.log("[useWebSocket] Connected to Realtime Gateway:", wsUrl);
+        // Gateway giờ bắt buộc JWT lúc bắt tay. Cookie access_token có thể vừa hết hạn khi trang
+        // mới tải (request API đầu tiên mới làm interceptor refresh), nên phải tự kết nối lại,
+        // nếu không realtime sẽ im lặng chết cho tới khi tải lại trang.
+        const connect = () => {
+            const socket = new WebSocket(wsUrl);
+            socketRef.current = socket;
 
-            const initialTopics = ["conversations", `mentions:${userId}`];
-            const currentConvId = selectedConvIdRef.current;
-            if (currentConvId && !currentConvId.startsWith("conv-")) {
-                initialTopics.push(`conversation:${currentConvId}`);
-                prevConvIdRef.current = currentConvId;
-            }
+            socket.onopen = () => {
+                retryCount = 0;
+                console.log("[useWebSocket] Connected to Realtime Gateway:", wsUrl);
 
-            socket.send(JSON.stringify({ action: "subscribe", topics: initialTopics }));
+                const initialTopics = ["conversations", `mentions:${userId}`];
+                const currentConvId = selectedConvIdRef.current;
+                if (currentConvId && !currentConvId.startsWith("conv-")) {
+                    initialTopics.push(`conversation:${currentConvId}`);
+                    prevConvIdRef.current = currentConvId;
+                }
+
+                socket.send(JSON.stringify({ action: "subscribe", topics: initialTopics }));
+            };
+
+            socket.onmessage = (event) => {
+                try {
+                    const payload: RealtimeEventPayload = JSON.parse(event.data);
+                    console.log("[useWebSocket] Received Payload:", payload);
+                    onEventRef.current?.(payload);
+                } catch (err) {
+                    console.error("[useWebSocket] Error parsing event:", err);
+                }
+            };
+
+            socket.onerror = (event) => {
+                console.error("[useWebSocket] Realtime socket error:", event);
+            };
+
+            socket.onclose = (event) => {
+                console.warn("[useWebSocket] Realtime socket closed:", {
+                    code: event.code,
+                    reason: event.reason,
+                    wasClean: event.wasClean,
+                });
+                if (disposed) return;
+                const delay = Math.min(1000 * 2 ** retryCount, 30000);
+                retryCount += 1;
+                retryTimer = setTimeout(connect, delay);
+            };
         };
 
-        socket.onmessage = (event) => {
-            try {
-                const payload: RealtimeEventPayload = JSON.parse(event.data);
-                console.log("[useWebSocket] Received Payload:", payload);
-                onEventRef.current?.(payload);
-            } catch (err) {
-                console.error("[useWebSocket] Error parsing event:", err);
-            }
-        };
-
-        socket.onerror = (event) => {
-            console.error("[useWebSocket] Realtime socket error:", event);
-        };
-
-        socket.onclose = (event) => {
-            console.warn("[useWebSocket] Realtime socket closed:", {
-                code: event.code,
-                reason: event.reason,
-                wasClean: event.wasClean,
-            });
-        };
+        connect();
 
         return () => {
-            socket.close();
+            disposed = true;
+            if (retryTimer) clearTimeout(retryTimer);
+            socketRef.current?.close();
             socketRef.current = null;
         };
     }, [userId]);
