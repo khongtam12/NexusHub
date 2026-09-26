@@ -26,6 +26,8 @@ export interface User {
   tenantRole?: string;
   conversationAccess?: ConversationAccessScope;
   permissions?: string[];
+  /** Account is linked to Google; used to hide the change-password UI. */
+  googleLinked?: boolean;
 }
 
 interface LoginBody {
@@ -53,6 +55,7 @@ type CurrentUserDto = {
   appId?: string;
   conversationAccess?: ConversationAccessScope;
   permissions?: string[];
+  googleLinked?: boolean;
 };
 
 class AuthService {
@@ -112,6 +115,15 @@ class AuthService {
     }
   }
 
+  /**
+   * The server revokes every session on success (and clears the auth cookies), so the caller must
+   * send the user to a sign-in page afterwards; local state is cleared here to match.
+   */
+  async changePassword(payload: { currentPassword: string; newPassword: string }): Promise<void> {
+    await apiClient.post("/auth/change-password", payload);
+    this.clearStoredUser();
+  }
+
   async getCurrentUser(): Promise<User | null> {
     if (typeof window === "undefined") return null;
 
@@ -139,6 +151,7 @@ class AuthService {
         appId: dto.appId,
         conversationAccess: dto.conversationAccess,
         permissions: dto.permissions || [],
+        googleLinked: dto.googleLinked ?? false,
       };
 
       useAuthStore.getState().setUser(user);
