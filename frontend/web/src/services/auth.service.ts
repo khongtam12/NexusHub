@@ -26,6 +26,7 @@ export interface User {
   tenantRole?: string;
   conversationAccess?: ConversationAccessScope;
   permissions?: string[];
+  googleLinked?: boolean;
 }
 
 interface LoginBody {
@@ -53,6 +54,7 @@ type CurrentUserDto = {
   appId?: string;
   conversationAccess?: ConversationAccessScope;
   permissions?: string[];
+  googleLinked?: boolean;
 };
 
 class AuthService {
@@ -112,6 +114,20 @@ class AuthService {
     }
   }
 
+  async changePassword(payload: { currentPassword: string; newPassword: string }): Promise<void> {
+    await apiClient.post("/auth/change-password", payload);
+    this.clearStoredUser();
+  }
+
+  async requestPasswordReset(email: string): Promise<void> {
+    await apiClient.post("/auth/forgot-password", { email });
+  }
+
+  async resetPassword(payload: { email: string; otpCode: string; newPassword: string }): Promise<void> {
+    await apiClient.post("/auth/reset-password", payload);
+    this.clearStoredUser();
+  }
+
   async getCurrentUser(): Promise<User | null> {
     if (typeof window === "undefined") return null;
 
@@ -139,6 +155,7 @@ class AuthService {
         appId: dto.appId,
         conversationAccess: dto.conversationAccess,
         permissions: dto.permissions || [],
+        googleLinked: dto.googleLinked ?? false,
       };
 
       useAuthStore.getState().setUser(user);

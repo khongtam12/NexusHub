@@ -1,5 +1,7 @@
 package iuh.fit.identityservice.model;
 
+import iuh.fit.identityservice.model.converter.OtpPurposeConverter;
+import iuh.fit.identityservice.model.enums.OtpPurpose;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -29,4 +31,12 @@ public class OtpVerification {
 
     @Builder.Default
     private boolean isUsed = false;
+
+    @Convert(converter = OtpPurposeConverter.class)
+    @Column(length = 32)
+    private OtpPurpose purpose;
+
+    private Integer failedAttempts;
+
+    private LocalDateTime createdAt;
 }

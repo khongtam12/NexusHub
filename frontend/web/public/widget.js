@@ -79,7 +79,7 @@
 
     const wsUrl = API_BASE_URL.replace(/^http:/, 'ws:')
       .replace(/^https:/, 'wss:')
-      .replace(/\/api\/v1\/?$/, '') + `/ws?userId=${guestId}`;
+      .replace(/\/api\/v1\/?$/, '') + `/ws/guest?userId=${guestId}`;
 
     ws = new WebSocket(wsUrl);
 

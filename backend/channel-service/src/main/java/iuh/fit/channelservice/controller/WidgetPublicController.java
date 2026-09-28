@@ -6,6 +6,7 @@ import iuh.fit.channelservice.dto.response.ChannelStatusResponse;
 import iuh.fit.channelservice.dto.response.WidgetMessageResponse;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.service.ChannelService;
+import iuh.fit.channelservice.service.TenantStatusGuard;
 import iuh.fit.channelservice.service.WidgetPublicService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +21,7 @@ public class WidgetPublicController {
 
     private final ChannelService channelService;
     private final WidgetPublicService widgetPublicService;
+    private final TenantStatusGuard tenantStatusGuard;
 
     @GetMapping("/config/{channelId}")
     public ResponseEntity<?> getWidgetConfig(@PathVariable String channelId) {
@@ -29,10 +31,10 @@ public class WidgetPublicController {
         }
 
         ChannelResponse channel = channelService.getChannelById(channelId);
-        // Endpoint public không cần đăng nhập: chỉ kiểm trạng thái là chưa đủ, phải chặn
-        // đúng loại kênh, nếu không config của kênh Telegram/Email cùng tenant sẽ lộ ra
-        // cho bất kỳ ai biết channelId.
         if (channel == null || channel.getChannelType() != ChannelType.WEB_WIDGET) {
+            return ResponseEntity.badRequest().body("Kênh kết nối web Widget không tồn tại");
+        }
+        if (!tenantStatusGuard.isTenantActive(channel.getTenantId())) {
             return ResponseEntity.badRequest().body("Kênh kết nối web Widget không tồn tại");
         }
         return ResponseEntity.ok(channel);

@@ -106,4 +106,34 @@ public interface TenantChannelRepository extends JpaRepository<TenantChannel, St
 
 
     List<TenantChannel> findByTenantIdAndChannelTypeAndIsActiveTrueAndDeletedAtIsNull(String tenantId, ChannelType channelType, LocalDateTime deletedAt);
+
+    @Query(value = """
+            SELECT tc.id AS "id",
+                   tc.channel_type AS "channelType",
+                   tc.display_name AS "displayName",
+                   tc.is_active AS "active",
+                   tc.deleted_at AS "deletedAt",
+                   tc.config ->> 'lastInboundError' AS "lastInboundError",
+                   CAST(tc.config ->> 'lastInboundErrorAt' AS bigint) AS "lastInboundErrorAt"
+            FROM tenant_channels tc
+            WHERE tc.tenant_id = :tenantId
+            ORDER BY tc.deleted_at NULLS FIRST, tc.channel_type, tc.display_name
+            """, nativeQuery = true)
+    List<ChannelDiagnosticsView> findDiagnosticsByTenantId(@Param("tenantId") String tenantId);
+
+    interface ChannelDiagnosticsView {
+        String getId();
+
+        String getChannelType();
+
+        String getDisplayName();
+
+        Boolean getActive();
+
+        LocalDateTime getDeletedAt();
+
+        String getLastInboundError();
+
+        Long getLastInboundErrorAt();
+    }
 }

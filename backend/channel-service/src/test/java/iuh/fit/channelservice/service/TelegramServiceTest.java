@@ -68,6 +68,8 @@ class TelegramServiceTest {
     private ChannelDeliveryTracker deliveryTracker;
     @Mock
     private ChannelConversationBindingRepository bindingRepository;
+    @Mock
+    private TenantStatusGuard tenantStatusGuard;
 
     @InjectMocks
     private TelegramService telegramService;
@@ -77,6 +79,7 @@ class TelegramServiceTest {
         ReflectionTestUtils.setField(telegramService, "webhookPublicBaseUrl", "https://nexus.example.com");
         ReflectionTestUtils.setField(telegramService, "webhookMaxConnections", 1);
         lenient().when(deliveryTracker.claimInboundEvent(anyString(), any())).thenReturn(true);
+        lenient().when(tenantStatusGuard.isTenantActive(anyString())).thenReturn(true);
     }
 
     private TenantChannel telegramChannel(boolean active) {
@@ -330,6 +333,31 @@ class TelegramServiceTest {
 
         verify(tenantChannelRepository, never()).save(any());
         verify(tenantChannelRepository, never()).clearInboundError(anyString());
+    }
+
+    @Test
+    void handleUpdate_tenantKhongHoatDongThiBoQuaMaKhongGhiLoiKenh() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+        when(tenantStatusGuard.isTenantActive(TENANT_ID)).thenReturn(false);
+
+        String messageId = telegramService.handleUpdate(CHANNEL_ID, updateWithText("chào shop"), SECRET);
+
+        assertThat(messageId).isNull();
+        verify(contactClient, never()).getOrCreateGuestContact(any());
+        verify(conversationClient, never()).getOrCreateActiveConversation(anyString(), anyString(), anyString(), anyString());
+        verify(messageClient, never()).saveMessage(any());
+        // Không chiếm quyền xử lý update, và không ghi lỗi làm kênh trông như hỏng.
+        verify(deliveryTracker, never()).claimInboundEvent(anyString(), any());
+        verify(tenantChannelRepository, never()).recordInboundError(anyString(), anyString(), anyLong());
+    }
+
+    @Test
+    void handleUpdate_secretSaiThiKhongHoiTrangThaiTenant() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+
+        assertThatThrownBy(() -> telegramService.handleUpdate(CHANNEL_ID, updateWithText("chào"), "sai-secret"))
+                .isInstanceOf(InvalidWebhookSecretException.class);
+        verify(tenantStatusGuard, never()).isTenantActive(anyString());
     }
 
     @Test

@@ -1,6 +1,8 @@
 package iuh.fit.channelservice.client;
 
+import iuh.fit.channelservice.dto.response.TenantStatusResponse;
 import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
@@ -20,4 +22,7 @@ public interface WorkspaceClient {
 
     @GetMapping("/api/v1/domains/app-id")
     String getAppIdByTenantId(@RequestParam("tenantId") String tenantId);
+
+    @GetMapping("/api/v1/tenant/{tenantId}/status")
+    TenantStatusResponse getTenantStatus(@PathVariable("tenantId") String tenantId);
 }
