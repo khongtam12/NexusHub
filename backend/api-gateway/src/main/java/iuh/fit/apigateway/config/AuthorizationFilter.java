@@ -2,7 +2,8 @@ package iuh.fit.apigateway.config;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpStatus;
@@ -17,9 +18,10 @@ import reactor.core.publisher.Mono;
 import java.time.Duration;
 import java.util.Map;
 
-@Slf4j
 @Component
 public class AuthorizationFilter implements WebFilter {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthorizationFilter.class);
 
     private final ReactiveStringRedisTemplate redisTemplate;
     private final WebClient webClient;

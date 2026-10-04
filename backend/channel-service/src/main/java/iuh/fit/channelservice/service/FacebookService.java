@@ -1,0 +1,576 @@
+package iuh.fit.channelservice.service;
+
+import iuh.fit.channelservice.client.ContactClient;
+import iuh.fit.channelservice.client.ConversationClient;
+import iuh.fit.channelservice.client.FacebookApiClient;
+import iuh.fit.channelservice.client.MessageClient;
+import iuh.fit.channelservice.dto.facebook.FacebookEntry;
+import iuh.fit.channelservice.dto.facebook.FacebookMessage;
+import iuh.fit.channelservice.dto.facebook.FacebookMessaging;
+import iuh.fit.channelservice.dto.facebook.FacebookPageAccount;
+import iuh.fit.channelservice.dto.facebook.FacebookWebhookPayload;
+import iuh.fit.channelservice.dto.request.CreateGuestContactRequest;
+import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
+import iuh.fit.channelservice.dto.request.SaveMessageRequest;
+import iuh.fit.channelservice.dto.response.FacebookConnectionResponse;
+import iuh.fit.channelservice.dto.response.FacebookOAuthStartResponse;
+import iuh.fit.channelservice.model.ChannelType;
+import iuh.fit.channelservice.model.TenantChannel;
+import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
+import iuh.fit.channelservice.repository.TenantChannelRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class FacebookService {
+
+    public static final String CONFIG_PAGE_ACCESS_TOKEN = "pageAccessToken";
+    public static final String CONFIG_PAGE_ID = "pageId";
+    public static final String CONFIG_APP_SECRET = "appSecret";
+    public static final String CONFIG_VERIFY_TOKEN = "verifyToken";
+    public static final String CONFIG_CONNECTED_AT = "connectedAt";
+    public static final String CONFIG_SUBSCRIBED_FIELDS = "subscribedFields";
+    public static final String CONFIG_LAST_INBOUND_ERROR = "lastInboundError";
+    public static final String CONFIG_LAST_INBOUND_ERROR_AT = "lastInboundErrorAt";
+
+    private static final String UNSUPPORTED_CONTENT_PLACEHOLDER = "[Unsupported Facebook message type]";
+    private static final String DEFAULT_GUEST_NAME = "Facebook User";
+    private static final int MAX_STORED_ERROR_LENGTH = 500;
+    private static final int MAX_FACEBOOK_TEXT_LENGTH = 2000;
+    private static final String DEFAULT_SUBSCRIBED_FIELDS = "messages,messaging_postbacks";
+    private static final String DEFAULT_OAUTH_SCOPES =
+            "pages_show_list,pages_messaging,pages_manage_metadata,business_management";
+
+    private final TenantChannelRepository tenantChannelRepository;
+    private final ContactClient contactClient;
+    private final ConversationClient conversationClient;
+    private final FacebookApiClient facebookApiClient;
+    private final MessageClient messageClient;
+    private final ChannelDeliveryTracker deliveryTracker;
+    private final ChannelConversationBindingRepository bindingRepository;
+
+    @Value("${facebook.webhook.public-base-url:}")
+    private String webhookPublicBaseUrl;
+    @Value("${facebook.oauth.app-id:}")
+    private String oauthAppId;
+    @Value("${facebook.oauth.app-secret:}")
+    private String oauthAppSecret;
+    @Value("${facebook.oauth.redirect-uri:}")
+    private String oauthRedirectUri;
+    @Value("${facebook.oauth.auth-base-url:https://www.facebook.com}")
+    private String oauthAuthBaseUrl;
+    @Value("${facebook.graph.version:v24.0}")
+    private String graphVersion;
+    @Value("${facebook.oauth.scopes:" + DEFAULT_OAUTH_SCOPES + "}")
+    private String oauthScopes;
+    @Value("${facebook.oauth.state-ttl-seconds:600}")
+    private long oauthStateTtlSeconds;
+
+    public FacebookOAuthStartResponse startOAuth(String tenantId, FacebookOAuthStartRequest request) {
+        if (tenantId == null || tenantId.isBlank()) {
+            throw new IllegalArgumentException("Missing tenant for Facebook OAuth.");
+        }
+        requireOAuthConfig();
+        String state = signState(tenantId, request != null ? request.getTargetInboxId() : null,
+                request != null ? request.getPopupOrigin() : null);
+        String authorizationUrl = org.springframework.web.util.UriComponentsBuilder
+                .fromUriString(trimTrailingSlash(oauthAuthBaseUrl) + "/" + trimSlashes(graphVersion) + "/dialog/oauth")
+                .queryParam("client_id", oauthAppId)
+                .queryParam("redirect_uri", oauthRedirectUri)
+                .queryParam("state", state)
+                .queryParam("scope", effectiveOAuthScopes())
+                .queryParam("response_type", "code")
+                .queryParam("auth_type", "rerequest")
+                .build()
+                .toUriString();
+        return FacebookOAuthStartResponse.builder()
+                .authorizationUrl(authorizationUrl)
+                .state(state)
+                .build();
+    }
+
+    public OAuthState verifyOAuthState(String state) {
+        requireOAuthConfig();
+        if (state == null || state.isBlank()) {
+            throw new IllegalArgumentException("Missing Facebook OAuth state.");
+        }
+        String[] parts = state.split("\\.", 2);
+        if (parts.length != 2) {
+            throw new IllegalArgumentException("Invalid Facebook OAuth state.");
+        }
+
+        byte[] payloadBytes = decodeBase64Url(parts[0]);
+        String expectedSignature = hmacSha256Base64Url(oauthAppSecret, parts[0]);
+        if (!MessageDigest.isEqual(expectedSignature.getBytes(StandardCharsets.UTF_8),
+                parts[1].getBytes(StandardCharsets.UTF_8))) {
+            throw new IllegalArgumentException("Invalid Facebook OAuth state signature.");
+        }
+
+        try {
+            String payload = new String(payloadBytes, StandardCharsets.UTF_8);
+            String[] fields = payload.split("\n", -1);
+            if (fields.length != 4) {
+                throw new IllegalArgumentException("Invalid Facebook OAuth state payload.");
+            }
+            OAuthState parsed = new OAuthState();
+            parsed.setTenantId(blankToNull(fields[0]));
+            parsed.setTargetInboxId(blankToNull(fields[1]));
+            parsed.setPopupOrigin(blankToNull(fields[2]));
+            parsed.setIssuedAt(Long.parseLong(fields[3]));
+            long issuedAt = parsed.getIssuedAt() != null ? parsed.getIssuedAt() : 0L;
+            if (issuedAt <= 0 || Instant.now().getEpochSecond() - issuedAt > oauthStateTtlSeconds) {
+                throw new IllegalArgumentException("Facebook OAuth state expired.");
+            }
+            return parsed;
+        } catch (IllegalArgumentException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("Invalid Facebook OAuth state payload.", ex);
+        }
+    }
+
+    public FacebookPageAccount exchangeOAuthCodeForFirstPage(String code) {
+        requireOAuthConfig();
+        String userAccessToken = facebookApiClient.exchangeCodeForUserAccessToken(
+                oauthAppId, oauthAppSecret, oauthRedirectUri, code);
+        List<FacebookPageAccount> pages = facebookApiClient.getManagedPages(userAccessToken);
+        if (pages.isEmpty()) {
+            throw new IllegalStateException("No Facebook Page was granted to this app.");
+        }
+        return pages.get(0);
+    }
+
+    public String serverAppSecret() {
+        requireOAuthConfig();
+        return oauthAppSecret;
+    }
+
+    public String verifyWebhookChallenge(String channelId, String mode, String verifyToken, String challenge) {
+        TenantChannel channel = requireFacebookChannel(channelId);
+        String expected = configValue(channel, CONFIG_VERIFY_TOKEN);
+        if (!"subscribe".equals(mode) || expected == null || verifyToken == null
+                || !MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
+                        verifyToken.getBytes(StandardCharsets.UTF_8))) {
+            throw new IllegalArgumentException("Facebook webhook verify token does not match.");
+        }
+        return challenge;
+    }
+
+    public boolean validateSignature(String channelId, String rawBody, String signatureHeader) {
+        TenantChannel channel = requireFacebookChannel(channelId);
+        String appSecret = configValue(channel, CONFIG_APP_SECRET);
+        if (appSecret == null || appSecret.isBlank() || signatureHeader == null || signatureHeader.isBlank()) {
+            return false;
+        }
+
+        String expected = "sha256=" + hmacSha256Hex(appSecret, rawBody != null ? rawBody : "");
+        return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
+                signatureHeader.getBytes(StandardCharsets.UTF_8));
+    }
+
+    String hmacSha256Hex(String secret, String body) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return HexFormat.of().formatHex(mac.doFinal(body.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception ex) {
+            throw new IllegalStateException("Cannot compute Facebook webhook signature.", ex);
+        }
+    }
+
+    private String signState(String tenantId, String targetInboxId, String popupOrigin) {
+        try {
+            String payload = safeStateField(tenantId) + "\n"
+                    + safeStateField(targetInboxId) + "\n"
+                    + safeStateField(popupOrigin != null && !popupOrigin.isBlank() ? popupOrigin : "*") + "\n"
+                    + Instant.now().getEpochSecond();
+            String encodedPayload = encodeBase64Url(payload.getBytes(StandardCharsets.UTF_8));
+            return encodedPayload + "." + hmacSha256Base64Url(oauthAppSecret, encodedPayload);
+        } catch (Exception ex) {
+            throw new IllegalStateException("Cannot create Facebook OAuth state.", ex);
+        }
+    }
+
+    private String hmacSha256Base64Url(String secret, String body) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            return encodeBase64Url(mac.doFinal(body.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception ex) {
+            throw new IllegalStateException("Cannot compute Facebook OAuth state signature.", ex);
+        }
+    }
+
+    public void handleInbound(String channelId, FacebookWebhookPayload payload) {
+        TenantChannel channel = requireFacebookChannel(channelId);
+        if (!channel.isActive()) {
+            throw new IllegalStateException("Facebook channel is paused.");
+        }
+        if (payload == null || payload.getEntry() == null || !"page".equalsIgnoreCase(payload.getObject())) {
+            log.debug("Ignoring unsupported Facebook webhook payload for channelId={}", channelId);
+            return;
+        }
+
+        String pageId = configValue(channel, CONFIG_PAGE_ID);
+        for (FacebookEntry entry : payload.getEntry()) {
+            if (entry == null || entry.getMessaging() == null) {
+                continue;
+            }
+            if (pageId != null && entry.getId() != null && !pageId.equals(entry.getId())) {
+                log.warn("Ignoring Facebook entry for a different page. channelId={} expectedPageId={} entryPageId={}",
+                        channelId, pageId, entry.getId());
+                continue;
+            }
+            persistMessagingEvents(channel, channelId, pageId, entry.getMessaging());
+        }
+    }
+
+    private void persistMessagingEvents(TenantChannel channel, String channelId, String pageId,
+            List<FacebookMessaging> events) {
+        for (FacebookMessaging event : events) {
+            if (!isInboundCustomerMessage(event, pageId)) {
+                continue;
+            }
+
+            FacebookMessage message = event.getMessage();
+            String externalEventId = message.getMid();
+            if (externalEventId == null || externalEventId.isBlank()) {
+                externalEventId = event.getTimestamp() + ":" + event.getSender().getId();
+            }
+
+            if (!deliveryTracker.claimInboundEvent(channelId, externalEventId)) {
+                continue;
+            }
+
+            try {
+                persistInboundMessage(channel, channelId, pageId, event);
+            } catch (RuntimeException ex) {
+                deliveryTracker.releaseInboundEvent(channelId, externalEventId);
+                throw ex;
+            }
+        }
+    }
+
+    private boolean isInboundCustomerMessage(FacebookMessaging event, String pageId) {
+        if (event == null || event.getSender() == null || event.getSender().getId() == null) {
+            return false;
+        }
+        FacebookMessage message = event.getMessage();
+        if (message == null) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(message.getIsEcho())) {
+            return false;
+        }
+        return pageId == null || !pageId.equals(event.getSender().getId());
+    }
+
+    private void persistInboundMessage(TenantChannel channel, String channelId, String pageId, FacebookMessaging event) {
+        String senderId = event.getSender().getId();
+        String guestId = "fb:" + firstNonBlank(pageId, "unknown") + ":" + senderId;
+
+        CreateGuestContactRequest contactReq = CreateGuestContactRequest.builder()
+                .tenantId(channel.getTenantId())
+                .guestId(guestId)
+                .name(DEFAULT_GUEST_NAME)
+                .channelType(ChannelType.FB_MESSENGER.name())
+                .build();
+        String contactId = contactClient.getOrCreateGuestContact(contactReq);
+
+        String conversationId = conversationClient.getOrCreateActiveConversation(
+                contactId,
+                ChannelType.FB_MESSENGER.name(),
+                channel.getTenantId(),
+                channel.getId());
+
+        bindingRepository.upsert(conversationId, channel.getId(), senderId, senderId);
+
+        SaveMessageRequest msgReq = SaveMessageRequest.builder()
+                .conversationId(conversationId)
+                .tenantId(channel.getTenantId())
+                .senderId(contactId)
+                .senderName(DEFAULT_GUEST_NAME)
+                .senderType("CUSTOMER")
+                .direction("INBOUND")
+                .messageType("TEXT")
+                .content(resolveContent(event.getMessage()))
+                .build();
+        Map<String, Object> saved = messageClient.saveMessage(msgReq);
+
+        String messageId = saved != null && saved.get("id") != null ? String.valueOf(saved.get("id")) : null;
+        log.info("Saved Facebook inbound message channelId={} conversationId={} messageId={}",
+                channelId, conversationId, messageId);
+        clearInboundFailure(channel);
+    }
+
+    private String resolveContent(FacebookMessage message) {
+        if (message.getText() != null && !message.getText().isBlank()) {
+            return message.getText();
+        }
+        return UNSUPPORTED_CONTENT_PLACEHOLDER;
+    }
+
+    public void sendOutboundText(TenantChannel channel, String recipientPsid, String text,
+            int alreadySentParts, java.util.function.IntConsumer onPartSent) {
+        if (channel == null || channel.getChannelType() != ChannelType.FB_MESSENGER) {
+            throw new IllegalArgumentException("Channel is not a Facebook Messenger channel.");
+        }
+        String pageAccessToken = requirePageAccessToken(channel);
+        List<String> parts = splitForFacebook(text);
+        for (int i = Math.max(alreadySentParts, 0); i < parts.size(); i++) {
+            facebookApiClient.sendTextMessage(pageAccessToken, recipientPsid, parts.get(i));
+            if (onPartSent != null && parts.size() > 1) {
+                onPartSent.accept(i + 1);
+            }
+        }
+        log.info("Sent Facebook Messenger text channelId={} recipientPsid={}", channel.getId(), recipientPsid);
+    }
+
+    public void registerPageSubscription(TenantChannel channel) {
+        if (channel == null || channel.getChannelType() != ChannelType.FB_MESSENGER) {
+            throw new IllegalArgumentException("Channel is not a Facebook Messenger channel.");
+        }
+        String pageAccessToken = requirePageAccessToken(channel);
+        String subscribedFields = configValue(channel, CONFIG_SUBSCRIBED_FIELDS);
+        if (subscribedFields == null || subscribedFields.isBlank()) {
+            subscribedFields = DEFAULT_SUBSCRIBED_FIELDS;
+        }
+        facebookApiClient.subscribePage(pageAccessToken, subscribedFields);
+        log.info("Registered Facebook Page subscription channelId={} fields={}", channel.getId(), subscribedFields);
+    }
+
+    static List<String> splitForFacebook(String text) {
+        if (text == null || text.isEmpty()) {
+            return List.of("");
+        }
+        if (text.length() <= MAX_FACEBOOK_TEXT_LENGTH) {
+            return List.of(text);
+        }
+
+        java.util.ArrayList<String> parts = new java.util.ArrayList<>();
+        String remaining = text;
+        while (remaining.length() > MAX_FACEBOOK_TEXT_LENGTH) {
+            String window = remaining.substring(0, MAX_FACEBOOK_TEXT_LENGTH);
+            int cut = window.lastIndexOf('\n');
+            if (cut <= 0) {
+                cut = window.lastIndexOf(' ');
+            }
+            if (cut <= 0) {
+                cut = MAX_FACEBOOK_TEXT_LENGTH;
+            }
+            if (Character.isHighSurrogate(remaining.charAt(cut - 1))) {
+                cut--;
+            }
+            parts.add(remaining.substring(0, cut));
+            remaining = remaining.substring(cut).stripLeading();
+        }
+        if (!remaining.isEmpty()) {
+            parts.add(remaining);
+        }
+        return parts;
+    }
+
+    public void recordInboundFailure(String channelId, String reason) {
+        try {
+            tenantChannelRepository.recordInboundError(channelId, abbreviate(reason), Instant.now().getEpochSecond());
+        } catch (Exception ex) {
+            log.warn("Could not store Facebook webhook failure for channelId={}: {}", channelId, ex.getMessage());
+        }
+    }
+
+    private void clearInboundFailure(TenantChannel channel) {
+        Map<String, Object> config = channel.getConfig();
+        if (config == null
+                || (!config.containsKey(CONFIG_LAST_INBOUND_ERROR)
+                        && !config.containsKey(CONFIG_LAST_INBOUND_ERROR_AT))) {
+            return;
+        }
+        tenantChannelRepository.clearInboundError(channel.getId());
+    }
+
+    public boolean isConfigured(TenantChannel channel) {
+        return notBlank(configValue(channel, CONFIG_PAGE_ACCESS_TOKEN))
+                && notBlank(configValue(channel, CONFIG_PAGE_ID))
+                && notBlank(configValue(channel, CONFIG_APP_SECRET))
+                && notBlank(configValue(channel, CONFIG_VERIFY_TOKEN));
+    }
+
+    public FacebookConnectionResponse describeConnection(TenantChannel channel) {
+        boolean configured = isConfigured(channel);
+        String webhookUrl = expectedWebhookUrl(channel);
+        String message = configured
+                ? "Manual Meta webhook configuration is ready."
+                : "Facebook channel is missing required configuration.";
+        if (configured && (webhookUrl == null || webhookUrl.isBlank())) {
+            message = "Set facebook.webhook.public-base-url or copy the callback URL from your public gateway.";
+        }
+
+        return FacebookConnectionResponse.builder()
+                .channelId(channel.getId())
+                .pageId(configValue(channel, CONFIG_PAGE_ID))
+                .configured(configured)
+                .active(channel.isActive())
+                .webhookUrl(webhookUrl)
+                .verifyToken(configValue(channel, CONFIG_VERIFY_TOKEN))
+                .lastInboundErrorMessage(configValue(channel, CONFIG_LAST_INBOUND_ERROR))
+                .lastInboundErrorAt(configLong(channel, CONFIG_LAST_INBOUND_ERROR_AT))
+                .message(message)
+                .build();
+    }
+
+    public String expectedWebhookUrl(TenantChannel channel) {
+        if (webhookPublicBaseUrl == null || webhookPublicBaseUrl.isBlank()) {
+            return null;
+        }
+        String base = webhookPublicBaseUrl.endsWith("/")
+                ? webhookPublicBaseUrl.substring(0, webhookPublicBaseUrl.length() - 1)
+                : webhookPublicBaseUrl;
+        return base + "/api/v1/public/facebook/webhook/" + channel.getId();
+    }
+
+    public TenantChannel requireFacebookChannel(String channelId) {
+        TenantChannel channel = tenantChannelRepository.findById(channelId)
+                .orElseThrow(() -> new IllegalArgumentException("Facebook channel not found: " + channelId));
+        if (channel.getChannelType() != ChannelType.FB_MESSENGER) {
+            throw new IllegalArgumentException("Channel " + channelId + " is not a Facebook Messenger channel.");
+        }
+        return channel;
+    }
+
+    private String requirePageAccessToken(TenantChannel channel) {
+        String pageAccessToken = configValue(channel, CONFIG_PAGE_ACCESS_TOKEN);
+        if (pageAccessToken == null || pageAccessToken.isBlank()) {
+            throw new IllegalArgumentException("Facebook channel " + channel.getId() + " is missing pageAccessToken.");
+        }
+        return pageAccessToken;
+    }
+
+    private String configValue(TenantChannel channel, String key) {
+        Map<String, Object> config = channel.getConfig();
+        if (config == null) {
+            return null;
+        }
+        Object value = config.get(key);
+        return value != null ? String.valueOf(value) : null;
+    }
+
+    private Long configLong(TenantChannel channel, String key) {
+        String value = configValue(channel, key);
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(value.trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private String abbreviate(String reason) {
+        if (reason == null || reason.isBlank()) {
+            return "Unknown reason";
+        }
+        return reason.length() <= MAX_STORED_ERROR_LENGTH
+                ? reason
+                : reason.substring(0, MAX_STORED_ERROR_LENGTH) + "...";
+    }
+
+    private void requireOAuthConfig() {
+        if (oauthAppId == null || oauthAppId.isBlank()
+                || oauthAppSecret == null || oauthAppSecret.isBlank()
+                || oauthRedirectUri == null || oauthRedirectUri.isBlank()) {
+            throw new IllegalStateException(
+                    "Facebook OAuth is not configured. Set facebook.oauth.app-id, app-secret and redirect-uri.");
+        }
+    }
+
+    private String effectiveOAuthScopes() {
+        Set<String> scopes = new LinkedHashSet<>();
+        addScopes(scopes, oauthScopes);
+        addScopes(scopes, DEFAULT_OAUTH_SCOPES);
+        return String.join(",", scopes);
+    }
+
+    private void addScopes(Set<String> scopes, String rawScopes) {
+        if (rawScopes == null || rawScopes.isBlank()) {
+            return;
+        }
+        for (String scope : rawScopes.split(",")) {
+            String trimmed = scope.trim();
+            if (!trimmed.isBlank()) {
+                scopes.add(trimmed);
+            }
+        }
+    }
+
+    private static String encodeBase64Url(byte[] bytes) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private static byte[] decodeBase64Url(String value) {
+        return Base64.getUrlDecoder().decode(value);
+    }
+
+    private static String trimTrailingSlash(String value) {
+        if (value == null || value.isBlank()) {
+            return "";
+        }
+        return value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
+    }
+
+    private static String trimSlashes(String value) {
+        if (value == null || value.isBlank()) {
+            return "v24.0";
+        }
+        String result = value;
+        while (result.startsWith("/")) {
+            result = result.substring(1);
+        }
+        while (result.endsWith("/")) {
+            result = result.substring(0, result.length() - 1);
+        }
+        return result;
+    }
+
+    private static String safeStateField(String value) {
+        return value != null ? value.replace("\r", "").replace("\n", "") : "";
+    }
+
+    private static String blankToNull(String value) {
+        return value != null && !value.isBlank() ? value : null;
+    }
+
+    private boolean notBlank(String value) {
+        return value != null && !value.isBlank();
+    }
+
+    private String firstNonBlank(String first, String fallback) {
+        return first != null && !first.isBlank() ? first : fallback;
+    }
+
+    @lombok.Getter
+    @lombok.Setter
+    @lombok.NoArgsConstructor
+    public static class OAuthState {
+        private String tenantId;
+        private String targetInboxId;
+        private String popupOrigin;
+        private Long issuedAt;
+    }
+}

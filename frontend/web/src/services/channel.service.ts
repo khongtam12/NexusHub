@@ -13,6 +13,10 @@ export interface ChannelConfig {
   botToken?: string;
   /** Telegram: username của bot, không kèm @. */
   botUsername?: string;
+  pageAccessToken?: string;
+  pageId?: string;
+  appSecret?: string;
+  verifyToken?: string;
 
   // ── Email Channel fields (mới thêm) ──
   email?: string;
@@ -86,6 +90,23 @@ export interface TelegramConnectionResponse {
   message?: string;
 }
 
+export interface FacebookConnectionResponse {
+  channelId: string;
+  pageId?: string;
+  configured: boolean;
+  active: boolean;
+  webhookUrl?: string;
+  verifyToken?: string;
+  lastInboundErrorMessage?: string;
+  lastInboundErrorAt?: number;
+  message?: string;
+}
+
+export interface FacebookOAuthStartResponse {
+  authorizationUrl: string;
+  state: string;
+}
+
 export interface EmailChannelResponse {
   id: string;
   displayName: string;
@@ -156,6 +177,16 @@ export class ChannelService {
   /** Đăng ký lại webhook - cần khi URL công khai đổi (tunnel dev đổi địa chỉ). */
   async reconnectTelegram(id: string): Promise<TelegramConnectionResponse> {
     const response = await apiClient.post<TelegramConnectionResponse>(`/channels/${id}/telegram/reconnect`);
+    return response.data;
+  }
+
+  async getFacebookConnection(id: string): Promise<FacebookConnectionResponse> {
+    const response = await apiClient.get<FacebookConnectionResponse>(`/channels/${id}/facebook/connection`);
+    return response.data;
+  }
+
+  async startFacebookOAuth(payload: { targetInboxId?: string; popupOrigin?: string }): Promise<FacebookOAuthStartResponse> {
+    const response = await apiClient.post<FacebookOAuthStartResponse>("/channels/facebook/oauth/start", payload);
     return response.data;
   }
 

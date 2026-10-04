@@ -47,7 +47,7 @@ public interface TenantChannelRepository extends JpaRepository<TenantChannel, St
             SET config = COALESCE(config, CAST('{}' AS jsonb))
                     || jsonb_build_object('lastInboundError', CAST(:reason AS text),
                                           'lastInboundErrorAt', CAST(:errorAt AS bigint))
-            WHERE id = :id AND channel_type = 'TELEGRAM'
+            WHERE id = :id
             """, nativeQuery = true)
     int recordInboundError(@Param("id") String id,
             @Param("reason") String reason,

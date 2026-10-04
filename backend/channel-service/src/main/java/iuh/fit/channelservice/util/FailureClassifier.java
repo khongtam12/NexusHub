@@ -3,6 +3,7 @@ package iuh.fit.channelservice.util;
 import feign.FeignException;
 import feign.RetryableException;
 import iuh.fit.channelservice.exception.ChannelApiException;
+import iuh.fit.channelservice.exception.FacebookApiException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.dao.TransientDataAccessException;
@@ -19,6 +20,10 @@ public final class FailureClassifier {
 
     public static boolean isPermanentFailure(Throwable ex) {
         for (Throwable current = ex; current != null; current = nextCause(current)) {
+            if (current instanceof FacebookApiException facebookApi) {
+                Integer code = facebookApi.getErrorCode();
+                return code != null && (code == 10 || code == 100 || code == 190 || code == 200);
+            }
             if (current instanceof ChannelApiException channelApi) {
                 Integer code = channelApi.getErrorCode();
                 return code != null && (code == 400 || code == 401 || code == 403 || code == 404);
