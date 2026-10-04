@@ -40,6 +40,16 @@ public interface TenantChannelRepository extends JpaRepository<TenantChannel, St
     Optional<TenantChannel> findFirstByIdentityFingerprint(@Param("channelType") String channelType,
             @Param("fingerprint") String fingerprint);
 
+    @Query(value = """
+            SELECT * FROM tenant_channels
+            WHERE channel_type = 'FB_MESSENGER'
+              AND deleted_at IS NULL
+              AND config ->> 'pageId' = :pageId
+            ORDER BY id DESC
+            LIMIT 1
+            """, nativeQuery = true)
+    Optional<TenantChannel> findFirstFacebookByPageId(@Param("pageId") String pageId);
+
     @Modifying
     @Transactional
     @Query(value = """

@@ -67,6 +67,8 @@ public class FacebookService {
 
     @Value("${facebook.webhook.public-base-url:}")
     private String webhookPublicBaseUrl;
+    @Value("${facebook.webhook.verify-token:}")
+    private String appWebhookVerifyToken;
     @Value("${facebook.oauth.app-id:}")
     private String oauthAppId;
     @Value("${facebook.oauth.app-secret:}")
@@ -172,6 +174,16 @@ public class FacebookService {
         return challenge;
     }
 
+    public String verifyAppWebhookChallenge(String mode, String verifyToken, String challenge) {
+        if (!"subscribe".equals(mode) || appWebhookVerifyToken == null || appWebhookVerifyToken.isBlank()
+                || verifyToken == null
+                || !MessageDigest.isEqual(appWebhookVerifyToken.getBytes(StandardCharsets.UTF_8),
+                        verifyToken.getBytes(StandardCharsets.UTF_8))) {
+            throw new IllegalArgumentException("Facebook app webhook verify token does not match.");
+        }
+        return challenge;
+    }
+
     public boolean validateSignature(String channelId, String rawBody, String signatureHeader) {
         TenantChannel channel = requireFacebookChannel(channelId);
         String appSecret = configValue(channel, CONFIG_APP_SECRET);
@@ -180,6 +192,16 @@ public class FacebookService {
         }
 
         String expected = "sha256=" + hmacSha256Hex(appSecret, rawBody != null ? rawBody : "");
+        return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
+                signatureHeader.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public boolean validateAppSignature(String rawBody, String signatureHeader) {
+        if (oauthAppSecret == null || oauthAppSecret.isBlank() || signatureHeader == null || signatureHeader.isBlank()) {
+            return false;
+        }
+
+        String expected = "sha256=" + hmacSha256Hex(oauthAppSecret, rawBody != null ? rawBody : "");
         return MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8),
                 signatureHeader.getBytes(StandardCharsets.UTF_8));
     }
@@ -238,6 +260,29 @@ public class FacebookService {
                 continue;
             }
             persistMessagingEvents(channel, channelId, pageId, entry.getMessaging());
+        }
+    }
+
+    public void handleAppInbound(FacebookWebhookPayload payload) {
+        if (payload == null || payload.getEntry() == null || !"page".equalsIgnoreCase(payload.getObject())) {
+            log.debug("Ignoring unsupported Facebook app webhook payload");
+            return;
+        }
+
+        for (FacebookEntry entry : payload.getEntry()) {
+            if (entry == null || entry.getId() == null || entry.getId().isBlank() || entry.getMessaging() == null) {
+                continue;
+            }
+            TenantChannel channel = tenantChannelRepository.findFirstFacebookByPageId(entry.getId())
+                    .orElse(null);
+            if (channel == null) {
+                log.warn("Ignoring Facebook webhook for unconnected pageId={}", entry.getId());
+                continue;
+            }
+            if (!channel.isActive()) {
+                throw new IllegalStateException("Facebook channel is paused: " + channel.getId());
+            }
+            persistMessagingEvents(channel, channel.getId(), entry.getId(), entry.getMessaging());
         }
     }
 
@@ -301,6 +346,12 @@ public class FacebookService {
 
         bindingRepository.upsert(conversationId, channel.getId(), senderId, senderId);
 
+        FacebookMessage facebookMessage = event.getMessage();
+        String channelMessageId = facebookMessage != null && facebookMessage.getMid() != null
+                && !facebookMessage.getMid().isBlank()
+                        ? "facebook:" + channel.getId() + ":" + facebookMessage.getMid()
+                        : "facebook:" + channel.getId() + ":" + event.getTimestamp() + ":" + senderId;
+
         SaveMessageRequest msgReq = SaveMessageRequest.builder()
                 .conversationId(conversationId)
                 .tenantId(channel.getTenantId())
@@ -310,6 +361,14 @@ public class FacebookService {
                 .direction("INBOUND")
                 .messageType("TEXT")
                 .content(resolveContent(event.getMessage()))
+                .channelMessageId(channelMessageId)
+                .payload(Map.of(
+                        "source", "facebook_messenger",
+                        "channelId", channel.getId(),
+                        "pageId", firstNonBlank(pageId, ""),
+                        "senderPsid", senderId,
+                        "facebookMid", facebookMessage != null ? firstNonBlank(facebookMessage.getMid(), "") : "",
+                        "facebookTimestamp", event.getTimestamp() != null ? event.getTimestamp() : 0L))
                 .build();
         Map<String, Object> saved = messageClient.saveMessage(msgReq);
 
@@ -441,7 +500,7 @@ public class FacebookService {
         String base = webhookPublicBaseUrl.endsWith("/")
                 ? webhookPublicBaseUrl.substring(0, webhookPublicBaseUrl.length() - 1)
                 : webhookPublicBaseUrl;
-        return base + "/api/v1/public/facebook/webhook/" + channel.getId();
+        return base + "/api/v1/public/facebook/webhook";
     }
 
     public TenantChannel requireFacebookChannel(String channelId) {
