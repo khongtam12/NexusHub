@@ -8,6 +8,7 @@ import iuh.fit.channelservice.dto.facebook.FacebookEntry;
 import iuh.fit.channelservice.dto.facebook.FacebookMessage;
 import iuh.fit.channelservice.dto.facebook.FacebookMessaging;
 import iuh.fit.channelservice.dto.facebook.FacebookParty;
+import iuh.fit.channelservice.dto.facebook.FacebookUserProfile;
 import iuh.fit.channelservice.dto.facebook.FacebookWebhookPayload;
 import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
 import iuh.fit.channelservice.dto.request.SaveMessageRequest;
@@ -127,6 +128,11 @@ class FacebookServiceTest {
         when(conversationClient.getOrCreateActiveConversation("contact-1", ChannelType.FB_MESSENGER.name(),
                 "tenant-1", "fb-1")).thenReturn("conversation-1");
         when(messageClient.saveMessage(org.mockito.ArgumentMatchers.any())).thenReturn(Map.of("id", "message-1"));
+        when(facebookApiClient.getUserProfile("page-token", "psid-1")).thenReturn(FacebookUserProfile.builder()
+                .id("psid-1")
+                .name("Van Chuong")
+                .profilePic("https://example.test/avatar.jpg")
+                .build());
 
         facebookService.handleInbound("fb-1", FacebookWebhookPayload.builder()
                 .object("page")
@@ -152,6 +158,7 @@ class FacebookServiceTest {
         assertThat(request.getTenantId()).isEqualTo("tenant-1");
         assertThat(request.getSenderId()).isEqualTo("contact-1");
         assertThat(request.getSenderType()).isEqualTo("CUSTOMER");
+        assertThat(request.getSenderName()).isEqualTo("Van Chuong");
         assertThat(request.getDirection()).isEqualTo("INBOUND");
         assertThat(request.getContent()).isEqualTo("Xin chào");
         assertThat(request.getChannelMessageId()).isEqualTo("facebook:fb-1:mid-1");
@@ -160,6 +167,8 @@ class FacebookServiceTest {
                 .containsEntry("channelId", "fb-1")
                 .containsEntry("pageId", "page-1")
                 .containsEntry("senderPsid", "psid-1")
+                .containsEntry("senderName", "Van Chuong")
+                .containsEntry("senderAvatar", "https://example.test/avatar.jpg")
                 .containsEntry("facebookMid", "mid-1");
     }
 

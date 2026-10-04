@@ -304,6 +304,7 @@ public class ContactService {
                 request.getGuestId());
         if (existing.isPresent()) {
             Contact contact = existing.get();
+            boolean changed = false;
             String newName = request.getName();
             if (newName != null && !newName.isBlank()
                     && !"Khách hàng vãng lai".equalsIgnoreCase(newName)
@@ -311,12 +312,32 @@ public class ContactService {
 
                 if ("Khách hàng vãng lai".equalsIgnoreCase(contact.getName())
                         || "Khách vãng lai".equalsIgnoreCase(contact.getName())
+                        || "Facebook User".equalsIgnoreCase(contact.getName())
                         || newName.equalsIgnoreCase(contact.getName())) {
                     contact.setName(newName);
-                    contactRepository.save(contact);
+                    changed = true;
                     System.out.println(" [contact-service] Đã tự động cập nhật tên Contact thành: " + newName);
 
                 }
+            }
+
+            if (request.getAvatarUrl() != null && !request.getAvatarUrl().isBlank()
+                    && (contact.getAvatarUrl() == null || contact.getAvatarUrl().isBlank())) {
+                contact.setAvatarUrl(request.getAvatarUrl());
+                changed = true;
+            }
+            if (request.getCustomAttributes() != null && !request.getCustomAttributes().isEmpty()) {
+                Map<String, Object> current = contact.getCustomAttributes();
+                if (current == null) {
+                    current = new HashMap<>();
+                    contact.setCustomAttributes(current);
+                }
+                current.putAll(request.getCustomAttributes());
+                changed = true;
+            }
+            if (changed) {
+                contactRepository.save(contact);
+                System.out.println(" [contact-service] ÄÃ£ cáº­p nháº­t guest Contact: " + contact.getId());
             }
 
             return contact.getId();
@@ -324,6 +345,8 @@ public class ContactService {
         Contact newContact = Contact.builder()
                 .tenantId(request.getTenantId())
                 .name(request.getName() != null ? request.getName() : "Khách hàng vãng lai")
+                .avatarUrl(request.getAvatarUrl())
+                .customAttributes(request.getCustomAttributes() != null ? new HashMap<>(request.getCustomAttributes()) : new HashMap<>())
                 .type(ContactType.GUEST)
                 .status(ContactStatus.ACTIVE)
                 .build();

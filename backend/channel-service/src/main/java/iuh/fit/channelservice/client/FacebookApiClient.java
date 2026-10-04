@@ -2,6 +2,7 @@ package iuh.fit.channelservice.client;
 
 import iuh.fit.channelservice.exception.FacebookApiException;
 import iuh.fit.channelservice.dto.facebook.FacebookPageAccount;
+import iuh.fit.channelservice.dto.facebook.FacebookUserProfile;
 import iuh.fit.channelservice.util.SecretMasker;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -214,6 +215,44 @@ public class FacebookApiClient {
         return pages;
     }
 
+    public FacebookUserProfile getUserProfile(String pageAccessToken, String psid) {
+        if (pageAccessToken == null || pageAccessToken.isBlank()) {
+            throw new FacebookApiException("Missing Facebook Page Access Token.", 401);
+        }
+        if (psid == null || psid.isBlank()) {
+            throw new FacebookApiException("Missing Facebook PSID.", 400);
+        }
+
+        Map<String, Object> response;
+        try {
+            response = restClient.get()
+                    .uri(userProfileUrl(psid))
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + pageAccessToken)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, (request, res) -> {
+                    })
+                    .body(Map.class);
+        } catch (RestClientException ex) {
+            throw new FacebookApiException(
+                    "Could not fetch Facebook user profile: " + SecretMasker.mask(ex.getMessage(), pageAccessToken),
+                    ex);
+        }
+        if (response == null) {
+            throw new FacebookApiException("Facebook user profile API returned an empty response.", (Integer) null);
+        }
+        Object error = response.get("error");
+        if (error instanceof Map<?, ?> errorMap) {
+            throw toApiException("Facebook user profile API rejected request", errorMap);
+        }
+        return FacebookUserProfile.builder()
+                .id(string(response.get("id")))
+                .firstName(string(firstNonNull(response.get("first_name"), response.get("firstName"))))
+                .lastName(string(firstNonNull(response.get("last_name"), response.get("lastName"))))
+                .name(string(response.get("name")))
+                .profilePic(string(firstNonNull(response.get("profile_pic"), response.get("profilePic"))))
+                .build();
+    }
+
     private FacebookApiException toApiException(Map<?, ?> error) {
         return toApiException("Facebook Send API rejected request", error);
     }
@@ -247,6 +286,14 @@ public class FacebookApiClient {
 
     private String managedPagesUrl() {
         return graphBaseUrl + "/" + graphVersion + "/me/accounts?fields=id,name,access_token";
+    }
+
+    private String userProfileUrl(String psid) {
+        return org.springframework.web.util.UriComponentsBuilder
+                .fromUriString(graphBaseUrl + "/" + graphVersion + "/" + psid)
+                .queryParam("fields", "id,first_name,last_name,name,profile_pic")
+                .build()
+                .toUriString();
     }
 
     private static Integer number(Object value) {

@@ -8,6 +8,7 @@ import iuh.fit.channelservice.dto.facebook.FacebookEntry;
 import iuh.fit.channelservice.dto.facebook.FacebookMessage;
 import iuh.fit.channelservice.dto.facebook.FacebookMessaging;
 import iuh.fit.channelservice.dto.facebook.FacebookPageAccount;
+import iuh.fit.channelservice.dto.facebook.FacebookUserProfile;
 import iuh.fit.channelservice.dto.facebook.FacebookWebhookPayload;
 import iuh.fit.channelservice.dto.request.CreateGuestContactRequest;
 import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
@@ -29,6 +30,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -329,12 +331,27 @@ public class FacebookService {
     private void persistInboundMessage(TenantChannel channel, String channelId, String pageId, FacebookMessaging event) {
         String senderId = event.getSender().getId();
         String guestId = "fb:" + firstNonBlank(pageId, "unknown") + ":" + senderId;
+        FacebookUserProfile profile = fetchUserProfile(channel, senderId);
+        String senderName = firstNonBlank(profile != null ? profile.displayName() : null, DEFAULT_GUEST_NAME);
+        String senderAvatar = profile != null ? profile.getProfilePic() : null;
+
+        Map<String, Object> contactAttributes = new HashMap<>();
+        contactAttributes.put("facebookPsid", senderId);
+        contactAttributes.put("facebookPageId", firstNonBlank(pageId, ""));
+        if (profile != null) {
+            if (profile.getFirstName() != null) contactAttributes.put("facebookFirstName", profile.getFirstName());
+            if (profile.getLastName() != null) contactAttributes.put("facebookLastName", profile.getLastName());
+            if (profile.getId() != null) contactAttributes.put("facebookProfileId", profile.getId());
+            if (senderAvatar != null) contactAttributes.put("facebookProfilePic", senderAvatar);
+        }
 
         CreateGuestContactRequest contactReq = CreateGuestContactRequest.builder()
                 .tenantId(channel.getTenantId())
                 .guestId(guestId)
-                .name(DEFAULT_GUEST_NAME)
+                .name(senderName)
                 .channelType(ChannelType.FB_MESSENGER.name())
+                .avatarUrl(senderAvatar)
+                .customAttributes(contactAttributes)
                 .build();
         String contactId = contactClient.getOrCreateGuestContact(contactReq);
 
@@ -351,31 +368,49 @@ public class FacebookService {
                 && !facebookMessage.getMid().isBlank()
                         ? "facebook:" + channel.getId() + ":" + facebookMessage.getMid()
                         : "facebook:" + channel.getId() + ":" + event.getTimestamp() + ":" + senderId;
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("source", "facebook_messenger");
+        payload.put("channelId", channel.getId());
+        payload.put("pageId", firstNonBlank(pageId, ""));
+        payload.put("senderPsid", senderId);
+        payload.put("senderName", senderName);
+        if (senderAvatar != null) payload.put("senderAvatar", senderAvatar);
+        payload.put("facebookMid", facebookMessage != null ? firstNonBlank(facebookMessage.getMid(), "") : "");
+        payload.put("facebookTimestamp", event.getTimestamp() != null ? event.getTimestamp() : 0L);
 
         SaveMessageRequest msgReq = SaveMessageRequest.builder()
                 .conversationId(conversationId)
                 .tenantId(channel.getTenantId())
                 .senderId(contactId)
-                .senderName(DEFAULT_GUEST_NAME)
+                .senderName(senderName)
                 .senderType("CUSTOMER")
                 .direction("INBOUND")
                 .messageType("TEXT")
                 .content(resolveContent(event.getMessage()))
                 .channelMessageId(channelMessageId)
-                .payload(Map.of(
-                        "source", "facebook_messenger",
-                        "channelId", channel.getId(),
-                        "pageId", firstNonBlank(pageId, ""),
-                        "senderPsid", senderId,
-                        "facebookMid", facebookMessage != null ? firstNonBlank(facebookMessage.getMid(), "") : "",
-                        "facebookTimestamp", event.getTimestamp() != null ? event.getTimestamp() : 0L))
+                .payload(payload)
                 .build();
         Map<String, Object> saved = messageClient.saveMessage(msgReq);
 
         String messageId = saved != null && saved.get("id") != null ? String.valueOf(saved.get("id")) : null;
-        log.info("Saved Facebook inbound message channelId={} conversationId={} messageId={}",
-                channelId, conversationId, messageId);
+        log.info("Saved Facebook inbound message channelId={} pageId={} senderPsid={} guestId={} contactId={} conversationId={} messageId={} mid={}",
+                channelId, pageId, senderId, guestId, contactId, conversationId, messageId,
+                facebookMessage != null ? facebookMessage.getMid() : null);
         clearInboundFailure(channel);
+    }
+
+    private FacebookUserProfile fetchUserProfile(TenantChannel channel, String senderId) {
+        try {
+            String pageAccessToken = requirePageAccessToken(channel);
+            FacebookUserProfile profile = facebookApiClient.getUserProfile(pageAccessToken, senderId);
+            if (profile != null && profile.displayName() != null) {
+                return profile;
+            }
+        } catch (Exception ex) {
+            log.warn("Could not fetch Facebook user profile channelId={} senderPsid={}: {}",
+                    channel.getId(), senderId, ex.getMessage());
+        }
+        return null;
     }
 
     private String resolveContent(FacebookMessage message) {
