@@ -12,6 +12,7 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -44,7 +45,11 @@ public class FacebookApiClient {
                 .build();
     }
 
-    public void sendTextMessage(String pageAccessToken, String recipientPsid, String text) {
+    public String sendTextMessage(String pageAccessToken, String recipientPsid, String text) {
+        return sendTextMessage(pageAccessToken, recipientPsid, text, null);
+    }
+
+    public String sendTextMessage(String pageAccessToken, String recipientPsid, String text, String replyToMid) {
         if (pageAccessToken == null || pageAccessToken.isBlank()) {
             throw new FacebookApiException("Missing Facebook Page Access Token.", 401);
         }
@@ -55,10 +60,15 @@ public class FacebookApiClient {
             throw new FacebookApiException("Missing Facebook message text.", 400);
         }
 
+        Map<String, Object> message = new LinkedHashMap<>();
+        message.put("text", text);
+        // Meta Messenger Send API does not support "reply_to" in param "message" and returns error (#100)
+
+
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("recipient", Map.of("id", recipientPsid));
         body.put("messaging_type", "RESPONSE");
-        body.put("message", Map.of("text", text));
+        body.put("message", message);
 
         Map<String, Object> response;
         try {
@@ -85,6 +95,119 @@ public class FacebookApiClient {
         }
         log.info("Sent Facebook Messenger text recipientPsid={} messageId={}",
                 recipientPsid, response.get("message_id"));
+        return string(response.get("message_id"));
+    }
+
+    public String sendAttachmentMessage(String pageAccessToken, String recipientPsid, String attachmentType, String fileUrl) {
+        if (pageAccessToken == null || pageAccessToken.isBlank()) {
+            throw new FacebookApiException("Missing Facebook Page Access Token.", 401);
+        }
+        if (recipientPsid == null || recipientPsid.isBlank()) {
+            throw new FacebookApiException("Missing Facebook recipient PSID.", 400);
+        }
+        if (attachmentType == null || attachmentType.isBlank()) {
+            throw new FacebookApiException("Missing Facebook attachment type.", 400);
+        }
+        if (fileUrl == null || fileUrl.isBlank()) {
+            throw new FacebookApiException("Missing Facebook attachment URL.", 400);
+        }
+
+        Map<String, Object> attachment = new LinkedHashMap<>();
+        attachment.put("type", attachmentType);
+        attachment.put("payload", Map.of("url", fileUrl, "is_reusable", true));
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("recipient", Map.of("id", recipientPsid));
+        body.put("messaging_type", "RESPONSE");
+        body.put("message", Map.of("attachment", attachment));
+
+        Map<String, Object> response;
+        try {
+            response = restClient.post()
+                    .uri(messagesUrl())
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + pageAccessToken)
+                    .body(body)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, (request, res) -> {
+                    })
+                    .body(Map.class);
+        } catch (RestClientException ex) {
+            throw new FacebookApiException(
+                    "Could not call Facebook Send API: " + SecretMasker.mask(ex.getMessage(), pageAccessToken),
+                    ex);
+        }
+
+        if (response == null) {
+            throw new FacebookApiException("Facebook Send API returned an empty response.", (Integer) null);
+        }
+        Object error = response.get("error");
+        if (error instanceof Map<?, ?> errorMap) {
+            throw toApiException(errorMap);
+        }
+        log.info("Sent Facebook Messenger attachment recipientPsid={} type={} messageId={}",
+                recipientPsid, attachmentType, response.get("message_id"));
+        return string(response.get("message_id"));
+    }
+
+    public void sendMessageReaction(String pageAccessToken, String recipientPsid, String messageMid, String emoji) {
+        sendOrRemoveMessageReaction(pageAccessToken, recipientPsid, messageMid, emoji, false);
+    }
+
+    public void removeMessageReaction(String pageAccessToken, String recipientPsid, String messageMid) {
+        sendOrRemoveMessageReaction(pageAccessToken, recipientPsid, messageMid, null, true);
+    }
+
+    private void sendOrRemoveMessageReaction(String pageAccessToken, String recipientPsid, String messageMid,
+            String emoji, boolean remove) {
+        if (pageAccessToken == null || pageAccessToken.isBlank()) {
+            throw new FacebookApiException("Missing Facebook Page Access Token.", 401);
+        }
+        if (recipientPsid == null || recipientPsid.isBlank()) {
+            throw new FacebookApiException("Missing Facebook recipient PSID.", 400);
+        }
+        if (messageMid == null || messageMid.isBlank()) {
+            throw new FacebookApiException("Missing Facebook target message MID.", 400);
+        }
+        if (!remove && (emoji == null || emoji.isBlank())) {
+            throw new FacebookApiException("Missing Facebook reaction emoji.", 400);
+        }
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("message_id", messageMid);
+        if (!remove) {
+            payload.put("reaction", emoji);
+        }
+
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("recipient", Map.of("id", recipientPsid));
+        body.put("sender_action", remove ? "unreact" : "react");
+        body.put("payload", payload);
+
+        Map<String, Object> response;
+        try {
+            response = restClient.post()
+                    .uri(messagesUrl())
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + pageAccessToken)
+                    .body(body)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::isError, (request, res) -> {
+                    })
+                    .body(Map.class);
+        } catch (RestClientException ex) {
+            throw new FacebookApiException(
+                    "Could not call Facebook reaction API: " + SecretMasker.mask(ex.getMessage(), pageAccessToken),
+                    ex);
+        }
+
+        if (response == null) {
+            throw new FacebookApiException("Facebook reaction API returned an empty response.", (Integer) null);
+        }
+        Object error = response.get("error");
+        if (error instanceof Map<?, ?> errorMap) {
+            throw toApiException("Facebook reaction API rejected request", errorMap);
+        }
+        log.info("Sent Facebook Messenger reaction recipientPsid={} mid={} action={} emoji={}",
+                recipientPsid, messageMid, remove ? "unreact" : "react", emoji);
     }
 
     public void subscribePage(String pageAccessToken, String subscribedFields) {
@@ -274,7 +397,7 @@ public class FacebookApiClient {
     }
 
     private String oauthAccessTokenUrl(String appId, String appSecret, String redirectUri, String code) {
-        return org.springframework.web.util.UriComponentsBuilder
+        return UriComponentsBuilder
                 .fromUriString(graphBaseUrl + "/" + graphVersion + "/oauth/access_token")
                 .queryParam("client_id", appId)
                 .queryParam("client_secret", appSecret)
@@ -289,7 +412,7 @@ public class FacebookApiClient {
     }
 
     private String userProfileUrl(String psid) {
-        return org.springframework.web.util.UriComponentsBuilder
+        return UriComponentsBuilder
                 .fromUriString(graphBaseUrl + "/" + graphVersion + "/" + psid)
                 .queryParam("fields", "id,first_name,last_name,name,profile_pic")
                 .build()

@@ -15,7 +15,8 @@ import (
 const (
 	MessageEventsExchange = "message.events"
 
-	MessageCreatedRoutingKey = "message.created"
+	MessageCreatedRoutingKey         = "message.created"
+	MessageReactionChangedRoutingKey = "message.reaction_changed"
 )
 
 type MessagePublisher struct {
@@ -80,6 +81,59 @@ func (p *MessagePublisher) ensureChannel() (*amqp.Channel, error) {
 	return p.ch, nil
 }
 
+func (p *MessagePublisher) PublishMessageReactionChanged(ctx context.Context, event dto.MessageReactionChangedEvent) error {
+	if p == nil {
+		return nil
+	}
+	data, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	ch, err := p.ensureChannel()
+	if err != nil {
+		return err
+	}
+
+	publishCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+
+	confirm, err := ch.PublishWithDeferredConfirmWithContext(
+		publishCtx,
+		MessageEventsExchange,
+		MessageReactionChangedRoutingKey,
+		true,
+		false,
+		amqp.Publishing{
+			ContentType:   "application/json",
+			MessageId:     event.MessageID + ":" + event.UserID + ":" + event.Emoji,
+			DeliveryMode:  amqp.Persistent,
+			Timestamp:     time.Now(),
+			CorrelationId: event.ConversationID,
+			Type:          event.Type,
+			Body:          data,
+		},
+	)
+	if err != nil {
+		return err
+	}
+
+	ok, err := confirm.WaitContext(publishCtx)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return amqp.ErrClosed
+	}
+	if p.drainReturned(event.MessageID + ":" + event.UserID + ":" + event.Emoji) {
+		return ErrUnroutable
+	}
+	return nil
+}
+
 func (p *MessagePublisher) PublishMessageCreated(ctx context.Context, event dto.MessageCreateEvent) error {
 	if p == nil {
 		return nil
@@ -107,8 +161,8 @@ func (p *MessagePublisher) PublishMessageCreated(ctx context.Context, event dto.
 		true,
 		false,
 		amqp.Publishing{
-			ContentType: "application/json",
-			MessageId:   event.MessageID,
+			ContentType:  "application/json",
+			MessageId:    event.MessageID,
 			DeliveryMode: amqp.Persistent,
 			Timestamp:    time.Now(),
 			Body:         data,

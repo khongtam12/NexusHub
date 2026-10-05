@@ -4,12 +4,7 @@ import iuh.fit.channelservice.client.ContactClient;
 import iuh.fit.channelservice.client.ConversationClient;
 import iuh.fit.channelservice.client.FacebookApiClient;
 import iuh.fit.channelservice.client.MessageClient;
-import iuh.fit.channelservice.dto.facebook.FacebookEntry;
-import iuh.fit.channelservice.dto.facebook.FacebookMessage;
-import iuh.fit.channelservice.dto.facebook.FacebookMessaging;
-import iuh.fit.channelservice.dto.facebook.FacebookParty;
-import iuh.fit.channelservice.dto.facebook.FacebookUserProfile;
-import iuh.fit.channelservice.dto.facebook.FacebookWebhookPayload;
+import iuh.fit.channelservice.dto.facebook.*;
 import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
 import iuh.fit.channelservice.dto.request.SaveMessageRequest;
 import iuh.fit.channelservice.model.ChannelType;
@@ -94,7 +89,7 @@ class FacebookServiceTest {
     void registerPageSubscription_dungTokenVaFieldMacDinh() {
         facebookService.registerPageSubscription(channel());
 
-        verify(facebookApiClient).subscribePage("page-token", "messages,messaging_postbacks");
+        verify(facebookApiClient).subscribePage("page-token", "messages,messaging_postbacks,message_reactions");
     }
 
     @Test
@@ -114,7 +109,7 @@ class FacebookServiceTest {
                 .contains("response_type=code")
                 .contains("auth_type=rerequest");
 
-        FacebookService.OAuthState state = facebookService.verifyOAuthState(response.getState());
+     OAuthState state = facebookService.verifyOAuthState(response.getState());
         assertThat(state.getTenantId()).isEqualTo("tenant-1");
         assertThat(state.getTargetInboxId()).isEqualTo("inbox-1");
         assertThat(state.getPopupOrigin()).isEqualTo("http://localhost:3000");
@@ -201,6 +196,59 @@ class FacebookServiceTest {
         verify(messageClient).saveMessage(msgCaptor.capture());
         assertThat(msgCaptor.getValue().getContent()).isEqualTo("Hello app webhook");
         assertThat(msgCaptor.getValue().getChannelMessageId()).isEqualTo("facebook:fb-1:mid-2");
+    }
+
+    @Test
+    void sendOutboundText_truyenReplyToMidSangFacebookApi() {
+        when(facebookApiClient.sendTextMessage("page-token", "psid-1", "oke", "mid-original"))
+                .thenReturn("mid-new");
+
+        String sentMid = facebookService.sendOutboundText(channel(), "psid-1", "oke", 0, null, "mid-original");
+
+        assertThat(sentMid).isEqualTo("mid-new");
+        verify(facebookApiClient).sendTextMessage("page-token", "psid-1", "oke", "mid-original");
+    }
+
+    @Test
+    void handleInbound_apDungFacebookReactionVaoMessageGoc() {
+        when(tenantChannelRepository.findById("fb-1")).thenReturn(Optional.of(channel()));
+        when(deliveryTracker.claimInboundEvent("fb-1", "reaction:mid-original:psid-1:react:👍:1791120002000"))
+                .thenReturn(true);
+        when(messageClient.getMessageByChannelMessageId("tenant-1", "facebook:fb-1:mid-original"))
+                .thenReturn(Map.of("data", Map.of("id", "message-1")));
+        when(contactClient.getOrCreateGuestContact(org.mockito.ArgumentMatchers.any())).thenReturn("contact-1");
+        when(facebookApiClient.getUserProfile("page-token", "psid-1")).thenReturn(FacebookUserProfile.builder()
+                .id("psid-1")
+                .name("Van Chuong")
+                .profilePic("https://example.test/avatar.jpg")
+                .build());
+
+        facebookService.handleInbound("fb-1", FacebookWebhookPayload.builder()
+                .object("page")
+                .entry(List.of(FacebookEntry.builder()
+                        .id("page-1")
+                        .messaging(List.of(FacebookMessaging.builder()
+                                .sender(FacebookParty.builder().id("psid-1").build())
+                                .recipient(FacebookParty.builder().id("page-1").build())
+                                .timestamp(1791120002000L)
+                                .reaction(FacebookReaction.builder()
+                                        .mid("mid-original")
+                                        .action("react")
+                                        .emoji("👍")
+                                        .build())
+                                .build()))
+                        .build()))
+                .build());
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> reactionCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(messageClient).setReaction(org.mockito.ArgumentMatchers.eq("message-1"), reactionCaptor.capture());
+        assertThat(reactionCaptor.getValue())
+                .containsEntry("emoji", "👍")
+                .containsEntry("user_id", "contact-1")
+                .containsEntry("user_name", "Van Chuong")
+                .containsEntry("user_avatar", "https://example.test/avatar.jpg")
+                .containsEntry("action", "react");
     }
 
     private TenantChannel channel() {

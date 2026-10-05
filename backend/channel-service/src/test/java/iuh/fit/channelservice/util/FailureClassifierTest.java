@@ -46,7 +46,7 @@ class FailureClassifierTest {
     void facebookTokenHoacQuyenKhongHopLe_laLoiVinhVien() {
         for (int code : new int[] {10, 100, 190, 200}) {
             assertThat(FailureClassifier.isPermanentFailure(new FacebookApiException("x", code)))
-                    .as("mÃ£ %d", code)
+                    .as("mã %d", code)
                     .isTrue();
         }
         assertThat(FailureClassifier.isPermanentFailure(new FacebookApiException("x", 613))).isFalse();

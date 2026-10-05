@@ -17,5 +17,7 @@ public class FacebookMessage {
     private String text;
     @JsonProperty("is_echo")
     private Boolean isEcho;
+    @JsonProperty("reply_to")
+    private FacebookReplyTo replyTo;
     private List<FacebookAttachment> attachments;
 }

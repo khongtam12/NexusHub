@@ -2,6 +2,7 @@ package iuh.fit.channelservice.listener;
 
 import iuh.fit.channelservice.client.ContactClient;
 import iuh.fit.channelservice.client.ConversationClient;
+import iuh.fit.channelservice.client.MessageClient;
 import iuh.fit.channelservice.client.MessageStatusNotifier;
 import iuh.fit.channelservice.dto.response.ApiResponse;
 import iuh.fit.channelservice.dto.response.ContactChannelResponse;
@@ -15,6 +16,7 @@ import iuh.fit.channelservice.outbound.TelegramChatSender;
 import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.service.ChannelDeliveryTracker;
+import iuh.fit.channelservice.service.FacebookService;
 import iuh.fit.channelservice.service.TelegramService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -67,6 +69,10 @@ class OutboundMessageListenerTest {
     private ChannelDeliveryTracker deliveryTracker;
     @Mock
     private MessageStatusNotifier statusNotifier;
+    @Mock
+    private MessageClient messageClient;
+    @Mock
+    private FacebookService facebookService;
 
     private OutboundMessageListener listener() {
         when(deliveryTracker.claimOutbound(anyString(), any())).thenReturn(true);
@@ -78,7 +84,8 @@ class OutboundMessageListenerTest {
         // kiểm tra đúng những gì thực sự được gửi ra Telegram.
         ChatChannelSenders senders = new ChatChannelSenders(List.of(new TelegramChatSender(telegramService)));
         return new OutboundMessageListener(objectMapper, conversationClient, contactClient,
-                tenantChannelRepository, bindingRepository, senders, deliveryTracker, statusNotifier);
+                tenantChannelRepository, bindingRepository, senders, deliveryTracker, statusNotifier, messageClient,
+                facebookService);
     }
 
     private String event(String senderType, boolean internal, String content) {

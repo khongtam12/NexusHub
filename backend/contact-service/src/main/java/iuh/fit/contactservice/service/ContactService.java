@@ -337,7 +337,7 @@ public class ContactService {
             }
             if (changed) {
                 contactRepository.save(contact);
-                System.out.println(" [contact-service] ÄÃ£ cáº­p nháº­t guest Contact: " + contact.getId());
+                System.out.println(" [contact-service] Đã cập nhật guest Contact: " + contact.getId());
             }
 
             return contact.getId();

@@ -25,8 +25,9 @@ public class TelegramChatSender implements ChatChannelSender {
     }
 
     @Override
-    public void sendText(TenantChannel channel, String recipientExternalId, String text,
+    public String sendText(TenantChannel channel, String recipientExternalId, String text,
             int alreadySentParts, IntConsumer onPartSent) {
         telegramService.sendOutboundText(channel, recipientExternalId, text, alreadySentParts, onPartSent);
+        return null;
     }
 }

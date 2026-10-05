@@ -108,6 +108,15 @@ func (r *messageRepository) FindByChannelMessageID(ctx context.Context, tenantID
 	return &message, nil
 }
 
+func (r *messageRepository) FindByID(ctx context.Context, messageID string) (*domain.Message, error) {
+	var message domain.Message
+	err := r.collection.FindOne(ctx, bson.M{"_id": messageID}).Decode(&message)
+	if err != nil {
+		return nil, err
+	}
+	return &message, nil
+}
+
 func (r *messageRepository) GetByConversationID(ctx context.Context, conversationID string, limit int, beforeID string, excludeInternal bool) ([]*domain.Message, bool, error) {
 	filter := bson.M{"conversation_id": conversationID}
 
@@ -149,6 +158,16 @@ func (r *messageRepository) GetByConversationID(ctx context.Context, conversatio
 	}
 
 	return messages, hasMore, nil
+}
+
+func (r *messageRepository) UpdateChannelMessageID(ctx context.Context, messageID string, channelMessageID string) error {
+	_, err := r.collection.UpdateOne(ctx,
+		bson.M{"_id": messageID},
+		bson.M{"$set": bson.M{
+			"channel_message_id": channelMessageID,
+			"updated_at":         time.Now().UTC(),
+		}})
+	return err
 }
 
 func (r *messageRepository) UpdateStatus(ctx context.Context, messageID string, status domain.DeliveryStatus) (string, error) {
@@ -202,6 +221,39 @@ func (r *messageRepository) ToggleReaction(ctx context.Context, messageID string
 				"reactions": reaction,
 			},
 		}
+	}
+
+	opts := options.FindOneAndUpdate().SetReturnDocument(options.After)
+	var updatedMsg domain.Message
+	err = r.collection.FindOneAndUpdate(ctx, bson.M{"_id": messageID}, update, opts).Decode(&updatedMsg)
+	if err != nil {
+		return nil, "", err
+	}
+
+	return updatedMsg.Reactions, updatedMsg.ConversationID, nil
+}
+
+func (r *messageRepository) SetReaction(ctx context.Context, messageID string, reaction domain.Reaction, remove bool) ([]domain.Reaction, string, error) {
+	var msg domain.Message
+	err := r.collection.FindOne(ctx, bson.M{"_id": messageID}).Decode(&msg)
+	if err != nil {
+		return nil, "", err
+	}
+
+	pullUpdate := bson.M{
+		"$pull": bson.M{
+			"reactions": bson.M{
+				"user_id": reaction.UserID,
+			},
+		},
+	}
+	if _, err := r.collection.UpdateOne(ctx, bson.M{"_id": messageID}, pullUpdate); err != nil {
+		return nil, "", err
+	}
+
+	update := bson.M{"$set": bson.M{"updated_at": time.Now().UTC()}}
+	if !remove {
+		update["$push"] = bson.M{"reactions": reaction}
 	}
 
 	opts := options.FindOneAndUpdate().SetReturnDocument(options.After)

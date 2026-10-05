@@ -1,22 +1,25 @@
 package iuh.fit.channelservice.listener;
 
 import feign.FeignException;
-import iuh.fit.channelservice.client.MessageStatusNotifier;
-import iuh.fit.channelservice.outbound.ChatChannelSender;
-import iuh.fit.channelservice.outbound.ChatChannelSenders;
-import iuh.fit.channelservice.util.FailureClassifier;
 import iuh.fit.channelservice.client.ContactClient;
 import iuh.fit.channelservice.client.ConversationClient;
+import iuh.fit.channelservice.client.MessageClient;
+import iuh.fit.channelservice.client.MessageStatusNotifier;
+import iuh.fit.channelservice.config.RabbitMQConfig;
 import iuh.fit.channelservice.dto.event.MessageCreatedEvent;
+import iuh.fit.channelservice.dto.event.MessageReactionChangedEvent;
 import iuh.fit.channelservice.dto.response.ApiResponse;
 import iuh.fit.channelservice.dto.response.ContactChannelResponse;
 import iuh.fit.channelservice.dto.response.ConversationDetailResponse;
-import iuh.fit.channelservice.config.RabbitMQConfig;
 import iuh.fit.channelservice.model.ChannelConversationBinding;
 import iuh.fit.channelservice.model.TenantChannel;
+import iuh.fit.channelservice.outbound.ChatChannelSender;
+import iuh.fit.channelservice.outbound.ChatChannelSenders;
 import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.service.ChannelDeliveryTracker;
+import iuh.fit.channelservice.service.FacebookService;
+import iuh.fit.channelservice.util.FailureClassifier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -24,11 +27,12 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
  * Gửi tin trả lời của agent ra các kênh chat ngoài. Kênh nào có {@link ChatChannelSender}
- * thì được gửi; các kênh khác (widget, email) bị bỏ qua trước khi ghi bất kỳ bản ghi gửi nào.
+ * thì được gửi; các kênh khác như widget/email sẽ bị bỏ qua trước khi ghi trạng thái gửi.
  */
 @Component
 @RequiredArgsConstructor
@@ -43,9 +47,23 @@ public class OutboundMessageListener {
     private final ChatChannelSenders senders;
     private final ChannelDeliveryTracker deliveryTracker;
     private final MessageStatusNotifier statusNotifier;
+    private final MessageClient messageClient;
+    private final FacebookService facebookService;
 
     @RabbitListener(queues = RabbitMQConfig.TELEGRAM_OUTBOUND_QUEUE)
     public void onMessage(String payload) {
+        try {
+            Map<String, Object> raw = objectMapper.readValue(payload, Map.class);
+            if ("message.reaction_changed".equals(stringValue(raw.get("type")))) {
+                MessageReactionChangedEvent event = objectMapper.readValue(payload, MessageReactionChangedEvent.class);
+                dispatchReaction(event);
+                return;
+            }
+        } catch (Exception e) {
+            log.error("Bá» qua sá»± kiá»‡n outbound khÃ´ng Ä‘á»c Ä‘Æ°á»£c: {}", e.getMessage(), e);
+            return;
+        }
+
         MessageCreatedEvent event;
         try {
             event = objectMapper.readValue(payload, MessageCreatedEvent.class);
@@ -56,14 +74,49 @@ public class OutboundMessageListener {
         dispatch(event);
     }
 
+    private void dispatchReaction(MessageReactionChangedEvent event) {
+        if (event == null || !"AGENT".equals(event.getSenderType())) {
+            return;
+        }
+        if (event.getMessageId() == null || event.getMessageId().isBlank()
+                || event.getConversationId() == null || event.getConversationId().isBlank()) {
+            log.warn("Bá» qua reaction outbound do thiáº¿u messageId/conversationId");
+            return;
+        }
+
+        Target target = resolveTarget(event.getConversationId());
+        if (target == null || target.channel() == null || target.channel().getChannelType() == null
+                || !"FB_MESSENGER".equals(target.channel().getChannelType().name())) {
+            return;
+        }
+        if (!target.channel().isActive()) {
+            log.warn("KÃªnh Facebook {} Ä‘ang táº¯t, khÃ´ng gá»­i reaction {}", target.channel().getId(), event.getMessageId());
+            return;
+        }
+
+        String recipientId = resolveRecipient(event.getMessageId(), event.getConversationId(),
+                target.conversation(), target.channel(), target.sender());
+        if (recipientId == null) {
+            return;
+        }
+
+        try {
+            facebookService.sendOutboundReaction(target.channel(), recipientId, event.getMessageId(),
+                    event.getEmoji(), event.getAction());
+        } catch (RuntimeException ex) {
+            log.warn("KhÃ´ng gá»­i Ä‘Æ°á»£c Facebook reaction messageId={} action={} emoji={}: {}",
+                    event.getMessageId(), event.getAction(), event.getEmoji(), ex.getMessage());
+        }
+    }
+
     private void dispatch(MessageCreatedEvent event) {
         if (!"AGENT".equals(event.getSenderType())) {
             return;
         }
         if (Boolean.TRUE.equals(event.getIsInternal())) {
-            // Ghi chú nội bộ chỉ dành cho đồng đội, không được gửi cho khách.
             return;
         }
+
         boolean hasText = event.getContent() != null && !event.getContent().isBlank();
         boolean hasAttachments = event.getAttachmentCount() != null && event.getAttachmentCount() > 0;
         if (!hasText && !hasAttachments) {
@@ -76,7 +129,7 @@ public class OutboundMessageListener {
             return;
         }
 
-        Target target = resolveTarget(event);
+        Target target = resolveTarget(event.getConversationId());
         if (target == null) {
             return;
         }
@@ -101,21 +154,18 @@ public class OutboundMessageListener {
         }
     }
 
-    /**
-     * Chỉ trả về đích khi kênh có sender. Kênh đã bị xoá cứng thì không còn dòng
-     * tenant_channels, nên dựa vào loại kênh conversation còn ghi lại để quyết định có
-     * cần báo cho agent là tin không tới hay không.
-     */
-    private Target resolveTarget(MessageCreatedEvent event) {
-        ConversationDetailResponse conversation = fetchConversation(event.getConversationId());
+    private Target resolveTarget(String conversationId) {
+        ConversationDetailResponse conversation = fetchConversation(conversationId);
         if (conversation == null) {
             return null;
         }
+
         String channelId = conversation.getChannelId();
         if (channelId == null || channelId.isBlank()) {
-            log.debug("Conversation {} chưa gắn channelId, bỏ qua gửi ra kênh ngoài", event.getConversationId());
+            log.debug("Conversation {} chưa gắn channelId, bỏ qua gửi ra kênh ngoài", conversationId);
             return null;
         }
+
         TenantChannel channel = tenantChannelRepository.findById(channelId).orElse(null);
         Optional<ChatChannelSender> sender = channel != null
                 ? senders.find(channel.getChannelType())
@@ -128,6 +178,7 @@ public class OutboundMessageListener {
         ConversationDetailResponse conversation = target.conversation();
         TenantChannel channel = target.channel();
         ChatChannelSender sender = target.sender();
+
         if (channel == null) {
             log.warn("Không tìm thấy kênh {} của conversation {}", target.channelId(), event.getConversationId());
             skip(messageId, "Không tìm thấy kênh " + target.channelId());
@@ -145,25 +196,111 @@ public class OutboundMessageListener {
             skip(messageId, "Kênh đang tạm dừng");
             return;
         }
-        if (!hasText) {
-            skip(messageId, "Chưa hỗ trợ gửi file đính kèm ra " + sender.displayName());
-            return;
-        }
-
         String recipientId = resolveRecipient(messageId, event.getConversationId(), conversation, channel, sender);
         if (recipientId == null) {
             return;
         }
         context.recipientId = recipientId;
 
-        sender.sendText(channel, recipientId, event.getContent(),
-                deliveryTracker.sentParts(messageId),
-                sentParts -> deliveryTracker.markPartSent(messageId, sentParts));
+        boolean shouldSendText = hasText && !isAttachmentOnlyPlaceholder(event.getContent(), hasAttachments);
+        if (hasAttachments && !sender.supportsAttachments()) {
+            if (!shouldSendText) {
+                skip(messageId, "Chưa hỗ trợ gửi file đính kèm ra " + sender.displayName());
+                return;
+            }
+            hasAttachments = false;
+        }
+
+        String platformMessageId = null;
+        String replyToPlatformMessageId = resolveReplyToPlatformMessageId(event, channel);
+        if (shouldSendText) {
+            platformMessageId = sender.sendText(channel, recipientId, event.getContent(),
+                    deliveryTracker.sentParts(messageId),
+                    sentParts -> deliveryTracker.markPartSent(messageId, sentParts),
+                    replyToPlatformMessageId);
+        }
+        if (hasAttachments) {
+            String attachmentPlatformMessageId = sender.sendAttachments(channel, recipientId, event.getAttachments(),
+                    shouldSendText ? 0 : deliveryTracker.sentParts(messageId),
+                    sentAttachments -> deliveryTracker.markPartSent(messageId, sentAttachments));
+            if (platformMessageId == null || platformMessageId.isBlank()) {
+                platformMessageId = attachmentPlatformMessageId;
+            }
+        }
+
+        rememberPlatformMessageId(messageId, channel, platformMessageId);
         deliveryTracker.markSent(messageId, channel, recipientId);
         statusNotifier.delivered(messageId);
-        if (hasAttachments) {
-            log.warn("Tin nhắn {} có file đính kèm nhưng mới gửi được phần chữ ra {}", messageId, sender.displayName());
+    }
+
+    private String resolveReplyToPlatformMessageId(MessageCreatedEvent event, TenantChannel channel) {
+        if (event == null || event.getReply() == null || channel == null
+                || channel.getChannelType() == null
+                || !"FB_MESSENGER".equals(channel.getChannelType().name())) {
+            return null;
         }
+
+        String originalMessageId = event.getReply().getOriginalMessageId();
+        if (originalMessageId == null || originalMessageId.isBlank()) {
+            return null;
+        }
+
+        try {
+            Map<String, Object> originalMessage = extractDataMap(messageClient.getMessageById(originalMessageId));
+            String channelMessageId = stringValue(originalMessage.get("channel_message_id"));
+            String prefix = "facebook:" + channel.getId() + ":";
+            if (channelMessageId != null && channelMessageId.startsWith(prefix)) {
+                return channelMessageId.substring(prefix.length());
+            }
+        } catch (Exception ex) {
+            log.warn("Khong lay duoc Facebook reply_to cho messageId={}: {}", originalMessageId, ex.getMessage());
+        }
+        return null;
+    }
+
+    private void rememberPlatformMessageId(String messageId, TenantChannel channel, String platformMessageId) {
+        if (channel == null || channel.getChannelType() == null
+                || !"FB_MESSENGER".equals(channel.getChannelType().name())
+                || platformMessageId == null || platformMessageId.isBlank()) {
+            return;
+        }
+        try {
+            String channelMessageId = "facebook:" + channel.getId() + ":" + platformMessageId;
+            messageClient.updateChannelMessageId(messageId, Map.of("channel_message_id", channelMessageId));
+        } catch (Exception ex) {
+            log.warn("Không cập nhật được Facebook channel_message_id cho messageId={}: {}",
+                    messageId, ex.getMessage());
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> extractDataMap(Map<String, Object> response) {
+        if (response == null) {
+            return Map.of();
+        }
+        Object data = response.get("data");
+        if (data instanceof Map<?, ?> dataMap) {
+            return (Map<String, Object>) dataMap;
+        }
+        return response;
+    }
+
+    private String stringValue(Object value) {
+        return value != null ? String.valueOf(value) : null;
+    }
+
+    private boolean isAttachmentOnlyPlaceholder(String content, boolean hasAttachments) {
+        if (!hasAttachments || content == null) {
+            return false;
+        }
+        String trimmed = content.trim();
+        return trimmed.equalsIgnoreCase("[Image]")
+                || trimmed.equalsIgnoreCase("[File]")
+                || trimmed.equalsIgnoreCase("[Video]")
+                || trimmed.equalsIgnoreCase("[Audio]")
+                || trimmed.matches("^\\[[0-9]+ images]$")
+                || trimmed.matches("^\\[[0-9]+ attachments]$")
+                || trimmed.matches("^\\[File: .+]$");
     }
 
     private void skip(String messageId, String reason) {
@@ -198,6 +335,7 @@ public class OutboundMessageListener {
             skip(messageId, "Contact có nhiều định danh " + channelName + ", không xác định được người nhận");
             return null;
         }
+
         String recipientId = identities.get(0);
         bindingRepository.upsert(conversationId, channel.getId(), recipientId, recipientId);
         return recipientId;
@@ -207,6 +345,7 @@ public class OutboundMessageListener {
         if (conversationId == null || conversationId.isBlank()) {
             return null;
         }
+
         ApiResponse<ConversationDetailResponse> response;
         try {
             response = conversationClient.getConversationById(conversationId);
@@ -225,7 +364,6 @@ public class OutboundMessageListener {
         return response.getData();
     }
 
-    /** Định danh của contact trên đúng loại kênh đang gửi, không lẫn định danh kênh khác. */
     private List<String> identitiesOf(ConversationDetailResponse conversation, TenantChannel channel) {
         String contactId = conversation.getContactId();
         if (contactId == null || contactId.isBlank()) {

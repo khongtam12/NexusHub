@@ -1,5 +1,6 @@
 package iuh.fit.channelservice.service;
 
+import iuh.fit.channelservice.dto.facebook.OAuthState;
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
 import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
 import iuh.fit.channelservice.dto.request.UpdateChannelRequest;
@@ -460,12 +461,18 @@ public class ChannelService {
         return facebookService.describeConnection(requireFacebookChannelOwnedBy(id, callerTenantId));
     }
 
+    public FacebookConnectionResponse reconnectFacebook(String id, String callerTenantId) {
+        TenantChannel channel = requireFacebookChannelOwnedBy(id, callerTenantId);
+        facebookService.registerPageSubscription(channel);
+        return facebookService.describeConnection(channel);
+    }
+
     public FacebookOAuthStartResponse startFacebookOAuth(FacebookOAuthStartRequest request, String callerTenantId) {
         return facebookService.startOAuth(requireCallerTenant(callerTenantId), request);
     }
 
     public ChannelResponse completeFacebookOAuth(String code, String state) {
-        FacebookService.OAuthState oauthState = facebookService.verifyOAuthState(state);
+       OAuthState oauthState = facebookService.verifyOAuthState(state);
         FacebookPageAccount page = facebookService.exchangeOAuthCodeForFirstPage(code);
 
         Map<String, Object> config = new HashMap<>();

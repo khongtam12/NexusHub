@@ -124,6 +124,13 @@ public class ChannelController {
         return ResponseEntity.ok(channelService.getFacebookConnection(id, tenantId));
     }
 
+    @PostMapping("/{id}/facebook/reconnect")
+    public ResponseEntity<FacebookConnectionResponse> reconnectFacebook(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id){
+        return ResponseEntity.ok(channelService.reconnectFacebook(id, tenantId));
+    }
+
     @PostMapping("/facebook/oauth/start")
     public ResponseEntity<FacebookOAuthStartResponse> startFacebookOAuth(
             @RequestHeader(TENANT_HEADER) String tenantId,

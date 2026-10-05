@@ -102,11 +102,11 @@ public class WidgetPublicService {
                                 .build();
         }
 
-        public void toggleReaction(String messageId, Map<String, Object> body) {
+        public Map<String, Object> toggleReaction(String messageId, Map<String, Object> body) {
                 if (body != null && body.containsKey("userId") && !body.containsKey("user_id")) {
                         body.put("user_id", body.get("userId"));
                 }
-                messageClient.toggleReaction(messageId, body);
+                return messageClient.toggleReaction(messageId, body);
         }
 
         public Map<String, Object> getWidgetMessages(String channelId, String guestId, Integer limit, String beforeId) {

@@ -15,4 +15,5 @@ public class FacebookMessaging {
     private Long timestamp;
     private FacebookMessage message;
     private FacebookPostback postback;
+    private FacebookReaction reaction;
 }

@@ -29,6 +29,19 @@ function toCardChannel(channelType?: string): CardChannel {
   return "messenger";
 }
 
+function formatLastMessagePreview(content?: string) {
+  const text = content?.trim();
+  if (!text) return "No messages yet";
+  const facebookAttachmentMatch = text.match(/^\[Facebook\s+(.+?)\s+attachment\]$/i);
+  if (!facebookAttachmentMatch) return text;
+
+  const type = facebookAttachmentMatch[1]?.toLowerCase();
+  if (type === "image") return "Đã gửi 1 ảnh";
+  if (type === "video") return "Đã gửi 1 video";
+  if (type === "audio") return "Đã gửi 1 âm thanh";
+  return "Đã gửi 1 tệp";
+}
+
 export function ConversationList({
   user,
   selectedCard,
@@ -219,7 +232,7 @@ export function ConversationList({
                         hasUnread ? "font-semibold text-slate-200" : "text-slate-400",
                       ].join(" ")}
                     >
-                      {conv.lastMessageContent || "No messages yet"}
+                      {formatLastMessagePreview(conv.lastMessageContent)}
                     </p>
                   </div>
                 </div>

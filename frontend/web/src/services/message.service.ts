@@ -15,6 +15,9 @@ export interface Attachment {
   content_id?: string;
   disposition?: string;
   inline?: boolean;
+  facebook_type?: string;
+  attachment_kind?: "image" | "sticker" | "video" | "audio" | "file" | string;
+  facebook_payload?: Record<string, unknown>;
 }
 
 export interface Reaction {
@@ -169,14 +172,18 @@ export class MessageService {
     emoji: string,
     userId: string,
     userName?: string,
-    userAvatar?: string
-  ): Promise<Reaction[]> {
+    userAvatar?: string,
+    action: "react" | "unreact" = "react"
+  ): Promise<Reaction[] | undefined> {
     try {
-      const response = await apiClient.post(`/messages/${messageId}/reactions`, {
+      const response = await apiClient.post(`/messages/${messageId}/reactions/set`, {
         emoji,
         user_id: userId,
         user_name: userName,
         user_avatar: userAvatar,
+        sender_type: "AGENT",
+        source: "agent",
+        action,
       });
 
       if (response.status === 200 && response.data) {
@@ -188,7 +195,7 @@ export class MessageService {
     } catch (err) {
       console.error("Lỗi khi toggle reaction:", err);
     }
-    return [];
+    return undefined;
   }
 }
 

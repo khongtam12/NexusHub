@@ -87,4 +87,33 @@ class FacebookApiClientTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void sendTextMessage_coReplyToMidThiGuiReplyToChoMeta() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<String> requestBody = new java.util.concurrent.atomic.AtomicReference<>();
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            requestBody.set(new String(exchange.getRequestBody().readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8));
+            byte[] body = "{\"message_id\":\"mid-new\"}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        try {
+            FacebookApiClient client = new FacebookApiClient(
+                    "http://127.0.0.1:" + server.getAddress().getPort(), "v24.0", 1000, 1000);
+
+            String mid = client.sendTextMessage(PAGE_TOKEN, "psid-1", "oke", "mid-original");
+
+            assertThat(mid).isEqualTo("mid-new");
+            assertThat(requestBody.get()).doesNotContain("\"reply_to\"");
+
+        } finally {
+            server.stop(0);
+        }
+    }
 }

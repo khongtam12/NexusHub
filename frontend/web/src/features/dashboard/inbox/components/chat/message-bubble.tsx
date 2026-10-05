@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
+  Attachment,
   Message,
   getReactionUserName,
   getReactionUserAvatar,
@@ -23,17 +24,59 @@ interface MessageBubbleProps {
   contactAvatarUrl?: string;
 }
 
-const QUICK_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "😡"];
+const QUICK_EMOJIS = ["\u{1F44D}", "\u2764\uFE0F", "\u{1F602}", "\u{1F62E}", "\u{1F622}", "\u{1F621}"];
 
-const isSystemFilePreview = (content?: string) => {
-  if (!content) return true;
-  const trimmed = content.trim();
+
+const isFacebookAttachmentPlaceholder = (content?: string) =>
+  Boolean(content?.trim().match(/^\[Facebook\s+.+?\s+attachment\]$/i));
+
+const isAttachmentPlaceholder = (content?: string) => {
+  const trimmed = content?.trim();
+  if (!trimmed) return false;
   return (
-    /^📷 \[\d* ?hình ảnh\]$/i.test(trimmed) ||
-    /^📎 \[Tệp.*\]$/i.test(trimmed) ||
-    /^\[Đính kèm \d+ file.*\]$/i.test(trimmed) ||
-    /^\[File đính kèm.*\]$/i.test(trimmed)
+    isFacebookAttachmentPlaceholder(trimmed) ||
+    /^\[(Image|File|Video|Audio|Attachment)\]$/i.test(trimmed) ||
+    /^\[File:\s*.+\]$/i.test(trimmed) ||
+    /^\[[0-9]+\s+(images|attachments)\]$/i.test(trimmed)
   );
+};
+
+const getAttachmentUrl = (att: Attachment, s3BaseUrl?: string) =>
+  att.file_url ||
+  (att as unknown as Record<string, string>).fileUrl ||
+  (att as unknown as Record<string, string>).url ||
+  (att.storage_key ? `${s3BaseUrl || ""}/${att.storage_key}` : "");
+
+const attachmentKind = (att: Attachment) =>
+  (att.attachment_kind || att.facebook_type || "").toLowerCase();
+
+const isStickerAttachment = (att: Attachment) =>
+  attachmentKind(att) === "sticker" ||
+  att.file_name?.toLowerCase().includes("sticker") ||
+  Boolean(att.facebook_payload?.sticker_id);
+
+const isImageAttachment = (att: Attachment) =>
+  !isStickerAttachment(att) &&
+  (att.mime_type?.startsWith("image/") ||
+    /\.(png|jpg|jpeg|gif|webp|svg)$/i.test(att.file_name || ""));
+
+const isGeneratedFacebookFileName = (name?: string) =>
+  Boolean(name?.trim().match(/^facebook-(file|image|sticker|video|audio)-\d+/i));
+
+const displayAttachmentName = (att?: Attachment) =>
+  att && !isStickerAttachment(att) && !isGeneratedFacebookFileName(att.file_name)
+    ? att.file_name
+    : "";
+
+const attachmentPreviewText = (attachments?: Attachment[]) => {
+  if (!attachments || attachments.length === 0) return "";
+  if (attachments.length === 1) {
+    return isImageAttachment(attachments[0])
+      ? "\u1EA2nh \u0111\u00EDnh k\u00E8m"
+      : displayAttachmentName(attachments[0]) || "T\u1EC7p \u0111\u00EDnh k\u00E8m";
+  }
+  const allImages = attachments.every(isImageAttachment);
+  return allImages ? `${attachments.length} \u1EA3nh \u0111\u00EDnh k\u00E8m` : `${attachments.length} t\u1EC7p \u0111\u00EDnh k\u00E8m`;
 };
 
 export function MessageBubble({
@@ -65,15 +108,26 @@ export function MessageBubble({
     return "";
   }, [message.content, message.content_html]);
 
-  const hasBody = Boolean(message.content_html?.trim() || message.content?.trim());
+  const hasAttachments = Boolean(message.attachments && message.attachments.length > 0);
+  const hasBody = Boolean(
+    message.content_html?.trim() ||
+    (message.content?.trim() && !(hasAttachments && isAttachmentPlaceholder(message.content)))
+  );
   const isLongMessage = plainText.length > 600;
   const payloadSubject =
     typeof message.payload?.subject === "string" ? message.payload.subject.trim() : "";
   const shouldShowEmailSubject = message.message_type === "EMAIL" && Boolean(payloadSubject);
+  const replyAttachments = message.reply?.attachments || [];
+  const hasReplyAttachments = replyAttachments.length > 0;
   const hasReplyPreview = Boolean(
-    message.reply?.original_message_id?.trim() || message.reply?.content?.trim()
+    message.reply?.original_message_id?.trim() || message.reply?.content?.trim() || hasReplyAttachments
   );
-  const replyPreview = message.reply?.content?.trim() || payloadSubject || "(no subject)";
+  const replyPreview =
+    hasReplyAttachments && isFacebookAttachmentPlaceholder(message.reply?.content)
+      ? attachmentPreviewText(replyAttachments)
+      : message.reply?.content?.trim() || attachmentPreviewText(replyAttachments) || payloadSubject || "(no subject)";
+  const quotedImage = replyAttachments.find(isImageAttachment);
+  const quotedImageUrl = quotedImage ? getAttachmentUrl(quotedImage, process.env.NEXT_PUBLIC_S3_BASE_URL) : "";
 
   const reactionGroups = useMemo(() => {
     if (!message.reactions || message.reactions.length === 0) return [];
@@ -112,7 +166,7 @@ export function MessageBubble({
     return (
       <div id={`msg-${message.id}`} className="flex justify-center my-3 w-full scroll-mt-20 transition-all duration-300">
         <span className="bg-slate-800/40 text-slate-400 text-[11px] px-3.5 py-1.5 rounded-full border border-white/5 font-semibold tracking-wide shadow-sm">
-          📢 {message.content}
+          &#128226; {message.content}
         </span>
       </div>
     );
@@ -132,7 +186,7 @@ export function MessageBubble({
             {customerAvatar ? (
               <img src={customerAvatar} alt="Customer" className="h-full w-full object-cover" />
             ) : (
-              "👤"
+              "\u{1F464}"
             )}
           </div>
         ) : (
@@ -142,7 +196,7 @@ export function MessageBubble({
       {isBot &&
         (showAvatar ? (
           <div className="h-8 w-8 shrink-0 rounded-full border border-indigo-500/40 bg-indigo-600 flex items-center justify-center text-xs font-bold text-white shadow-md">
-            🤖
+            &#129302;
           </div>
         ) : (
           <div className="w-8 shrink-0" />
@@ -181,7 +235,7 @@ export function MessageBubble({
               className="h-6 px-2 rounded-full hover:bg-sky-500/30 text-sky-300 flex items-center gap-1 text-[11px] font-semibold transition cursor-pointer border-l border-white/10"
               title="Reply to this message"
             >
-              <span>↩</span>
+              <span>&#8617;</span>
               <span>Reply</span>
             </button>
           )}
@@ -213,7 +267,7 @@ export function MessageBubble({
 
         {isInternal && (
           <div className="mb-1 flex items-center gap-1 text-[10px] font-bold text-amber-300">
-            <span>🔒</span>
+            <span>&#128274;</span>
             <span>INTERNAL NOTE</span>
           </div>
         )}
@@ -232,9 +286,25 @@ export function MessageBubble({
             <div className="font-bold text-[11px] text-indigo-300 mb-0.5 flex items-center justify-between gap-1">
               <span>{message.reply.sender_name || "Original message"}</span>
             </div>
-            <div className="text-[11px] text-slate-300/90 italic truncate leading-snug">
-              "{replyPreview}"
-            </div>
+            {quotedImageUrl ? (
+              <div className="mt-1 flex items-center gap-2">
+                <img
+                  src={quotedImageUrl}
+                  alt={displayAttachmentName(quotedImage) || "Quoted attachment"}
+                  className="h-12 w-12 rounded-lg object-cover border border-white/10 bg-black/30"
+                />
+                <div className="min-w-0 text-[11px] text-slate-300/90 leading-snug">
+                  <div className="truncate font-semibold not-italic">{replyPreview}</div>
+                  {displayAttachmentName(quotedImage) && (
+                    <div className="truncate text-[10px] opacity-70">{displayAttachmentName(quotedImage)}</div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="text-[11px] text-slate-300/90 italic truncate leading-snug">
+                &quot;{replyPreview}&quot;
+              </div>
+            )}
           </div>
         )}
         {shouldShowEmailSubject && (
@@ -272,7 +342,7 @@ export function MessageBubble({
                   onClick={() => setIsExpanded(true)}
                   className="px-3 py-1 text-[11px] font-bold text-sky-300 bg-[#121620]/90 hover:bg-sky-500 hover:text-white rounded-full shadow-lg border border-sky-400/40 backdrop-blur-sm transition cursor-pointer active:scale-95 flex items-center gap-1"
                 >
-                  <span>Xem thêm</span>
+                  <span>Xem th&#234;m</span>
                 </button>
               </div>
             )}
@@ -283,7 +353,7 @@ export function MessageBubble({
                   onClick={() => setIsExpanded(false)}
                   className="text-[11px] font-semibold text-sky-300 hover:text-white hover:underline cursor-pointer flex items-center gap-1"
                 >
-                  <span>▲</span>
+                  <span>&#9650;</span>
                   <span>Show less</span>
                 </button>
               </div>
@@ -313,7 +383,7 @@ export function MessageBubble({
                 <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover/badge:flex flex-col gap-1.5 bg-[#181820] text-white border border-white/15 p-2.5 rounded-xl shadow-2xl z-30 min-w-[140px] max-w-[200px] animate-in fade-in duration-150 pointer-events-none">
                   <div className="flex items-center gap-1.5 pb-1 border-b border-white/10 text-[10px] font-bold text-slate-300">
                     <span>{g.emoji}</span>
-                    <span>{g.count} người đã thả cảm xúc:</span>
+                    <span>{g.count} ng&#432;&#7901;i &#273;&#227; th&#7843; c&#7843;m x&#250;c:</span>
                   </div>
                   <div className="flex flex-col gap-1.5 max-h-36 overflow-y-auto pr-1">
                     {g.users.map((u, i) => (
@@ -348,7 +418,7 @@ export function MessageBubble({
       {isAgent &&
         (showAvatar ? (
           <div className="h-8 w-8 shrink-0 rounded-full border border-sky-400/30 bg-sky-600 flex items-center justify-center text-xs font-bold text-white shadow-md">
-            🎧
+            &#127911;
           </div>
         ) : (
           <div className="w-8 shrink-0" />
