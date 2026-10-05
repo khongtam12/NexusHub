@@ -6,6 +6,7 @@ import iuh.fit.channelservice.client.MessageClient;
 import iuh.fit.channelservice.client.StorageClient;
 import iuh.fit.channelservice.client.WorkspaceClient;
 import iuh.fit.channelservice.dto.request.WidgetMessageRequest;
+import iuh.fit.channelservice.dto.request.WidgetPresignedUrlRequest;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
@@ -28,11 +29,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * Endpoint widget là public, không cần đăng nhập. Trước đây nó chỉ tra channel
- * theo id mà không kiểm tra loại kênh, nên ai biết id của một kênh Telegram cũng
- * bơm được tin nhắn giả mạo "từ Telegram" vào inbox của tenant đó.
- */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class WidgetPublicServiceTest {
@@ -51,6 +47,8 @@ class WidgetPublicServiceTest {
     private WorkspaceClient workspaceClient;
     @Mock
     private StorageClient storageClient;
+    @Mock
+    private TenantStatusGuard tenantStatusGuard;
 
     @InjectMocks
     private WidgetPublicService widgetPublicService;
@@ -94,6 +92,7 @@ class WidgetPublicServiceTest {
     }
 
     @Test
+
     void toggleReaction_chuyenUserIdCamelCaseVaTraKetQuaChoWidget() {
         Map<String, Object> request = new HashMap<>();
         request.put("emoji", "👍");
@@ -107,5 +106,65 @@ class WidgetPublicServiceTest {
 
         assertThat(request).containsEntry("user_id", "guest-1");
         assertThat(result).isSameAs(response);
+
+    void tenantBiKhoaChanGuiTinNhanQuaWidget() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
+        when(tenantStatusGuard.isTenantActive("tenant-1")).thenReturn(false);
+
+        assertThatThrownBy(() -> widgetPublicService.processWidgetMessage(WidgetMessageRequest.builder()
+                .channelId(CHANNEL_ID)
+                .guestId("guest-1")
+                .content("xin chao")
+                .build()))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(contactClient, never()).getOrCreateGuestContact(any());
+        verify(messageClient, never()).saveMessage(any());
+    }
+
+    @Test
+    void tenantBiKhoaChanDocLichSuTinNhanQuaWidget() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
+        when(tenantStatusGuard.isTenantActive("tenant-1")).thenReturn(false);
+
+        assertThatThrownBy(() -> widgetPublicService.getWidgetMessages(CHANNEL_ID, "guest-1", 20, null))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(messageClient, never()).getConversationMessagesByContact(any(), any(), any());
+    }
+
+    @Test
+    void tenantBiKhoaChanXinPresignedUrlQuaWidget() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
+        when(tenantStatusGuard.isTenantActive("tenant-1")).thenReturn(false);
+
+        assertThatThrownBy(() -> widgetPublicService.generateWidgetPresignedUrl(WidgetPresignedUrlRequest.builder()
+                .channelId(CHANNEL_ID)
+                .fileName("anh.png")
+                .fileSize(1024L)
+                .contentType("image/png")
+                .build()))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(storageClient, never()).getPresignedUrl(any(), any());
+    }
+
+    @Test
+    void tenantActiveKhongBiChanBoiTenantStatusGuard() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
+        when(tenantStatusGuard.isTenantActive("tenant-1")).thenReturn(true);
+        when(contactClient.getOrCreateGuestContact(any())).thenReturn("contact-1");
+        when(conversationClient.getOrCreateActiveConversation(any(), any(), any(), any())).thenReturn("conv-1");
+        when(messageClient.saveMessage(any())).thenReturn(new HashMap<>());
+
+        widgetPublicService.processWidgetMessage(WidgetMessageRequest.builder()
+                .channelId(CHANNEL_ID)
+                .guestId("guest-1")
+                .content("xin chao")
+                .build());
+
+        verify(contactClient).getOrCreateGuestContact(any());
+        verify(messageClient).saveMessage(any());
+
     }
 }

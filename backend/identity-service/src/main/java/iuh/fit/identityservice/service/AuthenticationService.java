@@ -1,5 +1,6 @@
 package iuh.fit.identityservice.service;
 
+import iuh.fit.identityservice.util.EmailNormalizer;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
@@ -23,6 +24,7 @@ import iuh.fit.identityservice.exception.ErrorCode;
 import iuh.fit.identityservice.model.OtpVerification;
 import iuh.fit.identityservice.model.User;
 import iuh.fit.identityservice.model.UserRefreshToken;
+import iuh.fit.identityservice.model.enums.OtpPurpose;
 import iuh.fit.identityservice.model.enums.UserStatus;
 import iuh.fit.identityservice.repository.OtpVerificationRepository;
 import iuh.fit.identityservice.repository.UserRefreshTokenRepository;
@@ -60,6 +62,7 @@ public class AuthenticationService {
     private final RabbitTemplate rabbitTemplate;
     private final ObjectMapper objectMapper;
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
+    private final TokenRevocationService tokenRevocationService;
     @NonFinal
     @Value("${jwt.signer-key}")
     protected String JWT_SIGNER_KEY;
@@ -72,12 +75,12 @@ public class AuthenticationService {
         User user = userRepository.findUserByEmail(request.getEmail())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
 
-        if (user.getStatus() == UserStatus.SUSPENDED) {
+        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
             throw new AppException(ErrorCode.UNAUTHENTICATED);
         }
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
-            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        if (user.getStatus() == UserStatus.SUSPENDED) {
+            throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
         }
 
         String accessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES);
@@ -98,7 +101,7 @@ public class AuthenticationService {
         }
 
         User user = User.builder()
-                .email(request.getEmail())
+                .email(EmailNormalizer.normalize(request.getEmail()))
                 .password(passwordEncoder.encode(request.getPassword()))
                 .firstName(request.getFirstName())
                 .lastName(request.getLastName())
@@ -182,7 +185,7 @@ public class AuthenticationService {
                 .orElse(null);
 
         if (existing != null && existing.getStatus() == UserStatus.SUSPENDED) {
-            throw new AppException(ErrorCode.UNAUTHENTICATED);
+            throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
         }
 
         User user;
@@ -211,7 +214,7 @@ public class AuthenticationService {
             // qua form — cứ đăng nhập thẳng vào dashboard sẽ mất bước setup này. Để lastActiveTenantId
             // trống, FE (login-page.tsx) sẽ tự điều hướng user sang /workspace/new để họ tự chọn.
             user = User.builder()
-                    .email(email)
+                    .email(EmailNormalizer.normalize(email))
                     .password(passwordEncoder.encode(UUID.randomUUID().toString()))
                     .googleId(googleId)
                     .firstName(firstName)
@@ -236,7 +239,8 @@ public class AuthenticationService {
     @Transactional
     public AuthenticationResponse verifyOtp(VerifyOtpRequest request) {
         OtpVerification otp = otpVerificationRepository
-                .findByEmailAndOtpCodeAndIsUsedFalse(request.getEmail(), request.getOtpCode())
+                .findByEmailAndOtpCodeAndIsUsedFalse(request.getEmail(), request.getOtpCode(),
+                        OtpPurpose.EMAIL_VERIFICATION)
                 .orElseThrow(() -> new AppException(ErrorCode.INVALID_OTP));
         if (otp.getExpiryTime().isBefore(LocalDateTime.now(ZoneOffset.UTC))) {
             throw new AppException(ErrorCode.INVALID_OTP);
@@ -246,6 +250,10 @@ public class AuthenticationService {
 
         User user = userRepository.findUserByEmail(request.getEmail())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+
+        if (user.getStatus() == UserStatus.SUSPENDED) {
+            throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
+        }
         user.setStatus(UserStatus.ACTIVE);
         userRepository.save(user);
 
@@ -263,10 +271,12 @@ public class AuthenticationService {
     private void generateAndSendOtp(String email, String firstName) {
         String otpCode = String.format("%06d", new SecureRandom().nextInt(1000000));
         OtpVerification otp = OtpVerification.builder()
-                .email(email)
+                .email(EmailNormalizer.normalize(email))
                 .otpCode(otpCode)
                 .expiryTime(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5))
                 .isUsed(false)
+                .purpose(OtpPurpose.EMAIL_VERIFICATION)
+                .createdAt(LocalDateTime.now(ZoneOffset.UTC))
                 .build();
         otpVerificationRepository.save(otp);
 
@@ -274,6 +284,7 @@ public class AuthenticationService {
                 .email(email)
                 .otpCode(otpCode)
                 .name(firstName != null ? firstName : "Bạn")
+                .purpose(OtpPurpose.EMAIL_VERIFICATION.name())
                 .build();
         try {
             rabbitTemplate.convertAndSend("auth.otp", event);
@@ -287,6 +298,10 @@ public class AuthenticationService {
     public void resendOtp(ResendOtpRequest request) {
         User user = userRepository.findUserByEmail(request.getEmail())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+        // Không phát OTP mới cho tài khoản bị khoá: đó là bước đầu của đường tự gỡ khoá.
+        if (user.getStatus() == UserStatus.SUSPENDED) {
+            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        }
         if (user.getStatus() == UserStatus.ACTIVE) {
             throw new IllegalStateException("Tài khoản đã xác thực trước đó");
         }
@@ -398,6 +413,12 @@ public class AuthenticationService {
         String jti = claims.getJWTID();
         String userId = claims.getStringClaim("userId");
 
+        userRepository.findById(userId)
+                .filter(u -> u.getStatus() == UserStatus.SUSPENDED)
+                .ifPresent(u -> {
+                    throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
+                });
+
         UserRefreshToken storedToken = refreshTokenRepository.findByJti(jti)
                 .orElseThrow(() -> new AppException(ErrorCode.UNAUTHENTICATED));
 
@@ -426,6 +447,10 @@ public class AuthenticationService {
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+
+        if (user.getStatus() == UserStatus.SUSPENDED) {
+            throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
+        }
 
         String newAccessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES);
         String newRefreshToken = generateRefreshTokenAndSave(user);
@@ -464,11 +489,15 @@ public class AuthenticationService {
             throw new AppException(ErrorCode.PASSWORD_INCORRECT);
         }
 
+        if (passwordEncoder.matches(request.getNewPassword(), user.getPassword())) {
+            throw new AppException(ErrorCode.PASSWORD_UNCHANGED);
+        }
+
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
 
-        // Thu hồi tất cả refresh token khi đổi mật khẩu
         refreshTokenRepository.revokeAllByUserId(userId);
+        tokenRevocationService.revokeSessionsIssuedUntilNow(userId);
     }
 
     @Transactional

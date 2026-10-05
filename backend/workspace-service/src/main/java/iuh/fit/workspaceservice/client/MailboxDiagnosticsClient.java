@@ -1,0 +1,19 @@
+package iuh.fit.workspaceservice.client;
+
+import iuh.fit.workspaceservice.config.InternalAuthFeignConfig;
+import iuh.fit.workspaceservice.dto.internal.MailboxDiagnosticsResponse;
+import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+
+import java.util.List;
+
+@FeignClient(
+        name = "notification-service-internal-diagnostics",
+        url = "${notification.service.base-url}",
+        configuration = InternalAuthFeignConfig.class)
+public interface MailboxDiagnosticsClient {
+
+    @GetMapping("/internal/admin/tenants/{tenantId}/mailboxes")
+    List<MailboxDiagnosticsResponse> getMailboxes(@PathVariable("tenantId") String tenantId);
+}

@@ -14,16 +14,20 @@ import java.util.Map;
 @Component
 @RequiredArgsConstructor
 public class AuthEventListener {
+    private static final String PASSWORD_RESET_PURPOSE = "PASSWORD_RESET";
+
     private final EmailService emailService;
     @RabbitListener(queues = "auth.otp")
     public void handleOtpEvent(SendOtpEvent event){
         String email=event.getEmail();
         String otpCode=event.getOtpCode();
         String name=event.getName();
+        boolean passwordReset = PASSWORD_RESET_PURPOSE.equals(event.getPurpose());
         try {
             System.out.println("Email: "+email);
-            emailService.sendTemplatedEmail(email,"Mã xác thực tài khoản NexusHub: "+otpCode,
-                                EmailTemplateType.OTP_VERIFICATION,
+            emailService.sendTemplatedEmail(email,
+                    (passwordReset ? "Mã đặt lại mật khẩu NexusHub: " : "Mã xác thực tài khoản NexusHub: ") + otpCode,
+                    passwordReset ? EmailTemplateType.PASSWORD_RESET : EmailTemplateType.OTP_VERIFICATION,
                     Map.of("name",name, "otpCode",otpCode)
                     );
             log.info("Đã gửi email OTP cho email: {}",email);

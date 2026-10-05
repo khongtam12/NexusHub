@@ -95,7 +95,7 @@ export function DashboardSidebar() {
     : "User";
 
   // Workspace integration
-  const [workspaces, setWorkspaces] = useState<{ id: string; name: string }[]>([]);
+  const [workspaces, setWorkspaces] = useState<{ id: string; name: string; status?: string }[]>([]);
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>("");
   const [workspaceSubmenuOpen, setWorkspaceSubmenuOpen] = useState(false);
 
@@ -157,7 +157,7 @@ export function DashboardSidebar() {
       try {
         const data = await workspaceService.getWorkspacesByUserId(cachedUser.id);
         if (data && data.length > 0) {
-          const list = data.map((ws) => ({ id: ws.id!, name: ws.name }));
+          const list = data.map((ws) => ({ id: ws.id!, name: ws.name, status: ws.status }));
           setWorkspaces(list);
           localStorage.setItem("workspaces", JSON.stringify(list));
 
@@ -447,8 +447,21 @@ export function DashboardSidebar() {
                           }}
                           className="flex w-full items-center justify-between px-4 py-2 text-left text-[14px] text-white hover:bg-white/5 transition"
                         >
-                          <span className={activeWorkspaceId === ws.id ? "font-semibold text-white" : "text-slate-300"}>
-                            {ws.name}
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={[
+                                "truncate",
+                                activeWorkspaceId === ws.id ? "font-semibold text-white" : "text-slate-300",
+                              ].join(" ")}
+                            >
+                              {ws.name}
+                            </span>
+                            {ws.status && ws.status !== "ACTIVE" && (
+                              <span
+                                title={`Workspace status: ${ws.status}`}
+                                className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500"
+                              />
+                            )}
                           </span>
                           {activeWorkspaceId === ws.id && (
                             <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-4 w-4 text-orange-500 shrink-0">

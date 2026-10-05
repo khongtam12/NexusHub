@@ -13,5 +13,6 @@ public class SendOtpEvent {
     private String email;
     private String otpCode;
     private String name;
+    private String purpose;
 
 }

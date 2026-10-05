@@ -47,8 +47,13 @@ func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspa
 		},
 	}
 
-	s.hub.Broadcast("conversation:"+conversationID, event)
-	s.hub.Broadcast("conversations", event)
+	broadcast := s.hub.Broadcast
+	if isInternal {
+		broadcast = s.hub.BroadcastStaffOnly
+	}
+
+	broadcast("conversation:"+conversationID, event)
+	broadcast("conversations", event)
 	// Nếu là ghi chú nội bộ có @mention, phát thêm kênh mentions cho từng agent được tag
 	if isInternal && len(mentionedAgentIDs) > 0 {
 		for _, agentID := range mentionedAgentIDs {
@@ -71,7 +76,7 @@ func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspa
 	}
 
 	if workspaceID != "" {
-		s.hub.Broadcast("workspace:"+workspaceID+":conversations", event)
+		broadcast("workspace:"+workspaceID+":conversations", event)
 	}
 }
 

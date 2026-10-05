@@ -21,6 +21,7 @@ export interface WorkspaceResponse {
     name: string;
     maxAgents?: number;
     creatorUserId?: string;
+    status?: string;
 }
 
 export interface WorkspaceSettings {

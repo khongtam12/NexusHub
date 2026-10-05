@@ -27,4 +27,5 @@ public class UserDTO {
     String conversationAccess;
    String appId;
     List<String> permissions;
+    boolean googleLinked;
 }

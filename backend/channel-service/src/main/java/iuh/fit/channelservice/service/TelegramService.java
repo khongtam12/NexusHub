@@ -69,6 +69,7 @@ public class TelegramService {
     private final MessageClient messageClient;
     private final ChannelDeliveryTracker deliveryTracker;
     private final ChannelConversationBindingRepository bindingRepository;
+    private final TenantStatusGuard tenantStatusGuard;
 
     @Value("${telegram.webhook.public-base-url:}")
     private String webhookPublicBaseUrl;
@@ -100,6 +101,12 @@ public class TelegramService {
 
         if (!channel.isActive()) {
             throw new IllegalStateException("Kênh Telegram đang tạm ngưng hoạt động.");
+        }
+
+        if (!tenantStatusGuard.isTenantActive(channel.getTenantId())) {
+            log.info("Bỏ qua update Telegram vì tenant không hoạt động, tenantId={} channelId={}",
+                    channel.getTenantId(), channelId);
+            return null;
         }
 
         if (update == null || update.getMessage() == null) {

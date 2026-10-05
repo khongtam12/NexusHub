@@ -1,0 +1,141 @@
+package iuh.fit.workspaceservice.service;
+
+import iuh.fit.workspaceservice.client.MembershipClient;
+import iuh.fit.workspaceservice.dto.request.CreateTenantMemberRequest;
+import iuh.fit.workspaceservice.dto.response.AdminTenantMemberResponse;
+import iuh.fit.workspaceservice.dto.response.TenantMemberResponse;
+import iuh.fit.workspaceservice.mapper.TenantMapperImpl;
+import iuh.fit.workspaceservice.model.Tenant;
+import iuh.fit.workspaceservice.model.TenantMode;
+import iuh.fit.workspaceservice.model.TenantStatus;
+import iuh.fit.workspaceservice.repository.TenantRepository;
+import iuh.fit.workspaceservice.support.JacksonTestConfig;
+import iuh.fit.workspaceservice.support.RedisTestConfig;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.convention.TestBean;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * Phase 5 (xoá và khôi phục) — nhánh OWNER tự xoá (deleteWorkspace) + lõi dùng chung
+ * (scheduleForDeletion) + "Quyết định 7" áp dụng cho DELETING/DELETED: getTenantsByUserId
+ * không được lọc theo status ở bất kỳ vòng đời nào.
+ */
+@DataJpaTest
+@Import({TenantService.class, TenantCacheEvictor.class, TenantMapperImpl.class, RedisTestConfig.class, JacksonTestConfig.class})
+@ActiveProfiles("test")
+class TenantServiceTest {
+
+    private static final FakeMembershipClient FAKE_MEMBERSHIP_CLIENT = new FakeMembershipClient();
+
+    @Autowired
+    private TenantService tenantService;
+    @Autowired
+    private TenantRepository tenantRepository;
+    @TestBean(methodName = "membershipClientOverride")
+    private MembershipClient membershipClient;
+
+    static MembershipClient membershipClientOverride() {
+        return FAKE_MEMBERSHIP_CLIENT;
+    }
+
+    @Test
+    void deleteWorkspaceRejectsWrongConfirmName() {
+        Tenant tenant = save("My Workspace", TenantStatus.ACTIVE);
+
+        assertThatThrownBy(() -> tenantService.deleteWorkspace(tenant.getId(), "wrong name"))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Confirmation name");
+
+        assertThat(tenantRepository.findById(tenant.getId()).orElseThrow().getStatus())
+                .isEqualTo(TenantStatus.ACTIVE);
+    }
+
+    @Test
+    void deleteWorkspaceTransitionsToDeletingOnCorrectConfirmName() {
+        Tenant tenant = save("My Workspace", TenantStatus.ACTIVE);
+
+        tenantService.deleteWorkspace(tenant.getId(), "my workspace"); // không phân biệt hoa/thường
+
+        Tenant reloaded = tenantRepository.findById(tenant.getId()).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo(TenantStatus.DELETING);
+        assertThat(reloaded.isDeleted()).isTrue();
+        assertThat(reloaded.getDeletedAt())
+                .as("deletedAt là mốc HẾT HẠN trong tương lai, không phải mốc đã xoá")
+                .isAfter(LocalDateTime.now());
+    }
+
+    @Test
+    void scheduleForDeletionRejectsATenantAlreadyBeingDeleted() {
+        Tenant tenant = save("Already Deleting", TenantStatus.DELETING);
+
+        assertThatThrownBy(() -> tenantService.scheduleForDeletion(tenant.getId()))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("already");
+    }
+
+    @Test
+    void getTenantsByUserIdDoesNotFilterByLifecycleStatus() {
+        // Quyết định 7: chủ sở hữu phải thấy tenant còn trong hạn khôi phục lẫn đã bị xoá vĩnh
+        // viễn, để biết còn cơ hội khôi phục hay đã quá hạn — không được lọc mất ở bất kỳ bước
+        // nào của vòng đời.
+        Tenant deleting = save("Deleting Tenant", TenantStatus.DELETING);
+        Tenant deleted = save("Deleted Tenant", TenantStatus.DELETED);
+        Tenant active = save("Active Tenant", TenantStatus.ACTIVE);
+
+        FAKE_MEMBERSHIP_CLIENT.memberships = List.of(
+                membershipOf(deleting.getId()), membershipOf(deleted.getId()), membershipOf(active.getId()));
+
+        List<Tenant> result = tenantService.getTenantsByUserId("owner-user");
+
+        assertThat(result).extracting(Tenant::getId)
+                .containsExactlyInAnyOrder(deleting.getId(), deleted.getId(), active.getId());
+        assertThat(result).extracting(Tenant::getStatus)
+                .containsExactlyInAnyOrder(TenantStatus.DELETING, TenantStatus.DELETED, TenantStatus.ACTIVE);
+    }
+
+    private TenantMemberResponse membershipOf(String tenantId) {
+        return TenantMemberResponse.builder().tenantId(tenantId).build();
+    }
+
+    private Tenant save(String name, TenantStatus status) {
+        return tenantRepository.save(Tenant.builder()
+                .name(name)
+                .slug(name.toLowerCase().replace(" ", "-") + "-" + UUID.randomUUID())
+                .status(status)
+                .activeMode(TenantMode.RAG_MODE)
+                .maxAgents(5)
+                .maxChannels(10)
+                .maxKbSizeMb(1024)
+                .build());
+    }
+
+    static class FakeMembershipClient implements MembershipClient {
+        volatile List<TenantMemberResponse> memberships = List.of();
+
+        @Override
+        public TenantMemberResponse createTenantMember(CreateTenantMemberRequest request) {
+            throw new UnsupportedOperationException("not used by these tests");
+        }
+
+        @Override
+        public List<TenantMemberResponse> getMembershipsByUserId(String userId) {
+            return memberships;
+        }
+
+        @Override
+        public List<AdminTenantMemberResponse> getTeammatesByTenant(String tenantId) {
+            throw new UnsupportedOperationException("not used by these tests");
+        }
+    }
+}

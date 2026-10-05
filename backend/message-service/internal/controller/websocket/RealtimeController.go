@@ -21,6 +21,25 @@ type RealtimeController struct {
 func NewRealtimeController(r *gin.Engine, hub *realtime.Hub, presence *service.PresenceService) {
 	ctrl := &RealtimeController{hub: hub, presence: presence}
 	r.GET("/ws", ctrl.HandleWebSocket)
+	r.GET("/ws/guest", ctrl.HandleGuestWebSocket)
+}
+
+func (h *RealtimeController) HandleGuestWebSocket(c *gin.Context) {
+	guestID := c.Query("userId")
+	if guestID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Yêu cầu cung cấp userId!"})
+		return
+	}
+
+	conn, err := realtime.Upgrade(c.Writer, c.Request)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "failed to upgrade websocket"})
+		return
+	}
+
+	client := realtime.NewGuestClient(h.hub, conn, guestID, h.presence)
+	go client.WritePump()
+	client.ReadPump()
 }
 
 func (h *RealtimeController) HandleWebSocket(c *gin.Context) {
