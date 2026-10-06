@@ -1,6 +1,7 @@
 import { WebWidgetSettings } from "@/features/dashboard/settings/components/channels/WebWidgetSettings";
 import { TelegramSettings } from "@/features/dashboard/settings/components/channels/TelegramSettings";
 import { GeneralSettings } from "@/features/dashboard/settings/components/general-settings";
+import { AccountSecuritySettings } from "@/features/dashboard/settings/components/account-security-settings";
 import { TeammatesSettings } from "@/features/dashboard/settings/components/teammates/teammates-settings";
 import { TeamInboxSettings } from "@/features/dashboard/settings/components/inbox/team-inbox-settings";
 import { AssignmentsSettings } from "@/features/dashboard/inbox/components/assignments-settings";
@@ -35,6 +36,10 @@ export default async function SettingsPage({ searchParams }: PageProps) {
 
   if (tab === "general") {
     return <GeneralSettings />;
+  }
+
+  if (tab === "account") {
+    return <AccountSecuritySettings />;
   }
 
   if (tab === "teammates") {

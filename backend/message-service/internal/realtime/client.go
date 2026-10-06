@@ -24,6 +24,9 @@ type Client struct {
 	topics   map[string]struct{}
 	userID   string
 	presence PresenceManager
+
+	guest      bool
+	guestTopic string
 }
 
 const (
@@ -48,6 +51,32 @@ func NewClient(hub *Hub, conn *websocket.Conn, userID string, presence PresenceM
 		userID:   userID,
 		presence: presence,
 	}
+}
+
+func NewGuestClient(hub *Hub, conn *websocket.Conn, userID string, presence PresenceManager) *Client {
+	client := NewClient(hub, conn, userID, presence)
+	client.guest = true
+	return client
+}
+
+func (c *Client) subscribeAllowed(topic string) bool {
+	if !c.guest {
+		return true
+	}
+	const prefix = "conversation:"
+	conversationID := strings.TrimPrefix(topic, prefix)
+	if !strings.HasPrefix(topic, prefix) || conversationID == "" || strings.Contains(conversationID, ":") {
+		return false
+	}
+	if c.guestTopic != "" && c.guestTopic != topic {
+		return false
+	}
+	c.guestTopic = topic
+	return true
+}
+
+func (c *Client) typingAllowed(topic string) bool {
+	return !c.guest || (c.guestTopic != "" && topic == c.guestTopic)
 }
 
 func Upgrade(w http.ResponseWriter, r *http.Request) (*websocket.Conn, error) {
@@ -87,7 +116,11 @@ func (c *Client) ReadPump() {
 		case "subscribe":
 			for _, topic := range cmd.Topics {
 				if topic != "" {
-					c.hub.Subscribe(c, topic)
+					if c.subscribeAllowed(topic) {
+						c.hub.Subscribe(c, topic)
+					} else {
+						log.Printf("rejected ws subscribe: guest=%v topic=%s", c.guest, topic)
+					}
 				}
 			}
 		case "unsubscribe":
@@ -100,7 +133,7 @@ func (c *Client) ReadPump() {
 			_ = c.presence.RefreshWsOnline(context.Background(), c.userID)
 			_ = c.conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"pong"}`))
 		case "typing:start":
-			if cmd.Topic != "" {
+			if cmd.Topic != "" && c.typingAllowed(cmd.Topic) {
 				event := map[string]any{
 					"type":      "typing.started",
 					"scope":     "conversation",
@@ -113,7 +146,7 @@ func (c *Client) ReadPump() {
 				c.hub.Broadcast(cmd.Topic, event)
 			}
 		case "typing:stop":
-			if cmd.Topic != "" {
+			if cmd.Topic != "" && c.typingAllowed(cmd.Topic) {
 				event := map[string]any{
 					"type":      "typing.stopped",
 					"scope":     "conversation",

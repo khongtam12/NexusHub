@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Script from "next/script";
 
 import { authService } from "@/services/auth.service";
+import { getSessionNotice } from "@/lib/session-notice";
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
@@ -24,7 +25,9 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [keepSignedIn, setKeepSignedIn] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const sessionNotice = getSessionNotice(searchParams.get("reason"));
+  const [error, setError] = useState(sessionNotice?.tone === "error" ? sessionNotice.message : "");
+  const successNotice = sessionNotice?.tone === "success" ? sessionNotice.message : "";
   const [region, setRegion] = useState("US United States");
   const [showRegionDropdown, setShowRegionDropdown] = useState(false);
 
@@ -189,6 +192,12 @@ function LoginForm() {
               Sign in to your account
             </h1>
 
+            {successNotice && !error && (
+              <div className="mb-5 rounded-xl bg-emerald-50 p-3.5 text-xs leading-5 font-medium text-emerald-700">
+                {successNotice}
+              </div>
+            )}
+
             {error && (
               <div className="mb-5 rounded-xl bg-red-50 p-3.5 text-xs leading-5 text-red-650 font-medium">
                 {error}
@@ -279,10 +288,13 @@ function LoginForm() {
                   </span>
                 </label>
                 <a
-                  href="#"
+                  href="/forgot-password"
                   onClick={(e) => {
                     e.preventDefault();
-                    alert("Instructions sent to email.");
+                    const trimmed = email.trim();
+                    router.push(
+                      trimmed ? `/forgot-password?email=${encodeURIComponent(trimmed)}` : "/forgot-password"
+                    );
                   }}
                   className="text-[13px] font-normal text-slate-400 hover:text-slate-700"
                 >

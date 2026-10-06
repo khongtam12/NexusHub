@@ -109,6 +109,60 @@ class ChannelPersistenceIntegrationTest {
         telegram(null);
     }
 
+    // ------------------------------------------------- chan doan kenh cho khu vuc quan tri
+
+    @Test
+    void chanDoanKenhTraDungTruongVaKhongMangTheoConfig() {
+        TenantChannel channel = telegram("fp-chan-doan-" + run);
+        channelRepository.recordInboundError(channel.getId(), "Webhook bi tu choi", 1758362130L);
+
+        List<TenantChannelRepository.ChannelDiagnosticsView> views =
+                channelRepository.findDiagnosticsByTenantId("tenant-" + run);
+
+        assertThat(views).hasSize(1);
+        TenantChannelRepository.ChannelDiagnosticsView view = views.get(0);
+        assertThat(view.getId()).isEqualTo(channel.getId());
+        assertThat(view.getChannelType()).isEqualTo("TELEGRAM");
+        assertThat(view.getDisplayName()).isEqualTo("Bot " + run);
+        assertThat(view.getActive()).isTrue();
+        assertThat(view.getDeletedAt()).isNull();
+        assertThat(view.getLastInboundError()).isEqualTo("Webhook bi tu choi");
+        // TelegramService ghi mốc này bằng getEpochSecond(), không phải millis.
+        assertThat(view.getLastInboundErrorAt()).isEqualTo(1758362130L);
+    }
+
+    @Test
+    void chanDoanKenhKhongCoLoiInboundThiHaiTruongDoLaNull() {
+        telegram("fp-khong-loi-" + run);
+
+        List<TenantChannelRepository.ChannelDiagnosticsView> views =
+                channelRepository.findDiagnosticsByTenantId("tenant-" + run);
+
+        assertThat(views).hasSize(1);
+        assertThat(views.get(0).getLastInboundError()).isNull();
+        assertThat(views.get(0).getLastInboundErrorAt()).isNull();
+    }
+
+    @Test
+    void chanDoanKenhVanLietKeKenhDaXoaMemKemMocXoa() {
+        TenantChannel channel = telegram("fp-xoa-mem-" + run);
+        channel.setDeletedAt(java.time.LocalDateTime.now());
+        channelRepository.saveAndFlush(channel);
+
+        List<TenantChannelRepository.ChannelDiagnosticsView> views =
+                channelRepository.findDiagnosticsByTenantId("tenant-" + run);
+
+        assertThat(views).hasSize(1);
+        assertThat(views.get(0).getDeletedAt()).isNotNull();
+    }
+
+    @Test
+    void chanDoanKenhKhongTraKenhCuaTenantKhac() {
+        telegram("fp-tenant-khac-" + run);
+
+        assertThat(channelRepository.findDiagnosticsByTenantId("tenant-khong-ton-tai-" + run)).isEmpty();
+    }
+
     @Test
     void dauVanTayLuuDangThoVaTraCuuDuocTheoLoaiKenh() {
         TenantChannel channel = telegram("fp-tra-cuu-" + run);

@@ -5,18 +5,26 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.server.PathContainer;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Stream;
 
 @Component
 public class AuthorizationFilter implements WebFilter {
@@ -25,9 +33,9 @@ public class AuthorizationFilter implements WebFilter {
 
     private final ReactiveStringRedisTemplate redisTemplate;
     private final WebClient webClient;
+    private final WebClient workspaceWebClient;
     private final ObjectMapper objectMapper;
 
-    // Map ánh xạ các URL Path Prefix với Module Key tương ứng
     private static final Map<String, String> PATH_MODULE_MAP = Map.of(
             "/api/v1/tenant", "settings",
             "/api/v1/member", "inbox",
@@ -40,9 +48,6 @@ public class AuthorizationFilter implements WebFilter {
             "/api/v1/data", "data_security"
     );
 
-    // Path chạm resource cụ thể theo id (contact/conversation) — bắt buộc verify user
-    // đúng là thành viên của tenant trong X-Tenant-Id, không chỉ "đã đăng nhập" (gap #7b).
-    // Whitelist tường minh, không suy theo pattern chung, để không vô tình phủ nhầm path khác.
     private static final java.util.List<String> TENANT_SCOPED_PATH_PREFIXES = java.util.List.of(
             "/api/v1/contacts", "/api/v1/conversations",
             "/api/v1/tags", "/api/v1/attribute-definitions",
@@ -50,44 +55,87 @@ public class AuthorizationFilter implements WebFilter {
             "/api/v1/channels"
     );
 
-    private static final java.util.Set<String> PLATFORM_ADMIN_SCOPE_AUTHORITIES = java.util.Set.of(
-            "SCOPE_SUPPORT_ADMIN", "SCOPE_SUPER_ADMIN"
-    );
+    private static final PathPatternParser PATH_PARSER = new PathPatternParser();
+
+    private static final java.util.List<PathPattern> URL_TENANT_PATTERNS = Stream.of(
+            "/api/v1/tenant/{tenantId}/settings",
+            "/api/v1/tenant/{tenantId}/status",
+            "/api/v1/tenant/{tenantId}")
+            .map(PATH_PARSER::parse)
+            .toList();
+
+    private static final String TENANT_STATUS_CACHE_PREFIX = "tenant:status:";
+    private static final Duration TENANT_STATUS_CACHE_TTL = Duration.ofSeconds(60);
+
+    private static final String ADMIN_PATH_PREFIX = "/api/v1/admin";
+
+    private enum TenantLockEnforcementMode {
+        OFF, SHADOW, ENFORCE
+    }
+
+    private boolean isExemptFromTenantLockCheck(String path) {
+        return path.equals("/api/v1/tenant") || path.startsWith("/api/v1/tenant/user/")
+                || path.equals("/api/v1/member") || path.startsWith("/api/v1/member/user/");
+    }
+
+    private final TenantLockEnforcementMode enforcementMode;
 
     public AuthorizationFilter(
             ReactiveStringRedisTemplate redisTemplate,
             WebClient.Builder webClientBuilder,
-            @Value("${tenantmember.service.base-url:http://localhost:8083}") String membershipBaseUrl) {
+            @Value("${tenantmember.service.base-url:http://localhost:8083}") String membershipBaseUrl,
+            @Value("${workspace.service.base-url:http://localhost:8082}") String workspaceBaseUrl,
+            @Value("${tenant.lock-enforcement.mode:enforce}") String enforcementModeRaw) {
         this.redisTemplate = redisTemplate;
         this.webClient = webClientBuilder.baseUrl(membershipBaseUrl).build();
+        this.workspaceWebClient = webClientBuilder.baseUrl(workspaceBaseUrl).build();
         this.objectMapper = new ObjectMapper();
+        this.enforcementMode = parseEnforcementMode(enforcementModeRaw);
+    }
+
+    private static TenantLockEnforcementMode parseEnforcementMode(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return TenantLockEnforcementMode.ENFORCE;
+        }
+        try {
+            return TenantLockEnforcementMode.valueOf(raw.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            log.warn("Giá trị tenant.lock-enforcement.mode không hợp lệ: '{}'. Dùng ENFORCE (chặn tenant bị khoá).",
+                    raw);
+            return TenantLockEnforcementMode.ENFORCE;
+        }
     }
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         String path = exchange.getRequest().getURI().getPath();
-        String tenantId = exchange.getRequest().getHeaders().getFirst("X-Tenant-Id");
-        boolean tenantScoped = isTenantScopedPath(path);
+        if (path.startsWith(ADMIN_PATH_PREFIX)) {
+            return chain.filter(exchange);
+        }
 
-        // KHÔNG đọc userId từ header X-User-Id: header đó do userHeaderFilter set, nhưng
-        // filter đó đăng ký addFilterBefore(AUTHENTICATION) nên tại thời điểm nó chạy,
-        // exchange.getPrincipal() luôn rỗng (authentication chưa xảy ra) — X-User-Id vì vậy
-        // KHÔNG BAO GIỜ được set (đã xác nhận bằng test thật, không phải suy đoán). Tự lấy
-        // principal trực tiếp ở đây, không phụ thuộc header không đáng tin cậy đó.
+        String headerTenantId = exchange.getRequest().getHeaders().getFirst("X-Tenant-Id");
+        String urlTenantId = resolveUrlTenantId(path);
+
+        String tenantId = urlTenantId != null ? urlTenantId : headerTenantId;
+        boolean tenantScoped = isTenantScopedPath(path) || urlTenantId != null;
+
+        if (urlTenantId != null && headerTenantId != null && !urlTenantId.equals(headerTenantId)) {
+            log.warn("Tenant mismatch giữa URL và header: url={}, header={}, path={}",
+                    urlTenantId, headerTenantId, path);
+        }
+
         return resolveAuthContext(exchange)
                 .flatMap(authCtx -> processRequest(exchange, chain, path, tenantId, tenantScoped, authCtx));
     }
 
-    private record AuthContext(String userId, boolean isPlatformAdmin) {
-        static final AuthContext ANONYMOUS = new AuthContext(null, false);
+    private record AuthContext(String userId) {
+        static final AuthContext ANONYMOUS = new AuthContext(null);
     }
 
     private Mono<AuthContext> resolveAuthContext(ServerWebExchange exchange) {
         return exchange.getPrincipal()
                 .cast(Authentication.class)
-                .map(auth -> new AuthContext(auth.getName(),
-                        auth.getAuthorities().stream()
-                                .anyMatch(a -> PLATFORM_ADMIN_SCOPE_AUTHORITIES.contains(a.getAuthority()))))
+                .map(auth -> new AuthContext(auth.getName()))
                 .defaultIfEmpty(AuthContext.ANONYMOUS)
                 .onErrorReturn(AuthContext.ANONYMOUS);
     }
@@ -96,40 +144,51 @@ public class AuthorizationFilter implements WebFilter {
             String tenantId, boolean tenantScoped, AuthContext authCtx) {
         String userId = authCtx.userId();
 
-        // Path tenant-scoped (contacts/conversations) bắt buộc phải có X-Tenant-Id — khác các
-        // path còn lại, không được lẳng lặng cho qua chỉ vì thiếu header (gap #7b mục 6).
         if (tenantScoped && userId != null && tenantId == null) {
             log.warn("Rejecting tenant-scoped request without X-Tenant-Id: path={}, userId={}", path, userId);
             exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
             return exchange.getResponse().setComplete();
         }
 
-        // Các public API hoặc Request thiếu Header -> Cho phép đi tiếp
         if (isPublicPath(path) || userId == null || tenantId == null) {
             return chain.filter(exchange);
         }
 
         String cacheKey = "perm:" + tenantId + ":" + userId;
 
-        // 1. Kiểm tra trong Redis Cache (< 1ms)
-        return redisTemplate.opsForValue().get(cacheKey)
+        Mono<String> permissionsMono = redisTemplate.opsForValue().get(cacheKey)
                 .onErrorResume(e -> {
                     log.warn("Redis read error for key={}: {}. Falling back to DB.", cacheKey, e.getMessage());
                     return Mono.empty();
                 })
-                // 2. CACHE MISS: Dùng Mono.defer để chỉ gọi fetchAndCachePermissions khi thực sự rỗng
-                .switchIfEmpty(Mono.defer(() -> fetchAndCachePermissions(tenantId, userId, cacheKey)))
-                .flatMap(jsonPermissions -> {
-                    if (!tenantScoped) {
-                        return evaluateModulePermission(exchange, chain, path, jsonPermissions);
+                .switchIfEmpty(Mono.defer(() -> fetchAndCachePermissions(tenantId, userId, cacheKey)));
+
+        if (!tenantScoped) {
+            return evaluateNonTenantScopedPath(exchange, chain, path, tenantId, permissionsMono);
+        }
+
+        String statusCacheKey = TENANT_STATUS_CACHE_PREFIX + tenantId;
+        Mono<String> statusMono = redisTemplate.opsForValue().get(statusCacheKey)
+                .onErrorResume(e -> {
+                    log.warn("Redis read error for key={}: {}. Falling back to DB.", statusCacheKey, e.getMessage());
+                    return Mono.empty();
+                })
+                .switchIfEmpty(Mono.defer(() -> fetchAndCacheTenantStatus(tenantId, statusCacheKey)));
+
+        return Mono.zip(permissionsMono, statusMono)
+                .flatMap(tuple -> {
+                    String jsonPermissions = tuple.getT1();
+                    String tenantStatus = tuple.getT2();
+
+                    if (!"ACTIVE".equals(tenantStatus)) {
+                        log.warn("Blocking request to non-active tenant: path={}, tenantId={}, status={}",
+                                path, tenantId, tenantStatus);
+                        return writeTenantLockedResponse(exchange);
                     }
 
-                    // Path tenant-scoped: trước tiên phải là THÀNH VIÊN thật của tenant trong
-                    // X-Tenant-Id (jsonPermissions == "{}" nghĩa là không phải thành viên —
-                    // xem MemberService.getMemberPermissionsJson), trừ khi là platform admin.
                     boolean isMember = jsonPermissions != null && !jsonPermissions.isBlank()
                             && !jsonPermissions.equals("{}");
-                    if (!isMember && !authCtx.isPlatformAdmin()) {
+                    if (!isMember) {
                         log.warn("Blocking non-member tenant-scoped request: path={}, tenantId={}, userId={}",
                                 path, tenantId, userId);
                         exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
@@ -139,17 +198,66 @@ public class AuthorizationFilter implements WebFilter {
                 })
                 .onErrorResume(e -> {
                     log.error("Unhandled error in AuthorizationFilter for path={}: {}", path, e.getMessage(), e);
-                    if (tenantScoped) {
-                        exchange.getResponse().setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
-                        return exchange.getResponse().setComplete();
+                    exchange.getResponse().setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
+                    return exchange.getResponse().setComplete();
+                });
+    }
+
+    private Mono<Void> evaluateNonTenantScopedPath(ServerWebExchange exchange, WebFilterChain chain,
+            String path, String tenantId, Mono<String> permissionsMono) {
+        if (enforcementMode == TenantLockEnforcementMode.OFF || isExemptFromTenantLockCheck(path)) {
+            return evaluatePermissionOnly(exchange, chain, path, permissionsMono);
+        }
+
+        String statusCacheKey = TENANT_STATUS_CACHE_PREFIX + tenantId;
+        Mono<String> statusMono = redisTemplate.opsForValue().get(statusCacheKey)
+                .onErrorResume(e -> {
+                    log.warn("Redis read error for key={}: {}. Falling back to DB.", statusCacheKey, e.getMessage());
+                    return Mono.empty();
+                })
+                .switchIfEmpty(Mono.defer(() -> fetchAndCacheTenantStatus(tenantId, statusCacheKey)));
+
+        return statusMono
+                .flatMap(tenantStatus -> {
+                    if (!"ACTIVE".equals(tenantStatus)) {
+                        if (enforcementMode == TenantLockEnforcementMode.ENFORCE) {
+                            log.warn("Blocking non-tenant-scoped request to locked tenant: path={}, tenantId={}, status={}",
+                                    path, tenantId, tenantStatus);
+                            return writeTenantLockedResponse(exchange);
+                        }
+                        log.warn("[SHADOW] Would block request to locked tenant (not enforced): path={}, tenantId={}, status={}",
+                                path, tenantId, tenantStatus);
                     }
+                    return evaluatePermissionOnly(exchange, chain, path, permissionsMono);
+                })
+                .onErrorResume(e -> {
+                    log.warn("Failed to check tenant status for non-tenant-scoped path (fail-open, not blocking): path={}, tenantId={}: {}",
+                            path, tenantId, e.getMessage());
+                    return evaluatePermissionOnly(exchange, chain, path, permissionsMono);
+                });
+    }
+
+    private Mono<Void> evaluatePermissionOnly(ServerWebExchange exchange, WebFilterChain chain,
+            String path, Mono<String> permissionsMono) {
+        return permissionsMono
+                .flatMap(jsonPermissions -> evaluateModulePermission(exchange, chain, path, jsonPermissions))
+                .onErrorResume(e -> {
+                    log.error("Unhandled error in AuthorizationFilter for path={}: {}", path, e.getMessage(), e);
                     return chain.filter(exchange);
                 });
     }
 
+    private Mono<Void> writeTenantLockedResponse(ServerWebExchange exchange) {
+        exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        byte[] body = "{\"error\":\"TENANT_LOCKED\",\"message\":\"This workspace is currently locked.\"}"
+                .getBytes(StandardCharsets.UTF_8);
+        DataBuffer buffer = exchange.getResponse().bufferFactory().wrap(body);
+        return exchange.getResponse().writeWith(Mono.just(buffer));
+    }
+
     private Mono<Void> evaluateModulePermission(ServerWebExchange exchange, WebFilterChain chain,
             String path, String jsonPermissions) {
-        // 3. Thẩm định quyền ĐỘNG dựa trên JSON (logic module-permission gốc, không đổi)
         if (isForbiddenPath(path, jsonPermissions)) {
             log.warn("Blocking forbidden request for path={}", path);
             exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
@@ -161,6 +269,17 @@ public class AuthorizationFilter implements WebFilter {
 
     private boolean isTenantScopedPath(String path) {
         return TENANT_SCOPED_PATH_PREFIXES.stream().anyMatch(path::startsWith);
+    }
+
+    private String resolveUrlTenantId(String path) {
+        PathContainer container = PathContainer.parsePath(path);
+        for (PathPattern pattern : URL_TENANT_PATTERNS) {
+            PathPattern.PathMatchInfo info = pattern.matchAndExtract(container);
+            if (info != null) {
+                return info.getUriVariables().get("tenantId");
+            }
+        }
+        return null;
     }
 
 
@@ -192,15 +311,48 @@ public class AuthorizationFilter implements WebFilter {
                 });
     }
 
+    private Mono<String> fetchAndCacheTenantStatus(String tenantId, String cacheKey) {
+        return workspaceWebClient.get()
+                .uri(uriBuilder -> uriBuilder
+                        .path("/api/v1/tenant/{tenantId}/status")
+                        .build(tenantId))
+                .retrieve()
+                .bodyToMono(String.class)
+                .flatMap(body -> {
+                    String status = extractTenantStatus(body);
+                    if (status == null) {
+                        return Mono.error(new IllegalStateException(
+                                "Không đọc được trạng thái tenant từ workspace-service: " + body));
+                    }
+                    return redisTemplate.opsForValue()
+                            .set(cacheKey, status, TENANT_STATUS_CACHE_TTL)
+                            .onErrorResume(err -> {
+                                log.warn("Failed to set Redis cache for key={}: {}", cacheKey, err.getMessage());
+                                return Mono.just(true);
+                            })
+                            .thenReturn(status);
+                })
+                .onErrorResume(e -> {
+                    log.warn("Failed to fetch tenant status from workspace-service for tenantId={}: {}",
+                            tenantId, e.getMessage());
+                    return Mono.error(e);
+                });
+    }
+
+    private String extractTenantStatus(String responseBody) {
+        try {
+            return objectMapper.readTree(responseBody).path("status").asText(null);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private boolean isPublicPath(String path) {
         return path.startsWith("/api/v1/auth") ||
                path.startsWith("/api/v1/member/invitation/accept") ||
                path.startsWith("/api/v1/permissions");
     }
 
-    /**
-     * THẨM ĐỊNH QUYỀN ĐỘNG (GENERIC AUTHORIZATION EVALUATOR)
-     */
     private boolean isForbiddenPath(String path, String jsonPermissions) {
         if (jsonPermissions == null || jsonPermissions.isBlank() || jsonPermissions.equals("{}")) {
             return false;
@@ -219,7 +371,7 @@ public class AuthorizationFilter implements WebFilter {
                 String access = moduleNode.path("access").asText("");
                 if ("NONE".equalsIgnoreCase(access) || "OFF".equalsIgnoreCase(access)) {
                     log.warn("Access DENIED for path={} (module={}) due to access={}", path, moduleKey, access);
-                    return true; // Bị CẤM!
+                    return true;
                 }
             }
         } catch (Exception e) {
@@ -230,7 +382,6 @@ public class AuthorizationFilter implements WebFilter {
     }
 
     private String resolveModuleKey(String path) {
-        // Bỏ qua các endpoint cấp User (không thuộc phạm vi phân quyền Module của Tenant)
         if (path.equals("/api/v1/tenant") || path.startsWith("/api/v1/tenant/user/")) {
             return null;
         }

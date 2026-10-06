@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useToast } from "./status-toast";
 import { workspaceService, WorkspaceSettings } from "@/services/workspace.service";
+import { ApiError } from "@/services/api";
 
 export function GeneralSettings() {
   const { showToast, ToastComponent } = useToast();
@@ -29,6 +30,9 @@ export function GeneralSettings() {
 
   const [deleteConfirmName, setDeleteConfirmName] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deletionScheduled, setDeletionScheduled] = useState(false);
+
+  const [loadError, setLoadError] = useState<{ locked: boolean; message: string } | null>(null);
 
   useEffect(() => {
     const storedActiveId = localStorage.getItem("activeWorkspaceId");
@@ -42,11 +46,21 @@ export function GeneralSettings() {
 
   const loadSettings = async (tenantId: string) => {
     setLoading(true);
+    setLoadError(null);
     try {
       const data = await workspaceService.getSettings(tenantId);
       setSettings(data);
     } catch (err) {
       console.error("Failed to load settings:", err);
+      const locked =
+        err instanceof ApiError &&
+        !!err.data &&
+        typeof err.data === "object" &&
+        (err.data as { error?: unknown }).error === "TENANT_LOCKED";
+      setLoadError({
+        locked,
+        message: err instanceof ApiError ? err.message : "Failed to load workspace settings",
+      });
     } finally {
       setLoading(false);
     }
@@ -86,6 +100,7 @@ export function GeneralSettings() {
     try {
       await workspaceService.deleteWorkspace(activeTenantId, deleteConfirmName);
       showToast("Workspace scheduled for deletion in 14 days", "info");
+      setDeletionScheduled(true);
     } catch (err) {
       showToast("Failed to delete workspace. Check your name confirmation.", "error");
     } finally {
@@ -99,6 +114,46 @@ export function GeneralSettings() {
         <div className="flex items-center gap-2 text-xs">
           <div className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
           <span>Loading workspace settings...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (deletionScheduled) {
+    return (
+      <div className="flex h-full items-center justify-center bg-[#090a0d] px-8 text-center">
+        <div className="max-w-md space-y-2">
+          <h2 className="text-lg font-bold text-white">Workspace scheduled for deletion</h2>
+          <p className="text-sm text-slate-400">
+            This workspace will be permanently deleted after the retention window ends. Contact an
+            administrator before then if you want to restore it.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="flex h-full items-center justify-center bg-[#090a0d] px-8 text-center">
+        <div className="max-w-md space-y-3">
+          <h2 className="text-lg font-bold text-white">
+            {loadError.locked ? "This workspace is locked" : "Couldn't load workspace settings"}
+          </h2>
+          <p className="text-sm text-slate-400">
+            {loadError.locked
+              ? "An administrator has locked this workspace. Settings are unavailable until it's restored."
+              : loadError.message}
+          </p>
+          {!loadError.locked && (
+            <button
+              type="button"
+              onClick={() => loadSettings(activeTenantId)}
+              className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white hover:bg-white/10"
+            >
+              Retry
+            </button>
+          )}
         </div>
       </div>
     );

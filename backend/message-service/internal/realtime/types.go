@@ -8,4 +8,5 @@ type ClientCommand struct {
 type OutboundMessage struct {
 	Topic   string `json:"topic"`
 	Payload []byte `json:"payload"`
+	StaffOnly bool `json:"staffOnly"`
 }

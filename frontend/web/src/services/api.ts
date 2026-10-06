@@ -5,6 +5,7 @@ import axios, {
 } from "axios";
 import { useAuthStore } from "@/stores/auth-store";
 import { toast } from "@/components/ui/toast";
+import { ACCOUNT_SUSPENDED_CODE, type SessionEndReason } from "@/lib/session-notice";
 
 // ─── ApiResponse Wrapper ───
 export interface ApiResponse<T> {
@@ -70,11 +71,15 @@ const apiClient = axios.create({
 // dung 1 thu tu uu tien nhu useActiveWorkspace() (hooks/use-active-workspace.ts)
 // dang dung cho ca app de tranh lech pha.
 apiClient.interceptors.request.use((config) => {
-  const tenantId =
-    (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") : null) ||
-    useAuthStore.getState().user?.lastActiveTenantId;
-  if (tenantId) {
-    config.headers["X-Tenant-Id"] = tenantId;
+  const isAdminRequest = config.url?.startsWith("/admin");
+
+  if (!isAdminRequest) {
+    const tenantId =
+      (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") : null) ||
+      useAuthStore.getState().user?.lastActiveTenantId;
+    if (tenantId) {
+      config.headers["X-Tenant-Id"] = tenantId;
+    }
   }
 
   // Axios tự động xóa Content-Type khi body là FormData
@@ -116,9 +121,13 @@ function processQueue(error: AxiosError | null) {
 }
 
 /**
- * Chuyển hướng về login khi refresh token cũng hết hạn
+ * Chuyển hướng về login khi refresh token cũng hết hạn.
+ *
+ * Đ1 (docs/admin-frontend-plan.md): admin đang ở nhánh /admin phải về /admin/login, không
+ * phải /login của tenant — nếu không, một admin bị văng session sẽ thấy trang đăng nhập sai
+ * và mất bối cảnh mình đang ở khu vực nào.
  */
-function handleUnauthorized() {
+function handleUnauthorized(reason: SessionEndReason = "session-ended") {
   if (typeof window === "undefined") return;
 
   localStorage.removeItem("currentUser");
@@ -126,11 +135,15 @@ function handleUnauthorized() {
   useAuthStore.getState().clearUser();
 
   const currentPath = window.location.pathname;
+  const isAdminArea = currentPath.startsWith("/admin");
+  const loginPath = isAdminArea ? "/admin/login" : "/login";
   const isAuthPage =
-    currentPath.startsWith("/login") || currentPath.startsWith("/register");
+    currentPath.startsWith("/login") ||
+    currentPath.startsWith("/register") ||
+    currentPath.startsWith("/admin/login");
   if (!isAuthPage) {
     const currentUrl = window.location.pathname + window.location.search;
-    window.location.href = `/login?redirect=${encodeURIComponent(currentUrl)}`;
+    window.location.href = `${loginPath}?redirect=${encodeURIComponent(currentUrl)}&reason=${reason}`;
   }
 }
 
@@ -162,14 +175,21 @@ apiClient.interceptors.response.use(
         error.message || "Request failed"
       );
 
+      const isTenantLocked =
+        status === 403 && !!data && typeof data === "object" && (data as { error?: unknown }).error === "TENANT_LOCKED";
+
+      if (isTenantLocked && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent("tenant-locked", { detail: { message } }));
+      }
+
       // Hiển thị thông báo khi bị chặn phân quyền (403 Forbidden)
-      if (status === 403) {
+      if (status === 403 && !isTenantLocked) {
         if (typeof window !== "undefined" && !window.location.pathname.includes("/accept-invite")) {
           const displayMsg =
             message && message !== "Unauthorized" && !message.includes("Request failed")
               ? message
               : "You do not have permission to access or perform this action!";
-          
+
           // Chống trùng lặp thông báo trong vòng 1 giây
           const now = Date.now();
           if (now - lastToastTime > 1000 || displayMsg !== lastToastMessage) {
@@ -207,7 +227,11 @@ apiClient.interceptors.response.use(
     } catch (refreshError) {
       // Refresh thất bại → reject tất cả request đang đợi → redirect login
       processQueue(refreshError as AxiosError);
-      handleUnauthorized();
+
+      const refreshBody = (refreshError as AxiosError)?.response?.data as { status?: number } | undefined;
+      handleUnauthorized(
+        refreshBody?.status === ACCOUNT_SUSPENDED_CODE ? "account-suspended" : "session-ended"
+      );
 
       const status = (refreshError as AxiosError)?.response?.status || 401;
       return Promise.reject(
