@@ -70,6 +70,7 @@ public class FacebookService {
     private final ConversationClient conversationClient;
     private final FacebookApiClient facebookApiClient;
     private final MessageClient messageClient;
+    private final FacebookMediaStorageService facebookMediaStorageService;
     private final ChannelDeliveryTracker deliveryTracker;
     private final ChannelConversationBindingRepository bindingRepository;
     private final WebhookRateLimiter rateLimiter;
@@ -427,7 +428,7 @@ public class FacebookService {
             payload.put("facebookReplyToMid", firstNonBlank(facebookMessage.getReplyTo().getMid(), ""));
         }
 
-        List<Map<String, Object>> attachments = toMessageAttachments(facebookMessage);
+        List<Map<String, Object>> attachments = toMessageAttachments(channel, facebookMessage);
         if (!attachments.isEmpty()) {
             payload.put("facebookAttachments", attachments);
         }
@@ -530,7 +531,7 @@ public class FacebookService {
         return UNSUPPORTED_CONTENT_PLACEHOLDER;
     }
 
-    private List<Map<String, Object>> toMessageAttachments(FacebookMessage message) {
+    private List<Map<String, Object>> toMessageAttachments(TenantChannel channel, FacebookMessage message) {
         if (message == null || message.getAttachments() == null || message.getAttachments().isEmpty()) {
             return List.of();
         }
@@ -540,7 +541,8 @@ public class FacebookService {
             if (attachment == null) {
                 continue;
             }
-            Map<String, Object> payload = attachment.getPayload() != null ? attachment.getPayload() : Map.of();
+            Map<String, Object> payload = attachment.getPayload() != null
+                    ? new LinkedHashMap<>(attachment.getPayload()) : new LinkedHashMap<>();
             String type = firstNonBlank(attachment.getType(), "file");
             String url = stringValue(payload.get("url"));
             Map<String, Object> mapped = new LinkedHashMap<>();
@@ -556,6 +558,25 @@ public class FacebookService {
             mapped.put("facebook_type", type);
             mapped.put("attachment_kind", facebookAttachmentKind(type));
             mapped.put("facebook_payload", payload);
+            if ("audio".equalsIgnoreCase(type) && url != null && !url.isBlank()) {
+                try {
+                    FacebookMediaStorageService.StoredMedia stored = facebookMediaStorageService.copyAudio(url,
+                            channel.getTenantId(), channel.getId(), firstNonBlank(message.getMid(), "unknown"));
+                    mapped.put("file_url", stored.fileUrl());
+                    mapped.put("storage_key", stored.storageKey());
+                    mapped.put("mime_type", stored.mimeType());
+                    mapped.put("file_size_byte", stored.size());
+                    mapped.put("upload_status", "READY");
+                    payload.remove("url");
+                } catch (RuntimeException ex) {
+                    mapped.put("upload_status", "FAILED");
+                    mapped.put("upload_error", "Không thể lưu âm thanh từ Facebook.");
+                    mapped.put("file_url", "");
+                    payload.remove("url");
+                    log.warn("Could not persist Facebook audio channelId={} mid={}: {}", channel.getId(),
+                            message.getMid(), ex.getMessage());
+                }
+            }
             attachments.add(mapped);
         }
         return attachments;

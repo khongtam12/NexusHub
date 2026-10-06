@@ -42,6 +42,8 @@ class FacebookServiceTest {
     @Mock
     private MessageClient messageClient;
     @Mock
+    private FacebookMediaStorageService facebookMediaStorageService;
+    @Mock
     private ChannelDeliveryTracker deliveryTracker;
     @Mock
     private ChannelConversationBindingRepository bindingRepository;
@@ -165,6 +167,43 @@ class FacebookServiceTest {
                 .containsEntry("senderName", "Van Chuong")
                 .containsEntry("senderAvatar", "https://example.test/avatar.jpg")
                 .containsEntry("facebookMid", "mid-1");
+    }
+
+    @Test
+    void handleInbound_voiceFacebook_duocSaoChepSangStorageTruocKhiLuuMessage() {
+        when(tenantChannelRepository.findById("fb-1")).thenReturn(Optional.of(channel()));
+        when(deliveryTracker.claimInboundEvent("fb-1", "mid-audio")).thenReturn(true);
+        when(contactClient.getOrCreateGuestContact(org.mockito.ArgumentMatchers.any())).thenReturn("contact-1");
+        when(conversationClient.getOrCreateActiveConversation("contact-1", ChannelType.FB_MESSENGER.name(),
+                "tenant-1", "fb-1")).thenReturn("conversation-1");
+        when(messageClient.saveMessage(org.mockito.ArgumentMatchers.any())).thenReturn(Map.of("id", "message-audio"));
+        when(facebookMediaStorageService.copyAudio("https://lookaside.fbsbx.com/voice", "tenant-1", "fb-1", "mid-audio"))
+                .thenReturn(new FacebookMediaStorageService.StoredMedia("https://cdn.example/voice.ogg",
+                        "facebook/tenant-1/fb-1/mid-audio/voice.ogg", "audio/ogg", 1234));
+
+        facebookService.handleInbound("fb-1", FacebookWebhookPayload.builder()
+                .object("page")
+                .entry(List.of(FacebookEntry.builder().id("page-1")
+                        .messaging(List.of(FacebookMessaging.builder()
+                                .sender(FacebookParty.builder().id("psid-1").build())
+                                .recipient(FacebookParty.builder().id("page-1").build())
+                                .timestamp(1791120000000L)
+                                .message(FacebookMessage.builder().mid("mid-audio")
+                                        .attachments(List.of(FacebookAttachment.builder().type("audio")
+                                                .payload(Map.of("url", "https://lookaside.fbsbx.com/voice")).build()))
+                                        .build())
+                                .build())).build()))
+                .build());
+
+        ArgumentCaptor<SaveMessageRequest> captor = ArgumentCaptor.forClass(SaveMessageRequest.class);
+        verify(messageClient).saveMessage(captor.capture());
+        Map<String, Object> attachment = captor.getValue().getAttachments().get(0);
+        assertThat(attachment).containsEntry("file_url", "https://cdn.example/voice.ogg")
+                .containsEntry("storage_key", "facebook/tenant-1/fb-1/mid-audio/voice.ogg")
+                .containsEntry("mime_type", "audio/ogg")
+                .containsEntry("file_size_byte", 1234L)
+                .containsEntry("upload_status", "READY");
+        assertThat(((Map<?, ?>) attachment.get("facebook_payload")).get("url")).isNull();
     }
 
     @Test

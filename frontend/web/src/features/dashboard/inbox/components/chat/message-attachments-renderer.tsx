@@ -54,11 +54,18 @@ const isVideoAttachment = (att: Attachment) =>
   (att.mime_type?.startsWith("video/") ||
     /\.(mp4|webm|mov)$/i.test(att.file_name || ""));
 
+const isAudioAttachment = (att: Attachment) =>
+  !isBodyInlineAttachment(att) &&
+  (attachmentKind(att) === "audio" ||
+    att.mime_type?.startsWith("audio/") ||
+    /\.(mp3|ogg|wav|m4a|webm)$/i.test(att.file_name || ""));
+
 const isDocumentAttachment = (att: Attachment) =>
   !isBodyInlineAttachment(att) &&
   !isStickerAttachment(att) &&
   !att.mime_type?.startsWith("image/") &&
   !att.mime_type?.startsWith("video/") &&
+  !isAudioAttachment(att) &&
   !/\.(png|jpg|jpeg|gif|webp|svg|mp4|webm|mov)$/i.test(att.file_name || "");
 
 const isGeneratedFacebookFileName = (name?: string) =>
@@ -94,6 +101,7 @@ export function MessageAttachmentsRenderer({
   const stickerAttachments = attachments.filter(isStickerAttachment);
   const imageAttachments = attachments.filter(isImageAttachment);
   const videoAttachments = attachments.filter(isVideoAttachment);
+  const audioAttachments = attachments.filter(isAudioAttachment);
   const documentAttachments = attachments.filter(isDocumentAttachment);
 
   if (attachments.length === 0) {
@@ -196,6 +204,8 @@ export function MessageAttachmentsRenderer({
         <div className="space-y-2">
           {videoAttachments.map((att) => {
             const fileUrl = getFileUrl(att, s3BaseUrl);
+            const isFacebookVideo = att.facebook_type?.toLowerCase() === "video";
+            const videoLabel = displayFileName(att);
             return (
               <div
                 key={att.id || att.file_name}
@@ -205,8 +215,8 @@ export function MessageAttachmentsRenderer({
                   <source src={fileUrl} type={att.mime_type || "video/mp4"} />
                   Your browser does not support video.
                 </video>
-                <div className="px-3 py-2 text-xs flex items-center justify-between gap-3">
-                  <div className="truncate font-semibold">{displayFileName(att)}</div>
+                <div className={`px-3 py-2 text-xs flex items-center gap-3 ${isFacebookVideo ? "justify-end" : "justify-between"}`}>
+                  {!isFacebookVideo && <div className="truncate font-semibold">{videoLabel}</div>}
                   {fileUrl && (
                     <a
                       href={fileUrl}
@@ -218,6 +228,38 @@ export function MessageAttachmentsRenderer({
                     </a>
                   )}
                 </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {audioAttachments.length > 0 && (
+        <div className="space-y-2">
+          {audioAttachments.map((att, index) => {
+            const fileUrl = getFileUrl(att, s3BaseUrl);
+            const failed = att.upload_status === "FAILED";
+            const isFacebookVoice = att.facebook_type?.toLowerCase() === "audio";
+            const audioLabel = displayFileName(att);
+            return (
+              <div key={att.id || index} className="rounded-xl border border-white/10 bg-black/30 p-3">
+                {!isFacebookVoice && (audioLabel || formatFileSize(att.file_size_byte)) && (
+                  <div className="mb-2 flex items-center gap-2 text-xs font-semibold">
+                    <span aria-hidden="true">🎙️</span>
+                    {audioLabel && <span className="truncate">{audioLabel}</span>}
+                    {formatFileSize(att.file_size_byte) && <span className="ml-auto opacity-60">{formatFileSize(att.file_size_byte)}</span>}
+                  </div>
+                )}
+                {failed ? (
+                  <p className="text-xs text-rose-300">Không thể tải tin nhắn thoại từ Facebook.</p>
+                ) : fileUrl ? (
+                  <audio controls preload="metadata" className="w-full">
+                    <source src={fileUrl} type={att.mime_type || "audio/mpeg"} />
+                    Trình duyệt không hỗ trợ phát âm thanh.
+                  </audio>
+                ) : (
+                  <p className="text-xs opacity-60">Đang chuẩn bị tin nhắn thoại…</p>
+                )}
               </div>
             );
           })}

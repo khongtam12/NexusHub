@@ -17,6 +17,8 @@ export interface Attachment {
   inline?: boolean;
   facebook_type?: string;
   attachment_kind?: "image" | "sticker" | "video" | "audio" | "file" | string;
+  upload_status?: "READY" | "FAILED" | string;
+  upload_error?: string;
   facebook_payload?: Record<string, unknown>;
 }
 

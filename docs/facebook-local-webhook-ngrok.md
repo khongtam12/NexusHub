@@ -2,7 +2,17 @@
 
 Use this when running NexusHub locally and you need Meta to send Messenger webhook events to your machine.
 
-## 1. Start the API gateway
+## 1. Start Docker services
+
+Cloudflare Tunnel is not required for local Messenger testing. Start Docker normally:
+
+```powershell
+docker compose up -d --build
+```
+
+`api-gateway` publishes `${GATEWAY_PORT}` on the host (normally `8080`).
+
+## 2. Start ngrok against the API gateway
 
 The tunnel must point to the gateway, not directly to `channel-service`.
 
@@ -16,26 +26,24 @@ Copy the HTTPS forwarding URL, for example:
 https://abc.ngrok-free.app
 ```
 
-## 2. Configure channel-service
+## 3. Configure Facebook values
 
 Set the public webhook base URL to the ngrok HTTPS URL.
 
 ```env
 FACEBOOK_WEBHOOK_PUBLIC_URL=https://abc.ngrok-free.app
 FACEBOOK_WEBHOOK_VERIFY_TOKEN=nexushub_fb_webhook_verify
-FACEBOOK_OAUTH_REDIRECT_URI=http://localhost:8080/api/v1/public/facebook/oauth/callback
+FACEBOOK_OAUTH_REDIRECT_URI=https://abc.ngrok-free.app/api/v1/public/facebook/oauth/callback
 FACEBOOK_OAUTH_SCOPES=pages_show_list,pages_messaging,pages_manage_metadata,business_management
 ```
 
-Restart `channel-service` after changing the value.
-
-If using Docker Compose, rebuild/restart `channel-service` after updating `.env`.
+Restart `channel-service` after changing the values.
 
 ```powershell
 docker compose up -d --build channel-service api-gateway
 ```
 
-## 3. Configure Meta Developers webhook
+## 4. Configure Meta Developers webhook
 
 ```text
 Callback URL:
@@ -55,7 +63,7 @@ messages
 messaging_postbacks
 ```
 
-## 4. Verify locally
+## 5. Verify locally
 
 Before saving in Meta, verify the endpoint through the gateway:
 
@@ -69,7 +77,7 @@ Expected response:
 123
 ```
 
-## 5. Debug incoming requests
+## 6. Debug incoming requests
 
 When Meta calls the webhook, `channel-service` logs:
 
@@ -86,3 +94,9 @@ http://127.0.0.1:4040
 ```
 
 If no request appears in ngrok, Meta has not called your webhook URL.
+
+## Stop local testing
+
+Stop ngrok with `Ctrl+C`. Docker services can remain running, but Facebook cannot reach the
+local webhook until ngrok is started again. For server deployment, use a stable HTTPS domain with
+a reverse proxy or the optional Cloudflare Tunnel profile instead of ngrok.
