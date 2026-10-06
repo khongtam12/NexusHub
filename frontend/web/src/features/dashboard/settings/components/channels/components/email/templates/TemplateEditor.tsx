@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import {
     Pencil,
@@ -254,7 +254,7 @@ export function TemplateEditor({
             // style={{ backgroundColor: activeMeta.accent }}
             />
 
-            {/* Ã¢â€â‚¬Ã¢â€â‚¬ Editor Header Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */}
+            {/* Editor Header */}
             <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#242838] bg-[#141824]">
                 <div className="flex items-center gap-3">
                     <div className="flex items-center gap-2">
@@ -269,7 +269,7 @@ export function TemplateEditor({
                                 {selected ? selected.name : "New Email Template"}
                             </h3>
                             <p className="text-[10px] text-slate-400">
-                                {selected ? `ID: ${selected.id.slice(0, 8)}â€¦` : "Create custom automated response"}
+                                {selected ? `ID: ${selected.id.slice(0, 8)}...` : "Create custom automated response"}
                             </p>
                         </div>
                     </div>
@@ -314,7 +314,7 @@ export function TemplateEditor({
                 </div>
             </div>
 
-            {/* Ã¢â€â‚¬Ã¢â€â‚¬ EDIT TAB Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */}
+            {/* Edit Tab */}
             {editorTab === "edit" && (
                 <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
                     {/* Row 1: Name + Type */}
@@ -365,7 +365,7 @@ export function TemplateEditor({
                                 ))}
                             </div>
                             <p className="mt-1.5 text-[10px] text-slate-500">
-                                Chon "General" neu template co the dung cho nhieu loai trigger khac nhau.
+                                Chon &quot;General&quot; neu template co the dung cho nhieu loai trigger khac nhau.
                             </p>
                         </div>
                     )}
@@ -501,7 +501,7 @@ export function TemplateEditor({
                 </div>
             )}
 
-            {/* Ã¢â€â‚¬Ã¢â€â‚¬ PREVIEW TAB Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */}
+            {/* Preview Tab */}
             {editorTab === "preview" && (
                 <div className="flex-1 overflow-y-auto px-6 py-5">
                     {/* Sample-data badge */}
@@ -562,7 +562,7 @@ export function TemplateEditor({
                 </div>
             )}
 
-            {/* Ã¢â€â‚¬Ã¢â€â‚¬ Action Bar Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬ */}
+            {/* Action Bar */}
             <div className="flex items-center justify-between px-6 py-4 border-t border-[#242838] bg-[#0E1018]">
                 {/* Left: Save + Cancel */}
                 <div className="flex items-center gap-3">

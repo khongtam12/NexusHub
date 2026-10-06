@@ -1,6 +1,7 @@
 package iuh.fit.channelservice.util;
 
 import iuh.fit.channelservice.exception.ChannelApiException;
+import iuh.fit.channelservice.exception.FacebookApiException;
 import iuh.fit.channelservice.exception.TelegramApiException;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -39,6 +40,16 @@ class FailureClassifierTest {
         assertThat(FailureClassifier.isPermanentFailure(new ChannelApiException("x", 429, 10))).isFalse();
         assertThat(FailureClassifier.isPermanentFailure(new ChannelApiException("mất mạng", new java.io.IOException())))
                 .isFalse();
+    }
+
+    @Test
+    void facebookTokenHoacQuyenKhongHopLe_laLoiVinhVien() {
+        for (int code : new int[] {10, 100, 190, 200}) {
+            assertThat(FailureClassifier.isPermanentFailure(new FacebookApiException("x", code)))
+                    .as("mã %d", code)
+                    .isTrue();
+        }
+        assertThat(FailureClassifier.isPermanentFailure(new FacebookApiException("x", 613))).isFalse();
     }
 
     @Test

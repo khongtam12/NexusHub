@@ -9,6 +9,7 @@ import { AssignmentsSettings } from "@/features/dashboard/inbox/components/assig
 import { TagSettings } from "@/features/dashboard/settings/components/data/tag-settings";
 import { AttributeDefinitionSettings } from "@/features/dashboard/settings/components/data/attribute-definition-settings";
 import { EmailSettings } from "@/features/dashboard/settings/components/channels/EmailSettings";
+import { FacebookSettings } from "@/features/dashboard/settings/components/channels/FacebookSettings";
 
 
 interface PageProps {
@@ -49,6 +50,9 @@ export default async function SettingsPage({ searchParams }: PageProps) {
   }
   if (tab === "telegram") {
     return <TelegramSettings />;
+  }
+  if (tab === "facebook") {
+    return <FacebookSettings />;
   }
   if (tab === "team-inbox") {
     return <TeamInboxSettings />;

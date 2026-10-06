@@ -234,6 +234,12 @@ services:
       # Để trống là bình thường cho tới khi có domain HTTPS công khai; chỉ tính năng
       # Telegram cần giá trị này, service vẫn khởi động sạch khi thiếu.
       TELEGRAM_WEBHOOK_PUBLIC_URL: ${TELEGRAM_WEBHOOK_PUBLIC_URL}
+      FACEBOOK_APP_ID: ${FACEBOOK_APP_ID}
+      FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET}
+      FACEBOOK_OAUTH_REDIRECT_URI: ${FACEBOOK_OAUTH_REDIRECT_URI}
+      FACEBOOK_WEBHOOK_PUBLIC_URL: ${FACEBOOK_WEBHOOK_PUBLIC_URL}
+      FACEBOOK_WEBHOOK_VERIFY_TOKEN: ${FACEBOOK_WEBHOOK_VERIFY_TOKEN}
+      FACEBOOK_OAUTH_SCOPES: ${FACEBOOK_OAUTH_SCOPES:-pages_show_list,pages_messaging,pages_manage_metadata,business_management}
       CHANNEL_SECRET_ENCRYPTION_KEY: ${CHANNEL_SECRET_ENCRYPTION_KEY}
       INTERNAL_ADMIN_SHARED_SECRET: ${INTERNAL_ADMIN_SHARED_SECRET}
     depends_on:

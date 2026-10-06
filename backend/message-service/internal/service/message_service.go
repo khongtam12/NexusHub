@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	goredis "github.com/redis/go-redis/v9"
 	"iuh.fit/message-service/internal/domain"
+	"iuh.fit/message-service/internal/dto"
 	redisPkg "iuh.fit/message-service/pkg"
 )
 
@@ -44,6 +46,14 @@ func (s *messageService) GetConversationMessagesByContact(ctx context.Context, c
 		HasMore:    hasMore,
 		NextCursor: nextCursor,
 	}, nil
+}
+
+func (s *messageService) FindByChannelMessageID(ctx context.Context, tenantID string, channelMessageID string) (*domain.Message, error) {
+	return s.messageRepo.FindByChannelMessageID(ctx, tenantID, channelMessageID)
+}
+
+func (s *messageService) FindByID(ctx context.Context, messageID string) (*domain.Message, error) {
+	return s.messageRepo.FindByID(ctx, messageID)
 }
 
 func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (*domain.Message, error) {
@@ -162,6 +172,13 @@ func (s *messageService) GetConversationMessages(ctx context.Context, conversati
 	}, nil
 }
 
+func (s *messageService) UpdateChannelMessageID(ctx context.Context, messageID string, channelMessageID string) error {
+	if messageID == "" || channelMessageID == "" {
+		return fmt.Errorf("messageID and channelMessageID are required")
+	}
+	return s.messageRepo.UpdateChannelMessageID(ctx, messageID, channelMessageID)
+}
+
 func (s *messageService) UpdateStatus(ctx context.Context, messageID string, status domain.DeliveryStatus) error {
 	conversationID, err := s.messageRepo.UpdateStatus(ctx, messageID, status)
 	if err != nil {
@@ -173,7 +190,7 @@ func (s *messageService) UpdateStatus(ctx context.Context, messageID string, sta
 	return nil
 }
 
-func (s *messageService) ToggleReaction(ctx context.Context, messageID string, reaction domain.Reaction) ([]domain.Reaction, string, error) {
+func (s *messageService) ToggleReaction(ctx context.Context, messageID string, reaction domain.Reaction, senderType string, source string) ([]domain.Reaction, string, error) {
 	reactions, conversationID, err := s.messageRepo.ToggleReaction(ctx, messageID, reaction)
 	if err != nil {
 		return nil, "", err
@@ -182,6 +199,58 @@ func (s *messageService) ToggleReaction(ctx context.Context, messageID string, r
 	if s.realtime != nil {
 		s.realtime.BroadcastReactionUpdated(messageID, conversationID, reactions)
 	}
+	s.publishReactionChanged(ctx, messageID, conversationID, reaction, "toggle", reactions, senderType, source)
 
 	return reactions, conversationID, nil
+}
+
+func (s *messageService) SetReaction(ctx context.Context, messageID string, reaction domain.Reaction, remove bool, senderType string, source string) ([]domain.Reaction, string, error) {
+	reactions, conversationID, err := s.messageRepo.SetReaction(ctx, messageID, reaction, remove)
+	if err != nil {
+		return nil, "", err
+	}
+
+	if s.realtime != nil {
+		s.realtime.BroadcastReactionUpdated(messageID, conversationID, reactions)
+	}
+	action := "react"
+	if remove {
+		action = "unreact"
+	}
+	s.publishReactionChanged(ctx, messageID, conversationID, reaction, action, reactions, senderType, source)
+
+	return reactions, conversationID, nil
+}
+
+func (s *messageService) publishReactionChanged(ctx context.Context, messageID string, conversationID string, reaction domain.Reaction, action string, reactions []domain.Reaction, senderType string, source string) {
+	if s.publisher == nil {
+		return
+	}
+	if !strings.EqualFold(senderType, "AGENT") && !strings.EqualFold(source, "agent") {
+		return
+	}
+	if action == "toggle" {
+		action = "unreact"
+		for _, item := range reactions {
+			if item.UserID == reaction.UserID && item.Emoji == reaction.Emoji {
+				action = "react"
+				break
+			}
+		}
+	}
+	event := dto.MessageReactionChangedEvent{
+		Type:           "message.reaction_changed",
+		MessageID:      messageID,
+		ConversationID: conversationID,
+		UserID:         reaction.UserID,
+		UserName:       reaction.UserName,
+		UserAvatar:     reaction.UserAvatar,
+		SenderType:     "AGENT",
+		Emoji:          reaction.Emoji,
+		Action:         action,
+		Reactions:      reactions,
+	}
+	if err := s.publisher.PublishMessageReactionChanged(ctx, event); err != nil {
+		log.Printf("Chua publish duoc su kien reaction messageId=%s action=%s: %v", messageID, action, err)
+	}
 }

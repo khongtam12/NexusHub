@@ -23,8 +23,13 @@ func NewMessageController(r *gin.Engine, svc domain.MessageService) {
 		api.POST("", ctrl.SendMessage)
 		api.GET("/conversation/:conversationId", ctrl.GetMessages)
 		api.GET("/conversation/:conversationId/portal", ctrl.GetMessagesByContact)
+		api.GET("/by-channel-message-id", ctrl.GetByChannelMessageID)
+		api.GET("/by-id/:messageId", ctrl.GetByID)
+		api.PATCH("/:messageId/channel-message-id", ctrl.UpdateChannelMessageID)
+		api.POST("/:messageId/channel-message-id", ctrl.UpdateChannelMessageID)
 		api.PATCH("/:messageId/status", ctrl.UpdateStatus)
 		api.POST("/:messageId/reactions", ctrl.ToggleReaction)
+		api.POST("/:messageId/reactions/set", ctrl.SetReaction)
 	}
 }
 
@@ -79,6 +84,66 @@ func (h *MessageController) GetMessagesByContact(c *gin.Context) {
 	response.Success(c, msgPage)
 }
 
+func (h *MessageController) GetByID(c *gin.Context) {
+	messageID := c.Param("messageId")
+	if messageID == "" {
+		response.Error(c, http.StatusBadRequest, "messageId là bắt buộc", nil)
+		return
+	}
+
+	msg, err := h.service.FindByID(c.Request.Context(), messageID)
+	if err != nil {
+		response.Error(c, http.StatusNotFound, "Không tìm thấy tin nhắn", err)
+		return
+	}
+
+	response.Success(c, msg)
+}
+
+func (h *MessageController) GetByChannelMessageID(c *gin.Context) {
+	tenantID := c.Query("tenant_id")
+	if tenantID == "" {
+		tenantID = c.Query("tenantId")
+	}
+	channelMessageID := c.Query("channel_message_id")
+	if channelMessageID == "" {
+		channelMessageID = c.Query("channelMessageId")
+	}
+	if tenantID == "" || channelMessageID == "" {
+		response.Error(c, http.StatusBadRequest, "tenant_id và channel_message_id là bắt buộc", nil)
+		return
+	}
+
+	msg, err := h.service.FindByChannelMessageID(c.Request.Context(), tenantID, channelMessageID)
+	if err != nil {
+		response.Error(c, http.StatusNotFound, "Không tìm thấy tin nhắn", err)
+		return
+	}
+
+	response.Success(c, msg)
+}
+
+func (h *MessageController) UpdateChannelMessageID(c *gin.Context) {
+	messageID := c.Param("messageId")
+	var req struct {
+		ChannelMessageID string `json:"channel_message_id" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "channel_message_id không hợp lệ", err)
+		return
+	}
+
+	if err := h.service.UpdateChannelMessageID(c.Request.Context(), messageID, req.ChannelMessageID); err != nil {
+		response.Error(c, http.StatusInternalServerError, "Lỗi khi cập nhật channel_message_id", err)
+		return
+	}
+
+	response.Success(c, gin.H{
+		"message_id":         messageID,
+		"channel_message_id": req.ChannelMessageID,
+	})
+}
+
 func (h *MessageController) UpdateStatus(c *gin.Context) {
 	messageID := c.Param("messageId")
 	var req dto.UpdateStatusRequest
@@ -103,6 +168,8 @@ func (h *MessageController) ToggleReaction(c *gin.Context) {
 		UserID     string `json:"user_id" binding:"required"`
 		UserAvatar string `json:"user_avatar"`
 		UserName   string `json:"user_name"`
+		SenderType string `json:"sender_type"`
+		Source     string `json:"source"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.Error(c, http.StatusBadRequest, "dữ liệu không hợp lệ", err)
@@ -110,12 +177,49 @@ func (h *MessageController) ToggleReaction(c *gin.Context) {
 	}
 
 	reaction := domain.Reaction{
-		Emoji:     req.Emoji,
-		UserID:    req.UserID,
-		UserName:  req.UserName,
-		CreatedAt: time.Now().UTC(),
+		Emoji:      req.Emoji,
+		UserID:     req.UserID,
+		UserName:   req.UserName,
+		UserAvatar: req.UserAvatar,
+		CreatedAt:  time.Now().UTC(),
 	}
-	reactions, conversationID, err := h.service.ToggleReaction(c.Request.Context(), messageID, reaction)
+	reactions, conversationID, err := h.service.ToggleReaction(c.Request.Context(), messageID, reaction, req.SenderType, req.Source)
+	if err != nil {
+		response.Error(c, http.StatusInternalServerError, "Lỗi khi cập nhật cảm xúc", err)
+		return
+	}
+	response.Success(c, gin.H{
+		"message_id":      messageID,
+		"reactions":       reactions,
+		"conversation_id": conversationID,
+	})
+}
+
+func (h *MessageController) SetReaction(c *gin.Context) {
+	messageID := c.Param("messageId")
+	var req struct {
+		Emoji      string `json:"emoji" binding:"required"`
+		UserID     string `json:"user_id" binding:"required"`
+		UserAvatar string `json:"user_avatar"`
+		UserName   string `json:"user_name"`
+		Action     string `json:"action"`
+		SenderType string `json:"sender_type"`
+		Source     string `json:"source"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "dữ liệu không hợp lệ", err)
+		return
+	}
+
+	remove := req.Action == "unreact" || req.Action == "remove"
+	reaction := domain.Reaction{
+		Emoji:      req.Emoji,
+		UserID:     req.UserID,
+		UserName:   req.UserName,
+		UserAvatar: req.UserAvatar,
+		CreatedAt:  time.Now().UTC(),
+	}
+	reactions, conversationID, err := h.service.SetReaction(c.Request.Context(), messageID, reaction, remove, req.SenderType, req.Source)
 	if err != nil {
 		response.Error(c, http.StatusInternalServerError, "Lỗi khi cập nhật cảm xúc", err)
 		return

@@ -181,9 +181,15 @@ export function useInboxMessages({
     messages.forEach((msg) => {
       if (msg.attachments && msg.attachments.length > 0) {
         msg.attachments.forEach((att, idx) => {
+          const attachmentKind = (att.attachment_kind || att.facebook_type || "").toLowerCase();
+          const isSticker =
+            attachmentKind === "sticker" ||
+            att.file_name?.toLowerCase().includes("sticker") ||
+            Boolean(att.facebook_payload?.sticker_id);
           const isImage =
-            att.mime_type?.startsWith("image/") ||
-            /\.(png|jpg|jpeg|gif|webp|svg)$/i.test(att.file_name || "");
+            !isSticker &&
+            (att.mime_type?.startsWith("image/") ||
+              /\.(png|jpg|jpeg|gif|webp|svg)$/i.test(att.file_name || ""));
 
           if (isImage) {
             const fileUrl =
@@ -196,7 +202,9 @@ export function useInboxMessages({
               list.push({
                 id: att.id || `${msg.id}-${idx}`,
                 url: fileUrl,
-                fileName: att.file_name,
+                fileName: /^facebook-(file|image|sticker|video|audio)-\d+/i.test(att.file_name || "")
+                  ? undefined
+                  : att.file_name,
                 senderName: msg.sender_name || (msg.sender_type === "CUSTOMER" ? "Customer" : "Agent"),
                 sentAt: formatTimestamp(msg.sent_at),
               });
@@ -393,7 +401,7 @@ export function useInboxMessages({
   }, [replyText, selectedConvId, user, replyingToMessage, selectedConversation, setRealConversations]);
 
   const handleToggleReaction = useCallback(async (messageId: string, emoji: string) => {
-    const userId = user?.id || currentAgentId;
+    const userId = user?.id || currentAgentId || user?.email || "agent-current";
     const userName =
       user?.name ||
       (user?.firstName || user?.lastName
@@ -403,6 +411,12 @@ export function useInboxMessages({
       "Agent";
 
     const userAvatar = user?.avatarUrl || (user as unknown as Record<string, string>)?.avatar || "";
+    const currentMessage = messages.find((msg) => msg.id === messageId);
+    const reactionAction: "react" | "unreact" = currentMessage?.reactions?.some(
+      (r) => r.user_id === userId && r.emoji === emoji
+    )
+      ? "unreact"
+      : "react";
 
     setMessages((prev) =>
       prev.map((msg) => {
@@ -435,17 +449,20 @@ export function useInboxMessages({
         emoji,
         userId,
         userName,
-        userAvatar
+        userAvatar,
+        reactionAction
       );
-      setMessages((prev) =>
-        prev.map((msg) =>
-          msg.id === messageId ? { ...msg, reactions: updatedReactions } : msg
-        )
-      );
+      if (updatedReactions) {
+        setMessages((prev) =>
+          prev.map((msg) =>
+            msg.id === messageId ? { ...msg, reactions: updatedReactions } : msg
+          )
+        );
+      }
     } catch (err) {
       console.error("Lỗi khi thả cảm xúc:", err);
     }
-  }, [user, currentAgentId]);
+  }, [user, currentAgentId, messages]);
 
   const handleJumpToQuotedMessage = useCallback(async (targetMessageId: string) => {
     if (!targetMessageId) return;

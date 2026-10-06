@@ -1,11 +1,14 @@
 package iuh.fit.channelservice.controller;
 
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
+import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
 import iuh.fit.channelservice.dto.request.UpdateChannelRequest;
 import iuh.fit.channelservice.dto.response.ChannelStatusResponse;
 import iuh.fit.channelservice.dto.response.EmailChannelStatusResponse;
 import iuh.fit.channelservice.dto.response.EmailChannelVerificationResponse;
 import iuh.fit.channelservice.dto.response.EmailChannelResponse;
+import iuh.fit.channelservice.dto.response.FacebookConnectionResponse;
+import iuh.fit.channelservice.dto.response.FacebookOAuthStartResponse;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
 import iuh.fit.channelservice.service.ChannelService;
@@ -112,6 +115,27 @@ public class ChannelController {
             @RequestHeader(TENANT_HEADER) String tenantId,
             @PathVariable String id){
         return ResponseEntity.ok(channelService.reconnectTelegram(id, tenantId));
+    }
+
+    @GetMapping("/{id}/facebook/connection")
+    public ResponseEntity<FacebookConnectionResponse> getFacebookConnection(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id){
+        return ResponseEntity.ok(channelService.getFacebookConnection(id, tenantId));
+    }
+
+    @PostMapping("/{id}/facebook/reconnect")
+    public ResponseEntity<FacebookConnectionResponse> reconnectFacebook(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id){
+        return ResponseEntity.ok(channelService.reconnectFacebook(id, tenantId));
+    }
+
+    @PostMapping("/facebook/oauth/start")
+    public ResponseEntity<FacebookOAuthStartResponse> startFacebookOAuth(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestBody(required = false) FacebookOAuthStartRequest request) {
+        return ResponseEntity.ok(channelService.startFacebookOAuth(request, tenantId));
     }
 
     @GetMapping("/verify-email")

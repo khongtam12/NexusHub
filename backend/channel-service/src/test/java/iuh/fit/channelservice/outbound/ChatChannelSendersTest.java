@@ -1,6 +1,7 @@
 package iuh.fit.channelservice.outbound;
 
 import iuh.fit.channelservice.model.ChannelType;
+import iuh.fit.channelservice.service.FacebookService;
 import iuh.fit.channelservice.service.TelegramService;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -15,12 +16,16 @@ import static org.mockito.Mockito.verify;
 class ChatChannelSendersTest {
 
     private final TelegramService telegramService = Mockito.mock(TelegramService.class);
-    private final ChatChannelSenders senders = new ChatChannelSenders(List.of(new TelegramChatSender(telegramService)));
+    private final FacebookService facebookService = Mockito.mock(FacebookService.class);
+    private final ChatChannelSenders senders = new ChatChannelSenders(List.of(
+            new TelegramChatSender(telegramService),
+            new FacebookChatSender(facebookService)));
 
     @Test
     void timSenderTheoLoaiKenh() {
         assertThat(senders.find(ChannelType.TELEGRAM)).isPresent();
         assertThat(senders.find("TELEGRAM")).isPresent();
+        assertThat(senders.find(ChannelType.FB_MESSENGER)).isPresent();
         assertThat(senders.find(ChannelType.WEB_WIDGET)).isEmpty();
         assertThat(senders.find(ChannelType.EMAIL)).isEmpty();
     }
@@ -48,6 +53,17 @@ class ChatChannelSendersTest {
         sender.sendText(null, "555", "Chào bạn", 2, onPartSent);
 
         verify(telegramService).sendOutboundText(any(), Mockito.eq("555"), Mockito.eq("Chào bạn"), Mockito.eq(2),
+                Mockito.same(onPartSent));
+    }
+
+    @Test
+    void facebookSenderChuyenNguyenThamSoSangFacebookService() {
+        ChatChannelSender sender = senders.find(ChannelType.FB_MESSENGER).orElseThrow();
+        java.util.function.IntConsumer onPartSent = parts -> { };
+
+        sender.sendText(null, "psid-1", "Hello", 1, onPartSent);
+
+        verify(facebookService).sendOutboundText(any(), Mockito.eq("psid-1"), Mockito.eq("Hello"), Mockito.eq(1),
                 Mockito.same(onPartSent));
     }
 }

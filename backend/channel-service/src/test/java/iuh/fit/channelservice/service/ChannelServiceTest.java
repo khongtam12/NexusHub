@@ -60,6 +60,8 @@ class ChannelServiceTest {
     @Mock
     private TelegramService telegramService;
     @Mock
+    private FacebookService facebookService;
+    @Mock
     private ChannelCleanupTaskRepository cleanupTaskRepository;
 
     @Spy
@@ -89,7 +91,7 @@ class ChannelServiceTest {
                 new TelegramChannelHandler(tenantChannelRepository, telegramService, secretCipher, cleanupTaskRepository),
                 new EmailChannelHandler(tenantChannelRepository, rabbitTemplate)));
         channelService = new ChannelService(tenantChannelRepository, channelMapper, workspaceClient,
-                conversationClient, telegramService, configPolicies, handlers);
+                conversationClient, telegramService, facebookService, configPolicies, handlers);
     }
 
     private String vanTay(String botToken) {

@@ -14,21 +14,75 @@ const getFileUrl = (att: Attachment, s3BaseUrl?: string) =>
   (att as unknown as Record<string, string>).url ||
   (att.storage_key ? `${s3BaseUrl || ""}/${att.storage_key}` : "");
 
+const isBodyInlineAttachment = (att: Attachment) =>
+  Boolean(att.inline && att.content_id);
+
+const attachmentKind = (att: Attachment) =>
+  (att.attachment_kind || att.facebook_type || "").toLowerCase();
+
+const isStickerAttachment = (att: Attachment) =>
+  !isBodyInlineAttachment(att) &&
+  (attachmentKind(att) === "sticker" ||
+    att.file_name?.toLowerCase().includes("sticker") ||
+    Boolean(att.facebook_payload?.sticker_id));
+
+const attachmentIdentity = (att: Attachment, s3BaseUrl?: string) =>
+  getFileUrl(att, s3BaseUrl) || att.content_id || att.id || att.file_name || "";
+
+const normalizeAttachments = (attachments: Attachment[], s3BaseUrl?: string) => {
+  const byIdentity = new Map<string, Attachment>();
+
+  attachments.forEach((att, index) => {
+    const key = attachmentIdentity(att, s3BaseUrl) || `attachment-${index}`;
+    const existing = byIdentity.get(key);
+    if (!existing || (!isStickerAttachment(existing) && isStickerAttachment(att))) {
+      byIdentity.set(key, att);
+    }
+  });
+
+  return Array.from(byIdentity.values());
+};
+
 const isImageAttachment = (att: Attachment) =>
-  !att.inline &&
+  !isBodyInlineAttachment(att) &&
+  !isStickerAttachment(att) &&
   (att.mime_type?.startsWith("image/") ||
     /\.(png|jpg|jpeg|gif|webp|svg)$/i.test(att.file_name || ""));
 
 const isVideoAttachment = (att: Attachment) =>
-  !att.inline &&
+  !isBodyInlineAttachment(att) &&
   (att.mime_type?.startsWith("video/") ||
     /\.(mp4|webm|mov)$/i.test(att.file_name || ""));
 
 const isDocumentAttachment = (att: Attachment) =>
-  !att.inline &&
+  !isBodyInlineAttachment(att) &&
+  !isStickerAttachment(att) &&
   !att.mime_type?.startsWith("image/") &&
   !att.mime_type?.startsWith("video/") &&
   !/\.(png|jpg|jpeg|gif|webp|svg|mp4|webm|mov)$/i.test(att.file_name || "");
+
+const isGeneratedFacebookFileName = (name?: string) =>
+  Boolean(name?.trim().match(/^facebook-(file|image|sticker|video|audio)-\d+/i));
+
+const shouldHideFileName = (att: Attachment) =>
+  isStickerAttachment(att) || isGeneratedFacebookFileName(att.file_name);
+
+const displayFileName = (att: Attachment) => {
+  const name = att.file_name?.trim();
+  if (shouldHideFileName(att)) {
+    return "";
+  }
+  if (!name || /^facebook-file-\d+$/i.test(name)) {
+    return "Tệp đính kèm từ Facebook";
+  }
+  return name;
+};
+
+const formatFileSize = (size?: number) => {
+  if (!size || size <= 0) return "";
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+};
 
 export function MessageAttachmentsRenderer({
   message,
@@ -36,7 +90,8 @@ export function MessageAttachmentsRenderer({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedImgIndex, setSelectedImgIndex] = useState(0);
   const s3BaseUrl = process.env.NEXT_PUBLIC_S3_BASE_URL;
-  const attachments = message.attachments || [];
+  const attachments = normalizeAttachments(message.attachments || [], s3BaseUrl);
+  const stickerAttachments = attachments.filter(isStickerAttachment);
   const imageAttachments = attachments.filter(isImageAttachment);
   const videoAttachments = attachments.filter(isVideoAttachment);
   const documentAttachments = attachments.filter(isDocumentAttachment);
@@ -47,6 +102,32 @@ export function MessageAttachmentsRenderer({
 
   return (
     <div className="mt-2.5 pt-2 border-t border-white/10 space-y-2">
+      {stickerAttachments.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {stickerAttachments.map((att, index) => {
+            const fileUrl = getFileUrl(att, s3BaseUrl);
+            return (
+              <a
+                key={att.id || index}
+                href={fileUrl || "#"}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="group relative block w-fit rounded-2xl border border-white/10 bg-black/20 p-2 transition hover:bg-white/10"
+              >
+                <img
+                  src={fileUrl}
+                  alt="Sticker"
+                  className="max-h-24 max-w-24 object-contain"
+                />
+                <span className="absolute -bottom-1 -right-1 rounded-full bg-sky-500/90 px-1.5 py-0.5 text-[9px] font-bold text-white shadow">
+                  Sticker
+                </span>
+              </a>
+            );
+          })}
+        </div>
+      )}
+
       {imageAttachments.length > 0 && (
         <div
           className={[
@@ -63,8 +144,8 @@ export function MessageAttachmentsRenderer({
               <a
                 key={att.id || index}
                 href={fileUrl || "#"}
-                onClick={(e) => {
-                  e.preventDefault();
+                onClick={(event) => {
+                  event.preventDefault();
                   setSelectedImgIndex(index);
                   setIsModalOpen(true);
                 }}
@@ -75,7 +156,7 @@ export function MessageAttachmentsRenderer({
               >
                 <img
                   src={fileUrl}
-                  alt={att.file_name}
+                  alt={displayFileName(att)}
                   className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
                 />
                 {isFourthAndMore ? (
@@ -83,13 +164,13 @@ export function MessageAttachmentsRenderer({
                     <span className="text-sm">+{remainingCount + 1}</span>
                     <span className="text-[9px] opacity-80">view all</span>
                   </div>
-                ) : (
+                ) : displayFileName(att) ? (
                   <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-all flex items-end p-1">
                     <span className="text-[9px] text-white opacity-0 group-hover:opacity-100 truncate font-medium drop-shadow-md">
-                      {att.file_name}
+                      {displayFileName(att)}
                     </span>
                   </div>
-                )}
+                ) : null}
               </a>
             );
           })}
@@ -101,7 +182,7 @@ export function MessageAttachmentsRenderer({
           isOpen={isModalOpen}
           images={imageAttachments.map((att) => ({
             url: getFileUrl(att, s3BaseUrl),
-            fileName: att.file_name,
+            fileName: displayFileName(att),
           }))}
           currentIndex={selectedImgIndex}
           onClose={() => setIsModalOpen(false)}
@@ -125,7 +206,7 @@ export function MessageAttachmentsRenderer({
                   Your browser does not support video.
                 </video>
                 <div className="px-3 py-2 text-xs flex items-center justify-between gap-3">
-                  <div className="truncate font-semibold">{att.file_name}</div>
+                  <div className="truncate font-semibold">{displayFileName(att)}</div>
                   {fileUrl && (
                     <a
                       href={fileUrl}
@@ -133,7 +214,7 @@ export function MessageAttachmentsRenderer({
                       rel="noopener noreferrer"
                       className="text-sky-300 hover:text-white"
                     >
-                      Open
+                      Mở
                     </a>
                   )}
                 </div>
@@ -147,6 +228,7 @@ export function MessageAttachmentsRenderer({
         <div className="space-y-1.5">
           {documentAttachments.map((att) => {
             const fileUrl = getFileUrl(att, s3BaseUrl);
+            const sizeText = formatFileSize(att.file_size_byte);
             return (
               <div
                 key={att.id || att.file_name}
@@ -158,16 +240,14 @@ export function MessageAttachmentsRenderer({
                   rel="noopener noreferrer"
                   className="flex items-center gap-2 hover:opacity-90 transition"
                 >
-                  <span className="text-lg">📎</span>
+                  <span className="text-lg">&#128206;</span>
                   <div className="flex-1 truncate">
-                    <div className="font-semibold truncate">{att.file_name}</div>
-                    <div className="text-[10px] opacity-70">
-                      {(att.file_size_byte / 1024).toFixed(1)} KB
-                    </div>
+                    <div className="font-semibold truncate">{displayFileName(att) || "Tệp đính kèm"}</div>
+                    {sizeText && <div className="text-[10px] opacity-70">{sizeText}</div>}
                   </div>
                   {fileUrl && fileUrl !== "#" && (
                     <span className="text-xs bg-white/10 px-2 py-1 rounded-md font-medium">
-                      Open ?
+                      Mở
                     </span>
                   )}
                 </a>

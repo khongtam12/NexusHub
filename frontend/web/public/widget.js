@@ -272,7 +272,9 @@
           const fileLink = document.createElement('a');
           fileLink.href = att.file_url;
           fileLink.target = '_blank';
-          fileLink.textContent = `📎 ${att.file_name}`;
+          const fileName = att.file_name || '';
+          const isFacebookGeneratedName = /^facebook-(file|image|sticker|video|audio)-\d+/i.test(fileName);
+          fileLink.textContent = isFacebookGeneratedName ? '📎 Tệp đính kèm' : `📎 ${fileName || 'Tệp đính kèm'}`;
           fileLink.style.cssText = 'color: #38bdf8; text-decoration: underline; font-size: 12px; display: block; margin-top: 4px;';
           msgDiv.appendChild(fileLink);
         }
@@ -311,11 +313,20 @@
       item.onclick = async () => {
         const emoji = item.getAttribute('data-emoji');
         try {
-          await fetch(`${API_BASE_URL}/public/widget/messages/${msgId}/reactions`, {
+          const res = await fetch(`${API_BASE_URL}/public/widget/messages/${msgId}/reactions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ emoji: emoji, userId: guestId })
+            body: JSON.stringify({ emoji: emoji, userId: guestId, user_name: 'Khách vãng lai' })
           });
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          const reactionResponse = await res.json().catch(() => null);
+          const reactions = reactionResponse?.data?.reactions || reactionResponse?.reactions;
+          if (Array.isArray(reactions)) {
+            const container = document.getElementById(`nh-reactions-${msgId}`);
+            renderReactionPills(container, reactions);
+          }
         } catch (e) {
           console.error('Lỗi thả cảm xúc:', e);
         }

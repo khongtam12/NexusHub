@@ -12,4 +12,6 @@ public class CreateGuestContactRequest {
     private String guestId;
     private String name;
     private String channelType;
+    private String avatarUrl;
+    private java.util.Map<String, Object> customAttributes;
 }

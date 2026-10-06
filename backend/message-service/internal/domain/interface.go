@@ -15,10 +15,13 @@ type MessagePage struct {
 
 type MessageRepository interface {
 	Create(ctx context.Context, msg *Message) error
+	FindByID(ctx context.Context, messageID string) (*Message, error)
 	FindByChannelMessageID(ctx context.Context, tenantID string, channelMessageID string) (*Message, error)
 	GetByConversationID(ctx context.Context, conversationID string, limit int, beforeID string, excludeInternal bool) ([]*Message, bool, error)
+	UpdateChannelMessageID(ctx context.Context, messageID string, channelMessageID string) error
 	UpdateStatus(ctx context.Context, messageId string, status DeliveryStatus) (string, error)
 	ToggleReaction(ctx context.Context, messageID string, reaction Reaction) ([]Reaction, string, error)
+	SetReaction(ctx context.Context, messageID string, reaction Reaction, remove bool) ([]Reaction, string, error)
 
 	MarkEventPublished(ctx context.Context, messageID string) error
 
@@ -31,9 +34,13 @@ type MessageRepository interface {
 
 type MessageService interface {
 	SendMessage(ctx context.Context, msg *Message) (*Message, error)
+	FindByID(ctx context.Context, messageID string) (*Message, error)
+	FindByChannelMessageID(ctx context.Context, tenantID string, channelMessageID string) (*Message, error)
 	GetConversationMessages(ctx context.Context, conversationID string, limit int, beforeID string) (*MessagePage, error)
 	GetConversationMessagesByContact(ctx context.Context, conversationID string, limit int, beforeID string) (*MessagePage, error)
 
+	UpdateChannelMessageID(ctx context.Context, messageID string, channelMessageID string) error
 	UpdateStatus(ctx context.Context, messageId string, status DeliveryStatus) error
-	ToggleReaction(ctx context.Context, messageID string, reaction Reaction) ([]Reaction, string, error)
+	ToggleReaction(ctx context.Context, messageID string, reaction Reaction, senderType string, source string) ([]Reaction, string, error)
+	SetReaction(ctx context.Context, messageID string, reaction Reaction, remove bool, senderType string, source string) ([]Reaction, string, error)
 }

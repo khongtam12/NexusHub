@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -91,6 +92,21 @@ class WidgetPublicServiceTest {
     }
 
     @Test
+
+    void toggleReaction_chuyenUserIdCamelCaseVaTraKetQuaChoWidget() {
+        Map<String, Object> request = new HashMap<>();
+        request.put("emoji", "👍");
+        request.put("userId", "guest-1");
+        Map<String, Object> response = Map.of("data", Map.of("reactions", java.util.List.of(Map.of(
+                "emoji", "👍",
+                "user_id", "guest-1"))));
+        when(messageClient.toggleReaction("message-1", request)).thenReturn(response);
+
+        Map<String, Object> result = widgetPublicService.toggleReaction("message-1", request);
+
+        assertThat(request).containsEntry("user_id", "guest-1");
+        assertThat(result).isSameAs(response);
+
     void tenantBiKhoaChanGuiTinNhanQuaWidget() {
         when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
         when(tenantStatusGuard.isTenantActive("tenant-1")).thenReturn(false);
@@ -149,5 +165,6 @@ class WidgetPublicServiceTest {
 
         verify(contactClient).getOrCreateGuestContact(any());
         verify(messageClient).saveMessage(any());
+
     }
 }

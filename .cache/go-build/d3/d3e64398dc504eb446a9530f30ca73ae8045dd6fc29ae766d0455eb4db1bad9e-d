@@ -1,0 +1,8 @@
+./ConversationRealtimeEvent.go
+./EmailAttachmentDto.go
+./EmailOutboundMessageSaveEvent.go
+./email_inbound_dto.go
+./email_processing_failed.go
+./message_dto.go
+./message_event.go
+./realtime_event.go

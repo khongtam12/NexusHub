@@ -15,6 +15,7 @@ public class RabbitMQConfig {
     public static final String MESSAGE_EVENTS_EXCHANGE = "message.events";
 
     public static final String MESSAGE_CREATED_ROUTING_KEY = "message.created";
+    public static final String MESSAGE_REACTION_CHANGED_ROUTING_KEY = "message.reaction_changed";
 
     public static final String TELEGRAM_OUTBOUND_QUEUE = "telegram.outbound";
     public static final String TELEGRAM_OUTBOUND_DLX = "telegram.outbound.dlx";
@@ -38,6 +39,13 @@ public class RabbitMQConfig {
         return BindingBuilder.bind(telegramOutboundQueue())
                 .to(messageEventsExchange())
                 .with(MESSAGE_CREATED_ROUTING_KEY);
+    }
+
+    @Bean
+    public Binding reactionOutboundBinding() {
+        return BindingBuilder.bind(telegramOutboundQueue())
+                .to(messageEventsExchange())
+                .with(MESSAGE_REACTION_CHANGED_ROUTING_KEY);
     }
 
     @Bean

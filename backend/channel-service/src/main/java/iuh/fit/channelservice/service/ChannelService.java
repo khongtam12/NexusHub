@@ -1,11 +1,16 @@
 package iuh.fit.channelservice.service;
 
+import iuh.fit.channelservice.dto.facebook.OAuthState;
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
+import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
 import iuh.fit.channelservice.dto.request.UpdateChannelRequest;
+import iuh.fit.channelservice.dto.facebook.FacebookPageAccount;
 import iuh.fit.channelservice.dto.response.ChannelStatusResponse;
 import iuh.fit.channelservice.dto.response.EmailChannelStatusResponse;
 import iuh.fit.channelservice.dto.response.EmailChannelVerificationResponse;
 import iuh.fit.channelservice.dto.response.EmailChannelResponse;
+import iuh.fit.channelservice.dto.response.FacebookConnectionResponse;
+import iuh.fit.channelservice.dto.response.FacebookOAuthStartResponse;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
 import iuh.fit.channelservice.dto.response.TeamInboxResponse;
@@ -30,6 +35,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 
@@ -44,6 +50,7 @@ public class ChannelService {
     private final WorkspaceClient workspaceClient;
     private final ConversationClient conversationClient;
     private final TelegramService telegramService;
+    private final FacebookService facebookService;
     private final ChannelConfigPolicies configPolicies;
     private final ChannelLifecycleHandlers lifecycleHandlers;
 
@@ -450,10 +457,55 @@ public class ChannelService {
         return telegramService.describeConnection(requireTelegramChannelOwnedBy(id, callerTenantId));
     }
 
+    public FacebookConnectionResponse getFacebookConnection(String id, String callerTenantId) {
+        return facebookService.describeConnection(requireFacebookChannelOwnedBy(id, callerTenantId));
+    }
+
+    public FacebookConnectionResponse reconnectFacebook(String id, String callerTenantId) {
+        TenantChannel channel = requireFacebookChannelOwnedBy(id, callerTenantId);
+        facebookService.registerPageSubscription(channel);
+        return facebookService.describeConnection(channel);
+    }
+
+    public FacebookOAuthStartResponse startFacebookOAuth(FacebookOAuthStartRequest request, String callerTenantId) {
+        return facebookService.startOAuth(requireCallerTenant(callerTenantId), request);
+    }
+
+    public ChannelResponse completeFacebookOAuth(String code, String state) {
+       OAuthState oauthState = facebookService.verifyOAuthState(state);
+        FacebookPageAccount page = facebookService.exchangeOAuthCodeForFirstPage(code);
+
+        Map<String, Object> config = new HashMap<>();
+        config.put(FacebookService.CONFIG_PAGE_ACCESS_TOKEN, page.getAccessToken());
+        config.put(FacebookService.CONFIG_PAGE_ID, page.getId());
+        config.put(FacebookService.CONFIG_APP_SECRET, facebookService.serverAppSecret());
+        config.put(FacebookService.CONFIG_VERIFY_TOKEN, "fb_" + UUID.randomUUID().toString().replace("-", ""));
+        if (oauthState.getTargetInboxId() != null && !oauthState.getTargetInboxId().isBlank()) {
+            config.put("targetInboxId", oauthState.getTargetInboxId());
+        }
+
+        CreateChannelRequest request = CreateChannelRequest.builder()
+                .tenantId(oauthState.getTenantId())
+                .channelType(ChannelType.FB_MESSENGER)
+                .displayName(firstNonBlank(page.getName(), "Facebook Page"))
+                .targetInboxId(oauthState.getTargetInboxId())
+                .config(config)
+                .build();
+        return createChannel(request, oauthState.getTenantId());
+    }
+
     private TenantChannel requireTelegramChannelOwnedBy(String id, String callerTenantId) {
         TenantChannel channel = requireOwnedChannel(id, callerTenantId);
         if (channel.getChannelType() != ChannelType.TELEGRAM) {
             throw new IllegalArgumentException("Kênh " + id + " không phải kênh Telegram");
+        }
+        return channel;
+    }
+
+    private TenantChannel requireFacebookChannelOwnedBy(String id, String callerTenantId) {
+        TenantChannel channel = requireOwnedChannel(id, callerTenantId);
+        if (channel.getChannelType() != ChannelType.FB_MESSENGER) {
+            throw new IllegalArgumentException("Channel " + id + " is not a Facebook Messenger channel.");
         }
         return channel;
     }

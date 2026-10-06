@@ -35,6 +35,13 @@ public class SaveMessageRequest {
 
     @JsonProperty("content")
     private String content;
+
+    @JsonProperty("channel_message_id")
+    private String channelMessageId;
+
+    @JsonProperty("payload")
+    private Map<String, Object> payload;
+
     @JsonProperty("reply")
     private Map<String, Object> reply;
 

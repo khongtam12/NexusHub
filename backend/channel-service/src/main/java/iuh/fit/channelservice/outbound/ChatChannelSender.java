@@ -2,7 +2,9 @@ package iuh.fit.channelservice.outbound;
 
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
+import iuh.fit.channelservice.dto.event.MessageAttachmentEvent;
 
+import java.util.List;
 import java.util.function.IntConsumer;
 
 /**
@@ -21,6 +23,20 @@ public interface ChatChannelSender {
      * {@code alreadySentParts} phần đầu (đã gửi ở lần giao trước) và báo tiến độ qua
      * {@code onPartSent} để lần giao lại không gửi trùng.
      */
-    void sendText(TenantChannel channel, String recipientExternalId, String text,
+    String sendText(TenantChannel channel, String recipientExternalId, String text,
             int alreadySentParts, IntConsumer onPartSent);
+
+    default String sendText(TenantChannel channel, String recipientExternalId, String text,
+            int alreadySentParts, IntConsumer onPartSent, String replyToPlatformMessageId) {
+        return sendText(channel, recipientExternalId, text, alreadySentParts, onPartSent);
+    }
+
+    default boolean supportsAttachments() {
+        return false;
+    }
+
+    default String sendAttachments(TenantChannel channel, String recipientExternalId,
+            List<MessageAttachmentEvent> attachments, int alreadySentAttachments, IntConsumer onAttachmentSent) {
+        throw new UnsupportedOperationException("Kênh " + displayName() + " chưa hỗ trợ gửi file đính kèm.");
+    }
 }

@@ -195,6 +195,7 @@ export function ImageModal({
   if (!isOpen || images.length === 0 || typeof document === "undefined") return null;
 
   const currentImg = images[currentIndex] || images[0];
+  const title = currentImg.fileName || "Ảnh đính kèm";
 
   return createPortal(
     <>
@@ -225,7 +226,7 @@ export function ImageModal({
           <div className="flex items-center gap-2 truncate">
             <span className="text-sm">🖼️</span>
             <span className="text-xs font-semibold truncate text-slate-200">
-              {currentImg.fileName || "My Documents"}
+              {title}
             </span>
           </div>
 
@@ -287,7 +288,7 @@ export function ImageModal({
             <div className="flex-1 flex items-center justify-center p-6 overflow-hidden">
               <img
                 src={currentImg.url}
-                alt={currentImg.fileName || "Preview"}
+                alt={title}
                 style={{
                   transform: `scale(${zoom}) rotate(${rotation}deg)`,
                   transition: "transform 0.15s ease-out",

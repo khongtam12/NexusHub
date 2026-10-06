@@ -71,8 +71,8 @@ public class WidgetPublicController {
     @PostMapping("/messages/{messageId}/reactions")
     public ResponseEntity<?> toggleReaction(@PathVariable String messageId, @RequestBody Map<String, Object> request) {
         try {
-            widgetPublicService.toggleReaction(messageId, request);
-            return ResponseEntity.ok().build();
+            Object response = widgetPublicService.toggleReaction(messageId, request);
+            return ResponseEntity.ok(response);
         } catch (Exception e) {
             return ResponseEntity.internalServerError().body("Lỗi thả cảm xúc: " + e.getMessage());
         }

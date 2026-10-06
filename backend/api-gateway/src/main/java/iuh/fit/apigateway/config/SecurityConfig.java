@@ -55,6 +55,7 @@ public class SecurityConfig {
                                 // Telegram gọi webhook không kèm JWT; request được xác thực bằng
                                 // secret token trong header X-Telegram-Bot-Api-Secret-Token.
                                 "/api/v1/public/telegram/**",
+                                "/api/v1/public/facebook/**",
                                 "/api/v1/knowledge/public/**",
                                 "api/v1/mailboxes/send-test",
                                 "/api/v1/conversations/{conversationId}/email/reply",
