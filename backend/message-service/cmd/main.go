@@ -68,6 +68,8 @@ func main() {
 	emailConsumer := consumer.NewEmailConsumer(svc)
 	go emailConsumer.StartConsuming(context.Background())
 	go emailConsumer.StartOutboundConsuming(context.Background())
+	inboundConsumer := consumer.NewInboundMessageConsumer(svc)
+	go inboundConsumer.StartConsuming(context.Background())
 
 	subscriber := service.NewConversationEventSubscriber(rdb, realtimeSvc)
 	go subscriber.Run(context.Background())

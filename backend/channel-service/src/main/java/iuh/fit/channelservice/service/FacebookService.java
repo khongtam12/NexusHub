@@ -78,6 +78,7 @@ public class FacebookService {
     private final StringRedisTemplate redisTemplate;
     private final SecretCipher secretCipher;
     private final MessageClient messageClient;
+    private final InboundMessageOutboxService inboundMessageOutboxService;
     private final FacebookMediaStorageService facebookMediaStorageService;
     private final ChannelDeliveryTracker deliveryTracker;
     private final ChannelConversationBindingRepository bindingRepository;
@@ -504,11 +505,9 @@ public class FacebookService {
                 .reply(reply)
                 .attachments(attachments)
                 .build();
-        Map<String, Object> saved = messageClient.saveMessage(msgReq);
-
-        String messageId = extractMessageId(saved);
-        log.info("Saved Facebook inbound message channelId={} pageId={} senderPsid={} guestId={} contactId={} conversationId={} messageId={} mid={}",
-                channelId, pageId, senderId, guestId, contactId, conversationId, messageId,
+        boolean queued = inboundMessageOutboxService.enqueue("FACEBOOK", channelId, channelMessageId, msgReq);
+        log.info("Queued Facebook inbound message channelId={} pageId={} senderPsid={} guestId={} contactId={} conversationId={} queued={} mid={}",
+                channelId, pageId, senderId, guestId, contactId, conversationId, queued,
                 facebookMessage != null ? facebookMessage.getMid() : null);
         clearInboundFailure(channel);
     }

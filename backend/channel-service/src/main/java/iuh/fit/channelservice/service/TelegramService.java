@@ -67,6 +67,7 @@ public class TelegramService {
     private final ContactClient contactClient;
     private final ConversationClient conversationClient;
     private final MessageClient messageClient;
+    private final InboundMessageOutboxService inboundMessageOutboxService;
     private final ChannelDeliveryTracker deliveryTracker;
     private final ChannelConversationBindingRepository bindingRepository;
     private final TenantStatusGuard tenantStatusGuard;
@@ -176,14 +177,14 @@ public class TelegramService {
                 .direction("INBOUND")
                 .messageType("TEXT")
                 .content(resolveContent(message))
+                .channelMessageId("telegram:" + channelId + ":" + message.getMessageId())
                 .build();
-        Map<String, Object> saved = messageClient.saveMessage(msgReq);
-
-        String messageId = saved != null && saved.get("id") != null ? String.valueOf(saved.get("id")) : null;
-        log.info("Đã lưu tin nhắn Telegram channelId={} conversationId={} messageId={}",
-                channelId, conversationId, messageId);
+        String externalEventId = "telegram:" + channelId + ":" + message.getMessageId();
+        boolean queued = inboundMessageOutboxService.enqueue("TELEGRAM", channelId, externalEventId, msgReq);
+        log.info("Queued Telegram inbound message channelId={} conversationId={} queued={}",
+                channelId, conversationId, queued);
         clearInboundFailure(channel);
-        return messageId;
+        return queued ? externalEventId : null;
     }
 
     public void recordInboundFailure(String channelId, String reason) {

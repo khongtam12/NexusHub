@@ -120,7 +120,15 @@
           const senderType = (msgData.senderType || msgData.sender_type || '').toUpperCase();
           const content = msgData.content || msgData.text || '';
 
-          if (senderType && senderType !== 'CUSTOMER') {
+          if (senderType === 'CUSTOMER') {
+            const channelMessageId = msgData.channelMessageId || msgData.channel_message_id;
+            const pending = channelMessageId && document.querySelector(`[data-msg-id="${channelMessageId}"]`);
+            if (pending) {
+              pending.setAttribute('data-msg-id', msgData.messageId || msgData.id);
+            } else {
+              appendMessageUI(msgData, 'CUSTOMER');
+            }
+          } else if (senderType) {
             appendMessageUI(msgData, 'AGENT');
             const indicator = document.getElementById('nh-ai-typing-indicator');
             if (indicator) indicator.remove();
@@ -838,7 +846,9 @@
         if (preChatForm) preChatForm.style.display = 'none';
       }
       const finalGuestName = guestName || 'Khách vãng lai';
+      const clientMessageId = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
       const messagePayload = {
+        clientMessageId,
         channelId: targetId,
         appId: appId,
         guestId: guestId,
@@ -853,7 +863,7 @@
         } : null,
         attachments: uploadedAttachments.length > 0 ? uploadedAttachments : null
       };
-      const tempId = 'temp_' + Date.now();
+      const tempId = 'temp_' + clientMessageId;
       appendMessageUI({
         id: tempId,
         content: text,
