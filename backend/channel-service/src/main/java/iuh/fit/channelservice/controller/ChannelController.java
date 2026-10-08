@@ -2,6 +2,7 @@ package iuh.fit.channelservice.controller;
 
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
 import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
+import iuh.fit.channelservice.dto.request.FacebookOAuthConnectRequest;
 import iuh.fit.channelservice.dto.request.UpdateChannelRequest;
 import iuh.fit.channelservice.dto.response.ChannelStatusResponse;
 import iuh.fit.channelservice.dto.response.EmailChannelStatusResponse;
@@ -9,6 +10,7 @@ import iuh.fit.channelservice.dto.response.EmailChannelVerificationResponse;
 import iuh.fit.channelservice.dto.response.EmailChannelResponse;
 import iuh.fit.channelservice.dto.response.FacebookConnectionResponse;
 import iuh.fit.channelservice.dto.response.FacebookOAuthStartResponse;
+import iuh.fit.channelservice.dto.response.FacebookOAuthPageSelectionResponse;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
 import iuh.fit.channelservice.service.ChannelService;
@@ -136,6 +138,12 @@ public class ChannelController {
             @RequestHeader(TENANT_HEADER) String tenantId,
             @RequestBody(required = false) FacebookOAuthStartRequest request) {
         return ResponseEntity.ok(channelService.startFacebookOAuth(request, tenantId));
+    }
+
+    @PostMapping("/facebook/oauth/connect")
+    public ResponseEntity<ChannelResponse> connectFacebookSelectedPage(
+            @RequestHeader(TENANT_HEADER) String tenantId, @RequestBody FacebookOAuthConnectRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(channelService.connectFacebookSelectedPage(request, tenantId));
     }
 
     @GetMapping("/verify-email")

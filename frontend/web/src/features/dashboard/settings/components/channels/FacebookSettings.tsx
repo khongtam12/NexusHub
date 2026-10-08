@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { channelService, ChannelConfig, ChannelResponse, FacebookConnectionResponse } from "@/services/channel.service";
+import { channelService, ChannelConfig, ChannelResponse, FacebookConnectionResponse, FacebookOAuthPageSelection } from "@/services/channel.service";
 import { useAuthStore } from "@/stores/auth-store";
 import { toast } from "@/components/ui/toast";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
@@ -26,6 +26,10 @@ export function FacebookSettings() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingChannel, setEditingChannel] = useState<ChannelResponse | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [pageSelection, setPageSelection] = useState<FacebookOAuthPageSelection | null>(null);
+  const [selectedPageId, setSelectedPageId] = useState("");
+  const [isConnectingPage, setIsConnectingPage] = useState(false);
+  const [pageSearch, setPageSearch] = useState("");
 
   const markChecking = (id: string, checking: boolean) => {
     setCheckingIds((prev) => (checking ? [...prev, id] : prev.filter((item) => item !== id)));
@@ -114,17 +118,30 @@ export function FacebookSettings() {
     const { authorizationUrl } = await channelService.startFacebookOAuth({ targetInboxId, popupOrigin });
 
     await new Promise<void>((resolve, reject) => {
-      const timeout = window.setTimeout(() => {
+      let popup: Window | null = null;
+      let popupWatch: number | undefined;
+      const cleanup = () => {
+        window.clearTimeout(timeout);
+        if (popupWatch) window.clearInterval(popupWatch);
         window.removeEventListener("message", handleMessage);
+      };
+      const timeout = window.setTimeout(() => {
+        cleanup();
         reject(new Error("Facebook OAuth timed out."));
       }, 120_000);
 
       function handleMessage(event: MessageEvent) {
-        const data = event.data as { type?: string; ok?: boolean; message?: string };
+        const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL;
+        if (apiBaseUrl && event.origin !== new URL(apiBaseUrl, window.location.origin).origin) return;
+        const data = event.data as { type?: string; ok?: boolean; message?: string; selectionToken?: string; pages?: FacebookOAuthPageSelection["pages"] };
         if (data?.type !== "nexushub.facebook.oauth") return;
-        window.clearTimeout(timeout);
-        window.removeEventListener("message", handleMessage);
-        if (data.ok) {
+        cleanup();
+        const availablePages = data.pages?.filter((page) => page.connectionStatus === "AVAILABLE" || !page.connectionStatus) ?? [];
+        if (data.ok && data.selectionToken && data.pages?.length) {
+          setPageSelection({ selectionToken: data.selectionToken, pages: data.pages });
+          setSelectedPageId(availablePages[0]?.id ?? "");
+          resolve();
+        } else if (data.ok) {
           toast.success(data.message || "Facebook Page connected.");
           resolve();
         } else {
@@ -133,15 +150,38 @@ export function FacebookSettings() {
       }
 
       window.addEventListener("message", handleMessage);
-      const popup = window.open(authorizationUrl, "nexushub-facebook-oauth", "width=640,height=760");
+      popup = window.open(authorizationUrl, "nexushub-facebook-oauth", "width=640,height=760");
       if (!popup) {
-        window.clearTimeout(timeout);
-        window.removeEventListener("message", handleMessage);
+        cleanup();
         reject(new Error("Popup was blocked. Please allow popups and try again."));
+        return;
       }
+      popupWatch = window.setInterval(() => {
+        if (popup?.closed) {
+          cleanup();
+          reject(new Error("Facebook sign-in was closed before it completed."));
+        }
+      }, 500);
     });
 
     await loadChannels();
+  };
+
+  const connectSelectedFacebookPage = async () => {
+    if (!pageSelection || !selectedPageId) return;
+    setIsConnectingPage(true);
+    try {
+      await channelService.connectFacebookSelectedPage(pageSelection.selectionToken, selectedPageId);
+      toast.success("Facebook Page connected.");
+      setPageSelection(null);
+      setSelectedPageId("");
+      setPageSearch("");
+      await loadChannels();
+    } catch (err) {
+      toast.error(describeError(err, "Could not connect the selected Facebook Page."));
+    } finally {
+      setIsConnectingPage(false);
+    }
   };
 
   const handleConfirmDelete = async () => {
@@ -242,6 +282,49 @@ export function FacebookSettings() {
         onClose={() => setDeleteTargetId(null)}
         onConfirm={handleConfirmDelete}
       />
+
+      {pageSelection && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#14151b] p-6 shadow-2xl">
+            <div className="mb-1 flex items-center gap-2 text-sm font-bold text-white">
+              <MessageCircle className="h-4 w-4 text-blue-400" />
+              Choose Facebook Page
+            </div>
+            <p className="mb-4 text-xs leading-relaxed text-slate-400">
+              Select the Fanpage to connect. Its access token stays on the server and is never shown here.
+            </p>
+            {pageSelection.pages.length >= 5 && (
+              <input value={pageSearch} onChange={(event) => setPageSearch(event.target.value)} placeholder="Search Page name or ID"
+                className="mb-3 w-full rounded-xl border border-slate-800 bg-[#090a0d] px-3 py-2 text-xs text-white outline-none focus:border-blue-500" />
+            )}
+            <div className="space-y-2">
+              {pageSelection.pages.filter((page) => {
+                const query = pageSearch.trim().toLowerCase();
+                return !query || page.name?.toLowerCase().includes(query) || page.id.includes(query);
+              }).map((page) => (
+                <label key={page.id} className={`flex items-center gap-3 rounded-xl border p-3 transition ${page.connectionStatus && page.connectionStatus !== "AVAILABLE" ? "cursor-not-allowed border-slate-800 opacity-55" : "cursor-pointer"} ${selectedPageId === page.id ? "border-blue-500 bg-blue-500/10" : "border-slate-800 hover:border-slate-600"}`}>
+                  <input type="radio" name="facebook-page" value={page.id} checked={selectedPageId === page.id}
+                    disabled={Boolean(page.connectionStatus && page.connectionStatus !== "AVAILABLE")}
+                    onChange={() => setSelectedPageId(page.id)} className="accent-blue-500" />
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-white">{page.name || "Unnamed Facebook Page"}</span>
+                    <span className="block font-mono text-[11px] text-slate-500">{page.id}</span>
+                    {page.reason && <span className="mt-1 block text-[11px] text-amber-300">{page.reason}</span>}
+                  </span>
+                </label>
+              ))}
+            </div>
+            <div className="mt-5 flex gap-2">
+              <button type="button" disabled={isConnectingPage} onClick={() => { setPageSelection(null); setSelectedPageId(""); setPageSearch(""); }}
+                className="flex-1 rounded-xl bg-slate-800 py-2.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50">Cancel</button>
+              <button type="button" disabled={isConnectingPage || !selectedPageId} onClick={connectSelectedFacebookPage}
+                className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-500 py-2.5 text-xs font-semibold text-white hover:bg-blue-600 disabled:opacity-50">
+                {isConnectingPage && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Connect Page
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

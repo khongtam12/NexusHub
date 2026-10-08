@@ -11,6 +11,9 @@ import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
 import iuh.fit.channelservice.dto.request.SaveMessageRequest;
 import iuh.fit.channelservice.dto.response.FacebookConnectionResponse;
 import iuh.fit.channelservice.dto.response.FacebookOAuthStartResponse;
+import iuh.fit.channelservice.dto.response.FacebookOAuthPageSelectionResponse;
+import iuh.fit.channelservice.dto.facebook.FacebookOAuthPendingSelection;
+import iuh.fit.channelservice.util.SecretCipher;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
@@ -23,6 +26,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.ObjectMapper;
 
@@ -42,6 +46,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -69,6 +74,9 @@ public class FacebookService {
     private final ContactClient contactClient;
     private final ConversationClient conversationClient;
     private final FacebookApiClient facebookApiClient;
+    private final FacebookProfileCache facebookProfileCache;
+    private final StringRedisTemplate redisTemplate;
+    private final SecretCipher secretCipher;
     private final MessageClient messageClient;
     private final FacebookMediaStorageService facebookMediaStorageService;
     private final ChannelDeliveryTracker deliveryTracker;
@@ -159,7 +167,7 @@ public class FacebookService {
         }
     }
 
-    public FacebookPageAccount exchangeOAuthCodeForFirstPage(String code) {
+    public FacebookOAuthPageSelectionResponse prepareOAuthPageSelection(String code, OAuthState state) {
         requireOAuthConfig();
         String userAccessToken = facebookApiClient.exchangeCodeForUserAccessToken(
                 oauthAppId, oauthAppSecret, oauthRedirectUri, code);
@@ -167,7 +175,50 @@ public class FacebookService {
         if (pages.isEmpty()) {
             throw new IllegalStateException("No Facebook Page was granted to this app.");
         }
-        return pages.get(0);
+        String selectionToken = UUID.randomUUID().toString();
+        try {
+            String json = objectMapper.writeValueAsString(FacebookOAuthPendingSelection.builder().state(state).pages(pages).build());
+            redisTemplate.opsForValue().set("facebook:oauth:selection:" + selectionToken, secretCipher.encrypt(json),
+                    java.time.Duration.ofSeconds(oauthStateTtlSeconds));
+        } catch (Exception ex) {
+            throw new IllegalStateException("Could not store Facebook Page selection.", ex);
+        }
+        return FacebookOAuthPageSelectionResponse.builder().selectionToken(selectionToken)
+                .pages(pages.stream().map(page -> FacebookOAuthPageSelectionResponse.Page.builder()
+                        .id(page.getId()).name(page.getName())
+                        .connectionStatus(pageConnectionStatus(state.getTenantId(), page.getId()))
+                        .reason(pageConnectionReason(state.getTenantId(), page.getId()))
+                        .build()).toList()).build();
+    }
+
+    private String pageConnectionStatus(String tenantId, String pageId) {
+        List<TenantChannel> connected = tenantChannelRepository.findAllFacebookByPageId(pageId);
+        if (connected.isEmpty()) return "AVAILABLE";
+        return connected.stream().anyMatch(channel -> tenantId.equals(channel.getTenantId()))
+                ? "CONNECTED_IN_CURRENT_WORKSPACE" : "CONNECTED_IN_OTHER_WORKSPACE";
+    }
+
+    private String pageConnectionReason(String tenantId, String pageId) {
+        return switch (pageConnectionStatus(tenantId, pageId)) {
+            case "CONNECTED_IN_CURRENT_WORKSPACE" -> "This Page is already connected in this workspace.";
+            case "CONNECTED_IN_OTHER_WORKSPACE" -> "This Page is already connected to another workspace.";
+            default -> null;
+        };
+    }
+
+    public FacebookOAuthPendingSelection consumeOAuthPageSelection(String selectionToken, String pageId) {
+        if (selectionToken == null || selectionToken.isBlank() || pageId == null || pageId.isBlank())
+            throw new IllegalArgumentException("Missing Facebook Page selection.");
+        String key = "facebook:oauth:selection:" + selectionToken;
+        String stored = redisTemplate.opsForValue().getAndDelete(key);
+        if (stored == null) throw new IllegalArgumentException("Facebook Page selection expired. Please try again.");
+        try {
+            FacebookOAuthPendingSelection pending = objectMapper.readValue(secretCipher.decrypt(stored), FacebookOAuthPendingSelection.class);
+            if (pending.getPages() == null || pending.getPages().stream().noneMatch(p -> pageId.equals(p.getId())))
+                throw new IllegalArgumentException("Selected Facebook Page was not granted to this app.");
+            return pending;
+        } catch (IllegalArgumentException ex) { throw ex;
+        } catch (Exception ex) { throw new IllegalArgumentException("Invalid Facebook Page selection.", ex); }
     }
 
     public String serverAppSecret() {
@@ -285,12 +336,17 @@ public class FacebookService {
             if (entry == null || entry.getId() == null || entry.getId().isBlank() || entry.getMessaging() == null) {
                 continue;
             }
-            TenantChannel channel = tenantChannelRepository.findFirstFacebookByPageId(entry.getId())
-                    .orElse(null);
-            if (channel == null) {
+            List<TenantChannel> channels = tenantChannelRepository.findAllFacebookByPageId(entry.getId());
+            if (channels.isEmpty()) {
                 log.warn("Ignoring Facebook webhook for unconnected pageId={}", entry.getId());
                 continue;
             }
+            if (channels.size() != 1) {
+                log.error("Rejecting ambiguous Facebook webhook pageId={} channelCount={}; repair duplicate Page connections",
+                        entry.getId(), channels.size());
+                continue;
+            }
+            TenantChannel channel = channels.get(0);
             if (!channel.isActive()) {
                 throw new IllegalStateException("Facebook channel is paused: " + channel.getId());
             }
@@ -506,7 +562,8 @@ public class FacebookService {
     private FacebookUserProfile fetchUserProfile(TenantChannel channel, String senderId) {
         try {
             String pageAccessToken = requirePageAccessToken(channel);
-            FacebookUserProfile profile = facebookApiClient.getUserProfile(pageAccessToken, senderId);
+            FacebookUserProfile profile = facebookProfileCache.getOrFetch(pageAccessToken,
+                    configValue(channel, CONFIG_PAGE_ID), senderId);
             if (profile != null && profile.displayName() != null) {
                 return profile;
             }
@@ -1031,16 +1088,16 @@ public class FacebookService {
             return ResponseEntity.ok().build();
         }
 
-        if (!rateLimiter.tryAcquire("facebook:" + channelId)) {
-            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
-        }
-
         FacebookWebhookPayload payload;
         try {
             payload = objectMapper.readValue(rawBody, FacebookWebhookPayload.class);
         } catch (Exception ex) {
             log.warn("Could not parse Facebook webhook body for channelId={}: {}", channelId, ex.getMessage());
             return ResponseEntity.ok().build();
+        }
+
+        if (!isFacebookRateAllowed(channelId, payload)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
         }
 
         try {
@@ -1059,6 +1116,15 @@ public class FacebookService {
             }
         }
         return ResponseEntity.ok().build();
+    }
+
+    private boolean isFacebookRateAllowed(String channelId, FacebookWebhookPayload payload) {
+        if (channelId != null && !channelId.isBlank()) return rateLimiter.tryAcquire("facebook", channelId);
+        if (payload == null || payload.getEntry() == null) return true;
+        for (FacebookEntry entry : payload.getEntry()) {
+            if (entry != null && entry.getId() != null && !rateLimiter.tryAcquire("facebook", entry.getId())) return false;
+        }
+        return true;
     }
 
     private String readBody(HttpServletRequest request) throws IOException {

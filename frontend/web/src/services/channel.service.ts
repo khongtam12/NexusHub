@@ -101,6 +101,15 @@ export interface FacebookConnectionResponse {
   lastInboundErrorAt?: number;
   message?: string;
 }
+export interface FacebookOAuthPageSelection {
+  selectionToken: string;
+  pages: {
+    id: string;
+    name: string;
+    connectionStatus?: "AVAILABLE" | "CONNECTED_IN_CURRENT_WORKSPACE" | "CONNECTED_IN_OTHER_WORKSPACE" | string;
+    reason?: string;
+  }[];
+}
 
 export interface FacebookOAuthStartResponse {
   authorizationUrl: string;
@@ -187,6 +196,10 @@ export class ChannelService {
 
   async startFacebookOAuth(payload: { targetInboxId?: string; popupOrigin?: string }): Promise<FacebookOAuthStartResponse> {
     const response = await apiClient.post<FacebookOAuthStartResponse>("/channels/facebook/oauth/start", payload);
+    return response.data;
+  }
+  async connectFacebookSelectedPage(selectionToken: string, pageId: string): Promise<ChannelResponse> {
+    const response = await apiClient.post<ChannelResponse>("/channels/facebook/oauth/connect", { selectionToken, pageId });
     return response.data;
   }
 

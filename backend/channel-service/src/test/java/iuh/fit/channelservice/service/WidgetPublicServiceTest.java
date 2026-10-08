@@ -106,9 +106,11 @@ class WidgetPublicServiceTest {
 
         assertThat(request).containsEntry("user_id", "guest-1");
         assertThat(result).isSameAs(response);
+    }
 
     void tenantBiKhoaChanGuiTinNhanQuaWidget() {
-        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
+        when(tenantChannelRepository.findById(CHANNEL_ID))
+                .thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
         when(tenantStatusGuard.isTenantActive("tenant-1")).thenReturn(false);
 
         assertThatThrownBy(() -> widgetPublicService.processWidgetMessage(WidgetMessageRequest.builder()
@@ -124,7 +126,8 @@ class WidgetPublicServiceTest {
 
     @Test
     void tenantBiKhoaChanDocLichSuTinNhanQuaWidget() {
-        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
+        when(tenantChannelRepository.findById(CHANNEL_ID))
+                .thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
         when(tenantStatusGuard.isTenantActive("tenant-1")).thenReturn(false);
 
         assertThatThrownBy(() -> widgetPublicService.getWidgetMessages(CHANNEL_ID, "guest-1", 20, null))
@@ -135,7 +138,8 @@ class WidgetPublicServiceTest {
 
     @Test
     void tenantBiKhoaChanXinPresignedUrlQuaWidget() {
-        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
+        when(tenantChannelRepository.findById(CHANNEL_ID))
+                .thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
         when(tenantStatusGuard.isTenantActive("tenant-1")).thenReturn(false);
 
         assertThatThrownBy(() -> widgetPublicService.generateWidgetPresignedUrl(WidgetPresignedUrlRequest.builder()
@@ -151,7 +155,8 @@ class WidgetPublicServiceTest {
 
     @Test
     void tenantActiveKhongBiChanBoiTenantStatusGuard() {
-        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
+        when(tenantChannelRepository.findById(CHANNEL_ID))
+                .thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
         when(tenantStatusGuard.isTenantActive("tenant-1")).thenReturn(true);
         when(contactClient.getOrCreateGuestContact(any())).thenReturn("contact-1");
         when(conversationClient.getOrCreateActiveConversation(any(), any(), any(), any())).thenReturn("conv-1");

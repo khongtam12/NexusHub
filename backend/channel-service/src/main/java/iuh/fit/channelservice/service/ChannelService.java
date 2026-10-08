@@ -3,6 +3,7 @@ package iuh.fit.channelservice.service;
 import iuh.fit.channelservice.dto.facebook.OAuthState;
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
 import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
+import iuh.fit.channelservice.dto.request.FacebookOAuthConnectRequest;
 import iuh.fit.channelservice.dto.request.UpdateChannelRequest;
 import iuh.fit.channelservice.dto.facebook.FacebookPageAccount;
 import iuh.fit.channelservice.dto.response.ChannelStatusResponse;
@@ -11,6 +12,8 @@ import iuh.fit.channelservice.dto.response.EmailChannelVerificationResponse;
 import iuh.fit.channelservice.dto.response.EmailChannelResponse;
 import iuh.fit.channelservice.dto.response.FacebookConnectionResponse;
 import iuh.fit.channelservice.dto.response.FacebookOAuthStartResponse;
+import iuh.fit.channelservice.dto.response.FacebookOAuthPageSelectionResponse;
+import iuh.fit.channelservice.dto.facebook.FacebookOAuthPendingSelection;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
 import iuh.fit.channelservice.dto.response.TeamInboxResponse;
@@ -471,9 +474,15 @@ public class ChannelService {
         return facebookService.startOAuth(requireCallerTenant(callerTenantId), request);
     }
 
-    public ChannelResponse completeFacebookOAuth(String code, String state) {
-       OAuthState oauthState = facebookService.verifyOAuthState(state);
-        FacebookPageAccount page = facebookService.exchangeOAuthCodeForFirstPage(code);
+    public FacebookOAuthPageSelectionResponse completeFacebookOAuth(String code, String state) {
+        return facebookService.prepareOAuthPageSelection(code, facebookService.verifyOAuthState(state));
+    }
+
+    public ChannelResponse connectFacebookSelectedPage(FacebookOAuthConnectRequest request, String callerTenantId) {
+        FacebookOAuthPendingSelection pending = facebookService.consumeOAuthPageSelection(request.getSelectionToken(), request.getPageId());
+        OAuthState oauthState = pending.getState();
+        if (!requireCallerTenant(callerTenantId).equals(oauthState.getTenantId())) throw new IllegalArgumentException("Facebook Page selection belongs to another tenant.");
+        FacebookPageAccount page = pending.getPages().stream().filter(p -> request.getPageId().equals(p.getId())).findFirst().orElseThrow();
 
         Map<String, Object> config = new HashMap<>();
         config.put(FacebookService.CONFIG_PAGE_ACCESS_TOKEN, page.getAccessToken());
@@ -484,14 +493,14 @@ public class ChannelService {
             config.put("targetInboxId", oauthState.getTargetInboxId());
         }
 
-        CreateChannelRequest request = CreateChannelRequest.builder()
+        CreateChannelRequest createRequest = CreateChannelRequest.builder()
                 .tenantId(oauthState.getTenantId())
                 .channelType(ChannelType.FB_MESSENGER)
                 .displayName(firstNonBlank(page.getName(), "Facebook Page"))
                 .targetInboxId(oauthState.getTargetInboxId())
                 .config(config)
                 .build();
-        return createChannel(request, oauthState.getTenantId());
+        return createChannel(createRequest, oauthState.getTenantId());
     }
 
     private TenantChannel requireTelegramChannelOwnedBy(String id, String callerTenantId) {

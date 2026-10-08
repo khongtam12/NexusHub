@@ -48,7 +48,7 @@ public interface TenantChannelRepository extends JpaRepository<TenantChannel, St
             ORDER BY id DESC
             LIMIT 1
             """, nativeQuery = true)
-    Optional<TenantChannel> findFirstFacebookByPageId(@Param("pageId") String pageId);
+    List<TenantChannel> findAllFacebookByPageId(@Param("pageId") String pageId);
 
     @Modifying
     @Transactional
