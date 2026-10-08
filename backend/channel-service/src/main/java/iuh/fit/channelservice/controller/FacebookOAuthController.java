@@ -1,6 +1,6 @@
 package iuh.fit.channelservice.controller;
 
-import iuh.fit.channelservice.dto.response.ChannelResponse;
+import iuh.fit.channelservice.dto.response.FacebookOAuthPageSelectionResponse;
 import iuh.fit.channelservice.service.ChannelService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -26,14 +26,15 @@ public class FacebookOAuthController {
                 return ResponseEntity.ok(facebookOAuthPopupHtml(false, null,
                         firstNonBlank(errorDescription, error)));
             }
-            ChannelResponse channel = channelService.completeFacebookOAuth(code, state);
-            return ResponseEntity.ok(facebookOAuthPopupHtml(true, channel.getId(), "Facebook Page connected."));
+            FacebookOAuthPageSelectionResponse selection = channelService.completeFacebookOAuth(code, state);
+            return ResponseEntity.ok(facebookOAuthPopupHtml(true, selection.getSelectionToken(), "Choose a Facebook Page.", selection));
         } catch (Exception ex) {
             return ResponseEntity.ok(facebookOAuthPopupHtml(false, null, ex.getMessage()));
         }
     }
 
-    private String facebookOAuthPopupHtml(boolean ok, String channelId, String message) {
+    private String facebookOAuthPopupHtml(boolean ok, String token, String message) { return facebookOAuthPopupHtml(ok, token, message, null); }
+    private String facebookOAuthPopupHtml(boolean ok, String token, String message, FacebookOAuthPageSelectionResponse selection) {
         return """
                 <!doctype html>
                 <html><body>
@@ -41,14 +42,20 @@ public class FacebookOAuthController {
                 window.opener && window.opener.postMessage({
                   type: 'nexushub.facebook.oauth',
                   ok: %s,
-                  channelId: '%s',
+                  selectionToken: '%s', pages: %s,
                   message: '%s'
                 }, '*');
                 window.close();
                 </script>
                 <p>%s</p>
                 </body></html>
-                """.formatted(ok, escapeJs(channelId), escapeJs(message), escapeHtml(message));
+                """.formatted(ok, escapeJs(token), selection == null ? "[]" : pagesJson(selection), escapeJs(message), escapeHtml(message));
+    }
+    private String pagesJson(FacebookOAuthPageSelectionResponse selection) {
+        return selection.getPages().stream().map(p -> "{id:'" + escapeJs(p.getId())
+                + "',name:'" + escapeJs(p.getName()) + "',connectionStatus:'"
+                + escapeJs(p.getConnectionStatus()) + "',reason:'" + escapeJs(p.getReason()) + "'}")
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
     }
 
     private String firstNonBlank(String first, String fallback) {

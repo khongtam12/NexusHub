@@ -40,6 +40,8 @@ class FacebookServiceTest {
     @Mock
     private FacebookApiClient facebookApiClient;
     @Mock
+    private FacebookProfileCache facebookProfileCache;
+    @Mock
     private MessageClient messageClient;
     @Mock
     private FacebookMediaStorageService facebookMediaStorageService;
@@ -125,7 +127,7 @@ class FacebookServiceTest {
         when(conversationClient.getOrCreateActiveConversation("contact-1", ChannelType.FB_MESSENGER.name(),
                 "tenant-1", "fb-1")).thenReturn("conversation-1");
         when(messageClient.saveMessage(org.mockito.ArgumentMatchers.any())).thenReturn(Map.of("id", "message-1"));
-        when(facebookApiClient.getUserProfile("page-token", "psid-1")).thenReturn(FacebookUserProfile.builder()
+        when(facebookProfileCache.getOrFetch("page-token", "page-1", "psid-1")).thenReturn(FacebookUserProfile.builder()
                 .id("psid-1")
                 .name("Van Chuong")
                 .profilePic("https://example.test/avatar.jpg")
@@ -208,7 +210,7 @@ class FacebookServiceTest {
 
     @Test
     void handleAppInbound_timChannelTheoPageIdVaLuuMessage() {
-        when(tenantChannelRepository.findFirstFacebookByPageId("page-1")).thenReturn(Optional.of(channel()));
+        when(tenantChannelRepository.findAllFacebookByPageId("page-1")).thenReturn(List.of(channel()));
         when(deliveryTracker.claimInboundEvent("fb-1", "mid-2")).thenReturn(true);
         when(contactClient.getOrCreateGuestContact(org.mockito.ArgumentMatchers.any())).thenReturn("contact-1");
         when(conversationClient.getOrCreateActiveConversation("contact-1", ChannelType.FB_MESSENGER.name(),
@@ -256,7 +258,7 @@ class FacebookServiceTest {
         when(messageClient.getMessageByChannelMessageId("tenant-1", "facebook:fb-1:mid-original"))
                 .thenReturn(Map.of("data", Map.of("id", "message-1")));
         when(contactClient.getOrCreateGuestContact(org.mockito.ArgumentMatchers.any())).thenReturn("contact-1");
-        when(facebookApiClient.getUserProfile("page-token", "psid-1")).thenReturn(FacebookUserProfile.builder()
+        when(facebookProfileCache.getOrFetch("page-token", "page-1", "psid-1")).thenReturn(FacebookUserProfile.builder()
                 .id("psid-1")
                 .name("Van Chuong")
                 .profilePic("https://example.test/avatar.jpg")
