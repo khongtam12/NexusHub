@@ -285,6 +285,7 @@ class FacebookServiceTest {
     @Test
     void handleInbound_apDungFacebookReactionVaoMessageGoc() {
         when(tenantChannelRepository.findById("fb-1")).thenReturn(Optional.of(channel()));
+        when(inboundOutboxFeatureFlags.isFacebookEnabled()).thenReturn(false);
         when(deliveryTracker.claimInboundEvent("fb-1", "reaction:mid-original:psid-1:react:👍:1791120002000"))
                 .thenReturn(true);
         when(messageClient.getMessageByChannelMessageId("tenant-1", "facebook:fb-1:mid-original"))
@@ -322,6 +323,33 @@ class FacebookServiceTest {
                 .containsEntry("user_name", "Van Chuong")
                 .containsEntry("user_avatar", "https://example.test/avatar.jpg")
                 .containsEntry("action", "react");
+    }
+
+    @Test
+    void handleInbound_reactionOutboxEnabled_queuesReactionWithoutLookingUpOriginalMessage() {
+        when(tenantChannelRepository.findById("fb-1")).thenReturn(Optional.of(channel()));
+        when(inboundOutboxFeatureFlags.isFacebookEnabled()).thenReturn(true);
+        when(contactClient.getOrCreateGuestContact(org.mockito.ArgumentMatchers.any())).thenReturn("contact-1");
+
+        facebookService.handleInbound("fb-1", FacebookWebhookPayload.builder()
+                .object("page")
+                .entry(List.of(FacebookEntry.builder().id("page-1")
+                        .messaging(List.of(FacebookMessaging.builder()
+                                .sender(FacebookParty.builder().id("psid-1").build())
+                                .recipient(FacebookParty.builder().id("page-1").build())
+                                .timestamp(1791120002000L)
+                                .reaction(FacebookReaction.builder().mid("mid-original").action("react").emoji("👍").build())
+                                .build())).build()))
+                .build());
+
+        verify(inboundMessageOutboxService).enqueueReaction(org.mockito.ArgumentMatchers.eq("FACEBOOK"),
+                org.mockito.ArgumentMatchers.eq("fb-1"),
+                org.mockito.ArgumentMatchers.startsWith("reaction:mid-original:psid-1:"),
+                org.mockito.ArgumentMatchers.any(iuh.fit.channelservice.dto.event.InboundReactionChangedEvent.class));
+        verify(messageClient, never()).getMessageByChannelMessageId(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString());
+        verify(deliveryTracker, never()).claimInboundEvent(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString());
     }
 
     private TenantChannel channel() {

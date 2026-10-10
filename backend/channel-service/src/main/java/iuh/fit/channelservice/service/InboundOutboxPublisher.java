@@ -43,7 +43,7 @@ public class InboundOutboxPublisher {
             Message message = MessageBuilder.withBody(record.getPayloadJson().getBytes(StandardCharsets.UTF_8))
                     .setContentType(MessageProperties.CONTENT_TYPE_JSON).setMessageId(record.getId())
                     .setHeader("x-inbound-provider", record.getProvider()).build();
-            rabbitTemplate.send(InboundMessageRabbitMQConfig.EXCHANGE, InboundMessageRabbitMQConfig.ROUTING_KEY,
+            rabbitTemplate.send(InboundMessageRabbitMQConfig.EXCHANGE, routingKey(record),
                     message, correlation);
             CorrelationData.Confirm confirm = correlation.getFuture().get(5, java.util.concurrent.TimeUnit.SECONDS);
             if (!confirm.isAck())
@@ -66,5 +66,11 @@ public class InboundOutboxPublisher {
 
     private String abbreviate(String text) {
         return text == null ? "Unknown error" : text.substring(0, Math.min(1000, text.length()));
+    }
+
+    private String routingKey(ChannelInboundOutbox record) {
+        return record.getEventType() == ChannelInboundOutboxEventType.REACTION_CHANGED
+                ? InboundMessageRabbitMQConfig.REACTION_ROUTING_KEY
+                : InboundMessageRabbitMQConfig.ROUTING_KEY;
     }
 }

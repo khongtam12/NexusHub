@@ -3,6 +3,7 @@ package consumer
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 
 	"github.com/rabbitmq/amqp091-go"
@@ -107,12 +108,46 @@ func (c *InboundMessageConsumer) handle(ctx context.Context, ch *amqp091.Channel
 		_ = d.Reject(false)
 		return
 	}
+	if err := c.resolveFacebookReply(ctx, &request); err != nil {
+		log.Printf("[InboundConsumer] resolve inbound reply failed: %v", err)
+		c.retryOrDeadLetter(ch, d)
+		return
+	}
 	if _, err := c.service.SendMessage(ctx, request.ToDomain()); err != nil {
 		log.Printf("[InboundConsumer] save inbound message failed: %v", err)
 		c.retryOrDeadLetter(ch, d)
 		return
 	}
 	_ = d.Ack(false)
+}
+
+// Reply mapping happens in the durable consumer, not in the Facebook webhook. Facebook can
+// deliver a reply before its original message has reached Message Service; that case is retried.
+func (c *InboundMessageConsumer) resolveFacebookReply(ctx context.Context, request *dto.SendMessageRequest) error {
+	if request == nil || request.Reply != nil || request.Payload == nil {
+		return nil
+	}
+	rawTarget, ok := request.Payload["facebookReplyToChannelMessageId"]
+	if !ok {
+		return nil
+	}
+	target, ok := rawTarget.(string)
+	if !ok || target == "" {
+		return nil
+	}
+	original, err := c.service.FindByChannelMessageID(ctx, request.TenantID, target)
+	if err != nil {
+		return fmt.Errorf("original reply message %s is not available yet: %w", target, err)
+	}
+	request.Reply = &domain.Reply{
+		OriginalMessageID: original.ID,
+		SenderID:          original.SenderID,
+		SenderName:        original.SenderName,
+		MessageType:       string(original.MessageType),
+		Content:           original.Content,
+		Attachments:       original.Attachments,
+	}
+	return nil
 }
 
 func (c *InboundMessageConsumer) retryOrDeadLetter(ch *amqp091.Channel, d amqp091.Delivery) {

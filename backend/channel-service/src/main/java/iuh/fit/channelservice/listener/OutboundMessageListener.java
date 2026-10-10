@@ -52,15 +52,21 @@ public class OutboundMessageListener {
 
     @RabbitListener(queues = RabbitMQConfig.TELEGRAM_OUTBOUND_QUEUE)
     public void onMessage(String payload) {
+        Map<String, Object> raw;
         try {
-            Map<String, Object> raw = objectMapper.readValue(payload, Map.class);
-            if ("message.reaction_changed".equals(stringValue(raw.get("type")))) {
-                MessageReactionChangedEvent event = objectMapper.readValue(payload, MessageReactionChangedEvent.class);
-                dispatchReaction(event);
-                return;
-            }
+            raw = objectMapper.readValue(payload, Map.class);
         } catch (Exception e) {
             log.error("Bá» qua sá»± kiá»‡n outbound khÃ´ng Ä‘á»c Ä‘Æ°á»£c: {}", e.getMessage(), e);
+            return;
+        }
+        if ("message.reaction_changed".equals(stringValue(raw.get("type")))) {
+            try {
+                dispatchReaction(objectMapper.readValue(payload, MessageReactionChangedEvent.class));
+            } catch (Exception ex) {
+                // Let the listener container retry and dead-letter this outbound command.
+                throw ex instanceof RuntimeException runtime ? runtime
+                        : new IllegalStateException("Could not dispatch outbound reaction", ex);
+            }
             return;
         }
 
@@ -104,8 +110,9 @@ public class OutboundMessageListener {
             facebookService.sendOutboundReaction(target.channel(), recipientId, event.getMessageId(),
                     event.getEmoji(), event.getAction());
         } catch (RuntimeException ex) {
-            log.warn("KhÃ´ng gá»­i Ä‘Æ°á»£c Facebook reaction messageId={} action={} emoji={}: {}",
+            log.warn("Facebook reaction delivery failed and will be retried messageId={} action={} emoji={}: {}",
                     event.getMessageId(), event.getAction(), event.getEmoji(), ex.getMessage());
+            throw ex;
         }
     }
 

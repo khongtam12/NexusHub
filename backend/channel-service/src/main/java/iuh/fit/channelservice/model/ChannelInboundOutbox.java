@@ -25,6 +25,11 @@ public class ChannelInboundOutbox {
     @Column(name = "payload_json", nullable = false, columnDefinition = "TEXT")
     private String payloadJson;
     @Enumerated(EnumType.STRING)
+    // Nullable for a zero-downtime schema update; old rows are treated as MESSAGE_CREATED.
+    @Column(name = "event_type", length = 32)
+    @Builder.Default
+    private ChannelInboundOutboxEventType eventType = ChannelInboundOutboxEventType.MESSAGE_CREATED;
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 32)
     private ChannelInboundOutboxStatus status;
     @Column(name = "retry_count", nullable = false)

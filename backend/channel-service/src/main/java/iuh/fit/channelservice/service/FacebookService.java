@@ -5,7 +5,9 @@ import iuh.fit.channelservice.client.ConversationClient;
 import iuh.fit.channelservice.client.FacebookApiClient;
 import iuh.fit.channelservice.client.MessageClient;
 import iuh.fit.channelservice.dto.facebook.*;
+import iuh.fit.channelservice.exception.FacebookApiException;
 import iuh.fit.channelservice.dto.event.MessageAttachmentEvent;
+import iuh.fit.channelservice.dto.event.InboundReactionChangedEvent;
 import iuh.fit.channelservice.dto.request.CreateGuestContactRequest;
 import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
 import iuh.fit.channelservice.dto.request.SaveMessageRequest;
@@ -112,6 +114,7 @@ public class FacebookService {
         }
         requireOAuthConfig();
         String state = signState(tenantId, request != null ? request.getTargetInboxId() : null,
+                request != null ? request.getChannelId() : null,
                 request != null ? request.getPopupOrigin() : null);
         String authorizationUrl = UriComponentsBuilder
                 .fromUriString(trimTrailingSlash(oauthAuthBaseUrl) + "/" + trimSlashes(graphVersion) + "/dialog/oauth")
@@ -149,14 +152,17 @@ public class FacebookService {
         try {
             String payload = new String(payloadBytes, StandardCharsets.UTF_8);
             String[] fields = payload.split("\n", -1);
-            if (fields.length != 4) {
+            if (fields.length != 4 && fields.length != 5) {
                 throw new IllegalArgumentException("Invalid Facebook OAuth state payload.");
             }
             OAuthState parsed = new OAuthState();
             parsed.setTenantId(blankToNull(fields[0]));
             parsed.setTargetInboxId(blankToNull(fields[1]));
-            parsed.setPopupOrigin(blankToNull(fields[2]));
-            parsed.setIssuedAt(Long.parseLong(fields[3]));
+            // Four fields are accepted for OAuth windows opened just before this deployment.
+            boolean legacyState = fields.length == 4;
+            parsed.setChannelId(legacyState ? null : blankToNull(fields[2]));
+            parsed.setPopupOrigin(blankToNull(fields[legacyState ? 2 : 3]));
+            parsed.setIssuedAt(Long.parseLong(fields[legacyState ? 3 : 4]));
             long issuedAt = parsed.getIssuedAt() != null ? parsed.getIssuedAt() : 0L;
             if (issuedAt <= 0 || Instant.now().getEpochSecond() - issuedAt > oauthStateTtlSeconds) {
                 throw new IllegalArgumentException("Facebook OAuth state expired.");
@@ -281,10 +287,11 @@ public class FacebookService {
         }
     }
 
-    private String signState(String tenantId, String targetInboxId, String popupOrigin) {
+    private String signState(String tenantId, String targetInboxId, String channelId, String popupOrigin) {
         try {
             String payload = safeStateField(tenantId) + "\n"
                     + safeStateField(targetInboxId) + "\n"
+                    + safeStateField(channelId) + "\n"
                     + safeStateField(popupOrigin != null && !popupOrigin.isBlank() ? popupOrigin : "*") + "\n"
                     + Instant.now().getEpochSecond();
             String encodedPayload = encodeBase64Url(payload.getBytes(StandardCharsets.UTF_8));
@@ -365,14 +372,17 @@ public class FacebookService {
                 log.info("Received Facebook reaction channelId={} pageId={} senderPsid={} mid={} action={} emoji={}",
                         channelId, pageId, event.getSender().getId(), reaction.getMid(), reaction.getAction(),
                         reaction.getEmoji());
-                if (!deliveryTracker.claimInboundEvent(channelId, externalEventId)) {
+                boolean outboxEnabled = inboundOutboxFeatureFlags.isFacebookEnabled();
+                if (!outboxEnabled && !deliveryTracker.claimInboundEvent(channelId, externalEventId)) {
                     continue;
                 }
 
                 try {
-                    persistInboundReaction(channel, channelId, pageId, event);
+                    persistInboundReaction(channel, channelId, pageId, externalEventId, event);
                 } catch (RuntimeException ex) {
-                    deliveryTracker.releaseInboundEvent(channelId, externalEventId);
+                    if (!outboxEnabled) {
+                        deliveryTracker.releaseInboundEvent(channelId, externalEventId);
+                    }
                     throw ex;
                 }
                 continue;
@@ -489,15 +499,17 @@ public class FacebookService {
         if (senderAvatar != null) payload.put("senderAvatar", senderAvatar);
         payload.put("facebookMid", facebookMessage != null ? firstNonBlank(facebookMessage.getMid(), "") : "");
         payload.put("facebookTimestamp", event.getTimestamp() != null ? event.getTimestamp() : 0L);
-        if (facebookMessage != null && facebookMessage.getReplyTo() != null) {
-            payload.put("facebookReplyToMid", firstNonBlank(facebookMessage.getReplyTo().getMid(), ""));
+        if (facebookMessage != null && facebookMessage.getReplyTo() != null
+                && facebookMessage.getReplyTo().getMid() != null && !facebookMessage.getReplyTo().getMid().isBlank()) {
+            payload.put("facebookReplyToMid", facebookMessage.getReplyTo().getMid());
+            payload.put("facebookReplyToChannelMessageId",
+                    "facebook:" + channel.getId() + ":" + facebookMessage.getReplyTo().getMid());
         }
 
         List<Map<String, Object>> attachments = toMessageAttachments(channel, facebookMessage);
         if (!attachments.isEmpty()) {
             payload.put("facebookAttachments", attachments);
         }
-        Map<String, Object> reply = resolveReply(channel, facebookMessage);
 
         SaveMessageRequest msgReq = SaveMessageRequest.builder()
                 .conversationId(conversationId)
@@ -510,7 +522,7 @@ public class FacebookService {
                 .content(resolveContent(event.getMessage()))
                 .channelMessageId(channelMessageId)
                 .payload(payload)
-                .reply(reply)
+                .reply(null)
                 .attachments(attachments)
                 .build();
         boolean queued;
@@ -526,16 +538,10 @@ public class FacebookService {
         clearInboundFailure(channel);
     }
 
-    private void persistInboundReaction(TenantChannel channel, String channelId, String pageId, FacebookMessaging event) {
+    private void persistInboundReaction(TenantChannel channel, String channelId, String pageId,
+            String externalEventId, FacebookMessaging event) {
         FacebookReaction reaction = event.getReaction();
         String targetChannelMessageId = "facebook:" + channel.getId() + ":" + reaction.getMid();
-        Map<String, Object> originalMessage = findMessageByChannelMessageId(channel.getTenantId(), targetChannelMessageId);
-        String originalMessageId = extractString(originalMessage, "id");
-        if (originalMessageId == null) {
-            log.warn("Ignoring Facebook reaction because original message was not found channelId={} mid={}",
-                    channelId, reaction.getMid());
-            return;
-        }
 
         String senderId = event.getSender().getId();
         String guestId = "fb:" + firstNonBlank(pageId, "unknown") + ":" + senderId;
@@ -556,18 +562,34 @@ public class FacebookService {
                 .build();
         String contactId = contactClient.getOrCreateGuestContact(contactReq);
 
-        Map<String, Object> reactionReq = new HashMap<>();
-        reactionReq.put("emoji", firstNonBlank(reaction.getEmoji(), "👍"));
-        reactionReq.put("user_id", contactId);
-        reactionReq.put("user_name", senderName);
-        if (senderAvatar != null) {
-            reactionReq.put("user_avatar", senderAvatar);
+        if (inboundOutboxFeatureFlags.isFacebookEnabled()) {
+            inboundMessageOutboxService.enqueueReaction("FACEBOOK", channelId, externalEventId,
+                    InboundReactionChangedEvent.builder()
+                            .tenantId(channel.getTenantId())
+                            .targetChannelMessageId(targetChannelMessageId)
+                            .userId(contactId)
+                            .userName(senderName)
+                            .userAvatar(senderAvatar)
+                            .emoji(firstNonBlank(reaction.getEmoji(), "👍"))
+                            .action(firstNonBlank(reaction.getAction(), "react"))
+                            .build());
+        } else {
+            Map<String, Object> originalMessage = findMessageByChannelMessageId(channel.getTenantId(), targetChannelMessageId);
+            String originalMessageId = extractString(originalMessage, "id");
+            if (originalMessageId == null) {
+                throw new IllegalStateException("Original Facebook message was not found for reaction");
+            }
+            Map<String, Object> reactionReq = new HashMap<>();
+            reactionReq.put("emoji", firstNonBlank(reaction.getEmoji(), "👍"));
+            reactionReq.put("user_id", contactId);
+            reactionReq.put("user_name", senderName);
+            if (senderAvatar != null) reactionReq.put("user_avatar", senderAvatar);
+            reactionReq.put("action", firstNonBlank(reaction.getAction(), "react"));
+            messageClient.setReaction(originalMessageId, reactionReq);
         }
-        reactionReq.put("action", firstNonBlank(reaction.getAction(), "react"));
-        messageClient.setReaction(originalMessageId, reactionReq);
 
-        log.info("Applied Facebook reaction channelId={} pageId={} senderPsid={} messageId={} mid={} action={} emoji={}",
-                channelId, pageId, senderId, originalMessageId, reaction.getMid(), reaction.getAction(),
+        log.info("Queued Facebook reaction channelId={} pageId={} senderPsid={} mid={} action={} emoji={}",
+                channelId, pageId, senderId, reaction.getMid(), reaction.getAction(),
                 reaction.getEmoji());
         clearInboundFailure(channel);
     }
@@ -577,14 +599,25 @@ public class FacebookService {
             String pageAccessToken = requirePageAccessToken(channel);
             FacebookUserProfile profile = facebookProfileCache.getOrFetch(pageAccessToken,
                     configValue(channel, CONFIG_PAGE_ID), senderId);
-            if (profile != null && profile.displayName() != null) {
+            // Facebook may withhold the name but still return a usable profile picture.
+            if (hasProfileData(profile)) {
                 return profile;
             }
+            log.info("Facebook returned no usable profile data channelId={} senderPsid={}",
+                    channel.getId(), senderId);
+        } catch (FacebookApiException ex) {
+            log.warn("Facebook profile lookup failed channelId={} senderPsid={} errorCode={} retryAfterSeconds={} reason={}",
+                    channel.getId(), senderId, ex.getErrorCode(), ex.getRetryAfterSeconds(), ex.getMessage());
         } catch (Exception ex) {
             log.warn("Could not fetch Facebook user profile channelId={} senderPsid={}: {}",
                     channel.getId(), senderId, ex.getMessage());
         }
         return null;
+    }
+
+    private boolean hasProfileData(FacebookUserProfile profile) {
+        return profile != null && ((profile.displayName() != null && !profile.displayName().isBlank())
+                || (profile.getProfilePic() != null && !profile.getProfilePic().isBlank()));
     }
 
     private String resolveContent(FacebookMessage message) {

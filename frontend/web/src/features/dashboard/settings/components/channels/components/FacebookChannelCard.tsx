@@ -2,7 +2,7 @@
 
 import { useRef, useState, useEffect } from "react";
 import { ChannelResponse, FacebookConnectionResponse } from "@/services/channel.service";
-import { Check, ChevronDown, Loader2, MessageCircle, Settings, Trash2 } from "lucide-react";
+import { Check, ChevronDown, Loader2, MessageCircle, RefreshCw, Settings, Trash2 } from "lucide-react";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 
 interface FacebookChannelCardProps {
@@ -11,6 +11,7 @@ interface FacebookChannelCardProps {
   isCheckingConnection: boolean;
   onToggleStatus: (id: string) => void;
   onEdit: (channel: ChannelResponse) => void;
+  onReconnect: (channel: ChannelResponse) => void;
   onDelete: (id: string) => void;
 }
 
@@ -30,6 +31,7 @@ export function FacebookChannelCard({
   isCheckingConnection,
   onToggleStatus,
   onEdit,
+  onReconnect,
   onDelete,
 }: FacebookChannelCardProps) {
   const config = channel.config as Record<string, unknown>;
@@ -148,6 +150,14 @@ export function FacebookChannelCard({
         >
           <Settings className="w-3.5 h-3.5 text-slate-400" />
           <span>Edit</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onReconnect(channel)}
+          className="px-3 py-2 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 text-xs font-medium rounded-xl transition border border-blue-500/20 cursor-pointer"
+          title="Reconnect Facebook and refresh the Page access token"
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
         </button>
         <button
           type="button"

@@ -3,7 +3,11 @@ package iuh.fit.channelservice.service;
 import iuh.fit.channelservice.client.ConversationClient;
 import iuh.fit.channelservice.client.WorkspaceClient;
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
+import iuh.fit.channelservice.dto.request.FacebookOAuthConnectRequest;
 import iuh.fit.channelservice.dto.request.UpdateChannelRequest;
+import iuh.fit.channelservice.dto.facebook.FacebookOAuthPendingSelection;
+import iuh.fit.channelservice.dto.facebook.FacebookPageAccount;
+import iuh.fit.channelservice.dto.facebook.OAuthState;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
 import iuh.fit.channelservice.exception.ChannelNotFoundException;
@@ -145,6 +149,39 @@ class ChannelServiceTest {
 
         assertThatThrownBy(() -> channelService.getChannelById("app-id-cua-tenant"))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void reconnectFacebookSelectedPage_chiLamMoiCredentialsVaGiuNguyenChannel() {
+        TenantChannel facebook = channel("facebook-1", ChannelType.FB_MESSENGER);
+        facebook.setConfig(new HashMap<>(Map.of(
+                FacebookService.CONFIG_PAGE_ID, "page-1",
+                FacebookService.CONFIG_PAGE_ACCESS_TOKEN, "old-token",
+                "targetInboxId", "inbox-1")));
+        OAuthState state = new OAuthState();
+        state.setTenantId(TENANT_ID);
+        state.setChannelId("facebook-1");
+        FacebookOAuthPendingSelection pending = FacebookOAuthPendingSelection.builder()
+                .state(state)
+                .pages(List.of(FacebookPageAccount.builder().id("page-1").name("My Page").accessToken("new-token").build()))
+                .build();
+        when(tenantChannelRepository.findById("facebook-1")).thenReturn(Optional.of(facebook));
+        when(facebookService.consumeOAuthPageSelection("selection-1", "page-1")).thenReturn(pending);
+        when(facebookService.serverAppSecret()).thenReturn("app-secret");
+        when(tenantChannelRepository.save(facebook)).thenReturn(facebook);
+        when(channelMapper.toChannelResponse(facebook)).thenReturn(ChannelResponse.builder().id("facebook-1").build());
+
+        ChannelResponse result = channelService.reconnectFacebookSelectedPage("facebook-1",
+                FacebookOAuthConnectRequest.builder().selectionToken("selection-1").pageId("page-1").build(), TENANT_ID);
+
+        assertThat(result.getId()).isEqualTo("facebook-1");
+        assertThat(facebook.getConfig())
+                .containsEntry(FacebookService.CONFIG_PAGE_ID, "page-1")
+                .containsEntry(FacebookService.CONFIG_PAGE_ACCESS_TOKEN, "new-token")
+                .containsEntry(FacebookService.CONFIG_APP_SECRET, "app-secret")
+                .containsEntry("targetInboxId", "inbox-1");
+        verify(facebookService).registerPageSubscription(facebook);
+        verify(tenantChannelRepository).save(facebook);
     }
 
     @Test
