@@ -33,6 +33,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -474,6 +475,21 @@ public class ChannelService {
         return facebookService.startOAuth(requireCallerTenant(callerTenantId), request);
     }
 
+    /**
+     * Starts OAuth solely to replace Facebook credentials. The existing channel, its ID, inbox,
+     * conversation bindings and message history stay untouched.
+     */
+    public FacebookOAuthStartResponse startFacebookReconnectOAuth(String id, FacebookOAuthStartRequest request,
+            String callerTenantId) {
+        TenantChannel channel = requireFacebookChannelOwnedBy(id, callerTenantId);
+        FacebookOAuthStartRequest reconnectRequest = FacebookOAuthStartRequest.builder()
+                .targetInboxId(readString(channel.getConfig(), "targetInboxId"))
+                .popupOrigin(request != null ? request.getPopupOrigin() : null)
+                .channelId(channel.getId())
+                .build();
+        return facebookService.startOAuth(requireCallerTenant(callerTenantId), reconnectRequest);
+    }
+
     public FacebookOAuthPageSelectionResponse completeFacebookOAuth(String code, String state) {
         return facebookService.prepareOAuthPageSelection(code, facebookService.verifyOAuthState(state));
     }
@@ -501,6 +517,34 @@ public class ChannelService {
                 .config(config)
                 .build();
         return createChannel(createRequest, oauthState.getTenantId());
+    }
+
+    @Transactional
+    public ChannelResponse reconnectFacebookSelectedPage(String channelId, FacebookOAuthConnectRequest request,
+            String callerTenantId) {
+        TenantChannel channel = requireFacebookChannelOwnedBy(channelId, callerTenantId);
+        FacebookOAuthPendingSelection pending = facebookService.consumeOAuthPageSelection(request.getSelectionToken(), request.getPageId());
+        OAuthState oauthState = pending.getState();
+        if (!requireCallerTenant(callerTenantId).equals(oauthState.getTenantId())
+                || !channelId.equals(oauthState.getChannelId())) {
+            throw new IllegalArgumentException("Facebook reconnect selection does not belong to this channel.");
+        }
+        FacebookPageAccount page = pending.getPages().stream()
+                .filter(p -> request.getPageId().equals(p.getId()))
+                .findFirst().orElseThrow();
+        String connectedPageId = readString(channel.getConfig(), FacebookService.CONFIG_PAGE_ID);
+        if (!page.getId().equals(connectedPageId)) {
+            throw new IllegalArgumentException("Reconnect must use the Page already connected to this channel.");
+        }
+
+        Map<String, Object> config = new HashMap<>(channel.getConfig() != null ? channel.getConfig() : Map.of());
+        config.put(FacebookService.CONFIG_PAGE_ACCESS_TOKEN, page.getAccessToken());
+        config.put(FacebookService.CONFIG_APP_SECRET, facebookService.serverAppSecret());
+        channel.setConfig(config);
+        TenantChannel saved = tenantChannelRepository.save(channel);
+        facebookService.registerPageSubscription(saved);
+        log.info("[channel-service] Refreshed Facebook OAuth credentials channelId={} pageId={}", saved.getId(), page.getId());
+        return channelMapper.toChannelResponse(saved);
     }
 
     private TenantChannel requireTelegramChannelOwnedBy(String id, String callerTenantId) {

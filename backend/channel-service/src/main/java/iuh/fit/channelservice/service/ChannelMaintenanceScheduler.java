@@ -1,8 +1,10 @@
 package iuh.fit.channelservice.service;
 
 import iuh.fit.channelservice.model.ChannelDeliveryStatus;
+import iuh.fit.channelservice.model.ChannelInboundOutboxStatus;
 import iuh.fit.channelservice.repository.ChannelCleanupTaskRepository;
 import iuh.fit.channelservice.repository.ChannelInboundEventRepository;
+import iuh.fit.channelservice.repository.ChannelInboundOutboxRepository;
 import iuh.fit.channelservice.repository.ChannelOutboundDeliveryRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +28,7 @@ public class ChannelMaintenanceScheduler {
     private static final Duration KEEP_RESOLVED_TASKS = Duration.ofDays(30);
 
     private final ChannelInboundEventRepository inboundEventRepository;
+    private final ChannelInboundOutboxRepository inboundOutboxRepository;
     private final ChannelCleanupTaskRepository cleanupTaskRepository;
     private final ChannelOutboundDeliveryRepository outboundDeliveryRepository;
 
@@ -38,6 +41,9 @@ public class ChannelMaintenanceScheduler {
     @Value("${channel.maintenance.failed-delivery-retention-days:${telegram.maintenance.failed-delivery-retention-days:90}}")
     private int failedDeliveryRetentionDays;
 
+    @Value("${channel.maintenance.inbound-outbox-retention-days:30}")
+    private int inboundOutboxRetentionDays;
+
     @Scheduled(cron = "${channel.maintenance.cleanup-cron:${telegram.maintenance.cleanup-cron:0 15 3 * * *}}")
     public void donDuLieuCu() {
         try {
@@ -45,6 +51,13 @@ public class ChannelMaintenanceScheduler {
             int deleted = inboundEventRepository.deleteProcessedBefore(threshold);
             if (deleted > 0) {
                 log.info("Đã dọn {} bản ghi chống trùng inbound cũ hơn {} ngày", deleted, inboundRetentionDays);
+            }
+
+            int deletedOutbox = inboundOutboxRepository.deletePublishedBefore(ChannelInboundOutboxStatus.PUBLISHED,
+                    Instant.now().minus(Duration.ofDays(inboundOutboxRetentionDays)));
+            if (deletedOutbox > 0) {
+                log.info("Deleted {} published inbound outbox records older than {} days", deletedOutbox,
+                        inboundOutboxRetentionDays);
             }
 
             long removedTasks = cleanupTaskRepository

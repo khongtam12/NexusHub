@@ -8,6 +8,8 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 public class WidgetMessageResponse {
+    private String clientMessageId;
+    private String status;
     private String conversationId;
     private String messageId;
     private String content;

@@ -9,6 +9,7 @@ import iuh.fit.channelservice.service.ChannelService;
 import iuh.fit.channelservice.service.TenantStatusGuard;
 import iuh.fit.channelservice.service.WidgetPublicService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -44,7 +45,7 @@ public class WidgetPublicController {
     public ResponseEntity<?> receiveWidgetMessage(@RequestBody WidgetMessageRequest request) {
         try {
             WidgetMessageResponse response = widgetPublicService.processWidgetMessage(request);
-            return ResponseEntity.ok(response);
+            return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
         } catch (IllegalStateException | IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         } catch (Exception e) {
@@ -79,7 +80,8 @@ public class WidgetPublicController {
     }
 
     @PostMapping("/presigned-url")
-    public ResponseEntity<?> getWidgetPresignedUrl(@RequestBody iuh.fit.channelservice.dto.request.WidgetPresignedUrlRequest request) {
+    public ResponseEntity<?> getWidgetPresignedUrl(
+            @RequestBody iuh.fit.channelservice.dto.request.WidgetPresignedUrlRequest request) {
         try {
             Map<String, Object> response = widgetPublicService.generateWidgetPresignedUrl(request);
             return ResponseEntity.ok(response);

@@ -32,6 +32,9 @@ public class EmailChannelLifecycleRabbitConfig {
     public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory) {
         RabbitTemplate rabbitTemplate = new RabbitTemplate(connectionFactory);
         rabbitTemplate.setMessageConverter(new JacksonJsonMessageConverter());
+        // Mandatory makes RabbitMQ return messages that reached an exchange but matched no queue.
+        // Inbound outbox must not mark those messages PUBLISHED.
+        rabbitTemplate.setMandatory(true);
         return rabbitTemplate;
     }
 }

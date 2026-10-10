@@ -16,7 +16,7 @@ func NewRealtimeService(hub *realtime.Hub) *RealtimeService {
 	return &RealtimeService{hub: hub}
 }
 
-func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspaceID, content, contentHTML, senderType, senderID, subject, messageType string, direction string, reply *domain.Reply, attachments []domain.Attachment, isInternal bool, mentionedAgentIDs []string) {
+func (s *RealtimeService) BroadcastMessageCreated(msgID, channelMessageID, conversationID, workspaceID, content, contentHTML, senderType, senderID, subject, messageType string, direction string, reply *domain.Reply, attachments []domain.Attachment, isInternal bool, mentionedAgentIDs []string) {
 	event := dto.RealtimeEvent{
 		Type:        "message.created",
 		Scope:       "conversation",
@@ -24,26 +24,28 @@ func (s *RealtimeService) BroadcastMessageCreated(msgID, conversationID, workspa
 		WorkspaceID: workspaceID,
 		Timestamp:   time.Now().UTC(),
 		Data: map[string]any{
-			"messageId":         msgID,
-			"id":                msgID,
-			"content":           content,
-			"subject":           subject,
-			"contentHtml":       contentHTML,
-			"content_html":      contentHTML,
-			"senderType":        senderType,
-			"sender_type":       senderType,
-			"senderId":          senderID,
-			"sender_id":         senderID,
-			"conversationId":    conversationID,
-			"conversation_id":   conversationID,
-			"messageType":       messageType,
-			"message_type":      messageType,
-			"direction":         direction,
-			"reply":             reply,
-			"attachments":       attachments,
-			"isInternal":        isInternal,
-			"is_internal":       isInternal,
-			"mentionedAgentIds": mentionedAgentIDs,
+			"messageId":          msgID,
+			"id":                 msgID,
+			"channelMessageId":   channelMessageID,
+			"channel_message_id": channelMessageID,
+			"content":            content,
+			"subject":            subject,
+			"contentHtml":        contentHTML,
+			"content_html":       contentHTML,
+			"senderType":         senderType,
+			"sender_type":        senderType,
+			"senderId":           senderID,
+			"sender_id":          senderID,
+			"conversationId":     conversationID,
+			"conversation_id":    conversationID,
+			"messageType":        messageType,
+			"message_type":       messageType,
+			"direction":          direction,
+			"reply":              reply,
+			"attachments":        attachments,
+			"isInternal":         isInternal,
+			"is_internal":        isInternal,
+			"mentionedAgentIds":  mentionedAgentIDs,
 		},
 	}
 

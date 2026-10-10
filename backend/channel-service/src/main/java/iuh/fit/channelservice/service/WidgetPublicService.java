@@ -20,6 +20,8 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 
+import static java.util.UUID.randomUUID;
+
 @Service
 @Slf4j
 @AllArgsConstructor
@@ -29,6 +31,8 @@ public class WidgetPublicService {
         private final ContactClient contactClient;
         private final ConversationClient conversationClient;
         private final MessageClient messageClient;
+        private final InboundMessageOutboxService inboundMessageOutboxService;
+        private final InboundOutboxFeatureFlags inboundOutboxFeatureFlags;
         private final WorkspaceClient workspaceClient;
         private final StorageClient storageClient;
         private final TenantStatusGuard tenantStatusGuard;
@@ -79,6 +83,9 @@ public class WidgetPublicService {
                                 channel.getId()
                 );
 
+                String clientMessageId = request.getClientMessageId() != null && !request.getClientMessageId().isBlank()
+                                ? request.getClientMessageId() : randomUUID().toString();
+                String channelMessageId = "widget:" + channel.getId() + ":" + clientMessageId;
                 SaveMessageRequest msgReq = SaveMessageRequest.builder()
                                 .conversationId(conversationId)
                                 .tenantId(channel.getTenantId())
@@ -88,15 +95,21 @@ public class WidgetPublicService {
                                 .direction("INBOUND")
                                 .messageType(request.getMessageType() != null ? request.getMessageType() : "TEXT")
                                 .content(request.getContent())
+                                .channelMessageId(channelMessageId)
                                 .reply(request.getReply())
                                 .attachments(request.getAttachments())
                                 .build();
-                Map<String, Object> msgRes = messageClient.saveMessage(msgReq);
+                if (inboundOutboxFeatureFlags.isWidgetEnabled()) {
+                        inboundMessageOutboxService.enqueue("WIDGET", channel.getId(), channelMessageId, msgReq);
+                } else {
+                        messageClient.saveMessage(msgReq);
+                }
 
                 return WidgetMessageResponse.builder()
                                 .conversationId(conversationId)
-                                .messageId(msgRes != null && msgRes.get("id") != null ? msgRes.get("id").toString()
-                                                : "msg_" + System.currentTimeMillis())
+                                .messageId(channelMessageId)
+                                .clientMessageId(clientMessageId)
+                                .status("ACCEPTED")
                                 .content(request.getContent())
                                 .senderType("CUSTOMER")
                                 .sentAt(LocalDateTime.now().toString())
@@ -164,7 +177,7 @@ public class WidgetPublicService {
                                 channel.getTenantId(),
                                 channel.getId(),
                                 System.currentTimeMillis(),
-                                java.util.UUID.randomUUID().toString().substring(0, 8),
+                                randomUUID().toString().substring(0, 8),
                                 cleanFileName);
 
                 return storageClient.getPresignedUrl(safeKey, req.getContentType());

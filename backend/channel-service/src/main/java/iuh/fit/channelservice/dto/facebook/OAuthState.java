@@ -10,6 +10,8 @@ import lombok.Setter;
 public  class OAuthState {
     private String tenantId;
     private String targetInboxId;
+    /** Present only when OAuth refreshes credentials for an existing Facebook channel. */
+    private String channelId;
     private String popupOrigin;
     private Long issuedAt;
 }
