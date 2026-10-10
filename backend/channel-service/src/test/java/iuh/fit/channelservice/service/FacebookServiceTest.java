@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 
 @ExtendWith(MockitoExtension.class)
 class FacebookServiceTest {
@@ -43,6 +44,10 @@ class FacebookServiceTest {
     private FacebookProfileCache facebookProfileCache;
     @Mock
     private MessageClient messageClient;
+    @Mock
+    private InboundMessageOutboxService inboundMessageOutboxService;
+    @Mock
+    private InboundOutboxFeatureFlags inboundOutboxFeatureFlags;
     @Mock
     private FacebookMediaStorageService facebookMediaStorageService;
     @Mock
@@ -169,6 +174,33 @@ class FacebookServiceTest {
                 .containsEntry("senderName", "Van Chuong")
                 .containsEntry("senderAvatar", "https://example.test/avatar.jpg")
                 .containsEntry("facebookMid", "mid-1");
+    }
+
+    @Test
+    void handleInbound_outboxEnabled_usesOutboxAsTheOnlyMessageDedupeBoundary() {
+        when(tenantChannelRepository.findById("fb-1")).thenReturn(Optional.of(channel()));
+        when(inboundOutboxFeatureFlags.isFacebookEnabled()).thenReturn(true);
+        when(contactClient.getOrCreateGuestContact(org.mockito.ArgumentMatchers.any())).thenReturn("contact-1");
+        when(conversationClient.getOrCreateActiveConversation("contact-1", ChannelType.FB_MESSENGER.name(),
+                "tenant-1", "fb-1")).thenReturn("conversation-1");
+
+        facebookService.handleInbound("fb-1", FacebookWebhookPayload.builder()
+                .object("page")
+                .entry(List.of(FacebookEntry.builder().id("page-1")
+                        .messaging(List.of(FacebookMessaging.builder()
+                                .sender(FacebookParty.builder().id("psid-1").build())
+                                .recipient(FacebookParty.builder().id("page-1").build())
+                                .timestamp(1791120000000L)
+                                .message(FacebookMessage.builder().mid("mid-outbox").text("Hello outbox").build())
+                                .build())).build()))
+                .build());
+
+        verify(inboundMessageOutboxService).enqueue(org.mockito.ArgumentMatchers.eq("FACEBOOK"),
+                org.mockito.ArgumentMatchers.eq("fb-1"),
+                org.mockito.ArgumentMatchers.eq("facebook:fb-1:mid-outbox"),
+                org.mockito.ArgumentMatchers.any(SaveMessageRequest.class));
+        verify(deliveryTracker, never()).claimInboundEvent("fb-1", "mid-outbox");
+        verify(messageClient, never()).saveMessage(org.mockito.ArgumentMatchers.any());
     }
 
     @Test

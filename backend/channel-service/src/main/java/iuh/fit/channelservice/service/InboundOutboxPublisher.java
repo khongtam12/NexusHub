@@ -22,6 +22,8 @@ import java.util.List;
 @RequiredArgsConstructor
 @Slf4j
 public class InboundOutboxPublisher {
+
+    private static final int MAX_RETRIES = 8;
     private final ChannelInboundOutboxRepository repository;
     private final RabbitTemplate rabbitTemplate;
 
@@ -46,13 +48,16 @@ public class InboundOutboxPublisher {
             CorrelationData.Confirm confirm = correlation.getFuture().get(5, java.util.concurrent.TimeUnit.SECONDS);
             if (!confirm.isAck())
                 throw new IllegalStateException(confirm.getReason());
+            if (correlation.getReturned() != null)
+                throw new IllegalStateException("Inbound event was not routed to any queue");
             record.setStatus(ChannelInboundOutboxStatus.PUBLISHED);
             record.setPublishedAt(Instant.now());
             record.setLastError(null);
         } catch (Exception ex) {
             int attempt = record.getRetryCount() + 1;
             record.setRetryCount(attempt);
-            record.setStatus(ChannelInboundOutboxStatus.RETRY_SCHEDULED);
+            record.setStatus(attempt >= MAX_RETRIES ? ChannelInboundOutboxStatus.DEAD
+                    : ChannelInboundOutboxStatus.RETRY_SCHEDULED);
             record.setNextRetryAt(Instant.now().plusSeconds(Math.min(1800, 10L * (1L << Math.min(7, attempt - 1)))));
             record.setLastError(abbreviate(ex.getMessage()));
             log.warn("Could not publish inbound outbox id={} attempt={}: {}", record.getId(), attempt, ex.getMessage());

@@ -44,6 +44,10 @@ class WidgetPublicServiceTest {
     @Mock
     private MessageClient messageClient;
     @Mock
+    private InboundMessageOutboxService inboundMessageOutboxService;
+    @Mock
+    private InboundOutboxFeatureFlags inboundOutboxFeatureFlags;
+    @Mock
     private WorkspaceClient workspaceClient;
     @Mock
     private StorageClient storageClient;

@@ -68,6 +68,7 @@ public class TelegramService {
     private final ConversationClient conversationClient;
     private final MessageClient messageClient;
     private final InboundMessageOutboxService inboundMessageOutboxService;
+    private final InboundOutboxFeatureFlags inboundOutboxFeatureFlags;
     private final ChannelDeliveryTracker deliveryTracker;
     private final ChannelConversationBindingRepository bindingRepository;
     private final TenantStatusGuard tenantStatusGuard;
@@ -135,14 +136,19 @@ public class TelegramService {
         }
 
         String updateId = update.getUpdateId() != null ? String.valueOf(update.getUpdateId()) : null;
-        if (!deliveryTracker.claimInboundEvent(channelId, updateId)) {
+        // With the outbox enabled, its unique key is the durable deduplication boundary.
+        // Do not create a separate claim that could remain stuck if a later DB write fails.
+        boolean outboxEnabled = inboundOutboxFeatureFlags.isTelegramEnabled();
+        if (!outboxEnabled && !deliveryTracker.claimInboundEvent(channelId, updateId)) {
             return null;
         }
 
         try {
             return persistInboundMessage(channel, channelId, sender, message);
         } catch (RuntimeException ex) {
-            deliveryTracker.releaseInboundEvent(channelId, updateId);
+            if (!outboxEnabled) {
+                deliveryTracker.releaseInboundEvent(channelId, updateId);
+            }
             throw ex;
         }
     }
@@ -180,11 +186,20 @@ public class TelegramService {
                 .channelMessageId("telegram:" + channelId + ":" + message.getMessageId())
                 .build();
         String externalEventId = "telegram:" + channelId + ":" + message.getMessageId();
-        boolean queued = inboundMessageOutboxService.enqueue("TELEGRAM", channelId, externalEventId, msgReq);
+        boolean queued;
+        String resultMessageId;
+        if (inboundOutboxFeatureFlags.isTelegramEnabled()) {
+            queued = inboundMessageOutboxService.enqueue("TELEGRAM", channelId, externalEventId, msgReq);
+            resultMessageId = queued ? externalEventId : null;
+        } else {
+            Map<String, Object> saved = messageClient.saveMessage(msgReq);
+            queued = true;
+            resultMessageId = saved != null && saved.get("id") != null ? String.valueOf(saved.get("id")) : null;
+        }
         log.info("Queued Telegram inbound message channelId={} conversationId={} queued={}",
                 channelId, conversationId, queued);
         clearInboundFailure(channel);
-        return queued ? externalEventId : null;
+        return resultMessageId;
     }
 
     public void recordInboundFailure(String channelId, String reason) {

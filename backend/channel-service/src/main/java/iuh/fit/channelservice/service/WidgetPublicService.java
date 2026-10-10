@@ -32,6 +32,7 @@ public class WidgetPublicService {
         private final ConversationClient conversationClient;
         private final MessageClient messageClient;
         private final InboundMessageOutboxService inboundMessageOutboxService;
+        private final InboundOutboxFeatureFlags inboundOutboxFeatureFlags;
         private final WorkspaceClient workspaceClient;
         private final StorageClient storageClient;
         private final TenantStatusGuard tenantStatusGuard;
@@ -98,7 +99,11 @@ public class WidgetPublicService {
                                 .reply(request.getReply())
                                 .attachments(request.getAttachments())
                                 .build();
-                inboundMessageOutboxService.enqueue("WIDGET", channel.getId(), channelMessageId, msgReq);
+                if (inboundOutboxFeatureFlags.isWidgetEnabled()) {
+                        inboundMessageOutboxService.enqueue("WIDGET", channel.getId(), channelMessageId, msgReq);
+                } else {
+                        messageClient.saveMessage(msgReq);
+                }
 
                 return WidgetMessageResponse.builder()
                                 .conversationId(conversationId)

@@ -79,6 +79,7 @@ public class FacebookService {
     private final SecretCipher secretCipher;
     private final MessageClient messageClient;
     private final InboundMessageOutboxService inboundMessageOutboxService;
+    private final InboundOutboxFeatureFlags inboundOutboxFeatureFlags;
     private final FacebookMediaStorageService facebookMediaStorageService;
     private final ChannelDeliveryTracker deliveryTracker;
     private final ChannelConversationBindingRepository bindingRepository;
@@ -387,14 +388,21 @@ public class FacebookService {
                 externalEventId = event.getTimestamp() + ":" + event.getSender().getId();
             }
 
-            if (!deliveryTracker.claimInboundEvent(channelId, externalEventId)) {
+            // The outbox unique key is the durable deduplication boundary. Keeping a second
+            // delivery-tracker claim here creates an avoidable loss window: if persisting the
+            // outbox fails and releasing the claim also fails, a Facebook retry is discarded.
+            // Keep the legacy tracker only while the direct Message Service fallback is enabled.
+            boolean outboxEnabled = inboundOutboxFeatureFlags.isFacebookEnabled();
+            if (!outboxEnabled && !deliveryTracker.claimInboundEvent(channelId, externalEventId)) {
                 continue;
             }
 
             try {
                 persistInboundMessage(channel, channelId, pageId, event);
             } catch (RuntimeException ex) {
-                deliveryTracker.releaseInboundEvent(channelId, externalEventId);
+                if (!outboxEnabled) {
+                    deliveryTracker.releaseInboundEvent(channelId, externalEventId);
+                }
                 throw ex;
             }
         }
@@ -505,7 +513,13 @@ public class FacebookService {
                 .reply(reply)
                 .attachments(attachments)
                 .build();
-        boolean queued = inboundMessageOutboxService.enqueue("FACEBOOK", channelId, channelMessageId, msgReq);
+        boolean queued;
+        if (inboundOutboxFeatureFlags.isFacebookEnabled()) {
+            queued = inboundMessageOutboxService.enqueue("FACEBOOK", channelId, channelMessageId, msgReq);
+        } else {
+            messageClient.saveMessage(msgReq);
+            queued = true;
+        }
         log.info("Queued Facebook inbound message channelId={} pageId={} senderPsid={} guestId={} contactId={} conversationId={} queued={} mid={}",
                 channelId, pageId, senderId, guestId, contactId, conversationId, queued,
                 facebookMessage != null ? facebookMessage.getMid() : null);
