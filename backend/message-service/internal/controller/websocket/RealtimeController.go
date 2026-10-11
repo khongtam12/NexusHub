@@ -75,6 +75,9 @@ func (h *RealtimeController) HandleWebSocket(c *gin.Context) {
 	}
 
 	client := realtime.NewClient(h.hub, conn, appID, h.presence)
+	if isDashboardConn {
+		client.SetSessionID(c.GetHeader("X-Session-Id"))
+	}
 	go client.WritePump()
 	client.ReadPump()
 }

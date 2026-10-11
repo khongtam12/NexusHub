@@ -79,6 +79,9 @@ func main() {
 	aiProcessSub := service.NewAIProcessSubscriber(rdb, realtimeSvc)
 	go aiProcessSub.Run(context.Background())
 
+	sessionRevocationSub := service.NewSessionRevocationSubscriber(rdb, hub)
+	go sessionRevocationSub.Run(context.Background())
+
 	r := gin.Default()
 
 	// Health check endpoint

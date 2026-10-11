@@ -11,6 +11,7 @@ import (
 type Hub struct {
 	mu         sync.RWMutex
 	rooms      map[string]map[*Client]struct{}
+	sessions   map[string]map[*Client]struct{}
 	register   chan subscription
 	unregister chan subscription
 	broadcast  chan OutboundMessage
@@ -24,6 +25,7 @@ type subscription struct {
 func NewHub() *Hub {
 	return &Hub{
 		rooms:      make(map[string]map[*Client]struct{}),
+		sessions:   make(map[string]map[*Client]struct{}),
 		register:   make(chan subscription),
 		unregister: make(chan subscription),
 		broadcast:  make(chan OutboundMessage, 256),

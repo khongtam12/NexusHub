@@ -25,6 +25,8 @@ type Client struct {
 	userID   string
 	presence PresenceManager
 
+	sessionID string
+
 	guest      bool
 	guestTopic string
 }
@@ -86,8 +88,10 @@ func Upgrade(w http.ResponseWriter, r *http.Request) (*websocket.Conn, error) {
 func (c *Client) ReadPump() {
 	ctx := context.Background()
 	_ = c.presence.MarkWsOnline(ctx, c.userID)
+	c.hub.trackSession(c)
 
 	defer func() {
+		c.hub.untrackSession(c)
 		_ = c.presence.ClearWsOnline(context.Background(), c.userID)
 		c.hub.removeClientAllTopics(c)
 		_ = c.conn.Close()
