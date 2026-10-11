@@ -4,8 +4,8 @@
 :root {
   --background: #090a0d;
   --foreground: #ffffff;
-  --app-font-sans: var(--font-geist-sans), "Noto Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --app-font-mono: var(--font-geist-mono), "Noto Sans Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  --app-font-sans: "Noto Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --app-font-mono: "Noto Sans Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
   --app-font-serif: Georgia, "Times New Roman", Times, serif;
 }
 

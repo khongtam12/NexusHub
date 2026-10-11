@@ -1,0 +1,158 @@
+"use client";
+
+import {
+  ArrowRight,
+  BarChart3,
+  AlertCircle,
+  HelpCircle,
+  Clock,
+} from "lucide-react";
+
+export function QualityView() {
+  const qualityMetrics = [
+    { label: "Citation Groundedness", value: "91%", detail: "Last 7 days" },
+    { label: "Human Handoff Rate", value: "14%", detail: "-3% from last week" },
+    { label: "Clarification Rate", value: "8%", detail: "Within SLA target" },
+    { label: "Flagged Sessions", value: "6", detail: "Requires human audit" },
+  ];
+
+  const recentAlerts = [
+    {
+      title: "Document 'Pricing Sheet 2025' low relevance index",
+      meta: "12 responses affected in the past 2 hours · Source sync required",
+    },
+    {
+      title: "Surge in customer handoffs on regional shipping",
+      meta: "8 transfers in 24 hours · Missing detailed postal breakdown",
+    },
+    {
+      title: "2 crawled web connectors pending scheduled re-crawl",
+      meta: "Last refreshed 48 hours ago",
+    },
+  ];
+
+  const flaggedSessions = [
+    {
+      query: "Customer inquiring on rural delivery surcharge",
+      tag: "Missing Source Grounding",
+      channel: "Web Widget",
+      time: "1 hour ago",
+    },
+    {
+      query: "Post-fulfillment VAT invoice amendment request",
+      tag: "Agent Handoff Triggered",
+      channel: "Facebook Messenger",
+      time: "2 hours ago",
+    },
+    {
+      query: "Promotional wireless headphone replacement policy",
+      tag: "Clarification Prompt",
+      channel: "Web Widget",
+      time: "3 hours ago",
+    },
+  ];
+
+  return (
+    <div className="space-y-6 p-5 sm:p-7 max-w-7xl font-sans text-slate-300">
+      {/* Page Heading */}
+      <div className="flex flex-col gap-4 border-b border-white/8 pb-5 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-300">
+            Analytics & Signals
+          </div>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">
+            Operational Quality & Health
+          </h1>
+          <p className="mt-1.5 text-sm text-slate-400">
+            Monitor short-term response signals, citation coverage, and flagged customer sessions.
+          </p>
+        </div>
+
+        {/* Link to Reports */}
+        <a
+          href="/dashboard/reports"
+          className="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
+        >
+          <BarChart3 className="h-4 w-4 text-indigo-300" />
+          <span>Full Analytics Reports</span>
+          <ArrowRight className="h-3.5 w-3.5 text-slate-500" />
+        </a>
+      </div>
+
+      {/* 4 Metric Cards */}
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {qualityMetrics.map((m) => (
+          <div key={m.label} className="rounded-2xl border border-white/8 bg-[#11141b] p-5 shadow-sm">
+            <div className="text-xs text-slate-400">{m.label}</div>
+            <div className="mt-2 text-2xl font-bold font-mono text-white">{m.value}</div>
+            <div className="mt-1 text-xs text-indigo-300/80 font-mono">{m.detail}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* 2-column layout: Active Alerts | Flagged Sessions */}
+      <div className="grid gap-5 xl:grid-cols-[1.1fr_0.9fr]">
+        {/* Left: Active Alerts */}
+        <section className="rounded-2xl border border-white/8 bg-[#11141b] p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-white/8 pb-3">
+            <div>
+              <h2 className="text-sm font-semibold text-white">Active Quality Signals</h2>
+              <p className="text-xs text-slate-500">Realtime detections requiring attention</p>
+            </div>
+            <span className="font-mono text-xs text-indigo-300 rounded-full bg-white/5 border border-white/8 px-2 py-0.5">
+              3 open alerts
+            </span>
+          </div>
+
+          <div className="divide-y divide-white/5">
+            {recentAlerts.map((alt) => (
+              <div key={alt.title} className="py-3.5 first:pt-0 last:pb-0 flex items-start gap-3">
+                <div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                  <AlertCircle className="h-3.5 w-3.5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-semibold text-white">{alt.title}</div>
+                  <div className="mt-1 text-xs text-slate-400 leading-relaxed">{alt.meta}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Right: Flagged Sessions */}
+        <section className="rounded-2xl border border-white/8 bg-[#11141b] p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between border-b border-white/8 pb-3">
+            <div>
+              <h2 className="text-sm font-semibold text-white">Flagged Conversations</h2>
+              <p className="text-xs text-slate-500">Sessions marked for audit</p>
+            </div>
+            <span className="font-mono text-xs text-slate-500">Audit log</span>
+          </div>
+
+          <div className="space-y-3">
+            {flaggedSessions.map((session) => (
+              <div
+                key={session.query}
+                className="rounded-xl border border-white/8 bg-white/[0.02] p-3.5 space-y-2 hover:bg-white/[0.04] transition"
+              >
+                <div className="text-xs font-medium text-slate-200 line-clamp-1">
+                  &ldquo;{session.query}&rdquo;
+                </div>
+                <div className="flex items-center justify-between text-[11px] text-slate-400">
+                  <span className="rounded-md bg-white/5 border border-white/8 px-2 py-0.5 text-indigo-300 font-mono text-[10px]">
+                    {session.tag}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <span>{session.channel}</span>
+                    <span>·</span>
+                    <span className="text-slate-500">{session.time}</span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
