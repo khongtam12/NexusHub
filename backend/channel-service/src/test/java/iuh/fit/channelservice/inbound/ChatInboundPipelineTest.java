@@ -11,6 +11,7 @@ import iuh.fit.channelservice.dto.chat.InboundReaction;
 import iuh.fit.channelservice.dto.chat.MediaContent;
 import iuh.fit.channelservice.dto.chat.MediaStorageRequest;
 import iuh.fit.channelservice.dto.chat.StoredMedia;
+import iuh.fit.channelservice.dto.event.InboundReactionChangedEvent;
 import iuh.fit.channelservice.dto.request.CreateGuestContactRequest;
 import iuh.fit.channelservice.dto.request.SaveMessageRequest;
 import iuh.fit.channelservice.exception.MediaTooLargeException;
@@ -21,6 +22,8 @@ import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.service.ChannelDeliveryTracker;
 import iuh.fit.channelservice.service.ChannelMediaStorage;
+import iuh.fit.channelservice.service.InboundMessageOutboxService;
+import iuh.fit.channelservice.service.InboundOutboxFeatureFlags;
 import iuh.fit.channelservice.service.MediaSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,7 +44,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -67,13 +69,17 @@ class ChatInboundPipelineTest {
     private TenantChannelRepository tenantChannelRepository;
     @Mock
     private ChannelMediaStorage mediaStorage;
+    @Mock
+    private InboundMessageOutboxService outboxService;
+    @Mock
+    private InboundOutboxFeatureFlags outboxFlags;
 
     private ChatInboundPipeline pipeline;
 
     @BeforeEach
     void setUp() {
         pipeline = new ChatInboundPipeline(contactClient, conversationClient, messageClient, deliveryTracker,
-                bindingRepository, tenantChannelRepository, mediaStorage);
+                bindingRepository, tenantChannelRepository, mediaStorage, outboxService, outboxFlags);
         when(deliveryTracker.claimInboundEvent(anyString(), any())).thenReturn(true);
         when(contactClient.getOrCreateGuestContact(any())).thenReturn("contact-1");
         when(conversationClient.getOrCreateActiveConversation(anyString(), anyString(), anyString(), anyString()))
@@ -347,22 +353,126 @@ class ChatInboundPipelineTest {
 
     @SuppressWarnings("unchecked")
     @Test
-    void camXuc_goTruocRoiThemSau() {
+    void camXuc_doiEmoji_thiChiGuiReactEmojiMoi() {
         when(messageClient.getMessageByChannelMessageId(TENANT_ID, "telegram:channel-1:777:10"))
                 .thenReturn(Map.of("data", Map.of("id", "msg-9")));
 
         pipeline.accept(reaction().removed(List.of("👍")).added(List.of("❤")).build());
 
         ArgumentCaptor<Map<String, Object>> body = ArgumentCaptor.forClass(Map.class);
-        verify(messageClient, times(2)).setReaction(eq("msg-9"), body.capture());
-        assertThat(body.getAllValues().get(0))
-                .containsEntry("emoji", "👍")
-                .containsEntry("action", "unreact")
+        verify(messageClient).setReaction(eq("msg-9"), body.capture());
+        assertThat(body.getValue())
+                .containsEntry("emoji", "❤")
+                .containsEntry("action", "react")
                 .containsEntry("user_id", "contact-1")
                 .containsEntry("user_name", "Lan");
-        assertThat(body.getAllValues().get(1))
-                .containsEntry("emoji", "❤")
-                .containsEntry("action", "react");
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void camXuc_chiGo_thiGuiUnreact() {
+        when(messageClient.getMessageByChannelMessageId(TENANT_ID, "telegram:channel-1:777:10"))
+                .thenReturn(Map.of("data", Map.of("id", "msg-9")));
+
+        pipeline.accept(reaction().removed(List.of("👍")).build());
+
+        ArgumentCaptor<Map<String, Object>> body = ArgumentCaptor.forClass(Map.class);
+        verify(messageClient).setReaction(eq("msg-9"), body.capture());
+        assertThat(body.getValue()).containsEntry("emoji", "👍").containsEntry("action", "unreact");
+    }
+
+    @Test
+    void camXuc_khongDoiGi_thiBoQua() {
+        pipeline.accept(reaction().build());
+
+        verifyNoInteractions(messageClient, contactClient, outboxService);
+    }
+
+    @Test
+    void outbox_tinNhan_ghiOutboxThayVaGoiMessageService() {
+        when(outboxFlags.isEnabledFor(ChannelType.TELEGRAM)).thenReturn(true);
+        when(outboxService.enqueue(eq("TELEGRAM"), eq(CHANNEL_ID), eq("telegram:channel-1:777:10"), any()))
+                .thenReturn(true);
+        when(messageClient.getMessageByChannelMessageId(TENANT_ID, "telegram:channel-1:777:5"))
+                .thenReturn(Map.of("data", Map.of("id", "orig-1")));
+
+        String id = pipeline.accept(message().text("hi").replyToPlatformRef("777:5").build());
+
+        assertThat(id).isEqualTo("telegram:channel-1:777:10");
+        ArgumentCaptor<SaveMessageRequest> request = ArgumentCaptor.forClass(SaveMessageRequest.class);
+        verify(outboxService).enqueue(eq("TELEGRAM"), eq(CHANNEL_ID), eq("telegram:channel-1:777:10"),
+                request.capture());
+        assertThat(request.getValue().getChannelMessageId()).isEqualTo("telegram:channel-1:777:10");
+        assertThat(request.getValue().getReply()).containsEntry("original_message_id", "orig-1");
+        assertThat(request.getValue().getPayload()).isNull();
+        verify(messageClient, never()).saveMessage(any());
+        verify(deliveryTracker, never()).claimInboundEvent(anyString(), any());
+    }
+
+    @Test
+    void outbox_replyKhongTimThayTinGoc_thiVanGhiOutboxKhongCoTrichDan() {
+        when(outboxFlags.isEnabledFor(ChannelType.TELEGRAM)).thenReturn(true);
+        when(outboxService.enqueue(anyString(), anyString(), anyString(), any())).thenReturn(true);
+        when(messageClient.getMessageByChannelMessageId(anyString(), anyString()))
+                .thenThrow(new IllegalStateException("message-service down"));
+
+        String id = pipeline.accept(message().text("hi").replyToPlatformRef("777:5").build());
+
+        assertThat(id).isEqualTo("telegram:channel-1:777:10");
+        ArgumentCaptor<SaveMessageRequest> request = ArgumentCaptor.forClass(SaveMessageRequest.class);
+        verify(outboxService).enqueue(anyString(), anyString(), anyString(), request.capture());
+        assertThat(request.getValue().getReply()).isNull();
+        assertThat(request.getValue().getPayload()).isNull();
+    }
+
+    @Test
+    void outbox_tinTrung_thiTraNull() {
+        when(outboxFlags.isEnabledFor(ChannelType.TELEGRAM)).thenReturn(true);
+        when(outboxService.enqueue(anyString(), anyString(), anyString(), any())).thenReturn(false);
+
+        assertThat(pipeline.accept(message().text("hi").build())).isNull();
+    }
+
+    @Test
+    void outbox_loi_thiKhongTraLaiQuyenXuLyVaNemLai() {
+        when(outboxFlags.isEnabledFor(ChannelType.TELEGRAM)).thenReturn(true);
+        when(outboxService.enqueue(anyString(), anyString(), anyString(), any()))
+                .thenThrow(new IllegalStateException("db down"));
+        InboundChatMessage inbound = message().text("hi").build();
+
+        assertThatThrownBy(() -> pipeline.accept(inbound)).isInstanceOf(IllegalStateException.class);
+
+        verify(deliveryTracker, never()).releaseInboundEvent(anyString(), any());
+    }
+
+    @Test
+    void outbox_khongCoPlatformRef_thiKhoaTheoEventId() {
+        when(outboxFlags.isEnabledFor(ChannelType.TELEGRAM)).thenReturn(true);
+        when(outboxService.enqueue(anyString(), anyString(), anyString(), any())).thenReturn(true);
+
+        pipeline.accept(message().platformRef(null).text("hi").build());
+
+        verify(outboxService).enqueue(eq("TELEGRAM"), eq(CHANNEL_ID), eq("telegram:channel-1:event:42"), any());
+    }
+
+    @Test
+    void outbox_camXuc_ghiOutboxKhongTraTinGoc() {
+        when(outboxFlags.isEnabledFor(ChannelType.TELEGRAM)).thenReturn(true);
+
+        pipeline.accept(reaction().removed(List.of("👍")).added(List.of("❤")).build());
+
+        ArgumentCaptor<InboundReactionChangedEvent> event = ArgumentCaptor.forClass(InboundReactionChangedEvent.class);
+        verify(outboxService).enqueueReaction(eq("TELEGRAM"), eq(CHANNEL_ID), eq("telegram:channel-1:reaction:43"),
+                event.capture());
+        assertThat(event.getValue().getTenantId()).isEqualTo(TENANT_ID);
+        assertThat(event.getValue().getTargetChannelMessageId()).isEqualTo("telegram:channel-1:777:10");
+        assertThat(event.getValue().getUserId()).isEqualTo("contact-1");
+        assertThat(event.getValue().getUserName()).isEqualTo("Lan");
+        assertThat(event.getValue().getEmoji()).isEqualTo("❤");
+        assertThat(event.getValue().getAction()).isEqualTo("react");
+        verify(messageClient, never()).getMessageByChannelMessageId(anyString(), anyString());
+        verify(messageClient, never()).setReaction(anyString(), any());
+        verify(deliveryTracker, never()).claimInboundEvent(anyString(), any());
     }
 
     @Test

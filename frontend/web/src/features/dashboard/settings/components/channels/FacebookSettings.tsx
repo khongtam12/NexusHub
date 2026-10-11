@@ -27,6 +27,7 @@ export function FacebookSettings() {
   const [editingChannel, setEditingChannel] = useState<ChannelResponse | null>(null);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [pageSelection, setPageSelection] = useState<FacebookOAuthPageSelection | null>(null);
+  const [reconnectChannelId, setReconnectChannelId] = useState<string | null>(null);
   const [selectedPageId, setSelectedPageId] = useState("");
   const [isConnectingPage, setIsConnectingPage] = useState(false);
   const [pageSearch, setPageSearch] = useState("");
@@ -113,9 +114,11 @@ export function FacebookSettings() {
     setEditingChannel(null);
   };
 
-  const startFacebookOAuth = async (targetInboxId: string) => {
+  const startFacebookOAuth = async (targetInboxId: string, reconnectId?: string) => {
     const popupOrigin = window.location.origin;
-    const { authorizationUrl } = await channelService.startFacebookOAuth({ targetInboxId, popupOrigin });
+    const { authorizationUrl } = reconnectId
+      ? await channelService.startFacebookReconnectOAuth(reconnectId, { popupOrigin })
+      : await channelService.startFacebookOAuth({ targetInboxId, popupOrigin });
 
     await new Promise<void>((resolve, reject) => {
       let popup: Window | null = null;
@@ -136,10 +139,14 @@ export function FacebookSettings() {
         const data = event.data as { type?: string; ok?: boolean; message?: string; selectionToken?: string; pages?: FacebookOAuthPageSelection["pages"] };
         if (data?.type !== "nexushub.facebook.oauth") return;
         cleanup();
-        const availablePages = data.pages?.filter((page) => page.connectionStatus === "AVAILABLE" || !page.connectionStatus) ?? [];
+        const reconnectPageId = reconnectId
+          ? String((channels.find((channel) => channel.id === reconnectId)?.config as ChannelConfig | undefined)?.pageId || "")
+          : "";
+        const availablePages = data.pages?.filter((page) => reconnectId ? page.id === reconnectPageId : (page.connectionStatus === "AVAILABLE" || !page.connectionStatus)) ?? [];
         if (data.ok && data.selectionToken && data.pages?.length) {
           setPageSelection({ selectionToken: data.selectionToken, pages: data.pages });
           setSelectedPageId(availablePages[0]?.id ?? "");
+          setReconnectChannelId(reconnectId ?? null);
           resolve();
         } else if (data.ok) {
           toast.success(data.message || "Facebook Page connected.");
@@ -171,16 +178,33 @@ export function FacebookSettings() {
     if (!pageSelection || !selectedPageId) return;
     setIsConnectingPage(true);
     try {
-      await channelService.connectFacebookSelectedPage(pageSelection.selectionToken, selectedPageId);
-      toast.success("Facebook Page connected.");
+      if (reconnectChannelId) {
+        const updated = await channelService.reconnectFacebookSelectedPage(reconnectChannelId, pageSelection.selectionToken, selectedPageId);
+        setChannels((prev) => prev.map((channel) => channel.id === updated.id ? updated : channel));
+        await loadConnection(reconnectChannelId);
+        toast.success("Facebook credentials refreshed. Existing conversations are unchanged.");
+      } else {
+        await channelService.connectFacebookSelectedPage(pageSelection.selectionToken, selectedPageId);
+        toast.success("Facebook Page connected.");
+      }
       setPageSelection(null);
       setSelectedPageId("");
+      setReconnectChannelId(null);
       setPageSearch("");
       await loadChannels();
     } catch (err) {
       toast.error(describeError(err, "Could not connect the selected Facebook Page."));
     } finally {
       setIsConnectingPage(false);
+    }
+  };
+
+  const handleReconnect = async (channel: ChannelResponse) => {
+    try {
+      await startFacebookOAuth(String((channel.config as ChannelConfig).targetInboxId || ""), channel.id);
+    } catch (err) {
+      setReconnectChannelId(null);
+      toast.error(describeError(err, "Could not start Facebook reconnect."));
     }
   };
 
@@ -251,6 +275,7 @@ export function FacebookSettings() {
               isCheckingConnection={checkingIds.includes(channel.id)}
               onToggleStatus={handleToggleStatus}
               onEdit={handleOpenEditModal}
+              onReconnect={handleReconnect}
               onDelete={setDeleteTargetId}
             />
           ))}
@@ -291,7 +316,9 @@ export function FacebookSettings() {
               Choose Facebook Page
             </div>
             <p className="mb-4 text-xs leading-relaxed text-slate-400">
-              Select the Fanpage to connect. Its access token stays on the server and is never shown here.
+              {reconnectChannelId
+                ? "Sign in again to refresh this Page's access token. The Page, Inbox and existing conversations will be kept."
+                : "Select the Fanpage to connect. Its access token stays on the server and is never shown here."}
             </p>
             {pageSelection.pages.length >= 5 && (
               <input value={pageSearch} onChange={(event) => setPageSearch(event.target.value)} placeholder="Search Page name or ID"
@@ -301,25 +328,29 @@ export function FacebookSettings() {
               {pageSelection.pages.filter((page) => {
                 const query = pageSearch.trim().toLowerCase();
                 return !query || page.name?.toLowerCase().includes(query) || page.id.includes(query);
-              }).map((page) => (
-                <label key={page.id} className={`flex items-center gap-3 rounded-xl border p-3 transition ${page.connectionStatus && page.connectionStatus !== "AVAILABLE" ? "cursor-not-allowed border-slate-800 opacity-55" : "cursor-pointer"} ${selectedPageId === page.id ? "border-blue-500 bg-blue-500/10" : "border-slate-800 hover:border-slate-600"}`}>
+              }).map((page) => {
+                const expectedPageId = reconnectChannelId
+                  ? String((channels.find((channel) => channel.id === reconnectChannelId)?.config as ChannelConfig | undefined)?.pageId || "")
+                  : "";
+                const disabled = reconnectChannelId ? page.id !== expectedPageId : Boolean(page.connectionStatus && page.connectionStatus !== "AVAILABLE");
+                return <label key={page.id} className={`flex items-center gap-3 rounded-xl border p-3 transition ${disabled ? "cursor-not-allowed border-slate-800 opacity-55" : "cursor-pointer"} ${selectedPageId === page.id ? "border-blue-500 bg-blue-500/10" : "border-slate-800 hover:border-slate-600"}`}>
                   <input type="radio" name="facebook-page" value={page.id} checked={selectedPageId === page.id}
-                    disabled={Boolean(page.connectionStatus && page.connectionStatus !== "AVAILABLE")}
+                    disabled={disabled}
                     onChange={() => setSelectedPageId(page.id)} className="accent-blue-500" />
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-white">{page.name || "Unnamed Facebook Page"}</span>
                     <span className="block font-mono text-[11px] text-slate-500">{page.id}</span>
-                    {page.reason && <span className="mt-1 block text-[11px] text-amber-300">{page.reason}</span>}
+                    {!disabled && page.reason && <span className="mt-1 block text-[11px] text-amber-300">{page.reason}</span>}
                   </span>
-                </label>
-              ))}
+                </label>;
+              })}
             </div>
             <div className="mt-5 flex gap-2">
-              <button type="button" disabled={isConnectingPage} onClick={() => { setPageSelection(null); setSelectedPageId(""); setPageSearch(""); }}
+              <button type="button" disabled={isConnectingPage} onClick={() => { setPageSelection(null); setSelectedPageId(""); setReconnectChannelId(null); setPageSearch(""); }}
                 className="flex-1 rounded-xl bg-slate-800 py-2.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50">Cancel</button>
               <button type="button" disabled={isConnectingPage || !selectedPageId} onClick={connectSelectedFacebookPage}
                 className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-500 py-2.5 text-xs font-semibold text-white hover:bg-blue-600 disabled:opacity-50">
-                {isConnectingPage && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Connect Page
+                {isConnectingPage && <Loader2 className="h-3.5 w-3.5 animate-spin" />} {reconnectChannelId ? "Refresh connection" : "Connect Page"}
               </button>
             </div>
           </div>

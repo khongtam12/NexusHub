@@ -10,4 +10,6 @@ import lombok.*;
 public class FacebookOAuthStartRequest {
     private String targetInboxId;
     private String popupOrigin;
+    /** Server-controlled for reconnect flows; regular create OAuth must leave this empty. */
+    private String channelId;
 }

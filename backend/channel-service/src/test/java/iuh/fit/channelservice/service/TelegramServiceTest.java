@@ -67,6 +67,10 @@ class TelegramServiceTest {
     @Mock
     private MessageClient messageClient;
     @Mock
+    private InboundMessageOutboxService inboundMessageOutboxService;
+    @Mock
+    private InboundOutboxFeatureFlags inboundOutboxFeatureFlags;
+    @Mock
     private ChannelDeliveryTracker deliveryTracker;
     @Mock
     private ChannelConversationBindingRepository bindingRepository;
@@ -80,7 +84,8 @@ class TelegramServiceTest {
     @BeforeEach
     void setUp() {
         ChatInboundPipeline pipeline = new ChatInboundPipeline(contactClient, conversationClient, messageClient,
-                deliveryTracker, bindingRepository, tenantChannelRepository, mediaStorage);
+                deliveryTracker, bindingRepository, tenantChannelRepository, mediaStorage,
+                inboundMessageOutboxService, inboundOutboxFeatureFlags);
         telegramService = new TelegramService(tenantChannelRepository, telegramApiClient, pipeline,
                 new TelegramInboundAdapter(), tenantStatusGuard);
         ReflectionTestUtils.setField(telegramService, "webhookPublicBaseUrl", "https://nexus.example.com");
@@ -144,6 +149,25 @@ class TelegramServiceTest {
         assertThat(saved.getContent()).isEqualTo("chào shop");
         assertThat(saved.getSenderType()).isEqualTo("CUSTOMER");
         assertThat(saved.getDirection()).isEqualTo("INBOUND");
+    }
+
+    @Test
+    void handleUpdate_outboxEnabled_usesOutboxAsTheOnlyMessageDedupeBoundary() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+        when(inboundOutboxFeatureFlags.isEnabledFor(ChannelType.TELEGRAM)).thenReturn(true);
+        when(contactClient.getOrCreateGuestContact(any())).thenReturn("contact-9");
+        when(conversationClient.getOrCreateActiveConversation(anyString(), anyString(), anyString(), anyString()))
+                .thenReturn("conv-9");
+        when(inboundMessageOutboxService.enqueue(eq("TELEGRAM"), eq(CHANNEL_ID),
+                eq("telegram:channel-1:555:10"), any(SaveMessageRequest.class))).thenReturn(true);
+
+        String messageId = telegramService.handleUpdate(CHANNEL_ID, updateWithText("chào qua outbox"), SECRET);
+
+        assertThat(messageId).isEqualTo("telegram:channel-1:555:10");
+        verify(inboundMessageOutboxService).enqueue(eq("TELEGRAM"), eq(CHANNEL_ID),
+                eq("telegram:channel-1:555:10"), any(SaveMessageRequest.class));
+        verify(deliveryTracker, never()).claimInboundEvent(CHANNEL_ID, "1");
+        verify(messageClient, never()).saveMessage(any());
     }
 
     @Test

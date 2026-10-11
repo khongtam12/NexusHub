@@ -11,6 +11,7 @@ import java.util.Map;
 @NoArgsConstructor
 @AllArgsConstructor
 public class WidgetMessageRequest {
+    private String clientMessageId;
     private String channelId;
     private String appId;
     private String guestId;

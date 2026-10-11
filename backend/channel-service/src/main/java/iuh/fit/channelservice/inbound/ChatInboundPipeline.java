@@ -9,6 +9,7 @@ import iuh.fit.channelservice.dto.chat.InboundChatMessage;
 import iuh.fit.channelservice.dto.chat.InboundReaction;
 import iuh.fit.channelservice.dto.chat.MediaStorageRequest;
 import iuh.fit.channelservice.dto.chat.StoredMedia;
+import iuh.fit.channelservice.dto.event.InboundReactionChangedEvent;
 import iuh.fit.channelservice.dto.request.CreateGuestContactRequest;
 import iuh.fit.channelservice.dto.request.SaveMessageRequest;
 import iuh.fit.channelservice.exception.MediaTooLargeException;
@@ -17,6 +18,8 @@ import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.service.ChannelDeliveryTracker;
 import iuh.fit.channelservice.service.ChannelMediaStorage;
+import iuh.fit.channelservice.service.InboundMessageOutboxService;
+import iuh.fit.channelservice.service.InboundOutboxFeatureFlags;
 import iuh.fit.channelservice.util.ChannelMessageIds;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +29,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 @Service
@@ -48,17 +52,22 @@ public class ChatInboundPipeline {
     private final ChannelConversationBindingRepository bindingRepository;
     private final TenantChannelRepository tenantChannelRepository;
     private final ChannelMediaStorage mediaStorage;
+    private final InboundMessageOutboxService outboxService;
+    private final InboundOutboxFeatureFlags outboxFlags;
 
     public String accept(InboundChatMessage message) {
         TenantChannel channel = message.getChannel();
         String eventId = message.getExternalEventId();
-        if (!deliveryTracker.claimInboundEvent(channel.getId(), eventId)) {
+        boolean outbox = outboxFlags.isEnabledFor(channel.getChannelType());
+        if (!outbox && !deliveryTracker.claimInboundEvent(channel.getId(), eventId)) {
             return null;
         }
         try {
-            return persistMessage(message);
+            return persistMessage(message, outbox);
         } catch (RuntimeException ex) {
-            deliveryTracker.releaseInboundEvent(channel.getId(), eventId);
+            if (!outbox) {
+                deliveryTracker.releaseInboundEvent(channel.getId(), eventId);
+            }
             throw ex;
         }
     }
@@ -66,18 +75,21 @@ public class ChatInboundPipeline {
     public void accept(InboundReaction reaction) {
         TenantChannel channel = reaction.getChannel();
         String eventId = reaction.getExternalEventId();
-        if (!deliveryTracker.claimInboundEvent(channel.getId(), eventId)) {
+        boolean outbox = outboxFlags.isEnabledFor(channel.getChannelType());
+        if (!outbox && !deliveryTracker.claimInboundEvent(channel.getId(), eventId)) {
             return;
         }
         try {
-            persistReaction(reaction);
+            persistReaction(reaction, outbox);
         } catch (RuntimeException ex) {
-            deliveryTracker.releaseInboundEvent(channel.getId(), eventId);
+            if (!outbox) {
+                deliveryTracker.releaseInboundEvent(channel.getId(), eventId);
+            }
             throw ex;
         }
     }
 
-    private String persistMessage(InboundChatMessage message) {
+    private String persistMessage(InboundChatMessage message, boolean outbox) {
         TenantChannel channel = message.getChannel();
         ChatParticipant participant = message.getParticipant();
         String contactId = resolveContact(channel, participant);
@@ -90,6 +102,9 @@ public class ChatInboundPipeline {
                 firstNonBlank(message.getExternalChatId(), participant.getExternalUserId()),
                 participant.getExternalUserId());
 
+        String channelMessageId = channelMessageIdOf(message.getPlatformKey(), channel, message.getPlatformRef());
+        String replyTarget = channelMessageIdOf(message.getPlatformKey(), channel, message.getReplyToPlatformRef());
+        Map<String, Object> payload = message.getPayload() != null ? message.getPayload() : Map.of();
         List<Map<String, Object>> attachments = toAttachmentMaps(message);
         SaveMessageRequest request = SaveMessageRequest.builder()
                 .conversationId(conversationId)
@@ -100,45 +115,90 @@ public class ChatInboundPipeline {
                 .direction("INBOUND")
                 .messageType(attachments.isEmpty() ? "TEXT" : "MEDIA")
                 .content(resolveContent(message))
-                .channelMessageId(channelMessageIdOf(message.getPlatformKey(), channel, message.getPlatformRef()))
-                .payload(message.getPayload() == null || message.getPayload().isEmpty()
-                        ? null : new HashMap<>(message.getPayload()))
-                .reply(resolveReply(message))
+                .channelMessageId(channelMessageId)
+                .payload(payload.isEmpty() ? null : new HashMap<>(payload))
+                .reply(resolveReply(message, replyTarget))
                 .attachments(attachments.isEmpty() ? null : attachments)
                 .build();
-        String messageId = extractString(extractDataMap(messageClient.saveMessage(request)), "id");
 
-        log.info("Saved inbound chat message platform={} channelId={} conversationId={} messageId={} ref={}",
-                message.getPlatformKey(), channel.getId(), conversationId, messageId, message.getPlatformRef());
+        String messageId;
+        if (outbox) {
+            String outboxKey = channelMessageId != null ? channelMessageId
+                    : message.getPlatformKey() + ":" + channel.getId() + ":event:" + message.getExternalEventId();
+            boolean queued = outboxService.enqueue(providerOf(message.getPlatformKey()), channel.getId(), outboxKey,
+                    request);
+            messageId = queued ? outboxKey : null;
+        } else {
+            messageId = extractString(extractDataMap(messageClient.saveMessage(request)), "id");
+        }
+
+        log.info("Accepted inbound chat message platform={} channelId={} conversationId={} outbox={} id={}",
+                message.getPlatformKey(), channel.getId(), conversationId, outbox, messageId);
         clearInboundFailure(channel);
         return messageId;
     }
 
-    private void persistReaction(InboundReaction reaction) {
+    private void persistReaction(InboundReaction reaction, boolean outbox) {
         TenantChannel channel = reaction.getChannel();
         String targetChannelMessageId = channelMessageIdOf(reaction.getPlatformKey(), channel,
                 reaction.getTargetPlatformRef());
-        String originalMessageId = targetChannelMessageId == null ? null
-                : extractString(findMessageByChannelMessageId(channel.getTenantId(), targetChannelMessageId), "id");
-        if (originalMessageId == null) {
-            log.warn("Ignoring inbound reaction without a known target platform={} channelId={} ref={}",
+        ReactionChange change = ReactionChange.of(reaction);
+        if (targetChannelMessageId == null || change == null) {
+            log.warn("Ignoring inbound reaction without target or change platform={} channelId={} ref={}",
                     reaction.getPlatformKey(), channel.getId(), reaction.getTargetPlatformRef());
             return;
         }
 
-        ChatParticipant participant = reaction.getParticipant();
-        String contactId = resolveContact(channel, participant);
-        for (String emoji : reaction.getRemoved()) {
-            messageClient.setReaction(originalMessageId, reactionRequest(contactId, participant, emoji, "unreact"));
-        }
-        for (String emoji : reaction.getAdded()) {
-            messageClient.setReaction(originalMessageId, reactionRequest(contactId, participant, emoji, "react"));
+        if (outbox) {
+            ChatParticipant participant = reaction.getParticipant();
+            String contactId = resolveContact(channel, participant);
+            outboxService.enqueueReaction(providerOf(reaction.getPlatformKey()), channel.getId(),
+                    reaction.getPlatformKey() + ":" + channel.getId() + ":reaction:" + reaction.getExternalEventId(),
+                    InboundReactionChangedEvent.builder()
+                            .tenantId(channel.getTenantId())
+                            .targetChannelMessageId(targetChannelMessageId)
+                            .userId(contactId)
+                            .userName(participant.getDisplayName())
+                            .userAvatar(participant.getAvatarUrl())
+                            .emoji(change.emoji())
+                            .action(change.action())
+                            .build());
+        } else {
+            String originalMessageId = extractString(
+                    findMessageByChannelMessageId(channel.getTenantId(), targetChannelMessageId), "id");
+            if (originalMessageId == null) {
+                log.warn("Ignoring inbound reaction without a known target platform={} channelId={} ref={}",
+                        reaction.getPlatformKey(), channel.getId(), reaction.getTargetPlatformRef());
+                return;
+            }
+            ChatParticipant participant = reaction.getParticipant();
+            String contactId = resolveContact(channel, participant);
+            messageClient.setReaction(originalMessageId,
+                    reactionRequest(contactId, participant, change.emoji(), change.action()));
         }
 
-        log.info("Applied inbound reaction platform={} channelId={} messageId={} added={} removed={}",
-                reaction.getPlatformKey(), channel.getId(), originalMessageId, reaction.getAdded(),
-                reaction.getRemoved());
+        log.info("Accepted inbound reaction platform={} channelId={} target={} action={} emoji={} outbox={}",
+                reaction.getPlatformKey(), channel.getId(), targetChannelMessageId, change.action(), change.emoji(),
+                outbox);
         clearInboundFailure(channel);
+    }
+
+    private static String providerOf(String platformKey) {
+        return platformKey == null ? "UNKNOWN" : platformKey.toUpperCase(Locale.ROOT);
+    }
+
+    record ReactionChange(String action, String emoji) {
+        static ReactionChange of(InboundReaction reaction) {
+            List<String> added = reaction.getAdded();
+            List<String> removed = reaction.getRemoved();
+            if (added != null && !added.isEmpty()) {
+                return new ReactionChange("react", added.get(added.size() - 1));
+            }
+            if (removed != null && !removed.isEmpty()) {
+                return new ReactionChange("unreact", removed.get(0));
+            }
+            return null;
+        }
     }
 
     private String resolveContact(TenantChannel channel, ChatParticipant participant) {
@@ -237,9 +297,7 @@ public class ChatInboundPipeline {
         return GENERIC_UPLOAD_ERROR;
     }
 
-    private Map<String, Object> resolveReply(InboundChatMessage message) {
-        String replyChannelMessageId = channelMessageIdOf(message.getPlatformKey(), message.getChannel(),
-                message.getReplyToPlatformRef());
+    private Map<String, Object> resolveReply(InboundChatMessage message, String replyChannelMessageId) {
         if (replyChannelMessageId == null) {
             return null;
         }

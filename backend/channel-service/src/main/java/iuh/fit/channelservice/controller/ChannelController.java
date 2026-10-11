@@ -140,10 +140,25 @@ public class ChannelController {
         return ResponseEntity.ok(channelService.startFacebookOAuth(request, tenantId));
     }
 
+    @PostMapping("/{id}/facebook/oauth/start")
+    public ResponseEntity<FacebookOAuthStartResponse> startFacebookReconnectOAuth(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id,
+            @RequestBody(required = false) FacebookOAuthStartRequest request) {
+        return ResponseEntity.ok(channelService.startFacebookReconnectOAuth(id, request, tenantId));
+    }
+
     @PostMapping("/facebook/oauth/connect")
     public ResponseEntity<ChannelResponse> connectFacebookSelectedPage(
             @RequestHeader(TENANT_HEADER) String tenantId, @RequestBody FacebookOAuthConnectRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(channelService.connectFacebookSelectedPage(request, tenantId));
+    }
+
+    @PostMapping("/{id}/facebook/oauth/connect")
+    public ResponseEntity<ChannelResponse> reconnectFacebookSelectedPage(
+            @RequestHeader(TENANT_HEADER) String tenantId, @PathVariable String id,
+            @RequestBody FacebookOAuthConnectRequest request) {
+        return ResponseEntity.ok(channelService.reconnectFacebookSelectedPage(id, request, tenantId));
     }
 
     @GetMapping("/verify-email")

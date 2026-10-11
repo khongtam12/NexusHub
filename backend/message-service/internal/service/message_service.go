@@ -131,6 +131,7 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 
 		s.realtime.BroadcastMessageCreated(
 			msg.ID,
+			msg.ChannelMessageID,
 			msg.ConversationID,
 			"",
 			msg.Content,

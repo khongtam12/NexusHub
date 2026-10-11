@@ -198,8 +198,16 @@ export class ChannelService {
     const response = await apiClient.post<FacebookOAuthStartResponse>("/channels/facebook/oauth/start", payload);
     return response.data;
   }
+  async startFacebookReconnectOAuth(id: string, payload: { popupOrigin?: string }): Promise<FacebookOAuthStartResponse> {
+    const response = await apiClient.post<FacebookOAuthStartResponse>(`/channels/${id}/facebook/oauth/start`, payload);
+    return response.data;
+  }
   async connectFacebookSelectedPage(selectionToken: string, pageId: string): Promise<ChannelResponse> {
     const response = await apiClient.post<ChannelResponse>("/channels/facebook/oauth/connect", { selectionToken, pageId });
+    return response.data;
+  }
+  async reconnectFacebookSelectedPage(id: string, selectionToken: string, pageId: string): Promise<ChannelResponse> {
+    const response = await apiClient.post<ChannelResponse>(`/channels/${id}/facebook/oauth/connect`, { selectionToken, pageId });
     return response.data;
   }
 

@@ -37,12 +37,17 @@ func (r *messageRepository) Create(ctx context.Context, msg *domain.Message) err
 }
 
 const OutboxIndexName = "idx_outbox_pending"
+const ChannelMessageUniqueIndexName = "uq_tenant_channel_message"
 
 func (r *messageRepository) EnsureOutboxIndex(ctx context.Context) error {
-	_, err := r.collection.Indexes().CreateOne(ctx, mongo.IndexModel{
+	_, err := r.collection.Indexes().CreateMany(ctx, []mongo.IndexModel{{
 		Keys:    bson.D{{Key: "event_published_at", Value: 1}, {Key: "created_at", Value: 1}},
 		Options: options.Index().SetName(OutboxIndexName),
-	})
+	}, {
+		Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "channel_message_id", Value: 1}},
+		Options: options.Index().SetName(ChannelMessageUniqueIndexName).SetUnique(true).
+			SetPartialFilterExpression(bson.M{"channel_message_id": bson.M{"$type": "string", "$ne": ""}}),
+	}})
 	return err
 }
 
