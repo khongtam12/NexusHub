@@ -9,15 +9,21 @@ import iuh.fit.conversationservice.dto.response.report.ReportOverviewResponse;
 import iuh.fit.conversationservice.dto.response.report.ReportResponseTimesResponse;
 import iuh.fit.conversationservice.dto.response.report.ReportVolumeResponse;
 import iuh.fit.conversationservice.service.report.ReportAccessService;
+import iuh.fit.conversationservice.service.report.ReportCsvWriter;
 import iuh.fit.conversationservice.service.report.ReportFilter;
 import iuh.fit.conversationservice.service.report.ReportService;
 import iuh.fit.conversationservice.service.report.ReportViewer;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 @RestController
@@ -81,6 +87,26 @@ public class ReportController {
         return ApiResponse.success(reportService.busyHours(filter(tenantId, params)));
     }
 
+    @GetMapping("/api/v1/reports/agents.csv")
+    public ResponseEntity<byte[]> agentsCsv(
+            @RequestHeader("X-User-Id") String userId,
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @ModelAttribute ReportQueryParams params) {
+        reportAccessService.requireCsvExport(tenantId, userId);
+        ReportFilter filter = filter(tenantId, params);
+        return csv("agents", filter, ReportCsvWriter.agents(reportService.agents(filter)));
+    }
+
+    @GetMapping("/api/v1/reports/volume.csv")
+    public ResponseEntity<byte[]> volumeCsv(
+            @RequestHeader("X-User-Id") String userId,
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @ModelAttribute ReportQueryParams params) {
+        reportAccessService.requireCsvExport(tenantId, userId);
+        ReportFilter filter = filter(tenantId, params);
+        return csv("volume", filter, ReportCsvWriter.volume(reportService.volume(filter)));
+    }
+
     @GetMapping("/api/v1/conversations/me/performance")
     public ApiResponse<ReportAgentPerformance> myPerformance(
             @RequestHeader("X-User-Id") String userId,
@@ -89,6 +115,15 @@ public class ReportController {
         ReportViewer viewer = reportAccessService.resolve(tenantId, userId);
         ReportFilter filter = filter(tenantId, params).forAgent(viewer.memberId());
         return ApiResponse.success(reportService.agentPerformance(filter));
+    }
+
+    private static ResponseEntity<byte[]> csv(String name, ReportFilter filter, byte[] body) {
+        String fileName = "report-" + name + "-" + filter.fromDate() + "-to-" + filter.toDate() + ".csv";
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(fileName).build().toString())
+                .body(body);
     }
 
     private static ReportFilter filter(String tenantId, ReportQueryParams params) {

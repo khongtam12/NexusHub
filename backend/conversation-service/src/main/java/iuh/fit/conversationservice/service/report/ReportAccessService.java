@@ -31,6 +31,14 @@ public class ReportAccessService {
         return viewer;
     }
 
+    public ReportViewer requireCsvExport(String tenantId, String userId) {
+        ReportViewer viewer = resolve(tenantId, userId);
+        if (!viewer.canExportCsv()) {
+            throw denied();
+        }
+        return viewer;
+    }
+
     public ReportViewer resolve(String tenantId, String userId) {
         if (isBlank(tenantId) || isBlank(userId)) {
             throw denied();

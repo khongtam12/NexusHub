@@ -98,6 +98,20 @@ class ReportAccessServiceTest {
     }
 
     @Test
+    void csvExportRequiresExportPermission() {
+        member("CUSTOM", "{\"reports\":{\"access\":\"SOME\",\"granted\":[\"reports:access\"]}}");
+
+        assertDenied(() -> service.requireCsvExport(TENANT, USER));
+    }
+
+    @Test
+    void csvExportAllowedWithAccessAndExport() {
+        member("CUSTOM", "{\"reports\":{\"access\":\"SOME\",\"granted\":[\"reports:access\",\"reports:export_csv\"]}}");
+
+        assertThat(service.requireCsvExport(TENANT, USER).canExportCsv()).isTrue();
+    }
+
+    @Test
     void exportWithoutAccessDoesNotGrantAnything() {
         member("CUSTOM", "{\"reports\":{\"access\":\"SOME\",\"granted\":[\"reports:export_csv\"]}}");
 
