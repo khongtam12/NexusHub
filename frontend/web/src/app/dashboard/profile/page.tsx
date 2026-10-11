@@ -1,11 +1,5 @@
-import { RoutePlaceholder } from "@/components/shell/route-placeholder";
+import { ProfilePage } from "@/features/dashboard/profile/profile-page";
 
-export default function ProfilePage() {
-  return (
-    <RoutePlaceholder
-      eyebrow="Profile"
-      title="Update your personal workspace profile"
-      description="This route is now part of the dashboard shell, which keeps the folder and layout structure consistent with the sidebar."
-    />
-  );
+export default function Page() {
+  return <ProfilePage />;
 }

@@ -29,6 +29,12 @@ export interface User {
   googleLinked?: boolean;
 }
 
+export interface UpdateProfilePayload {
+  firstName: string;
+  lastName: string;
+  avatarUrl: string;
+}
+
 interface LoginBody {
   userId: string;
   authenticated: boolean;
@@ -45,6 +51,7 @@ type CurrentUserDto = {
   email: string;
   firstName?: string;
   lastName?: string;
+  avatarUrl?: string;
   systemRole?: string;
   status?: string;
   timezone?: string
@@ -119,6 +126,23 @@ class AuthService {
     this.clearStoredUser();
   }
 
+  async updateProfile(payload: UpdateProfilePayload): Promise<User | null> {
+    const response = await apiClient.patch<BackendResponse<CurrentUserDto>>("/auth/me", payload);
+    const dto = response.data?.data;
+    const current = useAuthStore.getState().user;
+    if (!dto || !current) return current;
+
+    const updated: User = {
+      ...current,
+      firstName: dto.firstName,
+      lastName: dto.lastName,
+      avatarUrl: dto.avatarUrl,
+      name: [dto.firstName, dto.lastName].filter(Boolean).join(" ") || dto.email,
+    };
+    useAuthStore.getState().setUser(updated);
+    return updated;
+  }
+
   async requestPasswordReset(email: string): Promise<void> {
     await apiClient.post("/auth/forgot-password", { email });
   }
@@ -145,6 +169,7 @@ class AuthService {
         email: dto.email,
         firstName: dto.firstName,
         lastName: dto.lastName,
+        avatarUrl: dto.avatarUrl,
         systemRole: dto.systemRole,
         status: dto.status,
         timezone: dto.timezone,

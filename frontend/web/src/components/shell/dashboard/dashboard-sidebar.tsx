@@ -7,6 +7,7 @@ import { primaryNav, secondaryNav } from "@/constants/navigation";
 import { DashboardIcon } from "./dashboard-icon";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/stores/auth-store";
+import { Avatar } from "@/components/ui/avatar";
 import { workspaceService } from "@/services/workspace.service";
 import { conversationService } from "@/services/conversation.service";
 import { useReportAccess } from "@/features/dashboard/reports/use-report-access";
@@ -344,7 +345,7 @@ export function DashboardSidebar() {
                     : "bg-[#11151b] text-white hover:bg-[#161a22]",
                 ].join(" ")}
               >
-                <DashboardIcon name="user" />
+                <Avatar src={cachedUser?.avatarUrl} name={displayName} seed={cachedUser?.id} size={32} />
               </button>
 
               {/* Profile Popup Menu — luôn mount, ẩn/hiện bằng CSS */}
@@ -359,14 +360,17 @@ export function DashboardSidebar() {
                 style={{ minWidth: 260 }}
               >
                 {/* User info header */}
-                <div className="flex items-center gap-3 px-4 py-4 border-b border-white/8 rounded-t-2xl">
-                  <div className="h-9 w-9 rounded-full bg-slate-600 flex items-center justify-center shrink-0">
-                    <svg fill="currentColor" viewBox="0 0 24 24" className="h-5 w-5 text-slate-300">
-                      <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z" />
-                    </svg>
-                  </div>
-                  <span className="text-[15px] font-semibold text-white">{displayName}</span>
-                </div>
+                <Link
+                  href="/dashboard/profile"
+                  onClick={() => setProfileOpen(false)}
+                  className="flex items-center gap-3 px-4 py-4 border-b border-white/8 rounded-t-2xl hover:bg-white/5 transition"
+                >
+                  <Avatar src={cachedUser?.avatarUrl} name={displayName} seed={cachedUser?.id} size={36} />
+                  <span className="min-w-0">
+                    <span className="block truncate text-[15px] font-semibold text-white">{displayName}</span>
+                    <span className="block text-xs text-slate-400">View profile</span>
+                  </span>
+                </Link>
 
                 {/* Away mode */}
                 <div className="flex items-center justify-between px-4 py-3.5 border-b border-white/8">
