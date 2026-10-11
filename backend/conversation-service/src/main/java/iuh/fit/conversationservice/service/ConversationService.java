@@ -1408,22 +1408,6 @@ public class ConversationService {
                 return new PageImpl<>(dtos, pageable, mentionPage.getTotalElements());
         }
 
-        public void updateAgentStatus(String agentId, String status) {
-                System.out.println("agentId=" + agentId + ", status=" + status);
-                String manualAwayKey = "presence:user:" + agentId + ":manual-away";
-                String onlineKey = "presence:user:" + agentId + ":online";
-                String statusKey = "presence:user:" + agentId + ":status";
-
-                if ("AWAY".equalsIgnoreCase(status)) {
-                        redisTemplate.opsForValue().set(manualAwayKey, "1");
-                        redisTemplate.opsForValue().set(statusKey, "AWAY");
-                } else {
-                        redisTemplate.delete(manualAwayKey);
-                        redisTemplate.opsForValue().set(statusKey, "ONLINE", java.time.Duration.ofSeconds(70));
-                        redisTemplate.opsForValue().set(onlineKey, "1", java.time.Duration.ofSeconds(70));
-                }
-        }
-
         private boolean isAgentOnline(String agentId) {
                 if (agentId == null || agentId.isBlank())
                         return false;
