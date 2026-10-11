@@ -1,0 +1,98 @@
+package iuh.fit.conversationservice.controller;
+
+import iuh.fit.conversationservice.dto.request.ReportQueryParams;
+import iuh.fit.conversationservice.dto.response.ApiResponse;
+import iuh.fit.conversationservice.dto.response.report.ReportAgentPerformance;
+import iuh.fit.conversationservice.dto.response.report.ReportAutomationResponse;
+import iuh.fit.conversationservice.dto.response.report.ReportBusyHoursResponse;
+import iuh.fit.conversationservice.dto.response.report.ReportOverviewResponse;
+import iuh.fit.conversationservice.dto.response.report.ReportResponseTimesResponse;
+import iuh.fit.conversationservice.dto.response.report.ReportVolumeResponse;
+import iuh.fit.conversationservice.service.report.ReportAccessService;
+import iuh.fit.conversationservice.service.report.ReportFilter;
+import iuh.fit.conversationservice.service.report.ReportService;
+import iuh.fit.conversationservice.service.report.ReportViewer;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+@RestController
+@RequiredArgsConstructor
+public class ReportController {
+
+    private final ReportService reportService;
+    private final ReportAccessService reportAccessService;
+
+    @GetMapping("/api/v1/reports/overview")
+    public ApiResponse<ReportOverviewResponse> overview(
+            @RequestHeader("X-User-Id") String userId,
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @ModelAttribute ReportQueryParams params) {
+        reportAccessService.requireReports(tenantId, userId);
+        return ApiResponse.success(reportService.overview(filter(tenantId, params)));
+    }
+
+    @GetMapping("/api/v1/reports/volume")
+    public ApiResponse<ReportVolumeResponse> volume(
+            @RequestHeader("X-User-Id") String userId,
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @ModelAttribute ReportQueryParams params) {
+        reportAccessService.requireReports(tenantId, userId);
+        return ApiResponse.success(reportService.volume(filter(tenantId, params)));
+    }
+
+    @GetMapping("/api/v1/reports/automation")
+    public ApiResponse<ReportAutomationResponse> automation(
+            @RequestHeader("X-User-Id") String userId,
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @ModelAttribute ReportQueryParams params) {
+        reportAccessService.requireReports(tenantId, userId);
+        return ApiResponse.success(reportService.automation(filter(tenantId, params)));
+    }
+
+    @GetMapping("/api/v1/reports/response-times")
+    public ApiResponse<ReportResponseTimesResponse> responseTimes(
+            @RequestHeader("X-User-Id") String userId,
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @ModelAttribute ReportQueryParams params) {
+        reportAccessService.requireReports(tenantId, userId);
+        return ApiResponse.success(reportService.responseTimes(filter(tenantId, params)));
+    }
+
+    @GetMapping("/api/v1/reports/agents")
+    public ApiResponse<List<ReportAgentPerformance>> agents(
+            @RequestHeader("X-User-Id") String userId,
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @ModelAttribute ReportQueryParams params) {
+        reportAccessService.requireReports(tenantId, userId);
+        return ApiResponse.success(reportService.agents(filter(tenantId, params)));
+    }
+
+    @GetMapping("/api/v1/reports/busy-hours")
+    public ApiResponse<ReportBusyHoursResponse> busyHours(
+            @RequestHeader("X-User-Id") String userId,
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @ModelAttribute ReportQueryParams params) {
+        reportAccessService.requireReports(tenantId, userId);
+        return ApiResponse.success(reportService.busyHours(filter(tenantId, params)));
+    }
+
+    @GetMapping("/api/v1/conversations/me/performance")
+    public ApiResponse<ReportAgentPerformance> myPerformance(
+            @RequestHeader("X-User-Id") String userId,
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @ModelAttribute ReportQueryParams params) {
+        ReportViewer viewer = reportAccessService.resolve(tenantId, userId);
+        ReportFilter filter = filter(tenantId, params).forAgent(viewer.memberId());
+        return ApiResponse.success(reportService.agentPerformance(filter));
+    }
+
+    private static ReportFilter filter(String tenantId, ReportQueryParams params) {
+        return ReportFilter.of(tenantId, params.getFrom(), params.getTo(), params.getTz(),
+                params.getInboxId(), params.getChannelType(), params.getAgentId());
+    }
+}

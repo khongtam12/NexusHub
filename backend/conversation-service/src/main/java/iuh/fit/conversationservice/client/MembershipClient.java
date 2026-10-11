@@ -16,6 +16,10 @@ public interface MembershipClient {
     List<TeammateClientResponse> getTeammatesByTenant(@PathVariable("tenantId") String tenantId,
                                                       @RequestParam(value = "query", required = false) String query
                                                       );
+    @GetMapping("/api/v1/member/permissions/user")
+    String getMemberPermissionsJson(@RequestParam("tenantId") String tenantId,
+                                    @RequestParam("userId") String userId);
+
     @GetMapping("/api/v1/member/tenant/{tenantId}/user/{userId}/detail")
     Map<String, Object> getMemberDetail(
             @PathVariable("tenantId") String tenantId,
