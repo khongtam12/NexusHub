@@ -308,6 +308,8 @@ public class ConversationService {
                 try {
                         return contactServiceClient.getContactsByIds(contactIds);
                 } catch (Exception e) {
+                        log.warn("Could not fetch {} contacts from contact-service, falling back to placeholder names: {}",
+                                        contactIds.size(), e.getMessage());
                         return Map.of();
                 }
         }
