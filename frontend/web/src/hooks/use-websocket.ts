@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { handleUnauthorized } from "@/services/api";
 
 const SESSION_REVOKED_CLOSE_CODE = 4001;
@@ -18,9 +19,10 @@ interface UseWebSocketOptions {
     onEvent?: (event: RealtimeEventPayload) => void;
 }
 
-function getWebSocketUrl(userId: string): string {
+function getWebSocketUrl(userId: string, tenantId: string): string {
+    const query = `userId=${encodeURIComponent(userId)}&tenantId=${encodeURIComponent(tenantId)}`;
     if (process.env.NEXT_PUBLIC_WS_URL) {
-        return `${process.env.NEXT_PUBLIC_WS_URL}/ws?userId=${userId}`;
+        return `${process.env.NEXT_PUBLIC_WS_URL}/ws?${query}`;
     }
 
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
@@ -29,10 +31,11 @@ function getWebSocketUrl(userId: string): string {
         .replace(/^https:/, "wss:")
         .replace(/\/api\/v1\/?$/, "");
 
-    return `${wsBase}/ws?userId=${userId}`;
+    return `${wsBase}/ws?${query}`;
 }
 
 export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOptions) {
+    const tenantId = useActiveWorkspace();
     const socketRef = useRef<WebSocket | null>(null);
     const prevConvIdRef = useRef<string | undefined>(undefined);
     const onEventRef = useRef(onEvent);
@@ -47,9 +50,9 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
     }, [selectedConvId]);
 
     useEffect(() => {
-        if (!userId) return;
+        if (!userId || !tenantId) return;
 
-        const wsUrl = getWebSocketUrl(userId);
+        const wsUrl = getWebSocketUrl(userId, tenantId);
         let disposed = false;
         let retryCount = 0;
         let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -62,7 +65,7 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
                 retryCount = 0;
                 console.log("[useWebSocket] Connected to Realtime Gateway:", wsUrl);
 
-                const initialTopics = ["conversations", `mentions:${userId}`];
+                const initialTopics = [`workspace:${tenantId}:conversations`, `mentions:${userId}`];
                 const currentConvId = selectedConvIdRef.current;
                 if (currentConvId && !currentConvId.startsWith("conv-")) {
                     initialTopics.push(`conversation:${currentConvId}`);
@@ -75,7 +78,6 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
             socket.onmessage = (event) => {
                 try {
                     const payload: RealtimeEventPayload = JSON.parse(event.data);
-                    console.log("[useWebSocket] Received Payload:", payload);
                     onEventRef.current?.(payload);
                 } catch (err) {
                     console.error("[useWebSocket] Error parsing event:", err);
@@ -111,7 +113,7 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
             socketRef.current?.close();
             socketRef.current = null;
         };
-    }, [userId]);
+    }, [userId, tenantId]);
 
     useEffect(() => {
         const socket = socketRef.current;
