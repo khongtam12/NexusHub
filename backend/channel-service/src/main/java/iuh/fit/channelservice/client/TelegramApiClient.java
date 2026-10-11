@@ -29,6 +29,7 @@ import org.springframework.web.client.RestClientException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -38,6 +39,10 @@ import java.util.Map;
 @Component
 @Slf4j
 public class TelegramApiClient {
+
+    public static final String UPDATE_MESSAGE = "message";
+    public static final String UPDATE_MESSAGE_REACTION = "message_reaction";
+    public static final List<String> ALLOWED_UPDATES = List.of(UPDATE_MESSAGE, UPDATE_MESSAGE_REACTION);
 
     private static final int DEFAULT_FILE_READ_TIMEOUT_MS = 60000;
 
@@ -96,7 +101,7 @@ public class TelegramApiClient {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("url", webhookUrl);
         // Chỉ quan tâm tin nhắn thường, bỏ qua edited_message/callback_query...
-        body.put("allowed_updates", new String[] { "message" });
+        body.put("allowed_updates", ALLOWED_UPDATES);
         if (secretToken != null && !secretToken.isBlank()) {
             body.put("secret_token", secretToken);
         }

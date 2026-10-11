@@ -7,6 +7,7 @@ import iuh.fit.channelservice.dto.event.MessageAttachmentEvent;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
 import iuh.fit.channelservice.dto.telegram.TelegramChat;
 import iuh.fit.channelservice.dto.telegram.TelegramMessage;
+import iuh.fit.channelservice.dto.telegram.TelegramMessageReactionUpdated;
 import iuh.fit.channelservice.dto.telegram.TelegramUpdate;
 import iuh.fit.channelservice.dto.telegram.TelegramUser;
 import iuh.fit.channelservice.dto.telegram.TelegramWebhookInfo;
@@ -106,6 +107,11 @@ public class TelegramService {
             return null;
         }
 
+        if (update != null && update.getMessageReaction() != null) {
+            handleReaction(channel, channelId, update);
+            return null;
+        }
+
         if (update == null || update.getMessage() == null) {
             log.debug("Bỏ qua update Telegram không kèm message, channelId={}", channelId);
             return null;
@@ -131,6 +137,20 @@ public class TelegramService {
         }
 
         return inboundPipeline.accept(inboundAdapter.toMessage(channel, update));
+    }
+
+    private void handleReaction(TenantChannel channel, String channelId, TelegramUpdate update) {
+        TelegramMessageReactionUpdated reaction = update.getMessageReaction();
+        if (reaction.getUser() == null || reaction.getUser().getId() == null) {
+            log.debug("Bỏ qua cảm xúc Telegram không rõ người thả, channelId={}", channelId);
+            return;
+        }
+        TelegramChat chat = reaction.getChat();
+        if (chat != null && chat.getType() != null && !"private".equalsIgnoreCase(chat.getType())) {
+            log.debug("Bỏ qua cảm xúc Telegram từ chat '{}', channelId={}", chat.getType(), channelId);
+            return;
+        }
+        inboundPipeline.accept(inboundAdapter.toReaction(channel, update));
     }
 
     public void recordInboundFailure(String channelId, String reason) {
@@ -346,7 +366,10 @@ public class TelegramService {
         String expectedUrl = hasPublicBaseUrl() ? buildWebhookUrl(channel.getId()) : null;
         String currentUrl = info != null ? info.getUrl() : null;
         boolean connected = expectedUrl != null && expectedUrl.equals(currentUrl);
-        boolean settingsOutdated = connected && isMaxConnectionsOutdated(info.getMaxConnections());
+        String outdatedReason = !connected ? null
+                : isMaxConnectionsOutdated(info.getMaxConnections()) ? "nhận tin song song"
+                : isAllowedUpdatesOutdated(info.getAllowedUpdates()) ? "chưa nhận cảm xúc của khách"
+                : null;
 
         // Telegram chỉ cập nhật last_error_* khi nó gọi hụt, và không bao giờ tự xoá
         // khi gọi lại thành công. Lỗi xảy ra trước lần đăng ký webhook gần nhất là
@@ -370,8 +393,13 @@ public class TelegramService {
                 .lastErrorStale(lastErrorStale)
                 .lastInboundErrorMessage(inboundError)
                 .lastInboundErrorAt(configLong(channel, CONFIG_LAST_INBOUND_ERROR_AT))
-                .message(describeState(connected, expectedUrl, currentUrl, inboundError, settingsOutdated))
+                .message(describeState(connected, expectedUrl, currentUrl, inboundError, outdatedReason))
                 .build();
+    }
+
+    public boolean isAllowedUpdatesOutdated(List<String> currentAllowedUpdates) {
+        return currentAllowedUpdates == null
+                || !currentAllowedUpdates.containsAll(TelegramApiClient.ALLOWED_UPDATES);
     }
 
     public boolean isMaxConnectionsOutdated(Integer currentMaxConnections) {
@@ -380,7 +408,7 @@ public class TelegramService {
     }
 
     private String describeState(boolean connected, String expectedUrl, String currentUrl, String inboundError,
-            boolean settingsOutdated) {
+            String outdatedReason) {
         if (!connected) {
             if (expectedUrl == null) {
                 return "Chưa cấu hình TELEGRAM_WEBHOOK_PUBLIC_URL nên không xác định được webhook mong đợi.";
@@ -395,8 +423,9 @@ public class TelegramService {
         if (inboundError != null && !inboundError.isBlank()) {
             return "Telegram gọi được webhook nhưng hệ thống xử lý tin nhắn thất bại - tin của khách chưa vào Inbox.";
         }
-        if (settingsOutdated) {
-            return "Webhook đang hoạt động nhưng còn dùng cấu hình cũ (nhận tin song song) - bấm Kết nối lại để áp dụng.";
+        if (outdatedReason != null) {
+            return "Webhook đang hoạt động nhưng còn dùng cấu hình cũ (" + outdatedReason
+                    + ") - bấm Kết nối lại để áp dụng.";
         }
         return "Webhook đang hoạt động.";
     }

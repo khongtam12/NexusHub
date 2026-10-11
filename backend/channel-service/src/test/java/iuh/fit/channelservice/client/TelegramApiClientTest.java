@@ -252,6 +252,34 @@ class TelegramApiClientTest {
     }
 
     @Test
+    void setWebhook_dangKyNhanTinVaCamXuc() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<String> captured =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            captured.set(new String(exchange.getRequestBody().readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8));
+            byte[] body = "{\"ok\":true,\"result\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        try {
+            TelegramApiClient client = new TelegramApiClient(
+                    "http://127.0.0.1:" + server.getAddress().getPort(), 1000, 1000);
+
+            client.setWebhook(BOT_TOKEN, "https://example.com/hook", "secret", 1);
+
+            assertThat(captured.get()).contains("\"allowed_updates\":[\"message\",\"message_reaction\"]");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void stackTraceCuaLoiCungKhongChuaToken() {
         TelegramApiClient client = new TelegramApiClient("http://127.0.0.1:1", 200, 200);
 

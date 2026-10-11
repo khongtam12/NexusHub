@@ -11,6 +11,8 @@ import iuh.fit.channelservice.dto.request.SaveMessageRequest;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
 import iuh.fit.channelservice.dto.telegram.TelegramChat;
 import iuh.fit.channelservice.dto.telegram.TelegramMessage;
+import iuh.fit.channelservice.dto.telegram.TelegramMessageReactionUpdated;
+import iuh.fit.channelservice.dto.telegram.TelegramReactionType;
 import iuh.fit.channelservice.dto.telegram.TelegramUpdate;
 import iuh.fit.channelservice.dto.telegram.TelegramUser;
 import iuh.fit.channelservice.dto.telegram.TelegramWebhookInfo;
@@ -605,6 +607,7 @@ class TelegramServiceTest {
                 .url("https://nexus.example.com/api/v1/public/telegram/webhook/" + CHANNEL_ID)
                 .lastErrorDate(1_000L)
                 .lastErrorMessage("Wrong response from the webhook: 530")
+                .allowedUpdates(TelegramApiClient.ALLOWED_UPDATES)
                 .build());
 
         TelegramConnectionResponse status = telegramService.describeConnection(channel);
@@ -747,9 +750,91 @@ class TelegramServiceTest {
         when(telegramApiClient.getWebhookInfo(BOT_TOKEN)).thenReturn(TelegramWebhookInfo.builder()
                 .url("https://nexus.example.com/api/v1/public/telegram/webhook/" + CHANNEL_ID)
                 .maxConnections(1)
+                .allowedUpdates(TelegramApiClient.ALLOWED_UPDATES)
                 .build());
 
         assertThat(telegramService.describeConnection(channel).getMessage()).isEqualTo("Webhook đang hoạt động.");
+    }
+
+    @Test
+    void describeConnection_chuaDangKyNhanCamXuc_thiNhacKetNoiLai() {
+        TenantChannel channel = telegramChannel(true);
+        when(telegramApiClient.getWebhookInfo(BOT_TOKEN)).thenReturn(TelegramWebhookInfo.builder()
+                .url("https://nexus.example.com/api/v1/public/telegram/webhook/" + CHANNEL_ID)
+                .maxConnections(1)
+                .allowedUpdates(java.util.List.of("message"))
+                .build());
+
+        TelegramConnectionResponse status = telegramService.describeConnection(channel);
+
+        assertThat(status.isConnected()).isTrue();
+        assertThat(status.getMessage()).contains("chưa nhận cảm xúc của khách").contains("Kết nối lại");
+    }
+
+    @Test
+    void allowedUpdatesThieuHoacMacDinh_thiLaCauHinhCu() {
+        assertThat(telegramService.isAllowedUpdatesOutdated(null)).isTrue();
+        assertThat(telegramService.isAllowedUpdatesOutdated(java.util.List.of("message"))).isTrue();
+        assertThat(telegramService.isAllowedUpdatesOutdated(java.util.List.of("message", "message_reaction")))
+                .isFalse();
+        assertThat(telegramService.isAllowedUpdatesOutdated(
+                java.util.List.of("message", "message_reaction", "edited_message"))).isFalse();
+    }
+
+    private TelegramUpdate reactionUpdate(String chatType, TelegramUser user, String oldEmoji, String newEmoji) {
+        return TelegramUpdate.builder()
+                .updateId(50L)
+                .messageReaction(TelegramMessageReactionUpdated.builder()
+                        .chat(TelegramChat.builder().id(555L).type(chatType).build())
+                        .messageId(10L)
+                        .user(user)
+                        .oldReaction(oldEmoji == null ? java.util.List.of()
+                                : java.util.List.of(TelegramReactionType.builder().type("emoji").emoji(oldEmoji).build()))
+                        .newReaction(newEmoji == null ? java.util.List.of()
+                                : java.util.List.of(TelegramReactionType.builder().type("emoji").emoji(newEmoji).build()))
+                        .build())
+                .build();
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void handleUpdate_camXucCuaKhach_thiApVaoTinGoc() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+        when(contactClient.getOrCreateGuestContact(any())).thenReturn("contact-9");
+        when(messageClient.getMessageByChannelMessageId(TENANT_ID, "telegram:channel-1:555:10"))
+                .thenReturn(Map.of("data", Map.of("id", "msg-10")));
+
+        String result = telegramService.handleUpdate(CHANNEL_ID,
+                reactionUpdate("private", TelegramUser.builder().id(555L).firstName("Lan").build(), "👍", "❤"),
+                SECRET);
+
+        assertThat(result).isNull();
+        ArgumentCaptor<Map<String, Object>> body = ArgumentCaptor.forClass(Map.class);
+        verify(messageClient).setReaction(eq("msg-10"), body.capture());
+        assertThat(body.getValue()).containsEntry("emoji", "❤").containsEntry("action", "react")
+                .containsEntry("user_id", "contact-9");
+        verify(messageClient, never()).saveMessage(any());
+    }
+
+    @Test
+    void handleUpdate_camXucTuNhom_thiBoQua() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+
+        telegramService.handleUpdate(CHANNEL_ID,
+                reactionUpdate("supergroup", TelegramUser.builder().id(555L).build(), null, "👍"), SECRET);
+
+        verify(messageClient, never()).setReaction(anyString(), any());
+        verify(deliveryTracker, never()).claimInboundEvent(anyString(), any());
+    }
+
+    @Test
+    void handleUpdate_camXucKhongRoNguoiTha_thiBoQua() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+
+        telegramService.handleUpdate(CHANNEL_ID, reactionUpdate("private", null, null, "👍"), SECRET);
+
+        verify(messageClient, never()).setReaction(anyString(), any());
+        verify(contactClient, never()).getOrCreateGuestContact(any());
     }
 
     @Test

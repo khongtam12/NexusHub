@@ -106,6 +106,10 @@ public class TelegramMaintenanceScheduler {
                     log.warn("Webhook của channelId={} đang để Telegram mở {} kết nối song song, khác cấu hình "
                             + "hiện tại: tin có thể tới sai thứ tự và tạo trùng contact. Bấm Kết nối lại để áp dụng.",
                             channel.getId(), info.getMaxConnections());
+                } else if (telegramService.isAllowedUpdatesOutdated(info.getAllowedUpdates())) {
+                    log.warn("Webhook của channelId={} chưa đăng ký nhận cảm xúc (allowed_updates={}): cảm xúc "
+                            + "của khách không vào Inbox. Bấm Kết nối lại để áp dụng.",
+                            channel.getId(), info.getAllowedUpdates());
                 }
             } catch (Exception ex) {
                 log.warn("Không rà soát được webhook của channelId={}: {}", channel.getId(), ex.getMessage());

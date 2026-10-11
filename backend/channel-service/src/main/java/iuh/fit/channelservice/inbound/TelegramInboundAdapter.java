@@ -5,15 +5,18 @@ import iuh.fit.channelservice.dto.chat.AttachmentKind;
 import iuh.fit.channelservice.dto.chat.ChatParticipant;
 import iuh.fit.channelservice.dto.chat.InboundAttachment;
 import iuh.fit.channelservice.dto.chat.InboundChatMessage;
+import iuh.fit.channelservice.dto.chat.InboundReaction;
 import iuh.fit.channelservice.dto.telegram.TelegramChat;
 import iuh.fit.channelservice.dto.telegram.TelegramContact;
 import iuh.fit.channelservice.dto.telegram.TelegramDice;
 import iuh.fit.channelservice.dto.telegram.TelegramFile;
 import iuh.fit.channelservice.dto.telegram.TelegramLocation;
 import iuh.fit.channelservice.dto.telegram.TelegramMessage;
+import iuh.fit.channelservice.dto.telegram.TelegramMessageReactionUpdated;
 import iuh.fit.channelservice.dto.telegram.TelegramPhotoSize;
 import iuh.fit.channelservice.dto.telegram.TelegramPoll;
 import iuh.fit.channelservice.dto.telegram.TelegramPollOption;
+import iuh.fit.channelservice.dto.telegram.TelegramReactionType;
 import iuh.fit.channelservice.dto.telegram.TelegramSticker;
 import iuh.fit.channelservice.dto.telegram.TelegramUpdate;
 import iuh.fit.channelservice.dto.telegram.TelegramUser;
@@ -203,6 +206,37 @@ public class TelegramInboundAdapter {
         Map<String, Object> config = channel.getConfig();
         Object token = config != null ? config.get(TelegramService.CONFIG_BOT_TOKEN) : null;
         return token != null ? String.valueOf(token) : null;
+    }
+
+    public InboundReaction toReaction(TenantChannel channel, TelegramUpdate update) {
+        TelegramMessageReactionUpdated reaction = update.getMessageReaction();
+        TelegramUser user = reaction.getUser();
+        String chatId = reaction.getChat() != null && reaction.getChat().getId() != null
+                ? String.valueOf(reaction.getChat().getId())
+                : String.valueOf(user.getId());
+        List<String> before = emojisOf(reaction.getOldReaction());
+        List<String> after = emojisOf(reaction.getNewReaction());
+        return InboundReaction.builder()
+                .channel(channel)
+                .platformKey(ChannelMessageIds.TELEGRAM)
+                .externalEventId(update.getUpdateId() != null ? String.valueOf(update.getUpdateId()) : null)
+                .participant(participantOf(user))
+                .targetPlatformRef(platformRef(chatId, reaction.getMessageId()))
+                .added(after.stream().filter(emoji -> !before.contains(emoji)).toList())
+                .removed(before.stream().filter(emoji -> !after.contains(emoji)).toList())
+                .build();
+    }
+
+    static List<String> emojisOf(List<TelegramReactionType> reactions) {
+        if (reactions == null) {
+            return List.of();
+        }
+        return reactions.stream()
+                .filter(reaction -> reaction != null && TelegramReactionType.TYPE_EMOJI.equals(reaction.getType())
+                        && notBlank(reaction.getEmoji()))
+                .map(TelegramReactionType::getEmoji)
+                .distinct()
+                .toList();
     }
 
     public static String platformRef(String chatId, Long messageId) {

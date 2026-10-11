@@ -4,6 +4,7 @@ import iuh.fit.channelservice.client.TelegramApiClient;
 import iuh.fit.channelservice.dto.chat.AttachmentKind;
 import iuh.fit.channelservice.dto.chat.InboundAttachment;
 import iuh.fit.channelservice.dto.chat.InboundChatMessage;
+import iuh.fit.channelservice.dto.chat.InboundReaction;
 import iuh.fit.channelservice.dto.chat.MediaContent;
 import iuh.fit.channelservice.dto.telegram.TelegramChat;
 import iuh.fit.channelservice.dto.telegram.TelegramContact;
@@ -12,9 +13,11 @@ import iuh.fit.channelservice.dto.telegram.TelegramFile;
 import iuh.fit.channelservice.dto.telegram.TelegramFileInfo;
 import iuh.fit.channelservice.dto.telegram.TelegramLocation;
 import iuh.fit.channelservice.dto.telegram.TelegramMessage;
+import iuh.fit.channelservice.dto.telegram.TelegramMessageReactionUpdated;
 import iuh.fit.channelservice.dto.telegram.TelegramPhotoSize;
 import iuh.fit.channelservice.dto.telegram.TelegramPoll;
 import iuh.fit.channelservice.dto.telegram.TelegramPollOption;
+import iuh.fit.channelservice.dto.telegram.TelegramReactionType;
 import iuh.fit.channelservice.dto.telegram.TelegramSticker;
 import iuh.fit.channelservice.dto.telegram.TelegramUpdate;
 import iuh.fit.channelservice.dto.telegram.TelegramUser;
@@ -295,6 +298,68 @@ class TelegramInboundAdapterTest {
         assertThat(inbound.getText()).isNull();
         assertThat(inbound.getAttachments()).isEmpty();
         assertThat(inbound.getFallbackContent()).isEqualTo("[Loại tin nhắn chưa hỗ trợ]");
+    }
+
+    private TelegramReactionType emoji(String value) {
+        return TelegramReactionType.builder().type("emoji").emoji(value).build();
+    }
+
+    private TelegramUpdate reactionUpdate(java.util.List<TelegramReactionType> before,
+            java.util.List<TelegramReactionType> after) {
+        return TelegramUpdate.builder().updateId(77L).messageReaction(TelegramMessageReactionUpdated.builder()
+                .chat(TelegramChat.builder().id(777L).type("private").build())
+                .messageId(10L)
+                .user(TelegramUser.builder().id(555L).firstName("Lan").build())
+                .oldReaction(before)
+                .newReaction(after)
+                .build()).build();
+    }
+
+    @Test
+    void camXuc_thaMoi() {
+        InboundReaction reaction = adapter.toReaction(channel, reactionUpdate(List.of(), List.of(emoji("👍"))));
+
+        assertThat(reaction.getPlatformKey()).isEqualTo("telegram");
+        assertThat(reaction.getExternalEventId()).isEqualTo("77");
+        assertThat(reaction.getTargetPlatformRef()).isEqualTo("777:10");
+        assertThat(reaction.getParticipant().getGuestId()).isEqualTo("555");
+        assertThat(reaction.getAdded()).containsExactly("👍");
+        assertThat(reaction.getRemoved()).isEmpty();
+    }
+
+    @Test
+    void camXuc_go() {
+        InboundReaction reaction = adapter.toReaction(channel, reactionUpdate(List.of(emoji("👍")), List.of()));
+
+        assertThat(reaction.getAdded()).isEmpty();
+        assertThat(reaction.getRemoved()).containsExactly("👍");
+    }
+
+    @Test
+    void camXuc_doiEmoji() {
+        InboundReaction reaction = adapter.toReaction(channel,
+                reactionUpdate(List.of(emoji("👍")), List.of(emoji("❤"))));
+
+        assertThat(reaction.getAdded()).containsExactly("❤");
+        assertThat(reaction.getRemoved()).containsExactly("👍");
+    }
+
+    @Test
+    void camXuc_boQuaCustomEmojiVaPaid() {
+        InboundReaction reaction = adapter.toReaction(channel, reactionUpdate(List.of(),
+                List.of(TelegramReactionType.builder().type("custom_emoji").customEmojiId("5368").build(),
+                        TelegramReactionType.builder().type("paid").build(),
+                        emoji("🔥"))));
+
+        assertThat(reaction.getAdded()).containsExactly("🔥");
+    }
+
+    @Test
+    void camXuc_danhSachRong_thiKhongDoiGi() {
+        InboundReaction reaction = adapter.toReaction(channel, reactionUpdate(null, null));
+
+        assertThat(reaction.getAdded()).isEmpty();
+        assertThat(reaction.getRemoved()).isEmpty();
     }
 
     @Test
