@@ -12,9 +12,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.InvalidMediaTypeException;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
@@ -34,6 +42,7 @@ public class TelegramApiClient {
     private static final int DEFAULT_FILE_READ_TIMEOUT_MS = 60000;
 
     private final RestClient restClient;
+    private final RestClient fileRestClient;
     private final String apiBaseUrl;
     private final HttpDownloader fileDownloader;
 
@@ -50,6 +59,12 @@ public class TelegramApiClient {
         this.apiBaseUrl = apiBaseUrl;
         this.fileDownloader = new HttpDownloader(Duration.ofMillis(connectTimeoutMs),
                 Duration.ofMillis(fileReadTimeoutMs));
+        SimpleClientHttpRequestFactory fileRequestFactory = new SimpleClientHttpRequestFactory();
+        fileRequestFactory.setConnectTimeout(Duration.ofMillis(connectTimeoutMs));
+        fileRequestFactory.setReadTimeout(Duration.ofMillis(fileReadTimeoutMs));
+        this.fileRestClient = RestClient.builder()
+                .requestFactory(fileRequestFactory)
+                .build();
 
         // Không đặt timeout thì một lần Telegram treo sẽ giữ luôn thread của webhook
         // hoặc của Redis listener.
@@ -148,8 +163,37 @@ public class TelegramApiClient {
         return fileDownloader.download(uri, maxBytes);
     }
 
+    public TelegramMessage sendMedia(String botToken, String method, String field, String chatId, byte[] bytes,
+            String fileName, String mimeType) {
+        MultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
+        parts.add("chat_id", chatId);
+        HttpHeaders fileHeaders = new HttpHeaders();
+        fileHeaders.setContentType(mediaTypeOf(mimeType));
+        fileHeaders.setContentDisposition(ContentDisposition.formData().name(field).filename(fileName).build());
+        parts.add(field, new HttpEntity<>(new NamedByteArrayResource(bytes, fileName), fileHeaders));
+        TelegramApiResponse<TelegramMessage> response = execute(fileRestClient, botToken, method,
+                MediaType.MULTIPART_FORM_DATA, parts,
+                new ParameterizedTypeReference<TelegramApiResponse<TelegramMessage>>() {
+                });
+        return response.getResult();
+    }
+
+    private static MediaType mediaTypeOf(String mimeType) {
+        try {
+            return mimeType != null && !mimeType.isBlank() ? MediaType.parseMediaType(mimeType)
+                    : MediaType.APPLICATION_OCTET_STREAM;
+        } catch (InvalidMediaTypeException ex) {
+            return MediaType.APPLICATION_OCTET_STREAM;
+        }
+    }
+
     private <T> TelegramApiResponse<T> call(String botToken, String method, Map<String, Object> body,
             ParameterizedTypeReference<TelegramApiResponse<T>> responseType) {
+        return execute(restClient, botToken, method, MediaType.APPLICATION_JSON, body, responseType);
+    }
+
+    private <T> TelegramApiResponse<T> execute(RestClient client, String botToken, String method,
+            MediaType contentType, Object body, ParameterizedTypeReference<TelegramApiResponse<T>> responseType) {
         if (botToken == null || botToken.isBlank()) {
             throw new TelegramApiException("Thiếu bot token của kênh Telegram", (Integer) null);
         }
@@ -157,8 +201,9 @@ public class TelegramApiClient {
         String url = apiBaseUrl + "/bot" + botToken + "/" + method;
         TelegramApiResponse<T> response;
         try {
-            response = restClient.post()
+            response = client.post()
                     .uri(url)
+                    .contentType(contentType)
                     .body(body)
                     // Telegram trả lỗi nghiệp vụ kèm HTTP 4xx; tự đọc body để lấy
                     // description thay vì để RestClient ném exception trống nghĩa.
@@ -183,5 +228,20 @@ public class TelegramApiClient {
                     response.getErrorCode(), retryAfter);
         }
         return response;
+    }
+
+    private static final class NamedByteArrayResource extends ByteArrayResource {
+
+        private final String fileName;
+
+        private NamedByteArrayResource(byte[] bytes, String fileName) {
+            super(bytes);
+            this.fileName = fileName;
+        }
+
+        @Override
+        public String getFilename() {
+            return fileName;
+        }
     }
 }

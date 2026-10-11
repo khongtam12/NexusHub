@@ -184,6 +184,74 @@ class TelegramApiClientTest {
     }
 
     @Test
+    void sendMedia_guiMultipartCoChatIdVaFile() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<String> path = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<String> contentType =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<byte[]> body = new java.util.concurrent.atomic.AtomicReference<>();
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            path.set(exchange.getRequestURI().getPath());
+            contentType.set(exchange.getRequestHeaders().getFirst("Content-Type"));
+            body.set(exchange.getRequestBody().readAllBytes());
+            byte[] response = "{\"ok\":true,\"result\":{\"message_id\":77}}"
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+        try {
+            TelegramApiClient client = new TelegramApiClient(
+                    "http://127.0.0.1:" + server.getAddress().getPort(), 1000, 1000);
+
+            Long messageId = client.sendMedia(BOT_TOKEN, "sendDocument", "document", "555",
+                    new byte[] {65, 66, 67}, "hợp đồng.pdf", "application/pdf").getMessageId();
+
+            String raw = new String(body.get(), java.nio.charset.StandardCharsets.UTF_8);
+            assertThat(messageId).isEqualTo(77L);
+            assertThat(path.get()).isEqualTo("/bot" + BOT_TOKEN + "/sendDocument");
+            assertThat(contentType.get()).startsWith("multipart/form-data");
+            assertThat(raw).contains("name=\"chat_id\"").contains("555")
+                    .contains("name=\"document\"").contains("Content-Type: application/pdf").contains("ABC");
+            assertThat(raw).containsAnyOf("hợp đồng.pdf", "filename*=UTF-8''h%E1%BB%A3p%20%C4%91%E1%BB%93ng.pdf");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void sendMediaBiTuChoi_thiDocMaLoiVaKhongLoToken() throws Exception {
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            byte[] response = "{\"ok\":false,\"error_code\":400,\"description\":\"Bad Request: PHOTO_INVALID_DIMENSIONS\"}"
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(400, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+        try {
+            TelegramApiClient client = new TelegramApiClient(
+                    "http://127.0.0.1:" + server.getAddress().getPort(), 1000, 1000);
+
+            TelegramApiException thrown = org.junit.jupiter.api.Assertions.assertThrows(TelegramApiException.class,
+                    () -> client.sendMedia(BOT_TOKEN, "sendPhoto", "photo", "555", new byte[] {1}, "a.png",
+                            "image/png"));
+
+            assertThat(thrown.getErrorCode()).isEqualTo(400);
+            assertThat(thrown.getMessage()).contains("PHOTO_INVALID_DIMENSIONS").doesNotContain(BOT_TOKEN);
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void stackTraceCuaLoiCungKhongChuaToken() {
         TelegramApiClient client = new TelegramApiClient("http://127.0.0.1:1", 200, 200);
 

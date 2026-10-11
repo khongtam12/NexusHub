@@ -1,5 +1,6 @@
 package iuh.fit.channelservice.outbound;
 
+import iuh.fit.channelservice.dto.event.MessageAttachmentEvent;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.service.TelegramService;
@@ -7,6 +8,7 @@ import iuh.fit.channelservice.util.ChannelMessageIds;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.function.IntConsumer;
 
 @Component
@@ -41,6 +43,18 @@ public class TelegramChatSender implements ChatChannelSender {
             int alreadySentParts, IntConsumer onPartSent, String replyToPlatformMessageId) {
         return telegramService.sendOutboundText(channel, recipientExternalId, text, alreadySentParts, onPartSent,
                 replyMessageIdInChat(recipientExternalId, replyToPlatformMessageId));
+    }
+
+    @Override
+    public boolean supportsAttachments() {
+        return true;
+    }
+
+    @Override
+    public String sendAttachments(TenantChannel channel, String recipientExternalId,
+            List<MessageAttachmentEvent> attachments, int alreadySentAttachments, IntConsumer onAttachmentSent) {
+        return telegramService.sendOutboundAttachments(channel, recipientExternalId, attachments,
+                alreadySentAttachments, onAttachmentSent);
     }
 
     static Long replyMessageIdInChat(String chatId, String platformRef) {

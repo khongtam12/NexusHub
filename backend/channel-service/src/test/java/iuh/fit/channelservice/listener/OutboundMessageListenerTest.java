@@ -11,6 +11,7 @@ import iuh.fit.channelservice.exception.TelegramApiException;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.ChannelConversationBinding;
 import iuh.fit.channelservice.model.TenantChannel;
+import iuh.fit.channelservice.outbound.ChatChannelSender;
 import iuh.fit.channelservice.outbound.ChatChannelSenders;
 import iuh.fit.channelservice.outbound.FacebookChatSender;
 import iuh.fit.channelservice.outbound.TelegramChatSender;
@@ -89,6 +90,41 @@ class OutboundMessageListenerTest {
         return new OutboundMessageListener(objectMapper, conversationClient, contactClient,
                 tenantChannelRepository, bindingRepository, senders, deliveryTracker, statusNotifier, messageClient,
                 facebookService);
+    }
+
+    private OutboundMessageListener listenerWithTextOnlyTelegram() {
+        when(deliveryTracker.claimOutbound(anyString(), any())).thenReturn(true);
+        ChatChannelSender textOnly = new ChatChannelSender() {
+            @Override
+            public ChannelType type() {
+                return ChannelType.TELEGRAM;
+            }
+
+            @Override
+            public String displayName() {
+                return "Telegram";
+            }
+
+            @Override
+            public String sendText(TenantChannel channel, String recipientExternalId, String text,
+                    int alreadySentParts, java.util.function.IntConsumer onPartSent) {
+                return telegramService.sendOutboundText(channel, recipientExternalId, text, alreadySentParts,
+                        onPartSent, null);
+            }
+        };
+        return new OutboundMessageListener(objectMapper, conversationClient, contactClient,
+                tenantChannelRepository, bindingRepository, new ChatChannelSenders(List.of(textOnly)),
+                deliveryTracker, statusNotifier, messageClient, facebookService);
+    }
+
+    private String eventWithAttachmentList(String content) {
+        return """
+                {"messageId":"m1","conversationId":"%s","tenantId":"%s","content":"%s",
+                 "senderType":"AGENT","senderId":"agent-1","isInternal":false,
+                 "messageType":"MEDIA","attachmentCount":1,
+                 "attachments":[{"file_name":"a.pdf","mime_type":"application/pdf",
+                 "file_url":"https://bucket.s3.amazonaws.com/a.pdf"}]}
+                """.formatted(CONVERSATION_ID, TENANT_ID, content);
     }
 
     private String event(String senderType, boolean internal, String content) {
@@ -258,7 +294,7 @@ class OutboundMessageListenerTest {
     void lyDoBoQuaGiuNguyenVanBanCu() {
         stubTelegramConversation();
 
-        listener().onMessage(eventWithAttachments("", 1));
+        listenerWithTextOnlyTelegram().onMessage(eventWithAttachments("", 1));
 
         verify(deliveryTracker).markSkipped("m1", "Chưa hỗ trợ gửi file đính kèm ra Telegram");
     }
@@ -298,10 +334,10 @@ class OutboundMessageListenerTest {
     }
 
     @Test
-    void tinChiCoFileDinhKem_thiBaoAgentKhongGuiDuoc() {
+    void kenhKhongHoTroFile_tinChiCoFile_thiBaoAgentKhongGuiDuoc() {
         stubTelegramConversation();
 
-        listener().onMessage(eventWithAttachments("", 1));
+        listenerWithTextOnlyTelegram().onMessage(eventWithAttachments("", 1));
 
         verify(telegramService, never()).sendOutboundText(any(), anyString(), anyString(), anyInt(), any(), any());
         verify(deliveryTracker).markSkipped(eq("m1"), contains("file"));
@@ -309,13 +345,49 @@ class OutboundMessageListenerTest {
     }
 
     @Test
-    void tinCoCaChuVaFile_thiVanGuiPhanChu() {
+    void kenhKhongHoTroFile_tinCoCaChuVaFile_thiVanGuiPhanChu() {
         stubTelegramConversation();
 
-        listener().onMessage(eventWithAttachments("Xem file giúp mình", 2));
+        listenerWithTextOnlyTelegram().onMessage(eventWithAttachments("Xem file giúp mình", 2));
 
         verify(telegramService).sendOutboundText(any(TenantChannel.class), eq("555"), eq("Xem file giúp mình"), anyInt(), any(), any());
         verify(statusNotifier).delivered("m1");
+    }
+
+    @Test
+    void telegramTinChiCoFile_thiGuiFileVaLuuIdTinCuaFile() {
+        stubTelegramConversation();
+        when(telegramService.sendOutboundAttachments(any(), anyString(), any(), anyInt(), any()))
+                .thenReturn("555:200");
+
+        listener().onMessage(eventWithAttachmentList(""));
+
+        verify(telegramService, never()).sendOutboundText(any(), anyString(), anyString(), anyInt(), any(), any());
+        verify(telegramService).sendOutboundAttachments(kenhDich(), eq("555"),
+                argThat(list -> list != null && list.size() == 1
+                        && "https://bucket.s3.amazonaws.com/a.pdf".equals(list.get(0).getFileUrl())),
+                eq(0), any());
+        verify(messageClient).updateChannelMessageId("m1",
+                Map.of("channel_message_id", "telegram:" + CHANNEL_ID + ":555:200"));
+        verify(statusNotifier).delivered("m1");
+    }
+
+    @Test
+    void telegramTinCoChuVaFile_thiGuiChuTruocRoiFile() {
+        stubTelegramConversation();
+        when(telegramService.sendOutboundText(any(), anyString(), anyString(), anyInt(), any(), any()))
+                .thenReturn("555:100");
+        when(telegramService.sendOutboundAttachments(any(), anyString(), any(), anyInt(), any()))
+                .thenReturn("555:101");
+
+        listener().onMessage(eventWithAttachmentList("Gửi bạn hợp đồng"));
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(telegramService);
+        order.verify(telegramService).sendOutboundText(kenhDich(), eq("555"), eq("Gửi bạn hợp đồng"), anyInt(),
+                any(), any());
+        order.verify(telegramService).sendOutboundAttachments(kenhDich(), eq("555"), any(), eq(0), any());
+        verify(messageClient).updateChannelMessageId("m1",
+                Map.of("channel_message_id", "telegram:" + CHANNEL_ID + ":555:100"));
     }
 
     @Test

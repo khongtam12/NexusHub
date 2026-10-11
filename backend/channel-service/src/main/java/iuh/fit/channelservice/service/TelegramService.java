@@ -1,6 +1,9 @@
 package iuh.fit.channelservice.service;
 
 import iuh.fit.channelservice.client.TelegramApiClient;
+import iuh.fit.channelservice.client.TelegramUploadMethod;
+import iuh.fit.channelservice.dto.chat.MediaContent;
+import iuh.fit.channelservice.dto.event.MessageAttachmentEvent;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
 import iuh.fit.channelservice.dto.telegram.TelegramChat;
 import iuh.fit.channelservice.dto.telegram.TelegramMessage;
@@ -8,6 +11,7 @@ import iuh.fit.channelservice.dto.telegram.TelegramUpdate;
 import iuh.fit.channelservice.dto.telegram.TelegramUser;
 import iuh.fit.channelservice.dto.telegram.TelegramWebhookInfo;
 import iuh.fit.channelservice.exception.InvalidWebhookSecretException;
+import iuh.fit.channelservice.exception.MediaTransferException;
 import iuh.fit.channelservice.exception.TelegramApiException;
 import iuh.fit.channelservice.inbound.ChatInboundPipeline;
 import iuh.fit.channelservice.inbound.TelegramInboundAdapter;
@@ -26,6 +30,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.IntConsumer;
 import java.util.regex.Pattern;
@@ -61,6 +66,7 @@ public class TelegramService {
     private final ChatInboundPipeline inboundPipeline;
     private final TelegramInboundAdapter inboundAdapter;
     private final TenantStatusGuard tenantStatusGuard;
+    private final ChannelMediaStorage mediaStorage;
 
     @Value("${telegram.webhook.public-base-url:}")
     private String webhookPublicBaseUrl;
@@ -168,6 +174,60 @@ public class TelegramService {
         }
         log.info("Đã gửi tin nhắn ra Telegram channelId={} chatId={}", channel.getId(), chatId);
         return firstPlatformRef;
+    }
+
+    public String sendOutboundAttachments(TenantChannel channel, String chatId,
+            List<MessageAttachmentEvent> attachments, int alreadySentAttachments, IntConsumer onAttachmentSent) {
+        if (attachments == null || attachments.isEmpty()) {
+            return null;
+        }
+        String botToken = requireBotToken(channel);
+        String firstPlatformRef = null;
+        for (int i = Math.max(alreadySentAttachments, 0); i < attachments.size(); i++) {
+            MessageAttachmentEvent attachment = attachments.get(i);
+            String fileUrl = attachment != null ? attachment.getFileUrl() : null;
+            if (fileUrl == null || fileUrl.isBlank()) {
+                throw new MediaTransferException("Tệp đính kèm gửi ra Telegram không có fileUrl", 400);
+            }
+            MediaContent content = mediaStorage.fetchForUpload(fileUrl);
+            String mimeType = normalizedMimeType(attachment.getMimeType(), content.contentType());
+            String fileName = attachment.getFileName() != null && !attachment.getFileName().isBlank()
+                    ? attachment.getFileName() : "file";
+            TelegramMessage sent = sendAttachment(botToken, chatId, content.bytes(), fileName, mimeType);
+            if (firstPlatformRef == null && sent != null) {
+                firstPlatformRef = TelegramInboundAdapter.platformRef(chatId, sent.getMessageId());
+            }
+            if (onAttachmentSent != null) {
+                onAttachmentSent.accept(i + 1);
+            }
+        }
+        log.info("Đã gửi tệp đính kèm ra Telegram channelId={} chatId={} count={}",
+                channel.getId(), chatId, attachments.size());
+        return firstPlatformRef;
+    }
+
+    private TelegramMessage sendAttachment(String botToken, String chatId, byte[] bytes, String fileName,
+            String mimeType) {
+        TelegramUploadMethod method = TelegramUploadMethod.of(mimeType, bytes.length);
+        try {
+            return telegramApiClient.sendMedia(botToken, method.method(), method.field(), chatId, bytes, fileName,
+                    mimeType);
+        } catch (TelegramApiException ex) {
+            if (method != TelegramUploadMethod.PHOTO || !Integer.valueOf(400).equals(ex.getErrorCode())) {
+                throw ex;
+            }
+            log.warn("Telegram từ chối gửi ảnh dạng photo, gửi lại dạng document: {}", ex.getMessage());
+            return telegramApiClient.sendMedia(botToken, TelegramUploadMethod.DOCUMENT.method(),
+                    TelegramUploadMethod.DOCUMENT.field(), chatId, bytes, fileName, mimeType);
+        }
+    }
+
+    static String normalizedMimeType(String declared, String downloaded) {
+        String candidate = declared != null && !declared.isBlank() ? declared : downloaded;
+        if (candidate == null || candidate.isBlank()) {
+            return "application/octet-stream";
+        }
+        return candidate.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
     }
 
     static List<String> splitForTelegram(String text) {

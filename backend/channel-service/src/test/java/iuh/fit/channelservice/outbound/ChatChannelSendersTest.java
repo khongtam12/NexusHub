@@ -76,6 +76,20 @@ class ChatChannelSendersTest {
     }
 
     @Test
+    void telegramSenderGuiFileQuaTelegramService() {
+        ChatChannelSender sender = senders.find(ChannelType.TELEGRAM).orElseThrow();
+        java.util.function.IntConsumer onSent = sent -> { };
+        java.util.List<iuh.fit.channelservice.dto.event.MessageAttachmentEvent> files = java.util.List.of(
+                iuh.fit.channelservice.dto.event.MessageAttachmentEvent.builder().fileUrl("https://s3/a").build());
+
+        assertThat(sender.supportsAttachments()).isTrue();
+        sender.sendAttachments(null, "555", files, 1, onSent);
+
+        verify(telegramService).sendOutboundAttachments(any(), Mockito.eq("555"), Mockito.same(files),
+                Mockito.eq(1), Mockito.same(onSent));
+    }
+
+    @Test
     void platformKeyCuaSender() {
         assertThat(senders.find(ChannelType.TELEGRAM).orElseThrow().platformKey()).isEqualTo("telegram");
         assertThat(senders.find(ChannelType.FB_MESSENGER).orElseThrow().platformKey()).isNull();
