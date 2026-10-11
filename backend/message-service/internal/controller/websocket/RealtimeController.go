@@ -1,25 +1,28 @@
 package websocket
 
 import (
-	"encoding/json"
-	"fmt"
+	"context"
+	"errors"
 	"log"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"iuh.fit/message-service/internal/membership"
 	"iuh.fit/message-service/internal/realtime"
-	"iuh.fit/message-service/internal/service"
 )
+
+type MemberVerifier interface {
+	ActiveMember(ctx context.Context, tenantID, userID string) (membership.Member, error)
+}
 
 type RealtimeController struct {
 	hub      *realtime.Hub
-	presence *service.PresenceService
+	presence realtime.PresenceManager
+	members  MemberVerifier
 }
 
-func NewRealtimeController(r *gin.Engine, hub *realtime.Hub, presence *service.PresenceService) {
-	ctrl := &RealtimeController{hub: hub, presence: presence}
+func NewRealtimeController(r *gin.Engine, hub *realtime.Hub, presence realtime.PresenceManager, members MemberVerifier) {
+	ctrl := &RealtimeController{hub: hub, presence: presence, members: members}
 	r.GET("/ws", ctrl.HandleWebSocket)
 	r.GET("/ws/guest", ctrl.HandleGuestWebSocket)
 }
@@ -43,71 +46,43 @@ func (h *RealtimeController) HandleGuestWebSocket(c *gin.Context) {
 }
 
 func (h *RealtimeController) HandleWebSocket(c *gin.Context) {
-	appID := c.Query("appId")
-	channelID := c.Query("channelId")
-	originHeader := c.Request.Header.Get("Origin")
-
-	// 1. Kiểm tra tham số định danh
-	if appID == "" && channelID == "" {
-		userID := c.Query("userId")
-		if userID == "" {
-			c.JSON(http.StatusBadRequest, gin.H{"error": "Yêu cầu cung cấp appId, channelId hoặc userId!"})
-			return
-		}
-		appID = userID
+	identityUserID := c.GetHeader("X-User-Id")
+	if identityUserID == "" {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Chưa xác thực"})
+		return
 	}
 
-	isDashboardConn := c.Query("userId") != ""
-	if !isDashboardConn && appID != "" && originHeader != "" {
-		isValidDomain := verifyDomainWithWorkspaceService(appID, originHeader)
-		if !isValidDomain {
-			log.Printf("❌ Rejected WebSocket connection from unverified Origin=%s for appId=%s", originHeader, appID)
-			c.JSON(http.StatusForbidden, gin.H{"error": "Tên miền chưa được xác thực cho Workspace này!"})
-			return
-		}
+	tenantID := c.Query("tenantId")
+	if tenantID == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Yêu cầu cung cấp tenantId!"})
+		return
 	}
 
-	// 3. Upgrade WebSocket Connection
+	member, err := h.members.ActiveMember(c.Request.Context(), tenantID, identityUserID)
+	if err != nil {
+		if !errors.Is(err, membership.ErrNotMember) {
+			log.Printf("rejected websocket: membership lookup failed for tenant=%s user=%s: %v",
+				tenantID, identityUserID, err)
+		}
+		c.JSON(http.StatusForbidden, gin.H{"error": "Không có quyền truy cập workspace này"})
+		return
+	}
+
+	if requested := c.Query("userId"); requested != "" && requested != member.ID {
+		log.Printf("rejected websocket: user=%s asked for member=%s but is member=%s",
+			identityUserID, requested, member.ID)
+		c.JSON(http.StatusForbidden, gin.H{"error": "userId không khớp với tài khoản đăng nhập"})
+		return
+	}
+
 	conn, err := realtime.Upgrade(c.Writer, c.Request)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"message": "failed to upgrade websocket"})
 		return
 	}
 
-	client := realtime.NewClient(h.hub, conn, appID, h.presence)
-	if isDashboardConn {
-		client.SetSessionID(c.GetHeader("X-Session-Id"))
-	}
+	client := realtime.NewClient(h.hub, conn, member.ID, h.presence)
+	client.SetSessionID(c.GetHeader("X-Session-Id"))
 	go client.WritePump()
 	client.ReadPump()
-}
-
-// verifyDomainWithWorkspaceService gọi REST API sang workspace-service để verify domain
-func verifyDomainWithWorkspaceService(appID string, origin string) bool {
-	if origin == "" || strings.Contains(origin, "localhost") || strings.Contains(origin, "127.0.0.1") ||
-		strings.Contains(origin, "192.168.") || strings.Contains(origin, "10.") || strings.Contains(origin, "172.") {
-		return true
-	}
-
-	baseURL := os.Getenv("WORKSPACE_SERVICE_URL")
-	if baseURL == "" {
-		port := os.Getenv("WORKSPACE_SERVICE_PORT")
-		if port == "" {
-			port = "8082"
-		}
-		baseURL = fmt.Sprintf("http://localhost:%s", port)
-	}
-
-	url := fmt.Sprintf("%s/api/v1/domains/verify-origin?appId=%s&origin=%s", baseURL, appID, origin)
-
-	resp, err := http.Get(url)
-	if err != nil || resp.StatusCode != http.StatusOK {
-		return false
-	}
-	defer resp.Body.Close()
-	var isVerified bool
-	if err := json.NewDecoder(resp.Body).Decode(&isVerified); err != nil {
-		return false
-	}
-	return isVerified
 }
