@@ -14,6 +14,7 @@ import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.outbound.ChatChannelSender;
 import iuh.fit.channelservice.outbound.ChatChannelSenders;
 import iuh.fit.channelservice.outbound.FacebookChatSender;
+import iuh.fit.channelservice.outbound.ReactionSyncService;
 import iuh.fit.channelservice.outbound.TelegramChatSender;
 import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
@@ -89,7 +90,7 @@ class OutboundMessageListenerTest {
                 new TelegramChatSender(telegramService), new FacebookChatSender(facebookService)));
         return new OutboundMessageListener(objectMapper, conversationClient, contactClient,
                 tenantChannelRepository, bindingRepository, senders, deliveryTracker, statusNotifier, messageClient,
-                facebookService);
+                facebookService, new ReactionSyncService(messageClient));
     }
 
     private OutboundMessageListener listenerWithTextOnlyTelegram() {
@@ -114,7 +115,7 @@ class OutboundMessageListenerTest {
         };
         return new OutboundMessageListener(objectMapper, conversationClient, contactClient,
                 tenantChannelRepository, bindingRepository, new ChatChannelSenders(List.of(textOnly)),
-                deliveryTracker, statusNotifier, messageClient, facebookService);
+                deliveryTracker, statusNotifier, messageClient, facebookService, new ReactionSyncService(messageClient));
     }
 
     private String eventWithAttachmentList(String content) {
@@ -722,15 +723,126 @@ class OutboundMessageListenerTest {
         verify(facebookService, never()).sendOutboundReaction(any(), any(), any(), any(), any());
     }
 
+    private void stubTargetMessage(String channelMessageId, java.util.List<Map<String, Object>> reactions) {
+        Map<String, Object> data = new java.util.HashMap<>();
+        data.put("id", "target-1");
+        if (channelMessageId != null) {
+            data.put("channel_message_id", channelMessageId);
+        }
+        data.put("reactions", reactions);
+        when(messageClient.getMessageById("target-1")).thenReturn(Map.of("data", data));
+    }
+
+    private Map<String, Object> reactionOf(String userId, String emoji, String createdAt) {
+        return Map.of("user_id", userId, "emoji", emoji, "created_at", createdAt);
+    }
+
     @Test
-    void camXucCuaAgentTrenTelegram_hienBiBoQua() {
+    void camXucCuaAgentTrenTelegram_thiDongBoTheoTrangThai() {
         stubTelegramConversation();
+        stubTargetMessage("telegram:" + CHANNEL_ID + ":555:10",
+                java.util.List.of(reactionOf("agent-1", "😂", "2026-10-11T01:00:00Z")));
+
+        newListener().onMessage(reactionEvent("AGENT", "😂", "react"));
+
+        verify(telegramService).sendOutboundReaction(kenhDich(), eq("555"), eq(10L), eq("🤣"));
+        verify(facebookService, never()).sendOutboundReaction(any(), any(), any(), any(), any());
+        verifyNoInteractions(statusNotifier);
+    }
+
+    @Test
+    void telegramHaiAgent_goCuaB_thiGiuCamXucCuaA() {
+        stubTelegramConversation();
+        stubTargetMessage("telegram:" + CHANNEL_ID + ":555:10",
+                java.util.List.of(reactionOf("agent-a", "❤️", "2026-10-11T01:00:00Z")));
+
+        newListener().onMessage(reactionEvent("AGENT", "👍", "unreact"));
+
+        verify(telegramService).sendOutboundReaction(kenhDich(), eq("555"), eq(10L), eq("❤"));
+    }
+
+    @Test
+    void telegramSuKienToiSauKhiDaGoHet_thiGoTrenTelegram() {
+        stubTelegramConversation();
+        stubTargetMessage("telegram:" + CHANNEL_ID + ":555:10", java.util.List.of());
 
         newListener().onMessage(reactionEvent("AGENT", "👍", "react"));
 
-        verify(facebookService, never()).sendOutboundReaction(any(), any(), any(), any(), any());
-        verify(telegramService, never()).sendOutboundText(any(), anyString(), anyString(), anyInt(), any(), any());
+        verify(telegramService).sendOutboundReaction(kenhDich(), eq("555"), eq(10L), isNull());
+    }
+
+    @Test
+    void telegramChonCamXucAgentMoiNhat_vaBoQuaCamXucCuaKhach() {
+        stubTelegramConversation();
+        stubTargetMessage("telegram:" + CHANNEL_ID + ":555:10", java.util.List.of(
+                reactionOf("agent-a", "👍", "2026-10-11T01:00:00Z"),
+                reactionOf(CONTACT_ID, "🔥", "2026-10-11T03:00:00Z"),
+                reactionOf("agent-b", "😢", "2026-10-11T02:00:00Z")));
+
+        newListener().onMessage(reactionEvent("AGENT", "😢", "react"));
+
+        verify(telegramService).sendOutboundReaction(kenhDich(), eq("555"), eq(10L), eq("😢"));
+    }
+
+    @Test
+    void telegramTinChuaCoIdTrenTelegram_thiKhongGoiApi() {
+        stubTelegramConversation();
+        stubTargetMessage(null, java.util.List.of(reactionOf("agent-1", "👍", "2026-10-11T01:00:00Z")));
+
+        newListener().onMessage(reactionEvent("AGENT", "👍", "react"));
+
+        verify(telegramService, never()).sendOutboundReaction(any(), any(), any(), any());
+    }
+
+    @Test
+    void telegramKhongTimDuocNguoiNhan_thiKhongDanhDauTinThatBai() {
+        stubTelegramConversation();
+        when(contactClient.getContactChannels(CONTACT_ID, TENANT_ID)).thenReturn(List.of());
+        stubTargetMessage("telegram:" + CHANNEL_ID + ":555:10",
+                java.util.List.of(reactionOf("agent-1", "👍", "2026-10-11T01:00:00Z")));
+
+        newListener().onMessage(reactionEvent("AGENT", "👍", "react"));
+
+        verify(telegramService, never()).sendOutboundReaction(any(), any(), any(), any());
+        verify(deliveryTracker, never()).markSkipped(anyString(), anyString());
         verifyNoInteractions(statusNotifier);
+    }
+
+    @Test
+    void telegramKenhTat_thiKhongDongBo() {
+        stubConversation(conversation("TELEGRAM", CHANNEL_ID));
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(TENANT_ID, false)));
+
+        newListener().onMessage(reactionEvent("AGENT", "👍", "react"));
+
+        verify(telegramService, never()).sendOutboundReaction(any(), any(), any(), any());
+        verify(messageClient, never()).getMessageById(anyString());
+    }
+
+    @Test
+    void telegramLoiTamThoi_thiNemDeThuLai() {
+        stubTelegramConversation();
+        stubTargetMessage("telegram:" + CHANNEL_ID + ":555:10",
+                java.util.List.of(reactionOf("agent-1", "👍", "2026-10-11T01:00:00Z")));
+        doThrow(new TelegramApiException("Too Many Requests", 429, 3))
+                .when(telegramService).sendOutboundReaction(any(), any(), any(), any());
+        OutboundMessageListener listener = newListener();
+        String payload = reactionEvent("AGENT", "👍", "react");
+
+        assertThatThrownBy(() -> listener.onMessage(payload)).isInstanceOf(TelegramApiException.class);
+    }
+
+    @Test
+    void telegramLoiVinhVien_thiBoQuaKhongNem() {
+        stubTelegramConversation();
+        stubTargetMessage("telegram:" + CHANNEL_ID + ":555:10",
+                java.util.List.of(reactionOf("agent-1", "👍", "2026-10-11T01:00:00Z")));
+        doThrow(new TelegramApiException("Bad Request: REACTION_INVALID", 400))
+                .when(telegramService).sendOutboundReaction(any(), any(), any(), any());
+
+        newListener().onMessage(reactionEvent("AGENT", "👍", "react"));
+
+        verify(telegramService).sendOutboundReaction(any(), any(), any(), any());
     }
 
     private feign.FeignException feignError(int status) {

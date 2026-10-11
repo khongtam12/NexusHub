@@ -15,6 +15,7 @@ import iuh.fit.channelservice.model.ChannelConversationBinding;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.outbound.ChatChannelSender;
 import iuh.fit.channelservice.outbound.ChatChannelSenders;
+import iuh.fit.channelservice.outbound.ReactionSyncService;
 import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.service.ChannelDeliveryTracker;
@@ -50,6 +51,7 @@ public class OutboundMessageListener {
     private final MessageStatusNotifier statusNotifier;
     private final MessageClient messageClient;
     private final FacebookService facebookService;
+    private final ReactionSyncService reactionSyncService;
 
     @RabbitListener(queues = RabbitMQConfig.TELEGRAM_OUTBOUND_QUEUE)
     public void onMessage(String payload) {
@@ -57,7 +59,7 @@ public class OutboundMessageListener {
         try {
             raw = objectMapper.readValue(payload, Map.class);
         } catch (Exception e) {
-            log.error("Bá» qua sá»± kiá»‡n outbound khÃ´ng Ä‘á»c Ä‘Æ°á»£c: {}", e.getMessage(), e);
+            log.error("Bỏ qua sự kiện outbound không đọc được: {}", e.getMessage(), e);
             return;
         }
         if ("message.reaction_changed".equals(stringValue(raw.get("type")))) {
@@ -87,12 +89,19 @@ public class OutboundMessageListener {
         }
         if (event.getMessageId() == null || event.getMessageId().isBlank()
                 || event.getConversationId() == null || event.getConversationId().isBlank()) {
-            log.warn("Bá» qua reaction outbound do thiáº¿u messageId/conversationId");
+            log.warn("Bỏ qua reaction outbound do thiếu messageId/conversationId");
             return;
         }
 
         Target target = resolveTarget(event.getConversationId());
-        if (target == null || target.channel() == null || target.channel().getChannelType() == null
+        if (target == null || target.channel() == null) {
+            return;
+        }
+        if (target.sender().supportsReactionSync()) {
+            syncReaction(event, target);
+            return;
+        }
+        if (target.channel().getChannelType() == null
                 || !"FB_MESSENGER".equals(target.channel().getChannelType().name())) {
             return;
         }
@@ -115,6 +124,35 @@ public class OutboundMessageListener {
                     event.getMessageId(), event.getAction(), event.getEmoji(), ex.getMessage());
             throw ex;
         }
+    }
+
+    private void syncReaction(MessageReactionChangedEvent event, Target target) {
+        TenantChannel channel = target.channel();
+        if (!channel.isActive()) {
+            log.warn("Kênh {} {} đang tắt, không đồng bộ cảm xúc của tin {}", target.sender().displayName(),
+                    channel.getId(), event.getMessageId());
+            return;
+        }
+        Optional<String> recipientId = findRecipient(event.getConversationId(), target.conversation(), channel);
+        if (recipientId.isEmpty()) {
+            log.warn("Không xác định được người nhận để đồng bộ cảm xúc conversation={} channelId={}",
+                    event.getConversationId(), channel.getId());
+            return;
+        }
+        reactionSyncService.sync(channel, target.sender(), recipientId.get(), event.getMessageId(),
+                target.conversation().getContactId());
+    }
+
+    private Optional<String> findRecipient(String conversationId, ConversationDetailResponse conversation,
+            TenantChannel channel) {
+        Optional<ChannelConversationBinding> binding = bindingRepository.findWithChannel(conversationId);
+        if (binding.isPresent()) {
+            return channel.getId().equals(binding.get().getChannel().getId())
+                    ? Optional.ofNullable(binding.get().getExternalChatId())
+                    : Optional.empty();
+        }
+        List<String> identities = identitiesOf(conversation, channel);
+        return identities.size() == 1 ? Optional.of(identities.get(0)) : Optional.empty();
     }
 
     private void dispatch(MessageCreatedEvent event) {

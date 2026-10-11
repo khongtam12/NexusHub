@@ -90,6 +90,24 @@ class ChatChannelSendersTest {
     }
 
     @Test
+    void telegramSenderDongBoCamXucTheoMessageIdCungChat() {
+        ChatChannelSender sender = senders.find(ChannelType.TELEGRAM).orElseThrow();
+
+        assertThat(sender.supportsReactionSync()).isTrue();
+        assertThat(sender.normalizeReaction("😂")).isEqualTo("🤣");
+        sender.setReaction(null, "555", "555:42", "👍");
+        sender.setReaction(null, "555", "777:43", "👍");
+
+        verify(telegramService).sendOutboundReaction(any(), Mockito.eq("555"), Mockito.eq(42L), Mockito.eq("👍"));
+        verify(telegramService, Mockito.never()).sendOutboundReaction(any(), any(), Mockito.eq(43L), any());
+    }
+
+    @Test
+    void facebookSenderVanDiDuongCamXucCu() {
+        assertThat(senders.find(ChannelType.FB_MESSENGER).orElseThrow().supportsReactionSync()).isFalse();
+    }
+
+    @Test
     void platformKeyCuaSender() {
         assertThat(senders.find(ChannelType.TELEGRAM).orElseThrow().platformKey()).isEqualTo("telegram");
         assertThat(senders.find(ChannelType.FB_MESSENGER).orElseThrow().platformKey()).isNull();

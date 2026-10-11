@@ -35,6 +35,19 @@ public interface ChatChannelSender {
         return sendText(channel, recipientExternalId, text, alreadySentParts, onPartSent);
     }
 
+    default boolean supportsReactionSync() {
+        return false;
+    }
+
+    default String normalizeReaction(String emoji) {
+        return emoji;
+    }
+
+    default void setReaction(TenantChannel channel, String recipientExternalId, String targetPlatformRef,
+            String emojiOrNull) {
+        throw new UnsupportedOperationException("Kênh " + displayName() + " chưa hỗ trợ đồng bộ cảm xúc.");
+    }
+
     default boolean supportsAttachments() {
         return false;
     }

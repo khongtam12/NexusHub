@@ -1,5 +1,6 @@
 package iuh.fit.channelservice.outbound;
 
+import iuh.fit.channelservice.client.TelegramReactions;
 import iuh.fit.channelservice.dto.event.MessageAttachmentEvent;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
@@ -55,6 +56,26 @@ public class TelegramChatSender implements ChatChannelSender {
             List<MessageAttachmentEvent> attachments, int alreadySentAttachments, IntConsumer onAttachmentSent) {
         return telegramService.sendOutboundAttachments(channel, recipientExternalId, attachments,
                 alreadySentAttachments, onAttachmentSent);
+    }
+
+    @Override
+    public boolean supportsReactionSync() {
+        return true;
+    }
+
+    @Override
+    public String normalizeReaction(String emoji) {
+        return TelegramReactions.normalize(emoji);
+    }
+
+    @Override
+    public void setReaction(TenantChannel channel, String recipientExternalId, String targetPlatformRef,
+            String emojiOrNull) {
+        Long messageId = replyMessageIdInChat(recipientExternalId, targetPlatformRef);
+        if (messageId == null) {
+            return;
+        }
+        telegramService.sendOutboundReaction(channel, recipientExternalId, messageId, emojiOrNull);
     }
 
     static Long replyMessageIdInChat(String chatId, String platformRef) {

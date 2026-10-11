@@ -144,6 +144,16 @@ public class TelegramApiClient {
         return response.getResult();
     }
 
+    public void setMessageReaction(String botToken, String chatId, Long messageId, String emojiOrNull) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("chat_id", chatId);
+        body.put("message_id", messageId);
+        body.put("reaction", emojiOrNull == null ? List.of()
+                : List.of(Map.of("type", "emoji", "emoji", emojiOrNull)));
+        call(botToken, "setMessageReaction", body, new ParameterizedTypeReference<TelegramApiResponse<Boolean>>() {
+        });
+    }
+
     public TelegramFileInfo getFile(String botToken, String fileId) {
         TelegramApiResponse<TelegramFileInfo> response = call(
                 botToken, "getFile", Map.of("file_id", fileId),

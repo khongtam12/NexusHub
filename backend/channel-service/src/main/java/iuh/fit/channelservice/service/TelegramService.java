@@ -242,6 +242,12 @@ public class TelegramService {
         }
     }
 
+    public void sendOutboundReaction(TenantChannel channel, String chatId, Long messageId, String emojiOrNull) {
+        telegramApiClient.setMessageReaction(requireBotToken(channel), chatId, messageId, emojiOrNull);
+        log.info("Đã đồng bộ cảm xúc ra Telegram channelId={} chatId={} messageId={} emoji={}",
+                channel.getId(), chatId, messageId, emojiOrNull);
+    }
+
     static String normalizedMimeType(String declared, String downloaded) {
         String candidate = declared != null && !declared.isBlank() ? declared : downloaded;
         if (candidate == null || candidate.isBlank()) {

@@ -978,6 +978,15 @@ class TelegramServiceTest {
     }
 
     @Test
+    void sendOutboundReaction_goiTelegramBangTokenCuaKenh() {
+        telegramService.sendOutboundReaction(telegramChannel(true), "555", 10L, "👍");
+        telegramService.sendOutboundReaction(telegramChannel(true), "555", 11L, null);
+
+        verify(telegramApiClient).setMessageReaction(BOT_TOKEN, "555", 10L, "👍");
+        verify(telegramApiClient).setMessageReaction(BOT_TOKEN, "555", 11L, null);
+    }
+
+    @Test
     void sendOutboundText_tinNganThiKhongGhiTienDo() {
         java.util.List<Integer> tienDo = new java.util.ArrayList<>();
 

@@ -279,6 +279,45 @@ class TelegramApiClientTest {
         }
     }
 
+    private String capturedReactionBody(String emoji) throws Exception {
+        java.util.concurrent.atomic.AtomicReference<String> captured =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            captured.set(exchange.getRequestURI().getPath() + " " + new String(exchange.getRequestBody().readAllBytes(),
+                    java.nio.charset.StandardCharsets.UTF_8));
+            byte[] body = "{\"ok\":true,\"result\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        try {
+            TelegramApiClient client = new TelegramApiClient(
+                    "http://127.0.0.1:" + server.getAddress().getPort(), 1000, 1000);
+            client.setMessageReaction(BOT_TOKEN, "555", 42L, emoji);
+            return captured.get();
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void setMessageReaction_guiMotEmoji() throws Exception {
+        String captured = capturedReactionBody("👍");
+
+        assertThat(captured).startsWith("/bot" + BOT_TOKEN + "/setMessageReaction ")
+                .contains("\"chat_id\":\"555\"").contains("\"message_id\":42")
+                .contains("\"type\":\"emoji\"").contains("👍");
+    }
+
+    @Test
+    void setMessageReactionNull_thiGuiDanhSachRongDeGo() throws Exception {
+        assertThat(capturedReactionBody(null)).contains("\"reaction\":[]");
+    }
+
     @Test
     void stackTraceCuaLoiCungKhongChuaToken() {
         TelegramApiClient client = new TelegramApiClient("http://127.0.0.1:1", 200, 200);
