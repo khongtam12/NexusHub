@@ -8,6 +8,7 @@ import iuh.fit.conversationservice.model.ConversationStatus;
 import iuh.fit.conversationservice.model.StateTrigger;
 import iuh.fit.conversationservice.repository.ConversationMentionRepository;
 import iuh.fit.conversationservice.repository.ConversationRepository;
+import iuh.fit.conversationservice.service.ConversationMetricsService;
 import iuh.fit.conversationservice.service.ConversationTransitionRecorder;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
@@ -28,16 +29,19 @@ public class RedisMessageSubscriber implements MessageListener {
             .registerModule(new JavaTimeModule());
     private final ConversationMentionRepository conversationMentionRepository;
     private final ConversationTransitionRecorder transitionRecorder;
+    private final ConversationMetricsService metricsService;
 
     // @Value("${app.timezone:Asia/Ho_Chi_Minh}")
     // private String appTimezone;
 
     public RedisMessageSubscriber(ConversationRepository conversationRepository,
             ConversationMentionRepository conversationMentionRepository,
-            ConversationTransitionRecorder transitionRecorder) {
+            ConversationTransitionRecorder transitionRecorder,
+            ConversationMetricsService metricsService) {
         this.conversationRepository = conversationRepository;
         this.conversationMentionRepository = conversationMentionRepository;
         this.transitionRecorder = transitionRecorder;
+        this.metricsService = metricsService;
     }
 
     @Override
@@ -93,6 +97,13 @@ public class RedisMessageSubscriber implements MessageListener {
                             log.error("Failed to record self-assign transition for conversationId={}",
                                     event.getConversationId(), e);
                         }
+                    }
+                    try {
+                        metricsService.onMessage(saved.getId(), event.getSenderType(), event.getSenderId(),
+                                localTime);
+                    } catch (Exception e) {
+                        log.error("Failed to update message metrics for conversationId={}",
+                                event.getConversationId(), e);
                     }
                     log.info("Successfully updated lastMessage for conversationId={}", event.getConversationId());
                 }

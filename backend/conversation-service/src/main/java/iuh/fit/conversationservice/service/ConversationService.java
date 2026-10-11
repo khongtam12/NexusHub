@@ -115,6 +115,7 @@ public class ConversationService {
                 conversation.getStateTransitions().add(transition);
 
                 Conversation saved = conversationRepository.save(conversation);
+                transitionRecorder.trackCascaded(saved, transition, null);
                 Map<String, Object> data = new HashMap<>();
                 data.put("eventName", "conversation.created");
                 data.put("conversationId", saved.getId());
@@ -264,6 +265,7 @@ public class ConversationService {
                         conversation.setClosedAt(null);
                 }
                 Conversation saved = conversationRepository.save(conversation);
+                transitionRecorder.trackCascaded(saved, transition, saved.getAssignedAgentId());
 
                 Map<String, Object> eventPayload = new HashMap<>();
                 eventPayload.put("eventName", "status.changed");
@@ -719,6 +721,7 @@ public class ConversationService {
                         // Kiểm tra nếu được đóng trong vòng reopenThresholdHours (mặc định 24h)
                         if (closedAt != null && closedAt.plusHours(reopenThresholdHours).isAfter(now)) {
                                 ConversationStatus fromStatus = existing.getStatus();
+                                String previousAssignedAgentId = existing.getAssignedAgentId();
                                 ConversationStatus toStatus;
 
                                 if ((existing.getChannelId() == null || existing.getChannelId().isBlank())
@@ -758,6 +761,7 @@ public class ConversationService {
                                 existing.getStateTransitions().add(transition);
 
                                 Conversation saved = conversationRepository.save(existing);
+                                transitionRecorder.trackCascaded(saved, transition, previousAssignedAgentId);
 
                                 // Phát socket realtime thông báo đổi trạng thái cho Agent
                                 publishStatusChangedEvent(saved);
@@ -805,6 +809,7 @@ public class ConversationService {
                 newConv.getStateTransitions().add(transition);
 
                 Conversation saved = conversationRepository.save(newConv);
+                transitionRecorder.trackCascaded(saved, transition, null);
                 autoAssignIfPossible(saved);
                 return saved.getId();
         }

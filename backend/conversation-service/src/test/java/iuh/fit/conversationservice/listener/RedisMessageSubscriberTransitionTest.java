@@ -6,6 +6,7 @@ import iuh.fit.conversationservice.model.StateTrigger;
 import iuh.fit.conversationservice.model.TeamInbox;
 import iuh.fit.conversationservice.repository.ConversationMentionRepository;
 import iuh.fit.conversationservice.repository.ConversationRepository;
+import iuh.fit.conversationservice.service.ConversationMetricsService;
 import iuh.fit.conversationservice.service.ConversationTransitionRecorder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,6 +18,7 @@ import org.mockito.quality.Strictness;
 import org.springframework.data.redis.connection.Message;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -39,13 +41,15 @@ class RedisMessageSubscriberTransitionTest {
     private ConversationMentionRepository conversationMentionRepository;
     @Mock
     private ConversationTransitionRecorder transitionRecorder;
+    @Mock
+    private ConversationMetricsService metricsService;
 
     private RedisMessageSubscriber subscriber;
 
     @BeforeEach
     void setUp() {
         subscriber = new RedisMessageSubscriber(conversationRepository, conversationMentionRepository,
-                transitionRecorder);
+                transitionRecorder, metricsService);
         when(conversationRepository.save(any(Conversation.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -101,5 +105,15 @@ class RedisMessageSubscriberTransitionTest {
         subscriber.onMessage(agentReply(), null);
 
         verify(transitionRecorder, never()).record(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void nonInternalMessageUpdatesMessageMetricsWithUtcSentAt() {
+        conversation("agent-9", true);
+
+        subscriber.onMessage(agentReply(), null);
+
+        verify(metricsService).onMessage("conv-1", "AGENT", "agent-1",
+                LocalDateTime.of(2026, 10, 11, 3, 0));
     }
 }

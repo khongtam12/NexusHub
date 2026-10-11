@@ -25,6 +25,7 @@ public class ConversationAutoResolveJob {
     private final ConversationRepository conversationRepository;
     private final ConversationOutboxRepository outboxRepository;
     private final ObjectMapper objectMapper;
+    private final ConversationTransitionRecorder transitionRecorder;
 
     @Value("${app.conversation.auto-resolve.idle-days:3}")
     private int idleDays;
@@ -63,6 +64,7 @@ public class ConversationAutoResolveJob {
             conv.getStateTransitions().add(transition);
 
             Conversation saved = conversationRepository.save(conv);
+            transitionRecorder.trackCascaded(saved, transition, saved.getAssignedAgentId());
 
             // Tạo sự kiện realtime để cập nhật UI của Agent
             try {

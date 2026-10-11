@@ -12,6 +12,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.LocalDateTime;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -22,6 +24,8 @@ class ConversationTransitionRecorderTest {
 
     @Mock
     private ConversationStateTransitionRepository transitionRepository;
+    @Mock
+    private ConversationMetricsService metricsService;
 
     @InjectMocks
     private ConversationTransitionRecorder recorder;
@@ -47,6 +51,7 @@ class ConversationTransitionRecorderTest {
                 ConversationStatus.AGENT_HANDLED, "agent-1", StateTrigger.AGENT_TAKE_OVER, null);
 
         verify(transitionRepository, never()).save(any());
+        verify(metricsService, never()).onTransition(any(), any(), any(), any(), any());
     }
 
     @Test
@@ -72,6 +77,8 @@ class ConversationTransitionRecorderTest {
         assertThat(transition.getTrigger()).isEqualTo(StateTrigger.AGENT_TAKE_OVER);
         assertThat(transition.getReason()).isEqualTo("manual_assign");
         assertThat(transition.getTimestamp()).isNotNull();
+        verify(metricsService).onTransition(saved, ConversationStatus.AGENT_HANDLED, "agent-1",
+                StateTrigger.AGENT_TAKE_OVER, transition.getTimestamp());
     }
 
     @Test
@@ -94,5 +101,23 @@ class ConversationTransitionRecorderTest {
         assertThat(transition.getFromStatus()).isNull();
         assertThat(transition.getToStatus()).isEqualTo(ConversationStatus.PENDING_AGENT);
         assertThat(transition.getTrigger()).isEqualTo(StateTrigger.CUSTOMER_NEW_MESSAGE);
+    }
+
+    @Test
+    void trackCascadedOnlyUpdatesMetrics() {
+        Conversation saved = conversation(ConversationStatus.RESOLVED, "agent-1");
+        LocalDateTime at = LocalDateTime.of(2026, 10, 11, 8, 0);
+        ConversationStateTransition transition = ConversationStateTransition.builder()
+                .fromStatus(ConversationStatus.AGENT_HANDLED)
+                .toStatus(ConversationStatus.RESOLVED)
+                .trigger(StateTrigger.AGENT_RESOLVE)
+                .timestamp(at)
+                .build();
+
+        recorder.trackCascaded(saved, transition, "agent-1");
+
+        verify(transitionRepository, never()).save(any());
+        verify(metricsService).onTransition(saved, ConversationStatus.AGENT_HANDLED, "agent-1",
+                StateTrigger.AGENT_RESOLVE, at);
     }
 }
