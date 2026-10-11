@@ -1,12 +1,15 @@
 package iuh.fit.channelservice.client;
 
+import iuh.fit.channelservice.dto.chat.MediaContent;
 import iuh.fit.channelservice.dto.telegram.TelegramApiResponse;
+import iuh.fit.channelservice.dto.telegram.TelegramFileInfo;
 import iuh.fit.channelservice.dto.telegram.TelegramMessage;
 import iuh.fit.channelservice.dto.telegram.TelegramUser;
 import iuh.fit.channelservice.dto.telegram.TelegramWebhookInfo;
 import iuh.fit.channelservice.exception.TelegramApiException;
 import iuh.fit.channelservice.util.SecretMasker;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpStatusCode;
@@ -15,6 +18,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import java.net.URI;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -27,14 +31,25 @@ import java.util.Map;
 @Slf4j
 public class TelegramApiClient {
 
+    private static final int DEFAULT_FILE_READ_TIMEOUT_MS = 60000;
+
     private final RestClient restClient;
     private final String apiBaseUrl;
+    private final HttpDownloader fileDownloader;
 
+    public TelegramApiClient(String apiBaseUrl, int connectTimeoutMs, int readTimeoutMs) {
+        this(apiBaseUrl, connectTimeoutMs, readTimeoutMs, DEFAULT_FILE_READ_TIMEOUT_MS);
+    }
+
+    @Autowired
     public TelegramApiClient(
             @Value("${telegram.api.base-url:https://api.telegram.org}") String apiBaseUrl,
             @Value("${telegram.api.connect-timeout-ms:5000}") int connectTimeoutMs,
-            @Value("${telegram.api.read-timeout-ms:10000}") int readTimeoutMs) {
+            @Value("${telegram.api.read-timeout-ms:10000}") int readTimeoutMs,
+            @Value("${telegram.api.file-read-timeout-ms:60000}") int fileReadTimeoutMs) {
         this.apiBaseUrl = apiBaseUrl;
+        this.fileDownloader = new HttpDownloader(Duration.ofMillis(connectTimeoutMs),
+                Duration.ofMillis(fileReadTimeoutMs));
 
         // Không đặt timeout thì một lần Telegram treo sẽ giữ luôn thread của webhook
         // hoặc của Redis listener.
@@ -107,6 +122,30 @@ public class TelegramApiClient {
                 new ParameterizedTypeReference<TelegramApiResponse<TelegramMessage>>() {
                 });
         return response.getResult();
+    }
+
+    public TelegramFileInfo getFile(String botToken, String fileId) {
+        TelegramApiResponse<TelegramFileInfo> response = call(
+                botToken, "getFile", Map.of("file_id", fileId),
+                new ParameterizedTypeReference<TelegramApiResponse<TelegramFileInfo>>() {
+                });
+        return response.getResult();
+    }
+
+    public MediaContent downloadFile(String botToken, String filePath, long maxBytes) {
+        if (botToken == null || botToken.isBlank()) {
+            throw new TelegramApiException("Thiếu bot token của kênh Telegram", (Integer) null);
+        }
+        if (filePath == null || filePath.isBlank()) {
+            throw new TelegramApiException("Telegram không trả về đường dẫn tệp", 400);
+        }
+        URI uri;
+        try {
+            uri = URI.create(apiBaseUrl + "/file/bot" + botToken + "/" + filePath);
+        } catch (IllegalArgumentException ex) {
+            throw new TelegramApiException("Đường dẫn tệp Telegram không hợp lệ", 400);
+        }
+        return fileDownloader.download(uri, maxBytes);
     }
 
     private <T> TelegramApiResponse<T> call(String botToken, String method, Map<String, Object> body,

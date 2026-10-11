@@ -4,6 +4,8 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 
+import java.util.List;
+
 @Getter
 @Setter
 @Builder
@@ -19,7 +21,6 @@ public class TelegramMessage {
 
     private TelegramChat chat;
 
-    /** Null với ảnh/sticker/voice - các loại chưa hỗ trợ ở giai đoạn này. */
     private String text;
 
     /** Chú thích đi kèm ảnh/video, dùng làm nội dung thay thế nếu có. */
@@ -27,4 +28,34 @@ public class TelegramMessage {
 
     @JsonProperty("reply_to_message")
     private TelegramMessage replyToMessage;
+
+    @JsonProperty("media_group_id")
+    private String mediaGroupId;
+
+    private List<TelegramPhotoSize> photo;
+
+    private TelegramFile document;
+
+    private TelegramFile video;
+
+    @JsonProperty("video_note")
+    private TelegramFile videoNote;
+
+    private TelegramFile animation;
+
+    private TelegramFile voice;
+
+    private TelegramFile audio;
+
+    private TelegramSticker sticker;
+
+    private TelegramLocation location;
+
+    private TelegramVenue venue;
+
+    private TelegramContact contact;
+
+    private TelegramPoll poll;
+
+    private TelegramDice dice;
 }

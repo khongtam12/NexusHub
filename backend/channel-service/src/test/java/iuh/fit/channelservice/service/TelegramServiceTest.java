@@ -87,7 +87,7 @@ class TelegramServiceTest {
                 deliveryTracker, bindingRepository, tenantChannelRepository, mediaStorage,
                 inboundMessageOutboxService, inboundOutboxFeatureFlags);
         telegramService = new TelegramService(tenantChannelRepository, telegramApiClient, pipeline,
-                new TelegramInboundAdapter(), tenantStatusGuard);
+                new TelegramInboundAdapter(telegramApiClient, 20971520L), tenantStatusGuard);
         ReflectionTestUtils.setField(telegramService, "webhookPublicBaseUrl", "https://nexus.example.com");
         ReflectionTestUtils.setField(telegramService, "webhookMaxConnections", 1);
         lenient().when(deliveryTracker.claimInboundEvent(anyString(), any())).thenReturn(true);

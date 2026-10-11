@@ -105,6 +105,84 @@ class TelegramApiClientTest {
         assertThat(capturedSendMessageBody(null)).doesNotContain("reply_parameters");
     }
 
+    private com.sun.net.httpserver.HttpServer fileServer(java.util.concurrent.atomic.AtomicReference<String> path,
+            int status, byte[] body) throws Exception {
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            path.set(exchange.getRequestURI().getPath());
+            exchange.getRequestBody().readAllBytes();
+            if (body == null) {
+                exchange.sendResponseHeaders(status, -1);
+            } else {
+                exchange.sendResponseHeaders(status, body.length);
+                exchange.getResponseBody().write(body);
+            }
+            exchange.close();
+        });
+        server.start();
+        return server;
+    }
+
+    @Test
+    void downloadFile_goiDungDuongDanVaTraNoiDung() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<String> path = new java.util.concurrent.atomic.AtomicReference<>();
+        com.sun.net.httpserver.HttpServer server = fileServer(path, 200, new byte[] {7, 8, 9});
+        try {
+            TelegramApiClient client = new TelegramApiClient(
+                    "http://127.0.0.1:" + server.getAddress().getPort(), 1000, 1000);
+
+            byte[] bytes = client.downloadFile(BOT_TOKEN, "photos/file_1.jpg", 100).bytes();
+
+            assertThat(bytes).containsExactly(7, 8, 9);
+            assertThat(path.get()).isEqualTo("/file/bot" + BOT_TOKEN + "/photos/file_1.jpg");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void downloadFileLoi_thiKhongLoTokenTrongThongBaoVaStackTrace() throws Exception {
+        java.util.concurrent.atomic.AtomicReference<String> path = new java.util.concurrent.atomic.AtomicReference<>();
+        com.sun.net.httpserver.HttpServer server = fileServer(path, 404, null);
+        try {
+            TelegramApiClient client = new TelegramApiClient(
+                    "http://127.0.0.1:" + server.getAddress().getPort(), 1000, 1000);
+
+            Throwable thrown = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                    () -> client.downloadFile(BOT_TOKEN, "photos/missing.jpg", 100));
+
+            java.io.StringWriter writer = new java.io.StringWriter();
+            thrown.printStackTrace(new java.io.PrintWriter(writer));
+            assertThat(writer.toString()).doesNotContain(BOT_TOKEN);
+            assertThat(iuh.fit.channelservice.util.FailureClassifier.isPermanentFailure(thrown)).isTrue();
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void downloadFileMatKetNoi_thiKhongLoToken() {
+        TelegramApiClient client = new TelegramApiClient("http://127.0.0.1:1", 200, 200);
+
+        Throwable thrown = org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
+                () -> client.downloadFile(BOT_TOKEN, "photos/file_1.jpg", 100));
+
+        java.io.StringWriter writer = new java.io.StringWriter();
+        thrown.printStackTrace(new java.io.PrintWriter(writer));
+        assertThat(writer.toString()).doesNotContain(BOT_TOKEN);
+    }
+
+    @Test
+    void downloadFileThieuDuongDan_thiBaoLoiVinhVien() {
+        TelegramApiClient client = new TelegramApiClient("http://127.0.0.1:1", 200, 200);
+
+        Throwable thrown = org.junit.jupiter.api.Assertions.assertThrows(TelegramApiException.class,
+                () -> client.downloadFile(BOT_TOKEN, null, 100));
+
+        assertThat(iuh.fit.channelservice.util.FailureClassifier.isPermanentFailure(thrown)).isTrue();
+    }
+
     @Test
     void stackTraceCuaLoiCungKhongChuaToken() {
         TelegramApiClient client = new TelegramApiClient("http://127.0.0.1:1", 200, 200);
