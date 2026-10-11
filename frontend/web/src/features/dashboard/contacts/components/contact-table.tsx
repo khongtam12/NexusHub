@@ -3,7 +3,7 @@
 import { Table, Tag, type TableColumnsType } from "antd";
 import type { ContactResponse } from "@/services/contact.service";
 import type { AttributeDefinitionResponse } from "@/services/attribute-definition.service";
-import { ContactAvatar } from "./contact-avatar";
+import { Avatar } from "@/components/ui/avatar";
 import { ContactStatusBadge } from "./contact-status-badge";
 import { ContactTypeBadge } from "./contact-type-badge";
 
@@ -59,7 +59,7 @@ export function ContactTable({
       key: "name",
       render: (_, record) => (
         <div className="flex items-center gap-3">
-          <ContactAvatar id={record.id} name={record.name} avatarUrl={record.avatarUrl} size={36} />
+          <Avatar seed={record.id} name={record.name} src={record.avatarUrl} size={36} />
           <span className="text-sm font-semibold text-white">{record.name || "Unnamed contact"}</span>
         </div>
       ),

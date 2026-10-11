@@ -4,6 +4,7 @@ import React, { useEffect, useState, useCallback } from "react";
 import { useAuthStore } from "@/stores/auth-store";
 import { conversationService, TeammateWorkloadResponse } from "@/services/conversation.service";
 import { StatusToast } from "../../settings/components/status-toast";
+import { Avatar } from "@/components/ui/avatar";
 
 function useDebounce<T>(value: T, delay: number): T {
     const [debouncedValue, setDebouncedValue] = useState<T>(value);
@@ -172,13 +173,13 @@ export function AssignmentsTeammateLimitTab() {
                             workloads.map((w) => (
                                 <tr key={w.teammateId} className="hover:bg-white/[0.02] transition-colors">
                                     <td className="p-4 flex items-center gap-3">
-                                        <div className="h-8 w-8 rounded-full bg-slate-800 flex items-center justify-center text-[10px] font-bold text-white overflow-hidden border border-white/5">
-                                            {w.avatarUrl ? (
-                                                <img src={w.avatarUrl} alt="" className="h-full w-full object-cover" />
-                                            ) : (
-                                                w.name.substring(0, 2).toUpperCase()
-                                            )}
-                                        </div>
+                                        <Avatar
+                                            src={w.avatarUrl}
+                                            name={w.name}
+                                            seed={w.teammateId}
+                                            size={32}
+                                            className="border border-white/5"
+                                        />
                                         <div className="truncate">
                                             <div className="font-semibold text-white truncate max-w-[180px]">{w.name}</div>
                                             <div className="text-[10px] text-slate-400 truncate max-w-[180px]">{w.email}</div>

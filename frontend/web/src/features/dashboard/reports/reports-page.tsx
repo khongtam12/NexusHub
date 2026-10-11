@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Avatar, Button, Card, DatePicker, Empty, Select, Skeleton, Statistic, Table } from "antd";
+import { Alert, Button, Card, DatePicker, Empty, Select, Skeleton, Statistic, Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
 import { Download } from "lucide-react";
@@ -33,6 +33,7 @@ import {
   VolumeChart,
 } from "./report-charts";
 import { formatCount, formatDuration, formatPercent, shiftDate, todayInZone } from "./report-format";
+import { Avatar } from "@/components/ui/avatar";
 
 const { RangePicker } = DatePicker;
 
@@ -216,9 +217,7 @@ export function ReportsPage() {
       key: "agent",
       render: (_, row) => (
         <div className="flex items-center gap-3">
-          <Avatar size={28} src={row.avatarUrl || undefined}>
-            {(row.name || row.email || "?").charAt(0).toUpperCase()}
-          </Avatar>
+          <Avatar src={row.avatarUrl} name={row.name || row.email} seed={row.agentId} size={28} />
           <div className="min-w-0">
             <div className="truncate text-white">{row.name || row.agentId}</div>
             {row.email && <div className="truncate text-xs text-slate-500">{row.email}</div>}

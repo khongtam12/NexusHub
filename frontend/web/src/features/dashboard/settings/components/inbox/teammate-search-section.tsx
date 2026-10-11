@@ -1,14 +1,13 @@
 "use client";
 
 import React, { RefObject } from "react";
+import { Avatar } from "@/components/ui/avatar";
 
 export interface TeammateItem {
   id: string;
   name: string;
   email: string;
   avatarUrl?: string;
-  avatarInitials: string;
-  avatarColor: string;
   status: "Active" | "Away" | "Invited";
 }
 
@@ -90,15 +89,7 @@ export const TeammateSearchSection: React.FC<TeammateSearchSectionProps> = ({
                     className="flex w-full items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-xs text-slate-200 hover:bg-white/10 transition"
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className="flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold text-white overflow-hidden bg-slate-700">
-                        {tm.avatarUrl ? (
-                          <img src={tm.avatarUrl} alt={tm.name} className="h-full w-full object-cover" />
-                        ) : (
-                          <div className="flex h-full w-full items-center justify-center" style={{ backgroundColor: tm.avatarColor }}>
-                            {tm.avatarInitials}
-                          </div>
-                        )}
-                      </div>
+                      <Avatar src={tm.avatarUrl} name={tm.name} seed={tm.id} size={24} />
                       <div>
                         <div className="font-bold text-white">{tm.name}</div>
                         <div className="text-[10px] text-slate-400">{tm.email}</div>
@@ -133,15 +124,7 @@ export const TeammateSearchSection: React.FC<TeammateSearchSectionProps> = ({
         <div className="pt-1 flex flex-wrap items-center gap-2">
           {teammates.map((tm) => (
             <div key={tm.id} className="flex items-center gap-2 rounded-full border border-white/10 bg-[#252834] px-3 py-1 text-xs">
-              <div className="flex h-5 w-5 items-center justify-center rounded-full text-[9px] font-bold text-white overflow-hidden bg-slate-700">
-                {tm.avatarUrl ? (
-                  <img src={tm.avatarUrl} alt={tm.name} className="h-full w-full object-cover" />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center" style={{ backgroundColor: tm.avatarColor }}>
-                    {tm.avatarInitials}
-                  </div>
-                )}
-              </div>
+              <Avatar src={tm.avatarUrl} name={tm.name} seed={tm.id} size={20} />
               <span className="font-bold text-white">{tm.name}</span>
               <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[9px] font-bold text-emerald-400 border border-emerald-500/30">
                 {tm.status}

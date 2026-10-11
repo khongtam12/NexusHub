@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ConversationListItem } from "@/services/conversation.service";
 import { getChannelMeta } from "../utils/channel-meta";
+import { Avatar } from "@/components/ui/avatar";
 
 export type CardChannel = "messenger" | "email" | "whatsapp" | "phone";
 
@@ -108,28 +109,29 @@ export function ConversationList({
                 ].join(" ")}
               >
                 {/* 🖼️ Avatar thật (kèm Sub-Badge) hoặc Icon Kênh Thương Hiệu 38x38px */}
-                {conv.contactAvatarUrl ? (
-                  <div className="relative shrink-0 h-9 w-9">
-                    <img
-                      src={conv.contactAvatarUrl}
-                      alt={contactName}
-                      className="h-9 w-9 rounded-xl object-cover border border-white/10"
-                    />
+                <Avatar
+                  src={conv.contactAvatarUrl}
+                  name={contactName}
+                  size={36}
+                  shape="rounded"
+                  className="border border-white/10"
+                  badge={
                     <span
-                      className={`absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full text-[9px] text-white shadow-md border border-[#11141b] ${meta.badgeBg}`}
+                      className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] text-white shadow-md border border-[#11141b] ${meta.badgeBg}`}
                       title={meta.label}
                     >
                       {meta.icon}
                     </span>
-                  </div>
-                ) : (
-                  <div
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold shadow-sm ${meta.containerStyle}`}
-                    title={meta.label}
-                  >
-                    {meta.icon}
-                  </div>
-                )}
+                  }
+                  fallback={
+                    <div
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-sm font-bold shadow-sm ${meta.containerStyle}`}
+                      title={meta.label}
+                    >
+                      {meta.icon}
+                    </div>
+                  }
+                />
 
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1.5">

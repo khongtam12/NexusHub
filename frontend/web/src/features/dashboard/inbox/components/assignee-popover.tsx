@@ -4,6 +4,7 @@ import React, { RefObject } from "react";
 import { Search, Check, UserX } from "lucide-react";
 import { Teammate } from "@/services/membership.service";
 import { TeamInboxMemberItem } from "@/services/conversation.service";
+import { Avatar } from "@/components/ui/avatar";
 
 export interface EnrichedInboxMember extends TeamInboxMemberItem {
   name?: string;
@@ -75,17 +76,13 @@ export function AssigneePopover({
             className="w-full px-3 py-2 text-left hover:bg-white/[0.06] active:bg-white/10 flex items-center justify-between transition group"
           >
             <div className="flex items-center gap-2.5 min-w-0">
-              {currentUserAvatar ? (
-                <img
-                  src={currentUserAvatar}
-                  alt={currentUserName}
-                  className="w-5.5 h-5.5 rounded-full object-cover border border-sky-500/50 shrink-0"
-                />
-              ) : (
-                <span className="w-5.5 h-5.5 rounded-full bg-sky-600/90 text-white font-semibold text-[10px] flex items-center justify-center border border-sky-500/50 shrink-0">
-                  {currentUserName?.charAt(0).toUpperCase() || "Y"}
-                </span>
-              )}
+              <Avatar
+                src={currentUserAvatar}
+                name={currentUserName}
+                seed={currentUserId}
+                size={22}
+                className="border border-sky-500/50"
+              />
               <span className="text-slate-200 group-hover:text-white font-medium truncate">
                 {currentUserName} <span className="text-[10px] text-sky-400 font-normal ml-0.5">(You)</span>
               </span>
@@ -133,17 +130,13 @@ export function AssigneePopover({
                       className="w-full px-3 py-2 text-left hover:bg-white/[0.06] active:bg-white/10 flex items-center justify-between transition group"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        {t.avatarUrl ? (
-                          <img
-                            src={t.avatarUrl}
-                            alt={t.name || t.email}
-                            className="w-5.5 h-5.5 rounded-full object-cover border border-white/10 shrink-0"
-                          />
-                        ) : (
-                          <span className="w-5.5 h-5.5 rounded-full bg-slate-700 text-slate-200 font-semibold text-[10px] flex items-center justify-center border border-white/10 shrink-0">
-                            {(t.name || t.email)?.charAt(0).toUpperCase()}
-                          </span>
-                        )}
+                        <Avatar
+                          src={t.avatarUrl}
+                          name={t.name || t.email}
+                          seed={t.userId || t.id}
+                          size={22}
+                          className="border border-white/10"
+                        />
                         <div className="flex flex-col text-left min-w-0">
                           <span className="text-slate-200 group-hover:text-white font-medium truncate">
                             {t.name || t.email}
@@ -190,17 +183,13 @@ export function AssigneePopover({
                           className="w-full px-3 py-2 text-left hover:bg-white/[0.06] active:bg-white/10 flex items-center justify-between transition group"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            {t.avatarUrl ? (
-                              <img
-                                src={t.avatarUrl}
-                                alt={t.name || t.email}
-                                className="w-5.5 h-5.5 rounded-full object-cover border border-white/10 shrink-0"
-                              />
-                            ) : (
-                              <span className="w-5.5 h-5.5 rounded-full bg-slate-800 text-slate-400 font-semibold text-[10px] flex items-center justify-center border border-white/10 shrink-0">
-                                {(t.name || t.email)?.charAt(0).toUpperCase()}
-                              </span>
-                            )}
+                            <Avatar
+                              src={t.avatarUrl}
+                              name={t.name || t.email}
+                              seed={t.userId || t.id}
+                              size={22}
+                              className="border border-white/10"
+                            />
                             <div className="flex flex-col text-left min-w-0">
                               <span className="text-slate-300 group-hover:text-white font-medium truncate">
                                 {t.name || t.email}

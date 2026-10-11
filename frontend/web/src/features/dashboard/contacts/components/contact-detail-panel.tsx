@@ -10,7 +10,7 @@ import {
   type UpdateContactRequest,
 } from "@/services/contact.service";
 import { toast } from "@/components/ui/toast";
-import { ContactAvatar } from "./contact-avatar";
+import { Avatar } from "@/components/ui/avatar";
 import { ContactStatusBadge } from "./contact-status-badge";
 import { ContactTypeBadge } from "./contact-type-badge";
 import { ContactEditModal } from "./contact-edit-modal";
@@ -130,7 +130,7 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
         title={
           isLoading || !contact ? null : (
             <div className="flex items-center gap-3">
-              <ContactAvatar id={contact.id} name={contact.name} avatarUrl={contact.avatarUrl} size={40} />
+              <Avatar seed={contact.id} name={contact.name} src={contact.avatarUrl} size={40} />
               <div className="min-w-0">
                 <div className="text-base font-bold text-white">{contact.name || "Unnamed contact"}</div>
                 <div className="mt-1 flex items-center gap-1.5">

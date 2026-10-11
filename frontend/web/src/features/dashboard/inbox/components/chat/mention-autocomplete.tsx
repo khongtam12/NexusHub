@@ -1,4 +1,5 @@
 import { MentionableAgent } from "../../types/mention.types";
+import { Avatar } from "@/components/ui/avatar";
 
 interface MentionAutocompleteProps {
   visible: boolean;
@@ -34,13 +35,13 @@ export function MentionAutocomplete({
                 isActive ? "bg-white/10" : "hover:bg-white/5",
               ].join(" ")}
             >
-              <div className="h-9 w-9 shrink-0 rounded-full bg-slate-700 overflow-hidden border border-white/10 flex items-center justify-center text-xs font-semibold text-white">
-                {agent.avatarUrl ? (
-                  <img src={agent.avatarUrl} alt={agent.name} className="h-full w-full object-cover" />
-                ) : (
-                  agent.name.slice(0, 1).toUpperCase()
-                )}
-              </div>
+              <Avatar
+                src={agent.avatarUrl}
+                name={agent.name}
+                seed={agent.id}
+                size={36}
+                className="border border-white/10"
+              />
 
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium text-white">{agent.name}</div>
