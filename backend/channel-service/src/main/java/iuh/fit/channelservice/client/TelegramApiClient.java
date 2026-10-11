@@ -93,10 +93,15 @@ public class TelegramApiClient {
     }
 
     /** Gửi tin nhắn text tới một chat. */
-    public TelegramMessage sendMessage(String botToken, String chatId, String text) {
+    public TelegramMessage sendMessage(String botToken, String chatId, String text, Long replyToMessageId) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("chat_id", chatId);
         body.put("text", text);
+        if (replyToMessageId != null) {
+            body.put("reply_parameters", Map.of(
+                    "message_id", replyToMessageId,
+                    "allow_sending_without_reply", true));
+        }
         TelegramApiResponse<TelegramMessage> response = call(
                 botToken, "sendMessage", body,
                 new ParameterizedTypeReference<TelegramApiResponse<TelegramMessage>>() {

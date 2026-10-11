@@ -24,4 +24,7 @@ public class TelegramMessage {
 
     /** Chú thích đi kèm ảnh/video, dùng làm nội dung thay thế nếu có. */
     private String caption;
+
+    @JsonProperty("reply_to_message")
+    private TelegramMessage replyToMessage;
 }

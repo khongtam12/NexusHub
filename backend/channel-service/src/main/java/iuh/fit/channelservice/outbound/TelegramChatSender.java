@@ -3,6 +3,7 @@ package iuh.fit.channelservice.outbound;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.service.TelegramService;
+import iuh.fit.channelservice.util.ChannelMessageIds;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -25,9 +26,35 @@ public class TelegramChatSender implements ChatChannelSender {
     }
 
     @Override
+    public String platformKey() {
+        return ChannelMessageIds.TELEGRAM;
+    }
+
+    @Override
     public String sendText(TenantChannel channel, String recipientExternalId, String text,
             int alreadySentParts, IntConsumer onPartSent) {
-        telegramService.sendOutboundText(channel, recipientExternalId, text, alreadySentParts, onPartSent);
-        return null;
+        return sendText(channel, recipientExternalId, text, alreadySentParts, onPartSent, null);
+    }
+
+    @Override
+    public String sendText(TenantChannel channel, String recipientExternalId, String text,
+            int alreadySentParts, IntConsumer onPartSent, String replyToPlatformMessageId) {
+        return telegramService.sendOutboundText(channel, recipientExternalId, text, alreadySentParts, onPartSent,
+                replyMessageIdInChat(recipientExternalId, replyToPlatformMessageId));
+    }
+
+    static Long replyMessageIdInChat(String chatId, String platformRef) {
+        if (chatId == null || platformRef == null) {
+            return null;
+        }
+        int separator = platformRef.lastIndexOf(':');
+        if (separator <= 0 || !chatId.equals(platformRef.substring(0, separator))) {
+            return null;
+        }
+        try {
+            return Long.parseLong(platformRef.substring(separator + 1));
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 }

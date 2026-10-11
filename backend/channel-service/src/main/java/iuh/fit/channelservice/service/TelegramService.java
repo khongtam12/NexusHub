@@ -1,11 +1,6 @@
 package iuh.fit.channelservice.service;
 
-import iuh.fit.channelservice.client.ContactClient;
-import iuh.fit.channelservice.client.ConversationClient;
-import iuh.fit.channelservice.client.MessageClient;
 import iuh.fit.channelservice.client.TelegramApiClient;
-import iuh.fit.channelservice.dto.request.CreateGuestContactRequest;
-import iuh.fit.channelservice.dto.request.SaveMessageRequest;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
 import iuh.fit.channelservice.dto.telegram.TelegramChat;
 import iuh.fit.channelservice.dto.telegram.TelegramMessage;
@@ -14,9 +9,10 @@ import iuh.fit.channelservice.dto.telegram.TelegramUser;
 import iuh.fit.channelservice.dto.telegram.TelegramWebhookInfo;
 import iuh.fit.channelservice.exception.InvalidWebhookSecretException;
 import iuh.fit.channelservice.exception.TelegramApiException;
+import iuh.fit.channelservice.inbound.ChatInboundPipeline;
+import iuh.fit.channelservice.inbound.TelegramInboundAdapter;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
-import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -55,8 +51,6 @@ public class TelegramService {
     public static final String CONFIG_LAST_INBOUND_ERROR = "lastInboundError";
     public static final String CONFIG_LAST_INBOUND_ERROR_AT = "lastInboundErrorAt";
 
-    private static final String UNSUPPORTED_CONTENT_PLACEHOLDER = "[Loại tin nhắn chưa hỗ trợ]";
-    private static final String DEFAULT_GUEST_NAME = "Khách vãng lai";
     private static final int MAX_STORED_ERROR_LENGTH = 500;
     private static final int MAX_TELEGRAM_TEXT_LENGTH = 4096;
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
@@ -64,11 +58,8 @@ public class TelegramService {
 
     private final TenantChannelRepository tenantChannelRepository;
     private final TelegramApiClient telegramApiClient;
-    private final ContactClient contactClient;
-    private final ConversationClient conversationClient;
-    private final MessageClient messageClient;
-    private final ChannelDeliveryTracker deliveryTracker;
-    private final ChannelConversationBindingRepository bindingRepository;
+    private final ChatInboundPipeline inboundPipeline;
+    private final TelegramInboundAdapter inboundAdapter;
     private final TenantStatusGuard tenantStatusGuard;
 
     @Value("${telegram.webhook.public-base-url:}")
@@ -133,57 +124,7 @@ public class TelegramService {
             return null;
         }
 
-        String updateId = update.getUpdateId() != null ? String.valueOf(update.getUpdateId()) : null;
-        if (!deliveryTracker.claimInboundEvent(channelId, updateId)) {
-            return null;
-        }
-
-        try {
-            return persistInboundMessage(channel, channelId, sender, message);
-        } catch (RuntimeException ex) {
-            deliveryTracker.releaseInboundEvent(channelId, updateId);
-            throw ex;
-        }
-    }
-
-    private String persistInboundMessage(TenantChannel channel, String channelId,
-            TelegramUser sender, TelegramMessage message) {
-        String guestId = String.valueOf(sender.getId());
-        String guestName = resolveSenderName(sender);
-
-        CreateGuestContactRequest contactReq = CreateGuestContactRequest.builder()
-                .tenantId(channel.getTenantId())
-                .guestId(guestId)
-                .name(guestName)
-                .channelType(ChannelType.TELEGRAM.name())
-                .build();
-        String contactId = contactClient.getOrCreateGuestContact(contactReq);
-
-        String conversationId = conversationClient.getOrCreateActiveConversation(
-                contactId,
-                ChannelType.TELEGRAM.name(),
-                channel.getTenantId(),
-                channel.getId());
-
-        bindingRepository.upsert(conversationId, channel.getId(), chatIdOf(message, guestId), guestId);
-
-        SaveMessageRequest msgReq = SaveMessageRequest.builder()
-                .conversationId(conversationId)
-                .tenantId(channel.getTenantId())
-                .senderId(contactId)
-                .senderName(guestName)
-                .senderType("CUSTOMER")
-                .direction("INBOUND")
-                .messageType("TEXT")
-                .content(resolveContent(message))
-                .build();
-        Map<String, Object> saved = messageClient.saveMessage(msgReq);
-
-        String messageId = saved != null && saved.get("id") != null ? String.valueOf(saved.get("id")) : null;
-        log.info("Đã lưu tin nhắn Telegram channelId={} conversationId={} messageId={}",
-                channelId, conversationId, messageId);
-        clearInboundFailure(channel);
-        return messageId;
+        return inboundPipeline.accept(inboundAdapter.toMessage(channel, update));
     }
 
     public void recordInboundFailure(String channelId, String reason) {
@@ -195,16 +136,6 @@ public class TelegramService {
         }
     }
 
-    private void clearInboundFailure(TenantChannel channel) {
-        Map<String, Object> config = channel.getConfig();
-        if (config == null
-                || (!config.containsKey(CONFIG_LAST_INBOUND_ERROR)
-                        && !config.containsKey(CONFIG_LAST_INBOUND_ERROR_AT))) {
-            return;
-        }
-        tenantChannelRepository.clearInboundError(channel.getId());
-    }
-
     private String abbreviate(String reason) {
         if (reason == null || reason.isBlank()) {
             return "Không rõ nguyên nhân";
@@ -214,62 +145,29 @@ public class TelegramService {
                 : reason.substring(0, MAX_STORED_ERROR_LENGTH) + "...";
     }
 
-    /**
-     * Telegram không gửi text cho ảnh/sticker/voice. Lưu placeholder thay vì bỏ qua
-     * để agent còn thấy là khách có nhắn gì đó (giới hạn đã biết của giai đoạn này).
-     */
-    private String resolveContent(TelegramMessage message) {
-        if (message.getText() != null && !message.getText().isBlank()) {
-            return message.getText();
-        }
-        if (message.getCaption() != null && !message.getCaption().isBlank()) {
-            return message.getCaption();
-        }
-        return UNSUPPORTED_CONTENT_PLACEHOLDER;
-    }
-
-    private String resolveSenderName(TelegramUser sender) {
-        StringBuilder name = new StringBuilder();
-        if (sender.getFirstName() != null && !sender.getFirstName().isBlank()) {
-            name.append(sender.getFirstName().trim());
-        }
-        if (sender.getLastName() != null && !sender.getLastName().isBlank()) {
-            if (name.length() > 0) {
-                name.append(' ');
-            }
-            name.append(sender.getLastName().trim());
-        }
-        if (name.length() > 0) {
-            return name.toString();
-        }
-        if (sender.getUsername() != null && !sender.getUsername().isBlank()) {
-            return sender.getUsername();
-        }
-        return DEFAULT_GUEST_NAME;
-    }
-
     private boolean isBareStartCommand(String text) {
         return text != null && BARE_START_COMMAND.matcher(text.trim()).matches();
     }
 
-    private String chatIdOf(TelegramMessage message, String fallbackUserId) {
-        TelegramChat chat = message.getChat();
-        return chat != null && chat.getId() != null ? String.valueOf(chat.getId()) : fallbackUserId;
-    }
-
     // --------------------------------------------------------------- outbound
 
-    public void sendOutboundText(TenantChannel channel, String chatId, String text,
-            int alreadySentParts, IntConsumer onPartSent) {
+    public String sendOutboundText(TenantChannel channel, String chatId, String text,
+            int alreadySentParts, IntConsumer onPartSent, Long replyToMessageId) {
         String botToken = requireBotToken(channel);
         List<String> parts = splitForTelegram(text);
+        String firstPlatformRef = null;
         for (int i = Math.max(alreadySentParts, 0); i < parts.size(); i++) {
-            telegramApiClient.sendMessage(botToken, chatId, parts.get(i));
+            Long effectiveReplyTo = i == 0 ? replyToMessageId : null;
+            TelegramMessage sent = telegramApiClient.sendMessage(botToken, chatId, parts.get(i), effectiveReplyTo);
+            if (firstPlatformRef == null && sent != null) {
+                firstPlatformRef = TelegramInboundAdapter.platformRef(chatId, sent.getMessageId());
+            }
             if (onPartSent != null && parts.size() > 1) {
                 onPartSent.accept(i + 1);
             }
         }
         log.info("Đã gửi tin nhắn ra Telegram channelId={} chatId={}", channel.getId(), chatId);
+        return firstPlatformRef;
     }
 
     static List<String> splitForTelegram(String text) {

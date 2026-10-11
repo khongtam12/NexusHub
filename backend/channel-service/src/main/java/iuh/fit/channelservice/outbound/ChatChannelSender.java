@@ -18,6 +18,10 @@ public interface ChatChannelSender {
     /** Tên hiển thị trong log và lý do bỏ qua, ví dụ "Telegram". */
     String displayName();
 
+    default String platformKey() {
+        return null;
+    }
+
     /**
      * Gửi phần chữ. Kênh tự chia tin dài theo giới hạn riêng; phải bỏ qua
      * {@code alreadySentParts} phần đầu (đã gửi ở lần giao trước) và báo tiến độ qua

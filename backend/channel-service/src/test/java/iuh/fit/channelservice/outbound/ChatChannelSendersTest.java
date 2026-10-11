@@ -53,7 +53,32 @@ class ChatChannelSendersTest {
         sender.sendText(null, "555", "Chào bạn", 2, onPartSent);
 
         verify(telegramService).sendOutboundText(any(), Mockito.eq("555"), Mockito.eq("Chào bạn"), Mockito.eq(2),
-                Mockito.same(onPartSent));
+                Mockito.same(onPartSent), Mockito.isNull());
+    }
+
+    @Test
+    void telegramSenderTachMessageIdReplyCungChat() {
+        ChatChannelSender sender = senders.find(ChannelType.TELEGRAM).orElseThrow();
+
+        sender.sendText(null, "555", "ok", 0, null, "555:42");
+
+        verify(telegramService).sendOutboundText(any(), Mockito.eq("555"), Mockito.eq("ok"), Mockito.eq(0),
+                Mockito.isNull(), Mockito.eq(42L));
+    }
+
+    @Test
+    void telegramReplyRefKhacChatHoacHong_thiBoReply() {
+        assertThat(TelegramChatSender.replyMessageIdInChat("555", "777:42")).isNull();
+        assertThat(TelegramChatSender.replyMessageIdInChat("555", "555:abc")).isNull();
+        assertThat(TelegramChatSender.replyMessageIdInChat("555", "42")).isNull();
+        assertThat(TelegramChatSender.replyMessageIdInChat("555", null)).isNull();
+        assertThat(TelegramChatSender.replyMessageIdInChat("-100", "-100:7")).isEqualTo(7L);
+    }
+
+    @Test
+    void platformKeyCuaSender() {
+        assertThat(senders.find(ChannelType.TELEGRAM).orElseThrow().platformKey()).isEqualTo("telegram");
+        assertThat(senders.find(ChannelType.FB_MESSENGER).orElseThrow().platformKey()).isNull();
     }
 
     @Test

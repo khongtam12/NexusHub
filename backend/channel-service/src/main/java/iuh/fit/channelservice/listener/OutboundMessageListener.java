@@ -19,6 +19,7 @@ import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.service.ChannelDeliveryTracker;
 import iuh.fit.channelservice.service.FacebookService;
+import iuh.fit.channelservice.util.ChannelMessageIds;
 import iuh.fit.channelservice.util.FailureClassifier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -212,7 +213,7 @@ public class OutboundMessageListener {
         }
 
         String platformMessageId = null;
-        String replyToPlatformMessageId = resolveReplyToPlatformMessageId(event, channel);
+        String replyToPlatformMessageId = resolveReplyToPlatformMessageId(event, channel, sender);
         if (shouldSendText) {
             platformMessageId = sender.sendText(channel, recipientId, event.getContent(),
                     deliveryTracker.sentParts(messageId),
@@ -228,15 +229,15 @@ public class OutboundMessageListener {
             }
         }
 
-        rememberPlatformMessageId(messageId, channel, platformMessageId);
+        rememberPlatformMessageId(messageId, channel, sender, platformMessageId);
         deliveryTracker.markSent(messageId, channel, recipientId);
         statusNotifier.delivered(messageId);
     }
 
-    private String resolveReplyToPlatformMessageId(MessageCreatedEvent event, TenantChannel channel) {
-        if (event == null || event.getReply() == null || channel == null
-                || channel.getChannelType() == null
-                || !"FB_MESSENGER".equals(channel.getChannelType().name())) {
+    private String resolveReplyToPlatformMessageId(MessageCreatedEvent event, TenantChannel channel,
+            ChatChannelSender sender) {
+        String platformKey = platformKeyOf(channel, sender);
+        if (event == null || event.getReply() == null || platformKey == null) {
             return null;
         }
 
@@ -248,29 +249,35 @@ public class OutboundMessageListener {
         try {
             Map<String, Object> originalMessage = extractDataMap(messageClient.getMessageById(originalMessageId));
             String channelMessageId = stringValue(originalMessage.get("channel_message_id"));
-            String prefix = "facebook:" + channel.getId() + ":";
-            if (channelMessageId != null && channelMessageId.startsWith(prefix)) {
-                return channelMessageId.substring(prefix.length());
-            }
+            return ChannelMessageIds.parse(platformKey, channel.getId(), channelMessageId).orElse(null);
         } catch (Exception ex) {
-            log.warn("Khong lay duoc Facebook reply_to cho messageId={}: {}", originalMessageId, ex.getMessage());
+            log.warn("Không lấy được tin gốc để reply ra {} cho messageId={}: {}",
+                    sender.displayName(), originalMessageId, ex.getMessage());
         }
         return null;
     }
 
-    private void rememberPlatformMessageId(String messageId, TenantChannel channel, String platformMessageId) {
-        if (channel == null || channel.getChannelType() == null
-                || !"FB_MESSENGER".equals(channel.getChannelType().name())
-                || platformMessageId == null || platformMessageId.isBlank()) {
+    private void rememberPlatformMessageId(String messageId, TenantChannel channel, ChatChannelSender sender,
+            String platformMessageId) {
+        String platformKey = platformKeyOf(channel, sender);
+        if (platformKey == null || platformMessageId == null || platformMessageId.isBlank()) {
             return;
         }
         try {
-            String channelMessageId = "facebook:" + channel.getId() + ":" + platformMessageId;
+            String channelMessageId = ChannelMessageIds.build(platformKey, channel.getId(), platformMessageId);
             messageClient.updateChannelMessageId(messageId, Map.of("channel_message_id", channelMessageId));
         } catch (Exception ex) {
-            log.warn("Không cập nhật được Facebook channel_message_id cho messageId={}: {}",
-                    messageId, ex.getMessage());
+            log.warn("Không cập nhật được channel_message_id ({}) cho messageId={}: {}",
+                    sender.displayName(), messageId, ex.getMessage());
         }
+    }
+
+    private String platformKeyOf(TenantChannel channel, ChatChannelSender sender) {
+        if (channel == null) {
+            return null;
+        }
+        String declared = sender != null ? sender.platformKey() : null;
+        return declared != null ? declared : ChannelMessageIds.platformKeyOf(channel.getChannelType());
     }
 
     @SuppressWarnings("unchecked")

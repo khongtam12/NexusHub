@@ -14,6 +14,8 @@ import iuh.fit.channelservice.dto.telegram.TelegramUser;
 import iuh.fit.channelservice.dto.telegram.TelegramWebhookInfo;
 import iuh.fit.channelservice.exception.InvalidWebhookSecretException;
 import iuh.fit.channelservice.exception.TelegramApiException;
+import iuh.fit.channelservice.inbound.ChatInboundPipeline;
+import iuh.fit.channelservice.inbound.TelegramInboundAdapter;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
@@ -23,7 +25,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -39,6 +40,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
@@ -70,12 +72,17 @@ class TelegramServiceTest {
     private ChannelConversationBindingRepository bindingRepository;
     @Mock
     private TenantStatusGuard tenantStatusGuard;
+    @Mock
+    private ChannelMediaStorage mediaStorage;
 
-    @InjectMocks
     private TelegramService telegramService;
 
     @BeforeEach
     void setUp() {
+        ChatInboundPipeline pipeline = new ChatInboundPipeline(contactClient, conversationClient, messageClient,
+                deliveryTracker, bindingRepository, tenantChannelRepository, mediaStorage);
+        telegramService = new TelegramService(tenantChannelRepository, telegramApiClient, pipeline,
+                new TelegramInboundAdapter(), tenantStatusGuard);
         ReflectionTestUtils.setField(telegramService, "webhookPublicBaseUrl", "https://nexus.example.com");
         ReflectionTestUtils.setField(telegramService, "webhookMaxConnections", 1);
         lenient().when(deliveryTracker.claimInboundEvent(anyString(), any())).thenReturn(true);
@@ -240,11 +247,11 @@ class TelegramServiceTest {
         TenantChannel channel = telegramChannel(true);
         String tinDai = "x".repeat(9000);
 
-        telegramService.sendOutboundText(channel, "555", tinDai, 0, null);
+        telegramService.sendOutboundText(channel, "555", tinDai, 0, null, null);
 
         ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
         verify(telegramApiClient, org.mockito.Mockito.atLeast(2))
-                .sendMessage(eq(BOT_TOKEN), eq("555"), captor.capture());
+                .sendMessage(eq(BOT_TOKEN), eq("555"), captor.capture(), isNull());
 
         assertThat(captor.getAllValues()).allSatisfy(phan -> assertThat(phan.length()).isLessThanOrEqualTo(4096));
         assertThat(String.join("", captor.getAllValues())).isEqualTo(tinDai);
@@ -254,9 +261,9 @@ class TelegramServiceTest {
     void sendOutboundText_tinNganThiGuiNguyenMotLan() {
         TenantChannel channel = telegramChannel(true);
 
-        telegramService.sendOutboundText(channel, "555", "Chào bạn", 0, null);
+        telegramService.sendOutboundText(channel, "555", "Chào bạn", 0, null, null);
 
-        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "Chào bạn");
+        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "Chào bạn", null);
     }
 
     @Test
@@ -663,9 +670,9 @@ class TelegramServiceTest {
     void sendOutboundText_dungTokenCuaChinhKenhDo() {
         TenantChannel channel = telegramChannel(true);
 
-        telegramService.sendOutboundText(channel, "555", "Chào bạn", 0, null);
+        telegramService.sendOutboundText(channel, "555", "Chào bạn", 0, null, null);
 
-        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "Chào bạn");
+        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "Chào bạn", null);
     }
 
     @Test
@@ -722,19 +729,52 @@ class TelegramServiceTest {
         String tinDai = "a".repeat(4000) + "\n" + "b".repeat(4000) + "\n" + "c".repeat(100);
         java.util.List<Integer> tienDo = new java.util.ArrayList<>();
 
-        telegramService.sendOutboundText(telegramChannel(true), "555", tinDai, 1, tienDo::add);
+        telegramService.sendOutboundText(telegramChannel(true), "555", tinDai, 1, tienDo::add, null);
 
-        verify(telegramApiClient, never()).sendMessage(BOT_TOKEN, "555", "a".repeat(4000));
-        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "b".repeat(4000));
-        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "c".repeat(100));
+        verify(telegramApiClient, never()).sendMessage(BOT_TOKEN, "555", "a".repeat(4000), null);
+        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "b".repeat(4000), null);
+        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "c".repeat(100), null);
         assertThat(tienDo).containsExactly(2, 3);
+    }
+
+    @Test
+    void sendOutboundText_coReply_chiGanVaoPhanDauVaTraRefPhanDau() {
+        String tinDai = "a".repeat(4000) + "\n" + "b".repeat(100);
+        when(telegramApiClient.sendMessage(BOT_TOKEN, "555", "a".repeat(4000), 5L))
+                .thenReturn(TelegramMessage.builder().messageId(100L).build());
+        when(telegramApiClient.sendMessage(BOT_TOKEN, "555", "b".repeat(100), null))
+                .thenReturn(TelegramMessage.builder().messageId(101L).build());
+
+        String ref = telegramService.sendOutboundText(telegramChannel(true), "555", tinDai, 0, null, 5L);
+
+        assertThat(ref).isEqualTo("555:100");
+        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "a".repeat(4000), 5L);
+        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "b".repeat(100), null);
+    }
+
+    @Test
+    void sendOutboundText_guiTiepTuPhanSau_thiKhongGanReplyNua() {
+        String tinDai = "a".repeat(4000) + "\n" + "b".repeat(100);
+        when(telegramApiClient.sendMessage(BOT_TOKEN, "555", "b".repeat(100), null))
+                .thenReturn(TelegramMessage.builder().messageId(101L).build());
+
+        String ref = telegramService.sendOutboundText(telegramChannel(true), "555", tinDai, 1, null, 5L);
+
+        assertThat(ref).isEqualTo("555:101");
+        verify(telegramApiClient, never()).sendMessage(eq(BOT_TOKEN), eq("555"), anyString(), eq(5L));
+    }
+
+    @Test
+    void sendOutboundText_telegramKhongTraTin_thiTraNull() {
+        assertThat(telegramService.sendOutboundText(telegramChannel(true), "555", "Chào bạn", 0, null, null))
+                .isNull();
     }
 
     @Test
     void sendOutboundText_tinNganThiKhongGhiTienDo() {
         java.util.List<Integer> tienDo = new java.util.ArrayList<>();
 
-        telegramService.sendOutboundText(telegramChannel(true), "555", "Chào bạn", 0, tienDo::add);
+        telegramService.sendOutboundText(telegramChannel(true), "555", "Chào bạn", 0, tienDo::add, null);
 
         assertThat(tienDo).isEmpty();
     }
