@@ -123,7 +123,7 @@ export function MessageBubble({
     message.reply?.original_message_id?.trim() || message.reply?.content?.trim() || hasReplyAttachments
   );
   const replyPreview =
-    hasReplyAttachments && isFacebookAttachmentPlaceholder(message.reply?.content)
+    hasReplyAttachments && isAttachmentPlaceholder(message.reply?.content)
       ? attachmentPreviewText(replyAttachments)
       : message.reply?.content?.trim() || attachmentPreviewText(replyAttachments) || payloadSubject || "(no subject)";
   const quotedImage = replyAttachments.find(isImageAttachment);

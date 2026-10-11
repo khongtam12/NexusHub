@@ -430,7 +430,7 @@ export function useInboxMessages({
             (r) => !(r.user_id === userId && r.emoji === emoji)
           )
           : [
-            ...currentReactions,
+            ...currentReactions.filter((r) => r.user_id !== userId),
             {
               emoji,
               user_id: userId,

@@ -1,6 +1,7 @@
 "use client";
 
 import DOMPurify from "dompurify";
+import Linkify from "linkify-react";
 import { Attachment, Message } from "@/services/message.service";
 
 interface MessageBodyRendererProps {
@@ -27,6 +28,12 @@ const buildCidUrlMap = (attachments: Attachment[], s3BaseUrl?: string) => {
   });
 
   return new Map(entries);
+};
+
+const plainTextLinkOptions = {
+  target: "_blank",
+  rel: "noopener noreferrer",
+  className: "underline underline-offset-2 break-all hover:opacity-80",
 };
 
 const rewriteCidLinks = (html: string, cidUrlMap: Map<string, string>) =>
@@ -73,7 +80,7 @@ export function MessageBodyRenderer({ message }: MessageBodyRendererProps) {
 
   return (
     <div className="text-xs leading-relaxed whitespace-pre-wrap break-words font-normal">
-      {contentText || ""}
+      <Linkify options={plainTextLinkOptions}>{contentText || ""}</Linkify>
     </div>
   );
 }

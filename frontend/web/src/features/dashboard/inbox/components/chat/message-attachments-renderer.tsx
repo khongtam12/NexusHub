@@ -17,6 +17,8 @@ const getFileUrl = (att: Attachment, s3BaseUrl?: string) =>
 const isBodyInlineAttachment = (att: Attachment) =>
   Boolean(att.inline && att.content_id);
 
+const isFailedUpload = (att: Attachment) => att.upload_status === "FAILED";
+
 const attachmentKind = (att: Attachment) =>
   (att.attachment_kind || att.facebook_type || "").toLowerCase();
 
@@ -98,11 +100,13 @@ export function MessageAttachmentsRenderer({
   const [selectedImgIndex, setSelectedImgIndex] = useState(0);
   const s3BaseUrl = process.env.NEXT_PUBLIC_S3_BASE_URL;
   const attachments = normalizeAttachments(message.attachments || [], s3BaseUrl);
-  const stickerAttachments = attachments.filter(isStickerAttachment);
-  const imageAttachments = attachments.filter(isImageAttachment);
-  const videoAttachments = attachments.filter(isVideoAttachment);
   const audioAttachments = attachments.filter(isAudioAttachment);
-  const documentAttachments = attachments.filter(isDocumentAttachment);
+  const failedAttachments = attachments.filter((att) => isFailedUpload(att) && !isAudioAttachment(att));
+  const loadedAttachments = attachments.filter((att) => !isFailedUpload(att));
+  const stickerAttachments = loadedAttachments.filter(isStickerAttachment);
+  const imageAttachments = loadedAttachments.filter(isImageAttachment);
+  const videoAttachments = loadedAttachments.filter(isVideoAttachment);
+  const documentAttachments = loadedAttachments.filter(isDocumentAttachment);
 
   if (attachments.length === 0) {
     return null;
@@ -251,7 +255,11 @@ export function MessageAttachmentsRenderer({
                   </div>
                 )}
                 {failed ? (
-                  <p className="text-xs text-rose-300">Không thể tải tin nhắn thoại từ Facebook.</p>
+                  <p className="text-xs text-rose-300">
+                    {isFacebookVoice
+                      ? "Không thể tải tin nhắn thoại từ Facebook."
+                      : att.upload_error || "Không thể tải tệp âm thanh."}
+                  </p>
                 ) : fileUrl ? (
                   <audio controls preload="metadata" className="w-full">
                     <source src={fileUrl} type={att.mime_type || "audio/mpeg"} />
@@ -263,6 +271,22 @@ export function MessageAttachmentsRenderer({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {failedAttachments.length > 0 && (
+        <div className="space-y-1.5">
+          {failedAttachments.map((att, index) => (
+            <div
+              key={att.id || index}
+              className="rounded-xl border border-rose-400/30 bg-rose-500/10 p-2 text-xs"
+            >
+              <div className="font-semibold truncate">{displayFileName(att) || "Tệp đính kèm"}</div>
+              <div className="text-[11px] text-rose-300">
+                {att.upload_error || "Không tải được tệp đính kèm."}
+              </div>
+            </div>
+          ))}
         </div>
       )}
 
