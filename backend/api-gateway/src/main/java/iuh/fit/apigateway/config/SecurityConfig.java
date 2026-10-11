@@ -75,6 +75,12 @@ public class SecurityConfig {
                                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                                 .authorizeExchange(ex -> ex
                                                 .pathMatchers(
+                                                                "/api/v1/storage/presigned-url",
+                                                                "/api/v1/storage/upload",
+                                                                "/api/v1/storage/delete",
+                                                                "/api/v1/storage/download")
+                                                .denyAll()
+                                                .pathMatchers(
                                                                 "/api/v1/tenant",
                                                                 "/api/v1/member",
                                                                 "/api/v1/permissions/**",
