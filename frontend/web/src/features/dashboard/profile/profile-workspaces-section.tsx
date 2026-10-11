@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { formatServerTime } from "@/lib/datetime";
 import { membershipService, type UserMembership } from "@/services/membership.service";
 import type { User } from "@/services/auth.service";
-import { workspaceService } from "@/services/workspace.service";
+import type { WorkspaceResponse } from "@/services/workspace.service";
 
 interface WorkspaceRow {
   tenantId: string;
@@ -43,32 +43,41 @@ function toRow(membership: UserMembership, name: string): WorkspaceRow {
   };
 }
 
-export function ProfileWorkspacesSection({ user }: { user: User }) {
-  const [rows, setRows] = useState<WorkspaceRow[] | null>(null);
-  const [failed, setFailed] = useState(false);
+export function ProfileWorkspacesSection({
+  user,
+  workspaces,
+  workspacesFailed,
+}: {
+  user: User;
+  workspaces: WorkspaceResponse[] | null;
+  workspacesFailed: boolean;
+}) {
+  const [memberships, setMemberships] = useState<UserMembership[] | null>(null);
+  const [membershipsFailed, setMembershipsFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      workspaceService.getWorkspacesByUserId(user.id),
-      membershipService.getMembershipsByUser(user.id),
-    ])
-      .then(([workspaces, memberships]) => {
-        if (cancelled) return;
-        const names = new Map(workspaces.filter((w) => w.id).map((w) => [w.id as string, w.name]));
-        setRows(
-          memberships
-            .filter((m) => names.has(m.tenantId))
-            .map((m) => toRow(m, names.get(m.tenantId) as string))
-        );
+    membershipService
+      .getMembershipsByUser(user.id)
+      .then((loaded) => {
+        if (!cancelled) setMemberships(loaded);
       })
       .catch(() => {
-        if (!cancelled) setFailed(true);
+        if (!cancelled) setMembershipsFailed(true);
       });
     return () => {
       cancelled = true;
     };
   }, [user.id]);
+
+  const failed = workspacesFailed || membershipsFailed;
+  const rows = useMemo(() => {
+    if (!workspaces || !memberships) return null;
+    const names = new Map(workspaces.filter((w) => w.id).map((w) => [w.id as string, w.name]));
+    return memberships
+      .filter((m) => names.has(m.tenantId))
+      .map((m) => toRow(m, names.get(m.tenantId) as string));
+  }, [workspaces, memberships]);
 
   return (
     <section className="rounded-xl border border-[#1e202c] bg-[#0d0e12] p-6">

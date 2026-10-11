@@ -104,6 +104,13 @@ class ReportService {
     return this.get("response-times", query);
   }
 
+  async getMyPerformance(query: ReportQuery): Promise<ReportAgentPerformance> {
+    const res = await apiClient.get<ApiResponse<ReportAgentPerformance>>(
+      `/conversations/me/performance?${toParams(query).toString()}`
+    );
+    return res.data.data;
+  }
+
   async getAgents(query: ReportQuery): Promise<ReportAgentPerformance[]> {
     const rows = await this.get<ReportAgentPerformance[]>("agents", query);
     return Array.isArray(rows) ? rows : [];
