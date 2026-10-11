@@ -12,6 +12,7 @@ type Hub struct {
 	mu         sync.RWMutex
 	rooms      map[string]map[*Client]struct{}
 	sessions   map[string]map[*Client]struct{}
+	tenants    ConversationTenants
 	register   chan subscription
 	unregister chan subscription
 	broadcast  chan OutboundMessage

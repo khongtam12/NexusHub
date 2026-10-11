@@ -55,9 +55,11 @@ func main() {
 	rabbitPkg.Connect()
 	defer rabbitPkg.Close()
 
+	conversationTenants := conversationtenant.NewHTTPResolver()
 	hub := realtime.NewHub()
+	hub.SetConversationTenants(conversationTenants)
 	go hub.Run()
-	realtimeSvc := service.NewRealtimeService(hub, conversationtenant.NewHTTPResolver())
+	realtimeSvc := service.NewRealtimeService(hub, conversationTenants)
 
 	publisher := redisPkg.NewMessagePublisher(cfg.RabbitMQURL)
 	defer publisher.Close()

@@ -79,7 +79,6 @@ func (s *RealtimeService) BroadcastMessageCreated(msgID, channelMessageID, conve
 	}
 
 	broadcast("conversation:"+conversationID, event)
-	broadcast("conversations", event)
 	// Nếu là ghi chú nội bộ có @mention, phát thêm kênh mentions cho từng agent được tag
 	if isInternal && len(mentionedAgentIDs) > 0 {
 		for _, agentID := range mentionedAgentIDs {
@@ -117,7 +116,6 @@ func (s *RealtimeService) BroadcastConversationUpdated(conversationID, workspace
 	}
 
 	s.hub.Broadcast("conversation:"+conversationID, event)
-	s.hub.Broadcast("conversations", event)
 
 	if workspaceID != "" {
 		s.hub.Broadcast("workspace:"+workspaceID+":conversations", event)

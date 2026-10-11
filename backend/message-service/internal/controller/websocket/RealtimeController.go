@@ -83,6 +83,7 @@ func (h *RealtimeController) HandleWebSocket(c *gin.Context) {
 
 	client := realtime.NewClient(h.hub, conn, member.ID, h.presence)
 	client.SetSessionID(c.GetHeader("X-Session-Id"))
+	client.SetTenantID(tenantID)
 	go client.WritePump()
 	client.ReadPump()
 }

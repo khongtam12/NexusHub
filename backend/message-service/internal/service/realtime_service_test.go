@@ -59,6 +59,22 @@ func TestNewMessageReachesTheConversationsWorkspace(t *testing.T) {
 	}
 }
 
+func TestNoEventIsSentToTheGlobalConversationsTopic(t *testing.T) {
+	hub := &recordingBroadcaster{}
+	svc := NewRealtimeService(hub, stubTenants{tenant: "tenant-1"})
+
+	broadcastMessage(svc, false)
+	broadcastMessage(svc, true)
+	svc.BroadcastConversationUpdated("c1", "tenant-1", map[string]any{"status": "RESOLVED"})
+
+	if hub.topics()["conversations"] {
+		t.Fatal("the global conversations topic leaks every workspace and must not be used")
+	}
+	if !hub.topics()["workspace:tenant-1:conversations"] {
+		t.Fatal("updates must still reach the workspace topic")
+	}
+}
+
 func TestInternalNoteToTheWorkspaceStaysStaffOnly(t *testing.T) {
 	hub := &recordingBroadcaster{}
 	broadcastMessage(NewRealtimeService(hub, stubTenants{tenant: "tenant-1"}), true)
