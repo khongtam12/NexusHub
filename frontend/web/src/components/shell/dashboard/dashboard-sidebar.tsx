@@ -2,15 +2,33 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useSyncExternalStore } from "react";
 import { primaryNav, secondaryNav } from "@/constants/navigation";
 import { DashboardIcon } from "./dashboard-icon";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/stores/auth-store";
 import { workspaceService } from "@/services/workspace.service";
 import { conversationService } from "@/services/conversation.service";
+import { useReportAccess } from "@/features/dashboard/reports/use-report-access";
 
 type SidebarIcon = "inbox" | "grid" | "book" | "chart" | "send" | "users" | "gear" | "user";
+
+const AWAY_MODE_KEY = "agent_away_mode";
+const AWAY_MODE_EVENT = "agent-away-mode-changed";
+
+function subscribeAwayMode(onChange: () => void) {
+  window.addEventListener(AWAY_MODE_EVENT, onChange);
+  return () => window.removeEventListener(AWAY_MODE_EVENT, onChange);
+}
+
+function readAwayMode() {
+  return localStorage.getItem(AWAY_MODE_KEY) === "true";
+}
+
+function writeAwayMode(away: boolean) {
+  localStorage.setItem(AWAY_MODE_KEY, String(away));
+  window.dispatchEvent(new Event(AWAY_MODE_EVENT));
+}
 
 function SidebarRailIcon({
   href,
@@ -99,19 +117,11 @@ export function DashboardSidebar() {
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>("");
   const [workspaceSubmenuOpen, setWorkspaceSubmenuOpen] = useState(false);
 
-  const [awayMode, setAwayMode] = useState(false);
-
-  useEffect(() => {
-    const storedAwayMode = localStorage.getItem("agent_away_mode");
-    if (storedAwayMode !== null) {
-      setAwayMode(storedAwayMode === "true");
-    }
-  }, []);
+  const awayMode = useSyncExternalStore(subscribeAwayMode, readAwayMode, () => false);
 
   const handleToggleAwayMode = async () => {
     const nextMode = !awayMode;
-    setAwayMode(nextMode);
-    localStorage.setItem("agent_away_mode", String(nextMode));
+    writeAwayMode(nextMode);
 
     const agentId = cachedUser?.agentId;
     if (agentId) {
@@ -132,8 +142,7 @@ export function DashboardSidebar() {
       clearTimeout(timer);
       timer = setTimeout(() => {
         if (!awayMode) {
-          setAwayMode(true);
-          localStorage.setItem("agent_away_mode", "true");
+          writeAwayMode(true);
           conversationService.updateAgentStatus(cachedUser.agentId!, "AWAY").catch(() => { });
         }
       }, idleMs);
@@ -257,6 +266,8 @@ export function DashboardSidebar() {
   };
 
   const isDrawerOpen = pinned || hovered;
+  const { canViewReports } = useReportAccess();
+  const isNavVisible = (href: string) => canViewReports || href !== "/dashboard/reports";
 
   const railItems = [
     { href: "/dashboard/inbox", icon: "inbox" as const, title: "Inbox" },
@@ -265,7 +276,7 @@ export function DashboardSidebar() {
     { href: "/dashboard/reports", icon: "chart" as const, title: "Reports" },
     { href: "/dashboard/outbound", icon: "send" as const, title: "Outbound" },
     { href: "/dashboard/contacts", icon: "users" as const, title: "Contacts" },
-  ];
+  ].filter((item) => isNavVisible(item.href));
 
   return (
     <aside
@@ -602,7 +613,7 @@ export function DashboardSidebar() {
             <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">
               Workspace
             </div>
-            {primaryNav.map((item) => (
+            {primaryNav.filter((item) => isNavVisible(item.href)).map((item) => (
               <SidebarRow
                 key={item.href}
                 href={item.href}
