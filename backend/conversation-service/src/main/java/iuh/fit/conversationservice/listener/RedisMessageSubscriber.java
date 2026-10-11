@@ -70,6 +70,7 @@ public class RedisMessageSubscriber implements MessageListener {
 
                     if ("AGENT".equals(event.getSenderType())
                             && event.getSenderId() != null && !event.getSenderId().isBlank()
+                            && !event.getSenderId().startsWith("system:")
                             && (conv.getAssignedAgentId() == null || conv.getAssignedAgentId().isBlank())) {
                         boolean shouldSelfAssign = true;
                         if (conv.getInbox() != null && conv.getInbox().getSelfAssignOnReply() != null) {

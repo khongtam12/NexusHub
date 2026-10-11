@@ -68,14 +68,29 @@ class RedisMessageSubscriberTransitionTest {
     }
 
     private Message agentReply() {
+        return agentReply("agent-1");
+    }
+
+    private Message agentReply(String senderId) {
         String json = """
                 {"messageId":"msg-1","conversationId":"conv-1","content":"hello","senderType":"AGENT",
-                 "senderId":"agent-1","direction":"OUTBOUND","messageType":"TEXT",
+                 "senderId":"%s","direction":"OUTBOUND","messageType":"TEXT",
                  "sentAt":"2026-10-11T03:00:00Z","isInternal":false}
-                """;
+                """.formatted(senderId);
         Message message = mock(Message.class);
         when(message.getBody()).thenReturn(json.getBytes(StandardCharsets.UTF_8));
         return message;
+    }
+
+    @Test
+    void automatedReplyDoesNotSelfAssign() {
+        Conversation conversation = conversation(null, true);
+
+        subscriber.onMessage(agentReply("system:auto-reply"), null);
+
+        assertThat(conversation.getAssignedAgentId()).isNull();
+        assertThat(conversation.getStatus()).isEqualTo(ConversationStatus.PENDING_AGENT);
+        verify(transitionRecorder, never()).record(any(), any(), any(), any(), any());
     }
 
     @Test
