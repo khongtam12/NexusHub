@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CrmAntdProvider } from "@/components/providers/antd-provider";
 import { useAuthStore } from "@/stores/auth-store";
 import { workspaceService, type WorkspaceResponse } from "@/services/workspace.service";
+import { ProfileAvailabilitySection } from "./profile-availability-section";
 import { ProfileInfoSection } from "./profile-info-section";
 import { ProfilePerformanceSection } from "./profile-performance-section";
 import { ProfileSecuritySection } from "./profile-security-section";
@@ -48,6 +49,7 @@ export function ProfilePage() {
             <p className="mt-1 text-sm text-slate-400">Manage your personal details, password and workspaces.</p>
           </div>
           <ProfileInfoSection key={user.id} user={user} />
+          <ProfileAvailabilitySection />
           <ProfilePerformanceSection workspaces={workspaces} />
           <ProfileSecuritySection user={user} />
           <ProfileWorkspacesSection user={user} workspaces={workspaces} workspacesFailed={workspacesFailed} />

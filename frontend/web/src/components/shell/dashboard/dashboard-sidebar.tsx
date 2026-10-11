@@ -2,34 +2,18 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useRef, useEffect, useSyncExternalStore } from "react";
+import { useState, useRef, useEffect } from "react";
 import { primaryNav, secondaryNav } from "@/constants/navigation";
 import { DashboardIcon } from "./dashboard-icon";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/stores/auth-store";
 import { Avatar } from "@/components/ui/avatar";
+import { useAgentAvailabilityStore } from "@/stores/agent-availability-store";
+import { useAgentAvailabilitySync } from "@/hooks/use-agent-availability-sync";
 import { workspaceService } from "@/services/workspace.service";
-import { conversationService } from "@/services/conversation.service";
 import { useReportAccess } from "@/features/dashboard/reports/use-report-access";
 
 type SidebarIcon = "inbox" | "grid" | "book" | "chart" | "send" | "users" | "gear" | "user";
-
-const AWAY_MODE_KEY = "agent_away_mode";
-const AWAY_MODE_EVENT = "agent-away-mode-changed";
-
-function subscribeAwayMode(onChange: () => void) {
-  window.addEventListener(AWAY_MODE_EVENT, onChange);
-  return () => window.removeEventListener(AWAY_MODE_EVENT, onChange);
-}
-
-function readAwayMode() {
-  return localStorage.getItem(AWAY_MODE_KEY) === "true";
-}
-
-function writeAwayMode(away: boolean) {
-  localStorage.setItem(AWAY_MODE_KEY, String(away));
-  window.dispatchEvent(new Event(AWAY_MODE_EVENT));
-}
 
 function SidebarRailIcon({
   href,
@@ -118,46 +102,13 @@ export function DashboardSidebar() {
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>("");
   const [workspaceSubmenuOpen, setWorkspaceSubmenuOpen] = useState(false);
 
-  const awayMode = useSyncExternalStore(subscribeAwayMode, readAwayMode, () => false);
+  const awayMode = useAgentAvailabilityStore((state) => state.status === "AWAY");
+  const awayUpdating = useAgentAvailabilityStore((state) => state.updating);
+  useAgentAvailabilitySync(!!cachedUser?.id);
 
-  const handleToggleAwayMode = async () => {
-    const nextMode = !awayMode;
-    writeAwayMode(nextMode);
-
-    const agentId = cachedUser?.agentId;
-    if (agentId) {
-      try {
-        await conversationService.updateAgentStatus(agentId, nextMode ? "AWAY" : "ONLINE");
-      } catch (err) {
-        console.error("Failed to sync away mode status with backend:", err);
-      }
-    }
+  const handleToggleAwayMode = () => {
+    useAgentAvailabilityStore.getState().setAway(!awayMode);
   };
-  useEffect(() => {
-    if (!cachedUser?.agentId) return;
-
-    const idleMs = 15 * 60 * 1000;
-    let timer: ReturnType<typeof setTimeout>;
-
-    const markActive = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (!awayMode) {
-          writeAwayMode(true);
-          conversationService.updateAgentStatus(cachedUser.agentId!, "AWAY").catch(() => { });
-        }
-      }, idleMs);
-    };
-
-    const events = ["mousemove", "keydown", "click", "scroll", "touchstart"];
-    events.forEach((event) => window.addEventListener(event, markActive));
-    markActive();
-
-    return () => {
-      clearTimeout(timer);
-      events.forEach((event) => window.removeEventListener(event, markActive));
-    };
-  }, [cachedUser?.agentId, awayMode]);
 
   // Fetch workspaces from the backend dynamically when the user logs in / profile loads
   useEffect(() => {
@@ -377,10 +328,11 @@ export function DashboardSidebar() {
                   <span className="text-[14px] font-medium text-white">Away mode</span>
                   <button
                     type="button"
-                    onClick={handleToggleAwayMode} // <-- SỬ DỤNG HÀM MỚI
+                    onClick={handleToggleAwayMode}
+                    disabled={awayUpdating}
                     className={[
                       "relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200",
-                      awayMode ? "bg-[#e28a3b]" : "bg-slate-700", // Thêm màu cam đặc trưng khi Away
+                      awayMode ? "bg-[#e28a3b]" : "bg-slate-700",
                     ].join(" ")}
                     role="switch"
                     aria-checked={awayMode}
