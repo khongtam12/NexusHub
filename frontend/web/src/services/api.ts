@@ -127,7 +127,7 @@ function processQueue(error: AxiosError | null) {
  * phải /login của tenant — nếu không, một admin bị văng session sẽ thấy trang đăng nhập sai
  * và mất bối cảnh mình đang ở khu vực nào.
  */
-function handleUnauthorized(reason: SessionEndReason = "session-ended") {
+export function handleUnauthorized(reason: SessionEndReason = "session-ended") {
   if (typeof window === "undefined") return;
 
   localStorage.removeItem("currentUser");

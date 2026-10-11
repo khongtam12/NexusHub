@@ -29,6 +29,15 @@ export interface User {
   googleLinked?: boolean;
 }
 
+export interface UserSession {
+  sessionId: string;
+  userAgent: string | null;
+  ipAddress: string | null;
+  startedAt: string | null;
+  lastActiveAt: string | null;
+  current: boolean;
+}
+
 export interface UpdateProfilePayload {
   firstName: string;
   lastName: string;
@@ -141,6 +150,20 @@ class AuthService {
     };
     useAuthStore.getState().setUser(updated);
     return updated;
+  }
+
+  async listSessions(): Promise<UserSession[]> {
+    const response = await apiClient.get<BackendResponse<UserSession[]>>("/auth/sessions");
+    return response.data?.data ?? [];
+  }
+
+  async revokeSession(sessionId: string): Promise<void> {
+    await apiClient.delete(`/auth/sessions/${encodeURIComponent(sessionId)}`);
+  }
+
+  async revokeOtherSessions(): Promise<number> {
+    const response = await apiClient.post<BackendResponse<{ revoked: number }>>("/auth/sessions/revoke-others");
+    return response.data?.data?.revoked ?? 0;
   }
 
   async requestPasswordReset(email: string): Promise<void> {

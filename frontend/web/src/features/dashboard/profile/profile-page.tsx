@@ -8,6 +8,7 @@ import { ProfileAvailabilitySection } from "./profile-availability-section";
 import { ProfileInfoSection } from "./profile-info-section";
 import { ProfilePerformanceSection } from "./profile-performance-section";
 import { ProfileSecuritySection } from "./profile-security-section";
+import { ProfileSessionsSection } from "./profile-sessions-section";
 import { ProfileWorkspacesSection } from "./profile-workspaces-section";
 
 export function ProfilePage() {
@@ -52,6 +53,7 @@ export function ProfilePage() {
           <ProfileAvailabilitySection />
           <ProfilePerformanceSection workspaces={workspaces} />
           <ProfileSecuritySection user={user} />
+          <ProfileSessionsSection />
           <ProfileWorkspacesSection user={user} workspaces={workspaces} workspacesFailed={workspacesFailed} />
         </div>
       </div>

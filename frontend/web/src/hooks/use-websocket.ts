@@ -1,4 +1,7 @@
 import { useEffect, useRef } from "react";
+import { handleUnauthorized } from "@/services/api";
+
+const SESSION_REVOKED_CLOSE_CODE = 4001;
 
 export interface RealtimeEventPayload<T = any> {
     type: string;
@@ -90,6 +93,10 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
                     wasClean: event.wasClean,
                 });
                 if (disposed) return;
+                if (event.code === SESSION_REVOKED_CLOSE_CODE) {
+                    handleUnauthorized("session-ended");
+                    return;
+                }
                 const delay = Math.min(1000 * 2 ** retryCount, 30000);
                 retryCount += 1;
                 retryTimer = setTimeout(connect, delay);
