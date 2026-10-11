@@ -12,6 +12,7 @@ import (
 
 	"iuh.fit/message-service/config"
 	"iuh.fit/message-service/internal/consumer"
+	"iuh.fit/message-service/internal/conversationtenant"
 	httpController "iuh.fit/message-service/internal/controller/http"
 	wsController "iuh.fit/message-service/internal/controller/websocket"
 	"iuh.fit/message-service/internal/realtime"
@@ -55,7 +56,7 @@ func main() {
 
 	hub := realtime.NewHub()
 	go hub.Run()
-	realtimeSvc := service.NewRealtimeService(hub)
+	realtimeSvc := service.NewRealtimeService(hub, conversationtenant.NewHTTPResolver())
 
 	publisher := redisPkg.NewMessagePublisher(cfg.RabbitMQURL)
 	defer publisher.Close()
