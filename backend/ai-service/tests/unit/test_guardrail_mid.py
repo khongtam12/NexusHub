@@ -6,8 +6,8 @@ Guardrail Pre, applied to retrieved chunk.content.
 
 from uuid import uuid4
 
-from app.pipeline.guardrail_mid import run
-from app.schemas.pipeline_io import GuardrailMidChunk, GuardrailMidInput
+from app.domain.pipeline.guardrail_mid import run
+from app.schemas.pipeline import GuardrailMidChunk, GuardrailMidInput
 
 
 async def test_clean_chunks_all_pass_through_safe():

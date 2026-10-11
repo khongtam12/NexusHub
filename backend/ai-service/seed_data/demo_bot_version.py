@@ -17,8 +17,8 @@ DEMO_BOT_VERSION_ID = UUID("00000000-0000-0000-0000-0000000000b1")
 
 DEMO_ROLLOUT_STAGE = "LIMITED"
 
-# schema-v0.1.md §3.1.2 — shape is fixed, values are the doc's own example
-# defaults (also match escalation.py's DEFAULT_MAX_CLARIFICATION_TURNS=2).
+
+
 DEMO_RUNTIME_LIMITS: dict[str, int] = {
     "max_retrieval_reformulate": 2,
     "max_clarification_turns": 2,
@@ -29,5 +29,5 @@ DEMO_RUNTIME_LIMITS: dict[str, int] = {
     "rate_limit_per_tenant_hour": 5000,
 }
 
-# schema-v0.1.md §3.5 — demo tenant ships with 0 rules (scope-v0.1.md §4c).
+
 DEMO_POLICY_RULES: list[dict] = []

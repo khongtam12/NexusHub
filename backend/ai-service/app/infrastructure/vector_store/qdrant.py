@@ -1,0 +1,131 @@
+
+from __future__ import annotations
+
+from qdrant_client import AsyncQdrantClient, models
+
+from app.config.settings import settings
+from app.infrastructure.llm.routing import EMBEDDING_PROFILE
+
+DISTANCE = models.Distance.COSINE
+EMBEDDING_DIM = EMBEDDING_PROFILE.dimension
+
+client = AsyncQdrantClient(url=settings.qdrant_url)
+
+
+async def close() -> None:
+    await client.close()
+
+
+async def ensure_collection(collection_name: str, vector_size: int | None = None) -> None:
+    expected_size = vector_size or EMBEDDING_PROFILE.dimension
+    if await client.collection_exists(collection_name):
+        collection = await client.get_collection(collection_name)
+        vectors = collection.config.params.vectors
+        actual_size = vectors.size if isinstance(vectors, models.VectorParams) else None
+        if actual_size != expected_size:
+            raise ValueError(
+                f"Qdrant collection={collection_name} has vector size={actual_size}, "
+                f"but embedding profile={EMBEDDING_PROFILE.profile_id} requires {expected_size}"
+            )
+        return
+    await client.create_collection(
+        collection_name=collection_name,
+        vectors_config=models.VectorParams(size=expected_size, distance=DISTANCE),
+    )
+
+
+async def upsert_chunks(collection_name: str, points: list[models.PointStruct]) -> None:
+    await client.upsert(collection_name=collection_name, points=points, wait=True)
+
+
+async def delete_by_document(collection_name: str, document_id: str) -> None:
+    await client.delete(
+        collection_name=collection_name,
+        points_selector=models.FilterSelector(
+            filter=models.Filter(
+                must=[models.FieldCondition(key="document_id", match=models.MatchValue(value=document_id))]
+            )
+        ),
+        wait=True,
+    )
+
+
+def _visibility_filter(
+    tenant_id: str,
+    visibility_allowed: list[str],
+    now_ts: str,
+    owner_id: str | None,
+    channel: str | None,
+    embedding_profile_id: str | None,
+) -> models.Filter:
+    must: list[models.Condition] = [
+        models.FieldCondition(key="tenant_id", match=models.MatchValue(value=tenant_id)),
+        models.FieldCondition(key="visibility", match=models.MatchAny(any=visibility_allowed)),
+    ]
+    if owner_id is not None:
+        must.append(
+            models.FieldCondition(key="owner_id", match=models.MatchValue(value=owner_id))
+        )
+    if channel is not None:
+        must.append(models.FieldCondition(key=f"{channel}_enabled", match=models.MatchValue(value=True)))
+    if embedding_profile_id is not None:
+        must.append(
+            models.FieldCondition(
+                key="embedding_profile_id",
+                match=models.MatchValue(value=embedding_profile_id),
+            )
+        )
+    must.extend(
+        [
+            models.Filter(
+                should=[
+                    models.IsNullCondition(is_null=models.PayloadField(key="effective_from")),
+                    models.IsEmptyCondition(is_empty=models.PayloadField(key="effective_from")),
+                    models.FieldCondition(
+                        key="effective_from", range=models.DatetimeRange(lte=now_ts)
+                    ),
+                ]
+            ),
+            models.Filter(
+                should=[
+                    models.IsNullCondition(is_null=models.PayloadField(key="effective_to")),
+                    models.IsEmptyCondition(is_empty=models.PayloadField(key="effective_to")),
+                    models.FieldCondition(
+                        key="effective_to", range=models.DatetimeRange(gte=now_ts)
+                    ),
+                ]
+            ),
+        ]
+    )
+    return models.Filter(must=must)
+
+
+async def search(
+    collection_name: str,
+    query_vector: list[float],
+    tenant_id: str,
+    visibility_allowed: list[str],
+    now_ts: str,
+    owner_id: str | None = None,
+    limit: int = 10,
+    channel: str | None = None,
+    embedding_profile_id: str | None = None,
+) -> list[dict]:
+    result = await client.query_points(
+        collection_name=collection_name,
+        query=query_vector,
+        query_filter=_visibility_filter(
+            tenant_id,
+            visibility_allowed,
+            now_ts,
+            owner_id,
+            channel,
+            embedding_profile_id,
+        ),
+        limit=limit,
+        with_payload=True,
+    )
+    return [
+        {"id": str(point.id), "score": point.score, **(point.payload or {})}
+        for point in result.points
+    ]

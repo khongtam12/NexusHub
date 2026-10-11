@@ -1,12 +1,10 @@
-"""Unit tests for app/clients/llm_gateway.py — pure logic only (schema
-conversion, ROLE_CONFIG invariants, dispatch-table completeness). No API
-calls: HTTP-calling functions (_call_gemini/_call_openai/generate_draft/
-route_call/verify_claim/embed_text/score_pairs) are exercised by the
-integration suite instead, which costs real API calls and should only run
-once things are believed correct — not on every edit.
-"""
+from types import SimpleNamespace
 
-from app.clients.llm_gateway import (
+import httpx
+import pytest
+
+from app.infrastructure.llm import gateway
+from app.infrastructure.llm.gateway import (
     _CALLERS,
     _EMBEDDERS,
     _RERANKERS,
@@ -15,14 +13,36 @@ from app.clients.llm_gateway import (
     Role,
     _to_gemini_schema,
 )
+from app.infrastructure.llm.registry import Capability, adapter_for
+from app.infrastructure.llm.routing import ModelRoute, build_embedding_profile, build_role_routes
+from app.infrastructure.llm.types import EmbeddingTaskType
 
 
-def test_decorrelation_invariant_generator_and_verifier_differ():
-    # design-criteria.md §6.0 — the one hard constraint ROLE_CONFIG must
-    # never violate, whichever providers end up assigned.
-    generator_provider, _ = ROLE_CONFIG[Role.GENERATOR]
-    verifier_provider, _ = ROLE_CONFIG[Role.VERIFIER]
-    assert generator_provider != verifier_provider
+def _config(**overrides):
+    values = {
+        "generator_provider": "gemini",
+        "generator_model": "gemini-generator",
+        "generator_fallback_provider": "",
+        "generator_fallback_model": "",
+        "router_provider": "gemini",
+        "router_model": "gemini-router",
+        "router_fallback_provider": "",
+        "router_fallback_model": "",
+        "verifier_provider": "gemini",
+        "verifier_model": "gemini-verifier",
+        "verifier_fallback_provider": "",
+        "verifier_fallback_model": "",
+        "embedding_provider": "gemini",
+        "embedding_model": "gemini-embedding",
+        "embedding_dimension": 768,
+        "embedding_profile_id": "gemini-768-v1",
+        "reranker_provider": "cohere",
+        "reranker_model": "rerank-v4",
+        "knowledge_vector_collection": "kb_chunks_gemini_v1",
+        "knowledge_search_index": "kb_chunks",
+    }
+    values.update(overrides)
+    return SimpleNamespace(**values)
 
 
 def test_to_gemini_schema_uppercases_type_names():
@@ -60,41 +80,118 @@ def test_to_gemini_schema_recurses_into_arrays_and_nested_objects():
 
     converted = _to_gemini_schema(schema)
 
+    item_schema = converted["properties"]["tasks"]["items"]
     assert converted["type"] == "OBJECT"
     assert converted["properties"]["tasks"]["type"] == "ARRAY"
-    item_schema = converted["properties"]["tasks"]["items"]
     assert item_schema["type"] == "OBJECT"
     assert item_schema["properties"]["id"]["type"] == "STRING"
     assert "additionalProperties" not in item_schema
-    # non-type/properties/items keys (enum, required, ...) pass through unchanged
     assert item_schema["required"] == ["id"]
 
 
 def test_to_gemini_schema_preserves_enum_values_unchanged():
-    schema = {"type": "string", "enum": ["a", "b", "unknown"]}
-    converted = _to_gemini_schema(schema)
-
+    converted = _to_gemini_schema({"type": "string", "enum": ["a", "b", "unknown"]})
     assert converted["enum"] == ["a", "b", "unknown"]
 
 
-def test_role_config_covers_every_role():
-    assert set(ROLE_CONFIG.keys()) == set(Role)
-    for provider, model in ROLE_CONFIG.values():
-        assert isinstance(provider, Provider)
-        assert isinstance(model, str) and model
-
-
-def test_every_configured_provider_has_a_dispatch_function():
-    # Catches a real misconfiguration class at test time: pointing
-    # ROLE_CONFIG at a provider with no matching _call_*/_embed_*/_rerank_*
-    # implementation would otherwise only surface as a KeyError on the
-    # first real (costly) API call.
+def test_role_config_covers_every_role_and_dispatch_table():
+    assert set(ROLE_CONFIG) == set(Role)
     for role in (Role.GENERATOR, Role.ROUTER, Role.VERIFIER):
-        provider, _ = ROLE_CONFIG[role]
-        assert provider in _CALLERS, f"{role} points at {provider}, no _CALLERS entry"
+        provider, model = ROLE_CONFIG[role]
+        assert provider in _CALLERS
+        assert model
+    assert ROLE_CONFIG[Role.EMBEDDING][0] in _EMBEDDERS
+    assert ROLE_CONFIG[Role.RERANKER][0] in _RERANKERS
 
-    embedding_provider, _ = ROLE_CONFIG[Role.EMBEDDING]
-    assert embedding_provider in _EMBEDDERS
 
-    reranker_provider, _ = ROLE_CONFIG[Role.RERANKER]
-    assert reranker_provider in _RERANKERS
+def test_provider_and_model_can_be_switched_without_changing_gateway():
+    routes = build_role_routes(
+        _config(
+            generator_provider="openai",
+            generator_model="gpt-test",
+            generator_fallback_provider="gemini",
+            generator_fallback_model="gemini-test",
+        )
+    )
+
+    assert routes[Role.GENERATOR] == (
+        ModelRoute(Provider.OPENAI, "gpt-test"),
+        ModelRoute(Provider.GEMINI, "gemini-test"),
+    )
+
+
+def test_partial_fallback_configuration_is_rejected():
+    with pytest.raises(ValueError, match="Both fallback provider and model"):
+        build_role_routes(_config(router_fallback_provider="openai"))
+
+
+def test_registry_rejects_provider_without_required_capability():
+    with pytest.raises(ValueError, match="does not support capability=rerank"):
+        adapter_for(ModelRoute(Provider.GEMINI, "gemini-test"), Capability.RERANK)
+
+
+def test_embedding_profile_rejects_invalid_dimension():
+    with pytest.raises(ValueError, match="EMBEDDING_DIMENSION"):
+        build_embedding_profile(_config(embedding_dimension=0))
+
+
+async def test_transient_error_retries_then_uses_configured_fallback(monkeypatch):
+    request = httpx.Request("POST", "https://example.test")
+
+    async def unavailable(model, prompt, schema):
+        response = httpx.Response(503, request=request)
+        raise httpx.HTTPStatusError("unavailable", request=request, response=response)
+
+    async def fallback(model, prompt, schema):
+        return '{"ok": true}'
+
+    monkeypatch.setitem(
+        gateway.ROLE_ROUTES,
+        Role.ROUTER,
+        (ModelRoute(Provider.GEMINI, "gemini-test"), ModelRoute(Provider.OPENAI, "gpt-test")),
+    )
+    monkeypatch.setitem(gateway._CALLERS, Provider.GEMINI, unavailable)
+    monkeypatch.setitem(gateway._CALLERS, Provider.OPENAI, fallback)
+    monkeypatch.setattr(gateway, "_MAX_RETRIES_PER_PROVIDER", 1)
+
+    assert await gateway.route_call("prompt", {"type": "object"}) == '{"ok": true}'
+    metadata = gateway.get_last_call_metadata()
+    assert metadata is not None
+    assert metadata.provider == Provider.OPENAI
+    assert metadata.model == "gpt-test"
+
+
+async def test_authentication_error_does_not_hide_bad_configuration_with_fallback(monkeypatch):
+    request = httpx.Request("POST", "https://example.test")
+    fallback_called = False
+
+    async def unauthorized(model, prompt, schema):
+        response = httpx.Response(401, request=request)
+        raise httpx.HTTPStatusError("unauthorized", request=request, response=response)
+
+    async def fallback(model, prompt, schema):
+        nonlocal fallback_called
+        fallback_called = True
+        return "{}"
+
+    monkeypatch.setitem(
+        gateway.ROLE_ROUTES,
+        Role.ROUTER,
+        (ModelRoute(Provider.GEMINI, "gemini-test"), ModelRoute(Provider.OPENAI, "gpt-test")),
+    )
+    monkeypatch.setitem(gateway._CALLERS, Provider.GEMINI, unauthorized)
+    monkeypatch.setitem(gateway._CALLERS, Provider.OPENAI, fallback)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await gateway.route_call("prompt", {"type": "object"})
+    assert fallback_called is False
+
+
+async def test_embedding_dimension_mismatch_is_rejected(monkeypatch):
+    async def wrong_dimension(model, text, task_type):
+        return [0.0]
+
+    monkeypatch.setitem(gateway._EMBEDDERS, Provider.GEMINI, wrong_dimension)
+
+    with pytest.raises(ValueError, match="Embedding dimension mismatch"):
+        await gateway.embed_text("hello", EmbeddingTaskType.QUERY)

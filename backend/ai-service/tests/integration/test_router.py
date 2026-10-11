@@ -7,9 +7,9 @@ and tool_param_schemas — same data the demo tenant would actually have.
 
 from uuid import uuid4
 
-from app.pipeline.router import check_coverage, route
-from app.schemas.entities import Track
-from app.schemas.pipeline_io import RouterExample, RouterInput
+from app.domain.pipeline.router import check_coverage, route
+from app.domain.models.entities import Track
+from app.schemas.pipeline import RouterExample, RouterInput
 from seed_data.tools_mock import ROUTER_EXAMPLES, TOOL_MOCK_DATA
 
 _BOT_VERSION_ID = uuid4()
@@ -72,7 +72,7 @@ async def test_action_task_extracts_email_slot():
 async def test_coverage_check_flags_untouched_span():
     text = "đổi email nhận thông báo sang abc@xyz.com, với lại gói Pro với Team khác gì"
     routed = await route(_router_input(text))
-    # Drop the info task to simulate a router that missed it.
+
     partial_tasks = [t for t in routed.tasks if t.track is not Track.INFO]
 
     coverage = await check_coverage(text, partial_tasks)

@@ -12,16 +12,16 @@ One demo end-user throughout, consistent with the pricing doc
 
 DEMO_END_USER_ID = "demo-end-user-1"
 
-# tool_code -> {description, tier, connector_kind, param_schema, sample_request, sample_response}
-# connector_kind is always MOCK in v0.1 (scope-v0.1.md §7) — hard-coded
-# response, no HTTP client, no secret.
-#
-# param_schema (schema-v0.1.md §3.2, "validate slot", missing from the
-# original M2 pass — added 2026-08-18 while planning build-plan task 3.2,
-# Router needs it for slot validation/completeness): only the fields a
-# Router must extract FROM THE END-USER'S MESSAGE. `end_user_id` is never a
-# schema field here — it's always injected from the authenticated session,
-# never parsed out of free text.
+
+
+
+
+
+
+
+
+
+
 TOOL_MOCK_DATA: dict[str, dict] = {
     "get_invoices": {
         "description": "Tra hoá đơn / lịch sử thanh toán",
@@ -113,9 +113,9 @@ TOOL_MOCK_DATA: dict[str, dict] = {
     },
 }
 
-# tool_code -> few-shot sample sentences (RouterExample.example_text,
-# schema §3.4). source=SEEDED for all — this is bootstrap content for the
-# demo tenant, not agent-curated (schema §3.4, §10 cold-start).
+
+
+
 ROUTER_EXAMPLES: dict[str, list[str]] = {
     "get_invoices": [
         "hoá đơn tháng 7 của tôi bao nhiêu",

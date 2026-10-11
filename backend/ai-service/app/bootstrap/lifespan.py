@@ -1,0 +1,65 @@
+"""Application startup and shutdown wiring.
+
+Workers remain started exactly once per FastAPI process.  Keeping this wiring
+outside ``main`` makes the HTTP composition root small without changing Redis
+topics, RabbitMQ queues, or shutdown semantics.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from app.application.conversations.turn_handler import handle_turn
+from app.application.knowledge.knowledge_sync import handle_content_changed
+from app.application.knowledge.indexer import SEARCH_INDEX_NAME, VECTOR_COLLECTION_NAME
+from app.infrastructure.http import client as http_client
+from app.infrastructure.http import process_event_gateway
+from app.infrastructure.observability import trace_store
+from app.infrastructure.llm import gateway as llm_gateway
+from app.infrastructure.llm.routing import EMBEDDING_PROFILE
+from app.infrastructure.persistence import analytics_store
+from app.infrastructure.search import opensearch
+from app.infrastructure.vector_store import qdrant
+from app.workers import knowledge_sync_worker, redis_turn_worker
+
+logger = logging.getLogger(__name__)
+
+
+async def _on_turn_flush(turn: redis_turn_worker.CoalescedTurn) -> None:
+    await handle_turn(turn.conversation_id, turn.inbound_message_id, turn.turn_raw_text, turn.tenant_id)
+
+
+async def _cancel_and_await(task: asyncio.Task, *, name: str) -> None:
+    task.cancel()
+    try:
+        await task
+    except asyncio.CancelledError:
+        pass
+    except Exception:
+        logger.exception("%s task ended with an error", name)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    llm_gateway.validate_configuration()
+    await qdrant.ensure_collection(VECTOR_COLLECTION_NAME, EMBEDDING_PROFILE.dimension)
+    await opensearch.ensure_index(SEARCH_INDEX_NAME)
+    redis_task = asyncio.create_task(redis_turn_worker.run(_on_turn_flush))
+    knowledge_sync_task = asyncio.create_task(knowledge_sync_worker.run(handle_content_changed))
+    app.state.subscriber_task = redis_task
+    app.state.knowledge_sync_task = knowledge_sync_task
+    try:
+        yield
+    finally:
+        await _cancel_and_await(redis_task, name="redis subscriber")
+        await _cancel_and_await(knowledge_sync_task, name="rabbitmq subscriber")
+        await http_client.close()
+        await qdrant.close()
+        await opensearch.close()
+        await trace_store.close()
+        await analytics_store.close()
+        await process_event_gateway.close()

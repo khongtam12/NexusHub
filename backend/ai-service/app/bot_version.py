@@ -20,7 +20,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from app.schemas.entities import VisibilityMode
+from app.domain.models.entities import VisibilityMode
 from seed_data.demo_bot_version import (
     DEMO_BOT_VERSION_ID,
     DEMO_POLICY_RULES,
@@ -37,7 +37,7 @@ class RolloutStage(str, Enum):
     FULL = "FULL"
 
 
-# schema-v0.1.md §3.1.1
+
 _ROLLOUT_STAGE_TO_VISIBILITY_MODE: dict[RolloutStage, VisibilityMode] = {
     RolloutStage.SHADOW: VisibilityMode.SHADOW,
     RolloutStage.LIMITED: VisibilityMode.LIVE,
@@ -76,7 +76,7 @@ def get_active_bot_version(tenant_id: UUID) -> BotVersionConfig:
     """v0.1: single demo tenant/bot_version (scope-v0.1.md §5) — `tenant_id`
     is accepted (not ignored silently) so the signature already matches what
     a real per-tenant lookup will need, but v0.1 only ever has one answer."""
-    # Cho phép chạy thử nghiệm với mọi tenant_id gửi sang từ local
+
     return BotVersionConfig(
         id=DEMO_BOT_VERSION_ID,
         tenant_id=tenant_id,

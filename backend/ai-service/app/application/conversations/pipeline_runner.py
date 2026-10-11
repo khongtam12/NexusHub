@@ -1,0 +1,263 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any
+from uuid import UUID, uuid4
+
+from app.bot_version import BotVersionConfig
+from app.config.settings import settings
+from app.domain.models.entities import SpanType, TaskStatus, Track, VerifierVerdict, VisibilityMode
+from app.domain.pipeline import assembler, escalation, generation, guardrail_mid, guardrail_pre, policy, retrieval, router, verification
+from app.domain.pipeline.assembler import AssemblerConsistencyError
+from app.infrastructure.http import platform_gateway as external_services
+from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
+from app.infrastructure.llm import gateway as llm_gateway
+from app.infrastructure.llm.gateway import Role
+from app.infrastructure.persistence import analytics_store
+from app.schemas.pipeline import (
+    AssemblerInput, CitationForAssembly, DraftGenerationInput, DraftSentenceWithCitations,
+    GateResult, GuardrailMidChunk, GuardrailMidInput, GuardrailPreInput, LadderAction,
+    PolicyAction, PolicyCheckPostInput, PolicyCheckPreInput, RetrievalInput, RetrievedChunk,
+    RouterExample, RouterInput, RoutedTask, SafeChunk, TaskResultForAssembly,
+    VerifyAInput, VerifyBInput, VerifyCInput,
+)
+from seed_data.confidence_thresholds import CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE
+from seed_data.tools_mock import ROUTER_EXAMPLES, TOOL_MOCK_DATA
+from app.application.conversations.escalation_service import ask_clarification, handoff
+from app.application.conversations.models import TaskOutcome
+from app.application.conversations.tracing import now, traced
+
+logger = logging.getLogger(__name__)
+_now = now
+_traced = traced
+_TaskOutcome = TaskOutcome
+
+from app.application.conversations.info_task_processor import process_info_task
+
+_process_info_task = process_info_task
+_ask_clarification = ask_clarification
+_handoff = handoff
+
+async def run_pipeline(
+    turn_id: UUID,
+    tenant_id: UUID,
+    bot_version: BotVersionConfig,
+    conversation_id: str,
+    contact_id: str,
+    turn_raw_text: str,
+) -> None:
+
+
+    await asyncio.sleep(0.8)
+
+    gp_input = GuardrailPreInput(
+        turn_raw_text=turn_raw_text, contact_id=contact_id, tenant_id=tenant_id, rate_limit_counters={}
+    )
+
+    gp_output = await _traced(
+        lambda: guardrail_pre.run(gp_input),
+        turn_id=turn_id,
+        tenant_id=tenant_id,
+        bot_version_id=bot_version.id,
+        span_type=SpanType.GUARDRAIL_PRE,
+        input_obj=gp_input,
+    )
+    if not gp_output.passed:
+        await _handoff(
+            turn_id=turn_id,
+            tenant_id=tenant_id,
+            bot_version=bot_version,
+            conversation_id=conversation_id,
+            turn_raw_text=turn_raw_text,
+            reason=gp_output.blocked_reason or "guardrail_pre_blocked",
+            task_summaries=[],
+        )
+        return
+
+    router_examples = [
+        RouterExample(bot_version_id=bot_version.id, tool_code=code, sample_text=text)
+        for code, texts in ROUTER_EXAMPLES.items()
+        for text in texts
+    ]
+    tool_param_schemas = {code: data["param_schema"] for code, data in TOOL_MOCK_DATA.items()}
+    router_input = RouterInput(
+        redacted_text=gp_output.redacted_text,
+        open_tasks=[],
+        bot_version_id=bot_version.id,
+        router_examples=router_examples,
+        tool_param_schemas=tool_param_schemas,
+    )
+    router_provider, router_model = llm_gateway.ROLE_CONFIG[Role.ROUTER]
+    route_result = await _traced(
+        lambda: router.route(router_input),
+        turn_id=turn_id,
+        tenant_id=tenant_id,
+        bot_version_id=bot_version.id,
+        span_type=SpanType.ROUTER,
+        input_obj=router_input,
+        provider_used=router_provider.value,
+        model_used=router_model,
+    )
+    coverage = await _traced(
+        lambda: router.check_coverage(gp_output.redacted_text, route_result.tasks),
+        turn_id=turn_id,
+        tenant_id=tenant_id,
+        bot_version_id=bot_version.id,
+        span_type=SpanType.COVERAGE_CHECK,
+        input_obj={
+            "redacted_text": gp_output.redacted_text,
+            "tasks": [t.model_dump(mode="json") for t in route_result.tasks],
+        },
+        provider_used=router_provider.value,
+        model_used=router_model,
+    )
+
+    task_results: list[TaskResultForAssembly] = []
+    task_summaries: list[dict[str, Any]] = []
+    for task in route_result.tasks:
+        task_id = uuid4()
+        logger.info(
+            "routing task to _process_info_task: track=%s task=%s query=%r tenant_id=%s",
+            task.track, task.task, task.query, tenant_id
+        )
+        if task.track == Track.INFO:
+            try:
+                outcome = await _process_info_task(task, task_id, gp_output.redacted_text, turn_id, bot_version, tenant_id)
+
+
+            except Exception:
+
+
+
+                logger.exception("task %s crashed unexpectedly", task_id)
+                outcome = _TaskOutcome(
+                    result=TaskResultForAssembly(
+                        task_id=task_id, status=TaskStatus.ESCALATED.value, result_or_hedge="", citations=[]
+                    ),
+                    reason="unexpected_error",
+                    sources=[],
+                )
+        else:
+            reason = f"track_{task.track.value.lower()}_not_implemented_v0.1"
+            logger.info("task %s (%s) escalated: %s", task_id, task.track.value, reason)
+            outcome = _TaskOutcome(
+                result=TaskResultForAssembly(
+                    task_id=task_id, status=TaskStatus.ESCALATED.value, result_or_hedge="", citations=[]
+                ),
+                reason=reason,
+                sources=[],
+            )
+        task_results.append(outcome.result)
+        task_summaries.append(
+            {
+                "query": task.query or task.task or task.track.value,
+                "status": outcome.result.status,
+                "reason": outcome.reason,
+                "sources": outcome.sources,
+            }
+        )
+
+    all_escalated = not task_results or all(
+        r.status == TaskStatus.ESCALATED.value for r in task_results
+    )
+    if all_escalated:
+
+
+
+        dominant_reason = (
+            task_summaries[0].get("reason") if len(task_summaries) == 1
+            else next(
+                (s.get("reason") for s in task_summaries if s.get("reason")),
+                "all_tasks_escalated",
+            )
+        )
+        clarifiable_reasons = {"no_supported_sentences", "empty_draft", "tier_a_failed", "unanswerable"}
+
+        if dominant_reason in clarifiable_reasons:
+            clarified = await _ask_clarification(
+                conversation_id=conversation_id,
+                bot_version=bot_version,
+                turn_raw_text=turn_raw_text,
+                task_summaries=task_summaries,
+                turn_id=turn_id,
+                tenant_id=tenant_id,
+            )
+            if not clarified:
+
+                await _handoff(
+                    turn_id=turn_id,
+                    tenant_id=tenant_id,
+                    bot_version=bot_version,
+                    conversation_id=conversation_id,
+                    turn_raw_text=turn_raw_text,
+                    reason="max_clarification_exceeded",
+                    task_summaries=task_summaries,
+                )
+
+        else:
+            await _handoff(
+                turn_id=turn_id,
+                tenant_id=tenant_id,
+                bot_version=bot_version,
+                conversation_id=conversation_id,
+                turn_raw_text=turn_raw_text,
+                reason=dominant_reason or "all_tasks_escalated",
+                task_summaries=task_summaries,
+            )
+        return
+
+    assembler_input = AssemblerInput(
+        tasks=task_results,
+        uncovered_spans=[
+            *coverage.uncovered_spans,
+            *[s["query"] for s in task_summaries if s["status"] == TaskStatus.ESCALATED.value],
+        ],
+    )
+    try:
+        assembler_output = await _traced(
+            lambda: assembler.run(assembler_input),
+            turn_id=turn_id,
+            tenant_id=tenant_id,
+            bot_version_id=bot_version.id,
+            span_type=SpanType.ASSEMBLER,
+            input_obj=assembler_input,
+        )
+    except AssemblerConsistencyError:
+
+
+        logger.exception("assembler consistency error for turn_id=%s", turn_id)
+        await _handoff(
+            turn_id=turn_id,
+            tenant_id=tenant_id,
+            bot_version=bot_version,
+            conversation_id=conversation_id,
+            turn_raw_text=turn_raw_text,
+            reason="assembler_consistency_error",
+            task_summaries=task_summaries,
+        )
+        return
+
+    direction = "OUTBOUND" if bot_version.visibility_mode == VisibilityMode.LIVE else "INTERNAL"
+    await external_services.send_message(
+        {
+            "conversation_id": conversation_id,
+            "direction": direction,
+            "sender_type": "BOT",
+            "sender_id": str(bot_version.id),
+            "message_type": "TEXT",
+            "content": assembler_output.final_text,
+        }
+
+    )
+    await emit_event(
+        conversation_id,
+        ProcessEventType.COMPLETED,
+        data={
+            "message": assembler_output.final_text,
+            "citations": [
+                {"chunk_id": str(c.chunk_id)}
+                for task in task_results
+                for c in task.citations
+            ]
+        })

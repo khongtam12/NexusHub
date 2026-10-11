@@ -3,8 +3,8 @@ from __future__ import annotations
 import json
 from uuid import UUID
 
-import app.main as main
-from app.schemas.pipeline_io import RetrievalOutput, RetrievedChunk
+from app.api.routers import knowledge_ai as main
+from app.schemas.pipeline import RetrievalOutput, RetrievedChunk
 
 
 def test_retrieval_debug_endpoint_returns_chunk_metadata(monkeypatch):
@@ -33,7 +33,7 @@ def test_retrieval_debug_endpoint_returns_chunk_metadata(monkeypatch):
         ]
 
     monkeypatch.setattr(main.retrieval, "run", fake_retrieval_run)
-    monkeypatch.setattr(main.knowledge_service, "list_contents", fake_list_contents)
+    monkeypatch.setattr(main.knowledge_gateway, "list_contents", fake_list_contents)
     monkeypatch.setattr(main, "content_document_id", lambda _content_id: UUID("22222222-2222-2222-2222-222222222222"))
 
     response = main.retrieval_debug_endpoint(
@@ -41,7 +41,7 @@ def test_retrieval_debug_endpoint_returns_chunk_metadata(monkeypatch):
         x_tenant_id="00000000-0000-0000-0000-000000000001",
     )
 
-    # FastAPI endpoint coroutine
+
     import asyncio
 
     result = asyncio.run(response)

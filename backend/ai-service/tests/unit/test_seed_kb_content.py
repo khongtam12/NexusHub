@@ -38,7 +38,7 @@ def test_every_kb_document_frontmatter_is_valid():
         meta = _load_frontmatter(path)
         assert meta["authority_level"] in _VALID_AUTHORITY_LEVELS, path.name
         assert meta["visibility"] == "PUBLIC", path.name
-        assert meta["owner_id"] is None, path.name  # v0.1: always null, schema §5.1
+        assert meta["owner_id"] is None, path.name
         assert meta["effective_from"], path.name
         assert meta["title"], path.name
 

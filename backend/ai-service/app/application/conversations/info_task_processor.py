@@ -1,0 +1,360 @@
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any
+from uuid import UUID, uuid4
+
+from app.bot_version import BotVersionConfig
+from app.config.settings import settings
+from app.domain.models.entities import SpanType, TaskStatus, Track, VerifierVerdict, VisibilityMode
+from app.domain.pipeline import assembler, escalation, generation, guardrail_mid, guardrail_pre, policy, retrieval, router, verification
+from app.domain.pipeline.assembler import AssemblerConsistencyError
+from app.infrastructure.http import platform_gateway as external_services
+from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
+from app.infrastructure.llm import gateway as llm_gateway
+from app.infrastructure.llm.gateway import Role
+from app.infrastructure.persistence import analytics_store
+from app.schemas.pipeline import (
+    AssemblerInput, CitationForAssembly, DraftGenerationInput, DraftSentenceWithCitations,
+    GateResult, GuardrailMidChunk, GuardrailMidInput, GuardrailPreInput, LadderAction,
+    PolicyAction, PolicyCheckPostInput, PolicyCheckPreInput, RetrievalInput, RetrievedChunk,
+    RouterExample, RouterInput, RoutedTask, SafeChunk, TaskResultForAssembly,
+    VerifyAInput, VerifyBInput, VerifyCInput,
+)
+from seed_data.confidence_thresholds import CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE
+from seed_data.tools_mock import ROUTER_EXAMPLES, TOOL_MOCK_DATA
+from app.application.conversations.escalation_service import ask_clarification, handoff
+from app.application.conversations.models import TaskOutcome
+from app.application.conversations.tracing import now, summarize, traced
+
+logger = logging.getLogger(__name__)
+_now = now
+_dump = summarize
+_traced = traced
+_TaskOutcome = TaskOutcome
+
+async def _advance_rung(
+    gate_result: GateResult, current: LadderAction | None, steps: int, max_clarification_turns: int
+) -> LadderAction:
+    rung = current
+    for _ in range(steps):
+        rung = await escalation.next_rung(
+            gate_result,
+            rung,
+            Track.INFO,
+            clarification_count=0,
+            max_clarification_turns=max_clarification_turns,
+        )
+    return rung
+
+async def process_info_task(
+    task: RoutedTask,
+    task_id: UUID,
+    redacted_text: str,
+    turn_id: UUID,
+    bot_version: BotVersionConfig,
+    tenant_id: UUID,
+) -> _TaskOutcome:
+    VERIFY_B_CONCURRENCY = 4
+    bvid = bot_version.id
+
+    query = task.query or redacted_text
+    limits = bot_version.runtime_limits
+
+    def _escalated(reason: str, sources: list[str] | None = None) -> _TaskOutcome:
+        return _TaskOutcome(
+            result=TaskResultForAssembly(
+                task_id=task_id, status=TaskStatus.ESCALATED.value, result_or_hedge="", citations=[]
+            ),
+            reason=reason,
+            sources=sources or [],
+        )
+
+    async def _escalate_via_ladder(reason: str, sources: list[str] | None = None) -> _TaskOutcome:
+        final_rung = await _advance_rung(
+            GateResult(passed=False, reason=reason), None, 4, limits.max_clarification_turns
+        )
+        logger.info("task %s escalated: reason=%s final_rung=%s", task_id, reason, final_rung.value)
+        return _escalated(reason, sources)
+
+
+
+    policy_pre_input = PolicyCheckPreInput(task=task, policy_rules=bot_version.policy_rules)
+    policy_pre = await _traced(
+        lambda: policy.check_pre(policy_pre_input),
+        turn_id=turn_id,
+        tenant_id=tenant_id,
+        bot_version_id=bvid,
+        span_type=SpanType.POLICY_CHECK,
+        input_obj={"stage": "pre", **(_dump(policy_pre_input) or {})},
+        task_id=task_id,
+    )
+    if policy_pre.action != PolicyAction.ALLOW:
+        return await _escalate_via_ladder(f"policy_pre_{policy_pre.action.value}")
+
+    now_ts = _now().isoformat()
+    retrieval_input = RetrievalInput(
+        query=query,
+        tenant_id=tenant_id,
+
+
+
+
+
+
+        visibility_allowed=["PUBLIC", "INTERNAL"],
+        owner_id=None,
+        now_ts=now_ts,
+        max_reformulate=limits.max_retrieval_reformulate,
+
+        channel="fin",
+    )
+    await emit_event(task.conversation_id if hasattr(task, 'conversation_id') else "?",
+                     ProcessEventType.STEP,
+                     step="Đang tìm kiếm tài liệu liên quan...")
+    retrieval_output = await _traced(
+        lambda: retrieval.run(retrieval_input),
+        turn_id=turn_id,
+        tenant_id=tenant_id,
+        bot_version_id=bvid,
+        span_type=SpanType.RETRIEVAL,
+        input_obj=retrieval_input,
+        task_id=task_id,
+    )
+    await emit_event(task.conversation_id if hasattr(task, 'conversation_id') else "unknown",
+                     ProcessEventType.STEP,
+                     step="Đang kiểm chứng thông tin...")
+
+    sources = [str(c.document_id) for c in retrieval_output.chunks]
+
+    if not retrieval_output.chunks:
+        return await _escalate_via_ladder("no_chunks_retrieved", sources)
+
+    gm_input = GuardrailMidInput(
+        chunks=[GuardrailMidChunk(chunk_id=c.chunk_id, content=c.content) for c in retrieval_output.chunks]
+    )
+    gm_output = await _traced(
+        lambda: guardrail_mid.run(gm_input),
+        turn_id=turn_id,
+        tenant_id=tenant_id,
+        bot_version_id=bvid,
+        span_type=SpanType.GUARDRAIL_MID,
+        input_obj=gm_input,
+        task_id=task_id,
+    )
+    if not gm_output.safe_chunk_ids:
+
+        return await _escalate_via_ladder("all_chunks_flagged_injection", sources)
+
+    chunks_by_id: dict[UUID, RetrievedChunk] = {c.chunk_id: c for c in retrieval_output.chunks}
+    safe_ids = set(gm_output.safe_chunk_ids)
+    safe_chunks = [
+        SafeChunk(
+            chunk_id=c.chunk_id,
+            content=c.content,
+            authority_level=c.authority_level,
+            effective_from=c.effective_from,
+            effective_to=c.effective_to,
+        )
+        for c in retrieval_output.chunks
+        if c.chunk_id in safe_ids
+    ]
+    logger.info(
+        "safe_chunks count=%d (after guardrail_mid) task_id=%s",
+        len(safe_chunks), task_id,
+    )
+
+    gen_input = DraftGenerationInput(query=query, safe_chunks=safe_chunks, bot_persona=None)
+    generator_provider, generator_model = llm_gateway.ROLE_CONFIG[Role.GENERATOR]
+    gen_output = await _traced(
+        lambda: generation.run(gen_input),
+        turn_id=turn_id,
+        tenant_id=tenant_id,
+        bot_version_id=bvid,
+        span_type=SpanType.GENERATE,
+        input_obj=gen_input,
+        task_id=task_id,
+        provider_used=generator_provider.value,
+        model_used=generator_model,
+    )
+    if not gen_output.draft_sentences:
+        return await _escalate_via_ladder("empty_draft", sources)
+
+    va_input = VerifyAInput(
+        draft_sentences=[
+            DraftSentenceWithCitations(text=s.text, cited_chunk_ids=s.cited_chunk_ids)
+            for s in gen_output.draft_sentences
+        ],
+        source_chunks=retrieval_output.chunks,
+        tool_result_literal=None,
+    )
+    va_output = await _traced(
+        lambda: verification.verify_a(va_input),
+        turn_id=turn_id,
+        tenant_id=tenant_id,
+        bot_version_id=bvid,
+        span_type=SpanType.VERIFY_A,
+        input_obj=va_input,
+        task_id=task_id,
+    )
+
+    verifier_provider, verifier_model = llm_gateway.ROLE_CONFIG[Role.VERIFIER]
+    verify_b_sem = asyncio.Semaphore(VERIFY_B_CONCURRENCY)
+
+    async def _verify_one(sentence):
+
+
+
+
+        source_text = " ".join(
+            chunks_by_id[cid].content
+            for cid in sentence.cited_chunk_ids
+            if cid in chunks_by_id
+        )
+        vb_input = VerifyBInput(claim=sentence.text, source_text=source_text)
+        async with verify_b_sem:
+            return await _traced(
+            lambda: verification.verify_b(vb_input),
+            turn_id=turn_id,
+            tenant_id=tenant_id,
+            bot_version_id=bvid,
+            span_type=SpanType.VERIFY_B,
+            input_obj=vb_input,
+            task_id=task_id,
+            provider_used=verifier_provider.value,
+            model_used=verifier_model,
+        )
+
+
+
+    verify_b_results = []
+    for _s in gen_output.draft_sentences:
+        _res = await _verify_one(_s)
+        logger.info(
+            "verify_b sentence=%r verdict=%s reason=%s",
+            _s.text[:60], _res.verdict, (_res.reason or "")[:80],
+        )
+        verify_b_results.append(_res)
+        await asyncio.sleep(0.3)
+
+
+
+
+
+
+
+    async def _record_citations(task_status: str) -> None:
+        for sentence, verdict in zip(gen_output.draft_sentences, verify_b_results, strict=True):
+            for cid in sentence.cited_chunk_ids:
+                chunk = chunks_by_id.get(cid)
+                if chunk is None:
+                    continue
+                await analytics_store.record_citation(
+                    analytics_store.CitationRecord(
+                        id=uuid4(),
+                        turn_id=turn_id,
+                        task_id=task_id,
+                        tenant_id=tenant_id,
+                        query=query,
+                        chunk_id=cid,
+                        document_id=chunk.document_id,
+                        verifier_verdict=verdict.verdict.value,
+                        task_status=task_status,
+                        created_at=_now(),
+                    )
+                )
+
+    top_score = retrieval_output.chunks[0].rerank_score
+    threshold = CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE["ANSWERABILITY"]
+    logger.info(
+        "verify_c check: top_rerank_score=%.4f threshold=%.4f task_id=%s",
+        top_score, threshold, task_id,
+    )
+    vc_input = VerifyCInput(
+        query=query, top_chunk_rerank_score=top_score, threshold=threshold, generated_answer_variants=None
+    )
+    vc_output = await _traced(
+        lambda: verification.verify_c(vc_input),
+        turn_id=turn_id,
+        tenant_id=tenant_id,
+        bot_version_id=bvid,
+        span_type=SpanType.ANSWERABILITY,
+        input_obj=vc_input,
+        task_id=task_id,
+    )
+    logger.info(
+        "verify_c result: answerable=%s task_id=%s",
+        vc_output.answerable, task_id,
+    )
+
+
+
+
+
+    if settings.bypass_verification:
+        logger.warning("âš ï¸ BYPASS_VERIFICATION IS ENABLED. Skipping all verifier checks!")
+        supported = [(s, v) for s, v in zip(gen_output.draft_sentences, verify_b_results, strict=True)]
+    else:
+        if not vc_output.answerable:
+            await _record_citations("ESCALATED")
+            return await _escalate_via_ladder("unanswerable", sources)
+        if any(v.verdict == VerifierVerdict.CONFLICTING for v in verify_b_results):
+            await _record_citations("ESCALATED")
+            return await _escalate_via_ladder("conflicting_claim", sources)
+        if not (
+            va_output.all_cited
+            and va_output.citation_ids_valid
+            and va_output.literal_number_match
+            and va_output.all_sources_in_date
+        ):
+            await _record_citations("ESCALATED")
+            return await _escalate_via_ladder("tier_a_failed", sources)
+
+        supported = [
+            (s, v)
+            for s, v in zip(gen_output.draft_sentences, verify_b_results, strict=True)
+            if v.verdict == VerifierVerdict.SUPPORTED
+        ]
+        if not supported:
+
+            await _record_citations("ESCALATED")
+            return await _escalate_via_ladder("no_supported_sentences", sources)
+
+
+    is_partial = len(supported) < len(gen_output.draft_sentences)
+    result_text = " ".join(s.text for s, _ in supported)
+    if is_partial:
+
+
+
+        result_text += " (Mình chưa xác nhận được toàn bộ chi tiết cho phần này — nếu cần chắc chắn tuyệt đối, bạn có thể hỏi thêm.)"
+
+    policy_post_input = PolicyCheckPostInput(draft_segment=result_text, policy_rules=bot_version.policy_rules)
+    policy_post = await _traced(
+        lambda: policy.check_post(policy_post_input),
+        turn_id=turn_id,
+        tenant_id=tenant_id,
+        bot_version_id=bvid,
+        span_type=SpanType.POLICY_CHECK,
+        input_obj={"stage": "post", **(_dump(policy_post_input) or {})},
+        task_id=task_id,
+    )
+    if policy_post.action != PolicyAction.ALLOW:
+        await _record_citations("ESCALATED")
+        return await _escalate_via_ladder(f"policy_post_{policy_post.action.value}", sources)
+
+    citations = [
+        CitationForAssembly(chunk_id=cid, effective_to=chunks_by_id[cid].effective_to)
+        for s, _ in supported
+        for cid in s.cited_chunk_ids
+        if cid in chunks_by_id
+    ]
+    await _record_citations("DONE")
+    return _TaskOutcome(
+        result=TaskResultForAssembly(
+            task_id=task_id, status=TaskStatus.DONE.value, result_or_hedge=result_text, citations=citations
+        ),
+        reason=None,
+        sources=sources,
+    )
