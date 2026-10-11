@@ -501,6 +501,23 @@ public class AuthenticationService {
     }
 
     @Transactional
+    public UserDTO updateProfile(String accessToken, UpdateProfileRequest request) throws JOSEException, ParseException {
+        JWTClaimsSet claims = verifyAccessToken(accessToken);
+        String userId = claims.getStringClaim("userId");
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+
+        user.setFirstName(request.getFirstName().trim());
+        user.setLastName(blankToNull(request.getLastName()));
+        user.setAvatarUrl(blankToNull(request.getAvatarUrl()));
+        return UserMapper.toUserDTO(userRepository.save(user));
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     public void updateLastActiveTenant(String accessToken, String tenantId) throws JOSEException, ParseException {
         JWTClaimsSet claims = verifyAccessToken(accessToken);
         String userId = claims.getStringClaim("userId");
