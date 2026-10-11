@@ -55,6 +55,7 @@ public class ConversationAutoResolveJob {
                     .conversation(conv)
                     .fromStatus(fromStatus)
                     .toStatus(ConversationStatus.RESOLVED)
+                    .assigneeId(conv.getAssignedAgentId())
                     .trigger(StateTrigger.SYSTEM_AUTO_RESOLVE)
                     .reason("Hệ thống tự động đóng cuộc hội thoại do không có hoạt động mới sau " + idleDays + " ngày")
                     .timestamp(now)

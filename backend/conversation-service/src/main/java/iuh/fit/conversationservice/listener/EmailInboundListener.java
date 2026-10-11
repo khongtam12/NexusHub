@@ -9,6 +9,7 @@ import iuh.fit.conversationservice.dto.request.SaveEmailMessageRequest;
 import iuh.fit.conversationservice.dto.response.EmailChannelVerificationResponse;
 import iuh.fit.conversationservice.model.*;
 import iuh.fit.conversationservice.repository.*;
+import iuh.fit.conversationservice.service.ConversationTransitionRecorder;
 import iuh.fit.conversationservice.service.EmailAutoReplyService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -34,6 +35,7 @@ public class EmailInboundListener {
     private final RabbitTemplate rabbitTemplate;
     private final String EMAIL_SAVE_TOPIC = "message:email-save-topic";
     private final EmailAutoReplyService emailAutoReplyService;
+    private final ConversationTransitionRecorder transitionRecorder;
 
     @RabbitListener(queues = "email.inbound")
     @Transactional
@@ -334,7 +336,9 @@ public class EmailInboundListener {
                 .unreadCount(0)
                 .build();
 
-        return new ConversationResolution(conversationRepository.save(conv), true);
+        Conversation saved = conversationRepository.save(conv);
+        transitionRecorder.record(saved, null, null, StateTrigger.CUSTOMER_NEW_MESSAGE, null);
+        return new ConversationResolution(saved, true);
     }
 
     private record ConversationResolution(Conversation conversation, boolean created) {
