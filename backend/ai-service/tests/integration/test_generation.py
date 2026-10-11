@@ -5,8 +5,8 @@ Needs GEMINI_API_KEY. Costs a real API call each run.
 
 from uuid import uuid4
 
-from app.pipeline.generation import run
-from app.schemas.pipeline_io import DraftGenerationInput, SafeChunk
+from app.domain.pipeline.generation import run
+from app.schemas.pipeline import DraftGenerationInput, SafeChunk
 
 
 async def test_draft_cites_every_sentence_and_quotes_numbers_verbatim():

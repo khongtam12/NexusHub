@@ -1,0 +1,92 @@
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+SERVICE_ROOT = Path(__file__).resolve().parents[2]
+REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(REPOSITORY_ROOT / ".env", SERVICE_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    port: int = 8090
+
+    redis_addr: str = "redis:6379"
+
+    contact_service_base_url: str = "http://contact-service:8089"
+    conversation_service_base_url: str = "http://conversation-service:8086"
+    message_service_base_url: str = "http://message-service:8087"
+    channel_service_base_url: str = "http://channel-service:8084"
+    knowledge_service_base_url: str = "http://knowledge-service:8092"
+
+    qdrant_url: str = "http://qdrant:6333"
+    opensearch_url: str = "http://opensearch:9200"
+
+    rabbitmq_host: str = "rabbitmq"
+    rabbitmq_port: int = 5672
+    rabbitmq_username: str = "guest"
+    rabbitmq_password: str = "guest"
+
+
+    mongo_uri_trace: str = Field(default="", validation_alias="MONGO_URI_AI_SERVICE")
+
+
+    gemini_api_key: str = Field(default="", validation_alias="GEMINI_API_KEY")
+    openai_api_key: str = Field(default="", validation_alias="OPENAI_API_KEY")
+    anthropic_api_key: str = Field(default="", validation_alias="ANTHROPIC_API_KEY")
+    cohere_api_key: str = Field(default="", validation_alias="COHERE_API_KEY")
+
+    generator_provider: str = Field(default="openai", validation_alias="GENERATOR_PROVIDER")
+    generator_model: str = Field(default="gpt-5-mini", validation_alias="GENERATOR_MODEL")
+    generator_fallback_provider: str = Field(
+        default="gemini", validation_alias="GENERATOR_FALLBACK_PROVIDER"
+    )
+    generator_fallback_model: str = Field(
+        default="gemini-2.5-flash", validation_alias="GENERATOR_FALLBACK_MODEL"
+    )
+
+    router_provider: str = Field(default="openai", validation_alias="ROUTER_PROVIDER")
+    router_model: str = Field(default="gpt-5-mini", validation_alias="ROUTER_MODEL")
+    router_fallback_provider: str = Field(
+        default="gemini", validation_alias="ROUTER_FALLBACK_PROVIDER"
+    )
+    router_fallback_model: str = Field(
+        default="gemini-2.5-flash", validation_alias="ROUTER_FALLBACK_MODEL"
+    )
+
+    verifier_provider: str = Field(default="gemini", validation_alias="VERIFIER_PROVIDER")
+    verifier_model: str = Field(default="gemini-2.5-flash", validation_alias="VERIFIER_MODEL")
+    verifier_fallback_provider: str = Field(
+        default="openai", validation_alias="VERIFIER_FALLBACK_PROVIDER"
+    )
+    verifier_fallback_model: str = Field(
+        default="gpt-5-mini", validation_alias="VERIFIER_FALLBACK_MODEL"
+    )
+
+    embedding_provider: str = Field(default="gemini", validation_alias="EMBEDDING_PROVIDER")
+    embedding_model: str = Field(default="gemini-embedding-001", validation_alias="EMBEDDING_MODEL")
+    embedding_dimension: int = Field(default=768, validation_alias="EMBEDDING_DIMENSION")
+    embedding_profile_id: str = Field(
+        default="gemini-embedding-001-768-v1", validation_alias="EMBEDDING_PROFILE_ID"
+    )
+
+    reranker_provider: str = Field(default="cohere", validation_alias="RERANKER_PROVIDER")
+    reranker_model: str = Field(default="rerank-v4.0-pro", validation_alias="RERANKER_MODEL")
+
+    knowledge_vector_collection: str = Field(
+        default="kb_chunks_gemini_v1", validation_alias="KNOWLEDGE_VECTOR_COLLECTION"
+    )
+    knowledge_search_index: str = Field(
+        default="kb_chunks", validation_alias="KNOWLEDGE_SEARCH_INDEX"
+    )
+
+    bypass_verification: bool = Field(default=False, validation_alias="BYPASS_VERIFICATION")
+
+
+settings = Settings()

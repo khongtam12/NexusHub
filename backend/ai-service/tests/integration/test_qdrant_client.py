@@ -13,10 +13,11 @@ in Python after the fact.
 import random
 import uuid
 
+import pytest
 import pytest_asyncio
 from qdrant_client import models
 
-from app.clients import qdrant as qc
+from app.infrastructure.vector_store import qdrant as qc
 
 
 def _vec(seed: int) -> list[float]:
@@ -37,8 +38,13 @@ async def collection():
 
 
 async def test_ensure_collection_is_idempotent(collection):
-    await qc.ensure_collection(collection)  # second call must not raise
+    await qc.ensure_collection(collection)
     assert await qc.client.collection_exists(collection)
+
+
+async def test_existing_collection_rejects_incompatible_vector_dimension(collection):
+    with pytest.raises(ValueError, match="vector size"):
+        await qc.ensure_collection(collection, qc.EMBEDDING_DIM + 1)
 
 
 async def test_other_tenant_gets_empty_result_never_leaked_chunk(collection):
@@ -71,6 +77,45 @@ async def test_internal_chunk_not_returned_for_public_only_query(collection):
     )
 
     assert results == []
+
+
+async def test_other_embedding_profile_is_not_mixed_into_results(collection):
+    tenant_id = str(uuid.uuid4())
+    await qc.upsert_chunks(
+        collection,
+        [
+            _point(
+                str(uuid.uuid4()),
+                7,
+                {
+                    "tenant_id": tenant_id,
+                    "visibility": "PUBLIC",
+                    "effective_to": None,
+                    "embedding_profile_id": "profile-v1",
+                },
+            )
+        ],
+    )
+
+    wrong_profile = await qc.search(
+        collection,
+        _vec(7),
+        tenant_id=tenant_id,
+        visibility_allowed=["PUBLIC"],
+        now_ts="2026-08-18T00:00:00Z",
+        embedding_profile_id="profile-v2",
+    )
+    matching_profile = await qc.search(
+        collection,
+        _vec(7),
+        tenant_id=tenant_id,
+        visibility_allowed=["PUBLIC"],
+        now_ts="2026-08-18T00:00:00Z",
+        embedding_profile_id="profile-v1",
+    )
+
+    assert wrong_profile == []
+    assert len(matching_profile) == 1
 
 
 async def test_expired_chunk_excluded_but_null_and_future_included(collection):

@@ -1,0 +1,116 @@
+from __future__ import annotations
+
+import logging
+from uuid import UUID, uuid4
+import httpx
+from app.application.conversations.escalation_service import handoff
+from app.application.conversations.pipeline_runner import run_pipeline
+from app.bot_version import get_active_bot_version
+from app.domain.models.entities import VisibilityMode
+from app.domain.pipeline import assembler, generation, guardrail_mid, guardrail_pre, policy, retrieval, router, verification
+from app.infrastructure.http import platform_gateway as external_services
+from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
+from app.infrastructure.observability import trace_store as trace
+from seed_data.demo_tenant import DEMO_TENANT_ID
+
+logger = logging.getLogger(__name__)
+
+async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_text: str, tenant_id_str: str = "") -> None:
+    """Entry point called by app.workers.redis_turn_worker's debounce flush
+    (task 4.1) once per coalesced customer turn."""
+    turn_id = uuid4()
+
+
+
+    if not tenant_id_str:
+        tenant_id_str = str(DEMO_TENANT_ID)
+    try:
+        from uuid import UUID as _UUID
+        tenant_id = _UUID(tenant_id_str)
+    except ValueError:
+        tenant_id = DEMO_TENANT_ID
+        tenant_id_str = str(DEMO_TENANT_ID)
+    bot_version = get_active_bot_version(tenant_id)
+    await emit_event(conversation_id, ProcessEventType.STARTED)
+
+    try:
+        conversation_resp = await external_services.get_conversation(conversation_id, tenant_id_str)
+    except httpx.HTTPError:
+        logger.exception("get_conversation failed for conversation_id=%s", conversation_id)
+        return
+    conversation = conversation_resp.get("data") or {}
+
+
+
+    real_tenant_id_str = conversation.get("tenantId")
+    if real_tenant_id_str and real_tenant_id_str != tenant_id_str:
+        tenant_id_str = real_tenant_id_str
+        try:
+            from uuid import UUID as _UUID
+            tenant_id = _UUID(real_tenant_id_str)
+        except ValueError:
+            pass
+        bot_version = get_active_bot_version(tenant_id)
+
+
+    required_status = "BOT_HANDLED" if bot_version.visibility_mode == VisibilityMode.LIVE else "AGENT_HANDLED"
+    if conversation.get("status") != required_status:
+        return
+
+    contact_id = conversation.get("contactId")
+    if not contact_id:
+        logger.error("conversation %s has no contactId", conversation_id)
+        return
+
+    try:
+        contact = await external_services.get_contact(contact_id, tenant_id_str)
+    except httpx.HTTPError:
+        logger.exception("get_contact failed for contact_id=%s", contact_id)
+        return
+
+
+
+
+
+    if contact.get("tenantId") != tenant_id_str:
+        logger.error(
+            "tenant mismatch: contact %s tenantId=%s, expected %s",
+            contact_id,
+            contact.get("tenantId"),
+            tenant_id_str,
+        )
+        return
+
+
+
+
+
+
+
+
+
+
+    try:
+        await run_pipeline(turn_id, tenant_id, bot_version, conversation_id, contact_id, turn_raw_text)
+    except Exception:
+        logger.exception(
+            "unexpected error running pipeline for turn_id=%s conversation_id=%s", turn_id, conversation_id
+        )
+        await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": "system_error"})
+
+        try:
+            await handoff(
+                turn_id=turn_id,
+                tenant_id=tenant_id,
+                bot_version=bot_version,
+                conversation_id=conversation_id,
+                turn_raw_text=turn_raw_text,
+                reason="unexpected_error",
+                task_summaries=[],
+            )
+        except Exception:
+            logger.exception(
+                "handoff itself failed after unexpected error, turn_id=%s conversation_id=%s",
+                turn_id,
+                conversation_id,
+            )
