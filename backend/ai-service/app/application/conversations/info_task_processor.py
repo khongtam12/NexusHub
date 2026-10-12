@@ -131,6 +131,34 @@ async def process_info_task(
     if not retrieval_output.chunks:
         return await _escalate_via_ladder("no_chunks_retrieved", sources)
 
+    # Gate low-confidence retrieval before generation: an answer without a
+    # sufficiently relevant source should be clarified or handed to a person,
+    # rather than spending a generation call on a likely unsupported answer.
+    if not settings.bypass_verification:
+        top_score = retrieval_output.chunks[0].rerank_score
+        threshold = CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE["ANSWERABILITY"]
+        logger.info(
+            "pre-generation answerability check: top_rerank_score=%.4f threshold=%.4f task_id=%s",
+            top_score, threshold, task_id,
+        )
+        vc_input = VerifyCInput(
+            query=query,
+            top_chunk_rerank_score=top_score,
+            threshold=threshold,
+            generated_answer_variants=None,
+        )
+        vc_output = await _traced(
+            lambda: verification.verify_c(vc_input),
+            turn_id=turn_id,
+            tenant_id=tenant_id,
+            bot_version_id=bvid,
+            span_type=SpanType.ANSWERABILITY,
+            input_obj={"stage": "pre_generation", **(_dump(vc_input) or {})},
+            task_id=task_id,
+        )
+        if not vc_output.answerable:
+            return await _escalate_via_ladder("insufficient_retrieval_evidence", sources)
+
     gm_input = GuardrailMidInput(
         chunks=[GuardrailMidChunk(chunk_id=c.chunk_id, content=c.content) for c in retrieval_output.chunks]
     )
@@ -265,40 +293,10 @@ async def process_info_task(
                     )
                 )
 
-    top_score = retrieval_output.chunks[0].rerank_score
-    threshold = CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE["ANSWERABILITY"]
-    logger.info(
-        "verify_c check: top_rerank_score=%.4f threshold=%.4f task_id=%s",
-        top_score, threshold, task_id,
-    )
-    vc_input = VerifyCInput(
-        query=query, top_chunk_rerank_score=top_score, threshold=threshold, generated_answer_variants=None
-    )
-    vc_output = await _traced(
-        lambda: verification.verify_c(vc_input),
-        turn_id=turn_id,
-        tenant_id=tenant_id,
-        bot_version_id=bvid,
-        span_type=SpanType.ANSWERABILITY,
-        input_obj=vc_input,
-        task_id=task_id,
-    )
-    logger.info(
-        "verify_c result: answerable=%s task_id=%s",
-        vc_output.answerable, task_id,
-    )
-
-
-
-
-
     if settings.bypass_verification:
         logger.warning("âš ï¸ BYPASS_VERIFICATION IS ENABLED. Skipping all verifier checks!")
         supported = [(s, v) for s, v in zip(gen_output.draft_sentences, verify_b_results, strict=True)]
     else:
-        if not vc_output.answerable:
-            await _record_citations("ESCALATED")
-            return await _escalate_via_ladder("unanswerable", sources)
         if any(v.verdict == VerifierVerdict.CONFLICTING for v in verify_b_results):
             await _record_citations("ESCALATED")
             return await _escalate_via_ladder("conflicting_claim", sources)

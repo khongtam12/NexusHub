@@ -114,12 +114,7 @@ async def verify_b(data: VerifyBInput) -> VerifyBOutput:
 
 
 def _self_consistency(variants: list[str]) -> float:
-    """Fraction of variants that assert the same numbers as the first one.
-    Dormant in v0.1 practice — Generation (§4.4b) only ever runs once per
-    task, so `generated_answer_variants` will normally be empty/None; this
-    exists to satisfy the contract shape if a caller ever does pass
-    variants (design-criteria.md §6.4 Tier C: reserved for tier-cao or
-    grey-zone cases, neither of which v0.1 exercises)."""
+   
     if len(variants) < 2:
         return 1.0
     reference = extract_numbers(variants[0])
