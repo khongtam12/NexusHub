@@ -39,6 +39,9 @@ def _payload(chunk: KBChunk) -> dict:
         "effective_to": chunk.effective_to.isoformat() if chunk.effective_to else None,
         "authority_level": chunk.authority_level.value, "fin_enabled": chunk.fin_enabled,
         "copilot_enabled": chunk.copilot_enabled,
+        "section_path": chunk.section_path, "section_title": chunk.section_title,
+        "previous_chunk_id": str(chunk.previous_chunk_id) if chunk.previous_chunk_id else None,
+        "next_chunk_id": str(chunk.next_chunk_id) if chunk.next_chunk_id else None,
         "embedding_profile_id": EMBEDDING_PROFILE.profile_id,
     }
 

@@ -208,6 +208,21 @@ def chunk_text(text: str, max_chars: int = 800, min_chars: int = MIN_CHUNK_CHARS
     return _enforce_floor(chunks, min_chars, max_chars)
 
 
+def _section_metadata(content: str) -> tuple[list[str], str | None]:
+    """Extract the heading breadcrumb prepended to a chunk for retrieval."""
+    first_line = content.split("\n", 1)[0]
+    headings = re.findall(r"#{1,6}\s+(.+?)(?=\s+>\s+#{1,6}\s+|$)", first_line)
+    path = [heading.strip() for heading in headings if heading.strip()]
+    return path, path[-1] if path else None
+
+
+def link_adjacent_chunks(chunks: list[KBChunk]) -> None:
+    """Link chunks from one document so retrieval can expand local context."""
+    for index, chunk in enumerate(chunks):
+        chunk.previous_chunk_id = chunks[index - 1].id if index > 0 else None
+        chunk.next_chunk_id = chunks[index + 1].id if index + 1 < len(chunks) else None
+
+
 def build_chunks(
     *,
     document_id: UUID,
@@ -225,7 +240,7 @@ def build_chunks(
     external_ref: str | None = None,
 ) -> list[KBChunk]:
     now = datetime.now(timezone.utc)
-    return [
+    chunks = [
         KBChunk(
             id=uuid4(),
             document_id=document_id,
@@ -242,6 +257,10 @@ def build_chunks(
             created_at=now,
             fin_enabled=fin_enabled,
             copilot_enabled=copilot_enabled,
+            section_path=_section_metadata(content)[0],
+            section_title=_section_metadata(content)[1],
         )
         for index, content in enumerate(chunk_text(text, max_chars=max_chars))
     ]
+    link_adjacent_chunks(chunks)
+    return chunks

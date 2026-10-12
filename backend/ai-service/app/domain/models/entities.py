@@ -125,6 +125,10 @@ class KBChunk(BaseModel):
     created_at: datetime
     fin_enabled: bool = False
     copilot_enabled: bool = False
+    section_path: list[str] = []
+    section_title: str | None = None
+    previous_chunk_id: UUID | None = None
+    next_chunk_id: UUID | None = None
 
 
 class VerifierVerdict(str, Enum):

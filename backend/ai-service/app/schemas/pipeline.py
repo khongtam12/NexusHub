@@ -129,6 +129,12 @@ class RetrievedChunk(BaseModel):
     authority_level: str
     effective_from: str
     effective_to: str | None = None
+    section_path: list[str] = []
+    section_title: str | None = None
+    previous_chunk_id: UUID | None = None
+    next_chunk_id: UUID | None = None
+    is_contextual: bool = False
+    context_of_chunk_id: UUID | None = None
 
 
 class RetrievalOutput(BaseModel):

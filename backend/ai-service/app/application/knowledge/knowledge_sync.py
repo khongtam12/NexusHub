@@ -8,7 +8,7 @@ from app.infrastructure.http import knowledge_gateway as knowledge_service
 from app.infrastructure.search import opensearch as osc
 from app.infrastructure.vector_store import qdrant as qc
 from app.workers.knowledge_sync_worker import ContentChangedEvent
-from app.domain.knowledge.chunker import build_chunks
+from app.domain.knowledge.chunker import build_chunks, link_adjacent_chunks
 from app.application.knowledge.indexer import (
     SEARCH_INDEX_NAME,
     VECTOR_COLLECTION_NAME,
@@ -16,8 +16,8 @@ from app.application.knowledge.indexer import (
     content_document_id,
     ingest_chunks,
 )
+from app.application.knowledge.ingestion.normalizer import normalize_html
 from app.domain.models.entities import AuthorityLevel, Visibility
-import re
 
 def _parse_java_ts(raw: str) -> datetime:
     return datetime.fromisoformat(raw).replace(tzinfo=timezone.utc)
@@ -39,7 +39,7 @@ async def handle_content_changed(event: ContentChangedEvent) -> None:
     chunks = build_chunks(
         document_id=document_id,
         tenant_id=UUID(event.tenant_id),
-        text=_clean_html(data["body"]),
+        text=normalize_html(data["body"]),
         visibility=Visibility[data["visibility"]],
         owner_id=UUID(data["ownerId"]) if data.get("ownerId") else None,
         effective_from=_parse_java_ts(data["effectiveFrom"]),
@@ -52,6 +52,7 @@ async def handle_content_changed(event: ContentChangedEvent) -> None:
     )
     for chunk in chunks:
         chunk.id = chunk_id(document_id, chunk.chunk_index)
+    link_adjacent_chunks(chunks)
 
     await ingest_chunks(chunks)
 
@@ -80,13 +81,3 @@ async def resync_tenant(tenant_id: str) -> dict:
     return {"resynced": resynced, "skipped": skipped, "failed": failed}
 
 
-def _clean_html(html: str) -> str:
-    if not html:
-        return ""
-    text = html
-    text = re.sub(r'</?li[^>]*>', ' ', text)
-    text = re.sub(r'</?(p|div|h[1-6]|br|tr|ol|ul|table|thead|tbody|tfoot|td|th)[^>]*>', '\n', text)
-    text = re.sub(r'<[^>]+>', '', text)
-    text = text.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
-    text = re.sub(r'\n\s*\n', '\n\n', text)
-    return text.strip()
