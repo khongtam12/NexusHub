@@ -129,6 +129,12 @@ class KBChunk(BaseModel):
     section_title: str | None = None
     previous_chunk_id: UUID | None = None
     next_chunk_id: UUID | None = None
+    content_hash: str | None = None
+    raw_content_hash: str | None = None
+    normalized_content_hash: str | None = None
+    source_version: str | None = None
+    parser_version: str | None = None
+    quality_flags: list[str] = []
 
 
 class VerifierVerdict(str, Enum):

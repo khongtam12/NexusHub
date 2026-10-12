@@ -42,6 +42,12 @@ def _payload(chunk: KBChunk) -> dict:
         "section_path": chunk.section_path, "section_title": chunk.section_title,
         "previous_chunk_id": str(chunk.previous_chunk_id) if chunk.previous_chunk_id else None,
         "next_chunk_id": str(chunk.next_chunk_id) if chunk.next_chunk_id else None,
+        "content_hash": chunk.content_hash,
+        "raw_content_hash": chunk.raw_content_hash,
+        "normalized_content_hash": chunk.normalized_content_hash,
+        "source_version": chunk.source_version,
+        "parser_version": chunk.parser_version,
+        "quality_flags": chunk.quality_flags,
         "embedding_profile_id": EMBEDDING_PROFILE.profile_id,
     }
 
