@@ -133,6 +133,8 @@ class RetrievedChunk(BaseModel):
     section_title: str | None = None
     previous_chunk_id: UUID | None = None
     next_chunk_id: UUID | None = None
+    is_contextual: bool = False
+    context_of_chunk_id: UUID | None = None
 
 
 class RetrievalOutput(BaseModel):

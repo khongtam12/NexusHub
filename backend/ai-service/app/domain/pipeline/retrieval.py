@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 
 from app.infrastructure.llm import gateway as llm_gateway
@@ -15,6 +16,9 @@ CANDIDATE_LIMIT = 20
 RERANK_CANDIDATES = 12
 RESULT_LIMIT = 5
 MMR_LAMBDA = 0.70
+CONTEXT_EXPANSION_LIMIT = 2
+CONTEXT_SCORE_DISCOUNT = 0.001
+logger = logging.getLogger(__name__)
 AUTHORITY_BONUS = {
     "OFFICIAL_POLICY": 0.04,
     "PRODUCT_DOC": 0.02,
@@ -89,6 +93,51 @@ def _select_diverse_candidates(
     return sorted(selected, key=lambda item: item[2], reverse=True)
 
 
+def _eligible_section_context(
+    primary: list[tuple[dict, float, float]], fetched: list[dict], limit: int
+) -> list[tuple[dict, float, str]]:
+    """Keep only neighbouring chunks from the same document and section."""
+    by_id = {item["id"]: item for item in fetched}
+    primary_ids = {item[0]["id"] for item in primary}
+    seen_ids = set(primary_ids)
+    context: list[tuple[dict, float, str]] = []
+
+    for item, _raw_score, score in primary:
+        for field in ("previous_chunk_id", "next_chunk_id"):
+            neighbour_id = item.get(field)
+            neighbour = by_id.get(neighbour_id)
+            if (
+                neighbour is None
+                or neighbour_id in seen_ids
+                or neighbour.get("tenant_id") != item.get("tenant_id")
+                or neighbour.get("document_id") != item.get("document_id")
+                or neighbour.get("section_path", []) != item.get("section_path", [])
+            ):
+                continue
+            context.append((neighbour, score - CONTEXT_SCORE_DISCOUNT, item["id"]))
+            seen_ids.add(neighbour_id)
+            if len(context) >= limit:
+                return context
+    return context
+
+
+async def _expand_section_context(primary: list[tuple[dict, float, float]]) -> list[tuple[dict, float, str]]:
+    neighbour_ids = [
+        neighbour_id
+        for item, _raw_score, _score in primary
+        for neighbour_id in (item.get("previous_chunk_id"), item.get("next_chunk_id"))
+        if neighbour_id
+    ]
+    if not neighbour_ids:
+        return []
+    try:
+        fetched = await qc.get_by_ids(VECTOR_COLLECTION_NAME, list(dict.fromkeys(neighbour_ids)))
+    except Exception:
+        logger.warning("context expansion skipped because neighbour lookup failed", exc_info=True)
+        return []
+    return _eligible_section_context(primary, fetched, CONTEXT_EXPANSION_LIMIT)
+
+
 async def run(data: RetrievalInput) -> RetrievalOutput:
     query_vector = await llm_gateway.embed_text(data.query, llm_gateway.EmbeddingTaskType.QUERY)
     owner_id = str(data.owner_id) if data.owner_id else None
@@ -120,6 +169,16 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
 
     reranked = _rank_candidates(candidates, scores)
     top = _select_diverse_candidates(reranked, RESULT_LIMIT)
+    context = await _expand_section_context(top)
+
+    result_items = [
+        (item, score, False, None)
+        for item, _raw_score, score in top
+    ] + [
+        (item, score, True, context_of_chunk_id)
+        for item, score, context_of_chunk_id in context
+    ]
+    result_items.sort(key=lambda item: item[1], reverse=True)
 
     chunks = [
         RetrievedChunk(
@@ -134,8 +193,10 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
             section_title=item.get("section_title"),
             previous_chunk_id=item.get("previous_chunk_id"),
             next_chunk_id=item.get("next_chunk_id"),
+            is_contextual=is_contextual,
+            context_of_chunk_id=context_of_chunk_id,
         )
-        for item, _raw_score, score in top
+        for item, score, is_contextual, context_of_chunk_id in result_items
     ]
 
     return RetrievalOutput(chunks=chunks, reformulate_count=0)

@@ -38,6 +38,18 @@ async def upsert_chunks(collection_name: str, points: list[models.PointStruct]) 
     await client.upsert(collection_name=collection_name, points=points, wait=True)
 
 
+async def get_by_ids(collection_name: str, point_ids: list[str]) -> list[dict]:
+    """Fetch known chunk IDs for local context expansion after filtered search."""
+    if not point_ids:
+        return []
+    points = await client.retrieve(
+        collection_name=collection_name,
+        ids=point_ids,
+        with_payload=True,
+    )
+    return [{"id": str(point.id), **(point.payload or {})} for point in points]
+
+
 async def delete_by_document(collection_name: str, document_id: str) -> None:
     await client.delete(
         collection_name=collection_name,
