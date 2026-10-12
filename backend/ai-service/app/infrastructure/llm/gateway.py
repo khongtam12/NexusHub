@@ -182,13 +182,28 @@ async def score_pairs(query: str, documents: list[str]) -> list[float]:
     route = ROLE_ROUTES[Role.RERANKER][0]
     adapter_for(route, Capability.RERANK)
     reranker = _RERANKERS[route.provider]
-    started_at = perf_counter()
-    scores = await reranker(route.model, query, documents)
-    logger.info(
-        "rerank call succeeded provider=%s model=%s documents=%s latency_ms=%s",
-        route.provider.value,
-        route.model,
-        len(documents),
-        round((perf_counter() - started_at) * 1000),
-    )
-    return scores
+    last_error: Exception | None = None
+    for attempt in range(1, _MAX_RETRIES_PER_PROVIDER + 1):
+        started_at = perf_counter()
+        try:
+            scores = await reranker(route.model, query, documents)
+            logger.info(
+                "rerank call succeeded provider=%s model=%s documents=%s attempt=%s latency_ms=%s",
+                route.provider.value, route.model, len(documents), attempt,
+                round((perf_counter() - started_at) * 1000),
+            )
+            return scores
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code not in _RETRIABLE_STATUS:
+                raise
+            last_error = exc
+        except httpx.TimeoutException as exc:
+            last_error = exc
+        logger.warning(
+            "rerank call failed provider=%s model=%s attempt=%s latency_ms=%s",
+            route.provider.value, route.model, attempt, round((perf_counter() - started_at) * 1000),
+            exc_info=True,
+        )
+        if attempt < _MAX_RETRIES_PER_PROVIDER:
+            await asyncio.sleep(_RETRY_DELAY_SECONDS * (2 ** (attempt - 1)))
+    raise last_error or RuntimeError("Reranker failed without an exception")

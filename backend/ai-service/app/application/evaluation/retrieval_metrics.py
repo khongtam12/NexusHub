@@ -9,7 +9,19 @@ from math import log2
 def _top_k(items: Sequence[str], k: int) -> list[str]:
     if k < 1:
         raise ValueError("k must be greater than zero")
-    return list(items[:k])
+    # Retrieval returns chunks, while these are document-level metrics. A
+    # document may therefore appear several times and must not receive more
+    # than one relevance credit in the ranked list.
+    unique_items: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        if item in seen:
+            continue
+        seen.add(item)
+        unique_items.append(item)
+        if len(unique_items) == k:
+            break
+    return unique_items
 
 
 def recall_at_k(retrieved_document_ids: Sequence[str], expected_document_ids: Iterable[str], k: int) -> float:

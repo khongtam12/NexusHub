@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 
@@ -10,6 +11,7 @@ from app.infrastructure.vector_store import qdrant as qc
 from app.application.knowledge.indexer import SEARCH_INDEX_NAME, VECTOR_COLLECTION_NAME
 from app.infrastructure.llm.routing import EMBEDDING_PROFILE
 from app.schemas.pipeline import RetrievalInput, RetrievalOutput, RetrievedChunk
+from app.domain.pipeline.query_rewrite import build_retrieval_queries
 
 RRF_K = 60
 CANDIDATE_LIMIT = 20
@@ -139,32 +141,33 @@ async def _expand_section_context(primary: list[tuple[dict, float, float]]) -> l
 
 
 async def run(data: RetrievalInput) -> RetrievalOutput:
-    query_vector = await llm_gateway.embed_text(data.query, llm_gateway.EmbeddingTaskType.QUERY)
+    retrieval_queries = build_retrieval_queries(data.query, data.max_reformulate)
+    query_vectors = await asyncio.gather(
+        *(llm_gateway.embed_text(query, llm_gateway.EmbeddingTaskType.QUERY) for query in retrieval_queries)
+    )
     owner_id = str(data.owner_id) if data.owner_id else None
 
-    vector_results = await qc.search(
-        VECTOR_COLLECTION_NAME,
-        query_vector,
-        tenant_id=str(data.tenant_id),
-        visibility_allowed=data.visibility_allowed,
-        now_ts=data.now_ts,
-        owner_id=owner_id,
-        limit=CANDIDATE_LIMIT,
-        channel=data.channel,
-        embedding_profile_id=EMBEDDING_PROFILE.profile_id,
-    )
-    bm25_results = await osc.search(
-        SEARCH_INDEX_NAME,
-        data.query,
-        tenant_id=str(data.tenant_id),
-        visibility_allowed=data.visibility_allowed,
-        now_ts=data.now_ts,
-        owner_id=owner_id,
-        limit=CANDIDATE_LIMIT,
-        channel=data.channel,
+    async def search_one(query: str, query_vector: list[float]) -> tuple[list[dict], list[dict]]:
+        vector_results, bm25_results = await asyncio.gather(
+            qc.search(
+                VECTOR_COLLECTION_NAME, query_vector, tenant_id=str(data.tenant_id),
+                visibility_allowed=data.visibility_allowed, now_ts=data.now_ts, owner_id=owner_id,
+                limit=CANDIDATE_LIMIT, channel=data.channel,
+                embedding_profile_id=EMBEDDING_PROFILE.profile_id,
+            ),
+            osc.search(
+                SEARCH_INDEX_NAME, query, tenant_id=str(data.tenant_id),
+                visibility_allowed=data.visibility_allowed, now_ts=data.now_ts, owner_id=owner_id,
+                limit=CANDIDATE_LIMIT, channel=data.channel,
+            ),
+        )
+        return vector_results, bm25_results
+
+    search_results = await asyncio.gather(
+        *(search_one(query, vector) for query, vector in zip(retrieval_queries, query_vectors, strict=True))
     )
 
-    candidates = _rrf_fuse(vector_results, bm25_results)[:RERANK_CANDIDATES]
+    candidates = _rrf_fuse(*(ranked for pair in search_results for ranked in pair))[:RERANK_CANDIDATES]
     scores = await llm_gateway.score_pairs(data.query, [c["content"] for c in candidates])
 
     reranked = _rank_candidates(candidates, scores)
@@ -199,4 +202,4 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
         for item, score, is_contextual, context_of_chunk_id in result_items
     ]
 
-    return RetrievalOutput(chunks=chunks, reformulate_count=0)
+    return RetrievalOutput(chunks=chunks, reformulate_count=len(retrieval_queries) - 1)
