@@ -1,6 +1,8 @@
 
 from __future__ import annotations
 
+import re
+
 from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.search import opensearch as osc
 from app.infrastructure.vector_store import qdrant as qc
@@ -12,6 +14,7 @@ RRF_K = 60
 CANDIDATE_LIMIT = 20
 RERANK_CANDIDATES = 12
 RESULT_LIMIT = 5
+MMR_LAMBDA = 0.70
 AUTHORITY_BONUS = {
     "OFFICIAL_POLICY": 0.04,
     "PRODUCT_DOC": 0.02,
@@ -46,6 +49,46 @@ def _rank_candidates(candidates: list[dict], raw_scores: list[float]) -> list[tu
     return sorted(ranked, key=lambda item: item[2], reverse=True)
 
 
+def _content_terms(content: str) -> set[str]:
+    return set(re.findall(r"\w+", content.lower(), flags=re.UNICODE))
+
+
+def _lexical_similarity(left: str, right: str) -> float:
+    """Jaccard similarity used as a lightweight duplicate penalty for MMR."""
+    left_terms = _content_terms(left)
+    right_terms = _content_terms(right)
+    union = left_terms | right_terms
+    return len(left_terms & right_terms) / len(union) if union else 0.0
+
+
+def _select_diverse_candidates(
+    ranked: list[tuple[dict, float, float]], limit: int
+) -> list[tuple[dict, float, float]]:
+    """Apply MMR-style selection to avoid redundant chunks in LLM context."""
+    remaining = list(ranked)
+    selected: list[tuple[dict, float, float]] = []
+
+    while remaining and len(selected) < limit:
+        if not selected:
+            selected.append(remaining.pop(0))
+            continue
+
+        def mmr_score(candidate: tuple[dict, float, float]) -> float:
+            max_similarity = max(
+                _lexical_similarity(candidate[0]["content"], chosen[0]["content"])
+                for chosen in selected
+            )
+            return MMR_LAMBDA * candidate[2] - (1 - MMR_LAMBDA) * max_similarity
+
+        best = max(remaining, key=mmr_score)
+        selected.append(best)
+        remaining.remove(best)
+
+    # Preserve descending relevance order for downstream consumers while the
+    # selected set itself remains diversity-aware.
+    return sorted(selected, key=lambda item: item[2], reverse=True)
+
+
 async def run(data: RetrievalInput) -> RetrievalOutput:
     query_vector = await llm_gateway.embed_text(data.query, llm_gateway.EmbeddingTaskType.QUERY)
     owner_id = str(data.owner_id) if data.owner_id else None
@@ -76,7 +119,7 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
     scores = await llm_gateway.score_pairs(data.query, [c["content"] for c in candidates])
 
     reranked = _rank_candidates(candidates, scores)
-    top = reranked[:RESULT_LIMIT]
+    top = _select_diverse_candidates(reranked, RESULT_LIMIT)
 
     chunks = [
         RetrievedChunk(
