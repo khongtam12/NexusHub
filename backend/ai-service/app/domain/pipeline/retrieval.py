@@ -66,6 +66,10 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
             authority_level=item["authority_level"],
             effective_from=item["effective_from"],
             effective_to=item.get("effective_to"),
+            section_path=item.get("section_path", []),
+            section_title=item.get("section_title"),
+            previous_chunk_id=item.get("previous_chunk_id"),
+            next_chunk_id=item.get("next_chunk_id"),
         )
         for item, score in top
     ]
