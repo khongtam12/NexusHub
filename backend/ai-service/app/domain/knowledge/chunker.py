@@ -244,6 +244,8 @@ def build_chunks(
     source_version: str | None = None,
     parser_version: str | None = None,
     quality_flags: list[str] | None = None,
+    index_version: str | None = None,
+    is_active: bool = True,
 ) -> list[KBChunk]:
     now = datetime.now(timezone.utc)
     chunks = [
@@ -271,6 +273,8 @@ def build_chunks(
             source_version=source_version,
             parser_version=parser_version,
             quality_flags=quality_flags or [],
+            index_version=index_version,
+            is_active=is_active,
         )
         for index, content in enumerate(chunk_text(text, max_chars=max_chars))
     ]

@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timezone
 from uuid import UUID
@@ -19,6 +20,7 @@ from app.application.knowledge.indexer import (
 )
 from app.application.knowledge.ingestion.normalizer import normalize_html
 from app.application.knowledge.ingestion.quality_gate import assess_document
+from app.application.knowledge.ingestion.versioning import new_index_version, validate_index_counts
 from app.domain.models.entities import AuthorityLevel, Visibility
 
 logger = logging.getLogger(__name__)
@@ -48,8 +50,7 @@ async def handle_content_changed(event: ContentChangedEvent) -> None:
         )
         return
 
-    await qc.delete_by_document(VECTOR_COLLECTION_NAME, str(document_id))
-    await osc.delete_by_document(SEARCH_INDEX_NAME, str(document_id))
+    index_version = new_index_version()
 
     chunks = build_chunks(
         document_id=document_id,
@@ -69,12 +70,34 @@ async def handle_content_changed(event: ContentChangedEvent) -> None:
         source_version=str(data.get("updatedAt") or data.get("version") or quality.normalized_content_hash[:12]),
         parser_version=quality.parser_version,
         quality_flags=list(quality.flags),
+        index_version=index_version,
+        is_active=False,
     )
     for chunk in chunks:
-        chunk.id = chunk_id(document_id, chunk.chunk_index)
+        chunk.id = chunk_id(document_id, chunk.chunk_index, index_version)
     link_adjacent_chunks(chunks)
 
     await ingest_chunks(chunks)
+    vector_count, lexical_count = await asyncio.gather(
+        qc.count_by_document_version(VECTOR_COLLECTION_NAME, str(document_id), index_version),
+        osc.count_by_document_version(SEARCH_INDEX_NAME, str(document_id), index_version),
+    )
+    validate_index_counts(len(chunks), vector_count, lexical_count)
+
+    # Activate the validated replacement first. This briefly permits both versions,
+    # which is safe; deactivating first would create a customer-visible retrieval gap.
+    await asyncio.gather(
+        qc.set_version_active(VECTOR_COLLECTION_NAME, str(document_id), index_version, True),
+        osc.set_version_active(SEARCH_INDEX_NAME, str(document_id), index_version, True),
+    )
+    await asyncio.gather(
+        qc.set_other_versions_inactive(VECTOR_COLLECTION_NAME, str(document_id), index_version),
+        osc.set_other_versions_inactive(SEARCH_INDEX_NAME, str(document_id), index_version),
+    )
+    await asyncio.gather(
+        qc.delete_inactive_by_document(VECTOR_COLLECTION_NAME, str(document_id)),
+        osc.delete_inactive_by_document(SEARCH_INDEX_NAME, str(document_id)),
+    )
 
 
 async def resync_tenant(tenant_id: str) -> dict:

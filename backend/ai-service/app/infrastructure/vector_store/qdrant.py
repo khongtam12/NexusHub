@@ -62,6 +62,68 @@ async def delete_by_document(collection_name: str, document_id: str) -> None:
     )
 
 
+def _document_version_filter(document_id: str, index_version: str) -> models.Filter:
+    return models.Filter(
+        must=[
+            models.FieldCondition(key="document_id", match=models.MatchValue(value=document_id)),
+            models.FieldCondition(key="index_version", match=models.MatchValue(value=index_version)),
+        ]
+    )
+
+
+async def count_by_document_version(
+    collection_name: str, document_id: str, index_version: str
+) -> int:
+    result = await client.count(
+        collection_name=collection_name,
+        count_filter=_document_version_filter(document_id, index_version),
+        exact=True,
+    )
+    return result.count
+
+
+async def set_version_active(
+    collection_name: str, document_id: str, index_version: str, active: bool
+) -> None:
+    await client.set_payload(
+        collection_name=collection_name,
+        payload={"is_active": active},
+        points=models.FilterSelector(filter=_document_version_filter(document_id, index_version)),
+        wait=True,
+    )
+
+
+async def set_other_versions_inactive(
+    collection_name: str, document_id: str, active_version: str
+) -> None:
+    selector = models.FilterSelector(
+        filter=models.Filter(
+            must=[models.FieldCondition(key="document_id", match=models.MatchValue(value=document_id))],
+            must_not=[
+                models.FieldCondition(key="index_version", match=models.MatchValue(value=active_version))
+            ],
+        )
+    )
+    await client.set_payload(
+        collection_name=collection_name, payload={"is_active": False}, points=selector, wait=True
+    )
+
+
+async def delete_inactive_by_document(collection_name: str, document_id: str) -> None:
+    await client.delete(
+        collection_name=collection_name,
+        points_selector=models.FilterSelector(
+            filter=models.Filter(
+                must=[
+                    models.FieldCondition(key="document_id", match=models.MatchValue(value=document_id)),
+                    models.FieldCondition(key="is_active", match=models.MatchValue(value=False)),
+                ]
+            )
+        ),
+        wait=True,
+    )
+
+
 def _visibility_filter(
     tenant_id: str,
     visibility_allowed: list[str],
@@ -89,6 +151,12 @@ def _visibility_filter(
         )
     must.extend(
         [
+            models.Filter(
+                should=[
+                    models.FieldCondition(key="is_active", match=models.MatchValue(value=True)),
+                    models.IsNullCondition(is_null=models.PayloadField(key="is_active")),
+                ]
+            ),
             models.Filter(
                 should=[
                     models.IsNullCondition(is_null=models.PayloadField(key="effective_from")),

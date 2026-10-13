@@ -135,6 +135,8 @@ class KBChunk(BaseModel):
     source_version: str | None = None
     parser_version: str | None = None
     quality_flags: list[str] = []
+    index_version: str | None = None
+    is_active: bool = True
 
 
 class VerifierVerdict(str, Enum):
