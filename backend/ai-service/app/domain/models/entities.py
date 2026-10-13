@@ -137,6 +137,7 @@ class KBChunk(BaseModel):
     quality_flags: list[str] = []
     index_version: str | None = None
     is_active: bool = True
+    source_image_count: int = 0
 
 
 class VerifierVerdict(str, Enum):

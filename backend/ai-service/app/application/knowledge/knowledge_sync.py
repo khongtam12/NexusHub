@@ -9,6 +9,8 @@ from uuid import UUID
 from app.infrastructure.http import knowledge_gateway as knowledge_service
 from app.infrastructure.search import opensearch as osc
 from app.infrastructure.vector_store import qdrant as qc
+from app.infrastructure.cache import verified_answers
+from app.config.settings import settings
 from app.workers.knowledge_sync_worker import ContentChangedEvent
 from app.domain.knowledge.chunker import build_chunks, link_adjacent_chunks
 from app.application.knowledge.indexer import (
@@ -19,11 +21,22 @@ from app.application.knowledge.indexer import (
     ingest_chunks,
 )
 from app.application.knowledge.ingestion.normalizer import normalize_html
+from app.application.knowledge.ingestion.multimodal import append_image_context, image_context_from_content
 from app.application.knowledge.ingestion.quality_gate import assess_document
 from app.application.knowledge.ingestion.versioning import new_index_version, validate_index_counts
 from app.domain.models.entities import AuthorityLevel, Visibility
 
 logger = logging.getLogger(__name__)
+
+
+async def _invalidate_verified_answers(tenant_id: str) -> None:
+    if not settings.verified_answer_cache_enabled:
+        return
+    try:
+        await verified_answers.invalidate_tenant(UUID(tenant_id))
+    except Exception:
+        # Cache must never make an otherwise correct knowledge publish fail.
+        logger.warning("verified-answer cache invalidation failed tenant_id=%s", tenant_id, exc_info=True)
 
 def _parse_java_ts(raw: str) -> datetime:
     return datetime.fromisoformat(raw).replace(tzinfo=timezone.utc)
@@ -37,11 +50,14 @@ async def handle_content_changed(event: ContentChangedEvent) -> None:
     if event.action != "PUBLISHED" or not (event.fin_enabled or event.copilot_enabled):
         await qc.delete_by_document(VECTOR_COLLECTION_NAME, str(document_id))
         await osc.delete_by_document(SEARCH_INDEX_NAME, str(document_id))
+        await _invalidate_verified_answers(event.tenant_id)
         return
 
     data = await knowledge_service.get_content(event.content_id, event.tenant_id)
     raw_content = data["body"]
     normalized_content = normalize_html(raw_content)
+    image_context = image_context_from_content(raw_content, data.get("attachments") or ())
+    normalized_content = append_image_context(normalized_content, image_context)
     quality = assess_document(raw_content, normalized_content)
     if not quality.indexable:
         logger.warning(
@@ -69,9 +85,13 @@ async def handle_content_changed(event: ContentChangedEvent) -> None:
         normalized_content_hash=quality.normalized_content_hash,
         source_version=str(data.get("updatedAt") or data.get("version") or quality.normalized_content_hash[:12]),
         parser_version=quality.parser_version,
-        quality_flags=list(quality.flags),
+        quality_flags=[
+            *quality.flags,
+            *(["IMAGE_TEXT_UNAVAILABLE"] if image_context.missing_text_count else []),
+        ],
         index_version=index_version,
         is_active=False,
+        source_image_count=image_context.image_count,
     )
     for chunk in chunks:
         chunk.id = chunk_id(document_id, chunk.chunk_index, index_version)
@@ -98,6 +118,7 @@ async def handle_content_changed(event: ContentChangedEvent) -> None:
         qc.delete_inactive_by_document(VECTOR_COLLECTION_NAME, str(document_id)),
         osc.delete_inactive_by_document(SEARCH_INDEX_NAME, str(document_id)),
     )
+    await _invalidate_verified_answers(event.tenant_id)
 
 
 async def resync_tenant(tenant_id: str) -> dict:

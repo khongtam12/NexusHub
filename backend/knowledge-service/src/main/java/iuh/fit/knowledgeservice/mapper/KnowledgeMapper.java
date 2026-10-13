@@ -22,6 +22,7 @@ public interface KnowledgeMapper {
 
     @Mapping(target = "hasPendingChange", expression = "java(content.getPendingHash() != null)")
     @Mapping(target = "folderId", source = "folder.id")
+    @Mapping(target = "attachments", ignore = true)
     ContentResponse toContentResponse(KnowledgeContent content);
 
     @Mapping(target = "hasPendingChange", expression = "java(content.getPendingHash() != null)")

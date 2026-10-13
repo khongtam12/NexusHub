@@ -51,6 +51,7 @@ def _payload(chunk: KBChunk) -> dict:
         "quality_flags": chunk.quality_flags,
         "index_version": chunk.index_version,
         "is_active": chunk.is_active,
+        "source_image_count": chunk.source_image_count,
         "embedding_profile_id": EMBEDDING_PROFILE.profile_id,
     }
 

@@ -39,6 +39,7 @@ _INDEX_BODY = {
             "quality_flags": {"type": "keyword"},
             "index_version": {"type": "keyword"},
             "is_active": {"type": "boolean"},
+            "source_image_count": {"type": "integer"},
             "effective_from": {"type": "date"},
             "effective_to": {"type": "date"},
             "authority_level": {"type": "keyword"},

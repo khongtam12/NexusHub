@@ -21,11 +21,18 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.StreamSupport;
+
+import iuh.fit.knowledgeservice.dto.response.MediaAttachmentResponse;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class MediaMirrorService {
+
+    private static final Pattern PDF_PAGE_ORIGIN = Pattern.compile("pdf-page-(\\d+)");
 
     private final MediaAssetRepository assetRepository;
     private final ContentMediaRepository contentMediaRepository;
@@ -94,6 +101,41 @@ public class MediaMirrorService {
                         .build());
             }
         }
+    }
+
+    @Transactional(readOnly = true)
+    public List<MediaAttachmentResponse> listAttachments(String contentId) {
+        List<String> assetIds = contentMediaRepository.findByContentId(contentId).stream()
+                .map(ContentMedia::getAssetId)
+                .distinct()
+                .toList();
+        if (assetIds.isEmpty()) {
+            return List.of();
+        }
+        return StreamSupport.stream(assetRepository.findAllById(assetIds).spliterator(), false)
+                .map(asset -> MediaAttachmentResponse.builder()
+                        .id(asset.getId())
+                        .fileName(fileName(asset))
+                        .contentType(asset.getContentType())
+                        .url(asset.getPublicUrl())
+                        .pageNumber(pdfPageNumber(asset.getOriginUrl()))
+                        // OCR is deliberately not claimed until an async OCR worker writes it.
+                        .extractionStatus("OCR_NOT_REQUESTED")
+                        .build())
+                .toList();
+    }
+
+    private static Integer pdfPageNumber(String originUrl) {
+        if (originUrl == null) {
+            return null;
+        }
+        Matcher matcher = PDF_PAGE_ORIGIN.matcher(originUrl);
+        return matcher.matches() ? Integer.valueOf(matcher.group(1)) : null;
+    }
+
+    private static String fileName(MediaAsset asset) {
+        Integer pageNumber = pdfPageNumber(asset.getOriginUrl());
+        return pageNumber == null ? "knowledge-image" : "pdf-page-" + pageNumber + ".png";
     }
 
     @Transactional

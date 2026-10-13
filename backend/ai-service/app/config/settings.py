@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     port: int = 8090
 
     redis_addr: str = "redis:6379"
+    verified_answer_cache_enabled: bool = Field(
+        default=False, validation_alias="VERIFIED_ANSWER_CACHE_ENABLED"
+    )
+    verified_answer_cache_ttl_seconds: int = Field(
+        default=86400, validation_alias="VERIFIED_ANSWER_CACHE_TTL_SECONDS"
+    )
 
     contact_service_base_url: str = "http://contact-service:8089"
     conversation_service_base_url: str = "http://conversation-service:8086"
