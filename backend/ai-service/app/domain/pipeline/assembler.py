@@ -63,6 +63,16 @@ async def run(data: AssemblerInput) -> AssemblerOutput:
                 continue
             citations_rendered.append(c.chunk_id)
 
+    cited_chunk_ids = set(citations_rendered)
+    attachments = []
+    seen_asset_ids: set[str] = set()
+    for task in data.tasks:
+        for attachment in task.attachments:
+            if attachment.source_chunk_id not in cited_chunk_ids or attachment.asset_id in seen_asset_ids:
+                continue
+            seen_asset_ids.add(attachment.asset_id)
+            attachments.append(attachment)
+
     per_task_status_shown = {str(t.task_id): t.status for t in data.tasks}
 
     parts = [t.result_or_hedge for t in data.tasks if t.result_or_hedge]
@@ -75,4 +85,5 @@ async def run(data: AssemblerInput) -> AssemblerOutput:
         final_text=final_text,
         per_task_status_shown=per_task_status_shown,
         citations_rendered=citations_rendered,
+        attachments=attachments,
     )

@@ -52,6 +52,7 @@ def _payload(chunk: KBChunk) -> dict:
         "index_version": chunk.index_version,
         "is_active": chunk.is_active,
         "source_image_count": chunk.source_image_count,
+        "media_references": [reference.model_dump(mode="json") for reference in chunk.media_references],
         "embedding_profile_id": EMBEDDING_PROFILE.profile_id,
     }
 

@@ -7,6 +7,8 @@ from html.parser import HTMLParser
 import re
 from typing import Any, Iterable
 
+from app.domain.models.entities import MediaReference
+
 
 _MARKDOWN_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 _IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg")
@@ -96,3 +98,43 @@ def append_image_context(normalized_text: str, image_context: ImageContext) -> s
     if not image_context.text:
         return normalized_text
     return f"{normalized_text.rstrip()}\n\n{image_context.text}".strip()
+
+
+_PDF_PAGE_RE = re.compile(r"^PDF page\s+(\d+)$", re.IGNORECASE)
+
+
+def media_references_for_section(
+    section_path: Iterable[str], attachments: Iterable[dict[str, Any]]
+) -> list[MediaReference]:
+
+    page_number = next(
+        (int(match.group(1)) for item in reversed(list(section_path))
+         if (match := _PDF_PAGE_RE.match(item.strip()))),
+        None,
+    )
+    if page_number is None:
+        return []
+
+    references: list[MediaReference] = []
+    for attachment in attachments:
+        try:
+            attachment_page = int(attachment.get("pageNumber"))
+        except (TypeError, ValueError):
+            continue
+        if not _is_image_attachment(attachment) or attachment_page != page_number:
+            continue
+        asset_id = str(attachment.get("id") or "").strip()
+        url = str(attachment.get("url") or "").strip()
+        content_type = str(attachment.get("contentType") or attachment.get("mimeType") or "").strip()
+        if not (asset_id and url and content_type):
+            continue
+        references.append(MediaReference(
+            asset_id=asset_id,
+            url=url,
+            content_type=content_type,
+            label=str(attachment.get("fileName") or attachment.get("caption") or "").strip() or None,
+            page_number=page_number,
+            source_locator=str(attachment.get("sourceLocator") or "").strip() or None,
+            confidence=0.90,
+        ))
+    return references

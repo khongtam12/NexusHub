@@ -108,6 +108,17 @@ class AuthorityLevel(str, Enum):
     EXTERNAL_CONTRIBUTED = "EXTERNAL_CONTRIBUTED"
 
 
+class MediaReference(BaseModel):
+
+    asset_id: str
+    url: str
+    content_type: str
+    label: str | None = None
+    page_number: int | None = None
+    source_locator: str | None = None
+    confidence: float = 0.0
+
+
 class KBChunk(BaseModel):
     id: UUID
     document_id: UUID
@@ -138,6 +149,7 @@ class KBChunk(BaseModel):
     index_version: str | None = None
     is_active: bool = True
     source_image_count: int = 0
+    media_references: list[MediaReference] = []
 
 
 class VerifierVerdict(str, Enum):

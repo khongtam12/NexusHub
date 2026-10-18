@@ -16,7 +16,7 @@ func NewRealtimeService(hub *realtime.Hub) *RealtimeService {
 	return &RealtimeService{hub: hub}
 }
 
-func (s *RealtimeService) BroadcastMessageCreated(msgID, channelMessageID, conversationID, workspaceID, content, contentHTML, senderType, senderID, subject, messageType string, direction string, reply *domain.Reply, attachments []domain.Attachment, isInternal bool, mentionedAgentIDs []string) {
+func (s *RealtimeService) BroadcastMessageCreated(msgID, channelMessageID, conversationID, workspaceID, content, contentHTML, senderType, senderID, subject, messageType string, direction string, reply *domain.Reply, attachments []domain.Attachment, payload map[string]interface{}, isInternal bool, mentionedAgentIDs []string) {
 	event := dto.RealtimeEvent{
 		Type:        "message.created",
 		Scope:       "conversation",
@@ -43,6 +43,7 @@ func (s *RealtimeService) BroadcastMessageCreated(msgID, channelMessageID, conve
 			"direction":          direction,
 			"reply":              reply,
 			"attachments":        attachments,
+			"payload":            payload,
 			"isInternal":         isInternal,
 			"is_internal":        isInternal,
 			"mentionedAgentIds":  mentionedAgentIDs,

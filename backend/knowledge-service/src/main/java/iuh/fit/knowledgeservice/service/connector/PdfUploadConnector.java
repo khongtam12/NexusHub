@@ -119,7 +119,7 @@ public class PdfUploadConnector implements SourceConnector {
             }
 
             Set<String> repeatedLines = findRepeatedLines(linesByPage, pageCount);
-            return joinIntoParagraphs(linesByPage, repeatedLines);
+            return joinIntoPageSections(linesByPage, repeatedLines);
         }
     }
 
@@ -137,10 +137,11 @@ public class PdfUploadConnector implements SourceConnector {
                 .collect(Collectors.toCollection(HashSet::new));
     }
 
-    private static String joinIntoParagraphs(List<List<String>> linesByPage, Set<String> repeatedLines) {
+    private static String joinIntoPageSections(List<List<String>> linesByPage, Set<String> repeatedLines) {
         StringBuilder result = new StringBuilder();
-        StringBuilder paragraph = new StringBuilder();
-        for (List<String> lines : linesByPage) {
+        for (int pageIndex = 0; pageIndex < linesByPage.size(); pageIndex++) {
+            List<String> lines = linesByPage.get(pageIndex);
+            StringBuilder paragraph = new StringBuilder();
             for (String line : lines) {
                 if (repeatedLines.contains(line)) {
                     continue;
@@ -150,15 +151,24 @@ public class PdfUploadConnector implements SourceConnector {
                 }
                 paragraph.append(line);
                 if (endsSentence(line)) {
+                    appendPageHeadingIfNeeded(result, pageIndex + 1);
                     result.append(paragraph).append("\n\n");
                     paragraph.setLength(0);
                 }
             }
-        }
-        if (!paragraph.isEmpty()) {
-            result.append(paragraph);
+            if (!paragraph.isEmpty()) {
+                appendPageHeadingIfNeeded(result, pageIndex + 1);
+                result.append(paragraph).append("\n\n");
+            }
         }
         return result.toString().strip();
+    }
+
+    private static void appendPageHeadingIfNeeded(StringBuilder result, int pageNumber) {
+        String heading = "## PDF page " + pageNumber;
+        if (result.indexOf(heading) < 0) {
+            result.append(heading).append("\n\n");
+        }
     }
 
     private static boolean endsSentence(String line) {

@@ -12,7 +12,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from app.domain.models.entities import Track, Urgency, VerifierVerdict
+from app.domain.models.entities import MediaReference, Track, Urgency, VerifierVerdict
 
 
 
@@ -135,6 +135,7 @@ class RetrievedChunk(BaseModel):
     next_chunk_id: UUID | None = None
     is_contextual: bool = False
     context_of_chunk_id: UUID | None = None
+    media_references: list[MediaReference] = []
 
 
 class RetrievalOutput(BaseModel):
@@ -286,11 +287,24 @@ class CitationForAssembly(BaseModel):
     effective_to: str | None = None
 
 
+class AnswerAttachment(BaseModel):
+
+    asset_id: str
+    url: str
+    content_type: str
+    label: str | None = None
+    page_number: int | None = None
+    source_locator: str | None = None
+    source_chunk_id: UUID
+    confidence: float
+
+
 class TaskResultForAssembly(BaseModel):
     task_id: UUID
     status: str
     result_or_hedge: str
     citations: list[CitationForAssembly] = []
+    attachments: list[AnswerAttachment] = []
 
 
 class AssemblerInput(BaseModel):
@@ -302,3 +316,4 @@ class AssemblerOutput(BaseModel):
     final_text: str
     per_task_status_shown: dict[str, str]
     citations_rendered: list[UUID] = []
+    attachments: list[AnswerAttachment] = []

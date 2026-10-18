@@ -21,7 +21,9 @@ from app.application.knowledge.indexer import (
     ingest_chunks,
 )
 from app.application.knowledge.ingestion.normalizer import normalize_html
-from app.application.knowledge.ingestion.multimodal import append_image_context, image_context_from_content
+from app.application.knowledge.ingestion.multimodal import (
+    append_image_context, image_context_from_content, media_references_for_section,
+)
 from app.application.knowledge.ingestion.quality_gate import assess_document
 from app.application.knowledge.ingestion.versioning import new_index_version, validate_index_counts
 from app.domain.models.entities import AuthorityLevel, Visibility
@@ -95,6 +97,7 @@ async def handle_content_changed(event: ContentChangedEvent) -> None:
     )
     for chunk in chunks:
         chunk.id = chunk_id(document_id, chunk.chunk_index, index_version)
+        chunk.media_references = media_references_for_section(chunk.section_path, data.get("attachments") or ())
     link_adjacent_chunks(chunks)
 
     await ingest_chunks(chunks)
