@@ -18,12 +18,13 @@ import java.io.IOException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.StreamSupport;
 
 import iuh.fit.knowledgeservice.dto.response.MediaAttachmentResponse;
 import iuh.fit.knowledgeservice.model.OcrStatus;
@@ -93,39 +94,71 @@ public class MediaMirrorService {
 
     @Transactional
     public void linkAssets(String contentId, List<String> assetIds) {
-        for (String assetId : assetIds) {
-            if (!contentMediaRepository.existsByContentIdAndAssetId(contentId, assetId)) {
-                contentMediaRepository.save(ContentMedia.builder()
-                        // getReferenceById -- chi can khoa ngoai de ghi, khong nap ca content.
-                        .content(contentRepository.getReferenceById(contentId))
-                        .assetId(assetId)
-                        .build());
+        if (assetIds.isEmpty()) {
+            return;
+        }
+        var content = contentRepository.findById(contentId)
+                .orElseThrow(() -> new IllegalArgumentException("Knowledge content not found: " + contentId));
+        Map<String, MediaAsset> assetsById = new HashMap<>();
+        assetRepository.findAllById(assetIds).forEach(asset -> assetsById.put(asset.getId(), asset));
+
+        for (int index = 0; index < assetIds.size(); index++) {
+            String assetId = assetIds.get(index);
+            MediaAsset asset = assetsById.get(assetId);
+            if (asset == null) {
+                throw new IllegalArgumentException("Media asset not found: " + assetId);
             }
+            if (!content.getTenantId().equals(asset.getTenantId())) {
+                throw new IllegalArgumentException("Cannot link media asset across tenants");
+            }
+
+            Integer pageNumber = pdfPageNumber(asset.getOriginUrl());
+            String sourceLocator = sourceLocator(pageNumber);
+            int displayOrder = index;
+            contentMediaRepository.findByContentIdAndAsset_Id(contentId, assetId)
+                    .ifPresentOrElse(link -> updateLinkContext(link, pageNumber, displayOrder, sourceLocator),
+                            () -> contentMediaRepository.save(ContentMedia.builder()
+                                    .content(content)
+                                    .asset(asset)
+                                    .pageNumber(pageNumber)
+                                    .displayOrder(displayOrder)
+                                    .sourceLocator(sourceLocator)
+                                    .build()));
         }
     }
 
     @Transactional(readOnly = true)
     public List<MediaAttachmentResponse> listAttachments(String contentId) {
-        List<String> assetIds = contentMediaRepository.findByContentId(contentId).stream()
-                .map(ContentMedia::getAssetId)
-                .distinct()
-                .toList();
-        if (assetIds.isEmpty()) {
+        List<ContentMedia> links = contentMediaRepository.findByContentIdOrderByDisplayOrderAsc(contentId);
+        if (links.isEmpty()) {
             return List.of();
         }
-        return StreamSupport.stream(assetRepository.findAllById(assetIds).spliterator(), false)
-                .map(asset -> MediaAttachmentResponse.builder()
+        return links.stream()
+                .map(link -> attachmentResponse(link, link.getAsset()))
+                .toList();
+    }
+
+    private MediaAttachmentResponse attachmentResponse(ContentMedia link, MediaAsset asset) {
+        Integer pageNumber = link.getPageNumber() != null ? link.getPageNumber() : pdfPageNumber(asset.getOriginUrl());
+        return MediaAttachmentResponse.builder()
                         .id(asset.getId())
-                        .fileName(fileName(asset))
+                        .fileName(fileName(asset, pageNumber))
                         .contentType(asset.getContentType())
                         .url(asset.getPublicUrl())
-                        .pageNumber(pdfPageNumber(asset.getOriginUrl()))
+                        .pageNumber(pageNumber)
+                        .displayOrder(link.getDisplayOrder())
+                        .sourceLocator(link.getSourceLocator())
                         .extractionStatus(asset.getOcrStatus().name())
                         .ocrText(asset.getOcrStatus() == OcrStatus.COMPLETED ? asset.getOcrText() : null)
                         .ocrConfidence(asset.getOcrStatus() == OcrStatus.COMPLETED ? asset.getOcrConfidence() : null)
                         .ocrLanguage(asset.getOcrStatus() == OcrStatus.COMPLETED ? asset.getOcrLanguage() : null)
-                        .build())
-                .toList();
+                        .build();
+    }
+
+    private static void updateLinkContext(ContentMedia link, Integer pageNumber, int displayOrder, String sourceLocator) {
+        link.setPageNumber(pageNumber);
+        link.setDisplayOrder(displayOrder);
+        link.setSourceLocator(sourceLocator);
     }
 
     private static Integer pdfPageNumber(String originUrl) {
@@ -136,8 +169,11 @@ public class MediaMirrorService {
         return matcher.matches() ? Integer.valueOf(matcher.group(1)) : null;
     }
 
-    private static String fileName(MediaAsset asset) {
-        Integer pageNumber = pdfPageNumber(asset.getOriginUrl());
+    private static String sourceLocator(Integer pageNumber) {
+        return pageNumber == null ? null : "pdf-page-" + pageNumber;
+    }
+
+    private static String fileName(MediaAsset asset, Integer pageNumber) {
         return pageNumber == null ? "knowledge-image" : "pdf-page-" + pageNumber + ".png";
     }
 
@@ -147,10 +183,10 @@ public class MediaMirrorService {
         if (links.isEmpty()) {
             return;
         }
-        List<String> assetIds = links.stream().map(ContentMedia::getAssetId).distinct().toList();
+        List<String> assetIds = links.stream().map(link -> link.getAsset().getId()).distinct().toList();
         contentMediaRepository.deleteByContentId(contentId);
         for (String assetId : assetIds) {
-            if (contentMediaRepository.countByAssetId(assetId) == 0) {
+            if (contentMediaRepository.countByAsset_Id(assetId) == 0) {
                 deleteAssetPermanently(assetId);
             }
         }

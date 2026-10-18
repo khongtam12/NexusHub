@@ -54,7 +54,7 @@ public class KnowledgeSource {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "folder_id",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+            foreignKey = @ForeignKey(name = "fk_ksource_folder"))
     private KnowledgeFolder folder;
 
     @Column(name = "last_content_id")

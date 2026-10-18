@@ -31,7 +31,9 @@ public class MediaOcrService {
     private final KnowledgeOutboxEventRepository outboxRepository;
     private final StorageServiceClient storageServiceClient;
     private final OcrClient ocrClient;
-    private final ObjectMapper objectMapper;
+    // Spring Boot 4 configures Jackson 3 by default, while the outbox payload
+    // deliberately uses the existing Jackson 2 API used by this service.
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${app.ocr.min-confidence:0.80}")
     private double minConfidence;
@@ -70,7 +72,7 @@ public class MediaOcrService {
     }
 
     private void publishAffectedContents(MediaAsset asset) {
-        List<ContentMedia> links = contentMediaRepository.findByAssetId(asset.getId());
+        List<ContentMedia> links = contentMediaRepository.findByAsset_Id(asset.getId());
         for (ContentMedia link : links) {
             KnowledgeContent content = link.getContent();
             if (content.getStatus() != ContentStatus.PUBLISHED) {

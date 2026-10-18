@@ -27,7 +27,7 @@ public class KnowledgeContent {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "folder_id",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+            foreignKey = @ForeignKey(name = "fk_kcontent_folder"))
     private KnowledgeFolder folder;
 
     @Enumerated(EnumType.STRING)

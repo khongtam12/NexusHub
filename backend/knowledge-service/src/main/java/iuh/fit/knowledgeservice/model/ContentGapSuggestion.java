@@ -41,7 +41,7 @@ public class ContentGapSuggestion {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "promoted_content_id",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+            foreignKey = @ForeignKey(name = "fk_gap_suggestion_promoted_content"))
     private KnowledgeContent promotedContent;
 
     @Column(name = "detected_at")

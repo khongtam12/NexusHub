@@ -14,6 +14,8 @@ public class MediaAttachmentResponse {
     private final String contentType;
     private final String url;
     private final Integer pageNumber;
+    private final Integer displayOrder;
+    private final String sourceLocator;
     private final String extractionStatus;
     private final String ocrText;
     private final Double ocrConfidence;

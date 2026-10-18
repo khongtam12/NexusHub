@@ -15,12 +15,13 @@ import java.util.Base64;
 @Component
 public class HttpOcrClient implements OcrClient {
     private final String baseUrl;
-    private final ObjectMapper objectMapper;
+    // Keep this adapter compatible with the Jackson 2 API already used by the
+    // knowledge connectors; Boot 4 does not auto-register this type as a bean.
+    private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient = HttpClient.newBuilder().build();
 
-    public HttpOcrClient(@Value("${app.ocr.base-url:}") String baseUrl, ObjectMapper objectMapper) {
+    public HttpOcrClient(@Value("${app.ocr.base-url:}") String baseUrl) {
         this.baseUrl = baseUrl == null ? "" : baseUrl.replaceAll("/+$", "");
-        this.objectMapper = objectMapper;
     }
 
     @Override
