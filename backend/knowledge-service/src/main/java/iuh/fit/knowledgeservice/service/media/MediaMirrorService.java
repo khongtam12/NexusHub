@@ -1,11 +1,13 @@
 package iuh.fit.knowledgeservice.service.media;
 
 import iuh.fit.knowledgeservice.client.StorageServiceClient;
+import iuh.fit.knowledgeservice.config.KnowledgeApiPaths;
 import iuh.fit.knowledgeservice.dto.response.PresignedUrlResponse;
 import iuh.fit.knowledgeservice.model.ContentMedia;
 import iuh.fit.knowledgeservice.model.MediaAsset;
 import iuh.fit.knowledgeservice.repository.ContentMediaRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
+import iuh.fit.knowledgeservice.repository.KnowledgeContentVersionRepository;
 import iuh.fit.knowledgeservice.repository.MediaAssetRepository;
 import iuh.fit.knowledgeservice.service.SsrfGuard;
 import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
@@ -13,6 +15,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import java.io.IOException;
 import java.security.MessageDigest;
@@ -28,6 +32,7 @@ import java.util.regex.Pattern;
 
 import iuh.fit.knowledgeservice.dto.response.MediaAttachmentResponse;
 import iuh.fit.knowledgeservice.model.OcrStatus;
+import iuh.fit.knowledgeservice.model.ContentStatus;
 
 @Slf4j
 @Service
@@ -39,6 +44,8 @@ public class MediaMirrorService {
     private final MediaAssetRepository assetRepository;
     private final ContentMediaRepository contentMediaRepository;
     private final KnowledgeContentRepository contentRepository;
+    private final KnowledgeContentVersionRepository versionRepository;
+    private final ContentVersionMediaService versionMediaService;
     private final MediaLimits limits;
     private final SafeHttpFetcher fetcher;
     private final MediaUploader uploader;
@@ -125,6 +132,10 @@ public class MediaMirrorService {
                                     .sourceLocator(sourceLocator)
                                     .build()));
         }
+        if (content.getStatus() == ContentStatus.PUBLISHED) {
+            versionRepository.findTopByContentIdOrderByCreatedAtDesc(contentId)
+                    .ifPresent(version -> versionMediaService.replaceSnapshot(version, contentId));
+        }
     }
 
     @Transactional(readOnly = true)
@@ -138,13 +149,24 @@ public class MediaMirrorService {
                 .toList();
     }
 
+    /**
+     * Read media only after tenant ownership has been verified. Callers receive
+     * binary data through the Knowledge API; storage URLs never leave this service.
+     */
+    @Transactional(readOnly = true)
+    public MediaDownload downloadForTenant(String tenantId, String assetId) {
+        MediaAsset asset = assetRepository.findByIdAndTenantId(assetId, tenantId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Media asset not found"));
+        return new MediaDownload(storageServiceClient.downloadFile(asset.getS3Key()), asset.getContentType());
+    }
+
     private MediaAttachmentResponse attachmentResponse(ContentMedia link, MediaAsset asset) {
         Integer pageNumber = link.getPageNumber() != null ? link.getPageNumber() : pdfPageNumber(asset.getOriginUrl());
         return MediaAttachmentResponse.builder()
                         .id(asset.getId())
                         .fileName(fileName(asset, pageNumber))
                         .contentType(asset.getContentType())
-                        .url(asset.getPublicUrl())
+                        .url(KnowledgeApiPaths.mediaAsset(asset.getId()))
                         .pageNumber(pageNumber)
                         .displayOrder(link.getDisplayOrder())
                         .sourceLocator(link.getSourceLocator())

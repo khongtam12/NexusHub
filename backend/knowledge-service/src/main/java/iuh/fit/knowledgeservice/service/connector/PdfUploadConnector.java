@@ -3,6 +3,7 @@ package iuh.fit.knowledgeservice.service.connector;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.knowledgeservice.model.ConnectorKind;
 import iuh.fit.knowledgeservice.model.KnowledgeSource;
+import iuh.fit.knowledgeservice.config.KnowledgeApiPaths;
 import iuh.fit.knowledgeservice.service.SourceContentUpserter;
 import iuh.fit.knowledgeservice.service.SourceSyncRunService;
 import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
@@ -73,7 +74,7 @@ public class PdfUploadConnector implements SourceConnector {
             return new ImagesSectionResult(text, List.of());
         }
 
-        Map<Integer, List<String>> urlsByPage = new LinkedHashMap<>();
+        Map<Integer, List<String>> mediaPathsByPage = new LinkedHashMap<>();
         List<String> assetIds = new ArrayList<>();
         for (PdfImageExtractor.ExtractedImage image : images) {
             MirroredMedia mirrored = mediaMirrorService.mirrorBytes(tenantId, source.getId(), image.pngBytes(),
@@ -83,14 +84,15 @@ public class PdfUploadConnector implements SourceConnector {
                 continue;
             }
             assetIds.add(mirrored.getAssetId());
-            urlsByPage.computeIfAbsent(image.pageNumber(), k -> new ArrayList<>()).add(mirrored.getPublicUrl());
+            mediaPathsByPage.computeIfAbsent(image.pageNumber(), k -> new ArrayList<>())
+                    .add(KnowledgeApiPaths.mediaAsset(mirrored.getAssetId()));
         }
-        if (urlsByPage.isEmpty()) {
+        if (mediaPathsByPage.isEmpty()) {
             return new ImagesSectionResult(text, List.of());
         }
 
         StringBuilder result = new StringBuilder(text);
-        for (Map.Entry<Integer, List<String>> entry : urlsByPage.entrySet()) {
+        for (Map.Entry<Integer, List<String>> entry : mediaPathsByPage.entrySet()) {
             result.append("\n\n(Ảnh trang ").append(entry.getKey()).append(")");
             for (String url : entry.getValue()) {
                 result.append("\n![](").append(url).append(')');

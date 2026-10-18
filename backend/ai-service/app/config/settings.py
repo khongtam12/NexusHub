@@ -38,6 +38,15 @@ class Settings(BaseSettings):
     rabbitmq_port: int = 5672
     rabbitmq_username: str = "guest"
     rabbitmq_password: str = "guest"
+    knowledge_sync_max_attempts: int = Field(
+        default=6, validation_alias="KNOWLEDGE_SYNC_MAX_ATTEMPTS"
+    )
+    knowledge_sync_retry_base_seconds: float = Field(
+        default=1.0, validation_alias="KNOWLEDGE_SYNC_RETRY_BASE_SECONDS"
+    )
+    knowledge_sync_retry_max_seconds: float = Field(
+        default=16.0, validation_alias="KNOWLEDGE_SYNC_RETRY_MAX_SECONDS"
+    )
 
 
     mongo_uri_trace: str = Field(default="", validation_alias="MONGO_URI_AI_SERVICE")
