@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from hashlib import sha256
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
@@ -238,6 +239,14 @@ def build_chunks(
     copilot_enabled: bool = False,
     title: str | None = None,
     external_ref: str | None = None,
+    raw_content_hash: str | None = None,
+    normalized_content_hash: str | None = None,
+    source_version: str | None = None,
+    parser_version: str | None = None,
+    quality_flags: list[str] | None = None,
+    index_version: str | None = None,
+    is_active: bool = True,
+    source_image_count: int = 0,
 ) -> list[KBChunk]:
     now = datetime.now(timezone.utc)
     chunks = [
@@ -259,6 +268,15 @@ def build_chunks(
             copilot_enabled=copilot_enabled,
             section_path=_section_metadata(content)[0],
             section_title=_section_metadata(content)[1],
+            content_hash=sha256(content.encode("utf-8")).hexdigest(),
+            raw_content_hash=raw_content_hash,
+            normalized_content_hash=normalized_content_hash,
+            source_version=source_version,
+            parser_version=parser_version,
+            quality_flags=quality_flags or [],
+            index_version=index_version,
+            is_active=is_active,
+            source_image_count=source_image_count,
         )
         for index, content in enumerate(chunk_text(text, max_chars=max_chars))
     ]

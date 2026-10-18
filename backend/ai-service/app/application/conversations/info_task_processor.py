@@ -15,6 +15,7 @@ from app.infrastructure.http.process_event_gateway import ProcessEventType, emit
 from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.llm.gateway import Role
 from app.infrastructure.persistence import analytics_store
+from app.infrastructure.cache import verified_answers
 from app.schemas.pipeline import (
     AssemblerInput, CitationForAssembly, DraftGenerationInput, DraftSentenceWithCitations,
     GateResult, GuardrailMidChunk, GuardrailMidInput, GuardrailPreInput, LadderAction,
@@ -92,6 +93,27 @@ async def process_info_task(
     )
     if policy_pre.action != PolicyAction.ALLOW:
         return await _escalate_via_ladder(f"policy_pre_{policy_pre.action.value}")
+
+    # Exact cache hits are safe only after tenant policy has allowed the task.
+    # The key also includes bot version and knowledge epoch, so rules/content
+    # changes cannot reuse a previous answer.
+    cached = None
+    if settings.verified_answer_cache_enabled:
+        try:
+            cached = await verified_answers.get(tenant_id, bvid, query)
+        except Exception:
+            logger.warning("verified-answer cache lookup failed task_id=%s", task_id, exc_info=True)
+    if cached is not None:
+        return _TaskOutcome(
+            result=TaskResultForAssembly(
+                task_id=task_id,
+                status=TaskStatus.DONE.value,
+                result_or_hedge=cached.text,
+                citations=[CitationForAssembly(chunk_id=UUID(c.chunk_id), effective_to=c.effective_to) for c in cached.citations],
+            ),
+            reason="verified_answer_cache_hit",
+            sources=list(cached.source_document_ids),
+        )
 
     now_ts = _now().isoformat()
     retrieval_input = RetrievalInput(
@@ -349,6 +371,23 @@ async def process_info_task(
         if cid in chunks_by_id
     ]
     await _record_citations("DONE")
+    if settings.verified_answer_cache_enabled and not settings.bypass_verification and not is_partial:
+        try:
+            await verified_answers.put(
+                tenant_id,
+                bvid,
+                query,
+                verified_answers.CachedAnswer(
+                    text=result_text,
+                    citations=tuple(
+                        verified_answers.CachedCitation(chunk_id=str(c.chunk_id), effective_to=c.effective_to)
+                        for c in citations
+                    ),
+                    source_document_ids=tuple(dict.fromkeys(sources)),
+                ),
+            )
+        except Exception:
+            logger.warning("verified-answer cache write failed task_id=%s", task_id, exc_info=True)
     return _TaskOutcome(
         result=TaskResultForAssembly(
             task_id=task_id, status=TaskStatus.DONE.value, result_or_hedge=result_text, citations=citations

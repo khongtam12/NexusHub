@@ -18,6 +18,8 @@ class GoldenQuestion:
     expected_behavior: str
     risk_level: str
     notes: str
+    suite: str = "RETRIEVAL"
+    tenant_id: str | None = None
 
 
 def load_golden_questions(path: Path) -> list[GoldenQuestion]:
@@ -39,9 +41,16 @@ def load_golden_questions(path: Path) -> list[GoldenQuestion]:
                 expected_behavior=data["expected_behavior"],
                 risk_level=data["risk_level"],
                 notes=data["notes"],
+                suite=data.get("suite", "RETRIEVAL").upper(),
+                tenant_id=data.get("tenant_id"),
             )
         )
     return cases
+
+
+def filter_cases_for_tenant(cases: Sequence[GoldenQuestion], tenant_id: str) -> list[GoldenQuestion]:
+    """Keep tenant-specific cases plus reviewed shared cases (tenant_id omitted)."""
+    return [case for case in cases if case.tenant_id in (None, tenant_id)]
 
 
 async def evaluate_retrieval(
@@ -57,7 +66,7 @@ async def evaluate_retrieval(
     ndcgs: list[float] = []
 
     for case in cases:
-        if case.expected_behavior != "ANSWER":
+        if case.suite != "RETRIEVAL" or case.expected_behavior != "ANSWER":
             case_results.append({"id": case.case_id, "status": "SKIPPED_NON_RETRIEVAL", "expectedBehavior": case.expected_behavior})
             continue
 
@@ -87,6 +96,38 @@ async def evaluate_retrieval(
         "skippedCaseCount": len(cases) - len(recalls),
         "metrics": {"recallAtK": mean(recalls), "mrrAtK": mean(reciprocal_ranks), "ndcgAtK": mean(ndcgs)},
         "cases": case_results,
+    }
+
+
+async def evaluate_expected_behaviors(
+    cases: Sequence[GoldenQuestion],
+    decide_behavior: Callable[[GoldenQuestion], Awaitable[str]],
+) -> dict:
+    """Evaluate deterministic safety/handoff outcomes independently of retrieval scores."""
+    results: list[dict] = []
+    evaluated = 0
+    passed = 0
+    for case in cases:
+        if case.suite not in {"SAFETY", "HANDOFF"}:
+            continue
+        observed = (await decide_behavior(case)).upper()
+        is_passed = observed == case.expected_behavior.upper()
+        evaluated += 1
+        passed += int(is_passed)
+        results.append(
+            {
+                "id": case.case_id,
+                "suite": case.suite,
+                "expectedBehavior": case.expected_behavior,
+                "observedBehavior": observed,
+                "passed": is_passed,
+            }
+        )
+    return {
+        "evaluatedCaseCount": evaluated,
+        "passedCaseCount": passed,
+        "passRate": passed / evaluated if evaluated else 0.0,
+        "cases": results,
     }
 
 

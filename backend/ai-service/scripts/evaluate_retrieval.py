@@ -12,7 +12,11 @@ from uuid import UUID
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.application.evaluation.retrieval_runner import evaluate_retrieval, load_golden_questions
+from app.application.evaluation.retrieval_runner import (
+    evaluate_retrieval,
+    filter_cases_for_tenant,
+    load_golden_questions,
+)
 from app.application.knowledge.indexer import document_id
 from app.domain.pipeline.retrieval import run
 from app.infrastructure.search import opensearch as osc
@@ -35,7 +39,7 @@ async def main() -> None:
             f"Baseline file not found: {args.baseline_file}. "
             "Run with --write-baseline after a successful reviewed evaluation."
         )
-    cases = load_golden_questions(args.golden_file)
+    cases = filter_cases_for_tenant(load_golden_questions(args.golden_file), args.tenant_id)
 
     async def retrieve_document_ids(query: str) -> list[str]:
         output = await run(

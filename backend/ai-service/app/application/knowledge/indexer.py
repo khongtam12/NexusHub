@@ -21,8 +21,9 @@ def content_document_id(content_id: str) -> uuid.UUID:
     return uuid.uuid5(_NAMESPACE, f"knowledge-content:{content_id}")
 
 
-def chunk_id(document_id: uuid.UUID, chunk_index: int) -> uuid.UUID:
-    return uuid.uuid5(_NAMESPACE, f"chunk:{document_id}:{chunk_index}")
+def chunk_id(document_id: uuid.UUID, chunk_index: int, index_version: str | None = None) -> uuid.UUID:
+    suffix = f":{index_version}" if index_version else ""
+    return uuid.uuid5(_NAMESPACE, f"chunk:{document_id}:{chunk_index}{suffix}")
 
 
 def document_id(filename: str) -> uuid.UUID:
@@ -42,6 +43,15 @@ def _payload(chunk: KBChunk) -> dict:
         "section_path": chunk.section_path, "section_title": chunk.section_title,
         "previous_chunk_id": str(chunk.previous_chunk_id) if chunk.previous_chunk_id else None,
         "next_chunk_id": str(chunk.next_chunk_id) if chunk.next_chunk_id else None,
+        "content_hash": chunk.content_hash,
+        "raw_content_hash": chunk.raw_content_hash,
+        "normalized_content_hash": chunk.normalized_content_hash,
+        "source_version": chunk.source_version,
+        "parser_version": chunk.parser_version,
+        "quality_flags": chunk.quality_flags,
+        "index_version": chunk.index_version,
+        "is_active": chunk.is_active,
+        "source_image_count": chunk.source_image_count,
         "embedding_profile_id": EMBEDDING_PROFILE.profile_id,
     }
 

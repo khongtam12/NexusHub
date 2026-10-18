@@ -123,7 +123,10 @@ public class KnowledgeContentService {
 
     @Transactional(readOnly = true)
     public ContentResponse getContent(String tenantId, String id) {
-        return mapper.toContentResponse(requireContent(tenantId, id));
+        KnowledgeContent content = requireContent(tenantId, id);
+        ContentResponse response = mapper.toContentResponse(content);
+        response.setAttachments(mediaMirrorService.listAttachments(content.getId()));
+        return response;
     }
 
     @Transactional(readOnly = true)

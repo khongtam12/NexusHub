@@ -24,11 +24,26 @@ public class ContentMedia {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "content_id", nullable = false,
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+            foreignKey = @ForeignKey(name = "fk_content_media_content"))
     private KnowledgeContent content;
 
-    @Column(name = "asset_id", nullable = false)
-    private String assetId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "asset_id", nullable = false,
+            foreignKey = @ForeignKey(name = "fk_content_media_asset"))
+    private MediaAsset asset;
+
+    /**
+     * Location metadata belongs to this link rather than MediaAsset: the same
+     * binary can legitimately occur on a different page in another document.
+     */
+    @Column(name = "page_number")
+    private Integer pageNumber;
+
+    @Column(name = "display_order")
+    private Integer displayOrder;
+
+    @Column(name = "source_locator", columnDefinition = "TEXT")
+    private String sourceLocator;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;

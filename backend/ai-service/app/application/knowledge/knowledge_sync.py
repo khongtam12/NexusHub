@@ -1,12 +1,16 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 from datetime import datetime, timezone
 from uuid import UUID
 
 from app.infrastructure.http import knowledge_gateway as knowledge_service
 from app.infrastructure.search import opensearch as osc
 from app.infrastructure.vector_store import qdrant as qc
+from app.infrastructure.cache import verified_answers
+from app.config.settings import settings
 from app.workers.knowledge_sync_worker import ContentChangedEvent
 from app.domain.knowledge.chunker import build_chunks, link_adjacent_chunks
 from app.application.knowledge.indexer import (
@@ -17,7 +21,22 @@ from app.application.knowledge.indexer import (
     ingest_chunks,
 )
 from app.application.knowledge.ingestion.normalizer import normalize_html
+from app.application.knowledge.ingestion.multimodal import append_image_context, image_context_from_content
+from app.application.knowledge.ingestion.quality_gate import assess_document
+from app.application.knowledge.ingestion.versioning import new_index_version, validate_index_counts
 from app.domain.models.entities import AuthorityLevel, Visibility
+
+logger = logging.getLogger(__name__)
+
+
+async def _invalidate_verified_answers(tenant_id: str) -> None:
+    if not settings.verified_answer_cache_enabled:
+        return
+    try:
+        await verified_answers.invalidate_tenant(UUID(tenant_id))
+    except Exception:
+        # Cache must never make an otherwise correct knowledge publish fail.
+        logger.warning("verified-answer cache invalidation failed tenant_id=%s", tenant_id, exc_info=True)
 
 def _parse_java_ts(raw: str) -> datetime:
     return datetime.fromisoformat(raw).replace(tzinfo=timezone.utc)
@@ -28,18 +47,31 @@ def _parse_java_ts(raw: str) -> datetime:
 async def handle_content_changed(event: ContentChangedEvent) -> None:
     document_id = content_document_id(event.content_id)
 
-    await qc.delete_by_document(VECTOR_COLLECTION_NAME, str(document_id))
-    await osc.delete_by_document(SEARCH_INDEX_NAME, str(document_id))
-
     if event.action != "PUBLISHED" or not (event.fin_enabled or event.copilot_enabled):
+        await qc.delete_by_document(VECTOR_COLLECTION_NAME, str(document_id))
+        await osc.delete_by_document(SEARCH_INDEX_NAME, str(document_id))
+        await _invalidate_verified_answers(event.tenant_id)
         return
 
     data = await knowledge_service.get_content(event.content_id, event.tenant_id)
+    raw_content = data["body"]
+    normalized_content = normalize_html(raw_content)
+    image_context = image_context_from_content(raw_content, data.get("attachments") or ())
+    normalized_content = append_image_context(normalized_content, image_context)
+    quality = assess_document(raw_content, normalized_content)
+    if not quality.indexable:
+        logger.warning(
+            "knowledge content skipped by quality gate content_id=%s tenant_id=%s flags=%s",
+            event.content_id, event.tenant_id, quality.flags,
+        )
+        return
+
+    index_version = new_index_version()
 
     chunks = build_chunks(
         document_id=document_id,
         tenant_id=UUID(event.tenant_id),
-        text=normalize_html(data["body"]),
+        text=normalized_content,
         visibility=Visibility[data["visibility"]],
         owner_id=UUID(data["ownerId"]) if data.get("ownerId") else None,
         effective_from=_parse_java_ts(data["effectiveFrom"]),
@@ -49,12 +81,44 @@ async def handle_content_changed(event: ContentChangedEvent) -> None:
         copilot_enabled=event.copilot_enabled,
         title=data["title"],
         external_ref=data.get("externalRef"),
+        raw_content_hash=quality.raw_content_hash,
+        normalized_content_hash=quality.normalized_content_hash,
+        source_version=str(data.get("updatedAt") or data.get("version") or quality.normalized_content_hash[:12]),
+        parser_version=quality.parser_version,
+        quality_flags=[
+            *quality.flags,
+            *(["IMAGE_TEXT_UNAVAILABLE"] if image_context.missing_text_count else []),
+        ],
+        index_version=index_version,
+        is_active=False,
+        source_image_count=image_context.image_count,
     )
     for chunk in chunks:
-        chunk.id = chunk_id(document_id, chunk.chunk_index)
+        chunk.id = chunk_id(document_id, chunk.chunk_index, index_version)
     link_adjacent_chunks(chunks)
 
     await ingest_chunks(chunks)
+    vector_count, lexical_count = await asyncio.gather(
+        qc.count_by_document_version(VECTOR_COLLECTION_NAME, str(document_id), index_version),
+        osc.count_by_document_version(SEARCH_INDEX_NAME, str(document_id), index_version),
+    )
+    validate_index_counts(len(chunks), vector_count, lexical_count)
+
+    # Activate the validated replacement first. This briefly permits both versions,
+    # which is safe; deactivating first would create a customer-visible retrieval gap.
+    await asyncio.gather(
+        qc.set_version_active(VECTOR_COLLECTION_NAME, str(document_id), index_version, True),
+        osc.set_version_active(SEARCH_INDEX_NAME, str(document_id), index_version, True),
+    )
+    await asyncio.gather(
+        qc.set_other_versions_inactive(VECTOR_COLLECTION_NAME, str(document_id), index_version),
+        osc.set_other_versions_inactive(SEARCH_INDEX_NAME, str(document_id), index_version),
+    )
+    await asyncio.gather(
+        qc.delete_inactive_by_document(VECTOR_COLLECTION_NAME, str(document_id)),
+        osc.delete_inactive_by_document(SEARCH_INDEX_NAME, str(document_id)),
+    )
+    await _invalidate_verified_answers(event.tenant_id)
 
 
 async def resync_tenant(tenant_id: str) -> dict:

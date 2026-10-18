@@ -15,4 +15,7 @@ public interface StorageServiceClient {
     @GetMapping("/api/v1/storage/presigned-url")
     PresignedUrlResponse getPresignedUrl(@RequestParam("key") String key,
             @RequestParam("contentType") String contentType);
+
+    @GetMapping("/api/v1/storage/download")
+    byte[] downloadFile(@RequestParam("key") String key);
 }

@@ -31,6 +31,15 @@ _INDEX_BODY = {
             "section_title": {"type": "keyword"},
             "previous_chunk_id": {"type": "keyword"},
             "next_chunk_id": {"type": "keyword"},
+            "content_hash": {"type": "keyword"},
+            "raw_content_hash": {"type": "keyword"},
+            "normalized_content_hash": {"type": "keyword"},
+            "source_version": {"type": "keyword"},
+            "parser_version": {"type": "keyword"},
+            "quality_flags": {"type": "keyword"},
+            "index_version": {"type": "keyword"},
+            "is_active": {"type": "boolean"},
+            "source_image_count": {"type": "integer"},
             "effective_from": {"type": "date"},
             "effective_to": {"type": "date"},
             "authority_level": {"type": "keyword"},
@@ -75,6 +84,68 @@ async def delete_by_document(index: str, document_id: str) -> None:
     )
 
 
+def _document_version_query(document_id: str, index_version: str) -> dict:
+    return {
+        "bool": {
+            "filter": [
+                {"term": {"document_id": document_id}},
+                {"term": {"index_version": index_version}},
+            ]
+        }
+    }
+
+
+async def count_by_document_version(index: str, document_id: str, index_version: str) -> int:
+    response = await client.count(index=index, body={"query": _document_version_query(document_id, index_version)})
+    return int(response["count"])
+
+
+async def set_version_active(index: str, document_id: str, index_version: str, active: bool) -> None:
+    await client.update_by_query(
+        index=index,
+        body={
+            "script": {"source": "ctx._source.is_active = params.active", "params": {"active": active}},
+            "query": _document_version_query(document_id, index_version),
+        },
+        conflicts="proceed",
+        refresh=True,
+    )
+
+
+async def set_other_versions_inactive(index: str, document_id: str, active_version: str) -> None:
+    await client.update_by_query(
+        index=index,
+        body={
+            "script": {"source": "ctx._source.is_active = false"},
+            "query": {
+                "bool": {
+                    "filter": [{"term": {"document_id": document_id}}],
+                    "must_not": [{"term": {"index_version": active_version}}],
+                }
+            },
+        },
+        conflicts="proceed",
+        refresh=True,
+    )
+
+
+async def delete_inactive_by_document(index: str, document_id: str) -> None:
+    await client.delete_by_query(
+        index=index,
+        body={
+            "query": {
+                "bool": {
+                    "filter": [
+                        {"term": {"document_id": document_id}},
+                        {"term": {"is_active": False}},
+                    ]
+                }
+            }
+        },
+        refresh=True,
+    )
+
+
 def _visibility_filter(
     tenant_id: str,
     visibility_allowed: list[str],
@@ -85,6 +156,15 @@ def _visibility_filter(
     filters: list[dict] = [
         {"term": {"tenant_id": tenant_id}},
         {"terms": {"visibility": visibility_allowed}},
+        {
+            "bool": {
+                "should": [
+                    {"term": {"is_active": True}},
+                    {"bool": {"must_not": {"exists": {"field": "is_active"}}}},
+                ],
+                "minimum_should_match": 1,
+            }
+        },
         {
             "bool": {
                 "should": [
