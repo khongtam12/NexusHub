@@ -26,6 +26,7 @@ import java.util.regex.Pattern;
 import java.util.stream.StreamSupport;
 
 import iuh.fit.knowledgeservice.dto.response.MediaAttachmentResponse;
+import iuh.fit.knowledgeservice.model.OcrStatus;
 
 @Slf4j
 @Service
@@ -119,8 +120,10 @@ public class MediaMirrorService {
                         .contentType(asset.getContentType())
                         .url(asset.getPublicUrl())
                         .pageNumber(pdfPageNumber(asset.getOriginUrl()))
-                        // OCR is deliberately not claimed until an async OCR worker writes it.
-                        .extractionStatus("OCR_NOT_REQUESTED")
+                        .extractionStatus(asset.getOcrStatus().name())
+                        .ocrText(asset.getOcrStatus() == OcrStatus.COMPLETED ? asset.getOcrText() : null)
+                        .ocrConfidence(asset.getOcrStatus() == OcrStatus.COMPLETED ? asset.getOcrConfidence() : null)
+                        .ocrLanguage(asset.getOcrStatus() == OcrStatus.COMPLETED ? asset.getOcrLanguage() : null)
                         .build())
                 .toList();
     }

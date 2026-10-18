@@ -13,6 +13,9 @@ import java.util.Optional;
 public interface MediaAssetRepository extends JpaRepository<MediaAsset, String> {
     Optional<MediaAsset> findByTenantIdAndSha256(String tenantId, String sha256);
 
+    List<MediaAsset> findTop20ByOcrStatusOrderByCreatedAtAsc(
+            iuh.fit.knowledgeservice.model.OcrStatus ocrStatus, Pageable pageable);
+
     @Query("""
             SELECT a FROM MediaAsset a
              WHERE a.createdAt < :cutoff
