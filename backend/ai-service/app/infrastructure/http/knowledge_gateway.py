@@ -7,6 +7,11 @@ không tự retry, không tự parse lỗi ngoài raise_for_status.
 from __future__ import annotations
 
 from app.infrastructure.http.client import client
+from app.infrastructure.http.contracts import (
+    KNOWLEDGE_CONTENT_BY_ID,
+    KNOWLEDGE_CONTENTS,
+    KNOWLEDGE_GAP_SUGGESTIONS,
+)
 from app.config.settings import settings
 
 _TIMEOUT = 10.0
@@ -15,7 +20,7 @@ _TIMEOUT = 10.0
 async def get_content(content_id: str, tenant_id: str) -> dict:
     """knowledge-api-contract-v0.1.md -- GET /api/v1/knowledge/contents/{id}."""
     response = await client.get(
-        f"{settings.knowledge_service_base_url}/api/v1/knowledge/contents/{content_id}",
+        f"{settings.knowledge_service_base_url}{KNOWLEDGE_CONTENT_BY_ID.format(content_id=content_id)}",
         headers={"X-Tenant-Id": tenant_id},
         timeout=_TIMEOUT,
     )
@@ -31,7 +36,7 @@ async def list_contents(tenant_id: str) -> list[dict]:
     app/ingestion/seed.py::content_document_id -- không có cách nào suy
     ngược, phải liệt kê toàn bộ rồi băm lại từng cái để so khớp)."""
     response = await client.get(
-        f"{settings.knowledge_service_base_url}/api/v1/knowledge/contents",
+        f"{settings.knowledge_service_base_url}{KNOWLEDGE_CONTENTS}",
         headers={"X-Tenant-Id": tenant_id},
         timeout=_TIMEOUT,
     )
@@ -45,7 +50,7 @@ async def create_gap_suggestion(
     """Epic 3 (knowledge-epic34-ai-persistence-plan-v0.1.md §3/§5 mục 6) --
     POST .../internal/gap-suggestions, endpoint mới ở knowledge-service."""
     response = await client.post(
-        f"{settings.knowledge_service_base_url}/api/v1/knowledge/internal/gap-suggestions",
+        f"{settings.knowledge_service_base_url}{KNOWLEDGE_GAP_SUGGESTIONS}",
         headers={"X-Tenant-Id": tenant_id},
         json={
             "suggestedTopic": suggested_topic,
