@@ -27,6 +27,13 @@ from __future__ import annotations
 
 from app.infrastructure.http.client import client
 from app.config.settings import settings
+from app.infrastructure.http.contracts import (
+    CONTACT_BY_ID,
+    CONVERSATION_BY_ID,
+    CONVERSATION_STATUS,
+    MESSAGES,
+    MESSAGES_BY_CONVERSATION,
+)
 
 
 
@@ -39,7 +46,7 @@ _TIMEOUT = 10.0
 async def get_contact(contact_id: str, tenant_id: str) -> dict:
     """api-contract-v0.1.md §3.1 — GET /api/v1/contacts/{id}."""
     response = await client.get(
-        f"{settings.contact_service_base_url}/api/v1/contacts/{contact_id}",
+        f"{settings.contact_service_base_url}{CONTACT_BY_ID.format(contact_id=contact_id)}",
         headers={"X-Tenant-Id": tenant_id},
         timeout=_TIMEOUT,
     )
@@ -55,7 +62,7 @@ async def get_conversation(conversation_id: str, tenant_id: str) -> dict:
     sẽ fallback tìm theo conversationId đơn thuần và trả tenantId thật trong body.
     """
     response = await client.get(
-        f"{settings.conversation_service_base_url}/api/v1/conversations/{conversation_id}",
+        f"{settings.conversation_service_base_url}{CONVERSATION_BY_ID.format(conversation_id=conversation_id)}",
         timeout=_TIMEOUT,
     )
     response.raise_for_status()
@@ -65,7 +72,7 @@ async def get_conversation(conversation_id: str, tenant_id: str) -> dict:
 async def send_message(payload: dict) -> dict:
     """api-contract-v0.1.md §3.5 — POST /api/v1/messages."""
     response = await client.post(
-        f"{settings.message_service_base_url}/api/v1/messages", json=payload, timeout=_TIMEOUT
+        f"{settings.message_service_base_url}{MESSAGES}", json=payload, timeout=_TIMEOUT
     )
     response.raise_for_status()
     return response.json()
@@ -75,7 +82,7 @@ async def update_conversation_status(conversation_id: str, payload: dict) -> dic
     """api-contract-v0.1.md §3.3 — PATCH .../status (gap closed — endpoint
     now live on conversation-service, ConversationController.java)."""
     response = await client.patch(
-        f"{settings.conversation_service_base_url}/api/v1/conversations/{conversation_id}/status",
+        f"{settings.conversation_service_base_url}{CONVERSATION_STATUS.format(conversation_id=conversation_id)}",
         json=payload,
         timeout=_TIMEOUT,
     )
@@ -91,7 +98,7 @@ async def list_recent_messages(conversation_id: str, limit: int = 30) -> list[di
     lời giải thật của agent sau 1 lượt handoff — KHÔNG phải hợp đồng chính
     của ai-service (đó vẫn là §3.5 send_message), chỉ dùng cho job offline."""
     response = await client.get(
-        f"{settings.message_service_base_url}/api/v1/messages/conversation/{conversation_id}",
+        f"{settings.message_service_base_url}{MESSAGES_BY_CONVERSATION.format(conversation_id=conversation_id)}",
         params={"limit": limit},
         timeout=_TIMEOUT,
     )

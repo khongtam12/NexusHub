@@ -239,6 +239,19 @@ async def run_pipeline(
         return
 
     direction = "OUTBOUND" if bot_version.visibility_mode == VisibilityMode.LIVE else "INTERNAL"
+    knowledge_media = [
+        {
+            "assetId": attachment.asset_id,
+            "url": attachment.url,
+            "contentType": attachment.content_type,
+            "label": attachment.label,
+            "pageNumber": attachment.page_number,
+            "sourceLocator": attachment.source_locator,
+            "sourceChunkId": str(attachment.source_chunk_id),
+            "confidence": attachment.confidence,
+        }
+        for attachment in assembler_output.attachments
+    ]
     await external_services.send_message(
         {
             "conversation_id": conversation_id,
@@ -247,6 +260,11 @@ async def run_pipeline(
             "sender_id": str(bot_version.id),
             "message_type": "TEXT",
             "content": assembler_output.final_text,
+            # Persist source media as metadata rather than standard message
+            # attachments. Standard attachments are forwarded to external
+            # channels, while these private Knowledge proxy URLs require a
+            # tenant-authenticated dashboard request.
+            "payload": {"knowledgeMedia": knowledge_media},
         }
 
     )
@@ -259,5 +277,19 @@ async def run_pipeline(
                 {"chunk_id": str(c.chunk_id)}
                 for task in task_results
                 for c in task.citations
-            ]
+            ],
+            "attachments": [
+                {
+                    "type": "DOCUMENT_IMAGE",
+                    "assetId": attachment.asset_id,
+                    "url": attachment.url,
+                    "contentType": attachment.content_type,
+                    "label": attachment.label,
+                    "pageNumber": attachment.page_number,
+                    "sourceLocator": attachment.source_locator,
+                    "sourceChunkId": str(attachment.source_chunk_id),
+                    "confidence": attachment.confidence,
+                }
+                for attachment in assembler_output.attachments
+            ],
         })

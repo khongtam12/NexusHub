@@ -11,6 +11,7 @@ from app.infrastructure.vector_store import qdrant as qc
 from app.application.knowledge.indexer import SEARCH_INDEX_NAME, VECTOR_COLLECTION_NAME
 from app.infrastructure.llm.routing import EMBEDDING_PROFILE
 from app.schemas.pipeline import RetrievalInput, RetrievalOutput, RetrievedChunk
+from app.domain.models.entities import MediaReference
 from app.domain.pipeline.query_rewrite import build_retrieval_queries
 
 RRF_K = 60
@@ -198,6 +199,7 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
             next_chunk_id=item.get("next_chunk_id"),
             is_contextual=is_contextual,
             context_of_chunk_id=context_of_chunk_id,
+            media_references=[MediaReference(**reference) for reference in item.get("media_references", [])],
         )
         for item, score, is_contextual, context_of_chunk_id in result_items
     ]

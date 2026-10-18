@@ -17,7 +17,7 @@ from app.infrastructure.llm.gateway import Role
 from app.infrastructure.persistence import analytics_store
 from app.infrastructure.cache import verified_answers
 from app.schemas.pipeline import (
-    AssemblerInput, CitationForAssembly, DraftGenerationInput, DraftSentenceWithCitations,
+    AnswerAttachment, AssemblerInput, CitationForAssembly, DraftGenerationInput, DraftSentenceWithCitations,
     GateResult, GuardrailMidChunk, GuardrailMidInput, GuardrailPreInput, LadderAction,
     PolicyAction, PolicyCheckPostInput, PolicyCheckPreInput, RetrievalInput, RetrievedChunk,
     RouterExample, RouterInput, RoutedTask, SafeChunk, TaskResultForAssembly,
@@ -370,6 +370,22 @@ async def process_info_task(
         for cid in s.cited_chunk_ids
         if cid in chunks_by_id
     ]
+    cited_chunk_ids = {citation.chunk_id for citation in citations}
+    attachments = [
+        AnswerAttachment(
+            asset_id=reference.asset_id,
+            url=reference.url,
+            content_type=reference.content_type,
+            label=reference.label,
+            page_number=reference.page_number,
+            source_locator=reference.source_locator,
+            source_chunk_id=chunk.chunk_id,
+            confidence=reference.confidence,
+        )
+        for chunk in retrieval_output.chunks
+        if chunk.chunk_id in cited_chunk_ids
+        for reference in chunk.media_references
+    ]
     await _record_citations("DONE")
     if settings.verified_answer_cache_enabled and not settings.bypass_verification and not is_partial:
         try:
@@ -390,7 +406,8 @@ async def process_info_task(
             logger.warning("verified-answer cache write failed task_id=%s", task_id, exc_info=True)
     return _TaskOutcome(
         result=TaskResultForAssembly(
-            task_id=task_id, status=TaskStatus.DONE.value, result_or_hedge=result_text, citations=citations
+            task_id=task_id, status=TaskStatus.DONE.value, result_or_hedge=result_text,
+            citations=citations, attachments=attachments,
         ),
         reason=None,
         sources=sources,

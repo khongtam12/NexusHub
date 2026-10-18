@@ -3,10 +3,12 @@ from __future__ import annotations
 
 import json
 import logging
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 import aio_pika
+import httpx
 
 from app.config.settings import settings
 
@@ -47,6 +49,47 @@ def _amqp_url() -> str:
         f"amqp://{settings.rabbitmq_username}:{settings.rabbitmq_password}"
         f"@{settings.rabbitmq_host}:{settings.rabbitmq_port}/"
     )
+
+
+def _is_retryable(error: Exception) -> bool:
+    """Do not retry bad requests; infrastructure and rate-limit errors are transient."""
+    if isinstance(error, httpx.HTTPStatusError):
+        status_code = error.response.status_code
+        return status_code == 408 or status_code == 429 or status_code >= 500
+    if isinstance(error, (ValueError, TypeError, KeyError)):
+        return False
+    return True
+
+
+def _retry_delay_seconds(attempt: int) -> float:
+    """Return capped exponential backoff before the next one-based attempt."""
+    return min(
+        settings.knowledge_sync_retry_base_seconds * (2 ** (attempt - 1)),
+        settings.knowledge_sync_retry_max_seconds,
+    )
+
+
+async def _handle_with_retry(event: ContentChangedEvent, on_message: OnMessageHandler) -> None:
+    max_attempts = max(1, settings.knowledge_sync_max_attempts)
+    for attempt in range(1, max_attempts + 1):
+        try:
+            await on_message(event)
+            return
+        except Exception as exc:
+            retryable = _is_retryable(exc)
+            if not retryable or attempt == max_attempts:
+                logger.exception(
+                    "content-changed handler failed permanently content_id=%s action=%s attempt=%s/%s retryable=%s",
+                    event.content_id, event.action, attempt, max_attempts, retryable,
+                )
+                raise
+
+            delay = _retry_delay_seconds(attempt)
+            logger.warning(
+                "content-changed handler failed; retrying content_id=%s action=%s attempt=%s/%s delay_seconds=%s error=%s",
+                event.content_id, event.action, attempt, max_attempts, delay, type(exc).__name__,
+            )
+            await asyncio.sleep(delay)
 
 
 async def run(on_message: OnMessageHandler) -> None:
@@ -92,7 +135,7 @@ async def run(on_message: OnMessageHandler) -> None:
                             "Received ContentChanged event: content_id=%s, action=%s, fin_enabled=%s, copilot_enabled=%s",
                             event.content_id, event.action, event.fin_enabled, event.copilot_enabled
                         )
-                        await on_message(event)
+                        await _handle_with_retry(event, on_message)
                         await message.ack()
                     except Exception:
                         logger.exception(

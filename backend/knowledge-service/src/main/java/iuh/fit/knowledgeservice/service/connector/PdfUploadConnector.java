@@ -3,6 +3,7 @@ package iuh.fit.knowledgeservice.service.connector;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.knowledgeservice.model.ConnectorKind;
 import iuh.fit.knowledgeservice.model.KnowledgeSource;
+import iuh.fit.knowledgeservice.config.KnowledgeApiPaths;
 import iuh.fit.knowledgeservice.service.SourceContentUpserter;
 import iuh.fit.knowledgeservice.service.SourceSyncRunService;
 import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
@@ -73,7 +74,7 @@ public class PdfUploadConnector implements SourceConnector {
             return new ImagesSectionResult(text, List.of());
         }
 
-        Map<Integer, List<String>> urlsByPage = new LinkedHashMap<>();
+        Map<Integer, List<String>> mediaPathsByPage = new LinkedHashMap<>();
         List<String> assetIds = new ArrayList<>();
         for (PdfImageExtractor.ExtractedImage image : images) {
             MirroredMedia mirrored = mediaMirrorService.mirrorBytes(tenantId, source.getId(), image.pngBytes(),
@@ -83,14 +84,15 @@ public class PdfUploadConnector implements SourceConnector {
                 continue;
             }
             assetIds.add(mirrored.getAssetId());
-            urlsByPage.computeIfAbsent(image.pageNumber(), k -> new ArrayList<>()).add(mirrored.getPublicUrl());
+            mediaPathsByPage.computeIfAbsent(image.pageNumber(), k -> new ArrayList<>())
+                    .add(KnowledgeApiPaths.mediaAsset(mirrored.getAssetId()));
         }
-        if (urlsByPage.isEmpty()) {
+        if (mediaPathsByPage.isEmpty()) {
             return new ImagesSectionResult(text, List.of());
         }
 
         StringBuilder result = new StringBuilder(text);
-        for (Map.Entry<Integer, List<String>> entry : urlsByPage.entrySet()) {
+        for (Map.Entry<Integer, List<String>> entry : mediaPathsByPage.entrySet()) {
             result.append("\n\n(Ảnh trang ").append(entry.getKey()).append(")");
             for (String url : entry.getValue()) {
                 result.append("\n![](").append(url).append(')');
@@ -117,7 +119,7 @@ public class PdfUploadConnector implements SourceConnector {
             }
 
             Set<String> repeatedLines = findRepeatedLines(linesByPage, pageCount);
-            return joinIntoParagraphs(linesByPage, repeatedLines);
+            return joinIntoPageSections(linesByPage, repeatedLines);
         }
     }
 
@@ -135,10 +137,11 @@ public class PdfUploadConnector implements SourceConnector {
                 .collect(Collectors.toCollection(HashSet::new));
     }
 
-    private static String joinIntoParagraphs(List<List<String>> linesByPage, Set<String> repeatedLines) {
+    private static String joinIntoPageSections(List<List<String>> linesByPage, Set<String> repeatedLines) {
         StringBuilder result = new StringBuilder();
-        StringBuilder paragraph = new StringBuilder();
-        for (List<String> lines : linesByPage) {
+        for (int pageIndex = 0; pageIndex < linesByPage.size(); pageIndex++) {
+            List<String> lines = linesByPage.get(pageIndex);
+            StringBuilder paragraph = new StringBuilder();
             for (String line : lines) {
                 if (repeatedLines.contains(line)) {
                     continue;
@@ -148,15 +151,24 @@ public class PdfUploadConnector implements SourceConnector {
                 }
                 paragraph.append(line);
                 if (endsSentence(line)) {
+                    appendPageHeadingIfNeeded(result, pageIndex + 1);
                     result.append(paragraph).append("\n\n");
                     paragraph.setLength(0);
                 }
             }
-        }
-        if (!paragraph.isEmpty()) {
-            result.append(paragraph);
+            if (!paragraph.isEmpty()) {
+                appendPageHeadingIfNeeded(result, pageIndex + 1);
+                result.append(paragraph).append("\n\n");
+            }
         }
         return result.toString().strip();
+    }
+
+    private static void appendPageHeadingIfNeeded(StringBuilder result, int pageNumber) {
+        String heading = "## PDF page " + pageNumber;
+        if (result.indexOf(heading) < 0) {
+            result.append(heading).append("\n\n");
+        }
     }
 
     private static boolean endsSentence(String line) {

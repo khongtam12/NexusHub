@@ -170,6 +170,7 @@ export function useInboxRealtime({
                 sent_at: nowIso,
                 message_type: msgType,
                 attachments,
+                payload: incomingData.payload,
                 reply: incomingData.reply,
                 is_internal: isInternalMsg,
               },
