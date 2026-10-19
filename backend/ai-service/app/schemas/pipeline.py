@@ -180,6 +180,7 @@ class DraftGenerationInput(BaseModel):
     query: str
     safe_chunks: list[SafeChunk]
     bot_persona: str | None = None
+    tenant_instructions: str | None = None
 
 
 class DraftSentence(BaseModel):

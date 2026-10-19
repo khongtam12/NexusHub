@@ -216,7 +216,12 @@ async def process_info_task(
         len(safe_chunks), task_id,
     )
 
-    gen_input = DraftGenerationInput(query=query, safe_chunks=safe_chunks, bot_persona=None)
+    gen_input = DraftGenerationInput(
+        query=query,
+        safe_chunks=safe_chunks,
+        bot_persona=bot_version.prompt_persona,
+        tenant_instructions=bot_version.prompt_instructions,
+    )
     generator_provider, generator_model = llm_gateway.ROLE_CONFIG[Role.GENERATOR]
     gen_output = await _traced(
         lambda: generation.run(gen_input),

@@ -32,16 +32,14 @@ _RESPONSE_SCHEMA = {
 
 
 def _build_prompt(data: DraftGenerationInput) -> tuple[str, dict[str, object]]:
-
-
-
-
-
-
-
-
     label_to_id = {f"c{i}": c.chunk_id for i, c in enumerate(data.safe_chunks, start=1)}
     persona = data.bot_persona or "trợ lý CSKH thân thiện, ngắn gọn"
+    guidance_block = ""
+    if data.tenant_instructions and data.tenant_instructions.strip():
+        guidance_block = (
+            "\nHUONG_DAN_DOANH_NGHIEP (chi ap dung khi khong mau thuan voi quy tac nen tang):\n"
+            f"{data.tenant_instructions.strip()}\n"
+        )
     chunks_block = "\n".join(
         f"[chunk id={label}] {c.content}"
         for label, c in zip(label_to_id, data.safe_chunks, strict=True)
@@ -58,7 +56,7 @@ def _build_prompt(data: DraftGenerationInput) -> tuple[str, dict[str, object]]:
         "NGHIÊM CẤM: KHÔNG được sinh câu kiểu 'dữ liệu không có', 'không tìm thấy thông tin', "
         "'chưa có thông tin' hoặc bất kỳ câu từ chối/phủ nhận tương tự — nếu DU_LIEU chỉ "
         "đề cập một phần, hãy trả lời đúng phần đó và dừng lại, đừng suy diễn thêm.\n\n"
-        f"DU_LIEU:\n{chunks_block}\n\n"
+        f"{guidance_block}\nDU_LIEU:\n{chunks_block}\n\n"
         f"CÂU HỎI: {data.query}"
     )
 

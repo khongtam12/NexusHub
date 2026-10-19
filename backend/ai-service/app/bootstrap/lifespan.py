@@ -21,7 +21,7 @@ from app.infrastructure.http import process_event_gateway
 from app.infrastructure.observability import trace_store
 from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.llm.routing import EMBEDDING_PROFILE
-from app.infrastructure.persistence import analytics_store, policy_store
+from app.infrastructure.persistence import analytics_store, policy_store, prompt_store
 from app.infrastructure.search import opensearch
 from app.infrastructure.vector_store import qdrant
 from app.workers import knowledge_sync_worker, redis_turn_worker
@@ -63,4 +63,5 @@ async def lifespan(app: FastAPI):
         await trace_store.close()
         await analytics_store.close()
         await policy_store.close()
+        await prompt_store.close()
         await process_event_gateway.close()
