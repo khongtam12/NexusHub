@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import inspect
 from uuid import UUID, uuid4
 import httpx
 from app.application.conversations.escalation_service import handoff
@@ -15,9 +16,12 @@ from seed_data.demo_tenant import DEMO_TENANT_ID
 
 logger = logging.getLogger(__name__)
 
+
+async def _resolve_active_bot_version(tenant_id: UUID):
+    result = get_active_bot_version(tenant_id)
+    return await result if inspect.isawaitable(result) else result
+
 async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_text: str, tenant_id_str: str = "") -> None:
-    """Entry point called by app.workers.redis_turn_worker's debounce flush
-    (task 4.1) once per coalesced customer turn."""
     turn_id = uuid4()
 
 
@@ -30,7 +34,7 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
     except ValueError:
         tenant_id = DEMO_TENANT_ID
         tenant_id_str = str(DEMO_TENANT_ID)
-    bot_version = get_active_bot_version(tenant_id)
+    bot_version = await _resolve_active_bot_version(tenant_id)
     await emit_event(conversation_id, ProcessEventType.STARTED)
 
     try:
@@ -50,7 +54,7 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
             tenant_id = _UUID(real_tenant_id_str)
         except ValueError:
             pass
-        bot_version = get_active_bot_version(tenant_id)
+        bot_version = await _resolve_active_bot_version(tenant_id)
 
 
     required_status = "BOT_HANDLED" if bot_version.visibility_mode == VisibilityMode.LIVE else "AGENT_HANDLED"

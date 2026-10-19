@@ -16,11 +16,13 @@ anywhere: `Turn.visibility_mode` is *derived* from `rollout_stage` (schema
 from __future__ import annotations
 
 from enum import Enum
+import logging
 from uuid import UUID
 
 from pydantic import BaseModel
 
 from app.domain.models.entities import VisibilityMode
+from app.infrastructure.persistence import policy_store
 from seed_data.demo_bot_version import (
     DEMO_BOT_VERSION_ID,
     DEMO_POLICY_RULES,
@@ -28,6 +30,8 @@ from seed_data.demo_bot_version import (
     DEMO_RUNTIME_LIMITS,
 )
 from seed_data.demo_tenant import DEMO_TENANT_ID
+
+logger = logging.getLogger(__name__)
 
 
 class RolloutStage(str, Enum):
@@ -66,21 +70,33 @@ class BotVersionConfig(BaseModel):
     rollout_stage: RolloutStage
     runtime_limits: RuntimeLimits
     policy_rules: list[dict]
+    policy_version_id: UUID | None = None
 
     @property
     def visibility_mode(self) -> VisibilityMode:
         return visibility_mode_for(self.rollout_stage)
 
 
-def get_active_bot_version(tenant_id: UUID) -> BotVersionConfig:
-    """v0.1: single demo tenant/bot_version (scope-v0.1.md §5) — `tenant_id`
-    is accepted (not ignored silently) so the signature already matches what
-    a real per-tenant lookup will need, but v0.1 only ever has one answer."""
+async def get_active_bot_version(tenant_id: UUID) -> BotVersionConfig:
+  
+
+    policy_rules = DEMO_POLICY_RULES
+    policy_version_id = None
+    try:
+        version = await policy_store.published(tenant_id, DEMO_BOT_VERSION_ID)
+    except Exception:
+        # Config storage must not turn a transient Mongo outage into a chat outage.
+        logger.exception("cannot load published policy; using demo fallback tenant_id=%s", tenant_id)
+        version = None
+    if version is not None:
+        policy_rules = version.rules
+        policy_version_id = version.id
 
     return BotVersionConfig(
         id=DEMO_BOT_VERSION_ID,
         tenant_id=tenant_id,
         rollout_stage=RolloutStage(DEMO_ROLLOUT_STAGE),
         runtime_limits=RuntimeLimits(**DEMO_RUNTIME_LIMITS),
-        policy_rules=DEMO_POLICY_RULES,
+        policy_rules=policy_rules,
+        policy_version_id=policy_version_id,
     )

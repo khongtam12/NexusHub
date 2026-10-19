@@ -92,7 +92,8 @@ async def process_info_task(
         task_id=task_id,
     )
     if policy_pre.action != PolicyAction.ALLOW:
-        return await _escalate_via_ladder(f"policy_pre_{policy_pre.action.value}")
+        matched_rule = policy_pre.matched_rule_code or "unknown"
+        return await _escalate_via_ladder(f"policy_pre_{policy_pre.action.value}:{matched_rule}")
 
     # Exact cache hits are safe only after tenant policy has allowed the task.
     # The key also includes bot version and knowledge epoch, so rules/content
@@ -362,7 +363,8 @@ async def process_info_task(
     )
     if policy_post.action != PolicyAction.ALLOW:
         await _record_citations("ESCALATED")
-        return await _escalate_via_ladder(f"policy_post_{policy_post.action.value}", sources)
+        matched_rule = policy_post.matched_rule_code or "unknown"
+        return await _escalate_via_ladder(f"policy_post_{policy_post.action.value}:{matched_rule}", sources)
 
     citations = [
         CitationForAssembly(chunk_id=cid, effective_to=chunks_by_id[cid].effective_to)
