@@ -1,9 +1,8 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
-  Rocket,
   X,
 } from "lucide-react";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
@@ -16,7 +15,8 @@ import { AIAgentSubSidebar } from "./components/ai-agent-sub-sidebar";
 import { AIAgentTopBar } from "./components/ai-agent-top-bar";
 import { OverviewView } from "./components/views/overview-view";
 import { KnowledgeView } from "./components/views/knowledge-view";
-import { InstructionsView } from "./components/views/instructions-view";
+import { InstructionsView } from "./tabs/instructions";
+import { PolicyView } from "./tabs/policy";
 import { AttributesView } from "./components/views/attributes-view";
 import { HandoffView } from "./components/views/handoff-view";
 import { WorkflowsView } from "./components/views/workflows-view";
@@ -67,9 +67,6 @@ export function AIAgentPageFeature() {
   const [releaseModalOpen, setReleaseModalOpen] = useState(false);
 
   // Business Data States
-  const [prompt, setPrompt] = useState(
-    "Respond helpfully, clearly, and concisely in English. Only reference verified knowledge sources. If information is incomplete, request clarification or offer seamless handoff to human support."
-  );
   const [liveSources, setLiveSources] = useState<SourceResponse[] | null>(null);
   const [gaps, setGaps] = useState<GapSuggestionResponse[] | null>(null);
   const [citations, setCitations] = useState<ContentCitationRow[] | null>(null);
@@ -145,7 +142,7 @@ export function AIAgentPageFeature() {
   }, [gaps]);
 
   return (
-    <div className="flex h-full min-h-0 w-full overflow-hidden bg-[#090a0d] text-slate-300 font-sans">
+    <div className="flex h-full min-h-0 w-full overflow-hidden bg-[#090a0d] text-[#B5BBC5] font-sans">
       {/* 1. Sub-Sidebar */}
       <AIAgentSubSidebar
         activeTab={activeTab}
@@ -195,10 +192,11 @@ export function AIAgentPageFeature() {
           )}
 
           {activeTab === "instructions" && (
-            <InstructionsView
-              prompt={prompt}
-              onChangePrompt={setPrompt}
-            />
+            <InstructionsView onOpenTestLab={() => setActiveTab("test")} />
+          )}
+
+          {activeTab === "policies" && (
+            <PolicyView onOpenTestLab={() => setActiveTab("test")} />
           )}
 
           {activeTab === "attributes" && <AttributesView />}
@@ -225,21 +223,21 @@ export function AIAgentPageFeature() {
 
       {/* Release Confirmation Dialog */}
       {releaseModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs animate-in fade-in duration-100 font-sans">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs animate-in fade-in duration-150 font-sans">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="release-dialog-title"
-            className="w-full max-w-md rounded-2xl border border-white/10 bg-[#151820] p-5 shadow-2xl text-slate-300"
+            className="w-full max-w-md rounded-2xl border border-[#1f212e] bg-[#12131a] p-5 shadow-2xl text-[#F5F6F8]"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 id="release-dialog-title" className="text-sm font-semibold text-white">
+                <h2 id="release-dialog-title" className="text-sm font-semibold text-[#F5F6F8]">
                   Confirm Deployment Mode Change
                 </h2>
-                <p className="mt-1 text-xs text-slate-400 leading-relaxed">
+                <p className="mt-1 text-xs text-[#B5BBC5] leading-relaxed">
                   You are switching the runtime agent to{" "}
-                  <strong className="text-white">
+                  <strong className="text-[#F5F6F8]">
                     {releaseMode === "LIVE" ? "Live Production" : releaseMode === "SHADOW" ? "Shadow Mode" : "Disabled (Off)"}
                   </strong>
                   . The current draft instructions and safety rules will take immediate effect.
@@ -247,24 +245,24 @@ export function AIAgentPageFeature() {
               </div>
               <button
                 onClick={() => setReleaseModalOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-white/5 hover:text-white cursor-pointer"
+                className="rounded-lg p-1 text-[#8B93A1] hover:bg-[#1f2230] hover:text-[#F5F6F8] cursor-pointer transition"
                 aria-label="Close dialog"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mt-4 rounded-xl border border-white/8 bg-white/5 p-3 text-xs text-slate-300 leading-relaxed flex items-start gap-2.5">
+            <div className="mt-4 rounded-xl border border-[#1f212e] bg-[#181a24] p-3.5 text-xs text-[#B5BBC5] leading-relaxed flex items-start gap-2.5">
               <AlertCircle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
               <span>
                 6 test cases are currently below benchmark confidence. We recommend retaining Shadow mode until evaluation criteria are fully verified.
               </span>
             </div>
 
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="mt-5 flex justify-end gap-2.5">
               <button
                 onClick={() => setReleaseModalOpen(false)}
-                className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
+                className="rounded-lg border border-[#1f212e] bg-[#181a24] px-3.5 py-1.5 text-xs font-medium text-[#B5BBC5] hover:bg-[#1f2230] hover:text-[#F5F6F8] cursor-pointer transition"
               >
                 Cancel
               </button>
@@ -273,7 +271,7 @@ export function AIAgentPageFeature() {
                   setReleaseModalOpen(false);
                   setReleaseMode("SHADOW");
                 }}
-                className="rounded-lg border border-white/10 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15 cursor-pointer"
+                className="rounded-lg border border-[#1f212e] bg-[#181a24] px-3.5 py-1.5 text-xs font-medium text-[#F5F6F8] hover:bg-[#1f2230] cursor-pointer transition"
               >
                 Retain Shadow
               </button>
@@ -282,7 +280,7 @@ export function AIAgentPageFeature() {
                   setReleaseModalOpen(false);
                   setReleaseMode("LIVE");
                 }}
-                className="rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-400 cursor-pointer shadow-sm"
+                className="rounded-lg bg-[#DCE6F2] px-3.5 py-1.5 text-xs font-semibold text-[#090a0d] hover:bg-[#EBF1F7] cursor-pointer shadow-xs transition active:scale-95"
               >
                 Confirm Live
               </button>
