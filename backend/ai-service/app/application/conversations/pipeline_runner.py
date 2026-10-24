@@ -7,23 +7,24 @@ from uuid import UUID, uuid4
 
 from app.bot_version import BotVersionConfig
 from app.config.settings import settings
-from app.domain.models.entities import (
-    SpanType,
+from app.domain.conversation.models import (
     Task,
     TaskStatus,
     Track,
     TurnStatus,
-    UncoveredSpan,
-    VerifierVerdict,
 )
-from app.domain.pipeline import assembler, escalation, generation, guardrail_mid, guardrail_pre, policy, retrieval, router, verification
+from app.domain.evaluation.models import VerifierVerdict
+from app.domain.observability.models import SpanType
+from app.application.pipeline import router
+from app.domain.pipeline import assembler, guardrail_pre
 from app.domain.pipeline.assembler import AssemblerConsistencyError
 from app.infrastructure.http import platform_gateway as external_services
 from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
 from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.llm.gateway import Role
 from app.infrastructure.persistence import analytics_store, conversation_state_store
-from app.schemas.pipeline import (
+from app.infrastructure.persistence.patches import TaskPatch, TurnPatch
+from app.domain.pipeline.contracts import (
     AssemblerInput, CitationForAssembly, DraftGenerationInput, DraftSentenceWithCitations,
     GateResult, GuardrailMidChunk, GuardrailMidInput, GuardrailPreInput, LadderAction,
     OpenTask, PolicyAction, PolicyCheckPostInput, PolicyCheckPreInput, RetrievalInput, RetrievedChunk,
@@ -131,13 +132,12 @@ async def run_pipeline(
     await conversation_state_store.update_turn(
         turn_id,
         tenant_id,
-        coverage_status=coverage.status.value,
-        uncovered_spans=[
-            UncoveredSpan(text=text).model_dump(mode="json")
-            for text in coverage.uncovered_spans
-        ],
-        sentiment=route_result.signals.sentiment,
-        urgency=route_result.signals.urgency.value,
+        TurnPatch(
+            coverage_status=coverage.status,
+            uncovered_spans=coverage.uncovered_spans,
+            sentiment=route_result.signals.sentiment,
+            urgency=route_result.signals.urgency,
+        ),
     )
 
     task_results: list[TaskResultForAssembly] = []
@@ -176,13 +176,15 @@ async def run_pipeline(
             await conversation_state_store.update_task(
                 task_id,
                 tenant_id,
-                last_touched_turn_id=str(turn_id),
-                status=TaskStatus.RUNNING.value,
-                task_code=task.task,
-                query=task.query,
-                params=task.params or {},
-                confidence_raw={"router": task.confidence},
-                confidence_calibrated=task.confidence,
+                TaskPatch(
+                    last_touched_turn_id=turn_id,
+                    status=TaskStatus.RUNNING,
+                    task_code=task.task,
+                    query=task.query,
+                    params=task.params or {},
+                    confidence_raw={"router": task.confidence},
+                    confidence_calibrated=task.confidence,
+                ),
             )
         logger.info(
             "routing task to _process_info_task: track=%s task=%s query=%r tenant_id=%s",
@@ -220,14 +222,16 @@ async def run_pipeline(
         await conversation_state_store.update_task(
             task_id,
             tenant_id,
-            status=persisted_status.value,
-            result=outcome.result.model_dump(mode="json"),
-            needs_info_prompt=(outcome.reason if persisted_status == TaskStatus.NEEDS_INFO else None),
-            resolved_at=(
-                _now()
-                if persisted_status
-                in {TaskStatus.DONE, TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.ESCALATED}
-                else None
+            TaskPatch(
+                status=persisted_status,
+                result=outcome.result.model_dump(mode="json"),
+                needs_info_prompt=(outcome.reason if persisted_status == TaskStatus.NEEDS_INFO else None),
+                resolved_at=(
+                    _now()
+                    if persisted_status
+                    in {TaskStatus.DONE, TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.ESCALATED}
+                    else None
+                ),
             ),
         )
         task_summaries.append(
@@ -283,9 +287,11 @@ async def run_pipeline(
                         await conversation_state_store.update_task(
                             result.task_id,
                             tenant_id,
-                            status=TaskStatus.NEEDS_INFO.value,
-                            needs_info_prompt=dominant_reason,
-                            resolved_at=None,
+                            TaskPatch(
+                                status=TaskStatus.NEEDS_INFO,
+                                needs_info_prompt=dominant_reason,
+                                resolved_at=None,
+                            ),
                         )
 
         else:
@@ -304,7 +310,7 @@ async def run_pipeline(
     assembler_input = AssemblerInput(
         tasks=task_results,
         uncovered_spans=[
-            *coverage.uncovered_spans,
+            *[span.text for span in coverage.uncovered_spans],
             *[s["query"] for s in task_summaries if s["status"] == TaskStatus.ESCALATED.value],
         ],
     )
@@ -343,8 +349,7 @@ async def run_pipeline(
         await conversation_state_store.update_turn(
             turn_id,
             tenant_id,
-            status=TurnStatus.CANCELLED.value,
-            ended_at=_now(),
+            TurnPatch(status=TurnStatus.CANCELLED, ended_at=_now()),
         )
         return
     direction = (
@@ -384,9 +389,11 @@ async def run_pipeline(
     await conversation_state_store.update_turn(
         turn_id,
         tenant_id,
-        status=TurnStatus.DONE.value,
-        outbound_message_id=(message_response.get("data") or {}).get("id"),
-        ended_at=_now(),
+        TurnPatch(
+            status=TurnStatus.DONE,
+            outbound_message_id=(message_response.get("data") or {}).get("id"),
+            ended_at=_now(),
+        ),
     )
     await emit_event(
         conversation_id,

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from app.schemas.pipeline import TaskResultForAssembly
+from app.domain.pipeline.contracts import TaskResultForAssembly
 
 
 @dataclass

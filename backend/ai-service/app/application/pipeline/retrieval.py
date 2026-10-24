@@ -5,13 +5,10 @@ import asyncio
 import logging
 import re
 
-from app.infrastructure.llm import gateway as llm_gateway
-from app.infrastructure.search import opensearch as osc
-from app.infrastructure.vector_store import qdrant as qc
+from app.application.ports.pipeline import EmbeddingTask, get_pipeline_dependencies
 from app.application.knowledge.indexer import SEARCH_INDEX_NAME, VECTOR_COLLECTION_NAME
-from app.infrastructure.llm.routing import EMBEDDING_PROFILE
-from app.schemas.pipeline import RetrievalInput, RetrievalOutput, RetrievedChunk
-from app.domain.models.entities import MediaReference
+from app.domain.pipeline.contracts import RetrievalInput, RetrievalOutput, RetrievedChunk
+from app.domain.knowledge.models import MediaReference
 from app.domain.pipeline.query_rewrite import build_retrieval_queries
 
 RRF_K = 60
@@ -134,7 +131,9 @@ async def _expand_section_context(primary: list[tuple[dict, float, float]]) -> l
     if not neighbour_ids:
         return []
     try:
-        fetched = await qc.get_by_ids(VECTOR_COLLECTION_NAME, list(dict.fromkeys(neighbour_ids)))
+        fetched = await get_pipeline_dependencies().vector_search.get_by_ids(
+            VECTOR_COLLECTION_NAME, list(dict.fromkeys(neighbour_ids))
+        )
     except Exception:
         logger.warning("context expansion skipped because neighbour lookup failed", exc_info=True)
         return []
@@ -142,23 +141,26 @@ async def _expand_section_context(primary: list[tuple[dict, float, float]]) -> l
 
 
 async def run(data: RetrievalInput) -> RetrievalOutput:
+    dependencies = get_pipeline_dependencies()
     retrieval_queries = build_retrieval_queries(data.query, data.max_reformulate)
     query_vectors = await asyncio.gather(
-        *(llm_gateway.embed_text(query, llm_gateway.EmbeddingTaskType.QUERY) for query in retrieval_queries)
+        *(dependencies.llm.embed_text(query, EmbeddingTask.QUERY) for query in retrieval_queries)
     )
     owner_id = str(data.owner_id) if data.owner_id else None
 
     async def search_one(query: str, query_vector: list[float]) -> tuple[list[dict], list[dict]]:
         vector_results, bm25_results = await asyncio.gather(
-            qc.search(
+            dependencies.vector_search.search(
                 VECTOR_COLLECTION_NAME, query_vector, tenant_id=str(data.tenant_id),
-                visibility_allowed=data.visibility_allowed, now_ts=data.now_ts, owner_id=owner_id,
+                visibility_allowed=[value.value for value in data.visibility_allowed],
+                now_ts=data.now_ts.isoformat(), owner_id=owner_id,
                 limit=CANDIDATE_LIMIT, audience=data.audience,
-                embedding_profile_id=EMBEDDING_PROFILE.profile_id,
+                embedding_profile_id=dependencies.embedding_profile_id,
             ),
-            osc.search(
+            dependencies.lexical_search.search(
                 SEARCH_INDEX_NAME, query, tenant_id=str(data.tenant_id),
-                visibility_allowed=data.visibility_allowed, now_ts=data.now_ts, owner_id=owner_id,
+                visibility_allowed=[value.value for value in data.visibility_allowed],
+                now_ts=data.now_ts.isoformat(), owner_id=owner_id,
                 limit=CANDIDATE_LIMIT, audience=data.audience,
             ),
         )
@@ -169,7 +171,7 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
     )
 
     candidates = _rrf_fuse(*(ranked for pair in search_results for ranked in pair))[:RERANK_CANDIDATES]
-    scores = await llm_gateway.score_pairs(data.query, [c["content"] for c in candidates])
+    scores = await dependencies.llm.score_pairs(data.query, [c["content"] for c in candidates])
 
     reranked = _rank_candidates(candidates, scores)
     top = _select_diverse_candidates(reranked, RESULT_LIMIT)

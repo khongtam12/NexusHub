@@ -3,7 +3,7 @@ from uuid import uuid4
 import pytest
 
 from app.application import deployment_control
-from app.schemas.deployment import DeploymentMode, DeploymentSettings
+from app.domain.deployment import DeploymentMode, DeploymentSettings
 
 
 @pytest.mark.asyncio

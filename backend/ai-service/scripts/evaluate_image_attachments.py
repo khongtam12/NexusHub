@@ -16,15 +16,18 @@ from app.application.evaluation.image_attachment_runner import (
     evaluate_image_attachments, filter_image_cases_for_tenant, image_quality_release_gate,
     load_golden_image_questions,
 )
-from app.domain.pipeline.retrieval import run
+from app.application.pipeline.retrieval import run
+from app.application.ports.pipeline import configure_pipeline_dependencies
 from app.domain.channels import KnowledgeAudience
 from app.infrastructure.search import opensearch as osc
 from app.infrastructure.vector_store import qdrant as qc
-from app.schemas.pipeline import RetrievalInput
+from app.infrastructure.adapters.pipeline import build_pipeline_dependencies
+from app.domain.pipeline.contracts import RetrievalInput
 from seed_data.demo_tenant import DEMO_TENANT_ID
 
 
 async def main() -> None:
+    configure_pipeline_dependencies(build_pipeline_dependencies())
     parser = argparse.ArgumentParser(description="Evaluate document image attachment candidates")
     parser.add_argument("--golden-file", type=Path, required=True)
     parser.add_argument("--tenant-id", default=str(DEMO_TENANT_ID))

@@ -9,7 +9,7 @@ from app.config.settings import settings
 from app.domain.channels import ChannelType
 from app.infrastructure.persistence import deployment_store
 from app.domain.deployment import DeploymentMode, RuntimeDeploymentContext
-from app.schemas.deployment import DeploymentSettings
+from app.domain.deployment import DeploymentSettings
 
 logger = logging.getLogger(__name__)
 

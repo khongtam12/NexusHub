@@ -10,8 +10,10 @@ from app.bot_version import BotVersionConfig
 from app.infrastructure.http import platform_gateway
 from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
 from app.infrastructure.persistence import analytics_store, conversation_state_store
+from app.infrastructure.persistence.patches import TurnPatch
 from app.domain.deployment import DeploymentMode, RuntimeDeploymentContext
-from app.domain.models.entities import TurnStatus
+from app.domain.conversation.models import TurnStatus
+from app.domain.analytics import HandoffRecord
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +69,7 @@ async def ask_clarification(
     if current_mode == DeploymentMode.OFF:
         logger.info("clarification suppressed by kill switch conversation_id=%s", conversation_id)
         await conversation_state_store.update_turn(
-            turn_id, tenant_id, status=TurnStatus.CANCELLED.value, ended_at=now()
+            turn_id, tenant_id, TurnPatch(status=TurnStatus.CANCELLED, ended_at=now())
         )
         return True
     await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": "clarification_requested"})
@@ -86,9 +88,11 @@ async def ask_clarification(
     await conversation_state_store.update_turn(
         turn_id,
         tenant_id,
-        status=TurnStatus.AWAITING_INFO.value,
-        outbound_message_id=(response.get("data") or {}).get("id"),
-        ended_at=now(),
+        TurnPatch(
+            status=TurnStatus.AWAITING_INFO,
+            outbound_message_id=(response.get("data") or {}).get("id"),
+            ended_at=now(),
+        ),
     )
     logger.info("clarification sent attempt=%d conversation_id=%s", count, conversation_id)
     return True
@@ -111,7 +115,7 @@ async def handoff(
     if current_mode == DeploymentMode.OFF:
         logger.info("handoff note suppressed by kill switch conversation_id=%s", conversation_id)
         await conversation_state_store.update_turn(
-            turn_id, tenant_id, status=TurnStatus.CANCELLED.value, ended_at=now()
+            turn_id, tenant_id, TurnPatch(status=TurnStatus.CANCELLED, ended_at=now())
         )
         return
     await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": reason})
@@ -137,7 +141,7 @@ async def handoff(
         "message_type": "TEXT",
         "content": "\n".join(lines),
     })
-    await analytics_store.record_handoff(analytics_store.HandoffRecord(
+    await analytics_store.record_handoff(HandoffRecord(
         id=uuid4(), turn_id=turn_id, conversation_id=conversation_id, tenant_id=tenant_id,
         query=turn_raw_text, reason=reason,
         handoff_message_id=(response.get("data") or {}).get("id"), created_at=now(),
@@ -145,9 +149,11 @@ async def handoff(
     await conversation_state_store.update_turn(
         turn_id,
         tenant_id,
-        status=TurnStatus.HANDOFF_PENDING.value,
-        outbound_message_id=(response.get("data") or {}).get("id"),
-        ended_at=now(),
+        TurnPatch(
+            status=TurnStatus.HANDOFF_PENDING,
+            outbound_message_id=(response.get("data") or {}).get("id"),
+            ended_at=now(),
+        ),
     )
     if deployment.customer_visible and current_mode == DeploymentMode.LIVE:
         await platform_gateway.update_conversation_status(

@@ -40,3 +40,60 @@ stable across restarts while never being shared by unrelated tenants.
 `BotVersionConfig` is still the runtime aggregate: it combines the registry
 identity, runtime limits, and the currently published prompt and policy. It is
 not itself a second persisted bot-version document.
+
+## Model and contract boundaries
+
+The Python service uses explicit boundaries comparable to Entity/DTO/Request/
+Response packages in Java, without treating every Pydantic model as an HTTP
+DTO:
+
+- `app.domain.<context>` owns business entities, value objects, and enums.
+- `app.domain.pipeline.contracts` owns typed inputs and outputs exchanged by
+  pipeline stages. It replaces the former catch-all `app.schemas.pipeline`.
+- `app.api.contracts` owns HTTP request and response models only. Routers do
+  not declare Pydantic models and always declare a `response_model` for data
+  endpoints.
+- `app.infrastructure.persistence.documents` owns the MongoDB representation.
+- `app.infrastructure.persistence.mappers` converts Mongo documents to and
+  from domain models.
+- `app.infrastructure.persistence.patches` provides validated, field-limited
+  updates instead of accepting arbitrary `**changes`.
+
+The old `app.schemas` re-export shims have been removed after all consumers
+were migrated to their owning packages. Architecture tests prevent the domain
+from importing API, application, infrastructure, or legacy schema modules.
+They also prevent executable application pipeline stages from bypassing ports
+to call infrastructure directly.
+
+## Clean Architecture dependency direction
+
+The executable pipeline is split by responsibility:
+
+- Pure decisions (`policy`, guardrails, escalation and assembly) remain in
+  `app.domain.pipeline`.
+- I/O-coordinating stages (`retrieval`, routing, generation and verification)
+  live in `app.application.pipeline`.
+- `app.application.ports.pipeline` describes the LLM, vector-search and
+  lexical-search capabilities required by those stages.
+- `app.infrastructure.adapters.pipeline` implements those ports using the
+  existing LLM gateway, Qdrant and OpenSearch clients.
+- `app.bootstrap.lifespan` is the composition root that binds concrete
+  adapters. Evaluation scripts bind the same adapters explicitly because they
+  execute without the FastAPI lifecycle.
+
+For the executable AI answer pipeline, the dependency direction is now
+`domain <- application <- infrastructure/bootstrap`; its business rules and
+use-case stages no longer import vendor clients. Other application areas can
+be migrated behind dedicated ports incrementally without changing this
+boundary.
+
+Naming convention:
+
+| Responsibility | Example |
+| --- | --- |
+| Domain entity/value | `Turn`, `Task`, `UncoveredSpan` |
+| Pipeline contract | `RetrievalInput`, `RetrievalOutput` |
+| HTTP input | `CreatePolicyVersionRequest` |
+| HTTP output | `PolicyVersionResponse` |
+| Mongo representation | `TurnDocument`, `TaskDocument` |
+| Validated persistence update | `TurnPatch`, `TaskPatch` |

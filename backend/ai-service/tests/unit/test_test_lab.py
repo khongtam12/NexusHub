@@ -7,10 +7,10 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.routers import test_lab
-from app.schemas.test_lab import (
+from app.api.contracts.test_lab import TestLabRunRequest as LabRunRequest
+from app.domain.evaluation.test_lab import (
     TestLabOutcome as LabOutcome,
-    TestLabRunRequest as LabRunRequest,
-    TestLabRunResponse as LabRunResponse,
+    TestLabResult as LabRunResponse,
     TestLabRunRecord as LabRunRecord,
 )
 
@@ -42,9 +42,8 @@ async def test_reviewer_can_run_sandbox_without_delivery(monkeypatch):
         LabRunRequest(question="Giá gói Pro?"), x_tenant_id=str(TENANT), x_user_id="reviewer-1", x_user_role="REVIEWER",
     )
 
-    assert response.status_code == 201
     assert captured == {"tenant_id": TENANT, "question": "Giá gói Pro?"}
-    assert b'"outcome":"ANSWER"' in response.body
+    assert response.result.outcome is LabOutcome.ANSWER
 
 
 async def test_test_lab_rejects_non_review_role():

@@ -9,7 +9,7 @@ import unicodedata
 
 from app.domain.policy import PolicyRule, PolicyStage
 
-from app.schemas.pipeline import (
+from app.domain.pipeline.contracts import (
     PolicyAction,
     PolicyCheckOutput,
     PolicyCheckPostInput,

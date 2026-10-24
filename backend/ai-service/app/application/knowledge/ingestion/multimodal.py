@@ -7,7 +7,7 @@ from html.parser import HTMLParser
 import re
 from typing import Any, Iterable
 
-from app.domain.models.entities import MediaReference
+from app.domain.knowledge.models import MediaReference
 
 
 _MARKDOWN_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")

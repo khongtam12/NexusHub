@@ -8,9 +8,10 @@ from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.api.routers import prompt_versions
-from app.domain.pipeline.generation import _build_prompt
-from app.schemas.pipeline import DraftGenerationInput, SafeChunk
-from app.schemas.prompt_versions import CreatePromptVersionRequest, PromptGuidanceInput, PromptVersion, PromptVersionStatus
+from app.application.pipeline.generation import _build_prompt
+from app.domain.pipeline.contracts import DraftGenerationInput, SafeChunk
+from app.api.contracts.prompt_versions import CreatePromptVersionRequest, PromptGuidanceInput
+from app.domain.prompt_versions import PromptVersion, PromptVersionStatus
 
 TENANT = UUID("00000000-0000-0000-0000-000000000001")
 BOT = UUID("00000000-0000-0000-0000-0000000000b1")
@@ -66,4 +67,4 @@ async def test_prompt_draft_is_persisted_for_admin(monkeypatch):
         CreatePromptVersionRequest(persona="Trợ lý cửa hàng", instructions="Trả lời ngắn gọn."),
         x_tenant_id=str(TENANT), x_user_id="admin-1", x_user_role="ADMIN",
     )
-    assert response.status_code == 201
+    assert response == expected

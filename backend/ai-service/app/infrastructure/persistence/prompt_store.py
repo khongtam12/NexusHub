@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 from pymongo import AsyncMongoClient, DESCENDING, ReturnDocument
 
 from app.config.settings import settings
-from app.schemas.prompt_versions import PromptVersion, PromptVersionStatus
+from app.domain.prompt_versions import PromptVersion, PromptVersionStatus
 
 _client = AsyncMongoClient(settings.mongo_uri_trace)
 _collection = _client.get_default_database().get_collection("prompt_versions")

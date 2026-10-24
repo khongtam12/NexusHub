@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 
-from app.infrastructure.llm import gateway as llm_gateway
-from app.schemas.pipeline import DraftGenerationInput, DraftGenerationOutput, DraftSentence
+from app.application.ports.pipeline import get_pipeline_dependencies
+from app.domain.pipeline.contracts import DraftGenerationInput, DraftGenerationOutput, DraftSentence
 
 
 
@@ -65,7 +65,7 @@ def _build_prompt(data: DraftGenerationInput) -> tuple[str, dict[str, object]]:
 
 async def run(data: DraftGenerationInput) -> DraftGenerationOutput:
     prompt, label_to_id = _build_prompt(data)
-    raw = await llm_gateway.generate_draft(prompt, _RESPONSE_SCHEMA)
+    raw = await get_pipeline_dependencies().llm.generate_draft(prompt, _RESPONSE_SCHEMA)
     parsed = json.loads(raw)
     sentences = [
         DraftSentence(

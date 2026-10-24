@@ -5,7 +5,7 @@ import uuid
 
 from qdrant_client import models as qmodels
 
-from app.domain.models.entities import KBChunk
+from app.domain.knowledge.models import KBChunk
 from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.llm.routing import EMBEDDING_PROFILE
 from app.infrastructure.search import opensearch

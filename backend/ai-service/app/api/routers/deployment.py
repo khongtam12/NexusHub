@@ -9,7 +9,7 @@ from app.application import deployment_control
 from app.bot_version import get_active_bot_version
 from app.config.settings import settings
 from app.infrastructure.persistence import deployment_store
-from app.schemas.deployment import DeploymentSettingsResponse, UpdateDeploymentSettingsRequest
+from app.api.contracts.deployment import DeploymentSettingsResponse, UpdateDeploymentSettingsRequest
 
 router = APIRouter(prefix="/api/v1/fin-ai/deployment", tags=["fin-ai-deployment"])
 

@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-import json
 from uuid import UUID
 
 from app.api.routers import knowledge_ai as main
-from app.schemas.pipeline import RetrievalOutput, RetrievedChunk
+from app.domain.pipeline.contracts import RetrievalOutput, RetrievedChunk
 
 
 def test_retrieval_debug_endpoint_returns_chunk_metadata(monkeypatch):
@@ -45,9 +44,8 @@ def test_retrieval_debug_endpoint_returns_chunk_metadata(monkeypatch):
     import asyncio
 
     result = asyncio.run(response)
-    payload = json.loads(result.body.decode("utf-8"))
-
-    assert payload["query"] == "debug query"
-    assert payload["count"] == 1
+    payload = result.model_dump(by_alias=True, mode="json")
+    assert result.query == "debug query"
+    assert result.count == 1
     assert payload["chunks"][0]["title"] == "Chính sách mẫu"
-    assert payload["chunks"][0]["contentId"] == "content-1"
+    assert result.chunks[0].content_id == "content-1"

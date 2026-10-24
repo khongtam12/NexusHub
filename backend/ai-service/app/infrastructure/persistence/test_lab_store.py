@@ -8,7 +8,14 @@ from uuid import UUID, uuid4
 from pymongo import AsyncMongoClient, DESCENDING, ReturnDocument
 
 from app.config.settings import settings
-from app.schemas.test_lab import GoldenCase, GoldenCaseStatus, TestLabFeedback, TestLabRunRecord, TestLabRunRequest, TestLabRunResponse
+from app.domain.evaluation.test_lab import (
+    GoldenCase,
+    GoldenCaseStatus,
+    TestLabFeedback,
+    TestLabResult,
+    TestLabRunRecord,
+    TestLabRunSpec,
+)
 
 _client = AsyncMongoClient(settings.mongo_uri_trace)
 _db = _client.get_default_database()
@@ -36,7 +43,7 @@ async def close() -> None:
     await _client.close()
 
 
-async def create_run(tenant_id: UUID, bot_version_id: UUID, actor: str, request: TestLabRunRequest, result: TestLabRunResponse) -> TestLabRunRecord:
+async def create_run(tenant_id: UUID, bot_version_id: UUID, actor: str, request: TestLabRunSpec, result: TestLabResult) -> TestLabRunRecord:
     record = TestLabRunRecord(id=uuid4(), tenant_id=tenant_id, bot_version_id=bot_version_id, created_by=actor, created_at=_now(), request=request, result=result)
     await _runs.insert_one(record.model_dump(mode="json"))
     return record

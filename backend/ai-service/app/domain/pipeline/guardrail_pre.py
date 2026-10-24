@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from app.domain.pipeline._shared import detect_injection_patterns
-from app.schemas.pipeline import GuardrailPreInput, GuardrailPreOutput
+from app.domain.pipeline.contracts import GuardrailPreInput, GuardrailPreOutput
 
 _PHONE_RE = re.compile(r"(?<!\d)(?:\+84|0)\d{9,10}(?!\d)")
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")

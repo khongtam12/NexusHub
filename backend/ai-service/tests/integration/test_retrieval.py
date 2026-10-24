@@ -8,8 +8,8 @@ Runs the 3 INFO use cases from scope-v0.1.md §3.1 against the real demo KB
 and checks retrieval lands on the right document, not just "something".
 """
 
-from app.domain.pipeline.retrieval import run
-from app.schemas.pipeline import RetrievalInput
+from app.application.pipeline.retrieval import run
+from app.domain.pipeline.contracts import RetrievalInput
 from seed_data.demo_tenant import DEMO_TENANT_ID
 
 _NOW = "2026-08-18T00:00:00Z"

@@ -9,7 +9,7 @@ from pymongo import AsyncMongoClient
 
 from app.config.settings import settings
 from app.domain.channels import ChannelType
-from app.schemas.deployment import DeploymentMode, DeploymentSettings
+from app.domain.deployment import DeploymentMode, DeploymentSettings
 
 _client = AsyncMongoClient(settings.mongo_uri_trace)
 _database = _client.get_default_database()

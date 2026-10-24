@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from app.domain.pipeline._shared import extract_numbers, parse_ts
-from app.schemas.pipeline import AssemblerInput, AssemblerOutput
+from app.domain.pipeline.contracts import AssemblerInput, AssemblerOutput
 
 
 class AssemblerConsistencyError(Exception):

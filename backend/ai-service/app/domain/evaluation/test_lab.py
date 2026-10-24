@@ -1,9 +1,7 @@
-"""Contracts for the non-delivery Fin AI Agent Test Lab."""
-
 from __future__ import annotations
 
-from enum import Enum
 from datetime import datetime
+from enum import Enum
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -28,8 +26,8 @@ class GoldenCaseStatus(str, Enum):
     APPROVED = "APPROVED"
 
 
-class TestLabRunRequest(BaseModel):
-    question: str = Field(min_length=1, max_length=4000)
+class TestLabRunSpec(BaseModel):
+    question: str
     prompt_version_id: UUID | None = None
     policy_version_id: UUID | None = None
     channel_type: ChannelType = ChannelType.WEB_WIDGET
@@ -52,7 +50,7 @@ class TestLabMedia(BaseModel):
     confidence: float
 
 
-class TestLabRunResponse(BaseModel):
+class TestLabResult(BaseModel):
     outcome: TestLabOutcome
     reason: str | None = None
     answer: str = ""
@@ -72,17 +70,12 @@ class TestLabRunRecord(BaseModel):
     bot_version_id: UUID
     created_by: str
     created_at: datetime
-    request: TestLabRunRequest
-    result: TestLabRunResponse
+    request: TestLabRunSpec
+    result: TestLabResult
     feedback: TestLabFeedback | None = None
     feedback_note: str | None = None
     feedback_by: str | None = None
     feedback_at: datetime | None = None
-
-
-class SubmitTestLabFeedbackRequest(BaseModel):
-    feedback: TestLabFeedback
-    note: str | None = Field(default=None, max_length=1000)
 
 
 class GoldenCase(BaseModel):
@@ -99,3 +92,4 @@ class GoldenCase(BaseModel):
     created_at: datetime
     approved_by: str | None = None
     approved_at: datetime | None = None
+

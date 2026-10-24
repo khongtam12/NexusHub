@@ -7,12 +7,10 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
-import httpx
-
-from app.infrastructure.llm import gateway as llm_gateway
+from app.application.ports.pipeline import LlmPortError, get_pipeline_dependencies
 from app.domain.pipeline._shared import extract_numbers, parse_ts
-from app.domain.models.entities import VerifierVerdict
-from app.schemas.pipeline import (
+from app.domain.evaluation.models import VerifierVerdict
+from app.domain.pipeline.contracts import (
     RetrievedChunk,
     VerifyAInput,
     VerifyAOutput,
@@ -103,11 +101,11 @@ async def verify_b(data: VerifyBInput) -> VerifyBOutput:
 
 
     try:
-        raw = await llm_gateway.verify_claim(data.claim, data.source_text)
+        raw = await get_pipeline_dependencies().llm.verify_claim(data.claim, data.source_text)
         parsed = json.loads(raw)
         verdict = VerifierVerdict(parsed["verdict"])
         reason = parsed.get("reason", "")
-    except (httpx.HTTPError, json.JSONDecodeError, KeyError, ValueError) as exc:
+    except (LlmPortError, json.JSONDecodeError, KeyError, ValueError) as exc:
         return VerifyBOutput(verdict=VerifierVerdict.NOT_CHECKED, reason=str(exc))
 
     return VerifyBOutput(verdict=verdict, reason=reason)

@@ -3,12 +3,13 @@ from uuid import uuid4
 
 from app.domain.channels import ChannelType
 from app.domain.deployment import DeploymentMode
-from app.domain.models.entities import CoverageStatus, Turn, TurnStatus, UncoveredSpan
+from app.domain.conversation.models import CoverageStatus, Turn, TurnStatus, UncoveredSpan
 from app.domain.policy import PolicyRuleAction, PolicyStage
 from app.infrastructure.persistence.bot_version_store import default_bot_version_id
-from app.schemas.pipeline import Coverage, GuardrailPreOutput
-from app.schemas.policy_versions import PolicyRuleInput, PolicyVersion, PolicyVersionStatus
-from app.schemas.prompt_versions import PromptGuidanceInput
+from app.domain.pipeline.contracts import Coverage, GuardrailPreOutput
+from app.api.contracts.policy_versions import PolicyRuleInput
+from app.domain.policy import PolicyVersion, PolicyVersionStatus
+from app.api.contracts.prompt_versions import PromptGuidanceInput
 
 
 def test_mutable_defaults_are_not_shared_between_models():

@@ -5,10 +5,9 @@ from __future__ import annotations
 import json
 import math
 
-from app.infrastructure.llm import gateway as llm_gateway
-from app.infrastructure.llm.gateway import EmbeddingTaskType
-from app.domain.models.entities import CoverageStatus, Track
-from app.schemas.pipeline import (
+from app.application.ports.pipeline import EmbeddingTask, get_pipeline_dependencies
+from app.domain.conversation.models import CoverageStatus, Track, UncoveredSpan
+from app.domain.pipeline.contracts import (
     Coverage,
     RouteResult,
     RouterExample,
@@ -133,7 +132,7 @@ async def _example_similarity(text_vec: list[float], examples: list[str]) -> flo
         return 0.0
     scores = []
     for example in examples:
-        example_vec = await llm_gateway.embed_text(example, EmbeddingTaskType.DOCUMENT)
+        example_vec = await get_pipeline_dependencies().llm.embed_text(example, EmbeddingTask.DOCUMENT)
         scores.append(_cosine(text_vec, example_vec))
     return max(scores)
 
@@ -143,7 +142,8 @@ async def route(data: RouterInput) -> RouteResult:
     schema = _build_route_schema(sorted(grouped_examples))
     prompt = _build_route_prompt(data, grouped_examples)
 
-    raw = await llm_gateway.route_call(prompt, schema)
+    llm = get_pipeline_dependencies().llm
+    raw = await llm.route_call(prompt, schema)
     parsed = json.loads(raw)
 
     text_vec: list[float] | None = None
@@ -164,8 +164,8 @@ async def route(data: RouterInput) -> RouteResult:
         else:
             task_code = t["task"]
             if text_vec is None:
-                text_vec = await llm_gateway.embed_text(
-                    data.redacted_text, EmbeddingTaskType.QUERY
+                text_vec = await llm.embed_text(
+                    data.redacted_text, EmbeddingTask.QUERY
                 )
             slot_score = _slot_completeness(params, data.tool_param_schemas.get(task_code, {}))
             sim_score = await _example_similarity(
@@ -218,9 +218,9 @@ async def check_coverage(redacted_text: str, tasks: list[RoutedTask]) -> Coverag
         "Nếu không còn phần nào bị bỏ sót, trả mảng rỗng."
     )
 
-    raw = await llm_gateway.route_call(prompt, _COVERAGE_SCHEMA)
+    raw = await get_pipeline_dependencies().llm.route_call(prompt, _COVERAGE_SCHEMA)
     parsed = json.loads(raw)
-    spans = parsed.get("uncovered_spans") or []
+    spans = [UncoveredSpan(text=text) for text in parsed.get("uncovered_spans") or []]
     return Coverage(
         uncovered_spans=spans,
         status=CoverageStatus.PARTIAL if spans else CoverageStatus.COMPLETE,

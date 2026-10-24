@@ -7,22 +7,30 @@ from uuid import UUID
 
 from app.bot_version import get_active_bot_version
 from app.domain.channels import KnowledgeAudience
-from app.domain.models.entities import Track, VerifierVerdict
-from app.domain.pipeline import generation, guardrail_mid, guardrail_pre, policy, retrieval, verification
+from app.domain.conversation.models import Track
+from app.domain.evaluation.models import VerifierVerdict
+from app.application.pipeline import generation, retrieval, verification
+from app.domain.pipeline import guardrail_mid, guardrail_pre, policy
 from app.infrastructure.persistence import policy_store, prompt_store
-from app.schemas.pipeline import (
+from app.domain.pipeline.contracts import (
     DraftGenerationInput, DraftSentenceWithCitations, GuardrailMidChunk, GuardrailMidInput,
     GuardrailPreInput, PolicyAction, PolicyCheckPostInput, PolicyCheckPreInput, RetrievalInput,
     RoutedTask, SafeChunk, VerifyAInput, VerifyBInput,
 )
-from app.schemas.test_lab import TestLabCitation, TestLabMedia, TestLabOutcome, TestLabRunRequest, TestLabRunResponse
+from app.domain.evaluation.test_lab import (
+    TestLabCitation,
+    TestLabMedia,
+    TestLabOutcome,
+    TestLabResult,
+    TestLabRunSpec,
+)
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-async def _selected_configuration(tenant_id: UUID, request: TestLabRunRequest):
+async def _selected_configuration(tenant_id: UUID, request: TestLabRunSpec):
     bot = await get_active_bot_version(tenant_id)
     policy_rules = bot.policy_rules
     policy_version_id = bot.policy_version_id
@@ -42,11 +50,11 @@ async def _selected_configuration(tenant_id: UUID, request: TestLabRunRequest):
     return policy_rules, policy_version_id, persona, instructions, prompt_version_id
 
 
-def _response(outcome: TestLabOutcome, *, reason: str | None = None, **values) -> TestLabRunResponse:
-    return TestLabRunResponse(outcome=outcome, reason=reason, **values)
+def _response(outcome: TestLabOutcome, *, reason: str | None = None, **values) -> TestLabResult:
+    return TestLabResult(outcome=outcome, reason=reason, **values)
 
 
-async def run(tenant_id: UUID, request: TestLabRunRequest) -> TestLabRunResponse:
+async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
     policy_rules, policy_version_id, persona, instructions, prompt_version_id = await _selected_configuration(tenant_id, request)
     pre = await guardrail_pre.run(GuardrailPreInput(
         turn_raw_text=request.question, contact_id="test-lab", tenant_id=tenant_id, rate_limit_counters={},

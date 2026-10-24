@@ -8,8 +8,12 @@ from uuid import UUID, uuid4
 from app.bot_version import BotVersionConfig
 from app.domain.channels import KnowledgeAudience
 from app.config.settings import settings
-from app.domain.models.entities import SpanType, TaskStatus, Track, VerifierVerdict
-from app.domain.pipeline import assembler, escalation, generation, guardrail_mid, guardrail_pre, policy, retrieval, router, verification
+from app.domain.conversation.models import TaskStatus, Track
+from app.domain.evaluation.models import VerifierVerdict
+from app.domain.observability.models import SpanType
+from app.domain.analytics import CitationRecord
+from app.application.pipeline import generation, retrieval, verification
+from app.domain.pipeline import escalation, guardrail_mid, policy
 from app.domain.pipeline.assembler import AssemblerConsistencyError
 from app.infrastructure.http import platform_gateway as external_services
 from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
@@ -17,7 +21,7 @@ from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.llm.gateway import Role
 from app.infrastructure.persistence import analytics_store
 from app.infrastructure.cache import verified_answers
-from app.schemas.pipeline import (
+from app.domain.pipeline.contracts import (
     AnswerAttachment, AssemblerInput, CitationForAssembly, DraftGenerationInput, DraftSentenceWithCitations,
     GateResult, GuardrailMidChunk, GuardrailMidInput, GuardrailPreInput, LadderAction,
     PolicyAction, PolicyCheckPostInput, PolicyCheckPreInput, RetrievalInput, RetrievedChunk,
@@ -308,7 +312,7 @@ async def process_info_task(
                 if chunk is None:
                     continue
                 await analytics_store.record_citation(
-                    analytics_store.CitationRecord(
+                    CitationRecord(
                         id=uuid4(),
                         turn_id=turn_id,
                         task_id=task_id,

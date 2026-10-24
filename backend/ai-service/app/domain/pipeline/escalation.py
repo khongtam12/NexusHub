@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from app.domain.models.entities import Track
-from app.schemas.pipeline import GateResult, LadderAction
+from app.domain.conversation.models import Track
+from app.domain.pipeline.contracts import GateResult, LadderAction
 
 _ORDER = [
     LadderAction.RETRY_REFORMULATE,

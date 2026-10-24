@@ -12,7 +12,7 @@ import pytest
 from uuid import uuid4
 
 from app.domain.pipeline.assembler import AssemblerConsistencyError, run
-from app.schemas.pipeline import AssemblerInput, CitationForAssembly, TaskResultForAssembly
+from app.domain.pipeline.contracts import AssemblerInput, CitationForAssembly, TaskResultForAssembly
 
 
 def _task(task_id=None, status="DONE", text="", citations=None) -> TaskResultForAssembly:

@@ -3,7 +3,7 @@
 from pymongo import AsyncMongoClient
 
 from app.config.settings import settings
-from app.domain.models.entities import TraceSpan
+from app.domain.observability.models import TraceSpan
 
 _client = AsyncMongoClient(settings.mongo_uri_trace)
 _collection = _client.get_default_database().get_collection("traces")

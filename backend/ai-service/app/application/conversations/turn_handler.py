@@ -9,12 +9,12 @@ from app.application.conversations.pipeline_runner import run_pipeline
 from app.application import deployment_control
 from app.bot_version import get_active_bot_version
 from app.domain.deployment import DeploymentMode
-from app.domain.models.entities import CoverageStatus, Turn, TurnStatus
-from app.domain.pipeline import assembler, generation, guardrail_mid, guardrail_pre, policy, retrieval, router, verification
+from app.domain.conversation.models import CoverageStatus, Turn, TurnStatus
 from app.infrastructure.http import platform_gateway as external_services
 from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
 from app.infrastructure.observability import trace_store as trace
 from app.infrastructure.persistence import conversation_state_store
+from app.infrastructure.persistence.patches import TurnPatch
 from app.application.conversations.tracing import now
 from seed_data.demo_tenant import DEMO_TENANT_ID
 
@@ -127,8 +127,7 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
         await conversation_state_store.update_turn(
             turn_id,
             tenant_id,
-            status=TurnStatus.FAILED.value,
-            ended_at=now(),
+            TurnPatch(status=TurnStatus.FAILED, ended_at=now()),
         )
 
         try:

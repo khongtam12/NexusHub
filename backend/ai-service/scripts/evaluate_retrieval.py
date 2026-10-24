@@ -18,15 +18,18 @@ from app.application.evaluation.retrieval_runner import (
     load_golden_questions,
 )
 from app.application.knowledge.indexer import document_id
-from app.domain.pipeline.retrieval import run
+from app.application.pipeline.retrieval import run
+from app.application.ports.pipeline import configure_pipeline_dependencies
 from app.domain.channels import KnowledgeAudience
 from app.infrastructure.search import opensearch as osc
 from app.infrastructure.vector_store import qdrant as qc
-from app.schemas.pipeline import RetrievalInput
+from app.infrastructure.adapters.pipeline import build_pipeline_dependencies
+from app.domain.pipeline.contracts import RetrievalInput
 from seed_data.demo_tenant import DEMO_TENANT_ID
 
 
 async def main() -> None:
+    configure_pipeline_dependencies(build_pipeline_dependencies())
     parser = argparse.ArgumentParser(description="Evaluate retrieval against golden_questions.jsonl")
     parser.add_argument("--golden-file", type=Path, default=Path("evals/golden_questions.jsonl"))
     parser.add_argument("--tenant-id", default=str(DEMO_TENANT_ID))

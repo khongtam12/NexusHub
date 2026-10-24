@@ -3,13 +3,18 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException
-from fastapi.responses import JSONResponse
 
+from app.api.contracts.test_lab import (
+    GoldenCaseResponse,
+    SubmitTestLabFeedbackRequest,
+    TestLabRunCreatedResponse,
+    TestLabRunRecordResponse,
+    TestLabRunRequest,
+)
 from app.api.dependencies import require_tenant_id
 from app.application import test_lab
 from app.bot_version import get_active_bot_version
 from app.infrastructure.persistence import test_lab_store
-from app.schemas.test_lab import SubmitTestLabFeedbackRequest, TestLabRunRequest
 
 router = APIRouter(prefix="/api/v1/fin-ai/test-lab", tags=["fin-ai-test-lab"])
 
@@ -34,62 +39,63 @@ async def _bot_id(tenant_id: UUID) -> UUID:
     return (await get_active_bot_version(tenant_id)).id
 
 
-@router.post("/runs", status_code=201)
-async def run_test_lab(request: TestLabRunRequest, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_id: str | None = Header(default=None, alias="X-User-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")) -> JSONResponse:
+@router.post("/runs", status_code=201, response_model=TestLabRunCreatedResponse)
+async def run_test_lab(request: TestLabRunRequest, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_id: str | None = Header(default=None, alias="X-User-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")) -> TestLabRunCreatedResponse:
     _require_tester(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
     try:
-        result = await test_lab.run(tenant_id, request)
+        spec = request.to_spec()
+        result = await test_lab.run(tenant_id, spec)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
-    run = await test_lab_store.create_run(tenant_id, await _bot_id(tenant_id), _actor(x_user_id), request, result)
-    return JSONResponse({"runId": str(run.id), "result": result.model_dump(mode="json")}, status_code=201)
+    run = await test_lab_store.create_run(tenant_id, await _bot_id(tenant_id), _actor(x_user_id), spec, result)
+    return TestLabRunCreatedResponse(run_id=run.id, result=result)
 
 
-@router.get("/runs")
-async def list_test_lab_runs(x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")) -> JSONResponse:
+@router.get("/runs", response_model=list[TestLabRunRecordResponse])
+async def list_test_lab_runs(x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")) -> list:
     _require_tester(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
     runs = await test_lab_store.list_runs(tenant_id, await _bot_id(tenant_id))
-    return JSONResponse([item.model_dump(mode="json") for item in runs])
+    return runs
 
 
-@router.get("/runs/{run_id}")
-async def get_test_lab_run(run_id: UUID, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")) -> JSONResponse:
+@router.get("/runs/{run_id}", response_model=TestLabRunRecordResponse)
+async def get_test_lab_run(run_id: UUID, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")):
     _require_tester(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
     run = await test_lab_store.get_run(tenant_id, await _bot_id(tenant_id), run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Test run not found")
-    return JSONResponse(run.model_dump(mode="json"))
+    return run
 
 
-@router.post("/runs/{run_id}/feedback")
-async def submit_test_lab_feedback(run_id: UUID, request: SubmitTestLabFeedbackRequest, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_id: str | None = Header(default=None, alias="X-User-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")) -> JSONResponse:
+@router.post("/runs/{run_id}/feedback", response_model=TestLabRunRecordResponse)
+async def submit_test_lab_feedback(run_id: UUID, request: SubmitTestLabFeedbackRequest, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_id: str | None = Header(default=None, alias="X-User-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")):
     _require_tester(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
     run = await test_lab_store.set_feedback(tenant_id, await _bot_id(tenant_id), run_id, request.feedback, request.note, _actor(x_user_id))
     if run is None:
         raise HTTPException(status_code=404, detail="Test run not found")
-    return JSONResponse(run.model_dump(mode="json"))
+    return run
 
 
-@router.post("/runs/{run_id}/golden-cases", status_code=201)
-async def create_golden_from_run(run_id: UUID, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_id: str | None = Header(default=None, alias="X-User-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")) -> JSONResponse:
+@router.post("/runs/{run_id}/golden-cases", status_code=201, response_model=GoldenCaseResponse)
+async def create_golden_from_run(run_id: UUID, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_id: str | None = Header(default=None, alias="X-User-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")):
     _require_tester(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
     run = await test_lab_store.get_run(tenant_id, await _bot_id(tenant_id), run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Test run not found")
     golden = await test_lab_store.create_golden_from_run(run, _actor(x_user_id))
-    return JSONResponse(golden.model_dump(mode="json"), status_code=201)
+    return golden
 
 
-@router.post("/golden-cases/{golden_id}/approve")
-async def approve_golden_case(golden_id: UUID, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_id: str | None = Header(default=None, alias="X-User-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")) -> JSONResponse:
+@router.post("/golden-cases/{golden_id}/approve", response_model=GoldenCaseResponse)
+async def approve_golden_case(golden_id: UUID, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_id: str | None = Header(default=None, alias="X-User-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")):
     _require_approver(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
     golden = await test_lab_store.approve_golden(tenant_id, await _bot_id(tenant_id), golden_id, _actor(x_user_id))
     if golden is None:
         raise HTTPException(status_code=404, detail="Draft golden case not found")
-    return JSONResponse(golden.model_dump(mode="json"))
+    return golden

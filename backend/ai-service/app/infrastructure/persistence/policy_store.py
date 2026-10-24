@@ -14,7 +14,7 @@ from pymongo.errors import PyMongoError
 
 from app.config.settings import settings
 from app.domain.policy import PolicyRule
-from app.schemas.policy_versions import PolicyVersion, PolicyVersionStatus
+from app.domain.policy import PolicyVersion, PolicyVersionStatus
 
 _client = AsyncMongoClient(settings.mongo_uri_trace)
 _collection = _client.get_default_database().get_collection("policy_versions")

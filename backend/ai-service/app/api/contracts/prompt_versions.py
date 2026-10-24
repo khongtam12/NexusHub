@@ -1,21 +1,14 @@
-"""Versioned business response guidance for the generator prompt."""
-
 from __future__ import annotations
 
 from datetime import datetime
-from enum import Enum
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
-
-class PromptVersionStatus(str, Enum):
-    DRAFT = "DRAFT"
-    PUBLISHED = "PUBLISHED"
-    ARCHIVED = "ARCHIVED"
+from app.domain.prompt_versions import PromptVersionStatus
 
 
-class PromptGuidanceInput(BaseModel):
+class PromptGuidanceRequest(BaseModel):
     persona: str = Field(
         default="Trợ lý chăm sóc khách hàng thân thiện, ngắn gọn",
         min_length=3,
@@ -32,15 +25,18 @@ class PromptGuidanceInput(BaseModel):
         return value
 
 
-class CreatePromptVersionRequest(PromptGuidanceInput):
+PromptGuidanceInput = PromptGuidanceRequest
+
+
+class CreatePromptVersionRequest(PromptGuidanceRequest):
     note: str | None = Field(default=None, max_length=500)
 
 
-class ReplacePromptGuidanceRequest(PromptGuidanceInput):
+class ReplacePromptGuidanceRequest(PromptGuidanceRequest):
     note: str | None = Field(default=None, max_length=500)
 
 
-class PromptVersion(BaseModel):
+class PromptVersionResponse(BaseModel):
     id: UUID
     tenant_id: UUID
     bot_version_id: UUID
@@ -56,3 +52,4 @@ class PromptVersion(BaseModel):
     published_at: datetime | None = None
     published_by: str | None = None
     rollback_of: UUID | None = None
+

@@ -1,0 +1,69 @@
+from __future__ import annotations
+
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.domain.channels import KnowledgeAudience
+
+
+class CopilotSuggestRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=4000)
+
+
+class CopilotCitationResponse(BaseModel):
+    chunk_id: UUID
+    document_id: UUID
+
+
+class CopilotSuggestResponse(BaseModel):
+    confident: bool
+    suggestion: str | None = None
+    citations: list[CopilotCitationResponse] = Field(default_factory=list)
+
+
+class RetrievalDebugRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=4000)
+    visibility_allowed: list[str] = Field(default_factory=lambda: ["PUBLIC", "INTERNAL"])
+    audience: KnowledgeAudience = KnowledgeAudience.FIN
+    owner_id: UUID | None = None
+    limit: int = Field(default=5, ge=1, le=50)
+    now: datetime | None = None
+
+
+class RetrievalDebugChunkResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    chunk_id: UUID = Field(alias="chunkId")
+    document_id: UUID = Field(alias="documentId")
+    content_id: str | None = Field(default=None, alias="contentId")
+    title: str | None = None
+    rerank_score: float = Field(alias="rerankScore")
+    authority_level: str = Field(alias="authorityLevel")
+    effective_from: str = Field(alias="effectiveFrom")
+    effective_to: str | None = Field(default=None, alias="effectiveTo")
+    content_preview: str = Field(alias="contentPreview")
+
+
+class RetrievalDebugResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    query: str
+    tenant_id: UUID = Field(alias="tenantId")
+    now: datetime = Field(alias="nowTs")
+    count: int
+    chunks: list[RetrievalDebugChunkResponse] = Field(default_factory=list)
+
+
+class ContentCitationAnalyticsResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    document_id: UUID = Field(alias="documentId")
+    content_id: str | None = Field(default=None, alias="contentId")
+    title: str | None = None
+    total_citations: int = Field(alias="totalCitations")
+    supported_ratio: float = Field(alias="supportedRatio")
+    unsupported_count: int = Field(alias="unsupportedCount")
+    conflicting_count: int = Field(alias="conflictingCount")
+

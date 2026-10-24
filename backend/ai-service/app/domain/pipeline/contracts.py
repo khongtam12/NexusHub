@@ -1,4 +1,4 @@
-"""Input/output shapes for each pipeline module.
+"""Typed contracts shared by Fin AI pipeline stages.
 
 Mirrors docs/spec/api-contract-v0.1.md §4 (info-track chain only, per
 Milestone 3 step 1). Keep both in sync when either changes.
@@ -7,13 +7,16 @@ Milestone 3 step 1). Keep both in sync when either changes.
 from __future__ import annotations
 
 from enum import Enum
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from app.domain.channels import KnowledgeAudience
-from app.domain.models.entities import CoverageStatus, MediaReference, TaskStatus, Track, Urgency, VerifierVerdict
+from app.domain.conversation.models import CoverageStatus, TaskStatus, Track, UncoveredSpan, Urgency
+from app.domain.evaluation.models import VerifierVerdict
+from app.domain.knowledge.models import MediaReference, Visibility
 from app.domain.policy import PolicyRule
 
 
@@ -79,7 +82,7 @@ class RoutedTask(BaseModel):
 
 
 class Coverage(BaseModel):
-    uncovered_spans: list[str]
+    uncovered_spans: list[UncoveredSpan]
     status: CoverageStatus
 
 
@@ -111,9 +114,9 @@ class RouteResult(BaseModel):
 class RetrievalInput(BaseModel):
     query: str
     tenant_id: UUID
-    visibility_allowed: list[str] = Field(default_factory=lambda: ["PUBLIC"])
+    visibility_allowed: list[Visibility] = Field(default_factory=lambda: [Visibility.PUBLIC])
     owner_id: UUID | None = None
-    now_ts: str
+    now_ts: datetime
     max_reformulate: int
 
 

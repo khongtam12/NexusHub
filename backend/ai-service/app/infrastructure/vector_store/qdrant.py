@@ -155,35 +155,18 @@ def _visibility_filter(
                 match=models.MatchValue(value=embedding_profile_id),
             )
         )
-    must.extend(
-        [
-            models.Filter(
-                should=[
-                    models.FieldCondition(key="is_active", match=models.MatchValue(value=True)),
-                    models.IsNullCondition(is_null=models.PayloadField(key="is_active")),
-                ]
-            ),
-            models.Filter(
-                should=[
-                    models.IsNullCondition(is_null=models.PayloadField(key="effective_from")),
-                    models.IsEmptyCondition(is_empty=models.PayloadField(key="effective_from")),
-                    models.FieldCondition(
-                        key="effective_from", range=models.DatetimeRange(lte=now_ts)
-                    ),
-                ]
-            ),
-            models.Filter(
-                should=[
-                    models.IsNullCondition(is_null=models.PayloadField(key="effective_to")),
-                    models.IsEmptyCondition(is_empty=models.PayloadField(key="effective_to")),
-                    models.FieldCondition(
-                        key="effective_to", range=models.DatetimeRange(gte=now_ts)
-                    ),
-                ]
-            ),
-        ]
-    )
-    return models.Filter(must=must)
+    # Exclusion filters preserve backwards compatibility with legacy points:
+    # a missing activation/date field is treated as active and unbounded.
+    must_not: list[models.Condition] = [
+        models.FieldCondition(key="is_active", match=models.MatchValue(value=False)),
+        models.FieldCondition(
+            key="effective_from", range=models.DatetimeRange(gt=now_ts)
+        ),
+        models.FieldCondition(
+            key="effective_to", range=models.DatetimeRange(lt=now_ts)
+        ),
+    ]
+    return models.Filter(must=must, must_not=must_not)
 
 
 async def search(
