@@ -153,13 +153,13 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
             qc.search(
                 VECTOR_COLLECTION_NAME, query_vector, tenant_id=str(data.tenant_id),
                 visibility_allowed=data.visibility_allowed, now_ts=data.now_ts, owner_id=owner_id,
-                limit=CANDIDATE_LIMIT, channel=data.channel,
+                limit=CANDIDATE_LIMIT, audience=data.audience,
                 embedding_profile_id=EMBEDDING_PROFILE.profile_id,
             ),
             osc.search(
                 SEARCH_INDEX_NAME, query, tenant_id=str(data.tenant_id),
                 visibility_allowed=data.visibility_allowed, now_ts=data.now_ts, owner_id=owner_id,
-                limit=CANDIDATE_LIMIT, channel=data.channel,
+                limit=CANDIDATE_LIMIT, audience=data.audience,
             ),
         )
         return vector_results, bm25_results

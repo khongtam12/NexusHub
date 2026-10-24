@@ -16,7 +16,11 @@ class PromptVersionStatus(str, Enum):
 
 
 class PromptGuidanceInput(BaseModel):
-    persona: str = Field(default="trợ lý CSKH thân thiện, ngắn gọn", min_length=3, max_length=200)
+    persona: str = Field(
+        default="Trợ lý chăm sóc khách hàng thân thiện, ngắn gọn",
+        min_length=3,
+        max_length=200,
+    )
     instructions: str = Field(min_length=1, max_length=6000)
 
     @field_validator("persona", "instructions")

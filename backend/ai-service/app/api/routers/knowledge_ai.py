@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 from app.api.dependencies import require_tenant_id
 from app.application.knowledge import copilot
 from app.application.knowledge.seed import content_document_id
+from app.domain.channels import KnowledgeAudience
 from app.domain.pipeline import retrieval
 from app.infrastructure.http import knowledge_gateway
 from app.infrastructure.persistence import analytics_store
@@ -50,7 +51,7 @@ async def copilot_suggest_endpoint(
 class RetrievalDebugRequest(BaseModel):
     query: str
     visibility_allowed: list[str] = Field(default_factory=lambda: ["PUBLIC", "INTERNAL"])
-    channel: str | None = None
+    audience: KnowledgeAudience = KnowledgeAudience.FIN
     owner_id: str | None = None
     limit: int = 5
     now_ts: str | None = None
@@ -70,7 +71,7 @@ async def retrieval_debug_endpoint(
             owner_id=UUID(request.owner_id) if request.owner_id else None,
             now_ts=now_ts,
             max_reformulate=0,
-            channel=request.channel,
+            audience=request.audience,
         )
     )
     contents = await knowledge_gateway.list_contents(str(tenant_id))

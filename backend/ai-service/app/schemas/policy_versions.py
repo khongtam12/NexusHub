@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
+
+from app.domain.policy import PolicyRule, PolicyRuleAction, PolicyStage
 
 
 class PolicyVersionStatus(str, Enum):
@@ -16,21 +17,8 @@ class PolicyVersionStatus(str, Enum):
     ARCHIVED = "ARCHIVED"
 
 
-class PolicyRuleInput(BaseModel):
-    code: str = Field(min_length=1, max_length=100, pattern=r"^[a-z0-9][a-z0-9_-]*$")
-    stage: str = Field(pattern=r"^(PRE|POST)$")
-    action: str = Field(pattern=r"^(BLOCK|FORCE_HANDOFF|REDACT)$")
-    phrases: list[str] = Field(min_length=1, max_length=50)
-    priority: int = 0
-    enabled: bool = True
-
-    @field_validator("phrases")
-    @classmethod
-    def phrases_must_contain_text(cls, values: list[str]) -> list[str]:
-        cleaned = [value.strip() for value in values if value.strip()]
-        if not cleaned:
-            raise ValueError("phrases must contain at least one non-empty value")
-        return cleaned
+class PolicyRuleInput(PolicyRule):
+    """API name retained for backwards-compatible OpenAPI contracts."""
 
 
 class CreatePolicyVersionRequest(BaseModel):
@@ -49,7 +37,7 @@ class PolicyVersion(BaseModel):
     bot_version_id: UUID
     version: int
     status: PolicyVersionStatus
-    rules: list[dict[str, Any]]
+    rules: list[PolicyRule]
     note: str | None = None
     created_by: str
     updated_by: str

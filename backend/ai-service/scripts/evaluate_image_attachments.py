@@ -17,6 +17,7 @@ from app.application.evaluation.image_attachment_runner import (
     load_golden_image_questions,
 )
 from app.domain.pipeline.retrieval import run
+from app.domain.channels import KnowledgeAudience
 from app.infrastructure.search import opensearch as osc
 from app.infrastructure.vector_store import qdrant as qc
 from app.schemas.pipeline import RetrievalInput
@@ -38,7 +39,8 @@ async def main() -> None:
     async def retrieve_attachment_ids(question: str) -> list[str]:
         output = await run(RetrievalInput(
             query=question, tenant_id=UUID(args.tenant_id), visibility_allowed=["PUBLIC"],
-            now_ts=datetime.now(timezone.utc).isoformat(), max_reformulate=1, channel="fin",
+            now_ts=datetime.now(timezone.utc).isoformat(), max_reformulate=1,
+            audience=KnowledgeAudience.FIN,
         ))
         return [reference.asset_id for chunk in output.chunks for reference in chunk.media_references]
 

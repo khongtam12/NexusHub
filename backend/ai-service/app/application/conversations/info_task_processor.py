@@ -6,6 +6,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from app.bot_version import BotVersionConfig
+from app.domain.channels import KnowledgeAudience
 from app.config.settings import settings
 from app.domain.models.entities import SpanType, TaskStatus, Track, VerifierVerdict
 from app.domain.pipeline import assembler, escalation, generation, guardrail_mid, guardrail_pre, policy, retrieval, router, verification
@@ -131,7 +132,7 @@ async def process_info_task(
         now_ts=now_ts,
         max_reformulate=limits.max_retrieval_reformulate,
 
-        channel="fin",
+        audience=KnowledgeAudience.FIN,
     )
     await emit_event(task.conversation_id if hasattr(task, 'conversation_id') else "?",
                      ProcessEventType.STEP,

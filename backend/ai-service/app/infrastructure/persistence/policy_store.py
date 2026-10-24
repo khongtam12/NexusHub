@@ -13,6 +13,7 @@ from pymongo import AsyncMongoClient, DESCENDING, ReturnDocument
 from pymongo.errors import PyMongoError
 
 from app.config.settings import settings
+from app.domain.policy import PolicyRule
 from app.schemas.policy_versions import PolicyVersion, PolicyVersionStatus
 
 _client = AsyncMongoClient(settings.mongo_uri_trace)
@@ -50,7 +51,7 @@ async def get_version(tenant_id: UUID, bot_version_id: UUID, policy_version_id: 
 async def create_draft(
     tenant_id: UUID,
     bot_version_id: UUID,
-    rules: list[dict],
+    rules: list[PolicyRule],
     created_by: str,
     note: str | None = None,
     rollback_of: UUID | None = None,
@@ -70,11 +71,17 @@ async def create_draft(
 
 
 async def replace_draft(
-    tenant_id: UUID, bot_version_id: UUID, policy_version_id: UUID, rules: list[dict], note: str | None, updated_by: str,
+    tenant_id: UUID, bot_version_id: UUID, policy_version_id: UUID, rules: list[PolicyRule], note: str | None, updated_by: str,
 ) -> PolicyVersion | None:
     document = await _collection.find_one_and_update(
         {"id": str(policy_version_id), "tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id), "status": "DRAFT"},
-        {"$set": {"rules": rules, "note": note, "updated_by": updated_by, "updated_at": _now()}}, return_document=ReturnDocument.AFTER,
+        {"$set": {
+            "rules": [rule.model_dump(mode="json") for rule in rules],
+            "note": note,
+            "updated_by": updated_by,
+            "updated_at": _now(),
+        }},
+        return_document=ReturnDocument.AFTER,
     )
     return _model(document) if document else None
 
@@ -105,7 +112,7 @@ async def published(tenant_id: UUID, bot_version_id: UUID) -> PolicyVersion | No
     return _model(document) if document else None
 
 
-async def published_rules(tenant_id: UUID, bot_version_id: UUID) -> list[dict] | None:
+async def published_rules(tenant_id: UUID, bot_version_id: UUID) -> list[PolicyRule] | None:
     """Return None when no published policy exists; callers may safely fallback."""
     try:
         version = await published(tenant_id, bot_version_id)

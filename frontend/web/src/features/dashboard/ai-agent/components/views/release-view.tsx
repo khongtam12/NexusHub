@@ -149,7 +149,7 @@ export function ReleaseView({
           <div className="space-y-2">
             {[
               { id: "WEB_WIDGET" as const, label: "Website Chat Widget", icon: Globe },
-              { id: "FACEBOOK" as const, label: "Facebook Messenger Page", icon: MessageCircle },
+              { id: "FB_MESSENGER" as const, label: "Facebook Messenger Page", icon: MessageCircle },
               { id: "TELEGRAM" as const, label: "Telegram Support Bot", icon: Send },
               { id: "EMAIL" as const, label: "Email Auto-Responder", icon: Mail },
             ].map((ch) => {

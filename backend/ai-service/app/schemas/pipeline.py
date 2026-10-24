@@ -10,9 +10,11 @@ from enum import Enum
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from app.domain.models.entities import MediaReference, Track, Urgency, VerifierVerdict
+from app.domain.channels import KnowledgeAudience
+from app.domain.models.entities import CoverageStatus, MediaReference, TaskStatus, Track, Urgency, VerifierVerdict
+from app.domain.policy import PolicyRule
 
 
 
@@ -28,8 +30,8 @@ class GuardrailPreOutput(BaseModel):
     passed: bool
     blocked_reason: str | None = None
     redacted_text: str
-    pii_flags: list[str] = []
-    injection_flags: list[str] = []
+    pii_flags: list[str] = Field(default_factory=list)
+    injection_flags: list[str] = Field(default_factory=list)
 
 
 
@@ -37,7 +39,7 @@ class GuardrailPreOutput(BaseModel):
 
 class OpenTask(BaseModel):
     id: UUID
-    status: str
+    status: TaskStatus
 
 
 class RouterExample(BaseModel):
@@ -54,7 +56,7 @@ class RouterInput(BaseModel):
 
 
 
-    tool_param_schemas: dict[str, dict[str, Any]] = {}
+    tool_param_schemas: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
 
 class RoutedTask(BaseModel):
@@ -72,13 +74,13 @@ class RoutedTask(BaseModel):
     track: Track
     tier: int | None = None
     params: dict[str, Any] | None = None
-    depends_on: list[str] = []
+    depends_on: list[str] = Field(default_factory=list)
     confidence: float
 
 
 class Coverage(BaseModel):
     uncovered_spans: list[str]
-    status: str
+    status: CoverageStatus
 
 
 class Signals(BaseModel):
@@ -109,7 +111,7 @@ class RouteResult(BaseModel):
 class RetrievalInput(BaseModel):
     query: str
     tenant_id: UUID
-    visibility_allowed: list[str] = ["PUBLIC"]
+    visibility_allowed: list[str] = Field(default_factory=lambda: ["PUBLIC"])
     owner_id: UUID | None = None
     now_ts: str
     max_reformulate: int
@@ -118,7 +120,7 @@ class RetrievalInput(BaseModel):
 
 
 
-    channel: str | None = None
+    audience: KnowledgeAudience = KnowledgeAudience.FIN
 
 
 class RetrievedChunk(BaseModel):
@@ -129,13 +131,13 @@ class RetrievedChunk(BaseModel):
     authority_level: str
     effective_from: str
     effective_to: str | None = None
-    section_path: list[str] = []
+    section_path: list[str] = Field(default_factory=list)
     section_title: str | None = None
     previous_chunk_id: UUID | None = None
     next_chunk_id: UUID | None = None
     is_contextual: bool = False
     context_of_chunk_id: UUID | None = None
-    media_references: list[MediaReference] = []
+    media_references: list[MediaReference] = Field(default_factory=list)
 
 
 class RetrievalOutput(BaseModel):
@@ -162,7 +164,7 @@ class FlaggedChunk(BaseModel):
 
 class GuardrailMidOutput(BaseModel):
     safe_chunk_ids: list[UUID]
-    flagged: list[FlaggedChunk] = []
+    flagged: list[FlaggedChunk] = Field(default_factory=list)
 
 
 
@@ -185,7 +187,7 @@ class DraftGenerationInput(BaseModel):
 
 class DraftSentence(BaseModel):
     text: str
-    cited_chunk_ids: list[UUID] = []
+    cited_chunk_ids: list[UUID] = Field(default_factory=list)
 
 
 class DraftGenerationOutput(BaseModel):
@@ -251,12 +253,12 @@ class PolicyAction(str, Enum):
 
 class PolicyCheckPreInput(BaseModel):
     task: RoutedTask
-    policy_rules: list[dict[str, Any]]
+    policy_rules: list[PolicyRule]
 
 
 class PolicyCheckPostInput(BaseModel):
     draft_segment: str
-    policy_rules: list[dict[str, Any]]
+    policy_rules: list[PolicyRule]
 
 
 class PolicyCheckOutput(BaseModel):
@@ -304,8 +306,8 @@ class TaskResultForAssembly(BaseModel):
     task_id: UUID
     status: str
     result_or_hedge: str
-    citations: list[CitationForAssembly] = []
-    attachments: list[AnswerAttachment] = []
+    citations: list[CitationForAssembly] = Field(default_factory=list)
+    attachments: list[AnswerAttachment] = Field(default_factory=list)
 
 
 class AssemblerInput(BaseModel):
@@ -316,5 +318,5 @@ class AssemblerInput(BaseModel):
 class AssemblerOutput(BaseModel):
     final_text: str
     per_task_status_shown: dict[str, str]
-    citations_rendered: list[UUID] = []
-    attachments: list[AnswerAttachment] = []
+    citations_rendered: list[UUID] = Field(default_factory=list)
+    attachments: list[AnswerAttachment] = Field(default_factory=list)

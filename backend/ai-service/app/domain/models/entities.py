@@ -3,11 +3,11 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import Enum
-from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from app.domain.channels import ChannelType
 from app.domain.deployment import DeploymentMode
 
 
@@ -18,6 +18,8 @@ class TurnStatus(str, Enum):
     EXECUTING = "EXECUTING"
     DONE = "DONE"
     HANDOFF_PENDING = "HANDOFF_PENDING"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
 
 
 class CoverageStatus(str, Enum):
@@ -31,6 +33,11 @@ class Urgency(str, Enum):
     HIGH = "HIGH"
 
 
+class UncoveredSpan(BaseModel):
+    text: str
+    reason: str | None = None
+
+
 class Turn(BaseModel):
     id: UUID
     conversation_id: str
@@ -38,14 +45,17 @@ class Turn(BaseModel):
     tenant_id: UUID
     bot_version_id: UUID
     deployment_mode: DeploymentMode
+    channel_type: ChannelType
     inbound_message_id: str
+    input_text: str
     outbound_message_id: str | None = None
     status: TurnStatus
     coverage_status: CoverageStatus
-    uncovered_spans: list[Any] | None = None
+    uncovered_spans: list[UncoveredSpan] = Field(default_factory=list)
     sentiment: float | None = None
     urgency: Urgency | None = None
     started_at: datetime
+    updated_at: datetime
     ended_at: datetime | None = None
 
 
@@ -76,14 +86,16 @@ class Task(BaseModel):
     tenant_id: UUID
     bot_version_id: UUID
     track: Track
+    task_code: str | None = None
+    query: str | None = None
     tool_code: str | None = None
     tier: int | None = None
     status: TaskStatus
-    params: dict[str, Any]
-    depends_on: list[UUID] = []
-    confidence_raw: dict[str, Any] | None = None
+    params: dict[str, object] = Field(default_factory=dict)
+    depends_on: list[UUID] = Field(default_factory=list)
+    confidence_raw: dict[str, object] | None = None
     confidence_calibrated: float | None = None
-    result: dict[str, Any] | None = None
+    result: dict[str, object] | None = None
     needs_info_prompt: str | None = None
     confirm_expires_at: datetime | None = None
     created_at: datetime
@@ -133,7 +145,7 @@ class KBChunk(BaseModel):
     created_at: datetime
     fin_enabled: bool = False
     copilot_enabled: bool = False
-    section_path: list[str] = []
+    section_path: list[str] = Field(default_factory=list)
     section_title: str | None = None
     previous_chunk_id: UUID | None = None
     next_chunk_id: UUID | None = None
@@ -142,11 +154,11 @@ class KBChunk(BaseModel):
     normalized_content_hash: str | None = None
     source_version: str | None = None
     parser_version: str | None = None
-    quality_flags: list[str] = []
+    quality_flags: list[str] = Field(default_factory=list)
     index_version: str | None = None
     is_active: bool = True
     source_image_count: int = 0
-    media_references: list[MediaReference] = []
+    media_references: list[MediaReference] = Field(default_factory=list)
 
 
 class VerifierVerdict(str, Enum):
@@ -211,9 +223,9 @@ class TraceSpan(BaseModel):
     tenant_id: UUID
     bot_version_id: UUID
     span_type: SpanType
-    input_summary: dict[str, Any] | None = None
-    output_summary: dict[str, Any] | None = None
-    confidence_signals: dict[str, Any] | None = None
+    input_summary: dict[str, object] | None = None
+    output_summary: dict[str, object] | None = None
+    confidence_signals: dict[str, object] | None = None
     provider_used: str | None = None
     model_used: str | None = None
     input_tokens: int | None = None

@@ -6,10 +6,11 @@ import asyncio
 from datetime import datetime, timezone
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.domain.pipeline import generation, guardrail_mid, retrieval, verification
 from app.domain.models.entities import VerifierVerdict
+from app.domain.channels import KnowledgeAudience
 from app.schemas.pipeline import (
     DraftGenerationInput,
     DraftSentenceWithCitations,
@@ -32,7 +33,7 @@ class CopilotCitation(BaseModel):
 class CopilotSuggestion(BaseModel):
     confident: bool
     suggestion: str | None = None
-    citations: list[CopilotCitation] = []
+    citations: list[CopilotCitation] = Field(default_factory=list)
 
 
 def _unconfident() -> CopilotSuggestion:
@@ -51,7 +52,7 @@ async def suggest(query: str, tenant_id: UUID) -> CopilotSuggestion:
 
 
 
-            channel="copilot",
+            audience=KnowledgeAudience.COPILOT,
         )
     )
     if not retrieval_output.chunks:

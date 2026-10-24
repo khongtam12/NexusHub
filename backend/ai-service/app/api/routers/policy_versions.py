@@ -49,7 +49,7 @@ async def create_policy_draft(
     tenant_id = require_tenant_id(x_tenant_id)
     _require_policy_editor(x_user_role)
     draft = await policy_store.create_draft(
-        tenant_id, await _bot_id(tenant_id), [rule.model_dump() for rule in request.rules], _actor(x_user_id), request.note
+        tenant_id, await _bot_id(tenant_id), request.rules, _actor(x_user_id), request.note
     )
     return _response(draft, status_code=201)
 
@@ -64,7 +64,7 @@ async def replace_policy_draft(
     tenant_id = require_tenant_id(x_tenant_id)
     _require_policy_editor(x_user_role)
     updated = await policy_store.replace_draft(
-        tenant_id, await _bot_id(tenant_id), policy_version_id, [rule.model_dump() for rule in request.rules], request.note, _actor(x_user_id)
+        tenant_id, await _bot_id(tenant_id), policy_version_id, request.rules, request.note, _actor(x_user_id)
     )
     if updated is None:
         raise HTTPException(status_code=404, detail="Draft policy version not found")

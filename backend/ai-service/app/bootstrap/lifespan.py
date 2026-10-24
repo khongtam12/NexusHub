@@ -21,7 +21,7 @@ from app.infrastructure.http import process_event_gateway
 from app.infrastructure.observability import trace_store
 from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.llm.routing import EMBEDDING_PROFILE
-from app.infrastructure.persistence import analytics_store, deployment_store, policy_store, prompt_store, test_lab_store
+from app.infrastructure.persistence import analytics_store, bot_version_store, conversation_state_store, deployment_store, policy_store, prompt_store, test_lab_store
 from app.infrastructure.search import opensearch
 from app.infrastructure.vector_store import qdrant
 from app.workers import knowledge_sync_worker, redis_turn_worker
@@ -46,6 +46,8 @@ async def _cancel_and_await(task: asyncio.Task, *, name: str) -> None:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     llm_gateway.validate_configuration()
+    await bot_version_store.ensure_indexes()
+    await conversation_state_store.ensure_indexes()
     await qdrant.ensure_collection(VECTOR_COLLECTION_NAME, EMBEDDING_PROFILE.dimension)
     await opensearch.ensure_index(SEARCH_INDEX_NAME)
     redis_task = asyncio.create_task(redis_turn_worker.run(_on_turn_flush))
@@ -66,4 +68,6 @@ async def lifespan(app: FastAPI):
         await prompt_store.close()
         await test_lab_store.close()
         await deployment_store.close()
+        await bot_version_store.close()
+        await conversation_state_store.close()
         await process_event_gateway.close()

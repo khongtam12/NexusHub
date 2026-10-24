@@ -6,6 +6,7 @@ import logging
 from uuid import UUID
 
 from app.config.settings import settings
+from app.domain.channels import ChannelType
 from app.infrastructure.persistence import deployment_store
 from app.domain.deployment import DeploymentMode, RuntimeDeploymentContext
 from app.schemas.deployment import DeploymentSettings
@@ -17,7 +18,11 @@ async def get_settings(tenant_id: UUID, bot_version_id: UUID) -> DeploymentSetti
     return await deployment_store.get(tenant_id, bot_version_id)
 
 
-async def resolve_mode(tenant_id: UUID, bot_version_id: UUID, channel_type: str | None) -> DeploymentMode:
+async def resolve_mode(
+    tenant_id: UUID,
+    bot_version_id: UUID,
+    channel_type: ChannelType | str | None,
+) -> DeploymentMode:
     if not settings.fin_ai_global_enabled:
         return DeploymentMode.OFF
     try:
@@ -25,14 +30,16 @@ async def resolve_mode(tenant_id: UUID, bot_version_id: UUID, channel_type: str 
     except Exception:
         logger.exception("deployment lookup failed; failing closed tenant_id=%s", tenant_id)
         return DeploymentMode.OFF
-    channel = (channel_type or "WEB_WIDGET").strip().upper()
+    channel = ChannelType.parse(channel_type)
     return deployment.channel_modes.get(channel, deployment.mode)
 
 
 async def resolve_context(
-    tenant_id: UUID, bot_version_id: UUID, channel_type: str | None
+    tenant_id: UUID,
+    bot_version_id: UUID,
+    channel_type: ChannelType | str | None,
 ) -> RuntimeDeploymentContext:
-    channel = (channel_type or "WEB_WIDGET").strip().upper()
+    channel = ChannelType.parse(channel_type)
     return RuntimeDeploymentContext(
         tenant_id=tenant_id,
         bot_version_id=bot_version_id,

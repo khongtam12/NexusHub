@@ -16,7 +16,7 @@ import app.application.conversations.turn_handler as orchestrator
 from app.application.conversations import escalation_service, info_task_processor, pipeline_runner
 from app.infrastructure.http import process_event_gateway
 from app.bot_version import BotVersionConfig, RuntimeLimits
-from app.domain.models.entities import Track, Urgency, VerifierVerdict
+from app.domain.models.entities import CoverageStatus, Track, Urgency, VerifierVerdict
 from app.schemas.pipeline import (
     AssemblerOutput,
     Coverage,
@@ -95,6 +95,15 @@ def _patch_conversation_and_contact(
     async def fake_emit(span):
         recorder.spans.append(span)
 
+    async def fake_create_state(value):
+        return value
+
+    async def fake_update_state(*args, **kwargs):
+        return None
+
+    async def fake_list_open_tasks(*args, **kwargs):
+        return []
+
     clarification_counts: dict[str, int] = {}
 
     async def fake_emit_event(*args, **kwargs):
@@ -114,6 +123,11 @@ def _patch_conversation_and_contact(
     monkeypatch.setattr(orchestrator.external_services, "send_message", fake_send_message)
     monkeypatch.setattr(orchestrator.external_services, "update_conversation_status", fake_update_status)
     monkeypatch.setattr(orchestrator.trace, "emit", fake_emit)
+    monkeypatch.setattr(orchestrator.conversation_state_store, "create_turn", fake_create_state)
+    monkeypatch.setattr(pipeline_runner.conversation_state_store, "create_task", fake_create_state)
+    monkeypatch.setattr(pipeline_runner.conversation_state_store, "update_task", fake_update_state)
+    monkeypatch.setattr(pipeline_runner.conversation_state_store, "update_turn", fake_update_state)
+    monkeypatch.setattr(pipeline_runner.conversation_state_store, "list_open_tasks", fake_list_open_tasks)
     monkeypatch.setattr(orchestrator, "emit_event", fake_emit_event)
     monkeypatch.setattr(pipeline_runner, "emit_event", fake_emit_event)
     monkeypatch.setattr(info_task_processor, "emit_event", fake_emit_event)
@@ -142,7 +156,7 @@ def _patch_happy_info_pipeline(monkeypatch, chunk_id):
         return RouteResult(tasks=[task], signals=Signals(sentiment=0.0, urgency=Urgency.LOW))
 
     async def fake_check_coverage(redacted_text, tasks):
-        return Coverage(uncovered_spans=[], status="complete")
+        return Coverage(uncovered_spans=[], status=CoverageStatus.COMPLETE)
 
     async def fake_policy_check_pre(data):
         return PolicyCheckOutput(action=PolicyAction.ALLOW)
@@ -327,7 +341,7 @@ async def test_read_track_task_escalates_without_touching_retrieval(monkeypatch)
         return RouteResult(tasks=[task], signals=Signals(sentiment=0.0, urgency=Urgency.LOW))
 
     async def fake_check_coverage(redacted_text, tasks):
-        return Coverage(uncovered_spans=[], status="complete")
+        return Coverage(uncovered_spans=[], status=CoverageStatus.COMPLETE)
 
     retrieval_called = False
 
@@ -384,7 +398,7 @@ async def test_partial_support_keeps_verified_sentences_with_caveat(monkeypatch)
         return RouteResult(tasks=[task], signals=Signals(sentiment=0.0, urgency=Urgency.LOW))
 
     async def fake_check_coverage(redacted_text, tasks):
-        return Coverage(uncovered_spans=[], status="complete")
+        return Coverage(uncovered_spans=[], status=CoverageStatus.COMPLETE)
 
     async def fake_policy_ok(data):
         return PolicyCheckOutput(action=PolicyAction.ALLOW)

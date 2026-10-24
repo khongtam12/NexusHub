@@ -9,10 +9,13 @@ from app.application.conversations.pipeline_runner import run_pipeline
 from app.application import deployment_control
 from app.bot_version import get_active_bot_version
 from app.domain.deployment import DeploymentMode
+from app.domain.models.entities import CoverageStatus, Turn, TurnStatus
 from app.domain.pipeline import assembler, generation, guardrail_mid, guardrail_pre, policy, retrieval, router, verification
 from app.infrastructure.http import platform_gateway as external_services
 from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
 from app.infrastructure.observability import trace_store as trace
+from app.infrastructure.persistence import conversation_state_store
+from app.application.conversations.tracing import now
 from seed_data.demo_tenant import DEMO_TENANT_ID
 
 logger = logging.getLogger(__name__)
@@ -92,14 +95,24 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
         )
         return
 
-
-
-
-
-
-
-
-
+    started_at = now()
+    await conversation_state_store.create_turn(
+        Turn(
+            id=turn_id,
+            conversation_id=conversation_id,
+            contact_id=contact_id,
+            tenant_id=tenant_id,
+            bot_version_id=bot_version.id,
+            deployment_mode=deployment.mode,
+            channel_type=deployment.channel_type,
+            inbound_message_id=inbound_message_id,
+            input_text=turn_raw_text,
+            status=TurnStatus.PROCESSING,
+            coverage_status=CoverageStatus.PARTIAL,
+            started_at=started_at,
+            updated_at=started_at,
+        )
+    )
 
     try:
         await run_pipeline(
@@ -111,6 +124,12 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
             "unexpected error running pipeline for turn_id=%s conversation_id=%s", turn_id, conversation_id
         )
         await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": "system_error"})
+        await conversation_state_store.update_turn(
+            turn_id,
+            tenant_id,
+            status=TurnStatus.FAILED.value,
+            ended_at=now(),
+        )
 
         try:
             await handoff(

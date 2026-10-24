@@ -19,6 +19,7 @@ from app.application.evaluation.retrieval_runner import (
 )
 from app.application.knowledge.indexer import document_id
 from app.domain.pipeline.retrieval import run
+from app.domain.channels import KnowledgeAudience
 from app.infrastructure.search import opensearch as osc
 from app.infrastructure.vector_store import qdrant as qc
 from app.schemas.pipeline import RetrievalInput
@@ -49,7 +50,7 @@ async def main() -> None:
                 visibility_allowed=["PUBLIC"],
                 now_ts=datetime.now(timezone.utc).isoformat(),
                 max_reformulate=1,
-                channel="fin",
+                audience=KnowledgeAudience.FIN,
             )
         )
         return [str(chunk.document_id) for chunk in output.chunks]

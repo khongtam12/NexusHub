@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 from pymongo import AsyncMongoClient
 
 from app.config.settings import settings
+from app.domain.channels import ChannelType
 from app.schemas.deployment import DeploymentMode, DeploymentSettings
 
 _client = AsyncMongoClient(settings.mongo_uri_trace)
@@ -44,7 +45,7 @@ async def update(
     tenant_id: UUID,
     bot_version_id: UUID,
     mode: DeploymentMode,
-    channel_modes: dict[str, DeploymentMode],
+    channel_modes: dict[ChannelType, DeploymentMode],
     actor: str,
     reason: str | None,
 ) -> DeploymentSettings:

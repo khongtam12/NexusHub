@@ -7,18 +7,26 @@ from uuid import UUID, uuid4
 
 from app.bot_version import BotVersionConfig
 from app.config.settings import settings
-from app.domain.models.entities import SpanType, TaskStatus, Track, VerifierVerdict
+from app.domain.models.entities import (
+    SpanType,
+    Task,
+    TaskStatus,
+    Track,
+    TurnStatus,
+    UncoveredSpan,
+    VerifierVerdict,
+)
 from app.domain.pipeline import assembler, escalation, generation, guardrail_mid, guardrail_pre, policy, retrieval, router, verification
 from app.domain.pipeline.assembler import AssemblerConsistencyError
 from app.infrastructure.http import platform_gateway as external_services
 from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
 from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.llm.gateway import Role
-from app.infrastructure.persistence import analytics_store
+from app.infrastructure.persistence import analytics_store, conversation_state_store
 from app.schemas.pipeline import (
     AssemblerInput, CitationForAssembly, DraftGenerationInput, DraftSentenceWithCitations,
     GateResult, GuardrailMidChunk, GuardrailMidInput, GuardrailPreInput, LadderAction,
-    PolicyAction, PolicyCheckPostInput, PolicyCheckPreInput, RetrievalInput, RetrievedChunk,
+    OpenTask, PolicyAction, PolicyCheckPostInput, PolicyCheckPreInput, RetrievalInput, RetrievedChunk,
     RouterExample, RouterInput, RoutedTask, SafeChunk, TaskResultForAssembly,
     VerifyAInput, VerifyBInput, VerifyCInput,
 )
@@ -86,9 +94,12 @@ async def run_pipeline(
         for text in texts
     ]
     tool_param_schemas = {code: data["param_schema"] for code, data in TOOL_MOCK_DATA.items()}
+    persisted_open_tasks = await conversation_state_store.list_open_tasks(
+        tenant_id, conversation_id
+    )
     router_input = RouterInput(
         redacted_text=gp_output.redacted_text,
-        open_tasks=[],
+        open_tasks=[OpenTask(id=task.id, status=task.status) for task in persisted_open_tasks],
         bot_version_id=bot_version.id,
         router_examples=router_examples,
         tool_param_schemas=tool_param_schemas,
@@ -117,11 +128,62 @@ async def run_pipeline(
         provider_used=router_provider.value,
         model_used=router_model,
     )
+    await conversation_state_store.update_turn(
+        turn_id,
+        tenant_id,
+        coverage_status=coverage.status.value,
+        uncovered_spans=[
+            UncoveredSpan(text=text).model_dump(mode="json")
+            for text in coverage.uncovered_spans
+        ],
+        sentiment=route_result.signals.sentiment,
+        urgency=route_result.signals.urgency.value,
+    )
 
     task_results: list[TaskResultForAssembly] = []
     task_summaries: list[dict[str, Any]] = []
+    open_tasks_by_id = {str(task.id): task for task in persisted_open_tasks}
+    task_ids = {
+        task.id: open_tasks_by_id[task.id].id if task.id in open_tasks_by_id else uuid4()
+        for task in route_result.tasks
+    }
     for task in route_result.tasks:
-        task_id = uuid4()
+        task_id = task_ids[task.id]
+        task_started_at = _now()
+        existing_task = open_tasks_by_id.get(task.id)
+        if existing_task is None:
+            await conversation_state_store.create_task(Task(
+                id=task_id,
+                origin_turn_id=turn_id,
+                last_touched_turn_id=turn_id,
+                conversation_id=conversation_id,
+                tenant_id=tenant_id,
+                bot_version_id=bot_version.id,
+                track=task.track,
+                task_code=task.task,
+                query=task.query,
+                tool_code=task.task if task.track != Track.INFO else None,
+                tier=task.tier,
+                status=TaskStatus.RUNNING,
+                params=task.params or {},
+                depends_on=[task_ids[item] for item in task.depends_on if item in task_ids],
+                confidence_raw={"router": task.confidence},
+                confidence_calibrated=task.confidence,
+                created_at=task_started_at,
+                updated_at=task_started_at,
+            ))
+        else:
+            await conversation_state_store.update_task(
+                task_id,
+                tenant_id,
+                last_touched_turn_id=str(turn_id),
+                status=TaskStatus.RUNNING.value,
+                task_code=task.task,
+                query=task.query,
+                params=task.params or {},
+                confidence_raw={"router": task.confidence},
+                confidence_calibrated=task.confidence,
+            )
         logger.info(
             "routing task to _process_info_task: track=%s task=%s query=%r tenant_id=%s",
             task.track, task.task, task.query, tenant_id
@@ -154,6 +216,20 @@ async def run_pipeline(
                 sources=[],
             )
         task_results.append(outcome.result)
+        persisted_status = TaskStatus(outcome.result.status)
+        await conversation_state_store.update_task(
+            task_id,
+            tenant_id,
+            status=persisted_status.value,
+            result=outcome.result.model_dump(mode="json"),
+            needs_info_prompt=(outcome.reason if persisted_status == TaskStatus.NEEDS_INFO else None),
+            resolved_at=(
+                _now()
+                if persisted_status
+                in {TaskStatus.DONE, TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.ESCALATED}
+                else None
+            ),
+        )
         task_summaries.append(
             {
                 "query": task.query or task.task or task.track.value,
@@ -201,6 +277,16 @@ async def run_pipeline(
                     task_summaries=task_summaries,
                     deployment=deployment,
                 )
+            else:
+                for result in task_results:
+                    if result.status == TaskStatus.ESCALATED.value:
+                        await conversation_state_store.update_task(
+                            result.task_id,
+                            tenant_id,
+                            status=TaskStatus.NEEDS_INFO.value,
+                            needs_info_prompt=dominant_reason,
+                            resolved_at=None,
+                        )
 
         else:
             await _handoff(
@@ -254,6 +340,12 @@ async def run_pipeline(
     )
     if current_mode == DeploymentMode.OFF:
         logger.info("delivery suppressed by kill switch turn_id=%s", turn_id)
+        await conversation_state_store.update_turn(
+            turn_id,
+            tenant_id,
+            status=TurnStatus.CANCELLED.value,
+            ended_at=_now(),
+        )
         return
     direction = (
         "OUTBOUND"
@@ -273,7 +365,7 @@ async def run_pipeline(
         }
         for attachment in assembler_output.attachments
     ]
-    await external_services.send_message(
+    message_response = await external_services.send_message(
         {
             "conversation_id": conversation_id,
             "direction": direction,
@@ -288,6 +380,13 @@ async def run_pipeline(
             "payload": {"knowledgeMedia": knowledge_media},
         }
 
+    )
+    await conversation_state_store.update_turn(
+        turn_id,
+        tenant_id,
+        status=TurnStatus.DONE.value,
+        outbound_message_id=(message_response.get("data") or {}).get("id"),
+        ended_at=_now(),
     )
     await emit_event(
         conversation_id,

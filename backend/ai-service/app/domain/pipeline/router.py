@@ -7,7 +7,7 @@ import math
 
 from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.llm.gateway import EmbeddingTaskType
-from app.domain.models.entities import Track
+from app.domain.models.entities import CoverageStatus, Track
 from app.schemas.pipeline import (
     Coverage,
     RouteResult,
@@ -91,7 +91,7 @@ def _build_route_prompt(data: RouterInput, grouped_examples: dict[str, list[str]
         tools_block_lines.append(f"- {code}{suffix}: " + " | ".join(examples))
     tools_block = "\n".join(tools_block_lines) or "(không có tool nào)"
     open_tasks_block = (
-        "\n".join(f"- task {t.id} đang ở trạng thái {t.status}" for t in data.open_tasks)
+        "\n".join(f"- task {t.id} đang ở trạng thái {t.status.value}" for t in data.open_tasks)
         or "(không có)"
     )
     return (
@@ -221,4 +221,7 @@ async def check_coverage(redacted_text: str, tasks: list[RoutedTask]) -> Coverag
     raw = await llm_gateway.route_call(prompt, _COVERAGE_SCHEMA)
     parsed = json.loads(raw)
     spans = parsed.get("uncovered_spans") or []
-    return Coverage(uncovered_spans=spans, status="partial" if spans else "complete")
+    return Coverage(
+        uncovered_spans=spans,
+        status=CoverageStatus.PARTIAL if spans else CoverageStatus.COMPLETE,
+    )

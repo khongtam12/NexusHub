@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from app.bot_version import get_active_bot_version
+from app.domain.channels import KnowledgeAudience
 from app.domain.models.entities import Track, VerifierVerdict
 from app.domain.pipeline import generation, guardrail_mid, guardrail_pre, policy, retrieval, verification
 from app.infrastructure.persistence import policy_store, prompt_store
@@ -61,7 +62,7 @@ async def run(tenant_id: UUID, request: TestLabRunRequest) -> TestLabRunResponse
 
     found = await retrieval.run(RetrievalInput(
         query=task.query or pre.redacted_text, tenant_id=tenant_id, visibility_allowed=["PUBLIC", "INTERNAL"],
-        now_ts=_now(), max_reformulate=0, channel=request.channel,
+        now_ts=_now(), max_reformulate=0, audience=KnowledgeAudience.FIN,
     ))
     mid = await guardrail_mid.run(GuardrailMidInput(chunks=[GuardrailMidChunk(chunk_id=c.chunk_id, content=c.content) for c in found.chunks]))
     safe_ids = set(mid.safe_chunk_ids)

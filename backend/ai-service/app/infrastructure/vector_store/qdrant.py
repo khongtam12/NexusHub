@@ -4,6 +4,7 @@ from __future__ import annotations
 from qdrant_client import AsyncQdrantClient, models
 
 from app.config.settings import settings
+from app.domain.channels import KnowledgeAudience
 from app.infrastructure.llm.routing import EMBEDDING_PROFILE
 
 DISTANCE = models.Distance.COSINE
@@ -129,7 +130,7 @@ def _visibility_filter(
     visibility_allowed: list[str],
     now_ts: str,
     owner_id: str | None,
-    channel: str | None,
+    audience: KnowledgeAudience | None,
     embedding_profile_id: str | None,
 ) -> models.Filter:
     must: list[models.Condition] = [
@@ -140,8 +141,13 @@ def _visibility_filter(
         must.append(
             models.FieldCondition(key="owner_id", match=models.MatchValue(value=owner_id))
         )
-    if channel is not None:
-        must.append(models.FieldCondition(key=f"{channel}_enabled", match=models.MatchValue(value=True)))
+    if audience is not None:
+        must.append(
+            models.FieldCondition(
+                key=f"{audience.value}_enabled",
+                match=models.MatchValue(value=True),
+            )
+        )
     if embedding_profile_id is not None:
         must.append(
             models.FieldCondition(
@@ -188,7 +194,7 @@ async def search(
     now_ts: str,
     owner_id: str | None = None,
     limit: int = 10,
-    channel: str | None = None,
+    audience: KnowledgeAudience | None = None,
     embedding_profile_id: str | None = None,
 ) -> list[dict]:
     result = await client.query_points(
@@ -199,7 +205,7 @@ async def search(
             visibility_allowed,
             now_ts,
             owner_id,
-            channel,
+            audience,
             embedding_profile_id,
         ),
         limit=limit,

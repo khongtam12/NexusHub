@@ -121,7 +121,7 @@ export const finAiTestLabService = {
       question,
       prompt_version_id: promptVersionId || null,
       policy_version_id: policyVersionId || null,
-      channel: "WEB",
+      channel_type: "WEB_WIDGET",
     })).data;
   },
 

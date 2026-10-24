@@ -7,6 +7,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
+from app.domain.channels import ChannelType
+
 
 class DeploymentMode(str, Enum):
     """Whether an agent is disabled, evaluated silently, or customer-facing."""
@@ -22,7 +24,7 @@ class RuntimeDeploymentContext(BaseModel):
 
     tenant_id: UUID
     bot_version_id: UUID
-    channel_type: str
+    channel_type: ChannelType
     mode: DeploymentMode
 
     @property
