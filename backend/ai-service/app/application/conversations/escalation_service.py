@@ -5,11 +5,12 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from app.application.conversations.tracing import now
+from app.application import deployment_control
 from app.bot_version import BotVersionConfig
-from app.domain.models.entities import VisibilityMode
 from app.infrastructure.http import platform_gateway
 from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
 from app.infrastructure.persistence import analytics_store
+from app.domain.deployment import DeploymentMode, RuntimeDeploymentContext
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +37,7 @@ async def ask_clarification(
     task_summaries: list[dict[str, Any]],
     turn_id: UUID,
     tenant_id: UUID,
+    deployment: RuntimeDeploymentContext,
 ) -> bool:
     from app.infrastructure.http import process_event_gateway
 
@@ -58,10 +60,20 @@ async def ask_clarification(
     else:
         content = f"Tôi chưa tìm được câu trả lời chính xác cho câu hỏi của bạn.{suffix} Bạn có thể mô tả cụ thể hơn không?"
 
+    current_mode = await deployment_control.resolve_mode(
+        tenant_id, bot_version.id, deployment.channel_type
+    )
+    if current_mode == DeploymentMode.OFF:
+        logger.info("clarification suppressed by kill switch conversation_id=%s", conversation_id)
+        return True
     await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": "clarification_requested"})
     await platform_gateway.send_message({
         "conversation_id": conversation_id,
-        "direction": "OUTBOUND",
+        "direction": (
+            "OUTBOUND"
+            if deployment.customer_visible and current_mode == DeploymentMode.LIVE
+            else "INTERNAL"
+        ),
         "sender_type": "BOT",
         "sender_id": str(bot_version.id),
         "message_type": "TEXT",
@@ -80,7 +92,14 @@ async def handoff(
     turn_raw_text: str,
     reason: str,
     task_summaries: list[dict[str, Any]],
+    deployment: RuntimeDeploymentContext,
 ) -> None:
+    current_mode = await deployment_control.resolve_mode(
+        tenant_id, bot_version.id, deployment.channel_type
+    )
+    if current_mode == DeploymentMode.OFF:
+        logger.info("handoff note suppressed by kill switch conversation_id=%s", conversation_id)
+        return
     await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": reason})
     friendly_reason = REASONS.get(reason, reason)
     lines = [
@@ -109,7 +128,7 @@ async def handoff(
         query=turn_raw_text, reason=reason,
         handoff_message_id=(response.get("data") or {}).get("id"), created_at=now(),
     ))
-    if bot_version.visibility_mode == VisibilityMode.LIVE:
+    if deployment.customer_visible and current_mode == DeploymentMode.LIVE:
         await platform_gateway.update_conversation_status(
             conversation_id, {"toStatus": "PENDING_AGENT", "trigger": "LOW_AI_CONFIDENCE", "reason": reason}
         )

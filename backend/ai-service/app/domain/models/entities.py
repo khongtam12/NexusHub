@@ -8,10 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-
-class VisibilityMode(str, Enum):
-    SHADOW = "SHADOW"
-    LIVE = "LIVE"
+from app.domain.deployment import DeploymentMode
 
 
 class TurnStatus(str, Enum):
@@ -40,7 +37,7 @@ class Turn(BaseModel):
     contact_id: str
     tenant_id: UUID
     bot_version_id: UUID
-    visibility_mode: VisibilityMode
+    deployment_mode: DeploymentMode
     inbound_message_id: str
     outbound_message_id: str | None = None
     status: TurnStatus

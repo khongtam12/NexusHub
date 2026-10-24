@@ -1,50 +1,42 @@
 ﻿"use client";
 
-import { useState } from "react";
 import {
   Rocket,
   Pause,
   Play,
-  RotateCcw,
   Globe,
   MessageCircle,
   Send,
   Mail,
   Check,
-  Users,
+  ShieldAlert,
+  Loader2,
 } from "lucide-react";
 import type { ReleaseMode } from "../../types";
+import type { FinAiChannel } from "@/services/fin-ai-deployment.service";
 
 interface ReleaseViewProps {
   releaseMode: ReleaseMode;
+  channelModes: Partial<Record<FinAiChannel, ReleaseMode>>;
+  globalEnabled: boolean;
+  loading: boolean;
+  saving: boolean;
   onChangeReleaseMode: (mode: ReleaseMode) => void;
+  onChangeChannelMode: (channel: FinAiChannel, mode: ReleaseMode) => void;
   onOpenTestLab: () => void;
 }
 
 export function ReleaseView({
   releaseMode,
+  channelModes,
+  globalEnabled,
+  loading,
+  saving,
   onChangeReleaseMode,
+  onChangeChannelMode,
   onOpenTestLab,
 }: ReleaseViewProps) {
-  const [channels, setChannels] = useState({
-    widget: true,
-    facebook: true,
-    telegram: false,
-    email: false,
-  });
-
-  const [audienceScope, setAudienceScope] = useState<string>("all");
-  const [isRollbackDone, setIsRollbackDone] = useState(false);
-
-  const toggleChannel = (key: keyof typeof channels) => {
-    setChannels((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
-
-  const handleRollback = () => {
-    setIsRollbackDone(true);
-    onChangeReleaseMode("SHADOW");
-    setTimeout(() => setIsRollbackDone(false), 2500);
-  };
+  const disabled = loading || saving || !globalEnabled;
 
   return (
     <div className="space-y-6 p-6 sm:p-8 max-w-7xl font-sans text-[#B5BBC5]">
@@ -62,36 +54,24 @@ export function ReleaseView({
           </p>
         </div>
 
-        {/* Emergency Pause / Resume Buttons */}
         <div className="flex items-center gap-2.5">
-          {releaseMode === "LIVE" ? (
-            <button
-              onClick={() => onChangeReleaseMode("SHADOW")}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3.5 text-xs font-semibold text-amber-400 hover:bg-amber-500/20 transition cursor-pointer"
-            >
-              <Pause className="h-3.5 w-3.5" />
-              <span>Pause to Shadow</span>
-            </button>
-          ) : (
-            <button
-              onClick={() => onChangeReleaseMode("LIVE")}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DCE6F2] px-4 text-xs font-semibold text-[#090a0d] hover:bg-[#EBF1F7] transition cursor-pointer shadow-xs active:scale-98"
-            >
-              <Play className="h-3.5 w-3.5 fill-current" />
-              <span>Deploy Live</span>
-            </button>
-          )}
-
           <button
-            onClick={handleRollback}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#1f212e] bg-[#12131a] px-3.5 text-xs font-medium text-[#F5F6F8] hover:bg-[#181a24] transition cursor-pointer"
-            title="Rollback to previous stable release v2.0"
+            onClick={() => onChangeReleaseMode("OFF")}
+            disabled={disabled || releaseMode === "OFF"}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-semibold text-rose-300 transition enabled:hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <RotateCcw className="h-3.5 w-3.5 text-[#8B93A1]" />
-            <span>{isRollbackDone ? "Rolled back to v2" : "Rollback to v2.0"}</span>
+            {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Pause className="h-3.5 w-3.5" />}
+            <span>Emergency stop</span>
           </button>
         </div>
       </div>
+
+      {!globalEnabled && (
+        <div className="flex items-start gap-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-xs text-rose-200">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
+          <div><strong>Global kill switch is active.</strong> Tenant settings are retained, but no AI turn can run until the service-level switch is restored.</div>
+        </div>
+      )}
 
       {/* Mode Selector Cards: Off / Shadow / Live */}
       <section className="rounded-xl border border-[#1f212e] bg-[#12131a] p-5 sm:p-6 shadow-xs">
@@ -128,6 +108,7 @@ export function ReleaseView({
               <button
                 key={mode.id}
                 onClick={() => onChangeReleaseMode(mode.id as ReleaseMode)}
+                disabled={disabled}
                 className={`flex flex-col justify-between rounded-lg border p-4 text-left transition cursor-pointer ${
                   selected
                     ? "border-[#DCE6F2] bg-[#181a24] text-[#F5F6F8] shadow-xs"
@@ -153,26 +134,27 @@ export function ReleaseView({
         </div>
       </section>
 
-      {/* Grid: Channels & Audience Scope */}
+      {/* Grid: Channels & runtime guarantees */}
       <div className="grid gap-5 lg:grid-cols-2">
         {/* Connected Channels */}
         <section className="rounded-xl border border-[#1f212e] bg-[#12131a] p-5 sm:p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-sm font-semibold text-[#F5F6F8]">2. Enabled Communication Channels</h2>
-              <p className="text-xs text-[#8B93A1]">Toggle customer frontends connected to AI</p>
+              <p className="text-xs text-[#8B93A1]">Override the tenant mode for each customer entry point</p>
             </div>
             <Globe className="h-4 w-4 text-[#8B93A1]" />
           </div>
 
           <div className="space-y-2">
             {[
-              { id: "widget", label: "Website Chat Widget", icon: Globe, active: channels.widget },
-              { id: "facebook", label: "Facebook Messenger Page", icon: MessageCircle, active: channels.facebook },
-              { id: "telegram", label: "Telegram Support Bot", icon: Send, active: channels.telegram },
-              { id: "email", label: "Email Auto-Responder", icon: Mail, active: channels.email },
+              { id: "WEB_WIDGET" as const, label: "Website Chat Widget", icon: Globe },
+              { id: "FACEBOOK" as const, label: "Facebook Messenger Page", icon: MessageCircle },
+              { id: "TELEGRAM" as const, label: "Telegram Support Bot", icon: Send },
+              { id: "EMAIL" as const, label: "Email Auto-Responder", icon: Mail },
             ].map((ch) => {
               const Icon = ch.icon;
+              const effectiveMode = channelModes[ch.id] ?? releaseMode;
               return (
                 <div
                   key={ch.id}
@@ -182,60 +164,48 @@ export function ReleaseView({
                     <Icon className="h-4 w-4 text-[#DCE6F2]" />
                     <span className="text-xs font-semibold text-[#F5F6F8]">{ch.label}</span>
                   </div>
-                  <button
-                    onClick={() => toggleChannel(ch.id as keyof typeof channels)}
-                    className={`rounded-md border px-2.5 py-1 text-[11px] font-mono transition cursor-pointer ${
-                      ch.active
-                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400 font-semibold"
-                        : "border-[#1f212e] bg-[#12131a] text-[#8B93A1] hover:text-[#F5F6F8]"
-                    }`}
-                  >
-                    {ch.active ? "ENABLED" : "OFF"}
-                  </button>
+                  <div className="flex rounded-md border border-[#1f212e] bg-[#12131a] p-0.5">
+                    {(["OFF", "SHADOW", "LIVE"] as ReleaseMode[]).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => onChangeChannelMode(ch.id, mode)}
+                        className={`rounded-sm px-2 py-1 font-mono text-[10px] transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                          effectiveMode === mode ? "bg-[#DCE6F2] font-semibold text-[#090a0d]" : "text-[#8B93A1] hover:text-[#F5F6F8]"
+                        }`}
+                      >{mode}</button>
+                    ))}
+                  </div>
                 </div>
               );
             })}
           </div>
         </section>
 
-        {/* Audience Scope */}
+        {/* Runtime Guarantees */}
         <section className="rounded-xl border border-[#1f212e] bg-[#12131a] p-5 sm:p-6 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-semibold text-[#F5F6F8]">3. Rollout Scope</h2>
-              <p className="text-xs text-[#8B93A1]">Control audience percentage exposing the agent</p>
+              <h2 className="text-sm font-semibold text-[#F5F6F8]">3. Runtime Guarantees</h2>
+              <p className="text-xs text-[#8B93A1]">Controls enforced by the AI service, not only this screen</p>
             </div>
-            <Users className="h-4 w-4 text-[#8B93A1]" />
+            <ShieldAlert className="h-4 w-4 text-[#8B93A1]" />
           </div>
 
           <div className="space-y-2">
             {[
-              { id: "all", title: "100% Customer Traffic", desc: "Available for all inbound inquiries" },
-              { id: "canary", title: "Canary A/B Testing (20%)", desc: "Randomized traffic percentage split" },
-              { id: "internal", title: "Internal & VIP Whitelist", desc: "Restricted to pre-registered team accounts" },
-            ].map((sc) => (
-              <label
-                key={sc.id}
-                className={`flex cursor-pointer items-start justify-between rounded-lg border p-3.5 transition ${
-                  audienceScope === sc.id
-                    ? "border-[#DCE6F2] bg-[#181a24] text-[#F5F6F8] shadow-xs"
-                    : "border-[#1f212e] bg-[#0d0e12] text-[#B5BBC5] hover:border-[#8B93A1] hover:bg-[#181a24]/50"
-                }`}
-              >
-                <div className="min-w-0 flex-1 pr-3">
-                  <div className={`text-xs font-semibold ${audienceScope === sc.id ? "text-[#F5F6F8]" : "text-[#B5BBC5]"}`}>
-                    {sc.title}
-                  </div>
-                  <div className="mt-1 text-xs text-[#8B93A1]">{sc.desc}</div>
+              { title: "Fail-closed configuration", desc: "A tenant without saved deployment settings defaults to Off." },
+              { title: "Double delivery check", desc: "Mode is checked before processing and again immediately before sending." },
+              { title: "Immutable audit entry", desc: "Every tenant or channel mode change records actor, reason, and previous state." },
+            ].map((item) => (
+              <div key={item.title} className="flex items-start gap-3 rounded-lg border border-[#1f212e] bg-[#0d0e12] p-3.5">
+                <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                <div>
+                  <div className="text-xs font-semibold text-[#F5F6F8]">{item.title}</div>
+                  <div className="mt-1 text-xs text-[#8B93A1]">{item.desc}</div>
                 </div>
-                <input
-                  type="radio"
-                  name="audienceScope"
-                  checked={audienceScope === sc.id}
-                  onChange={() => setAudienceScope(sc.id)}
-                  className="mt-0.5 h-3.5 w-3.5 accent-[#DCE6F2] cursor-pointer"
-                />
-              </label>
+              </div>
             ))}
           </div>
         </section>

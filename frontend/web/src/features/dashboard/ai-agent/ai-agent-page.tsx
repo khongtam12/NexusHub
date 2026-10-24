@@ -9,6 +9,11 @@ import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { knowledgeAnalyticsService, type ContentCitationRow } from "@/services/knowledge-analytics.service";
 import { knowledgeGapSuggestionService, type GapSuggestionResponse } from "@/services/knowledge-gap-suggestion.service";
 import { knowledgeSourceService, type SourceResponse } from "@/services/knowledge-source.service";
+import {
+  finAiDeploymentService,
+  type FinAiChannel,
+} from "@/services/fin-ai-deployment.service";
+import { toast } from "@/components/ui/toast";
 
 import type { AgentServiceMode, AgentTab, ReadinessItem, ReleaseMode } from "./types";
 import { AIAgentSubSidebar } from "./components/ai-agent-sub-sidebar";
@@ -62,7 +67,11 @@ export function AIAgentPageFeature() {
   // Navigation & Mode States
   const [activeTab, setActiveTab] = useState<AgentTab>("overview");
   const [serviceMode, setServiceMode] = useState<AgentServiceMode>("customer-support");
-  const [releaseMode, setReleaseMode] = useState<ReleaseMode>("SHADOW");
+  const [releaseMode, setReleaseMode] = useState<ReleaseMode>("OFF");
+  const [channelModes, setChannelModes] = useState<Partial<Record<FinAiChannel, ReleaseMode>>>({});
+  const [deploymentLoading, setDeploymentLoading] = useState(true);
+  const [deploymentSaving, setDeploymentSaving] = useState(false);
+  const [globalEnabled, setGlobalEnabled] = useState(true);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [releaseModalOpen, setReleaseModalOpen] = useState(false);
 
@@ -96,6 +105,49 @@ export function AIAgentPageFeature() {
       cancelled = true;
     };
   }, [activeWorkspaceId]);
+
+  useEffect(() => {
+    if (!activeWorkspaceId) return;
+    let cancelled = false;
+    finAiDeploymentService.get()
+      .then((deployment) => {
+        if (cancelled) return;
+        setReleaseMode(deployment.mode);
+        setChannelModes(deployment.channel_modes);
+        setGlobalEnabled(deployment.global_enabled);
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Could not load the AI runtime state. It is shown as Off for safety.");
+      })
+      .finally(() => {
+        if (!cancelled) setDeploymentLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [activeWorkspaceId]);
+
+  const saveDeployment = async (
+    nextMode: ReleaseMode,
+    nextChannels = channelModes,
+    reason = `Changed tenant runtime mode to ${nextMode}`,
+  ) => {
+    setDeploymentSaving(true);
+    try {
+      const deployment = await finAiDeploymentService.update(nextMode, nextChannels, reason);
+      setReleaseMode(deployment.mode);
+      setChannelModes(deployment.channel_modes);
+      setGlobalEnabled(deployment.global_enabled);
+      toast.success(`Fin AI is now ${deployment.mode.toLowerCase()}.`);
+    } catch {
+      toast.error("The deployment change was not saved.");
+    } finally {
+      setDeploymentSaving(false);
+    }
+  };
+
+  const changeChannelMode = async (channel: FinAiChannel, mode: ReleaseMode) => {
+    const nextChannels = { ...channelModes, [channel]: mode };
+    await saveDeployment(releaseMode, nextChannels, `Changed ${channel} runtime mode to ${mode}`);
+  };
 
   const readiness = useMemo(
     () => Math.round((readinessItems.filter((item) => item.state === "ready").length / readinessItems.length) * 100),
@@ -210,7 +262,12 @@ export function AIAgentPageFeature() {
           {activeTab === "release" && (
             <ReleaseView
               releaseMode={releaseMode}
-              onChangeReleaseMode={setReleaseMode}
+              channelModes={channelModes}
+              globalEnabled={globalEnabled}
+              loading={deploymentLoading}
+              saving={deploymentSaving}
+              onChangeReleaseMode={(mode) => void saveDeployment(mode)}
+              onChangeChannelMode={(channel, mode) => void changeChannelMode(channel, mode)}
               onOpenTestLab={() => setActiveTab("test")}
             />
           )}
@@ -240,7 +297,7 @@ export function AIAgentPageFeature() {
                   <strong className="text-[#F5F6F8]">
                     {releaseMode === "LIVE" ? "Live Production" : releaseMode === "SHADOW" ? "Shadow Mode" : "Disabled (Off)"}
                   </strong>
-                  . The current draft instructions and safety rules will take immediate effect.
+                  . Only published instructions and policies are used by customer-facing responses.
                 </p>
               </div>
               <button
@@ -269,7 +326,7 @@ export function AIAgentPageFeature() {
               <button
                 onClick={() => {
                   setReleaseModalOpen(false);
-                  setReleaseMode("SHADOW");
+                  void saveDeployment("SHADOW");
                 }}
                 className="rounded-lg border border-[#1f212e] bg-[#181a24] px-3.5 py-1.5 text-xs font-medium text-[#F5F6F8] hover:bg-[#1f2230] cursor-pointer transition"
               >
@@ -278,7 +335,7 @@ export function AIAgentPageFeature() {
               <button
                 onClick={() => {
                   setReleaseModalOpen(false);
-                  setReleaseMode("LIVE");
+                  void saveDeployment("LIVE");
                 }}
                 className="rounded-lg bg-[#DCE6F2] px-3.5 py-1.5 text-xs font-semibold text-[#090a0d] hover:bg-[#EBF1F7] cursor-pointer shadow-xs transition active:scale-95"
               >

@@ -24,4 +24,6 @@ def test_existing_http_contracts_are_preserved():
         ("/api/v1/fin-ai/test-lab/runs/{run_id}/feedback", "POST"),
         ("/api/v1/fin-ai/test-lab/runs/{run_id}/golden-cases", "POST"),
         ("/api/v1/fin-ai/test-lab/golden-cases/{golden_id}/approve", "POST"),
+        ("/api/v1/fin-ai/deployment", "GET"),
+        ("/api/v1/fin-ai/deployment", "PUT"),
     }.issubset(routes)

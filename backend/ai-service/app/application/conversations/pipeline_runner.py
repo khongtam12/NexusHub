@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from app.bot_version import BotVersionConfig
 from app.config.settings import settings
-from app.domain.models.entities import SpanType, TaskStatus, Track, VerifierVerdict, VisibilityMode
+from app.domain.models.entities import SpanType, TaskStatus, Track, VerifierVerdict
 from app.domain.pipeline import assembler, escalation, generation, guardrail_mid, guardrail_pre, policy, retrieval, router, verification
 from app.domain.pipeline.assembler import AssemblerConsistencyError
 from app.infrastructure.http import platform_gateway as external_services
@@ -25,6 +25,8 @@ from app.schemas.pipeline import (
 from seed_data.confidence_thresholds import CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE
 from seed_data.tools_mock import ROUTER_EXAMPLES, TOOL_MOCK_DATA
 from app.application.conversations.escalation_service import ask_clarification, handoff
+from app.application import deployment_control
+from app.domain.deployment import DeploymentMode, RuntimeDeploymentContext
 from app.application.conversations.models import TaskOutcome
 from app.application.conversations.tracing import now, traced
 
@@ -46,6 +48,8 @@ async def run_pipeline(
     conversation_id: str,
     contact_id: str,
     turn_raw_text: str,
+    *,
+    deployment: RuntimeDeploymentContext,
 ) -> None:
 
 
@@ -72,6 +76,7 @@ async def run_pipeline(
             turn_raw_text=turn_raw_text,
             reason=gp_output.blocked_reason or "guardrail_pre_blocked",
             task_summaries=[],
+            deployment=deployment,
         )
         return
 
@@ -182,6 +187,7 @@ async def run_pipeline(
                 task_summaries=task_summaries,
                 turn_id=turn_id,
                 tenant_id=tenant_id,
+                deployment=deployment,
             )
             if not clarified:
 
@@ -193,6 +199,7 @@ async def run_pipeline(
                     turn_raw_text=turn_raw_text,
                     reason="max_clarification_exceeded",
                     task_summaries=task_summaries,
+                    deployment=deployment,
                 )
 
         else:
@@ -204,6 +211,7 @@ async def run_pipeline(
                 turn_raw_text=turn_raw_text,
                 reason=dominant_reason or "all_tasks_escalated",
                 task_summaries=task_summaries,
+                deployment=deployment,
             )
         return
 
@@ -235,10 +243,23 @@ async def run_pipeline(
             turn_raw_text=turn_raw_text,
             reason="assembler_consistency_error",
             task_summaries=task_summaries,
+            deployment=deployment,
         )
         return
 
-    direction = "OUTBOUND" if bot_version.visibility_mode == VisibilityMode.LIVE else "INTERNAL"
+    # Re-check immediately before delivery so an emergency OFF takes effect for
+    # turns that were already being generated when an administrator disabled AI.
+    current_mode = await deployment_control.resolve_mode(
+        tenant_id, bot_version.id, deployment.channel_type
+    )
+    if current_mode == DeploymentMode.OFF:
+        logger.info("delivery suppressed by kill switch turn_id=%s", turn_id)
+        return
+    direction = (
+        "OUTBOUND"
+        if deployment.customer_visible and current_mode == DeploymentMode.LIVE
+        else "INTERNAL"
+    )
     knowledge_media = [
         {
             "assetId": attachment.asset_id,

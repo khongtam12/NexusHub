@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 
 from app.bot_version import BotVersionConfig
 from app.config.settings import settings
-from app.domain.models.entities import SpanType, TaskStatus, Track, VerifierVerdict, VisibilityMode
+from app.domain.models.entities import SpanType, TaskStatus, Track, VerifierVerdict
 from app.domain.pipeline import assembler, escalation, generation, guardrail_mid, guardrail_pre, policy, retrieval, router, verification
 from app.domain.pipeline.assembler import AssemblerConsistencyError
 from app.infrastructure.http import platform_gateway as external_services

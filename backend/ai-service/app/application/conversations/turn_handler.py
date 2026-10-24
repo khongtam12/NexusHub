@@ -6,8 +6,9 @@ from uuid import UUID, uuid4
 import httpx
 from app.application.conversations.escalation_service import handoff
 from app.application.conversations.pipeline_runner import run_pipeline
+from app.application import deployment_control
 from app.bot_version import get_active_bot_version
-from app.domain.models.entities import VisibilityMode
+from app.domain.deployment import DeploymentMode
 from app.domain.pipeline import assembler, generation, guardrail_mid, guardrail_pre, policy, retrieval, router, verification
 from app.infrastructure.http import platform_gateway as external_services
 from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
@@ -34,9 +35,6 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
     except ValueError:
         tenant_id = DEMO_TENANT_ID
         tenant_id_str = str(DEMO_TENANT_ID)
-    bot_version = await _resolve_active_bot_version(tenant_id)
-    await emit_event(conversation_id, ProcessEventType.STARTED)
-
     try:
         conversation_resp = await external_services.get_conversation(conversation_id, tenant_id_str)
     except httpx.HTTPError:
@@ -54,10 +52,19 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
             tenant_id = _UUID(real_tenant_id_str)
         except ValueError:
             pass
-        bot_version = await _resolve_active_bot_version(tenant_id)
+    bot_version = await _resolve_active_bot_version(tenant_id)
+    channel_type = conversation.get("channelType") or "WEB_WIDGET"
+    deployment = await deployment_control.resolve_context(tenant_id, bot_version.id, channel_type)
+    if deployment.mode == DeploymentMode.OFF:
+        logger.info(
+            "Fin AI disabled; skipping turn tenant_id=%s conversation_id=%s channel=%s",
+            tenant_id, conversation_id, channel_type,
+        )
+        return
+    await emit_event(conversation_id, ProcessEventType.STARTED)
 
 
-    required_status = "BOT_HANDLED" if bot_version.visibility_mode == VisibilityMode.LIVE else "AGENT_HANDLED"
+    required_status = "BOT_HANDLED" if deployment.customer_visible else "AGENT_HANDLED"
     if conversation.get("status") != required_status:
         return
 
@@ -95,7 +102,10 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
 
 
     try:
-        await run_pipeline(turn_id, tenant_id, bot_version, conversation_id, contact_id, turn_raw_text)
+        await run_pipeline(
+            turn_id, tenant_id, bot_version, conversation_id, contact_id, turn_raw_text,
+            deployment=deployment,
+        )
     except Exception:
         logger.exception(
             "unexpected error running pipeline for turn_id=%s conversation_id=%s", turn_id, conversation_id
@@ -111,6 +121,7 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
                 turn_raw_text=turn_raw_text,
                 reason="unexpected_error",
                 task_summaries=[],
+                deployment=deployment,
             )
         except Exception:
             logger.exception(
