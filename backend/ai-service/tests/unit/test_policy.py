@@ -4,8 +4,8 @@ Covers build-plan-v0.1.md task 1.4: v0.1 policy_rules=[] -> luôn trả ALLOW.
 """
 
 from app.domain.pipeline.policy import check_post, check_pre
-from app.domain.models.entities import Track
-from app.schemas.pipeline import (
+from app.domain.conversation.models import Track
+from app.domain.pipeline.contracts import (
     PolicyAction,
     PolicyCheckPostInput,
     PolicyCheckPreInput,

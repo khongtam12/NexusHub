@@ -1,6 +1,7 @@
 package iuh.fit.apigateway.config;
 
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -11,8 +12,9 @@ import reactor.core.publisher.Mono;
 import java.time.Duration;
 import java.time.Instant;
 
-@Slf4j
 public class RevocationAwareJwtDecoder implements ReactiveJwtDecoder {
+
+    private static final Logger log = LoggerFactory.getLogger(RevocationAwareJwtDecoder.class);
 
     static final String KEY_PREFIX = "user:revoked-before:";
 

@@ -1,23 +1,31 @@
 from __future__ import annotations
 
 import logging
+import inspect
 from uuid import UUID, uuid4
 import httpx
 from app.application.conversations.escalation_service import handoff
 from app.application.conversations.pipeline_runner import run_pipeline
+from app.application import deployment_control
 from app.bot_version import get_active_bot_version
-from app.domain.models.entities import VisibilityMode
-from app.domain.pipeline import assembler, generation, guardrail_mid, guardrail_pre, policy, retrieval, router, verification
+from app.domain.deployment import DeploymentMode
+from app.domain.conversation.models import CoverageStatus, Turn, TurnStatus
 from app.infrastructure.http import platform_gateway as external_services
 from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
 from app.infrastructure.observability import trace_store as trace
+from app.infrastructure.persistence import conversation_state_store
+from app.infrastructure.persistence.patches import TurnPatch
+from app.application.conversations.tracing import now
 from seed_data.demo_tenant import DEMO_TENANT_ID
 
 logger = logging.getLogger(__name__)
 
+
+async def _resolve_active_bot_version(tenant_id: UUID):
+    result = get_active_bot_version(tenant_id)
+    return await result if inspect.isawaitable(result) else result
+
 async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_text: str, tenant_id_str: str = "") -> None:
-    """Entry point called by app.workers.redis_turn_worker's debounce flush
-    (task 4.1) once per coalesced customer turn."""
     turn_id = uuid4()
 
 
@@ -30,9 +38,6 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
     except ValueError:
         tenant_id = DEMO_TENANT_ID
         tenant_id_str = str(DEMO_TENANT_ID)
-    bot_version = get_active_bot_version(tenant_id)
-    await emit_event(conversation_id, ProcessEventType.STARTED)
-
     try:
         conversation_resp = await external_services.get_conversation(conversation_id, tenant_id_str)
     except httpx.HTTPError:
@@ -50,10 +55,19 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
             tenant_id = _UUID(real_tenant_id_str)
         except ValueError:
             pass
-        bot_version = get_active_bot_version(tenant_id)
+    bot_version = await _resolve_active_bot_version(tenant_id)
+    channel_type = conversation.get("channelType") or "WEB_WIDGET"
+    deployment = await deployment_control.resolve_context(tenant_id, bot_version.id, channel_type)
+    if deployment.mode == DeploymentMode.OFF:
+        logger.info(
+            "Fin AI disabled; skipping turn tenant_id=%s conversation_id=%s channel=%s",
+            tenant_id, conversation_id, channel_type,
+        )
+        return
+    await emit_event(conversation_id, ProcessEventType.STARTED)
 
 
-    required_status = "BOT_HANDLED" if bot_version.visibility_mode == VisibilityMode.LIVE else "AGENT_HANDLED"
+    required_status = "BOT_HANDLED" if deployment.customer_visible else "AGENT_HANDLED"
     if conversation.get("status") != required_status:
         return
 
@@ -81,22 +95,40 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
         )
         return
 
-
-
-
-
-
-
-
-
+    started_at = now()
+    await conversation_state_store.create_turn(
+        Turn(
+            id=turn_id,
+            conversation_id=conversation_id,
+            contact_id=contact_id,
+            tenant_id=tenant_id,
+            bot_version_id=bot_version.id,
+            deployment_mode=deployment.mode,
+            channel_type=deployment.channel_type,
+            inbound_message_id=inbound_message_id,
+            input_text=turn_raw_text,
+            status=TurnStatus.PROCESSING,
+            coverage_status=CoverageStatus.PARTIAL,
+            started_at=started_at,
+            updated_at=started_at,
+        )
+    )
 
     try:
-        await run_pipeline(turn_id, tenant_id, bot_version, conversation_id, contact_id, turn_raw_text)
+        await run_pipeline(
+            turn_id, tenant_id, bot_version, conversation_id, contact_id, turn_raw_text,
+            deployment=deployment,
+        )
     except Exception:
         logger.exception(
             "unexpected error running pipeline for turn_id=%s conversation_id=%s", turn_id, conversation_id
         )
         await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": "system_error"})
+        await conversation_state_store.update_turn(
+            turn_id,
+            tenant_id,
+            TurnPatch(status=TurnStatus.FAILED, ended_at=now()),
+        )
 
         try:
             await handoff(
@@ -107,6 +139,7 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
                 turn_raw_text=turn_raw_text,
                 reason="unexpected_error",
                 task_summaries=[],
+                deployment=deployment,
             )
         except Exception:
             logger.exception(

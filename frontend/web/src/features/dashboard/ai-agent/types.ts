@@ -2,6 +2,7 @@ export type AgentTab =
   | "overview"
   | "knowledge"
   | "instructions"
+  | "policies"
   | "attributes"
   | "handoff"
   | "workflows"

@@ -5,6 +5,7 @@ import iuh.fit.knowledgeservice.dto.response.PresignedUrlResponse;
 import iuh.fit.knowledgeservice.model.MediaAsset;
 import iuh.fit.knowledgeservice.repository.ContentMediaRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
+import iuh.fit.knowledgeservice.repository.KnowledgeContentVersionRepository;
 import iuh.fit.knowledgeservice.repository.MediaAssetRepository;
 import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,6 +46,10 @@ class MediaMirrorServiceTest {
     @Mock
     private KnowledgeContentRepository contentRepository;
     @Mock
+    private KnowledgeContentVersionRepository versionRepository;
+    @Mock
+    private ContentVersionMediaService versionMediaService;
+    @Mock
     private SafeHttpFetcher fetcher;
     @Mock
     private MediaUploader uploader;
@@ -58,8 +63,8 @@ class MediaMirrorServiceTest {
     void setUp() {
         limits = new MediaLimits(5L * 1024 * 1024, 30, 100,
                 List.of("image/png", "image/jpeg", "image/gif", "image/webp"));
-        service = new MediaMirrorService(assetRepository, contentMediaRepository, contentRepository, limits, fetcher, uploader,
-                storageServiceClient);
+        service = new MediaMirrorService(assetRepository, contentMediaRepository, contentRepository,
+                versionRepository, versionMediaService, limits, fetcher, uploader, storageServiceClient);
     }
 
     private static String sha256Hex(byte[] bytes) throws Exception {

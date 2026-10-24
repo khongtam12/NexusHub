@@ -6,7 +6,7 @@ from hashlib import sha256
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from app.domain.models.entities import AuthorityLevel, KBChunk, Visibility
+from app.domain.knowledge.models import AuthorityLevel, KBChunk, Visibility
 
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
 _FENCE_RE = re.compile(r"^(`{3,}|~{3,})")

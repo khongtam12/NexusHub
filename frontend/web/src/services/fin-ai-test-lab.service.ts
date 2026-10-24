@@ -1,0 +1,135 @@
+import { apiClient } from "@/services/api";
+
+export type TestLabFeedback = "CORRECT" | "INCORRECT" | "NEEDS_REVIEW";
+
+export interface VersionOption {
+  id: string;
+  version: number;
+  status: "DRAFT" | "PUBLISHED" | "ARCHIVED";
+  note?: string | null;
+}
+
+export interface PromptVersion extends VersionOption {
+  persona: string;
+  instructions: string;
+  created_at: string;
+  published_at?: string | null;
+}
+
+export interface PolicyRule {
+  code: string;
+  stage: "PRE" | "POST";
+  action: "BLOCK" | "FORCE_HANDOFF" | "REDACT";
+  phrases: string[];
+  priority: number;
+  enabled: boolean;
+}
+
+export interface PolicyVersion extends VersionOption {
+  rules: PolicyRule[];
+  created_at: string;
+  published_at?: string | null;
+}
+
+export interface TestLabCitation {
+  chunk_id: string;
+  document_id: string;
+  score: number;
+  title?: string | null;
+  section_title?: string | null;
+  content_preview: string;
+}
+
+export interface TestLabResult {
+  outcome: "ANSWER" | "HANDOFF" | "BLOCKED";
+  reason?: string | null;
+  answer: string;
+  prompt_version_id?: string | null;
+  policy_version_id?: string | null;
+  citations: TestLabCitation[];
+  media: { asset_id: string; url: string; content_type: string; source_chunk_id: string; confidence: number }[];
+  retrieved_count: number;
+  safe_chunk_count: number;
+  flagged_chunk_ids: string[];
+  verification: Record<string, unknown>;
+}
+
+export interface TestLabRunRecord {
+  id: string;
+  created_at: string;
+  request: { question: string; prompt_version_id?: string | null; policy_version_id?: string | null };
+  result: TestLabResult;
+  feedback?: TestLabFeedback | null;
+  feedback_note?: string | null;
+}
+
+export const finAiTestLabService = {
+  async loadVersions(): Promise<{ prompts: VersionOption[]; policies: VersionOption[] }> {
+    const [prompts, policies] = await Promise.all([
+      apiClient.get<VersionOption[]>("/fin-ai/prompt-versions"),
+      apiClient.get<VersionOption[]>("/fin-ai/policy-versions"),
+    ]);
+    return { prompts: prompts.data, policies: policies.data };
+  },
+
+  async listPromptVersions(): Promise<PromptVersion[]> {
+    return (await apiClient.get<PromptVersion[]>("/fin-ai/prompt-versions")).data;
+  },
+
+  async createPrompt(persona: string, instructions: string, note?: string) {
+    return (await apiClient.post<PromptVersion>("/fin-ai/prompt-versions", { persona, instructions, note })).data;
+  },
+
+  async updatePrompt(id: string, persona: string, instructions: string, note?: string) {
+    return (await apiClient.put<PromptVersion>(`/fin-ai/prompt-versions/${id}`, { persona, instructions, note })).data;
+  },
+
+  async publishPrompt(id: string) {
+    return (await apiClient.post<PromptVersion>(`/fin-ai/prompt-versions/${id}/publish`)).data;
+  },
+
+  async rollbackPrompt(id: string) {
+    return (await apiClient.post<PromptVersion>(`/fin-ai/prompt-versions/${id}/rollback`)).data;
+  },
+
+  async listPolicyVersions(): Promise<PolicyVersion[]> {
+    return (await apiClient.get<PolicyVersion[]>("/fin-ai/policy-versions")).data;
+  },
+
+  async createPolicy(rules: PolicyRule[], note?: string) {
+    return (await apiClient.post<PolicyVersion>("/fin-ai/policy-versions", { rules, note })).data;
+  },
+
+  async updatePolicy(id: string, rules: PolicyRule[], note?: string) {
+    return (await apiClient.put<PolicyVersion>(`/fin-ai/policy-versions/${id}`, { rules, note })).data;
+  },
+
+  async publishPolicy(id: string) {
+    return (await apiClient.post<PolicyVersion>(`/fin-ai/policy-versions/${id}/publish`)).data;
+  },
+
+  async rollbackPolicy(id: string) {
+    return (await apiClient.post<PolicyVersion>(`/fin-ai/policy-versions/${id}/rollback`)).data;
+  },
+
+  async listRuns(): Promise<TestLabRunRecord[]> {
+    return (await apiClient.get<TestLabRunRecord[]>("/fin-ai/test-lab/runs")).data;
+  },
+
+  async run(question: string, promptVersionId?: string, policyVersionId?: string) {
+    return (await apiClient.post<{ runId: string; result: TestLabResult }>("/fin-ai/test-lab/runs", {
+      question,
+      prompt_version_id: promptVersionId || null,
+      policy_version_id: policyVersionId || null,
+      channel_type: "WEB_WIDGET",
+    })).data;
+  },
+
+  async setFeedback(runId: string, feedback: TestLabFeedback) {
+    return (await apiClient.post<TestLabRunRecord>(`/fin-ai/test-lab/runs/${runId}/feedback`, { feedback })).data;
+  },
+
+  async createGoldenCase(runId: string) {
+    return apiClient.post(`/fin-ai/test-lab/runs/${runId}/golden-cases`);
+  },
+};

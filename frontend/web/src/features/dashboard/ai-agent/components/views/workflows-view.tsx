@@ -1,7 +1,6 @@
-"use client";
+﻿"use client";
 
 import {
-  Workflow,
   Sparkles,
   Lock,
 } from "lucide-react";
@@ -32,24 +31,24 @@ export function WorkflowsView() {
   ];
 
   return (
-    <div className="space-y-6 p-5 sm:p-7 max-w-7xl font-sans text-slate-300">
+    <div className="space-y-6 p-6 sm:p-8 max-w-7xl font-sans text-[#B5BBC5]">
       {/* Page Heading */}
-      <div className="flex flex-col gap-4 border-b border-white/8 pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 border-b border-[#1f212e] pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-300">
+          <div className="text-xs font-medium text-[#8B93A1]">
             Interactive Automation
           </div>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">
+          <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#F5F6F8] sm:text-2xl">
             Multi-step Business Workflows
           </h1>
-          <p className="mt-1.5 text-sm text-slate-400">
+          <p className="mt-1.5 max-w-2xl text-xs sm:text-sm text-[#B5BBC5]">
             Enable the AI agent to execute multi-turn operational flows, backend API calls, and third-party integrations.
           </p>
         </div>
 
         <button
           disabled
-          className="inline-flex cursor-not-allowed items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-500"
+          className="inline-flex h-9 cursor-not-allowed items-center gap-2 rounded-lg border border-[#1f212e] bg-[#0d0e12] px-3.5 text-xs font-medium text-[#8B93A1]"
         >
           <Lock className="h-3.5 w-3.5" />
           <span>New Workflow (Beta)</span>
@@ -57,19 +56,19 @@ export function WorkflowsView() {
       </div>
 
       {/* Integration Roadmap Banner */}
-      <div className="rounded-2xl border border-white/8 bg-[#11141b] p-5 shadow-sm">
+      <div className="rounded-xl border border-[#1f212e] bg-[#12131a] p-5 shadow-xs">
         <div className="flex items-start gap-3">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-600/15 border border-indigo-500/30 text-indigo-300">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#1f212e] bg-[#0d0e12] text-[#DCE6F2]">
             <Sparkles className="h-4 w-4" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-white">Backend Visual Workflow Engine Under Development</span>
-              <span className="rounded-full border border-indigo-500/30 bg-indigo-600/15 px-2.5 py-0.5 text-[10px] font-mono text-indigo-300">
+              <span className="text-sm font-semibold text-[#F5F6F8]">Backend Visual Workflow Engine Under Development</span>
+              <span className="rounded-md border border-[#1f212e] bg-[#0d0e12] px-2 py-0.5 text-[10px] font-mono text-[#DCE6F2]">
                 Phase 2
               </span>
             </div>
-            <p className="mt-1.5 text-xs text-slate-400 leading-relaxed max-w-3xl">
+            <p className="mt-1.5 text-xs text-[#B5BBC5] leading-relaxed max-w-3xl">
               Drag-and-drop node canvas allowing Fin AI Agent to interact with proprietary CRM and ERP endpoints. In the current release, conversational guidelines and handoff rules remain active.
             </p>
           </div>
@@ -78,7 +77,7 @@ export function WorkflowsView() {
 
       {/* Workflow Preview Cards */}
       <div className="space-y-3">
-        <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+        <div className="text-xs font-medium text-[#8B93A1]">
           Planned Standard Templates
         </div>
 
@@ -86,23 +85,23 @@ export function WorkflowsView() {
           {workflows.map((wf) => (
             <div
               key={wf.title}
-              className="flex flex-col justify-between rounded-2xl border border-white/8 bg-[#11141b] p-5 shadow-sm hover:border-white/15 transition"
+              className="flex flex-col justify-between rounded-xl border border-[#1f212e] bg-[#12131a] p-5 shadow-xs hover:border-[#8B93A1] transition"
             >
               <div>
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-mono text-indigo-300">{wf.tag}</span>
-                  <span className="text-slate-500 rounded-full bg-white/5 px-2 py-0.5 text-[10px] border border-white/5">{wf.status}</span>
+                  <span className="font-mono text-[#DCE6F2] font-semibold">{wf.tag}</span>
+                  <span className="text-[#8B93A1] rounded-md bg-[#0d0e12] px-2 py-0.5 text-[10px] border border-[#1f212e]">{wf.status}</span>
                 </div>
 
-                <h2 className="mt-2.5 text-sm font-semibold text-white">{wf.title}</h2>
-                <p className="mt-1 text-xs leading-relaxed text-slate-400">{wf.desc}</p>
+                <h2 className="mt-2.5 text-sm font-semibold text-[#F5F6F8]">{wf.title}</h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#B5BBC5]">{wf.desc}</p>
 
                 {/* Steps visual */}
-                <div className="mt-4 space-y-1.5 border-t border-white/8 pt-3">
-                  <div className="text-[11px] font-medium text-slate-500">Execution steps:</div>
+                <div className="mt-4 space-y-1.5 border-t border-[#1f212e]/60 pt-3">
+                  <div className="text-[11px] font-semibold text-[#8B93A1]">Execution steps:</div>
                   {wf.steps.map((st, i) => (
-                    <div key={st} className="flex items-center gap-2 text-xs text-slate-300">
-                      <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md bg-white/5 border border-white/8 text-[10px] font-mono text-slate-400">
+                    <div key={st} className="flex items-center gap-2 text-xs text-[#B5BBC5]">
+                      <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-md bg-[#0d0e12] border border-[#1f212e] text-[10px] font-mono text-[#8B93A1]">
                         {i + 1}
                       </span>
                       <span className="truncate">{st}</span>
@@ -111,9 +110,9 @@ export function WorkflowsView() {
                 </div>
               </div>
 
-              <div className="mt-5 pt-3 border-t border-white/8 flex items-center justify-between text-xs">
-                <span className="text-slate-500">Ready in next release</span>
-                <span className="font-mono text-[11px] text-slate-500">Preview only</span>
+              <div className="mt-5 pt-3 border-t border-[#1f212e]/60 flex items-center justify-between text-xs">
+                <span className="text-[#8B93A1]">Ready in next release</span>
+                <span className="font-mono text-[11px] text-[#8B93A1]">Preview only</span>
               </div>
             </div>
           ))}

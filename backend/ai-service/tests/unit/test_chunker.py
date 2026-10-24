@@ -4,7 +4,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from app.domain.knowledge.chunker import MIN_CHUNK_CHARS, build_chunks, chunk_text
-from app.domain.models.entities import AuthorityLevel, Visibility
+from app.domain.knowledge.models import AuthorityLevel, Visibility
 
 _KB_DIR = Path(__file__).resolve().parents[2] / "seed_data" / "kb"
 

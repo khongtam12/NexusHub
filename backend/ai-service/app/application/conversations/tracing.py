@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel
 
-from app.domain.models.entities import SpanType, TraceSpan
+from app.domain.observability.models import SpanType, TraceSpan
 from app.infrastructure.observability import trace_store
 from app.infrastructure.llm import gateway as llm_gateway
 

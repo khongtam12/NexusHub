@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import {
@@ -8,7 +8,6 @@ import {
   Flame,
   HelpCircle,
   HeartHandshake,
-  Tag,
 } from "lucide-react";
 
 export function AttributesView() {
@@ -43,29 +42,29 @@ export function AttributesView() {
   ]);
 
   return (
-    <div className="space-y-6 p-5 sm:p-7 max-w-7xl font-sans text-slate-300">
+    <div className="space-y-6 p-6 sm:p-8 max-w-7xl font-sans text-[#B5BBC5]">
       {/* Page Heading */}
-      <div className="flex flex-col gap-4 border-b border-white/8 pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 border-b border-[#1f212e] pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-300">
+          <div className="text-xs font-medium text-[#8B93A1]">
             Metadata & Classification
           </div>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">
+          <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#F5F6F8] sm:text-2xl">
             Conversation Attributes
           </h1>
-          <p className="mt-1.5 text-sm text-slate-400">
+          <p className="mt-1.5 max-w-2xl text-xs sm:text-sm text-[#B5BBC5]">
             Configure automated tags, intent categorization, and sentiment classification rules for incoming messages.
           </p>
         </div>
 
-        <button className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-400 cursor-pointer shadow-sm active:scale-95">
+        <button className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DCE6F2] px-4 text-xs font-semibold text-[#090a0d] transition hover:bg-[#EBF1F7] cursor-pointer shadow-xs active:scale-98">
           <Plus className="h-3.5 w-3.5" />
           <span>New Attribute</span>
         </button>
       </div>
 
       {/* Category Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-white/8 pb-4">
+      <div className="flex flex-wrap gap-2 border-b border-[#1f212e] pb-4">
         {[
           { id: "topic", label: "Topics", icon: FolderTree },
           { id: "urgency", label: "Urgency", icon: Flame },
@@ -78,10 +77,10 @@ export function AttributesView() {
             <button
               key={tab.id}
               onClick={() => setActiveTabCategory(tab.id)}
-              className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium transition cursor-pointer ${
+              className={`flex h-9 items-center gap-2 rounded-lg px-3.5 text-xs font-medium transition cursor-pointer ${
                 active
-                  ? "bg-indigo-600/15 text-indigo-300 font-semibold border border-indigo-500/30 shadow-xs"
-                  : "border border-white/8 bg-white/[0.02] text-slate-400 hover:bg-white/5 hover:text-white"
+                  ? "bg-[#12131a] text-[#F5F6F8] font-semibold border border-[#DCE6F2] shadow-xs"
+                  : "border border-[#1f212e] bg-[#0d0e12] text-[#B5BBC5] hover:bg-[#12131a] hover:text-[#F5F6F8]"
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -94,30 +93,30 @@ export function AttributesView() {
       {/* Content for Topic */}
       {activeTabCategory === "topic" && (
         <section className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs text-slate-400">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs text-[#8B93A1]">
             <span>Model automatically categorizes topics based on opening customer messages.</span>
-            <span className="font-mono text-indigo-300">Classification Accuracy: 94.2%</span>
+            <span className="font-mono text-[#DCE6F2] font-semibold">Classification Accuracy: 94.2%</span>
           </div>
 
-          <div className="rounded-2xl border border-white/8 bg-[#11141b] divide-y divide-white/5 overflow-hidden shadow-sm">
+          <div className="rounded-xl border border-[#1f212e] bg-[#12131a] divide-y divide-[#1f212e]/60 overflow-hidden shadow-xs">
             {topics.map((t) => (
-              <div key={t.tag} className="flex items-center justify-between p-4 transition hover:bg-white/[0.03]">
+              <div key={t.tag} className="flex items-center justify-between p-4 transition hover:bg-[#181a24]/50">
                 <div>
                   <div className="flex items-center gap-2.5">
-                    <span className="text-xs font-semibold text-white">{t.label}</span>
-                    <span className="font-mono text-[11px] text-slate-400 rounded-md bg-white/5 border border-white/8 px-2 py-0.5">
+                    <span className="text-xs sm:text-sm font-semibold text-[#F5F6F8]">{t.label}</span>
+                    <span className="font-mono text-[11px] text-[#B5BBC5] rounded-md bg-[#0d0e12] border border-[#1f212e] px-2 py-0.5">
                       {t.tag}
                     </span>
                   </div>
-                  <div className="mt-1 text-xs text-slate-500">{t.count}</div>
+                  <div className="mt-1 text-xs text-[#8B93A1]">{t.count}</div>
                 </div>
 
                 <div className="flex items-center gap-4">
-                  <span className="text-xs text-slate-400 flex items-center gap-1.5">
-                    <Check className="h-3.5 w-3.5 text-indigo-400" />
+                  <span className="text-xs text-[#B5BBC5] flex items-center gap-1.5">
+                    <Check className="h-3.5 w-3.5 text-emerald-400" />
                     <span>Active</span>
                   </span>
-                  <button className="text-xs text-slate-400 hover:text-white transition cursor-pointer">Edit</button>
+                  <button className="text-xs font-semibold text-[#DCE6F2] hover:text-white transition cursor-pointer">Edit</button>
                 </div>
               </div>
             ))}
@@ -128,7 +127,7 @@ export function AttributesView() {
       {/* Content for Urgency */}
       {activeTabCategory === "urgency" && (
         <section className="space-y-4">
-          <div className="text-xs text-slate-400">
+          <div className="text-xs text-[#8B93A1]">
             Automated priority rules based on keyword severity and SLA thresholds.
           </div>
 
@@ -136,21 +135,21 @@ export function AttributesView() {
             {urgencyLevels.map((lvl) => (
               <div
                 key={lvl.tag}
-                className="rounded-2xl border border-white/8 bg-[#11141b] p-5 flex flex-col justify-between shadow-sm"
+                className="rounded-xl border border-[#1f212e] bg-[#12131a] p-5 flex flex-col justify-between shadow-xs hover:bg-[#181a24]/30 transition"
               >
                 <div>
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-white">{lvl.label}</span>
-                    <span className="font-mono text-[11px] text-slate-400 rounded-md bg-white/5 border border-white/8 px-2 py-0.5">{lvl.tag}</span>
+                    <span className="text-xs sm:text-sm font-semibold text-[#F5F6F8]">{lvl.label}</span>
+                    <span className="font-mono text-[11px] text-[#B5BBC5] rounded-md bg-[#0d0e12] border border-[#1f212e] px-2 py-0.5">{lvl.tag}</span>
                   </div>
-                  <div className="mt-3 text-xs text-slate-400 leading-relaxed">
-                    Trigger rule: <span className="text-slate-200">{lvl.rule}</span>
+                  <div className="mt-3 text-xs text-[#B5BBC5] leading-relaxed">
+                    Trigger rule: <span className="text-[#F5F6F8] font-medium">{lvl.rule}</span>
                   </div>
                 </div>
 
-                <div className="mt-4 pt-3 border-t border-white/8 flex items-center justify-between text-xs">
-                  <span className="text-slate-500">Auto-detected</span>
-                  <button className="text-slate-400 hover:text-white transition cursor-pointer">Configure →</button>
+                <div className="mt-4 pt-3 border-t border-[#1f212e]/60 flex items-center justify-between text-xs">
+                  <span className="text-[#8B93A1]">Auto-detected</span>
+                  <button className="font-semibold text-[#DCE6F2] hover:text-white transition cursor-pointer">Configure →</button>
                 </div>
               </div>
             ))}
@@ -161,24 +160,24 @@ export function AttributesView() {
       {/* Content for Sentiment */}
       {activeTabCategory === "sentiment" && (
         <section className="space-y-4">
-          <div className="text-xs text-slate-400">
+          <div className="text-xs text-[#8B93A1]">
             Realtime sentiment detection to identify customer dissatisfaction.
           </div>
 
-          <div className="rounded-2xl border border-white/8 bg-[#11141b] divide-y divide-white/5 overflow-hidden shadow-sm">
+          <div className="rounded-xl border border-[#1f212e] bg-[#12131a] divide-y divide-[#1f212e]/60 overflow-hidden shadow-xs">
             {sentiments.map((s) => (
-              <div key={s.tag} className="p-4 flex items-center justify-between transition hover:bg-white/[0.03]">
+              <div key={s.tag} className="p-4 flex items-center justify-between transition hover:bg-[#181a24]/50">
                 <div>
                   <div className="flex items-center gap-2.5">
-                    <span className="text-xs font-semibold text-white">{s.label}</span>
-                    <span className="font-mono text-[11px] text-slate-400 rounded-md bg-white/5 border border-white/8 px-2 py-0.5">
+                    <span className="text-xs sm:text-sm font-semibold text-[#F5F6F8]">{s.label}</span>
+                    <span className="font-mono text-[11px] text-[#B5BBC5] rounded-md bg-[#0d0e12] border border-[#1f212e] px-2 py-0.5">
                       {s.tag}
                     </span>
                   </div>
-                  <div className="mt-1 text-xs text-slate-400">{s.action}</div>
+                  <div className="mt-1 text-xs text-[#8B93A1]">{s.action}</div>
                 </div>
 
-                <button className="text-xs text-slate-400 hover:text-white transition cursor-pointer">
+                <button className="text-xs font-semibold text-[#DCE6F2] hover:text-white transition cursor-pointer">
                   Customize
                 </button>
               </div>
@@ -190,26 +189,26 @@ export function AttributesView() {
       {/* Content for Request Type */}
       {activeTabCategory === "type" && (
         <section className="space-y-4">
-          <div className="text-xs text-slate-400">
+          <div className="text-xs text-[#8B93A1]">
             Intent categorization to route conversation to the appropriate workflow or tier.
           </div>
 
-          <div className="rounded-2xl border border-white/8 bg-[#11141b] divide-y divide-white/5 overflow-hidden shadow-sm">
+          <div className="rounded-xl border border-[#1f212e] bg-[#12131a] divide-y divide-[#1f212e]/60 overflow-hidden shadow-xs">
             {requestTypes.map((rt) => (
-              <div key={rt.tag} className="p-4 flex items-center justify-between transition hover:bg-white/[0.03]">
+              <div key={rt.tag} className="p-4 flex items-center justify-between transition hover:bg-[#181a24]/50">
                 <div>
                   <div className="flex items-center gap-2.5">
-                    <span className="text-xs font-semibold text-white">{rt.label}</span>
-                    <span className="font-mono text-[11px] text-slate-400 rounded-md bg-white/5 border border-white/8 px-2 py-0.5">
+                    <span className="text-xs sm:text-sm font-semibold text-[#F5F6F8]">{rt.label}</span>
+                    <span className="font-mono text-[11px] text-[#B5BBC5] rounded-md bg-[#0d0e12] border border-[#1f212e] px-2 py-0.5">
                       {rt.tag}
                     </span>
                   </div>
-                  <div className="mt-1 text-xs text-slate-400">{rt.target}</div>
+                  <div className="mt-1 text-xs text-[#8B93A1]">{rt.target}</div>
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className="rounded-full bg-white/5 border border-white/8 px-2 py-0.5 text-[10px] text-slate-400 font-medium">Active</span>
-                  <button className="text-xs text-slate-400 hover:text-white transition cursor-pointer ml-1">Edit</button>
+                  <span className="rounded-md bg-[#0d0e12] border border-[#1f212e] px-2 py-0.5 text-[10px] text-[#B5BBC5] font-medium">Active</span>
+                  <button className="text-xs font-semibold text-[#DCE6F2] hover:text-white transition cursor-pointer ml-1">Edit</button>
                 </div>
               </div>
             ))}

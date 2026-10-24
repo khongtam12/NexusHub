@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     verified_answer_cache_ttl_seconds: int = Field(
         default=86400, validation_alias="VERIFIED_ANSWER_CACHE_TTL_SECONDS"
     )
+    fin_ai_global_enabled: bool = Field(
+        default=True, validation_alias="FIN_AI_GLOBAL_ENABLED"
+    )
 
     contact_service_base_url: str = "http://contact-service:8089"
     conversation_service_base_url: str = "http://conversation-service:8086"

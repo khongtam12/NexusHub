@@ -62,7 +62,7 @@ class MediaAssetRepositoryIT {
         MediaAsset stillLinked = persistAsset(LocalDateTime.now().minusDays(10));
         ContentMedia link = contentMediaRepository.save(ContentMedia.builder()
                 .content(contentRepository.getReferenceById("it-content-" + UUID.randomUUID()))
-                .assetId(stillLinked.getId())
+                .asset(stillLinked)
                 .build());
         createdLinkIds.add(link.getId());
 

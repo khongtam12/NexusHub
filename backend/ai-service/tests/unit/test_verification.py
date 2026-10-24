@@ -10,8 +10,8 @@ other two fields of the same contract (api-contract-v0.1.md §4.6 Tầng A).
 
 from uuid import uuid4
 
-from app.domain.pipeline.verification import verify_a, verify_c
-from app.schemas.pipeline import (
+from app.application.pipeline.verification import verify_a, verify_c
+from app.domain.pipeline.contracts import (
     DraftSentenceWithCitations,
     RetrievedChunk,
     VerifyAInput,

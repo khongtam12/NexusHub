@@ -6,8 +6,8 @@ track (RETRY_REFORMULATE chỉ cho info).
 """
 
 from app.domain.pipeline.escalation import MISSING_SLOT_REASON, next_rung
-from app.domain.models.entities import Track
-from app.schemas.pipeline import GateResult, LadderAction
+from app.domain.conversation.models import Track
+from app.domain.pipeline.contracts import GateResult, LadderAction
 
 _FAILED = GateResult(passed=False, reason="low_confidence")
 _MISSING_SLOT = GateResult(passed=False, reason=MISSING_SLOT_REASON)

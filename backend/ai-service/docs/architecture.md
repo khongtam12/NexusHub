@@ -15,22 +15,30 @@ HTTP transport, use cases, business pipeline, integrations, and workers.
 - `app.application`: use-case orchestration. `conversations.turn_handler` is
   the inbound facade, `pipeline_runner` coordinates a turn,
   `info_task_processor` executes one INFO task, and `escalation_service`
-  handles clarification/handoff. `knowledge.indexer` owns embedding and index
-  writes; `knowledge_sync`, seed and Copilot reuse it.
-- `app.domain`: stable business representations and the AI pipeline steps.
-  `models` contains entities; `knowledge` contains chunking rules; `pipeline`
-  contains retrieval, policy, guardrails, generation, verification, assembly,
-  routing and escalation. The current pipeline still calls adapters directly,
-  intentionally, to avoid changing its proven runtime behaviour during this
-  structural refactor.
+  handles clarification/handoff. `application.pipeline` contains the stages
+  that coordinate I/O: retrieval, routing, generation and verification.
+  `application.ports` declares the LLM and search capabilities those stages
+  need. `knowledge.indexer` owns embedding and index writes; `knowledge_sync`,
+  seed and Copilot reuse it.
+- `app.domain`: business entities, value objects and pure decision logic.
+  The bounded contexts are `conversation`, `knowledge`, `evaluation`, and
+  `observability`. `domain.pipeline` contains pure policy, guardrail,
+  escalation and assembly rules plus their typed contracts. It never imports
+  HTTP, databases, search engines or LLM gateways.
 - `app.infrastructure`: concrete integrations only: HTTP platform/knowledge
   gateways, LLM, Qdrant, OpenSearch, Mongo persistence, and tracing. LLM
   routing is split between `llm.routing` (configuration), `llm.registry`
   (provider capabilities), `llm.gateway` (retry/fallback/telemetry), and the
   provider adapters.
+- `app.infrastructure.adapters`: implements application ports with the LLM
+  gateway, Qdrant and OpenSearch. The composition root binds these adapters at
+  startup, so application stages do not know concrete SDKs or clients.
 - `app.workers`: Redis turn debounce/consumer and RabbitMQ knowledge-sync
   consumer. Their topic, queue and payload contracts are unchanged.
-- `app.schemas`: request/pipeline transfer models shared between layers.
+
+The former `app.schemas` compatibility package has been removed. HTTP models
+live in `app.api.contracts`; pipeline inputs and outputs live in
+`app.domain.pipeline.contracts`.
 
 ## Customer message flow
 

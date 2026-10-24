@@ -1,22 +1,27 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
-  Rocket,
   X,
 } from "lucide-react";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { knowledgeAnalyticsService, type ContentCitationRow } from "@/services/knowledge-analytics.service";
 import { knowledgeGapSuggestionService, type GapSuggestionResponse } from "@/services/knowledge-gap-suggestion.service";
 import { knowledgeSourceService, type SourceResponse } from "@/services/knowledge-source.service";
+import {
+  finAiDeploymentService,
+  type FinAiChannel,
+} from "@/services/fin-ai-deployment.service";
+import { toast } from "@/components/ui/toast";
 
 import type { AgentServiceMode, AgentTab, ReadinessItem, ReleaseMode } from "./types";
 import { AIAgentSubSidebar } from "./components/ai-agent-sub-sidebar";
 import { AIAgentTopBar } from "./components/ai-agent-top-bar";
 import { OverviewView } from "./components/views/overview-view";
 import { KnowledgeView } from "./components/views/knowledge-view";
-import { InstructionsView } from "./components/views/instructions-view";
+import { InstructionsView } from "./tabs/instructions";
+import { PolicyView } from "./tabs/policy";
 import { AttributesView } from "./components/views/attributes-view";
 import { HandoffView } from "./components/views/handoff-view";
 import { WorkflowsView } from "./components/views/workflows-view";
@@ -62,14 +67,15 @@ export function AIAgentPageFeature() {
   // Navigation & Mode States
   const [activeTab, setActiveTab] = useState<AgentTab>("overview");
   const [serviceMode, setServiceMode] = useState<AgentServiceMode>("customer-support");
-  const [releaseMode, setReleaseMode] = useState<ReleaseMode>("SHADOW");
+  const [releaseMode, setReleaseMode] = useState<ReleaseMode>("OFF");
+  const [channelModes, setChannelModes] = useState<Partial<Record<FinAiChannel, ReleaseMode>>>({});
+  const [deploymentLoading, setDeploymentLoading] = useState(true);
+  const [deploymentSaving, setDeploymentSaving] = useState(false);
+  const [globalEnabled, setGlobalEnabled] = useState(true);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [releaseModalOpen, setReleaseModalOpen] = useState(false);
 
   // Business Data States
-  const [prompt, setPrompt] = useState(
-    "Respond helpfully, clearly, and concisely in English. Only reference verified knowledge sources. If information is incomplete, request clarification or offer seamless handoff to human support."
-  );
   const [liveSources, setLiveSources] = useState<SourceResponse[] | null>(null);
   const [gaps, setGaps] = useState<GapSuggestionResponse[] | null>(null);
   const [citations, setCitations] = useState<ContentCitationRow[] | null>(null);
@@ -99,6 +105,49 @@ export function AIAgentPageFeature() {
       cancelled = true;
     };
   }, [activeWorkspaceId]);
+
+  useEffect(() => {
+    if (!activeWorkspaceId) return;
+    let cancelled = false;
+    finAiDeploymentService.get()
+      .then((deployment) => {
+        if (cancelled) return;
+        setReleaseMode(deployment.mode);
+        setChannelModes(deployment.channel_modes);
+        setGlobalEnabled(deployment.global_enabled);
+      })
+      .catch(() => {
+        if (!cancelled) toast.error("Could not load the AI runtime state. It is shown as Off for safety.");
+      })
+      .finally(() => {
+        if (!cancelled) setDeploymentLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [activeWorkspaceId]);
+
+  const saveDeployment = async (
+    nextMode: ReleaseMode,
+    nextChannels = channelModes,
+    reason = `Changed tenant runtime mode to ${nextMode}`,
+  ) => {
+    setDeploymentSaving(true);
+    try {
+      const deployment = await finAiDeploymentService.update(nextMode, nextChannels, reason);
+      setReleaseMode(deployment.mode);
+      setChannelModes(deployment.channel_modes);
+      setGlobalEnabled(deployment.global_enabled);
+      toast.success(`Fin AI is now ${deployment.mode.toLowerCase()}.`);
+    } catch {
+      toast.error("The deployment change was not saved.");
+    } finally {
+      setDeploymentSaving(false);
+    }
+  };
+
+  const changeChannelMode = async (channel: FinAiChannel, mode: ReleaseMode) => {
+    const nextChannels = { ...channelModes, [channel]: mode };
+    await saveDeployment(releaseMode, nextChannels, `Changed ${channel} runtime mode to ${mode}`);
+  };
 
   const readiness = useMemo(
     () => Math.round((readinessItems.filter((item) => item.state === "ready").length / readinessItems.length) * 100),
@@ -145,7 +194,7 @@ export function AIAgentPageFeature() {
   }, [gaps]);
 
   return (
-    <div className="flex h-full min-h-0 w-full overflow-hidden bg-[#090a0d] text-slate-300 font-sans">
+    <div className="flex h-full min-h-0 w-full overflow-hidden bg-[#090a0d] text-[#B5BBC5] font-sans">
       {/* 1. Sub-Sidebar */}
       <AIAgentSubSidebar
         activeTab={activeTab}
@@ -195,10 +244,11 @@ export function AIAgentPageFeature() {
           )}
 
           {activeTab === "instructions" && (
-            <InstructionsView
-              prompt={prompt}
-              onChangePrompt={setPrompt}
-            />
+            <InstructionsView onOpenTestLab={() => setActiveTab("test")} />
+          )}
+
+          {activeTab === "policies" && (
+            <PolicyView onOpenTestLab={() => setActiveTab("test")} />
           )}
 
           {activeTab === "attributes" && <AttributesView />}
@@ -212,7 +262,12 @@ export function AIAgentPageFeature() {
           {activeTab === "release" && (
             <ReleaseView
               releaseMode={releaseMode}
-              onChangeReleaseMode={setReleaseMode}
+              channelModes={channelModes}
+              globalEnabled={globalEnabled}
+              loading={deploymentLoading}
+              saving={deploymentSaving}
+              onChangeReleaseMode={(mode) => void saveDeployment(mode)}
+              onChangeChannelMode={(channel, mode) => void changeChannelMode(channel, mode)}
               onOpenTestLab={() => setActiveTab("test")}
             />
           )}
@@ -225,64 +280,64 @@ export function AIAgentPageFeature() {
 
       {/* Release Confirmation Dialog */}
       {releaseModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs animate-in fade-in duration-100 font-sans">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs animate-in fade-in duration-150 font-sans">
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="release-dialog-title"
-            className="w-full max-w-md rounded-2xl border border-white/10 bg-[#151820] p-5 shadow-2xl text-slate-300"
+            className="w-full max-w-md rounded-2xl border border-[#1f212e] bg-[#12131a] p-5 shadow-2xl text-[#F5F6F8]"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 id="release-dialog-title" className="text-sm font-semibold text-white">
+                <h2 id="release-dialog-title" className="text-sm font-semibold text-[#F5F6F8]">
                   Confirm Deployment Mode Change
                 </h2>
-                <p className="mt-1 text-xs text-slate-400 leading-relaxed">
+                <p className="mt-1 text-xs text-[#B5BBC5] leading-relaxed">
                   You are switching the runtime agent to{" "}
-                  <strong className="text-white">
+                  <strong className="text-[#F5F6F8]">
                     {releaseMode === "LIVE" ? "Live Production" : releaseMode === "SHADOW" ? "Shadow Mode" : "Disabled (Off)"}
                   </strong>
-                  . The current draft instructions and safety rules will take immediate effect.
+                  . Only published instructions and policies are used by customer-facing responses.
                 </p>
               </div>
               <button
                 onClick={() => setReleaseModalOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-white/5 hover:text-white cursor-pointer"
+                className="rounded-lg p-1 text-[#8B93A1] hover:bg-[#1f2230] hover:text-[#F5F6F8] cursor-pointer transition"
                 aria-label="Close dialog"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mt-4 rounded-xl border border-white/8 bg-white/5 p-3 text-xs text-slate-300 leading-relaxed flex items-start gap-2.5">
+            <div className="mt-4 rounded-xl border border-[#1f212e] bg-[#181a24] p-3.5 text-xs text-[#B5BBC5] leading-relaxed flex items-start gap-2.5">
               <AlertCircle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
               <span>
                 6 test cases are currently below benchmark confidence. We recommend retaining Shadow mode until evaluation criteria are fully verified.
               </span>
             </div>
 
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="mt-5 flex justify-end gap-2.5">
               <button
                 onClick={() => setReleaseModalOpen(false)}
-                className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-300 hover:bg-white/10 hover:text-white cursor-pointer"
+                className="rounded-lg border border-[#1f212e] bg-[#181a24] px-3.5 py-1.5 text-xs font-medium text-[#B5BBC5] hover:bg-[#1f2230] hover:text-[#F5F6F8] cursor-pointer transition"
               >
                 Cancel
               </button>
               <button
                 onClick={() => {
                   setReleaseModalOpen(false);
-                  setReleaseMode("SHADOW");
+                  void saveDeployment("SHADOW");
                 }}
-                className="rounded-lg border border-white/10 bg-white/10 px-3 py-1.5 text-xs font-medium text-white hover:bg-white/15 cursor-pointer"
+                className="rounded-lg border border-[#1f212e] bg-[#181a24] px-3.5 py-1.5 text-xs font-medium text-[#F5F6F8] hover:bg-[#1f2230] cursor-pointer transition"
               >
                 Retain Shadow
               </button>
               <button
                 onClick={() => {
                   setReleaseModalOpen(false);
-                  setReleaseMode("LIVE");
+                  void saveDeployment("LIVE");
                 }}
-                className="rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-400 cursor-pointer shadow-sm"
+                className="rounded-lg bg-[#DCE6F2] px-3.5 py-1.5 text-xs font-semibold text-[#090a0d] hover:bg-[#EBF1F7] cursor-pointer shadow-xs transition active:scale-95"
               >
                 Confirm Live
               </button>

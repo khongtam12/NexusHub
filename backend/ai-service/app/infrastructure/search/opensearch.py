@@ -7,6 +7,7 @@ from opensearchpy import AsyncOpenSearch, helpers
 from underthesea import word_tokenize
 
 from app.config.settings import settings
+from app.domain.channels import KnowledgeAudience
 
 client = AsyncOpenSearch(hosts=[settings.opensearch_url])
 
@@ -151,7 +152,7 @@ def _visibility_filter(
     visibility_allowed: list[str],
     now_ts: str,
     owner_id: str | None,
-    channel: str | None,
+    audience: KnowledgeAudience | None,
 ) -> list[dict]:
     filters: list[dict] = [
         {"term": {"tenant_id": tenant_id}},
@@ -186,8 +187,8 @@ def _visibility_filter(
     ]
     if owner_id is not None:
         filters.append({"term": {"owner_id": owner_id}})
-    if channel is not None:
-        filters.append({"term": {f"{channel}_enabled": True}})
+    if audience is not None:
+        filters.append({"term": {f"{audience.value}_enabled": True}})
     return filters
 
 
@@ -199,13 +200,13 @@ async def search(
     now_ts: str,
     owner_id: str | None = None,
     limit: int = 10,
-    channel: str | None = None,
+    audience: KnowledgeAudience | None = None,
 ) -> list[dict]:
     body = {
         "query": {
             "bool": {
                 "must": {"match": {"content_tokenized": tokenize(query)}},
-                "filter": _visibility_filter(tenant_id, visibility_allowed, now_ts, owner_id, channel),
+                "filter": _visibility_filter(tenant_id, visibility_allowed, now_ts, owner_id, audience),
             }
         },
         "size": limit,

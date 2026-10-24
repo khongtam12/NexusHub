@@ -13,13 +13,12 @@ Knowledge Hub) — cùng lý do trace.py tách khỏi các client khác.
 
 from __future__ import annotations
 
-from datetime import datetime
 from uuid import UUID
 
 from pymongo import AsyncMongoClient
-from pydantic import BaseModel
 
 from app.config.settings import settings
+from app.domain.analytics import CitationRecord, HandoffRecord
 
 _client = AsyncMongoClient(settings.mongo_uri_trace)
 _db = _client.get_default_database()
@@ -28,37 +27,7 @@ _citations = _db.get_collection("citations")
 
 
 async def close() -> None:
-    """Called from app.main's lifespan on shutdown, same reasoning as
-    trace.py::close — client riêng, phải đóng riêng."""
     await _client.close()
-
-
-class HandoffRecord(BaseModel):
-    id: UUID
-    turn_id: UUID
-    conversation_id: str
-    tenant_id: UUID
-    query: str
-    reason: str
-    handoff_message_id: str | None = None
-    created_at: datetime
-
-
-
-    processed: bool = False
-
-
-class CitationRecord(BaseModel):
-    id: UUID
-    turn_id: UUID
-    task_id: UUID
-    tenant_id: UUID
-    query: str
-    chunk_id: UUID
-    document_id: UUID
-    verifier_verdict: str
-    task_status: str
-    created_at: datetime
 
 
 async def record_handoff(record: HandoffRecord) -> None:
@@ -79,9 +48,6 @@ async def mark_handoff_processed(handoff_id: UUID) -> None:
 
 
 async def aggregate_citations_by_document(tenant_id: UUID) -> list[dict]:
-    """Epic 4 (§4 tài liệu trên) -- gộp theo document_id, đếm theo verdict.
-    Tính trực tiếp lúc gọi (aggregation pipeline), không cache/đồng bộ ngược
-    sang knowledge-service."""
     pipeline = [
         {"$match": {"tenant_id": str(tenant_id)}},
         {

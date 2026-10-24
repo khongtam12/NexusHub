@@ -9,6 +9,7 @@ import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.PathContainer;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
@@ -41,6 +42,7 @@ public class AuthorizationFilter implements WebFilter {
             "/api/v1/member", "inbox",
             "/api/v1/reports", "reports",
             "/api/v1/knowledge", "knowledge",
+            "/api/v1/fin-ai", "knowledge",
             "/api/v1/automation", "automation",
             "/api/v1/outbound", "outbound",
             "/api/v1/operator", "operator",
@@ -52,7 +54,7 @@ public class AuthorizationFilter implements WebFilter {
             "/api/v1/contacts", "/api/v1/conversations",
             "/api/v1/tags", "/api/v1/attribute-definitions",
             "/api/v1/companies", "/api/v1/segments",
-            "/api/v1/channels"
+            "/api/v1/channels", "/api/v1/fin-ai"
     );
 
     private static final PathPatternParser PATH_PARSER = new PathPatternParser();
@@ -194,7 +196,7 @@ public class AuthorizationFilter implements WebFilter {
                         exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
                         return exchange.getResponse().setComplete();
                     }
-                    return evaluateModulePermission(exchange, chain, path, jsonPermissions);
+                    return evaluateModulePermission(exchange, chain, path, jsonPermissions, tenantId, userId);
                 })
                 .onErrorResume(e -> {
                     log.error("Unhandled error in AuthorizationFilter for path={}: {}", path, e.getMessage(), e);
@@ -206,7 +208,7 @@ public class AuthorizationFilter implements WebFilter {
     private Mono<Void> evaluateNonTenantScopedPath(ServerWebExchange exchange, WebFilterChain chain,
             String path, String tenantId, Mono<String> permissionsMono) {
         if (enforcementMode == TenantLockEnforcementMode.OFF || isExemptFromTenantLockCheck(path)) {
-            return evaluatePermissionOnly(exchange, chain, path, permissionsMono);
+            return evaluatePermissionOnly(exchange, chain, path, tenantId, permissionsMono);
         }
 
         String statusCacheKey = TENANT_STATUS_CACHE_PREFIX + tenantId;
@@ -228,19 +230,19 @@ public class AuthorizationFilter implements WebFilter {
                         log.warn("[SHADOW] Would block request to locked tenant (not enforced): path={}, tenantId={}, status={}",
                                 path, tenantId, tenantStatus);
                     }
-                    return evaluatePermissionOnly(exchange, chain, path, permissionsMono);
+                    return evaluatePermissionOnly(exchange, chain, path, tenantId, permissionsMono);
                 })
                 .onErrorResume(e -> {
                     log.warn("Failed to check tenant status for non-tenant-scoped path (fail-open, not blocking): path={}, tenantId={}: {}",
                             path, tenantId, e.getMessage());
-                    return evaluatePermissionOnly(exchange, chain, path, permissionsMono);
+                    return evaluatePermissionOnly(exchange, chain, path, tenantId, permissionsMono);
                 });
     }
 
     private Mono<Void> evaluatePermissionOnly(ServerWebExchange exchange, WebFilterChain chain,
-            String path, Mono<String> permissionsMono) {
+            String path, String tenantId, Mono<String> permissionsMono) {
         return permissionsMono
-                .flatMap(jsonPermissions -> evaluateModulePermission(exchange, chain, path, jsonPermissions))
+                .flatMap(jsonPermissions -> evaluateModulePermission(exchange, chain, path, jsonPermissions, tenantId, null))
                 .onErrorResume(e -> {
                     log.error("Unhandled error in AuthorizationFilter for path={}: {}", path, e.getMessage(), e);
                     return chain.filter(exchange);
@@ -257,14 +259,61 @@ public class AuthorizationFilter implements WebFilter {
     }
 
     private Mono<Void> evaluateModulePermission(ServerWebExchange exchange, WebFilterChain chain,
-            String path, String jsonPermissions) {
+            String path, String jsonPermissions, String tenantId, String userId) {
         if (isForbiddenPath(path, jsonPermissions)) {
             log.warn("Blocking forbidden request for path={}", path);
             exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
             return exchange.getResponse().setComplete();
         }
 
-        return chain.filter(exchange);
+        if (!path.startsWith("/api/v1/fin-ai") || tenantId == null || userId == null) {
+            return chain.filter(exchange);
+        }
+
+        // The gateway derives this value after it has verified membership. A role
+        // received from the browser is deliberately discarded.
+        return resolveMembershipRole(tenantId, userId)
+                .flatMap(role -> chain.filter(withTrustedFinHeaders(exchange, userId, role)));
+    }
+
+    private ServerWebExchange withTrustedFinHeaders(ServerWebExchange exchange, String userId, String role) {
+        ServerHttpRequest request = exchange.getRequest().mutate()
+                .headers(headers -> {
+                    headers.remove("X-User-Id");
+                    headers.remove("X-User-Role");
+                })
+                .header("X-User-Id", userId)
+                .header("X-User-Role", role)
+                .build();
+        return exchange.mutate().request(request).build();
+    }
+
+    private Mono<String> resolveMembershipRole(String tenantId, String userId) {
+        String cacheKey = "member-role:" + tenantId + ":" + userId;
+        return redisTemplate.opsForValue().get(cacheKey)
+                .filter(role -> role != null && !role.isBlank())
+                .switchIfEmpty(Mono.defer(() -> webClient.get()
+                        .uri("/api/v1/member/tenant/{tenantId}/user/{userId}/detail", tenantId, userId)
+                        .retrieve()
+                        .bodyToMono(String.class)
+                        .flatMap(body -> {
+                            String role = extractMembershipRole(body);
+                            if (role == null) {
+                                return Mono.error(new IllegalStateException("Membership role is missing"));
+                            }
+                            return redisTemplate.opsForValue().set(cacheKey, role, Duration.ofMinutes(30))
+                                    .onErrorResume(error -> Mono.just(true))
+                                    .thenReturn(role);
+                        })));
+    }
+
+    private String extractMembershipRole(String responseBody) {
+        try {
+            String role = objectMapper.readTree(responseBody).path("role").asText("").trim();
+            return role.isBlank() ? null : role.toUpperCase(Locale.ROOT);
+        } catch (Exception error) {
+            return null;
+        }
     }
 
     private boolean isTenantScopedPath(String path) {

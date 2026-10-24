@@ -9,7 +9,7 @@ from app.infrastructure.search import opensearch as osc
 from app.infrastructure.vector_store import qdrant as qc
 from app.domain.knowledge.chunker import build_chunks
 from app.domain.pipeline._shared import parse_ts
-from app.domain.models.entities import AuthorityLevel, KBChunk, Visibility
+from app.domain.knowledge.models import AuthorityLevel, KBChunk, Visibility
 from seed_data.demo_tenant import DEMO_TENANT_ID
 from app.application.knowledge.indexer import (
     SEARCH_INDEX_NAME,

@@ -26,7 +26,7 @@ from app.application.knowledge.ingestion.multimodal import (
 )
 from app.application.knowledge.ingestion.quality_gate import assess_document
 from app.application.knowledge.ingestion.versioning import new_index_version, validate_index_counts
-from app.domain.models.entities import AuthorityLevel, Visibility
+from app.domain.knowledge.models import AuthorityLevel, Visibility
 
 logger = logging.getLogger(__name__)
 

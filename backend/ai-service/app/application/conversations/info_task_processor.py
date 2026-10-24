@@ -6,9 +6,14 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from app.bot_version import BotVersionConfig
+from app.domain.channels import KnowledgeAudience
 from app.config.settings import settings
-from app.domain.models.entities import SpanType, TaskStatus, Track, VerifierVerdict, VisibilityMode
-from app.domain.pipeline import assembler, escalation, generation, guardrail_mid, guardrail_pre, policy, retrieval, router, verification
+from app.domain.conversation.models import TaskStatus, Track
+from app.domain.evaluation.models import VerifierVerdict
+from app.domain.observability.models import SpanType
+from app.domain.analytics import CitationRecord
+from app.application.pipeline import generation, retrieval, verification
+from app.domain.pipeline import escalation, guardrail_mid, policy
 from app.domain.pipeline.assembler import AssemblerConsistencyError
 from app.infrastructure.http import platform_gateway as external_services
 from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
@@ -16,7 +21,7 @@ from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.llm.gateway import Role
 from app.infrastructure.persistence import analytics_store
 from app.infrastructure.cache import verified_answers
-from app.schemas.pipeline import (
+from app.domain.pipeline.contracts import (
     AnswerAttachment, AssemblerInput, CitationForAssembly, DraftGenerationInput, DraftSentenceWithCitations,
     GateResult, GuardrailMidChunk, GuardrailMidInput, GuardrailPreInput, LadderAction,
     PolicyAction, PolicyCheckPostInput, PolicyCheckPreInput, RetrievalInput, RetrievedChunk,
@@ -92,7 +97,8 @@ async def process_info_task(
         task_id=task_id,
     )
     if policy_pre.action != PolicyAction.ALLOW:
-        return await _escalate_via_ladder(f"policy_pre_{policy_pre.action.value}")
+        matched_rule = policy_pre.matched_rule_code or "unknown"
+        return await _escalate_via_ladder(f"policy_pre_{policy_pre.action.value}:{matched_rule}")
 
     # Exact cache hits are safe only after tenant policy has allowed the task.
     # The key also includes bot version and knowledge epoch, so rules/content
@@ -130,7 +136,7 @@ async def process_info_task(
         now_ts=now_ts,
         max_reformulate=limits.max_retrieval_reformulate,
 
-        channel="fin",
+        audience=KnowledgeAudience.FIN,
     )
     await emit_event(task.conversation_id if hasattr(task, 'conversation_id') else "?",
                      ProcessEventType.STEP,
@@ -215,7 +221,12 @@ async def process_info_task(
         len(safe_chunks), task_id,
     )
 
-    gen_input = DraftGenerationInput(query=query, safe_chunks=safe_chunks, bot_persona=None)
+    gen_input = DraftGenerationInput(
+        query=query,
+        safe_chunks=safe_chunks,
+        bot_persona=bot_version.prompt_persona,
+        tenant_instructions=bot_version.prompt_instructions,
+    )
     generator_provider, generator_model = llm_gateway.ROLE_CONFIG[Role.GENERATOR]
     gen_output = await _traced(
         lambda: generation.run(gen_input),
@@ -301,7 +312,7 @@ async def process_info_task(
                 if chunk is None:
                     continue
                 await analytics_store.record_citation(
-                    analytics_store.CitationRecord(
+                    CitationRecord(
                         id=uuid4(),
                         turn_id=turn_id,
                         task_id=task_id,
@@ -362,7 +373,8 @@ async def process_info_task(
     )
     if policy_post.action != PolicyAction.ALLOW:
         await _record_citations("ESCALATED")
-        return await _escalate_via_ladder(f"policy_post_{policy_post.action.value}", sources)
+        matched_rule = policy_post.matched_rule_code or "unknown"
+        return await _escalate_via_ladder(f"policy_post_{policy_post.action.value}:{matched_rule}", sources)
 
     citations = [
         CitationForAssembly(chunk_id=cid, effective_to=chunks_by_id[cid].effective_to)

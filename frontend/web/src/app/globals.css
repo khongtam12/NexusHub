@@ -3,10 +3,25 @@
 
 :root {
   --background: #090a0d;
-  --foreground: #ffffff;
+  --foreground: #F5F6F8;
   --app-font-sans: "Noto Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --app-font-mono: "Noto Sans Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
   --app-font-serif: Georgia, "Times New Roman", Times, serif;
+
+  /* Intercom Fin AI Agent Design Tokens - Synchronized with Inbox & Settings (#090a0d) */
+  --intercom-app-bg: #090a0d;
+  --intercom-sidebar-bg: #0d0e12;
+  --intercom-surface: #12131a;
+  --intercom-surface-elevated: #181a24;
+  --intercom-border: #1f212e;
+  --intercom-border-subtle: rgba(31, 33, 46, 0.8);
+  --intercom-text-primary: #F5F6F8;
+  --intercom-text-secondary: #B5BBC5;
+  --intercom-text-muted: #8B93A1;
+  --intercom-primary-action: #DCE6F2;
+  --intercom-primary-action-text: #090a0d;
+  --intercom-primary-action-hover: #EBF1F7;
+  --intercom-hover: #1f2230;
 }
 
 @theme inline {
@@ -15,6 +30,18 @@
   --font-sans: var(--app-font-sans);
   --font-mono: var(--app-font-mono);
   --font-serif: var(--app-font-serif);
+
+  --color-intercom-bg: var(--intercom-app-bg);
+  --color-intercom-sidebar: var(--intercom-sidebar-bg);
+  --color-intercom-surface: var(--intercom-surface);
+  --color-intercom-elevated: var(--intercom-surface-elevated);
+  --color-intercom-border: var(--intercom-border);
+  --color-intercom-primary: var(--intercom-text-primary);
+  --color-intercom-secondary: var(--intercom-text-secondary);
+  --color-intercom-muted: var(--intercom-text-muted);
+  --color-intercom-action: var(--intercom-primary-action);
+  --color-intercom-action-hover: var(--intercom-primary-action-hover);
+  --color-intercom-hover: var(--intercom-hover);
 }
 
 body {

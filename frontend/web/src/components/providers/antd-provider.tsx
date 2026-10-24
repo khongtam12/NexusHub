@@ -21,14 +21,17 @@ export function CrmAntdProvider({ children }: { children: ReactNode }) {
         theme={{
           algorithm: theme.darkAlgorithm,
           token: {
-            colorPrimary: "#f97316",
+            colorPrimary: "#DCE6F2",
             colorBgBase: "#090a0d",
-            colorBgContainer: "#0e0f15",
-            colorBgElevated: "#12131a",
+            colorBgContainer: "#12131a",
+            colorBgElevated: "#181a24",
             colorBgLayout: "#090a0d",
-            colorBorder: "rgba(255, 255, 255, 0.08)",
-            colorBorderSecondary: "rgba(255, 255, 255, 0.05)",
-            borderRadius: 12,
+            colorBorder: "#1f212e",
+            colorBorderSecondary: "rgba(31, 33, 46, 0.8)",
+            colorText: "#F5F6F8",
+            colorTextSecondary: "#B5BBC5",
+            colorTextTertiary: "#8B93A1",
+            borderRadius: 10,
             fontFamily: "var(--app-font-sans)",
           },
         }}

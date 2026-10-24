@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import {
@@ -17,10 +17,10 @@ export function SettingsView() {
   const [isSaved, setIsSaved] = useState(false);
 
   const avatars = [
-    { id: 0, label: "Indigo Accent", bg: "bg-indigo-600/20 border-indigo-500/40 text-indigo-300" },
-    { id: 1, label: "Dark Gray", bg: "bg-white/10 border-white/15 text-white" },
-    { id: 2, label: "Slate", bg: "bg-slate-800 border-slate-700 text-slate-300" },
-    { id: 3, label: "Clean Minimal", bg: "bg-white/5 border-white/10 text-slate-400" },
+    { id: 0, label: "Intercom Light", bg: "bg-[#DCE6F2]/15 border-[#DCE6F2]/40 text-[#DCE6F2]" },
+    { id: 1, label: "Dark Surface", bg: "bg-[#181a24] border-[#1f212e] text-[#F5F6F8]" },
+    { id: 2, label: "Sidebar Tone", bg: "bg-[#0d0e12] border-[#1f212e] text-[#B5BBC5]" },
+    { id: 3, label: "Clean Minimal", bg: "bg-[#090a0d] border-[#1f212e] text-[#8B93A1]" },
   ];
 
   const auditHistory = [
@@ -52,24 +52,24 @@ export function SettingsView() {
   };
 
   return (
-    <div className="space-y-6 p-5 sm:p-7 max-w-7xl font-sans text-slate-300">
+    <div className="space-y-6 p-6 sm:p-8 max-w-7xl font-sans text-[#B5BBC5]">
       {/* Page Heading */}
-      <div className="flex flex-col gap-4 border-b border-white/8 pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 border-b border-[#1f212e] pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-300">
+          <div className="text-xs font-medium text-[#8B93A1]">
             System Preferences
           </div>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-white">
+          <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#F5F6F8] sm:text-2xl">
             General Agent Settings
           </h1>
-          <p className="mt-1.5 text-sm text-slate-400">
+          <p className="mt-1.5 max-w-2xl text-xs sm:text-sm text-[#B5BBC5]">
             Manage customer-facing identity, avatar, language defaults, and audit history.
           </p>
         </div>
 
         <button
           onClick={handleSave}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-400 cursor-pointer shadow-sm active:scale-95"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DCE6F2] px-4 text-xs font-semibold text-[#090a0d] transition hover:bg-[#EBF1F7] cursor-pointer shadow-xs active:scale-98"
         >
           {isSaved ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
           <span>{isSaved ? "Saved" : "Save Changes"}</span>
@@ -80,38 +80,38 @@ export function SettingsView() {
         {/* Left Column: Identity & Parameters */}
         <div className="space-y-5">
           {/* Identity */}
-          <section className="rounded-2xl border border-white/8 bg-[#11141b] p-5 sm:p-6 shadow-sm space-y-4">
+          <section className="rounded-xl border border-[#1f212e] bg-[#12131a] p-5 sm:p-6 shadow-xs space-y-4">
             <div>
-              <h2 className="text-sm font-semibold text-white">1. Assistant Identity</h2>
-              <p className="text-xs text-slate-500">Public profile displayed to end-users in channels</p>
+              <h2 className="text-sm font-semibold text-[#F5F6F8]">1. Assistant Identity</h2>
+              <p className="text-xs text-[#8B93A1]">Public profile displayed to end-users in channels</p>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
               <div>
-                <label className="text-xs font-medium text-slate-300">Display Name</label>
+                <label className="text-xs font-semibold text-[#F5F6F8]">Display Name</label>
                 <input
                   type="text"
                   value={agentName}
                   onChange={(e) => setAgentName(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#0c0d11] px-3.5 py-2 text-xs text-white outline-none focus:border-indigo-500/50"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#1f212e] bg-[#0d0e12] px-3 text-xs text-[#F5F6F8] outline-none focus:border-[#DCE6F2] transition placeholder:text-[#8B93A1]"
                   placeholder="e.g. Nexus Assistant"
                 />
-                <span className="mt-1.5 block text-[11px] text-slate-500">
+                <span className="mt-1.5 block text-[11px] text-[#8B93A1]">
                   Visible to end-customers in the chat widget header and greeting.
                 </span>
               </div>
 
               <div>
-                <label className="text-xs font-medium text-slate-300">Avatar Icon</label>
+                <label className="text-xs font-semibold text-[#F5F6F8]">Avatar Icon</label>
                 <div className="mt-1.5 flex gap-2">
                   {avatars.map((av) => (
                     <button
                       key={av.id}
                       onClick={() => setAvatarIndex(av.id)}
-                      className={`flex h-8 w-8 items-center justify-center rounded-xl border ${
+                      className={`flex h-9 w-9 items-center justify-center rounded-lg border ${
                         av.bg
                       } text-xs transition cursor-pointer ${
-                        avatarIndex === av.id ? "ring-2 ring-indigo-500 scale-105" : "opacity-60 hover:opacity-100"
+                        avatarIndex === av.id ? "ring-2 ring-[#DCE6F2] scale-105" : "opacity-70 hover:opacity-100"
                       }`}
                       title={av.label}
                     >
@@ -124,19 +124,19 @@ export function SettingsView() {
           </section>
 
           {/* Response Parameters */}
-          <section className="rounded-2xl border border-white/8 bg-[#11141b] p-5 sm:p-6 shadow-sm space-y-4">
+          <section className="rounded-xl border border-[#1f212e] bg-[#12131a] p-5 sm:p-6 shadow-xs space-y-4">
             <div>
-              <h2 className="text-sm font-semibold text-white">2. Response Parameters</h2>
-              <p className="text-xs text-slate-500">Configure language runtime and hallucination guards</p>
+              <h2 className="text-sm font-semibold text-[#F5F6F8]">2. Response Parameters</h2>
+              <p className="text-xs text-[#8B93A1]">Configure language runtime and hallucination guards</p>
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="text-xs font-medium text-slate-300">Default Language</label>
+                <label className="text-xs font-semibold text-[#F5F6F8]">Default Language</label>
                 <select
                   value={primaryLang}
                   onChange={(e) => setPrimaryLang(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-white/10 bg-[#0c0d11] px-3 py-2 text-xs text-slate-200 outline-none cursor-pointer focus:border-indigo-500/50"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#1f212e] bg-[#0d0e12] px-3 text-xs text-[#F5F6F8] outline-none cursor-pointer focus:border-[#DCE6F2] transition"
                 >
                   <option value="en">English (US)</option>
                   <option value="vi">Vietnamese (Tiếng Việt)</option>
@@ -145,9 +145,9 @@ export function SettingsView() {
               </div>
 
               <div>
-                <div className="flex justify-between text-xs font-medium text-slate-300">
+                <div className="flex justify-between text-xs font-semibold text-[#F5F6F8]">
                   <span>Max Turns Before Handoff</span>
-                  <span className="font-mono text-indigo-300">{maxTurns} turns</span>
+                  <span className="font-mono text-[#DCE6F2]">{maxTurns} turns</span>
                 </div>
                 <input
                   type="range"
@@ -156,15 +156,15 @@ export function SettingsView() {
                   value={maxTurns}
                   onChange={(e) => setMaxTurns(Number(e.target.value))}
                   aria-label="Max Turns Before Handoff"
-                  className="mt-3 w-full accent-indigo-500 cursor-pointer"
+                  className="mt-3 w-full accent-[#DCE6F2] cursor-pointer"
                 />
               </div>
             </div>
 
-            <div className="pt-3 border-t border-white/8">
-              <div className="flex justify-between text-xs font-medium text-slate-300">
+            <div className="pt-3 border-t border-[#1f212e]/60">
+              <div className="flex justify-between text-xs font-semibold text-[#F5F6F8]">
                 <span>Model Temperature (Creativity vs Determinism)</span>
-                <span className="font-mono text-indigo-300">{temperature} (Strict Grounding)</span>
+                <span className="font-mono text-[#DCE6F2]">{temperature} (Strict Grounding)</span>
               </div>
               <input
                 type="range"
@@ -174,9 +174,9 @@ export function SettingsView() {
                 value={temperature}
                 onChange={(e) => setTemperature(Number(e.target.value))}
                 aria-label="Model Temperature"
-                className="mt-3 w-full accent-indigo-500 cursor-pointer"
+                className="mt-3 w-full accent-[#DCE6F2] cursor-pointer"
               />
-              <div className="mt-1.5 flex justify-between text-[11px] text-slate-500">
+              <div className="mt-1.5 flex justify-between text-[11px] text-[#8B93A1]">
                 <span>0.0 (Strict citation adherence)</span>
                 <span>0.7 (Flexible formulation)</span>
               </div>
@@ -185,21 +185,24 @@ export function SettingsView() {
         </div>
 
         {/* Right Column: Audit Log */}
-        <section className="rounded-2xl border border-white/8 bg-[#11141b] p-5 sm:p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between border-b border-white/8 pb-3">
+        <section className="rounded-xl border border-[#1f212e] bg-[#12131a] p-5 sm:p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-[#1f212e] pb-3">
             <div className="flex items-center gap-2">
-              <History className="h-4 w-4 text-slate-400" />
-              <h2 className="text-sm font-semibold text-white">Change Log (Audit Trail)</h2>
+              <History className="h-4 w-4 text-[#8B93A1]" />
+              <h2 className="text-sm font-semibold text-[#F5F6F8]">Change Log (Audit Trail)</h2>
             </div>
-            <span className="text-[11px] text-slate-500">Recent</span>
+            <span className="text-[11px] font-mono text-[#8B93A1]">Recent</span>
           </div>
 
           <div className="space-y-4">
             {auditHistory.map((item, idx) => (
-              <div key={idx} className="relative pl-4 before:absolute before:left-1 before:top-2 before:bottom-0 before:w-px before:bg-white/10 last:before:hidden">
-                <span className="absolute left-0 top-2 h-2 w-2 rounded-full bg-indigo-400" />
-                <div className="text-xs font-medium text-slate-200">{item.action}</div>
-                <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-500">
+              <div
+                key={idx}
+                className="relative pl-4 before:absolute before:left-1 before:top-2 before:bottom-0 before:w-px before:bg-[#1f212e] last:before:hidden"
+              >
+                <span className="absolute left-0 top-2 h-2 w-2 rounded-full bg-[#DCE6F2]" />
+                <div className="text-xs font-semibold text-[#F5F6F8]">{item.action}</div>
+                <div className="mt-1 flex items-center gap-2 text-[11px] text-[#8B93A1]">
                   <span>{item.user}</span>
                   <span>·</span>
                   <span>{item.time}</span>

@@ -1,7 +1,7 @@
 
 
 from app.domain.pipeline._shared import detect_injection_patterns
-from app.schemas.pipeline import FlaggedChunk, GuardrailMidInput, GuardrailMidOutput
+from app.domain.pipeline.contracts import FlaggedChunk, GuardrailMidInput, GuardrailMidOutput
 
 
 async def run(data: GuardrailMidInput) -> GuardrailMidOutput:

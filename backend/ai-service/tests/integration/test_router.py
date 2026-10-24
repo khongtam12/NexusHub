@@ -7,9 +7,9 @@ and tool_param_schemas — same data the demo tenant would actually have.
 
 from uuid import uuid4
 
-from app.domain.pipeline.router import check_coverage, route
-from app.domain.models.entities import Track
-from app.schemas.pipeline import RouterExample, RouterInput
+from app.application.pipeline.router import check_coverage, route
+from app.domain.conversation.models import CoverageStatus, Track
+from app.domain.pipeline.contracts import RouterExample, RouterInput
 from seed_data.tools_mock import ROUTER_EXAMPLES, TOOL_MOCK_DATA
 
 _BOT_VERSION_ID = uuid4()
@@ -77,7 +77,7 @@ async def test_coverage_check_flags_untouched_span():
 
     coverage = await check_coverage(text, partial_tasks)
 
-    assert coverage.status == "partial"
+    assert coverage.status is CoverageStatus.PARTIAL
     assert len(coverage.uncovered_spans) > 0
 
 
@@ -87,5 +87,5 @@ async def test_coverage_check_reports_complete_when_nothing_missed():
 
     coverage = await check_coverage(text, routed.tasks)
 
-    assert coverage.status == "complete"
+    assert coverage.status is CoverageStatus.COMPLETE
     assert coverage.uncovered_spans == []
