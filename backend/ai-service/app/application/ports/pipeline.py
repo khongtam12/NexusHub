@@ -5,6 +5,7 @@ from enum import Enum
 from typing import Protocol
 
 from app.domain.channels import KnowledgeAudience
+from app.application.ports.token_counter import TokenCounterPort
 
 
 class EmbeddingTask(str, Enum):
@@ -16,8 +17,17 @@ class LlmPortError(RuntimeError):
     """Infrastructure-neutral failure raised by an LLM adapter."""
 
 
+@dataclass(frozen=True)
+class DraftLlmResponse:
+    text: str
+    provider: str
+    model: str
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+
+
 class LlmPort(Protocol):
-    async def generate_draft(self, prompt: str, response_schema: dict) -> str: ...
+    async def generate_draft(self, prompt: str, response_schema: dict) -> DraftLlmResponse: ...
     async def route_call(self, prompt: str, response_schema: dict) -> str: ...
     async def verify_claim(self, claim: str, source_text: str) -> str: ...
     async def embed_text(self, text: str, task: EmbeddingTask) -> list[float]: ...
@@ -63,6 +73,7 @@ class PipelineDependencies:
     vector_search: VectorSearchPort
     lexical_search: LexicalSearchPort
     embedding_profile_id: str
+    token_counter: TokenCounterPort
 
 
 _dependencies: PipelineDependencies | None = None

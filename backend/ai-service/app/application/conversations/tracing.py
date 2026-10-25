@@ -80,6 +80,14 @@ async def traced(
         if call is not None:
             provider_used = call.provider.value
             model_used = call.model
+            actual_input_tokens = call.input_tokens
+            actual_output_tokens = call.output_tokens
+        else:
+            actual_input_tokens = None
+            actual_output_tokens = None
+    else:
+        actual_input_tokens = None
+        actual_output_tokens = None
     context_metadata = getattr(result, "context_metadata", None)
     await trace_store.emit(
         TraceSpan(
@@ -98,6 +106,16 @@ async def traced(
             ),
             provider_used=provider_used,
             model_used=model_used,
+            input_tokens=(
+                context_metadata.actual_input_tokens
+                if context_metadata and context_metadata.actual_input_tokens is not None
+                else actual_input_tokens
+            ),
+            output_tokens=(
+                context_metadata.actual_output_tokens
+                if context_metadata and context_metadata.actual_output_tokens is not None
+                else actual_output_tokens
+            ),
             prompt_hash=(context_metadata.prompt_hash if context_metadata else None),
             component_versions=(
                 context_metadata.component_versions.model_dump(mode="json")
@@ -106,7 +124,12 @@ async def traced(
             token_budget=(
                 {
                     "estimatedTokens": context_metadata.estimated_tokens,
+                    "budgetedTokens": context_metadata.budgeted_tokens,
                     "sectionTokens": context_metadata.section_tokens,
+                    "method": context_metadata.token_count_method.value,
+                    "tokenizerProfile": context_metadata.tokenizer_profile,
+                    "exact": context_metadata.token_count_exact,
+                    "safetyMarginPercent": context_metadata.safety_margin_percent,
                 }
                 if context_metadata else None
             ),

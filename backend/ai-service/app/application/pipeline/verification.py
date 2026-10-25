@@ -36,17 +36,6 @@ def _flatten_literal_numbers(value: Any) -> set[str]:
 
 
 async def verify_a(data: VerifyAInput) -> VerifyAOutput:
-
-
-
-
-
-
-
-
-
-
-
     all_cited = all(len(s.cited_chunk_ids) > 0 for s in data.draft_sentences)
 
     chunks_by_id: dict[UUID, RetrievedChunk] = {c.chunk_id: c for c in data.source_chunks}
@@ -58,13 +47,6 @@ async def verify_a(data: VerifyAInput) -> VerifyAOutput:
         literal_numbers = _flatten_literal_numbers(data.tool_result_literal)
         literal_number_match = draft_numbers <= literal_numbers
     else:
-
-
-
-
-
-
-
         literal_number_match = True
         for s in data.draft_sentences:
             sentence_numbers = extract_numbers(s.text)

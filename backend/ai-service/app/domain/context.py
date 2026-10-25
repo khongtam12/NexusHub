@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
+from app.domain.token_usage import TokenCountMethod
+
 
 class ConversationMessage(BaseModel):
     role: Literal["USER", "ASSISTANT"]
@@ -39,6 +41,13 @@ class ContextTruncation(BaseModel):
 class CompiledContextMetadata(BaseModel):
     prompt_hash: str
     estimated_tokens: int
+    budgeted_tokens: int
+    token_count_method: TokenCountMethod
+    tokenizer_profile: str
+    token_count_exact: bool = False
+    safety_margin_percent: float = 0.0
+    actual_input_tokens: int | None = None
+    actual_output_tokens: int | None = None
     section_tokens: dict[str, int] = Field(default_factory=dict)
     component_versions: ContextComponentVersions
     truncations: list[ContextTruncation] = Field(default_factory=list)

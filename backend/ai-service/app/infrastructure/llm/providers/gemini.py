@@ -3,7 +3,7 @@ from typing import Any
 from app.config.settings import settings
 from app.infrastructure.http.client import client
 from app.infrastructure.llm.providers.shared import require_api_key
-from app.infrastructure.llm.types import EmbeddingTaskType
+from app.infrastructure.llm.types import EmbeddingTaskType, StructuredCallResult
 
 def to_schema(schema: Any) -> Any:
     if not isinstance(schema, dict):
@@ -23,7 +23,7 @@ def to_schema(schema: Any) -> Any:
     return converted
 
 
-async def structured_call(model: str, prompt: str, schema: dict) -> str:
+async def structured_call(model: str, prompt: str, schema: dict) -> StructuredCallResult:
     key = require_api_key(settings.gemini_api_key, "GEMINI_API_KEY", "Gemini")
     response = await client.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -33,7 +33,13 @@ async def structured_call(model: str, prompt: str, schema: dict) -> str:
         timeout=30,
     )
     response.raise_for_status()
-    return response.json()["candidates"][0]["content"]["parts"][0]["text"]
+    body = response.json()
+    usage = body.get("usageMetadata") or {}
+    return StructuredCallResult(
+        text=body["candidates"][0]["content"]["parts"][0]["text"],
+        input_tokens=usage.get("promptTokenCount"),
+        output_tokens=usage.get("candidatesTokenCount"),
+    )
 
 
 async def embed(model: str, text: str, task_type: EmbeddingTaskType) -> list[float]:

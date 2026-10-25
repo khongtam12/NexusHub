@@ -5,7 +5,11 @@ from __future__ import annotations
 import json
 
 from app.application.ports.pipeline import get_pipeline_dependencies
-from app.application.pipeline.context_compiler import CORE_SYSTEM_PROMPT_VERSION, compile_context
+from app.application.pipeline.context_compiler import (
+    CORE_SYSTEM_PROMPT_VERSION,
+    compile_context,
+    stable_context_hash,
+)
 from app.domain.context import CompiledContext, ContextComponentVersions
 from app.domain.pipeline.contracts import DraftGenerationInput, DraftGenerationOutput, DraftSentence
 
@@ -34,6 +38,7 @@ _RESPONSE_SCHEMA = {
 
 
 def _compile(data: DraftGenerationInput) -> CompiledContext:
+    dependencies = get_pipeline_dependencies()
     knowledge_versions = sorted({
         chunk.index_version for chunk in data.safe_chunks if chunk.index_version
     })
@@ -52,6 +57,7 @@ def _compile(data: DraftGenerationInput) -> CompiledContext:
             model_profile_id=data.model_profile_id,
         ),
         budget=data.context_budget,
+        token_counter=dependencies.token_counter,
     )
 
 
@@ -64,8 +70,19 @@ def _build_prompt(data: DraftGenerationInput) -> tuple[str, dict[str, object]]:
 
 async def run(data: DraftGenerationInput) -> DraftGenerationOutput:
     compiled = _compile(data)
-    raw = await get_pipeline_dependencies().llm.generate_draft(compiled.prompt, _RESPONSE_SCHEMA)
-    parsed = json.loads(raw)
+    llm_response = await get_pipeline_dependencies().llm.generate_draft(
+        compiled.prompt, _RESPONSE_SCHEMA
+    )
+    actual_versions = compiled.metadata.component_versions.model_copy(
+        update={"model_profile_id": f"{llm_response.provider}:{llm_response.model}"}
+    )
+    actual_metadata = compiled.metadata.model_copy(update={
+        "prompt_hash": stable_context_hash(compiled.prompt, actual_versions),
+        "component_versions": actual_versions,
+        "actual_input_tokens": llm_response.input_tokens,
+        "actual_output_tokens": llm_response.output_tokens,
+    })
+    parsed = json.loads(llm_response.text)
     sentences = [
         DraftSentence(
             text=s["text"],
@@ -77,4 +94,4 @@ async def run(data: DraftGenerationInput) -> DraftGenerationOutput:
         )
         for s in parsed.get("draft_sentences", [])
     ]
-    return DraftGenerationOutput(draft_sentences=sentences, context_metadata=compiled.metadata)
+    return DraftGenerationOutput(draft_sentences=sentences, context_metadata=actual_metadata)

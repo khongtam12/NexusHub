@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from enum import Enum
 
 
@@ -14,6 +15,13 @@ class Role(str, Enum):
     VERIFIER = "verifier"
     EMBEDDING = "embedding"
     RERANKER = "reranker"
+
+
+@dataclass(frozen=True)
+class StructuredCallResult:
+    text: str
+    input_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 class EmbeddingTaskType(str, Enum):

@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     generator_recent_message_limit: int = Field(
         default=8, gt=0, validation_alias="GENERATOR_RECENT_MESSAGE_LIMIT"
     )
+    token_count_safety_margin_percent: float = Field(
+        default=15.0, ge=0.0, validation_alias="TOKEN_COUNT_SAFETY_MARGIN_PERCENT"
+    )
 
     contact_service_base_url: str = "http://contact-service:8089"
     conversation_service_base_url: str = "http://conversation-service:8086"

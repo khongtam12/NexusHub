@@ -34,6 +34,12 @@ Phạm vi bảo vệ tập trung vào agent trả lời từ Knowledge. Tool th�
 > Recent conversation đã được nối theo budget và loại bỏ internal note. Generation-level
 > active index pointer, context reconstruction API và prompt-injection detection sâu hơn
 > vẫn là công việc tiếp theo của Phase 5D.
+>
+> Token accounting đã được chuẩn hóa theo provider/model: OpenAI dùng local `tiktoken`
+> khi khả dụng; Gemini/Anthropic dùng local conservative profile để không gửi prompt thêm
+> một lần tới token-count API. Mọi profile áp dụng safety margin, còn input/output token
+> thực tế được lấy từ response generation và ghi vào trace. Cần tiếp tục thu thập sai số
+> thực tế để hiệu chỉnh profile cho từng model.
 
 | Hạng mục | Trạng thái |
 |---|---|

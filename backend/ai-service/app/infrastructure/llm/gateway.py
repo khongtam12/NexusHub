@@ -20,7 +20,7 @@ from app.infrastructure.llm.registry import (
     validate_routes,
 )
 from app.infrastructure.llm.routing import EMBEDDING_PROFILE, ROLE_ROUTES, ModelRoute
-from app.infrastructure.llm.types import EmbeddingTaskType, Provider, Role
+from app.infrastructure.llm.types import EmbeddingTaskType, Provider, Role, StructuredCallResult
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +30,8 @@ class LLMCallMetadata:
     role: Role
     provider: Provider
     model: str
+    input_tokens: int | None = None
+    output_tokens: int | None = None
 
 
 _LAST_CALL: ContextVar[LLMCallMetadata | None] = ContextVar("last_llm_call", default=None)
@@ -94,9 +96,20 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) 
         for attempt in range(1, _MAX_RETRIES_PER_PROVIDER + 1):
             started_at = perf_counter()
             try:
-                result = await caller(route.model, prompt, schema)
+                raw_result = await caller(route.model, prompt, schema)
+                result = (
+                    raw_result
+                    if isinstance(raw_result, StructuredCallResult)
+                    else StructuredCallResult(text=raw_result)
+                )
                 _LAST_CALL.set(
-                    LLMCallMetadata(role=role, provider=route.provider, model=route.model)
+                    LLMCallMetadata(
+                        role=role,
+                        provider=route.provider,
+                        model=route.model,
+                        input_tokens=result.input_tokens,
+                        output_tokens=result.output_tokens,
+                    )
                 )
                 logger.info(
                     "llm call succeeded role=%s provider=%s model=%s attempt=%s latency_ms=%s",
@@ -106,7 +119,7 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) 
                     attempt,
                     round((perf_counter() - started_at) * 1000),
                 )
-                return result
+                return result.text
             except httpx.HTTPStatusError as exc:
                 status = exc.response.status_code
                 logger.warning(

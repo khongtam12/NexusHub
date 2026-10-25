@@ -16,6 +16,8 @@ from app.domain.context import (
     ConversationMessage,
 )
 from app.domain.pipeline.contracts import SafeChunk
+from app.application.ports.token_counter import TokenCounterPort
+from app.domain.token_usage import TokenCountMethod
 
 
 CORE_SYSTEM_PROMPT_VERSION = "fin-core-v1"
@@ -35,29 +37,50 @@ def estimate_tokens(text: str) -> int:
     return len(_TOKEN_RE.findall(text))
 
 
-def _fit_text(text: str, budget: int) -> tuple[str, int, int]:
-    original = estimate_tokens(text)
+def _budget_count(text: str, token_counter: TokenCounterPort | None) -> int:
+    return (
+        token_counter.count(text).budget_tokens
+        if token_counter is not None
+        else estimate_tokens(text)
+    )
+
+
+def _fit_text(
+    text: str,
+    budget: int,
+    token_counter: TokenCounterPort | None,
+) -> tuple[str, int, int]:
+    original = _budget_count(text, token_counter)
     if budget <= 0:
         return "", original, 0
     if original <= budget:
         return text.strip(), original, original
     matches = list(_TOKEN_RE.finditer(text))
-    boundary = matches[budget - 1].end()
-    retained = text[:boundary].rstrip()
-    return retained, original, estimate_tokens(retained)
+    low, high = 0, len(matches)
+    while low < high:
+        middle = (low + high + 1) // 2
+        candidate = text[:matches[middle - 1].end()].rstrip()
+        if _budget_count(candidate, token_counter) <= budget:
+            low = middle
+        else:
+            high = middle - 1
+    retained = text[:matches[low - 1].end()].rstrip() if low else ""
+    return retained, original, _budget_count(retained, token_counter)
 
 
 def _history_block(
-    messages: list[ConversationMessage], budget: int
+    messages: list[ConversationMessage],
+    budget: int,
+    token_counter: TokenCounterPort | None,
 ) -> tuple[str, ContextTruncation | None]:
     selected: list[str] = []
     used = 0
     omitted = 0
-    original = sum(estimate_tokens(message.content) for message in messages)
+    original = sum(_budget_count(message.content, token_counter) for message in messages)
     # Preserve the newest turns when history exceeds its elastic budget.
     for message in reversed(messages):
         line = f"{message.role}: {message.content.strip()}"
-        cost = estimate_tokens(line)
+        cost = _budget_count(line, token_counter)
         if used + cost > budget:
             omitted += 1
             continue
@@ -77,13 +100,15 @@ def _history_block(
 
 
 def _knowledge_block(
-    chunks: list[SafeChunk], budget: int
+    chunks: list[SafeChunk],
+    budget: int,
+    token_counter: TokenCounterPort | None,
 ) -> tuple[str, dict[str, UUID], ContextTruncation | None]:
     parts: list[str] = []
     labels: dict[str, UUID] = {}
     used = 0
     omitted = 0
-    original = sum(estimate_tokens(chunk.content) for chunk in chunks)
+    original = sum(_budget_count(chunk.content, token_counter) for chunk in chunks)
 
     for index, chunk in enumerate(chunks, start=1):
         label = f"c{index}"
@@ -92,12 +117,14 @@ def _knowledge_block(
             f'effective_from="{chunk.effective_from}">\n'
         )
         footer = "\n</untrusted_knowledge>"
-        wrapper_cost = estimate_tokens(header + footer)
+        wrapper_cost = _budget_count(header + footer, token_counter)
         available = budget - used - wrapper_cost
         if available <= 0:
             omitted += 1
             continue
-        content, content_original, content_retained = _fit_text(chunk.content, available)
+        content, content_original, content_retained = _fit_text(
+            chunk.content, available, token_counter
+        )
         if not content:
             omitted += 1
             continue
@@ -119,7 +146,7 @@ def _knowledge_block(
     return "\n".join(parts), labels, truncation
 
 
-def _stable_hash(prompt: str, versions: ContextComponentVersions) -> str:
+def stable_context_hash(prompt: str, versions: ContextComponentVersions) -> str:
     canonical = json.dumps(
         {
             "prompt": prompt,
@@ -142,6 +169,7 @@ def compile_context(
     recent_messages: list[ConversationMessage],
     versions: ContextComponentVersions,
     budget: ContextBudget,
+    token_counter: TokenCounterPort | None = None,
 ) -> CompiledContext:
 
     truncations: list[ContextTruncation] = []
@@ -162,7 +190,7 @@ def compile_context(
             "cited_chunk_ids và chỉ dùng id nguồn xuất hiện trong UNTRUSTED_KNOWLEDGE."
         ),
     }
-    fixed_tokens = sum(estimate_tokens(value) for value in fixed_sections.values())
+    fixed_tokens = sum(_budget_count(value, token_counter) for value in fixed_sections.values())
     elastic_remaining = max(0, budget.total_tokens - fixed_tokens)
 
     business_source = "\n".join(
@@ -170,7 +198,9 @@ def compile_context(
         if part
     )
     business_budget = min(budget.business_prompt_tokens, elastic_remaining)
-    business, original, retained = _fit_text(business_source, business_budget)
+    business, original, retained = _fit_text(
+        business_source, business_budget, token_counter
+    )
     elastic_remaining = max(0, elastic_remaining - retained)
     if retained < original:
         truncations.append(ContextTruncation(
@@ -181,10 +211,14 @@ def compile_context(
         ))
     knowledge_budget = min(budget.knowledge_tokens, elastic_remaining)
     history_budget = min(budget.history_tokens, max(0, elastic_remaining - knowledge_budget))
-    history, history_truncation = _history_block(recent_messages, history_budget)
+    history, history_truncation = _history_block(
+        recent_messages, history_budget, token_counter
+    )
     if history_truncation:
         truncations.append(history_truncation)
-    knowledge, labels, knowledge_truncation = _knowledge_block(safe_chunks, knowledge_budget)
+    knowledge, labels, knowledge_truncation = _knowledge_block(
+        safe_chunks, knowledge_budget, token_counter
+    )
     if knowledge_truncation:
         truncations.append(knowledge_truncation)
 
@@ -199,19 +233,40 @@ def compile_context(
         "output": fixed_sections["output"],
     }
     prompt = "\n\n".join(sections.values())
-    section_tokens = {name: estimate_tokens(value) for name, value in sections.items()}
-    estimated_total = sum(section_tokens.values())
-    if estimated_total > budget.total_tokens:
+    section_tokens = {
+        name: _budget_count(value, token_counter) for name, value in sections.items()
+    }
+    if token_counter is None:
+        estimated_total = estimate_tokens(prompt)
+        budgeted_total = estimated_total
+        token_count_method = TokenCountMethod.FALLBACK_ESTIMATE
+        tokenizer_profile = "generic:regex-v1"
+        token_count_exact = False
+        safety_margin_percent = 0.0
+    else:
+        count = token_counter.count(prompt)
+        estimated_total = count.tokens
+        budgeted_total = count.budget_tokens
+        token_count_method = count.method
+        tokenizer_profile = count.profile
+        token_count_exact = count.exact
+        safety_margin_percent = count.safety_margin_percent
+    if budgeted_total > budget.total_tokens:
         truncations.append(ContextTruncation(
             section="total",
             reason="immutable_sections_exceed_total_budget",
-            original_estimated_tokens=estimated_total,
-            retained_estimated_tokens=estimated_total,
+            original_estimated_tokens=budgeted_total,
+            retained_estimated_tokens=budgeted_total,
         ))
 
     metadata = CompiledContextMetadata(
-        prompt_hash=_stable_hash(prompt, versions),
+        prompt_hash=stable_context_hash(prompt, versions),
         estimated_tokens=estimated_total,
+        budgeted_tokens=budgeted_total,
+        token_count_method=token_count_method,
+        tokenizer_profile=tokenizer_profile,
+        token_count_exact=token_count_exact,
+        safety_margin_percent=safety_margin_percent,
         section_tokens=section_tokens,
         component_versions=versions,
         truncations=truncations,
