@@ -26,6 +26,15 @@ Phạm vi bảo vệ tập trung vào agent trả lời từ Knowledge. Tool th�
 
 ## 3. Hiện trạng
 
+> Cập nhật 2026-10-25: Bước 0 đã hoàn thành phần backend/runtime gồm Prompt/Policy version,
+> deployment `OFF`/`SHADOW`/`LIVE` theo tenant, loại channel và channel cụ thể, global kill
+> switch, kiểm tra lại ngay trước delivery và audit thay đổi deployment. Phase 5D đang triển
+> khai; lát cắt Context Compiler đầu tiên đã có Core System Prompt versioned, budget theo
+> section, delimiter `UNTRUSTED_KNOWLEDGE`, prompt hash và component metadata trong trace.
+> Recent conversation đã được nối theo budget và loại bỏ internal note. Generation-level
+> active index pointer, context reconstruction API và prompt-injection detection sâu hơn
+> vẫn là công việc tiếp theo của Phase 5D.
+
 | Hạng mục | Trạng thái |
 |---|---|
 | PDF ingestion, chunking, Qdrant và OpenSearch | Đã có nền tảng |
@@ -220,4 +229,3 @@ Phạm vi:
 - Có metric, trace và audit cho hành vi quan trọng.
 - Có rollback hoặc kill switch trước khi bật cho khách hàng.
 - Tài liệu giải thích luồng và cấu hình được cập nhật cùng code.
-

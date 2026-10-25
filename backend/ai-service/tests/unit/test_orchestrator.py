@@ -85,6 +85,9 @@ def _patch_conversation_and_contact(
     async def fake_get_contact(contact_id, tenant_id):
         return {"id": contact_id, "tenantId": contact_tenant_id or tenant_id}
 
+    async def fake_list_recent_messages(conversation_id, limit=30):
+        return []
+
     async def fake_send_message(payload):
         recorder.sent_messages.append(payload)
         return {"data": {"id": str(uuid4())}}
@@ -121,6 +124,7 @@ def _patch_conversation_and_contact(
     monkeypatch.setattr(orchestrator.external_services, "get_conversation", fake_get_conversation)
     monkeypatch.setattr(orchestrator.deployment_control, "resolve_mode", fake_resolve_mode)
     monkeypatch.setattr(orchestrator.external_services, "get_contact", fake_get_contact)
+    monkeypatch.setattr(orchestrator.external_services, "list_recent_messages", fake_list_recent_messages)
     monkeypatch.setattr(orchestrator.external_services, "send_message", fake_send_message)
     monkeypatch.setattr(orchestrator.external_services, "update_conversation_status", fake_update_status)
     monkeypatch.setattr(orchestrator.trace, "emit", fake_emit)

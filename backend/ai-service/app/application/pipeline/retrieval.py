@@ -202,6 +202,7 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
             is_contextual=is_contextual,
             context_of_chunk_id=context_of_chunk_id,
             media_references=[MediaReference(**reference) for reference in item.get("media_references", [])],
+            index_version=item.get("index_version"),
         )
         for item, score, is_contextual, context_of_chunk_id in result_items
     ]

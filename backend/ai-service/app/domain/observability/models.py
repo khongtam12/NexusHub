@@ -26,6 +26,7 @@ class SpanType(str, Enum):
 
 class TraceSpan(BaseModel):
     id: UUID
+    trace_id: UUID | None = None
     turn_id: UUID
     task_id: UUID | None = None
     tenant_id: UUID
@@ -39,6 +40,9 @@ class TraceSpan(BaseModel):
     input_tokens: int | None = None
     output_tokens: int | None = None
     cost_estimate: float | None = None
+    prompt_hash: str | None = None
+    component_versions: dict[str, object] | None = None
+    token_budget: dict[str, object] | None = None
+    truncation_report: list[dict[str, object]] | None = None
     latency_ms: int
     started_at: datetime
-

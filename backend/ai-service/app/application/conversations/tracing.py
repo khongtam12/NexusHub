@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import hashlib
 from typing import Any, Awaitable, Callable, TypeVar
 from uuid import UUID, uuid4
 
@@ -27,6 +28,32 @@ def summarize(value: Any) -> dict[str, Any] | None:
     return {"value": str(value)}
 
 
+def _generation_input_summary(value: Any) -> dict[str, Any]:
+    query = str(getattr(value, "query", ""))
+    chunks = list(getattr(value, "safe_chunks", []) or [])
+    return {
+        "queryHash": "sha256:" + hashlib.sha256(query.encode("utf-8")).hexdigest(),
+        "safeChunkCount": len(chunks),
+        "safeChunkIds": [str(chunk.chunk_id) for chunk in chunks],
+        "recentMessageCount": len(getattr(value, "recent_messages", []) or []),
+        "promptVersionId": str(getattr(value, "prompt_version_id", "") or "") or None,
+        "policyVersionId": str(getattr(value, "policy_version_id", "") or "") or None,
+        "modelProfileId": getattr(value, "model_profile_id", None),
+    }
+
+
+def _generation_output_summary(value: Any) -> dict[str, Any]:
+    sentences = list(getattr(value, "draft_sentences", []) or [])
+    return {
+        "draftSentenceCount": len(sentences),
+        "citedChunkIds": list(dict.fromkeys(
+            str(chunk_id)
+            for sentence in sentences
+            for chunk_id in sentence.cited_chunk_ids
+        )),
+    }
+
+
 async def traced(
     operation: Callable[[], Awaitable[T]],
     *,
@@ -40,6 +67,11 @@ async def traced(
     model_used: str | None = None,
 ) -> T:
     started = now()
+    input_summary = (
+        _generation_input_summary(input_obj)
+        if span_type is SpanType.GENERATE
+        else summarize(input_obj)
+    )
     if model_used is not None:
         llm_gateway.clear_last_call_metadata()
     result = await operation()
@@ -48,18 +80,40 @@ async def traced(
         if call is not None:
             provider_used = call.provider.value
             model_used = call.model
+    context_metadata = getattr(result, "context_metadata", None)
     await trace_store.emit(
         TraceSpan(
             id=uuid4(),
+            trace_id=turn_id,
             turn_id=turn_id,
             task_id=task_id,
             tenant_id=tenant_id,
             bot_version_id=bot_version_id,
             span_type=span_type,
-            input_summary=summarize(input_obj),
-            output_summary=summarize(result),
+            input_summary=input_summary,
+            output_summary=(
+                _generation_output_summary(result)
+                if span_type is SpanType.GENERATE
+                else summarize(result)
+            ),
             provider_used=provider_used,
             model_used=model_used,
+            prompt_hash=(context_metadata.prompt_hash if context_metadata else None),
+            component_versions=(
+                context_metadata.component_versions.model_dump(mode="json")
+                if context_metadata else None
+            ),
+            token_budget=(
+                {
+                    "estimatedTokens": context_metadata.estimated_tokens,
+                    "sectionTokens": context_metadata.section_tokens,
+                }
+                if context_metadata else None
+            ),
+            truncation_report=(
+                [item.model_dump(mode="json") for item in context_metadata.truncations]
+                if context_metadata else None
+            ),
             latency_ms=int((now() - started).total_seconds() * 1000),
             started_at=started,
         )
