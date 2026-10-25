@@ -64,7 +64,7 @@ async def ask_clarification(
         content = f"Tôi chưa tìm được câu trả lời chính xác cho câu hỏi của bạn.{suffix} Bạn có thể mô tả cụ thể hơn không?"
 
     current_mode = await deployment_control.resolve_mode(
-        tenant_id, bot_version.id, deployment.channel_type
+        tenant_id, bot_version.id, deployment.channel_type, deployment.channel_id
     )
     if current_mode == DeploymentMode.OFF:
         logger.info("clarification suppressed by kill switch conversation_id=%s", conversation_id)
@@ -110,7 +110,7 @@ async def handoff(
     deployment: RuntimeDeploymentContext,
 ) -> None:
     current_mode = await deployment_control.resolve_mode(
-        tenant_id, bot_version.id, deployment.channel_type
+        tenant_id, bot_version.id, deployment.channel_type, deployment.channel_id
     )
     if current_mode == DeploymentMode.OFF:
         logger.info("handoff note suppressed by kill switch conversation_id=%s", conversation_id)

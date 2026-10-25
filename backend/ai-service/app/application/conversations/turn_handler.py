@@ -10,6 +10,8 @@ from app.application import deployment_control
 from app.bot_version import get_active_bot_version
 from app.domain.deployment import DeploymentMode
 from app.domain.conversation.models import CoverageStatus, Turn, TurnStatus
+from app.domain.context import ConversationMessage
+from app.config.settings import settings
 from app.infrastructure.http import platform_gateway as external_services
 from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
 from app.infrastructure.observability import trace_store as trace
@@ -19,6 +21,28 @@ from app.application.conversations.tracing import now
 from seed_data.demo_tenant import DEMO_TENANT_ID
 
 logger = logging.getLogger(__name__)
+
+
+def _recent_conversation_messages(
+    messages: list[dict], current_inbound_message_id: str
+) -> list[ConversationMessage]:
+    """Normalize Message Service's newest-first payload into chronological context."""
+
+    normalized: list[ConversationMessage] = []
+    for message in reversed(messages):
+        if bool(message.get("isInternal") or message.get("is_internal")):
+            continue
+        message_id = str(message.get("id") or message.get("_id") or "")
+        if message_id == current_inbound_message_id:
+            continue
+        content = str(message.get("content") or "").strip()
+        if not content:
+            continue
+        sender_type = str(message.get("senderType") or message.get("sender_type") or "").upper()
+        direction = str(message.get("direction") or "").upper()
+        role = "ASSISTANT" if sender_type == "BOT" or direction == "OUTBOUND" else "USER"
+        normalized.append(ConversationMessage(role=role, content=content))
+    return normalized[-settings.generator_recent_message_limit:]
 
 
 async def _resolve_active_bot_version(tenant_id: UUID):
@@ -56,8 +80,14 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
         except ValueError:
             pass
     bot_version = await _resolve_active_bot_version(tenant_id)
+    channel_id = conversation.get("channelId")
     channel_type = conversation.get("channelType") or "WEB_WIDGET"
-    deployment = await deployment_control.resolve_context(tenant_id, bot_version.id, channel_type)
+    deployment = await deployment_control.resolve_context(
+        tenant_id,
+        bot_version.id,
+        channel_type,
+        channel_id,
+    )
     if deployment.mode == DeploymentMode.OFF:
         logger.info(
             "Fin AI disabled; skipping turn tenant_id=%s conversation_id=%s channel=%s",
@@ -95,6 +125,20 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
         )
         return
 
+    try:
+        raw_messages = await external_services.list_recent_messages(
+            conversation_id,
+            limit=settings.generator_recent_message_limit + 1,
+        )
+        recent_messages = _recent_conversation_messages(raw_messages, inbound_message_id)
+    except httpx.HTTPError:
+        logger.warning(
+            "recent conversation history unavailable conversation_id=%s",
+            conversation_id,
+            exc_info=True,
+        )
+        recent_messages = []
+
     started_at = now()
     await conversation_state_store.create_turn(
         Turn(
@@ -118,6 +162,7 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
         await run_pipeline(
             turn_id, tenant_id, bot_version, conversation_id, contact_id, turn_raw_text,
             deployment=deployment,
+            recent_messages=recent_messages,
         )
     except Exception:
         logger.exception(

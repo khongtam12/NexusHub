@@ -110,6 +110,21 @@ async def set_other_versions_inactive(
     )
 
 
+async def set_all_versions_inactive(collection_name: str, document_id: str) -> None:
+    await client.set_payload(
+        collection_name=collection_name,
+        payload={"is_active": False},
+        points=models.FilterSelector(
+            filter=models.Filter(
+                must=[models.FieldCondition(
+                    key="document_id", match=models.MatchValue(value=document_id)
+                )]
+            )
+        ),
+        wait=True,
+    )
+
+
 async def delete_inactive_by_document(collection_name: str, document_id: str) -> None:
     await client.delete(
         collection_name=collection_name,
@@ -132,6 +147,7 @@ def _visibility_filter(
     owner_id: str | None,
     audience: KnowledgeAudience | None,
     embedding_profile_id: str | None,
+    document_versions: dict[str, str] | None,
 ) -> models.Filter:
     must: list[models.Condition] = [
         models.FieldCondition(key="tenant_id", match=models.MatchValue(value=tenant_id)),
@@ -155,10 +171,23 @@ def _visibility_filter(
                 match=models.MatchValue(value=embedding_profile_id),
             )
         )
+    if document_versions is not None:
+        must.append(models.Filter(
+            should=[
+                models.Filter(must=[
+                    models.FieldCondition(
+                        key="document_id", match=models.MatchValue(value=document_id)
+                    ),
+                    models.FieldCondition(
+                        key="index_version", match=models.MatchValue(value=index_version)
+                    ),
+                ])
+                for document_id, index_version in document_versions.items()
+            ]
+        ))
     # Exclusion filters preserve backwards compatibility with legacy points:
     # a missing activation/date field is treated as active and unbounded.
     must_not: list[models.Condition] = [
-        models.FieldCondition(key="is_active", match=models.MatchValue(value=False)),
         models.FieldCondition(
             key="effective_from", range=models.DatetimeRange(gt=now_ts)
         ),
@@ -166,6 +195,10 @@ def _visibility_filter(
             key="effective_to", range=models.DatetimeRange(lt=now_ts)
         ),
     ]
+    if document_versions is None:
+        must_not.insert(
+            0, models.FieldCondition(key="is_active", match=models.MatchValue(value=False))
+        )
     return models.Filter(must=must, must_not=must_not)
 
 
@@ -179,7 +212,10 @@ async def search(
     limit: int = 10,
     audience: KnowledgeAudience | None = None,
     embedding_profile_id: str | None = None,
+    document_versions: dict[str, str] | None = None,
 ) -> list[dict]:
+    if document_versions == {}:
+        return []
     result = await client.query_points(
         collection_name=collection_name,
         query=query_vector,
@@ -190,6 +226,7 @@ async def search(
             owner_id,
             audience,
             embedding_profile_id,
+            document_versions,
         ),
         limit=limit,
         with_payload=True,

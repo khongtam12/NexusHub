@@ -25,6 +25,7 @@ class RuntimeDeploymentContext(BaseModel):
 
     tenant_id: UUID
     bot_version_id: UUID
+    channel_id: str | None = None
     channel_type: ChannelType
     mode: DeploymentMode
 
@@ -37,7 +38,8 @@ class DeploymentSettings(BaseModel):
     tenant_id: UUID
     bot_version_id: UUID
     mode: DeploymentMode = DeploymentMode.OFF
-    channel_modes: dict[ChannelType, DeploymentMode] = Field(default_factory=dict)
+    channel_type_modes: dict[ChannelType, DeploymentMode] = Field(default_factory=dict)
+    channel_modes: dict[str, DeploymentMode] = Field(default_factory=dict)
     updated_by: str | None = None
     updated_at: datetime | None = None
     reason: str | None = None

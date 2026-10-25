@@ -24,6 +24,17 @@ def _now() -> datetime:
 def _model(document: dict) -> DeploymentSettings:
     value = dict(document)
     value.pop("_id", None)
+    if "channel_type_modes" not in value:
+        legacy_modes = value.get("channel_modes") or {}
+        type_modes: dict[str, DeploymentMode] = {}
+        channel_modes: dict[str, DeploymentMode] = {}
+        for key, mode in legacy_modes.items():
+            try:
+                type_modes[ChannelType.parse(key).value] = mode
+            except ValueError:
+                channel_modes[str(key)] = mode
+        value["channel_type_modes"] = type_modes
+        value["channel_modes"] = channel_modes
     return DeploymentSettings.model_validate(value)
 
 
@@ -45,7 +56,8 @@ async def update(
     tenant_id: UUID,
     bot_version_id: UUID,
     mode: DeploymentMode,
-    channel_modes: dict[ChannelType, DeploymentMode],
+    channel_type_modes: dict[ChannelType, DeploymentMode],
+    channel_modes: dict[str, DeploymentMode],
     actor: str,
     reason: str | None,
 ) -> DeploymentSettings:
@@ -55,6 +67,7 @@ async def update(
         tenant_id=tenant_id,
         bot_version_id=bot_version_id,
         mode=mode,
+        channel_type_modes=channel_type_modes,
         channel_modes=channel_modes,
         updated_by=actor,
         updated_at=now,

@@ -5,6 +5,8 @@ from enum import Enum
 from typing import Protocol
 
 from app.domain.channels import KnowledgeAudience
+from app.domain.knowledge.generations import KnowledgeIndexGeneration
+from app.application.ports.token_counter import TokenCounterPort
 
 
 class EmbeddingTask(str, Enum):
@@ -16,8 +18,17 @@ class LlmPortError(RuntimeError):
     """Infrastructure-neutral failure raised by an LLM adapter."""
 
 
+@dataclass(frozen=True)
+class DraftLlmResponse:
+    text: str
+    provider: str
+    model: str
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+
+
 class LlmPort(Protocol):
-    async def generate_draft(self, prompt: str, response_schema: dict) -> str: ...
+    async def generate_draft(self, prompt: str, response_schema: dict) -> DraftLlmResponse: ...
     async def route_call(self, prompt: str, response_schema: dict) -> str: ...
     async def verify_claim(self, claim: str, source_text: str) -> str: ...
     async def embed_text(self, text: str, task: EmbeddingTask) -> list[float]: ...
@@ -39,6 +50,7 @@ class VectorSearchPort(Protocol):
         limit: int,
         audience: KnowledgeAudience | None,
         embedding_profile_id: str | None,
+        document_versions: dict[str, str] | None,
     ) -> list[dict]: ...
 
 
@@ -54,7 +66,14 @@ class LexicalSearchPort(Protocol):
         owner_id: str | None,
         limit: int,
         audience: KnowledgeAudience | None,
+        document_versions: dict[str, str] | None,
     ) -> list[dict]: ...
+
+
+class KnowledgeGenerationPort(Protocol):
+    async def get_active(
+        self, tenant_id: str, embedding_profile_id: str
+    ) -> KnowledgeIndexGeneration | None: ...
 
 
 @dataclass(frozen=True)
@@ -63,6 +82,8 @@ class PipelineDependencies:
     vector_search: VectorSearchPort
     lexical_search: LexicalSearchPort
     embedding_profile_id: str
+    token_counter: TokenCounterPort
+    knowledge_generations: KnowledgeGenerationPort | None = None
 
 
 _dependencies: PipelineDependencies | None = None

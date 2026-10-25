@@ -7,9 +7,9 @@ from typing import Awaitable, Callable
 from app.config.settings import settings
 from app.infrastructure.llm.providers import cohere, gemini, openai
 from app.infrastructure.llm.routing import ModelRoute
-from app.infrastructure.llm.types import EmbeddingTaskType, Provider, Role
+from app.infrastructure.llm.types import EmbeddingTaskType, Provider, Role, StructuredCallResult
 
-StructuredCaller = Callable[[str, str, dict], Awaitable[str]]
+StructuredCaller = Callable[[str, str, dict], Awaitable[str | StructuredCallResult]]
 Embedder = Callable[[str, str, EmbeddingTaskType], Awaitable[list[float]]]
 Reranker = Callable[[str, str, list[str]], Awaitable[list[float]]]
 

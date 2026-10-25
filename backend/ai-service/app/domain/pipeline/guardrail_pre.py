@@ -11,7 +11,7 @@ _PHONE_RE = re.compile(r"(?<!\d)(?:\+84|0)\d{9,10}(?!\d)")
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 
 
-def _redact_pii(text: str) -> tuple[str, list[str]]:
+def redact_pii(text: str) -> tuple[str, list[str]]:
     flags: list[str] = []
     redacted = text
     if _PHONE_RE.search(redacted):
@@ -24,7 +24,7 @@ def _redact_pii(text: str) -> tuple[str, list[str]]:
 
 
 async def run(data: GuardrailPreInput) -> GuardrailPreOutput:
-    redacted_text, pii_flags = _redact_pii(data.turn_raw_text)
+    redacted_text, pii_flags = redact_pii(data.turn_raw_text)
     injection_flags = detect_injection_patterns(data.turn_raw_text)
 
     passed = not injection_flags

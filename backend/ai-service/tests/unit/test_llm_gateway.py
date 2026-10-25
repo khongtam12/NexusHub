@@ -16,6 +16,7 @@ from app.infrastructure.llm.gateway import (
 from app.infrastructure.llm.registry import Capability, adapter_for
 from app.infrastructure.llm.routing import ModelRoute, build_embedding_profile, build_role_routes
 from app.infrastructure.llm.types import EmbeddingTaskType
+from app.infrastructure.llm.types import StructuredCallResult
 
 
 def _config(**overrides):
@@ -195,3 +196,23 @@ async def test_embedding_dimension_mismatch_is_rejected(monkeypatch):
 
     with pytest.raises(ValueError, match="Embedding dimension mismatch"):
         await gateway.embed_text("hello", EmbeddingTaskType.QUERY)
+
+
+async def test_structured_call_exposes_provider_usage_in_call_metadata(monkeypatch):
+    async def caller(model, prompt, schema):
+        return StructuredCallResult(
+            text='{"ok": true}', input_tokens=120, output_tokens=18
+        )
+
+    monkeypatch.setitem(
+        gateway.ROLE_ROUTES,
+        Role.GENERATOR,
+        (ModelRoute(Provider.OPENAI, "gpt-usage-test"),),
+    )
+    monkeypatch.setitem(gateway._CALLERS, Provider.OPENAI, caller)
+
+    assert await gateway.generate_draft("prompt", {"type": "object"}) == '{"ok": true}'
+    metadata = gateway.get_last_call_metadata()
+    assert metadata is not None
+    assert metadata.input_tokens == 120
+    assert metadata.output_tokens == 18

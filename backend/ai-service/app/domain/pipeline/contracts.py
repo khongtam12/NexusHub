@@ -1,8 +1,4 @@
-"""Typed contracts shared by Fin AI pipeline stages.
 
-Mirrors docs/spec/api-contract-v0.1.md §4 (info-track chain only, per
-Milestone 3 step 1). Keep both in sync when either changes.
-"""
 
 from __future__ import annotations
 
@@ -15,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from app.domain.channels import KnowledgeAudience
 from app.domain.conversation.models import CoverageStatus, TaskStatus, Track, UncoveredSpan, Urgency
+from app.domain.context import CompiledContextMetadata, ContextBudget, ConversationMessage
 from app.domain.evaluation.models import VerifierVerdict
 from app.domain.knowledge.models import MediaReference, Visibility
 from app.domain.policy import PolicyRule
@@ -141,11 +138,13 @@ class RetrievedChunk(BaseModel):
     is_contextual: bool = False
     context_of_chunk_id: UUID | None = None
     media_references: list[MediaReference] = Field(default_factory=list)
+    index_version: str | None = None
 
 
 class RetrievalOutput(BaseModel):
     chunks: list[RetrievedChunk]
     reformulate_count: int
+    knowledge_generation_id: UUID | None = None
 
 
 
@@ -179,6 +178,7 @@ class SafeChunk(BaseModel):
     authority_level: str
     effective_from: str
     effective_to: str | None = None
+    index_version: str | None = None
 
 
 class DraftGenerationInput(BaseModel):
@@ -186,6 +186,13 @@ class DraftGenerationInput(BaseModel):
     safe_chunks: list[SafeChunk]
     bot_persona: str | None = None
     tenant_instructions: str | None = None
+    policy_summary: list[str] = Field(default_factory=list)
+    recent_messages: list[ConversationMessage] = Field(default_factory=list)
+    prompt_version_id: UUID | None = None
+    policy_version_id: UUID | None = None
+    knowledge_generation_id: UUID | None = None
+    model_profile_id: str = "generator:unknown"
+    context_budget: ContextBudget = Field(default_factory=ContextBudget)
 
 
 class DraftSentence(BaseModel):
@@ -195,6 +202,7 @@ class DraftSentence(BaseModel):
 
 class DraftGenerationOutput(BaseModel):
     draft_sentences: list[DraftSentence]
+    context_metadata: CompiledContextMetadata | None = None
 
 
 

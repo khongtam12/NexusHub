@@ -27,6 +27,24 @@ class Settings(BaseSettings):
     fin_ai_global_enabled: bool = Field(
         default=True, validation_alias="FIN_AI_GLOBAL_ENABLED"
     )
+    generator_context_max_tokens: int = Field(
+        default=6000, validation_alias="GENERATOR_CONTEXT_MAX_TOKENS"
+    )
+    generator_business_prompt_max_tokens: int = Field(
+        default=500, validation_alias="GENERATOR_BUSINESS_PROMPT_MAX_TOKENS"
+    )
+    generator_history_max_tokens: int = Field(
+        default=1000, validation_alias="GENERATOR_HISTORY_MAX_TOKENS"
+    )
+    generator_knowledge_max_tokens: int = Field(
+        default=3500, validation_alias="GENERATOR_KNOWLEDGE_MAX_TOKENS"
+    )
+    generator_recent_message_limit: int = Field(
+        default=8, gt=0, validation_alias="GENERATOR_RECENT_MESSAGE_LIMIT"
+    )
+    token_count_safety_margin_percent: float = Field(
+        default=15.0, ge=0.0, validation_alias="TOKEN_COUNT_SAFETY_MARGIN_PERCENT"
+    )
 
     contact_service_base_url: str = "http://contact-service:8089"
     conversation_service_base_url: str = "http://conversation-service:8086"

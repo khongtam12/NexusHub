@@ -1,4 +1,3 @@
-"""Sandbox runner for Admin Test Lab. It never sends customer-facing events."""
 
 from __future__ import annotations
 
@@ -6,12 +5,16 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from app.bot_version import get_active_bot_version
+from app.config.settings import settings
 from app.domain.channels import KnowledgeAudience
+from app.domain.context import ContextBudget
 from app.domain.conversation.models import Track
 from app.domain.evaluation.models import VerifierVerdict
 from app.application.pipeline import generation, retrieval, verification
 from app.domain.pipeline import guardrail_mid, guardrail_pre, policy
 from app.infrastructure.persistence import policy_store, prompt_store
+from app.infrastructure.llm import gateway as llm_gateway
+from app.infrastructure.llm.gateway import Role
 from app.domain.pipeline.contracts import (
     DraftGenerationInput, DraftSentenceWithCitations, GuardrailMidChunk, GuardrailMidInput,
     GuardrailPreInput, PolicyAction, PolicyCheckPostInput, PolicyCheckPreInput, RetrievalInput,
@@ -74,12 +77,33 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
     ))
     mid = await guardrail_mid.run(GuardrailMidInput(chunks=[GuardrailMidChunk(chunk_id=c.chunk_id, content=c.content) for c in found.chunks]))
     safe_ids = set(mid.safe_chunk_ids)
-    safe_chunks = [SafeChunk(chunk_id=c.chunk_id, content=c.content, authority_level=c.authority_level, effective_from=c.effective_from, effective_to=c.effective_to) for c in found.chunks if c.chunk_id in safe_ids]
+    safe_chunks = [SafeChunk(chunk_id=c.chunk_id, content=c.content, authority_level=c.authority_level, effective_from=c.effective_from, effective_to=c.effective_to, index_version=c.index_version) for c in found.chunks if c.chunk_id in safe_ids]
     common = {**base, "retrieved_count": len(found.chunks), "safe_chunk_count": len(safe_chunks), "flagged_chunk_ids": [item.chunk_id for item in mid.flagged]}
     if not safe_chunks:
         return _response(TestLabOutcome.HANDOFF, reason="no_safe_retrieval_context", **common)
 
-    generated = await generation.run(DraftGenerationInput(query=task.query or pre.redacted_text, safe_chunks=safe_chunks, bot_persona=persona, tenant_instructions=instructions))
+    generator_provider, generator_model = llm_gateway.ROLE_CONFIG[Role.GENERATOR]
+    generated = await generation.run(DraftGenerationInput(
+        query=task.query or pre.redacted_text,
+        safe_chunks=safe_chunks,
+        bot_persona=persona,
+        tenant_instructions=instructions,
+        policy_summary=[
+            f"[{rule.stage.value}] {rule.code}: {rule.action.value}"
+            for rule in policy_rules
+            if rule.enabled
+        ],
+        prompt_version_id=prompt_version_id,
+        policy_version_id=policy_version_id,
+        knowledge_generation_id=found.knowledge_generation_id,
+        model_profile_id=f"{generator_provider.value}:{generator_model}",
+        context_budget=ContextBudget(
+            total_tokens=settings.generator_context_max_tokens,
+            business_prompt_tokens=settings.generator_business_prompt_max_tokens,
+            history_tokens=settings.generator_history_max_tokens,
+            knowledge_tokens=settings.generator_knowledge_max_tokens,
+        ),
+    ))
     if not generated.draft_sentences:
         return _response(TestLabOutcome.HANDOFF, reason="empty_draft", **common)
     verify_a = await verification.verify_a(VerifyAInput(

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import {
@@ -81,10 +81,17 @@ export function AIAgentSubSidebar({
     onClick: () => onChangeServiceMode(mode.id),
   }));
 
+  const getNavItemClass = (tab: AgentTab) =>
+    `flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors duration-150 ease-out cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] ${
+      activeTab === tab
+        ? "bg-[#191E28] text-[#F5F6F8] font-semibold border-l-2 border-[#8582EA]"
+        : "text-[#B5BBC5] hover:bg-[#191E28]/60 hover:text-[#F5F6F8]"
+    }`;
+
   const renderContent = () => (
-    <div className="flex h-full flex-col overflow-hidden bg-[#0d0e12] text-[#B5BBC5] font-sans border-r border-[#1f212e]">
+    <div className="flex h-full flex-col overflow-hidden bg-[#0B0D12] text-[#B5BBC5] font-sans border-r border-[#242A35]">
       {/* 1. Header: Brand + Service Selector */}
-      <div className="shrink-0 border-b border-[#1f212e] p-3.5">
+      <div className="shrink-0 border-b border-[#242A35] p-3.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div>
@@ -96,7 +103,7 @@ export function AIAgentSubSidebar({
           {onCloseMobile && (
             <button
               onClick={onCloseMobile}
-              className="flex h-6 w-6 items-center justify-center rounded-md text-[#8B93A1] hover:bg-[#12131a] hover:text-[#F5F6F8] lg:hidden cursor-pointer transition"
+              className="flex h-6 w-6 items-center justify-center rounded-md text-[#8B93A1] hover:bg-[#141820] hover:text-[#F5F6F8] lg:hidden cursor-pointer transition-colors duration-150"
               aria-label="Close menu"
             >
               <X className="h-3.5 w-3.5" />
@@ -109,7 +116,7 @@ export function AIAgentSubSidebar({
           <Dropdown menu={{ items: modeMenuItems }} trigger={["click"]} placement="bottomLeft">
             <button
               type="button"
-              className="flex w-full items-center justify-between rounded-lg border border-[#1f212e] bg-[#12131a] px-2.5 py-1.5 text-left text-xs text-[#F5F6F8] transition hover:bg-[#181a24] cursor-pointer"
+              className="flex w-full items-center justify-between rounded-lg border border-[#242A35] bg-[#141820] px-2.5 py-1.5 text-left text-xs text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
             >
               <div className="min-w-0 flex-1 truncate pr-1">
                 <div className="text-[11px] font-medium text-[#8B93A1]">Service Mode</div>
@@ -130,11 +137,7 @@ export function AIAgentSubSidebar({
           </div>
           <button
             onClick={() => handleItemClick("overview")}
-            className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-all duration-150 ease-out cursor-pointer min-w-0 active:scale-[0.98] ${
-              activeTab === "overview"
-                ? "bg-[#12131a] text-[#F5F6F8] font-semibold border-l-2 border-[#DCE6F2] shadow-xs"
-                : "text-[#B5BBC5] hover:bg-[#12131a]/60 hover:text-[#F5F6F8]"
-            }`}
+            className={getNavItemClass("overview")}
           >
             <div className="flex items-center gap-2 truncate min-w-0">
               <Compass className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
@@ -145,7 +148,7 @@ export function AIAgentSubSidebar({
 
         {/* TRAINING */}
         <div className="space-y-0.5">
-          <div className="flex items-center justify-between px-2 py-1 text-[#8B93A1] hover:text-[#F5F6F8] transition cursor-pointer select-none">
+          <div className="flex items-center justify-between px-2 py-1 text-[#8B93A1] hover:text-[#F5F6F8] transition-colors duration-150 cursor-pointer select-none">
             <button
               type="button"
               onClick={() => setTrainingOpen((v) => !v)}
@@ -160,11 +163,7 @@ export function AIAgentSubSidebar({
             <div className="space-y-0.5 pt-0.5">
               <button
                 onClick={() => handleItemClick("knowledge")}
-                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-all duration-150 ease-out cursor-pointer min-w-0 active:scale-[0.98] ${
-                  activeTab === "knowledge"
-                    ? "bg-[#12131a] text-[#F5F6F8] font-semibold border-l-2 border-[#DCE6F2] shadow-xs"
-                    : "text-[#B5BBC5] hover:bg-[#12131a]/60 hover:text-[#F5F6F8]"
-                }`}
+                className={getNavItemClass("knowledge")}
               >
                 <div className="flex items-center gap-2 truncate min-w-0">
                   <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
@@ -174,11 +173,7 @@ export function AIAgentSubSidebar({
 
               <button
                 onClick={() => handleItemClick("instructions")}
-                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-all duration-150 ease-out cursor-pointer min-w-0 active:scale-[0.98] ${
-                  activeTab === "instructions"
-                    ? "bg-[#12131a] text-[#F5F6F8] font-semibold border-l-2 border-[#DCE6F2] shadow-xs"
-                    : "text-[#B5BBC5] hover:bg-[#12131a]/60 hover:text-[#F5F6F8]"
-                }`}
+                className={getNavItemClass("instructions")}
               >
                 <div className="flex items-center gap-2 truncate min-w-0">
                   <MessageSquareText className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
@@ -188,11 +183,7 @@ export function AIAgentSubSidebar({
 
               <button
                 onClick={() => handleItemClick("attributes")}
-                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-all duration-150 ease-out cursor-pointer min-w-0 active:scale-[0.98] ${
-                  activeTab === "attributes"
-                    ? "bg-[#12131a] text-[#F5F6F8] font-semibold border-l-2 border-[#DCE6F2] shadow-xs"
-                    : "text-[#B5BBC5] hover:bg-[#12131a]/60 hover:text-[#F5F6F8]"
-                }`}
+                className={getNavItemClass("attributes")}
               >
                 <div className="flex items-center gap-2 truncate min-w-0">
                   <Tags className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
@@ -202,11 +193,7 @@ export function AIAgentSubSidebar({
 
               <button
                 onClick={() => handleItemClick("policies")}
-                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-all duration-150 ease-out cursor-pointer min-w-0 active:scale-[0.98] ${
-                  activeTab === "policies"
-                    ? "bg-[#12131a] text-[#F5F6F8] font-semibold border-l-2 border-[#DCE6F2] shadow-xs"
-                    : "text-[#B5BBC5] hover:bg-[#12131a]/60 hover:text-[#F5F6F8]"
-                }`}
+                className={getNavItemClass("policies")}
               >
                 <div className="flex items-center gap-2 truncate min-w-0">
                   <Shield className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
@@ -216,11 +203,7 @@ export function AIAgentSubSidebar({
 
               <button
                 onClick={() => handleItemClick("handoff")}
-                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-all duration-150 ease-out cursor-pointer min-w-0 active:scale-[0.98] ${
-                  activeTab === "handoff"
-                    ? "bg-[#12131a] text-[#F5F6F8] font-semibold border-l-2 border-[#DCE6F2] shadow-xs"
-                    : "text-[#B5BBC5] hover:bg-[#12131a]/60 hover:text-[#F5F6F8]"
-                }`}
+                className={getNavItemClass("handoff")}
               >
                 <div className="flex items-center gap-2 truncate min-w-0">
                   <ArrowRightLeft className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
@@ -230,17 +213,13 @@ export function AIAgentSubSidebar({
 
               <button
                 onClick={() => handleItemClick("workflows")}
-                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-all duration-150 ease-out cursor-pointer min-w-0 active:scale-[0.98] ${
-                  activeTab === "workflows"
-                    ? "bg-[#12131a] text-[#F5F6F8] font-semibold border-l-2 border-[#DCE6F2] shadow-xs"
-                    : "text-[#B5BBC5] hover:bg-[#12131a]/60 hover:text-[#F5F6F8]"
-                }`}
+                className={getNavItemClass("workflows")}
               >
                 <div className="flex items-center gap-2 truncate min-w-0">
                   <Workflow className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
                   <span className="truncate">Workflows</span>
                 </div>
-                <span className="rounded-md px-1.5 py-0.5 text-[9px] font-medium bg-[#181a24] text-[#B5BBC5] border border-[#1f212e]">Beta</span>
+                <span className="rounded-md px-1.5 py-0.5 text-[9px] font-medium bg-[#191E28] text-[#B5BBC5] border border-[#242A35]">Beta</span>
               </button>
             </div>
           )}
@@ -253,17 +232,13 @@ export function AIAgentSubSidebar({
           </div>
           <button
             onClick={() => handleItemClick("test")}
-            className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-all duration-150 ease-out cursor-pointer min-w-0 active:scale-[0.98] ${
-              activeTab === "test"
-                ? "bg-[#12131a] text-[#F5F6F8] font-semibold border-l-2 border-[#DCE6F2] shadow-xs"
-                : "text-[#B5BBC5] hover:bg-[#12131a]/60 hover:text-[#F5F6F8]"
-            }`}
+            className={getNavItemClass("test")}
           >
             <div className="flex items-center gap-2 truncate min-w-0">
               <FlaskConical className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
               <span className="truncate">AI Test Lab</span>
             </div>
-            <span className="rounded-md px-1.5 py-0.5 text-[9px] font-medium bg-[#181a24] text-[#B5BBC5] border border-[#1f212e]">Sandbox</span>
+            <span className="rounded-md px-1.5 py-0.5 text-[9px] font-medium bg-[#191E28] text-[#B5BBC5] border border-[#242A35]">Sandbox</span>
           </button>
         </div>
 
@@ -274,11 +249,7 @@ export function AIAgentSubSidebar({
           </div>
           <button
             onClick={() => handleItemClick("release")}
-            className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-all duration-150 ease-out cursor-pointer min-w-0 active:scale-[0.98] ${
-              activeTab === "release"
-                ? "bg-[#12131a] text-[#F5F6F8] font-semibold border-l-2 border-[#DCE6F2] shadow-xs"
-                : "text-[#B5BBC5] hover:bg-[#12131a]/60 hover:text-[#F5F6F8]"
-            }`}
+            className={getNavItemClass("release")}
           >
             <div className="flex items-center gap-2 truncate min-w-0">
               <Rocket className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
@@ -299,11 +270,7 @@ export function AIAgentSubSidebar({
           </div>
           <button
             onClick={() => handleItemClick("quality")}
-            className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-all duration-150 ease-out cursor-pointer min-w-0 active:scale-[0.98] ${
-              activeTab === "quality"
-                ? "bg-[#12131a] text-[#F5F6F8] font-semibold border-l-2 border-[#DCE6F2] shadow-xs"
-                : "text-[#B5BBC5] hover:bg-[#12131a]/60 hover:text-[#F5F6F8]"
-            }`}
+            className={getNavItemClass("quality")}
           >
             <div className="flex items-center gap-2 truncate min-w-0">
               <Activity className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
@@ -319,11 +286,7 @@ export function AIAgentSubSidebar({
           </div>
           <button
             onClick={() => handleItemClick("settings")}
-            className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-all duration-150 ease-out cursor-pointer min-w-0 active:scale-[0.98] ${
-              activeTab === "settings"
-                ? "bg-[#12131a] text-[#F5F6F8] font-semibold border-l-2 border-[#DCE6F2] shadow-xs"
-                : "text-[#B5BBC5] hover:bg-[#12131a]/60 hover:text-[#F5F6F8]"
-            }`}
+            className={getNavItemClass("settings")}
           >
             <div className="flex items-center gap-2 truncate min-w-0">
               <Settings2 className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
@@ -334,11 +297,11 @@ export function AIAgentSubSidebar({
       </nav>
 
       {/* 3. Bottom Area: Placeholders, Studio button, Setup Card */}
-      <div className="shrink-0 space-y-2.5 border-t border-[#1f212e] p-3 bg-[#0d0e12]">
+      <div className="shrink-0 space-y-2.5 border-t border-[#242A35] p-3 bg-[#0B0D12]">
         <div className="space-y-1">
           <button
             onClick={() => handleItemClick("workflows")}
-            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[11px] text-[#8B93A1] hover:bg-[#12131a] hover:text-[#F5F6F8] transition cursor-pointer"
+            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[11px] text-[#8B93A1] hover:bg-[#141820] hover:text-[#F5F6F8] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
           >
             <span className="flex items-center gap-1.5">
               <Layers className="h-3 w-3 text-[#8B93A1]" />
@@ -349,7 +312,7 @@ export function AIAgentSubSidebar({
 
           <div
             title="Simple automation triggers"
-            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[11px] text-[#8B93A1] cursor-not-allowed opacity-70"
+            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[11px] text-[#8B93A1] cursor-not-allowed opacity-50"
           >
             <span className="flex items-center gap-1.5">
               <Zap className="h-3 w-3 text-[#8B93A1]" />
@@ -365,15 +328,15 @@ export function AIAgentSubSidebar({
             if (onOpenStudio) onOpenStudio();
             else handleItemClick("test");
           }}
-          className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#1f212e] bg-[#12131a] px-3 py-2 text-xs font-semibold text-[#F5F6F8] transition hover:bg-[#181a24] hover:border-[#DCE6F2]/40 cursor-pointer active:scale-[0.99] shadow-xs"
+          className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3 py-2 text-xs font-semibold text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
         >
-          <Sparkles className="h-3.5 w-3.5 text-[#DCE6F2]" />
+          <Sparkles className="h-3.5 w-3.5 text-[#8582EA]" />
           <span>AI Agent Studio</span>
           <ArrowUpRight className="h-3 w-3 text-[#8B93A1]" />
         </button>
 
         {/* Setup Card */}
-        <div className="rounded-xl border border-[#1f212e] bg-[#12131a] p-3">
+        <div className="rounded-lg border border-[#242A35] bg-[#141820] p-3">
           <div className="flex items-center justify-between text-[11px]">
             <span className="font-semibold text-[#F5F6F8]">Agent Setup</span>
             <span className="font-mono text-[#8B93A1] text-[10px]">
@@ -389,8 +352,8 @@ export function AIAgentSubSidebar({
               percent={Math.round((onboardingProgress.completed / onboardingProgress.total) * 100)}
               showInfo={false}
               size="small"
-              strokeColor="#DCE6F2"
-              trailColor="#1f212e"
+              strokeColor="#8582EA"
+              railColor="#242A35"
             />
           </div>
 
@@ -399,7 +362,7 @@ export function AIAgentSubSidebar({
               if (onContinueSetup) onContinueSetup();
               else handleItemClick("instructions");
             }}
-            className="mt-2.5 flex w-full items-center justify-center rounded-lg border border-[#1f212e] bg-[#181a24] py-1.5 text-[11px] font-medium text-[#F5F6F8] transition hover:bg-[#1f2230] cursor-pointer"
+            className="mt-2.5 flex w-full items-center justify-center rounded-lg border border-[#242A35] bg-[#191E28] py-1.5 text-[11px] font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28]/80 hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
           >
             Continue setup
           </button>

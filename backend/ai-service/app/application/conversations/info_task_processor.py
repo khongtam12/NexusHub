@@ -11,6 +11,7 @@ from app.config.settings import settings
 from app.domain.conversation.models import TaskStatus, Track
 from app.domain.evaluation.models import VerifierVerdict
 from app.domain.observability.models import SpanType
+from app.domain.context import ContextBudget, ConversationMessage
 from app.domain.analytics import CitationRecord
 from app.application.pipeline import generation, retrieval, verification
 from app.domain.pipeline import escalation, guardrail_mid, policy
@@ -61,6 +62,8 @@ async def process_info_task(
     turn_id: UUID,
     bot_version: BotVersionConfig,
     tenant_id: UUID,
+    *,
+    recent_messages: list[ConversationMessage] | None = None,
 ) -> _TaskOutcome:
     VERIFY_B_CONCURRENCY = 4
     bvid = bot_version.id
@@ -212,6 +215,7 @@ async def process_info_task(
             authority_level=c.authority_level,
             effective_from=c.effective_from,
             effective_to=c.effective_to,
+            index_version=c.index_version,
         )
         for c in retrieval_output.chunks
         if c.chunk_id in safe_ids
@@ -221,13 +225,30 @@ async def process_info_task(
         len(safe_chunks), task_id,
     )
 
+    generator_provider, generator_model = llm_gateway.ROLE_CONFIG[Role.GENERATOR]
+    policy_summary = [
+        f"[{rule.stage.value}] {rule.code}: {rule.action.value}"
+        for rule in bot_version.policy_rules
+        if rule.enabled
+    ]
     gen_input = DraftGenerationInput(
         query=query,
         safe_chunks=safe_chunks,
         bot_persona=bot_version.prompt_persona,
         tenant_instructions=bot_version.prompt_instructions,
+        policy_summary=policy_summary,
+        recent_messages=recent_messages or [],
+        prompt_version_id=bot_version.prompt_version_id,
+        policy_version_id=bot_version.policy_version_id,
+        knowledge_generation_id=retrieval_output.knowledge_generation_id,
+        model_profile_id=f"{generator_provider.value}:{generator_model}",
+        context_budget=ContextBudget(
+            total_tokens=settings.generator_context_max_tokens,
+            business_prompt_tokens=settings.generator_business_prompt_max_tokens,
+            history_tokens=settings.generator_history_max_tokens,
+            knowledge_tokens=settings.generator_knowledge_max_tokens,
+        ),
     )
-    generator_provider, generator_model = llm_gateway.ROLE_CONFIG[Role.GENERATOR]
     gen_output = await _traced(
         lambda: generation.run(gen_input),
         turn_id=turn_id,

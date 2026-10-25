@@ -15,6 +15,7 @@ from app.domain.conversation.models import (
 )
 from app.domain.evaluation.models import VerifierVerdict
 from app.domain.observability.models import SpanType
+from app.domain.context import ConversationMessage
 from app.application.pipeline import router
 from app.domain.pipeline import assembler, guardrail_pre
 from app.domain.pipeline.assembler import AssemblerConsistencyError
@@ -59,6 +60,7 @@ async def run_pipeline(
     turn_raw_text: str,
     *,
     deployment: RuntimeDeploymentContext,
+    recent_messages: list[ConversationMessage] | None = None,
 ) -> None:
 
 
@@ -192,7 +194,15 @@ async def run_pipeline(
         )
         if task.track == Track.INFO:
             try:
-                outcome = await _process_info_task(task, task_id, gp_output.redacted_text, turn_id, bot_version, tenant_id)
+                outcome = await _process_info_task(
+                    task,
+                    task_id,
+                    gp_output.redacted_text,
+                    turn_id,
+                    bot_version,
+                    tenant_id,
+                    recent_messages=recent_messages or [],
+                )
 
 
             except Exception:
@@ -342,7 +352,7 @@ async def run_pipeline(
     # Re-check immediately before delivery so an emergency OFF takes effect for
     # turns that were already being generated when an administrator disabled AI.
     current_mode = await deployment_control.resolve_mode(
-        tenant_id, bot_version.id, deployment.channel_type
+        tenant_id, bot_version.id, deployment.channel_type, deployment.channel_id
     )
     if current_mode == DeploymentMode.OFF:
         logger.info("delivery suppressed by kill switch turn_id=%s", turn_id)
@@ -378,11 +388,7 @@ async def run_pipeline(
             "sender_id": str(bot_version.id),
             "message_type": "TEXT",
             "content": assembler_output.final_text,
-            # Persist source media as metadata rather than standard message
-            # attachments. Standard attachments are forwarded to external
-            # channels, while these private Knowledge proxy URLs require a
-            # tenant-authenticated dashboard request.
-            "payload": {"knowledgeMedia": knowledge_media},
+          "payload": {"knowledgeMedia": knowledge_media},
         }
 
     )

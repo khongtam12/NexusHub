@@ -18,13 +18,15 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 from fastapi import FastAPI
 
-from app.api.routers import deployment, health, internal_jobs, knowledge_ai, policy_versions, prompt_versions, test_lab
+from app.api.routers import context_reconstruction, deployment, health, internal_jobs, knowledge_ai, knowledge_generations, policy_versions, prompt_versions, test_lab
 from app.bootstrap.lifespan import lifespan
 
 app = FastAPI(title="ai-service", version="0.1.0", lifespan=lifespan)
 app.include_router(health.router)
 app.include_router(internal_jobs.router)
 app.include_router(knowledge_ai.router)
+app.include_router(knowledge_generations.router)
+app.include_router(context_reconstruction.router)
 app.include_router(policy_versions.router)
 app.include_router(prompt_versions.router)
 app.include_router(test_lab.router)

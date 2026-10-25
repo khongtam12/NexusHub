@@ -87,6 +87,21 @@ use-case stages no longer import vendor clients. Other application areas can
 be migrated behind dedicated ports incrementally without changing this
 boundary.
 
+## Channel-specific deployment
+
+Channel Service remains the source of truth for channel instances. AI Service
+stores only deployment policy at three levels: tenant default,
+`channel_type_modes`, and `channel_modes` keyed by channel ID. Runtime
+resolution applies the global kill switch first, then the channel-ID override,
+the channel-type override, and finally the tenant default.
+
+The Release UI loads the tenant channel directory and deployment settings in
+parallel, then computes each channel's effective mode without copying channel
+names, credentials, or connection configuration into AI Service. Writes that
+contain channel-ID overrides are validated against Channel Service before
+MongoDB is updated. Legacy documents whose `channel_modes` keys were channel
+types are converted to `channel_type_modes` when read.
+
 Naming convention:
 
 | Responsibility | Example |

@@ -130,6 +130,123 @@ async def set_other_versions_inactive(index: str, document_id: str, active_versi
     )
 
 
+async def set_all_versions_inactive(index: str, document_id: str) -> None:
+    await client.update_by_query(
+        index=index,
+        body={
+            "script": {"source": "ctx._source.is_active = false"},
+            "query": {"term": {"document_id": document_id}},
+        },
+        conflicts="proceed",
+        refresh=True,
+    )
+
+
+async def list_active_document_versions(index: str, tenant_id: str) -> dict[str, str]:
+    response = await client.search(
+        index=index,
+        body={
+            "query": {
+                "bool": {
+                    "filter": [
+                        {"term": {"tenant_id": tenant_id}},
+                        {
+                            "bool": {
+                                "should": [
+                                    {"term": {"is_active": True}},
+                                    {"bool": {"must_not": {"exists": {"field": "is_active"}}}},
+                                ],
+                                "minimum_should_match": 1,
+                            }
+                        },
+                        {"exists": {"field": "index_version"}},
+                    ]
+                }
+            },
+            "size": 0,
+            "aggs": {
+                "by_document": {
+                    "terms": {"field": "document_id", "size": 10000},
+                    "aggs": {
+                        "version": {
+                            "top_hits": {
+                                "size": 1,
+                                "_source": ["index_version"],
+                            }
+                        }
+                    },
+                }
+            },
+        },
+    )
+    return {
+        str(bucket["key"]): str(bucket["version"]["hits"]["hits"][0]["_source"]["index_version"])
+        for bucket in response["aggregations"]["by_document"]["buckets"]
+        if bucket["version"]["hits"]["hits"]
+    }
+
+
+async def list_active_source_snapshots(index: str, tenant_id: str) -> dict[str, dict]:
+    """Reconstruct source-level metadata when adopting a legacy active index."""
+    response = await client.search(
+        index=index,
+        body={
+            "query": {
+                "bool": {
+                    "filter": [
+                        {"term": {"tenant_id": tenant_id}},
+                        {
+                            "bool": {
+                                "should": [
+                                    {"term": {"is_active": True}},
+                                    {"bool": {"must_not": {"exists": {"field": "is_active"}}}},
+                                ],
+                                "minimum_should_match": 1,
+                            }
+                        },
+                        {"exists": {"field": "index_version"}},
+                    ]
+                }
+            },
+            "size": 0,
+            "aggs": {
+                "by_document": {
+                    "terms": {"field": "document_id", "size": 10000},
+                    "aggs": {
+                        "source": {
+                            "top_hits": {
+                                "size": 1,
+                                "_source": [
+                                    "index_version",
+                                    "source_content_id",
+                                    "source_type",
+                                    "title",
+                                ],
+                            }
+                        }
+                    },
+                }
+            },
+        },
+    )
+    snapshots: dict[str, dict] = {}
+    for bucket in response["aggregations"]["by_document"]["buckets"]:
+        hits = bucket["source"]["hits"]["hits"]
+        if not hits:
+            continue
+        source = hits[0]["_source"]
+        document_id = str(bucket["key"])
+        snapshots[document_id] = {
+            "document_id": document_id,
+            "source_content_id": source.get("source_content_id"),
+            "title": source.get("title") or "Knowledge source",
+            "source_type": source.get("source_type"),
+            "index_version": str(source["index_version"]),
+            "searchable_section_count": int(bucket.get("doc_count", 0)),
+        }
+    return snapshots
+
+
 async def delete_inactive_by_document(index: str, document_id: str) -> None:
     await client.delete_by_query(
         index=index,
@@ -153,19 +270,11 @@ def _visibility_filter(
     now_ts: str,
     owner_id: str | None,
     audience: KnowledgeAudience | None,
+    document_versions: dict[str, str] | None,
 ) -> list[dict]:
     filters: list[dict] = [
         {"term": {"tenant_id": tenant_id}},
         {"terms": {"visibility": visibility_allowed}},
-        {
-            "bool": {
-                "should": [
-                    {"term": {"is_active": True}},
-                    {"bool": {"must_not": {"exists": {"field": "is_active"}}}},
-                ],
-                "minimum_should_match": 1,
-            }
-        },
         {
             "bool": {
                 "should": [
@@ -185,6 +294,29 @@ def _visibility_filter(
             }
         },
     ]
+    if document_versions is None:
+        filters.append({
+            "bool": {
+                "should": [
+                    {"term": {"is_active": True}},
+                    {"bool": {"must_not": {"exists": {"field": "is_active"}}}},
+                ],
+                "minimum_should_match": 1,
+            }
+        })
+    else:
+        filters.append({
+            "bool": {
+                "should": [
+                    {"bool": {"filter": [
+                        {"term": {"document_id": document_id}},
+                        {"term": {"index_version": index_version}},
+                    ]}}
+                    for document_id, index_version in document_versions.items()
+                ],
+                "minimum_should_match": 1,
+            }
+        })
     if owner_id is not None:
         filters.append({"term": {"owner_id": owner_id}})
     if audience is not None:
@@ -201,12 +333,17 @@ async def search(
     owner_id: str | None = None,
     limit: int = 10,
     audience: KnowledgeAudience | None = None,
+    document_versions: dict[str, str] | None = None,
 ) -> list[dict]:
+    if document_versions == {}:
+        return []
     body = {
         "query": {
             "bool": {
                 "must": {"match": {"content_tokenized": tokenize(query)}},
-                "filter": _visibility_filter(tenant_id, visibility_allowed, now_ts, owner_id, audience),
+                "filter": _visibility_filter(
+                    tenant_id, visibility_allowed, now_ts, owner_id, audience, document_versions
+                ),
             }
         },
         "size": limit,

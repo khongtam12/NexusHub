@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { Menu, Rocket, FlaskConical, ChevronRight } from "lucide-react";
 import type { AgentTab, ReleaseMode } from "../types";
@@ -35,12 +35,12 @@ export function AIAgentTopBar({
   const breadcrumb = TAB_BREADCRUMBS[activeTab] || { group: "Fin AI Agent", label: "Overview" };
 
   return (
-    <header className="flex h-13 shrink-0 items-center justify-between border-b border-[#1f212e] bg-[#0d0e12] px-5 sm:px-6 font-sans">
+    <header className="flex h-13 shrink-0 items-center justify-between border-b border-[#242A35] bg-[#0B0D12] px-5 sm:px-6 font-sans">
       {/* Left: Mobile Drawer Trigger + Breadcrumb */}
       <div className="flex items-center gap-2.5 min-w-0">
         <button
           onClick={onOpenMobileMenu}
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#1f212e] bg-[#12131a] text-[#B5BBC5] hover:text-[#F5F6F8] hover:bg-[#1f2230] lg:hidden cursor-pointer transition"
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#242A35] bg-[#141820] text-[#B5BBC5] hover:text-[#F5F6F8] hover:bg-[#191E28] hover:border-[#343D4C] lg:hidden cursor-pointer transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
           aria-label="Toggle navigation"
         >
           <Menu className="h-4 w-4" />
@@ -57,7 +57,7 @@ export function AIAgentTopBar({
 
       {/* Right: Status Tag + Action Buttons */}
       <div className="flex items-center gap-2.5 shrink-0">
-        <div className="hidden sm:flex items-center gap-2 rounded-full border border-[#1f212e] bg-[#12131a] px-2.5 py-1 text-xs text-[#B5BBC5]">
+        <div className="hidden sm:flex items-center gap-2 rounded-full border border-[#242A35] bg-[#141820] px-2.5 py-1 text-xs text-[#B5BBC5]">
           <span
             className={`h-2 w-2 rounded-full ${
               releaseMode === "LIVE"
@@ -75,7 +75,7 @@ export function AIAgentTopBar({
         {activeTab !== "test" && (
           <button
             onClick={onOpenTestLab}
-            className="flex items-center gap-1.5 rounded-lg border border-[#1f212e] bg-[#12131a] px-3 py-1.5 text-xs font-medium text-[#F5F6F8] transition hover:bg-[#1f2230] cursor-pointer"
+            className="flex items-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3 py-1.5 text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
             title="Open AI Test Lab"
           >
             <FlaskConical className="h-3.5 w-3.5 text-[#B5BBC5]" />
@@ -86,7 +86,7 @@ export function AIAgentTopBar({
         {activeTab !== "release" && (
           <button
             onClick={onOpenReleaseModal}
-            className="flex items-center gap-1.5 rounded-lg bg-[#DCE6F2] px-3.5 py-1.5 text-xs font-semibold text-[#090a0d] transition hover:bg-[#EBF1F7] cursor-pointer shadow-xs active:scale-95"
+            className="flex items-center gap-1.5 rounded-lg bg-[#DCE6F2] px-3.5 py-1.5 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-[#EBF1F7] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
             title="Manage release mode"
           >
             <Rocket className="h-3.5 w-3.5" />

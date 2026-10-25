@@ -2,17 +2,36 @@ from __future__ import annotations
 
 import httpx
 
-from app.application.ports.pipeline import EmbeddingTask, LlmPortError, PipelineDependencies
+from app.application.ports.pipeline import (
+    DraftLlmResponse,
+    EmbeddingTask,
+    LlmPortError,
+    PipelineDependencies,
+)
 from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.llm.routing import EMBEDDING_PROFILE
-from app.infrastructure.llm.types import EmbeddingTaskType
+from app.infrastructure.llm.routing import ROLE_ROUTES
+from app.infrastructure.llm.types import EmbeddingTaskType, Role
+from app.infrastructure.tokenization.counter import counter_for
 from app.infrastructure.search import opensearch
 from app.infrastructure.vector_store import qdrant
+from app.infrastructure.persistence import knowledge_generation_store
+from uuid import UUID
 
 
 class LlmGatewayAdapter:
-    async def generate_draft(self, prompt: str, response_schema: dict) -> str:
-        return await llm_gateway.generate_draft(prompt, response_schema)
+    async def generate_draft(self, prompt: str, response_schema: dict) -> DraftLlmResponse:
+        text = await llm_gateway.generate_draft(prompt, response_schema)
+        metadata = llm_gateway.get_last_call_metadata()
+        if metadata is None:
+            raise LlmPortError("Generator completed without call metadata")
+        return DraftLlmResponse(
+            text=text,
+            provider=metadata.provider.value,
+            model=metadata.model,
+            input_tokens=metadata.input_tokens,
+            output_tokens=metadata.output_tokens,
+        )
 
     async def route_call(self, prompt: str, response_schema: dict) -> str:
         return await llm_gateway.route_call(prompt, response_schema)
@@ -47,10 +66,18 @@ class OpenSearchAdapter:
         return await opensearch.search(index_name, query, **filters)
 
 
+class MongoKnowledgeGenerationAdapter:
+    async def get_active(self, tenant_id: str, embedding_profile_id: str):
+        return await knowledge_generation_store.get_active(UUID(tenant_id), embedding_profile_id)
+
+
 def build_pipeline_dependencies() -> PipelineDependencies:
+    generator_route = ROLE_ROUTES[Role.GENERATOR][0]
     return PipelineDependencies(
         llm=LlmGatewayAdapter(),
         vector_search=QdrantSearchAdapter(),
         lexical_search=OpenSearchAdapter(),
         embedding_profile_id=EMBEDDING_PROFILE.profile_id,
+        token_counter=counter_for(generator_route.provider, generator_route.model),
+        knowledge_generations=MongoKnowledgeGenerationAdapter(),
     )

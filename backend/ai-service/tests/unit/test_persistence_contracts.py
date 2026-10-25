@@ -9,6 +9,7 @@ from app.domain.conversation.models import CoverageStatus, Turn, TurnStatus
 from app.domain.deployment import DeploymentMode
 from app.infrastructure.persistence.mappers.conversation import turn_from_document, turn_to_document
 from app.infrastructure.persistence.patches import TurnPatch
+from app.infrastructure.persistence.deployment_store import _model as deployment_from_document
 
 
 def _turn() -> Turn:
@@ -43,3 +44,22 @@ def test_turn_document_round_trip_preserves_domain_types():
 def test_turn_patch_rejects_unknown_database_fields():
     with pytest.raises(ValidationError):
         TurnPatch.model_validate({"unexpected_field": "must not be persisted"})
+
+
+def test_legacy_deployment_document_moves_type_keys_out_of_channel_ids():
+    tenant_id = uuid4()
+    bot_version_id = uuid4()
+
+    deployment = deployment_from_document({
+        "_id": "mongo-id",
+        "tenant_id": str(tenant_id),
+        "bot_version_id": str(bot_version_id),
+        "mode": "SHADOW",
+        "channel_modes": {"TELEGRAM": "LIVE", "EMAIL": "OFF"},
+    })
+
+    assert deployment.channel_type_modes == {
+        ChannelType.TELEGRAM: DeploymentMode.LIVE,
+        ChannelType.EMAIL: DeploymentMode.OFF,
+    }
+    assert deployment.channel_modes == {}

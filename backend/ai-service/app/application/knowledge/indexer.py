@@ -33,6 +33,7 @@ def document_id(filename: str) -> uuid.UUID:
 def _payload(chunk: KBChunk) -> dict:
     return {
         "document_id": str(chunk.document_id), "tenant_id": str(chunk.tenant_id),
+        "source_content_id": chunk.source_content_id, "source_type": chunk.source_type,
         "chunk_index": chunk.chunk_index, "content": chunk.content, "title": chunk.title,
         "external_ref": chunk.external_ref, "visibility": chunk.visibility.value,
         "owner_id": str(chunk.owner_id) if chunk.owner_id else None,
