@@ -56,8 +56,14 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
         except ValueError:
             pass
     bot_version = await _resolve_active_bot_version(tenant_id)
+    channel_id = conversation.get("channelId")
     channel_type = conversation.get("channelType") or "WEB_WIDGET"
-    deployment = await deployment_control.resolve_context(tenant_id, bot_version.id, channel_type)
+    deployment = await deployment_control.resolve_context(
+        tenant_id,
+        bot_version.id,
+        channel_type,
+        channel_id,
+    )
     if deployment.mode == DeploymentMode.OFF:
         logger.info(
             "Fin AI disabled; skipping turn tenant_id=%s conversation_id=%s channel=%s",

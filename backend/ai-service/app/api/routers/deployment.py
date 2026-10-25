@@ -8,7 +8,7 @@ from app.api.dependencies import require_tenant_id
 from app.application import deployment_control
 from app.bot_version import get_active_bot_version
 from app.config.settings import settings
-from app.infrastructure.persistence import deployment_store
+from app.application.ports.channel_directory import ChannelDirectoryUnavailableError
 from app.api.contracts.deployment import DeploymentSettingsResponse, UpdateDeploymentSettingsRequest
 
 router = APIRouter(prefix="/api/v1/fin-ai/deployment", tags=["fin-ai-deployment"])
@@ -47,12 +47,24 @@ async def update_deployment(
 ) -> DeploymentSettingsResponse:
     tenant_id = require_tenant_id(x_tenant_id)
     _require_editor(x_user_role)
-    current = await deployment_store.update(
-        tenant_id,
-        await _bot_id(tenant_id),
-        request.mode,
-        request.channel_modes,
-        _actor(x_user_id),
-        request.reason,
-    )
+    try:
+        current = await deployment_control.update_settings(
+            tenant_id,
+            await _bot_id(tenant_id),
+            request.mode,
+            request.channel_type_modes,
+            request.channel_modes,
+            _actor(x_user_id),
+            request.reason,
+        )
+    except deployment_control.UnknownChannelIdsError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "UNKNOWN_CHANNEL_IDS", "channel_ids": sorted(exc.channel_ids)},
+        ) from exc
+    except ChannelDirectoryUnavailableError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "CHANNEL_DIRECTORY_UNAVAILABLE"},
+        ) from exc
     return DeploymentSettingsResponse(**current.model_dump(), global_enabled=settings.fin_ai_global_enabled)

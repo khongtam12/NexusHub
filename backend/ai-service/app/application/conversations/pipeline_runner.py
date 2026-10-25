@@ -342,7 +342,7 @@ async def run_pipeline(
     # Re-check immediately before delivery so an emergency OFF takes effect for
     # turns that were already being generated when an administrator disabled AI.
     current_mode = await deployment_control.resolve_mode(
-        tenant_id, bot_version.id, deployment.channel_type
+        tenant_id, bot_version.id, deployment.channel_type, deployment.channel_id
     )
     if current_mode == DeploymentMode.OFF:
         logger.info("delivery suppressed by kill switch turn_id=%s", turn_id)

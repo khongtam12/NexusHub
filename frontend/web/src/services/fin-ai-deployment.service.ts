@@ -7,7 +7,8 @@ export interface FinAiDeploymentSettings {
   tenant_id: string;
   bot_version_id: string;
   mode: ReleaseMode;
-  channel_modes: Partial<Record<FinAiChannel, ReleaseMode>>;
+  channel_type_modes: Partial<Record<FinAiChannel, ReleaseMode>>;
+  channel_modes: Record<string, ReleaseMode>;
   global_enabled: boolean;
   updated_by?: string | null;
   updated_at?: string | null;
@@ -21,12 +22,14 @@ export const finAiDeploymentService = {
 
   async update(
     mode: ReleaseMode,
-    channelModes: Partial<Record<FinAiChannel, ReleaseMode>>,
+    channelTypeModes: Partial<Record<FinAiChannel, ReleaseMode>>,
+    channelModes: Record<string, ReleaseMode>,
     reason: string,
   ): Promise<FinAiDeploymentSettings> {
     return (
       await apiClient.put<FinAiDeploymentSettings>("/fin-ai/deployment", {
         mode,
+        channel_type_modes: channelTypeModes,
         channel_modes: channelModes,
         reason,
       })

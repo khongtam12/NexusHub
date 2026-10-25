@@ -77,9 +77,9 @@ def _patch_conversation_and_contact(
     )
 
     async def fake_get_conversation(conversation_id, tenant_id):
-        return {"data": {"contactId": "contact-1", "status": conversation_status, "channelType": "WEB_WIDGET"}}
+        return {"data": {"contactId": "contact-1", "status": conversation_status, "channelType": "WEB_WIDGET", "channelId": "widget-main"}}
 
-    async def fake_resolve_mode(tenant_id, bot_version_id, channel_type):
+    async def fake_resolve_mode(tenant_id, bot_version_id, channel_type, channel_id=None):
         return effective_mode
 
     async def fake_get_contact(contact_id, tenant_id):
@@ -272,7 +272,7 @@ async def test_kill_switch_suppresses_answer_when_disabled_during_generation(mon
     monkeypatch.setattr(orchestrator, "get_active_bot_version", lambda tenant_id: _bot_version())
     calls = 0
 
-    async def live_then_off(tenant_id, bot_version_id, channel_type):
+    async def live_then_off(tenant_id, bot_version_id, channel_type, channel_id=None):
         nonlocal calls
         calls += 1
         return DeploymentMode.LIVE if calls == 1 else DeploymentMode.OFF

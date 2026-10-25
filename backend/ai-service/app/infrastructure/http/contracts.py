@@ -11,6 +11,7 @@ CONVERSATION_BY_ID = API_V1 + "/conversations/{conversation_id}"
 CONVERSATION_STATUS = CONVERSATION_BY_ID + "/status"
 MESSAGES = API_V1 + "/messages"
 MESSAGES_BY_CONVERSATION = MESSAGES + "/conversation/{conversation_id}"
+CHANNELS_BY_TENANT = API_V1 + "/channels/tenant/{tenant_id}"
 
 KNOWLEDGE_CONTENTS = API_V1 + "/knowledge/contents"
 KNOWLEDGE_CONTENT_BY_ID = KNOWLEDGE_CONTENTS + "/{content_id}"

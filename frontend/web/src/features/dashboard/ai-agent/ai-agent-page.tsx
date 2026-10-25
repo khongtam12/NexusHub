@@ -1,10 +1,9 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useMemo, useState } from "react";
-import {
-  AlertCircle,
-  X,
-} from "lucide-react";
+import { Button } from "antd";
+import { WarningOutlined } from "@ant-design/icons";
+import { ConfirmationModal } from "./components/shared/confirmation-modal";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { knowledgeAnalyticsService, type ContentCitationRow } from "@/services/knowledge-analytics.service";
 import { knowledgeGapSuggestionService, type GapSuggestionResponse } from "@/services/knowledge-gap-suggestion.service";
@@ -13,6 +12,7 @@ import {
   finAiDeploymentService,
   type FinAiChannel,
 } from "@/services/fin-ai-deployment.service";
+import { channelService, type ChannelResponse } from "@/services/channel.service";
 import { toast } from "@/components/ui/toast";
 
 import type { AgentServiceMode, AgentTab, ReadinessItem, ReleaseMode } from "./types";
@@ -68,7 +68,10 @@ export function AIAgentPageFeature() {
   const [activeTab, setActiveTab] = useState<AgentTab>("overview");
   const [serviceMode, setServiceMode] = useState<AgentServiceMode>("customer-support");
   const [releaseMode, setReleaseMode] = useState<ReleaseMode>("OFF");
-  const [channelModes, setChannelModes] = useState<Partial<Record<FinAiChannel, ReleaseMode>>>({});
+  const [channelTypeModes, setChannelTypeModes] = useState<Partial<Record<FinAiChannel, ReleaseMode>>>({});
+  const [channelModes, setChannelModes] = useState<Record<string, ReleaseMode>>({});
+  const [releaseChannels, setReleaseChannels] = useState<ChannelResponse[]>([]);
+  const [channelsLoadFailed, setChannelsLoadFailed] = useState(false);
   const [deploymentLoading, setDeploymentLoading] = useState(true);
   const [deploymentSaving, setDeploymentSaving] = useState(false);
   const [globalEnabled, setGlobalEnabled] = useState(true);
@@ -109,15 +112,28 @@ export function AIAgentPageFeature() {
   useEffect(() => {
     if (!activeWorkspaceId) return;
     let cancelled = false;
-    finAiDeploymentService.get()
-      .then((deployment) => {
+    Promise.all([
+      channelService.getChannelsByTenant(activeWorkspaceId),
+      finAiDeploymentService.get(),
+    ])
+      .then(([channels, deployment]) => {
         if (cancelled) return;
+        const channelIds = new Set(channels.map((channel) => channel.id));
+        const activeChannelModes = Object.fromEntries(
+          Object.entries(deployment.channel_modes).filter(([channelId]) => channelIds.has(channelId)),
+        );
+        setReleaseChannels(channels);
         setReleaseMode(deployment.mode);
-        setChannelModes(deployment.channel_modes);
+        setChannelTypeModes(deployment.channel_type_modes);
+        setChannelModes(activeChannelModes);
         setGlobalEnabled(deployment.global_enabled);
+        setChannelsLoadFailed(false);
       })
       .catch(() => {
-        if (!cancelled) toast.error("Could not load the AI runtime state. It is shown as Off for safety.");
+        if (!cancelled) {
+          setChannelsLoadFailed(true);
+          toast.error("Could not load connected channels and AI runtime settings.");
+        }
       })
       .finally(() => {
         if (!cancelled) setDeploymentLoading(false);
@@ -128,12 +144,19 @@ export function AIAgentPageFeature() {
   const saveDeployment = async (
     nextMode: ReleaseMode,
     nextChannels = channelModes,
+    nextChannelTypes = channelTypeModes,
     reason = `Changed tenant runtime mode to ${nextMode}`,
   ) => {
     setDeploymentSaving(true);
     try {
-      const deployment = await finAiDeploymentService.update(nextMode, nextChannels, reason);
+      const deployment = await finAiDeploymentService.update(
+        nextMode,
+        nextChannelTypes,
+        nextChannels,
+        reason,
+      );
       setReleaseMode(deployment.mode);
+      setChannelTypeModes(deployment.channel_type_modes);
       setChannelModes(deployment.channel_modes);
       setGlobalEnabled(deployment.global_enabled);
       toast.success(`Fin AI is now ${deployment.mode.toLowerCase()}.`);
@@ -144,9 +167,32 @@ export function AIAgentPageFeature() {
     }
   };
 
-  const changeChannelMode = async (channel: FinAiChannel, mode: ReleaseMode) => {
-    const nextChannels = { ...channelModes, [channel]: mode };
-    await saveDeployment(releaseMode, nextChannels, `Changed ${channel} runtime mode to ${mode}`);
+  const changeChannelMode = async (channelId: string, mode: ReleaseMode | null) => {
+    const nextChannels = { ...channelModes };
+    if (mode) nextChannels[channelId] = mode;
+    else delete nextChannels[channelId];
+    await saveDeployment(
+      releaseMode,
+      nextChannels,
+      channelTypeModes,
+      mode
+        ? `Changed channel ${channelId} runtime mode to ${mode}`
+        : `Reset channel ${channelId} to inherited runtime mode`,
+    );
+  };
+
+  const changeChannelTypeMode = async (channelType: FinAiChannel, mode: ReleaseMode | null) => {
+    const nextChannelTypes = { ...channelTypeModes };
+    if (mode) nextChannelTypes[channelType] = mode;
+    else delete nextChannelTypes[channelType];
+    await saveDeployment(
+      releaseMode,
+      channelModes,
+      nextChannelTypes,
+      mode
+        ? `Changed ${channelType} default runtime mode to ${mode}`
+        : `Reset ${channelType} to tenant runtime mode`,
+    );
   };
 
   const readiness = useMemo(
@@ -194,7 +240,7 @@ export function AIAgentPageFeature() {
   }, [gaps]);
 
   return (
-    <div className="flex h-full min-h-0 w-full overflow-hidden bg-[#090a0d] text-[#B5BBC5] font-sans">
+    <div className="flex h-full min-h-0 w-full overflow-hidden bg-[#0B0D12] text-[#B5BBC5] font-sans">
       {/* 1. Sub-Sidebar */}
       <AIAgentSubSidebar
         activeTab={activeTab}
@@ -210,7 +256,7 @@ export function AIAgentPageFeature() {
       />
 
       {/* 2. Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#090a0d]">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-[#0B0D12]">
         {/* Top Header Bar */}
         <AIAgentTopBar
           activeTab={activeTab}
@@ -221,7 +267,7 @@ export function AIAgentPageFeature() {
         />
 
         {/* Dynamic View Content Area */}
-        <main className="no-scrollbar min-h-0 flex-1 overflow-y-auto bg-[#090a0d]">
+        <main className="no-scrollbar min-h-0 flex-1 overflow-y-auto bg-[#0B0D12]">
           {activeTab === "overview" && (
             <OverviewView
               onSelectTab={(tab) => setActiveTab(tab)}
@@ -262,12 +308,16 @@ export function AIAgentPageFeature() {
           {activeTab === "release" && (
             <ReleaseView
               releaseMode={releaseMode}
+              channels={releaseChannels}
+              channelTypeModes={channelTypeModes}
               channelModes={channelModes}
+              channelsLoadFailed={channelsLoadFailed}
               globalEnabled={globalEnabled}
               loading={deploymentLoading}
               saving={deploymentSaving}
               onChangeReleaseMode={(mode) => void saveDeployment(mode)}
-              onChangeChannelMode={(channel, mode) => void changeChannelMode(channel, mode)}
+              onChangeChannelTypeMode={(channelType, mode) => void changeChannelTypeMode(channelType, mode)}
+              onChangeChannelMode={(channelId, mode) => void changeChannelMode(channelId, mode)}
               onOpenTestLab={() => setActiveTab("test")}
             />
           )}
@@ -278,73 +328,47 @@ export function AIAgentPageFeature() {
         </main>
       </div>
 
-      {/* Release Confirmation Dialog */}
-      {releaseModalOpen && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs animate-in fade-in duration-150 font-sans">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="release-dialog-title"
-            className="w-full max-w-md rounded-2xl border border-[#1f212e] bg-[#12131a] p-5 shadow-2xl text-[#F5F6F8]"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 id="release-dialog-title" className="text-sm font-semibold text-[#F5F6F8]">
-                  Confirm Deployment Mode Change
-                </h2>
-                <p className="mt-1 text-xs text-[#B5BBC5] leading-relaxed">
-                  You are switching the runtime agent to{" "}
-                  <strong className="text-[#F5F6F8]">
-                    {releaseMode === "LIVE" ? "Live Production" : releaseMode === "SHADOW" ? "Shadow Mode" : "Disabled (Off)"}
-                  </strong>
-                  . Only published instructions and policies are used by customer-facing responses.
-                </p>
-              </div>
-              <button
-                onClick={() => setReleaseModalOpen(false)}
-                className="rounded-lg p-1 text-[#8B93A1] hover:bg-[#1f2230] hover:text-[#F5F6F8] cursor-pointer transition"
-                aria-label="Close dialog"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="mt-4 rounded-xl border border-[#1f212e] bg-[#181a24] p-3.5 text-xs text-[#B5BBC5] leading-relaxed flex items-start gap-2.5">
-              <AlertCircle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
-              <span>
-                6 test cases are currently below benchmark confidence. We recommend retaining Shadow mode until evaluation criteria are fully verified.
-              </span>
-            </div>
-
-            <div className="mt-5 flex justify-end gap-2.5">
-              <button
-                onClick={() => setReleaseModalOpen(false)}
-                className="rounded-lg border border-[#1f212e] bg-[#181a24] px-3.5 py-1.5 text-xs font-medium text-[#B5BBC5] hover:bg-[#1f2230] hover:text-[#F5F6F8] cursor-pointer transition"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => {
-                  setReleaseModalOpen(false);
-                  void saveDeployment("SHADOW");
-                }}
-                className="rounded-lg border border-[#1f212e] bg-[#181a24] px-3.5 py-1.5 text-xs font-medium text-[#F5F6F8] hover:bg-[#1f2230] cursor-pointer transition"
-              >
-                Retain Shadow
-              </button>
-              <button
-                onClick={() => {
-                  setReleaseModalOpen(false);
-                  void saveDeployment("LIVE");
-                }}
-                className="rounded-lg bg-[#DCE6F2] px-3.5 py-1.5 text-xs font-semibold text-[#090a0d] hover:bg-[#EBF1F7] cursor-pointer shadow-xs transition active:scale-95"
-              >
-                Confirm Live
-              </button>
-            </div>
+      {/* Release Confirmation Dialog - Using shared ConfirmationModal */}
+      <ConfirmationModal
+        open={releaseModalOpen}
+        type="info"
+        title="Confirm Deployment Mode Change"
+        description={
+          <p>
+            You are switching the runtime agent to{" "}
+            <strong className="text-[#F5F6F8]">
+              {releaseMode === "LIVE" ? "Live Production" : releaseMode === "SHADOW" ? "Shadow Mode" : "Disabled (Off)"}
+            </strong>
+            . Only published instructions and policies are used by customer-facing responses.
+          </p>
+        }
+        extraContent={
+          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200 flex items-start gap-2.5">
+            <WarningOutlined className="text-amber-400 shrink-0 mt-0.5 text-sm" />
+            <span>
+              6 test cases are currently below benchmark confidence. We recommend retaining Shadow mode until evaluation criteria are fully verified.
+            </span>
           </div>
-        </div>
-      )}
+        }
+        confirmText="Confirm Live"
+        cancelText="Cancel"
+        onConfirm={() => {
+          setReleaseModalOpen(false);
+          void saveDeployment("LIVE");
+        }}
+        onCancel={() => setReleaseModalOpen(false)}
+        extraFooterActions={
+          <Button
+            onClick={() => {
+              setReleaseModalOpen(false);
+              void saveDeployment("SHADOW");
+            }}
+            className="!h-9 !px-3.5 !rounded-lg text-xs !bg-transparent !border-[#242A35] hover:!border-[#343D4C] !text-[#B5BBC5] hover:!text-[#F5F6F8] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+          >
+            Retain Shadow
+          </Button>
+        }
+      />
     </div>
   );
 }
