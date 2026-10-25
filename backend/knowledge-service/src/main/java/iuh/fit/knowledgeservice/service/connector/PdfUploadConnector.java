@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.knowledgeservice.model.ConnectorKind;
 import iuh.fit.knowledgeservice.model.KnowledgeSource;
 import iuh.fit.knowledgeservice.config.KnowledgeApiPaths;
+import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import iuh.fit.knowledgeservice.service.SourceContentUpserter;
 import iuh.fit.knowledgeservice.service.SourceSyncRunService;
 import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
@@ -31,6 +32,7 @@ import java.util.stream.Collectors;
 public class PdfUploadConnector implements SourceConnector {
 
     private final SourceContentUpserter upserter;
+    private final KnowledgeSourceRepository sourceRepository;
     private final SafeHttpFetcher fetcher;
     private final MediaMirrorService mediaMirrorService;
     private final MediaLimits mediaLimits;
@@ -54,10 +56,12 @@ public class PdfUploadConnector implements SourceConnector {
         ImagesSectionResult imagesResult = appendImagesSection(tenantId, source, pdfBytes, text);
         applyOutcome(counters, upserter.upsertPage(tenantId, userId, source, fileUrl, source.getName(),
                 imagesResult.body(), true));
-        if (!imagesResult.assetIds().isEmpty()) {
-            upserter.findContentId(tenantId, source.getId(), fileUrl)
-                    .ifPresent(contentId -> mediaMirrorService.linkAssets(contentId, imagesResult.assetIds()));
-        }
+        upserter.findContentId(tenantId, source.getId(), fileUrl).ifPresent(contentId -> {
+            sourceRepository.updateLastContentId(source.getId(), tenantId, contentId);
+            if (!imagesResult.assetIds().isEmpty()) {
+                mediaMirrorService.linkAssets(contentId, imagesResult.assetIds());
+            }
+        });
         return null;
     }
 

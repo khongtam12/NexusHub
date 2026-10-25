@@ -240,6 +240,7 @@ async def process_info_task(
         recent_messages=recent_messages or [],
         prompt_version_id=bot_version.prompt_version_id,
         policy_version_id=bot_version.policy_version_id,
+        knowledge_generation_id=retrieval_output.knowledge_generation_id,
         model_profile_id=f"{generator_provider.value}:{generator_model}",
         context_budget=ContextBudget(
             total_tokens=settings.generator_context_max_tokens,

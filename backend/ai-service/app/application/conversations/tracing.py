@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 from pydantic import BaseModel
 
 from app.domain.observability.models import SpanType, TraceSpan
+from app.domain.pipeline.guardrail_pre import redact_pii
 from app.infrastructure.observability import trace_store
 from app.infrastructure.llm import gateway as llm_gateway
 
@@ -31,11 +32,25 @@ def summarize(value: Any) -> dict[str, Any] | None:
 def _generation_input_summary(value: Any) -> dict[str, Any]:
     query = str(getattr(value, "query", ""))
     chunks = list(getattr(value, "safe_chunks", []) or [])
+    redacted_query, _ = redact_pii(query)
+    recent_messages = []
+    for message in list(getattr(value, "recent_messages", []) or []):
+        redacted_content, _ = redact_pii(str(message.content))
+        recent_messages.append({"role": message.role, "content": redacted_content})
+    context_budget = getattr(value, "context_budget", None)
     return {
         "queryHash": "sha256:" + hashlib.sha256(query.encode("utf-8")).hexdigest(),
+        "redactedQuery": redacted_query,
         "safeChunkCount": len(chunks),
         "safeChunkIds": [str(chunk.chunk_id) for chunk in chunks],
-        "recentMessageCount": len(getattr(value, "recent_messages", []) or []),
+        "recentMessageCount": len(recent_messages),
+        "recentMessages": recent_messages,
+        "policySummary": list(getattr(value, "policy_summary", []) or []),
+        "contextBudget": context_budget.model_dump(mode="json") if context_budget else None,
+        "fallbackBusinessPrompt": {
+            "persona": getattr(value, "bot_persona", None),
+            "instructions": getattr(value, "tenant_instructions", None),
+        },
         "promptVersionId": str(getattr(value, "prompt_version_id", "") or "") or None,
         "policyVersionId": str(getattr(value, "policy_version_id", "") or "") or None,
         "modelProfileId": getattr(value, "model_profile_id", None),

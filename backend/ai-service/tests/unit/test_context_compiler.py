@@ -155,5 +155,6 @@ async def test_generation_trace_keeps_hashes_and_ids_instead_of_raw_customer_tex
     span = emitted[0]
     serialized = str(span.model_dump(mode="json"))
     assert "customer@example.com" not in serialized
+    assert "[EMAIL]" in serialized
     assert "Câu trả lời riêng tư" not in serialized
     assert span.input_summary["safeChunkIds"] == [str(chunk.chunk_id)]

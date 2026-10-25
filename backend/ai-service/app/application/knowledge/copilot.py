@@ -81,7 +81,12 @@ async def suggest(query: str, tenant_id: UUID) -> CopilotSuggestion:
         if c.chunk_id in safe_ids
     ]
 
-    gen_output = await generation.run(DraftGenerationInput(query=query, safe_chunks=safe_chunks, bot_persona=None))
+    gen_output = await generation.run(DraftGenerationInput(
+        query=query,
+        safe_chunks=safe_chunks,
+        bot_persona=None,
+        knowledge_generation_id=retrieval_output.knowledge_generation_id,
+    ))
     if not gen_output.draft_sentences:
         return _unconfident()
 

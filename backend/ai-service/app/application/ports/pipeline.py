@@ -5,6 +5,7 @@ from enum import Enum
 from typing import Protocol
 
 from app.domain.channels import KnowledgeAudience
+from app.domain.knowledge.generations import KnowledgeIndexGeneration
 from app.application.ports.token_counter import TokenCounterPort
 
 
@@ -49,6 +50,7 @@ class VectorSearchPort(Protocol):
         limit: int,
         audience: KnowledgeAudience | None,
         embedding_profile_id: str | None,
+        document_versions: dict[str, str] | None,
     ) -> list[dict]: ...
 
 
@@ -64,7 +66,14 @@ class LexicalSearchPort(Protocol):
         owner_id: str | None,
         limit: int,
         audience: KnowledgeAudience | None,
+        document_versions: dict[str, str] | None,
     ) -> list[dict]: ...
+
+
+class KnowledgeGenerationPort(Protocol):
+    async def get_active(
+        self, tenant_id: str, embedding_profile_id: str
+    ) -> KnowledgeIndexGeneration | None: ...
 
 
 @dataclass(frozen=True)
@@ -74,6 +83,7 @@ class PipelineDependencies:
     lexical_search: LexicalSearchPort
     embedding_profile_id: str
     token_counter: TokenCounterPort
+    knowledge_generations: KnowledgeGenerationPort | None = None
 
 
 _dependencies: PipelineDependencies | None = None

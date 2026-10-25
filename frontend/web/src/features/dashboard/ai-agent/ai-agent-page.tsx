@@ -7,7 +7,7 @@ import { ConfirmationModal } from "./components/shared/confirmation-modal";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { knowledgeAnalyticsService, type ContentCitationRow } from "@/services/knowledge-analytics.service";
 import { knowledgeGapSuggestionService, type GapSuggestionResponse } from "@/services/knowledge-gap-suggestion.service";
-import { knowledgeSourceService, type SourceResponse } from "@/services/knowledge-source.service";
+import { knowledgeSourceService, type SourcePageResponse } from "@/services/knowledge-source.service";
 import {
   finAiDeploymentService,
   type FinAiChannel,
@@ -37,30 +37,6 @@ const readinessItems: ReadinessItem[] = [
   { id: "release", label: "Connected Channels", detail: "Website Widget enabled", state: "ready", targetTab: "release" },
 ];
 
-const fallbackSources = [
-  { name: "Return & Exchange Policy", type: "Article", updated: "12 mins ago", chunks: 14, status: "Ready", cited: "Enabled" },
-  { name: "Payment & Checkout Guide", type: "PDF", updated: "Today", chunks: 21, status: "Ready", cited: "Enabled" },
-  { name: "Customer FAQ 2026", type: "Website", updated: "2 days ago", chunks: 32, status: "Syncing", cited: "Disabled" },
-  { name: "Service Pricing Matrix", type: "Article", updated: "5 days ago", chunks: 8, status: "Warning", cited: "Disabled" },
-];
-
-function formatRelativeTime(value?: string | null) {
-  if (!value) return "Pending sync";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "Unknown";
-  const minutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60_000));
-  if (minutes < 2) return "Just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}
-
-function sourceStatus(source: SourceResponse): "Ready" | "Syncing" | "Warning" {
-  if (source.syncStatus === "ACTIVE") return "Ready";
-  return source.syncStatus === "BROKEN" ? "Warning" : "Syncing";
-}
-
 export function AIAgentPageFeature() {
   const activeWorkspaceId = useActiveWorkspace();
 
@@ -79,7 +55,7 @@ export function AIAgentPageFeature() {
   const [releaseModalOpen, setReleaseModalOpen] = useState(false);
 
   // Business Data States
-  const [liveSources, setLiveSources] = useState<SourceResponse[] | null>(null);
+  const [sourceSummary, setSourceSummary] = useState<SourcePageResponse | null>(null);
   const [gaps, setGaps] = useState<GapSuggestionResponse[] | null>(null);
   const [citations, setCitations] = useState<ContentCitationRow[] | null>(null);
   const [dataLoadFailed, setDataLoadFailed] = useState(false);
@@ -89,13 +65,13 @@ export function AIAgentPageFeature() {
     let cancelled = false;
 
     Promise.all([
-      knowledgeSourceService.listSources(),
+      knowledgeSourceService.searchSources({ page: 0, size: 1 }),
       knowledgeGapSuggestionService.listSuggestions("NEW"),
       knowledgeAnalyticsService.getContentCitations(),
     ])
-      .then(([nextSources, nextGaps, nextCitations]) => {
+      .then(([nextSourceSummary, nextGaps, nextCitations]) => {
         if (cancelled) return;
-        setLiveSources(nextSources);
+        setSourceSummary(nextSourceSummary);
         setGaps(nextGaps);
         setCitations(nextCitations);
         setDataLoadFailed(false);
@@ -200,19 +176,7 @@ export function AIAgentPageFeature() {
     []
   );
 
-  const sourceRows = useMemo(() => {
-    if (!liveSources) return fallbackSources;
-    return liveSources.map((source) => ({
-      name: source.name,
-      type: source.connectorKind === "PDF_UPLOAD" ? "Document" : source.connectorKind === "WEBSITE_CRAWL" ? "Website" : "GitHub",
-      updated: formatRelativeTime(source.lastSyncedAt),
-      chunks: source.pendingChangeCount,
-      status: sourceStatus(source),
-      cited: source.defaultFinEnabled ? "Enabled" : "Disabled",
-    }));
-  }, [liveSources]);
-
-  const readySourceCount = sourceRows.filter((source) => source.status === "Ready").length;
+  const readySourceCount = sourceSummary?.readySourceCount ?? 0;
 
   const citationCoverage = useMemo(() => {
     if (!citations?.length) return 91;
@@ -280,8 +244,7 @@ export function AIAgentPageFeature() {
 
           {activeTab === "knowledge" && (
             <KnowledgeView
-              sources={sourceRows}
-              readySourceCount={readySourceCount}
+              workspaceId={activeWorkspaceId}
               citationCoverage={citationCoverage}
               gapCount={gapCount}
               gapRows={gapRows}

@@ -23,6 +23,28 @@ export interface SourceResponse {
   pendingChangeCount: number;
 }
 
+export interface SourcePageResponse {
+  items: SourceResponse[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  allSourceCount: number;
+  readySourceCount: number;
+  syncingSourceCount: number;
+  warningSourceCount: number;
+}
+
+export interface SourcePageQuery {
+  q?: string;
+  connectorKind?: ConnectorKind;
+  syncStatus?: SourceSyncStatus;
+  page?: number;
+  size?: number;
+  sort?: string;
+  signal?: AbortSignal;
+}
+
 export interface CreateSourceRequest {
   connectorKind: ConnectorKind;
   name: string;
@@ -110,6 +132,16 @@ class KnowledgeSourceService {
   async listSources(): Promise<SourceResponse[]> {
     const response = await apiClient.get<SourceResponse[]>("/knowledge/sources");
     return response.data || [];
+  }
+
+  async searchSources(query: SourcePageQuery = {}): Promise<SourcePageResponse> {
+    const { signal, ...params } = query;
+    const response = await apiClient.get<SourcePageResponse>("/knowledge/sources/paged", {
+      params,
+      signal,
+      timeout: 15_000,
+    });
+    return response.data;
   }
 
   async syncSource(id: string): Promise<SyncStartedResponse> {

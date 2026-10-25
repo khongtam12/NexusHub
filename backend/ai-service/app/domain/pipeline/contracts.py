@@ -144,6 +144,7 @@ class RetrievedChunk(BaseModel):
 class RetrievalOutput(BaseModel):
     chunks: list[RetrievedChunk]
     reformulate_count: int
+    knowledge_generation_id: UUID | None = None
 
 
 
@@ -189,6 +190,7 @@ class DraftGenerationInput(BaseModel):
     recent_messages: list[ConversationMessage] = Field(default_factory=list)
     prompt_version_id: UUID | None = None
     policy_version_id: UUID | None = None
+    knowledge_generation_id: UUID | None = None
     model_profile_id: str = "generator:unknown"
     context_budget: ContextBudget = Field(default_factory=ContextBudget)
 

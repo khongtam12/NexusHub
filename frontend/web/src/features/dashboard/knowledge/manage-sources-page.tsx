@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button, Modal, Popconfirm, Table, Tag, Tooltip } from "antd";
+import { Button, Modal, Table, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
   ArrowLeftOutlined,
@@ -250,14 +250,14 @@ export function ManageSourcesPage() {
             <Tooltip title="Edit">
               <Button size="small" icon={<EditOutlined />} onClick={() => setEditingSource(source)} />
             </Tooltip>
-            <Popconfirm
-              title="Delete this source?"
-              onConfirm={() => setDeletingSource(source)}
-              okText="Continue"
-              cancelText="Cancel"
-            >
-              <Button size="small" danger icon={<DeleteOutlined />} />
-            </Popconfirm>
+            <Tooltip title="Delete source">
+              <Button
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+                onClick={() => setDeletingSource(source)}
+              />
+            </Tooltip>
           </div>
         ),
     },

@@ -2,8 +2,10 @@ package iuh.fit.knowledgeservice.repository;
 
 import iuh.fit.knowledgeservice.model.ConnectorKind;
 import iuh.fit.knowledgeservice.model.KnowledgeSource;
+import iuh.fit.knowledgeservice.model.SourceSyncStatus;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,8 +15,13 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
-public interface KnowledgeSourceRepository extends JpaRepository<KnowledgeSource, String> {
+public interface KnowledgeSourceRepository extends JpaRepository<KnowledgeSource, String>,
+        JpaSpecificationExecutor<KnowledgeSource> {
     List<KnowledgeSource> findByTenantId(String tenantId);
+
+    long countByTenantId(String tenantId);
+
+    long countByTenantIdAndSyncStatus(String tenantId, SourceSyncStatus syncStatus);
 
     Optional<KnowledgeSource> findByIdAndTenantId(String id, String tenantId);
 
@@ -43,4 +50,15 @@ public interface KnowledgeSourceRepository extends JpaRepository<KnowledgeSource
             """)
     int claimForAutoSync(@Param("id") String id, @Param("now") LocalDateTime now,
             @Param("nextSyncAt") LocalDateTime nextSyncAt);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE KnowledgeSource s
+               SET s.lastContentId = :contentId
+             WHERE s.id = :id
+               AND s.tenantId = :tenantId
+            """)
+    int updateLastContentId(@Param("id") String id, @Param("tenantId") String tenantId,
+            @Param("contentId") String contentId);
 }

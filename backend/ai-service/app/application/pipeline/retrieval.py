@@ -142,6 +142,14 @@ async def _expand_section_context(primary: list[tuple[dict, float, float]]) -> l
 
 async def run(data: RetrievalInput) -> RetrievalOutput:
     dependencies = get_pipeline_dependencies()
+    generation = (
+        await dependencies.knowledge_generations.get_active(
+            str(data.tenant_id), dependencies.embedding_profile_id
+        )
+        if dependencies.knowledge_generations is not None
+        else None
+    )
+    document_versions = generation.document_versions if generation is not None else None
     retrieval_queries = build_retrieval_queries(data.query, data.max_reformulate)
     query_vectors = await asyncio.gather(
         *(dependencies.llm.embed_text(query, EmbeddingTask.QUERY) for query in retrieval_queries)
@@ -156,12 +164,14 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
                 now_ts=data.now_ts.isoformat(), owner_id=owner_id,
                 limit=CANDIDATE_LIMIT, audience=data.audience,
                 embedding_profile_id=dependencies.embedding_profile_id,
+                document_versions=document_versions,
             ),
             dependencies.lexical_search.search(
                 SEARCH_INDEX_NAME, query, tenant_id=str(data.tenant_id),
                 visibility_allowed=[value.value for value in data.visibility_allowed],
                 now_ts=data.now_ts.isoformat(), owner_id=owner_id,
                 limit=CANDIDATE_LIMIT, audience=data.audience,
+                document_versions=document_versions,
             ),
         )
         return vector_results, bm25_results
@@ -207,4 +217,8 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
         for item, score, is_contextual, context_of_chunk_id in result_items
     ]
 
-    return RetrievalOutput(chunks=chunks, reformulate_count=len(retrieval_queries) - 1)
+    return RetrievalOutput(
+        chunks=chunks,
+        reformulate_count=len(retrieval_queries) - 1,
+        knowledge_generation_id=generation.id if generation else None,
+    )

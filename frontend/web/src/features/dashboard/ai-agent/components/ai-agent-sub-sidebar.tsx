@@ -353,7 +353,7 @@ export function AIAgentSubSidebar({
               showInfo={false}
               size="small"
               strokeColor="#8582EA"
-              trailColor="#242A35"
+              railColor="#242A35"
             />
           </div>
 

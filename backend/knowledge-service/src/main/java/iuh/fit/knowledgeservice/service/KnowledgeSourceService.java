@@ -4,8 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.knowledgeservice.client.StorageServiceClient;
 import iuh.fit.knowledgeservice.dto.request.CreateSourceRequest;
+import iuh.fit.knowledgeservice.dto.request.UpdateContentRequest;
 import iuh.fit.knowledgeservice.dto.request.UpdateSourceRequest;
 import iuh.fit.knowledgeservice.dto.response.DeleteSourceResponse;
+import iuh.fit.knowledgeservice.dto.response.SourcePageResponse;
 import iuh.fit.knowledgeservice.dto.response.SourceResponse;
 import iuh.fit.knowledgeservice.dto.response.SyncStartedResponse;
 import iuh.fit.knowledgeservice.mapper.KnowledgeMapper;
@@ -17,6 +19,11 @@ import iuh.fit.knowledgeservice.repository.SourceSyncRunRepository;
 import iuh.fit.knowledgeservice.service.connector.GithubConfig;
 import iuh.fit.knowledgeservice.service.crawl.CrawlConfig;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +32,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
 @Slf4j
@@ -32,6 +41,8 @@ import java.util.concurrent.ThreadLocalRandom;
 public class KnowledgeSourceService {
     static final int MIN_SYNC_INTERVAL_MINUTES = 15;
     static final int MAX_SYNC_INTERVAL_MINUTES = 60 * 24 * 30;
+    private static final Set<String> SOURCE_SORT_FIELDS = Set.of(
+            "name", "createdAt", "lastSyncedAt", "syncStatus");
 
     private final KnowledgeSourceRepository sourceRepository;
     private final KnowledgeContentRepository contentRepository;
@@ -80,19 +91,71 @@ public class KnowledgeSourceService {
     @Transactional(readOnly = true)
     public List<SourceResponse> listSources(String tenantId) {
         return sourceRepository.findByTenantId(tenantId).stream()
-                .map(source -> {
-                    SourceResponse response = mapper.toSourceResponse(source);
-                    response.setPendingChangeCount(
-                            contentRepository.countByTenantIdAndSourceIdAndPendingHashIsNotNull(
-                                    tenantId, source.getId()));
-                    return response;
-                })
+                .map(source -> toSourceResponse(tenantId, source))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public SourcePageResponse searchSources(String tenantId, String q, ConnectorKind connectorKind,
+            SourceSyncStatus syncStatus, int page, int size, String sort) {
+        int safePage = Math.max(0, page);
+        int safeSize = Math.max(1, Math.min(size, 100));
+        Pageable pageable = PageRequest.of(safePage, safeSize, resolveSourceSort(sort));
+
+        Specification<KnowledgeSource> specification = (root, query, builder) -> {
+            var predicate = builder.equal(root.get("tenantId"), tenantId);
+            if (q != null && !q.isBlank()) {
+                predicate = builder.and(predicate,
+                        builder.like(builder.lower(root.get("name")), "%" + q.trim().toLowerCase() + "%"));
+            }
+            if (connectorKind != null) {
+                predicate = builder.and(predicate, builder.equal(root.get("connectorKind"), connectorKind));
+            }
+            if (syncStatus != null) {
+                predicate = builder.and(predicate, builder.equal(root.get("syncStatus"), syncStatus));
+            }
+            return predicate;
+        };
+
+        Page<KnowledgeSource> result = sourceRepository.findAll(specification, pageable);
+        return SourcePageResponse.builder()
+                .items(result.getContent().stream().map(source -> toSourceResponse(tenantId, source)).toList())
+                .page(result.getNumber())
+                .size(result.getSize())
+                .totalElements(result.getTotalElements())
+                .totalPages(result.getTotalPages())
+                .allSourceCount(sourceRepository.countByTenantId(tenantId))
+                .readySourceCount(sourceRepository.countByTenantIdAndSyncStatus(
+                        tenantId, SourceSyncStatus.ACTIVE))
+                .syncingSourceCount(sourceRepository.countByTenantIdAndSyncStatus(
+                        tenantId, SourceSyncStatus.UNVERIFIED))
+                .warningSourceCount(sourceRepository.countByTenantIdAndSyncStatus(
+                        tenantId, SourceSyncStatus.BROKEN))
+                .build();
+    }
+
+    private Sort resolveSourceSort(String rawSort) {
+        String[] parts = rawSort == null ? new String[0] : rawSort.split(",", 2);
+        String field = parts.length > 0 && SOURCE_SORT_FIELDS.contains(parts[0])
+                ? parts[0]
+                : "lastSyncedAt";
+        Sort.Direction direction = parts.length > 1 && "asc".equalsIgnoreCase(parts[1])
+                ? Sort.Direction.ASC
+                : Sort.Direction.DESC;
+        return Sort.by(direction, field).and(Sort.by(Sort.Direction.DESC, "id"));
     }
 
     @Transactional
     public SourceResponse updateSource(String tenantId, String id, UpdateSourceRequest request) {
+        return updateSource(tenantId, id, request, "system");
+    }
+
+    @Transactional
+    public SourceResponse updateSource(String tenantId, String id, UpdateSourceRequest request, String userId) {
         KnowledgeSource source = requireSource(tenantId, id);
+        boolean pdfNameChanged = source.getConnectorKind() == ConnectorKind.PDF_UPLOAD
+                && request.getName() != null
+                && !Objects.equals(source.getName(), request.getName());
         if (request.getName() != null) {
             source.setName(request.getName());
         }
@@ -114,7 +177,35 @@ public class KnowledgeSourceService {
             source.setDefaultCopilotEnabled(request.getDefaultCopilotEnabled());
         }
         applyAutoSyncSettings(source, request.getAutoSyncEnabled(), request.getSyncIntervalMinutes());
-        return mapper.toSourceResponse(sourceRepository.save(source));
+        KnowledgeSource saved = sourceRepository.save(source);
+
+        if (pdfNameChanged) {
+            String actor = userId == null || userId.isBlank() ? "system" : userId;
+            for (KnowledgeContent content : contentRepository.findByTenantIdAndSourceId(tenantId, saved.getId())) {
+                if (!Objects.equals(content.getTitle(), saved.getName())) {
+                    contentService.updateContent(
+                            tenantId,
+                            content.getId(),
+                            UpdateContentRequest.builder()
+                                    .title(saved.getName())
+                                    .build(),
+                            actor);
+                }
+            }
+        }
+
+        return toSourceResponse(tenantId, saved);
+    }
+
+    private SourceResponse toSourceResponse(String tenantId, KnowledgeSource source) {
+        SourceResponse response = mapper.toSourceResponse(source);
+        response.setPendingChangeCount(
+                contentRepository.countByTenantIdAndSourceIdAndPendingHashIsNotNull(tenantId, source.getId()));
+        if (response.getLastContentId() == null) {
+            contentRepository.findFirstByTenantIdAndSourceIdOrderByUpdatedAtDesc(tenantId, source.getId())
+                    .ifPresent(content -> response.setLastContentId(content.getId()));
+        }
+        return response;
     }
 
     private void applyAutoSyncSettings(KnowledgeSource source, Boolean autoSyncEnabled, Integer intervalMinutes) {

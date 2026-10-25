@@ -247,12 +247,16 @@ def build_chunks(
     index_version: str | None = None,
     is_active: bool = True,
     source_image_count: int = 0,
+    source_content_id: str | None = None,
+    source_type: str | None = None,
 ) -> list[KBChunk]:
     now = datetime.now(timezone.utc)
     chunks = [
         KBChunk(
             id=uuid4(),
             document_id=document_id,
+            source_content_id=source_content_id,
+            source_type=source_type,
             tenant_id=tenant_id,
             chunk_index=index,
             content=content,

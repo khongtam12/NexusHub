@@ -31,9 +31,13 @@ Phạm vi bảo vệ tập trung vào agent trả lời từ Knowledge. Tool th�
 > switch, kiểm tra lại ngay trước delivery và audit thay đổi deployment. Phase 5D đang triển
 > khai; lát cắt Context Compiler đầu tiên đã có Core System Prompt versioned, budget theo
 > section, delimiter `UNTRUSTED_KNOWLEDGE`, prompt hash và component metadata trong trace.
-> Recent conversation đã được nối theo budget và loại bỏ internal note. Generation-level
-> active index pointer, context reconstruction API và prompt-injection detection sâu hơn
-> vẫn là công việc tiếp theo của Phase 5D.
+> Recent conversation đã được nối theo budget và loại bỏ internal note. Guardrail đầu vào
+> và GuardrailMid đã phát hiện prompt injection trong câu hỏi lẫn retrieved chunks.
+> Knowledge Generation Registry hiện quản lý manifest `document_id -> index_version`,
+> active pointer theo tenant/embedding profile và rollback không cần re-index; generation ID
+> cũng được đưa vào prompt hash/trace. Context Reconstruction API đã tái dựng context theo
+> component version, snapshot câu hỏi/lịch sử đã che PII và Knowledge Generation; kết quả được
+> đối chiếu với `promptHash`, còn trace cũ thiếu dữ liệu được trả về rõ ràng ở trạng thái `PARTIAL`.
 >
 > Token accounting đã được chuẩn hóa theo provider/model: OpenAI dùng local `tiktoken`
 > khi khả dụng; Gemini/Anthropic dùng local conservative profile để không gửi prompt thêm
@@ -51,7 +55,7 @@ Phạm vi bảo vệ tập trung vào agent trả lời từ Knowledge. Tool th�
 | UI Prompt/Policy | Đang hoàn thiện tích hợp runtime |
 | Test Lab đơn lẻ, feedback và Golden Draft | Đã có nền tảng |
 | Golden Suite chạy batch và Release Gate | Chưa có |
-| Core trace, index generation và kill switch | Chưa hoàn chỉnh |
+| Core trace, index generation và kill switch | Đã có nền tảng, API reconstruction và UI rollback generation |
 | Shadow mode, takeover lock và canary | Chưa có |
 | Short-term memory có summary | Chưa có |
 | Exact verified cache | Có thiết kế/nền tảng, cần hoàn thiện điều kiện an toàn và đo lường |

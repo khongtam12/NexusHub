@@ -35,6 +35,9 @@ public interface KnowledgeContentRepository extends JpaRepository<KnowledgeConte
 
     List<KnowledgeContent> findByTenantIdAndSourceId(String tenantId, String sourceId);
 
+    Optional<KnowledgeContent> findFirstByTenantIdAndSourceIdOrderByUpdatedAtDesc(
+            String tenantId, String sourceId);
+
     Optional<KnowledgeContent> findByTenantIdAndSourceIdAndExternalRef(
             String tenantId, String sourceId, String externalRef);
 

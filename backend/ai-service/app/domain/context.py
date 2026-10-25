@@ -27,6 +27,7 @@ class ContextComponentVersions(BaseModel):
     business_prompt_version_id: UUID | None = None
     policy_version_id: UUID | None = None
     knowledge_index_versions: list[str] = Field(default_factory=list)
+    knowledge_generation_id: UUID | None = None
     model_profile_id: str
 
 

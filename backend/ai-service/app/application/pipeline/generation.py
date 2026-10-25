@@ -54,6 +54,7 @@ def _compile(data: DraftGenerationInput) -> CompiledContext:
             business_prompt_version_id=data.prompt_version_id,
             policy_version_id=data.policy_version_id,
             knowledge_index_versions=knowledge_versions,
+            knowledge_generation_id=data.knowledge_generation_id,
             model_profile_id=data.model_profile_id,
         ),
         budget=data.context_budget,

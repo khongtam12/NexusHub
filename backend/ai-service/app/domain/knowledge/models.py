@@ -34,6 +34,8 @@ class MediaReference(BaseModel):
 class KBChunk(BaseModel):
     id: UUID
     document_id: UUID
+    source_content_id: str | None = None
+    source_type: str | None = None
     tenant_id: UUID
     chunk_index: int
     content: str
@@ -62,4 +64,3 @@ class KBChunk(BaseModel):
     is_active: bool = True
     source_image_count: int = 0
     media_references: list[MediaReference] = Field(default_factory=list)
-

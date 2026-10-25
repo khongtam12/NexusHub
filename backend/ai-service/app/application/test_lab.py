@@ -95,6 +95,7 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
         ],
         prompt_version_id=prompt_version_id,
         policy_version_id=policy_version_id,
+        knowledge_generation_id=found.knowledge_generation_id,
         model_profile_id=f"{generator_provider.value}:{generator_model}",
         context_budget=ContextBudget(
             total_tokens=settings.generator_context_max_tokens,
