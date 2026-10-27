@@ -164,7 +164,7 @@ export function EndpointRoutingTable({
         <Alert
           type="warning"
           showIcon
-          message="Channel Synchronization Alert"
+          title="Channel Synchronization Alert"
           description="Connected channels could not be loaded. Per-channel controls are temporarily unavailable."
           className="!rounded-lg !border-amber-500/30 !bg-amber-500/10 !text-amber-200"
         />

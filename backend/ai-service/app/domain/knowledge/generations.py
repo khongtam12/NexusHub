@@ -26,6 +26,7 @@ class KnowledgeSourceSnapshot(BaseModel):
     source_content_id: str | None = None
     title: str
     source_type: str | None = None
+    source_version: str | None = None
     index_version: str
     searchable_section_count: int = Field(default=0, ge=0)
 

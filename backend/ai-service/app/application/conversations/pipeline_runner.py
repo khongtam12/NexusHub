@@ -362,6 +362,20 @@ async def run_pipeline(
             TurnPatch(status=TurnStatus.CANCELLED, ended_at=_now()),
         )
         return
+    # A human may have taken ownership while the model was generating. Re-read
+    # the conversation immediately before delivery and suppress stale AI output.
+    latest_conversation = await external_services.get_conversation(conversation_id, str(tenant_id))
+    latest_status = (latest_conversation.get("data") or {}).get("status")
+    required_status = "BOT_HANDLED" if deployment.customer_visible else "AGENT_HANDLED"
+    if latest_status != required_status:
+        logger.info(
+            "delivery suppressed after ownership changed turn_id=%s status=%s",
+            turn_id, latest_status,
+        )
+        await conversation_state_store.update_turn(
+            turn_id, tenant_id, TurnPatch(status=TurnStatus.CANCELLED, ended_at=_now())
+        )
+        return
     direction = (
         "OUTBOUND"
         if deployment.customer_visible and current_mode == DeploymentMode.LIVE

@@ -1,231 +1,197 @@
-﻿"use client";
+"use client";
 
-import { useState } from "react";
-import {
-  HelpCircle,
-  UserCheck,
-  Inbox,
-  Plus,
-  Check,
-  Sparkles,
-} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Alert, Button, Input, InputNumber, Skeleton, Switch } from "antd";
+import { Check, CircleAlert, Inbox, Route, ShieldCheck, UserRoundCheck } from "lucide-react";
 
-export function HandoffView() {
-  const [clarifyMinConfidence] = useState(75);
-  const [handoffAfterAttempts] = useState(2);
+import { toast } from "@/components/ui/toast";
+import type { ChannelResponse } from "@/services/channel.service";
+import { finAiHandoffService } from "@/services/fin-ai-handoff.service";
+import { conversationService } from "@/services/conversation.service";
 
-  const [clarifyRules] = useState([
-    {
-      title: "Missing entity or order identifier",
-      desc: "If the customer requests return or shipping status without an order ID or phone number, prompt for clarification first.",
-    },
-    {
-      title: "Multiple matching policy provisions",
-      desc: "Ask the customer to clarify product category before retrieving specific policy terms.",
-    },
-    {
-      title: "Confidence score below 75%",
-      desc: "Agent provides tentative answer with clarification prompt rather than confident assertion.",
-    },
-  ]);
+interface HandoffViewProps {
+  workspaceId?: string | null;
+  channels: ChannelResponse[];
+}
 
-  const [handoffTriggers] = useState([
-    {
-      title: "Explicit human agent request",
-      desc: "Customer specifically asks to speak with a human support representative.",
-      tag: "Direct",
-    },
-    {
-      title: "Repeated customer frustration or negative sentiment",
-      desc: "Detected frustration sentiment twice consecutively during session.",
-      tag: "Sentiment",
-    },
-    {
-      title: "No primary knowledge match after 1 clarification attempt",
-      desc: "Avoid repetitive generic replies by escalating quickly to a specialist.",
-      tag: "Knowledge",
-    },
-    {
-      title: "Sensitive topics: Legal claims, security, or large refunds",
-      desc: "Immediate bypass of AI response to protect organizational compliance.",
-      tag: "Security",
-    },
-  ]);
+const safeguards = [
+  ["Low-confidence answer", "Clarify first, then hand over when the retry limit is reached."],
+  ["No grounded knowledge", "Transfer instead of inventing an answer without verified sources."],
+  ["Safety or policy boundary", "Route restricted and sensitive requests to a person."],
+  ["Repeated unresolved tasks", "Stop the bot loop when every task requires escalation."],
+] as const;
 
-  const [targetInbox, setTargetInbox] = useState("general");
-  const [autoSummary, setAutoSummary] = useState(true);
+function targetInbox(channel: ChannelResponse): string | null {
+  const value = (channel.config as Record<string, unknown> | undefined)?.targetInboxId;
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+export function HandoffView({ workspaceId, channels }: HandoffViewProps) {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [configured, setConfigured] = useState(false);
+  const [maxAttempts, setMaxAttempts] = useState(2);
+  const [attachSummary, setAttachSummary] = useState(true);
+  const [customerMessageEnabled, setCustomerMessageEnabled] = useState(true);
+  const [customerMessage, setCustomerMessage] = useState(
+    "Tôi đang chuyển bạn tới nhân viên hỗ trợ. Vui lòng chờ trong giây lát.",
+  );
+  const [inboxNames, setInboxNames] = useState<Record<string, string>>({});
+  const [loadFailed, setLoadFailed] = useState(false);
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    let cancelled = false;
+    finAiHandoffService.get()
+      .then((result) => {
+        if (cancelled) return;
+        setConfigured(result.configured);
+        setMaxAttempts(result.max_clarification_attempts);
+        setAttachSummary(result.attach_conversation_summary);
+        setCustomerMessageEnabled(result.customer_message_enabled);
+        setCustomerMessage(result.customer_message);
+        setLoadFailed(false);
+      })
+      .catch(() => { if (!cancelled) setLoadFailed(true); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [workspaceId]);
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    let cancelled = false;
+    conversationService.getInboxesByTenant(workspaceId)
+      .then((inboxes) => {
+        if (cancelled) return;
+        setInboxNames(Object.fromEntries(inboxes.map((inbox) => [inbox.id, inbox.name])));
+      })
+      .catch(() => { if (!cancelled) setInboxNames({}); });
+    return () => { cancelled = true; };
+  }, [workspaceId]);
+
+  const routedCount = useMemo(
+    () => channels.filter((channel) => channel.isActive && targetInbox(channel)).length,
+    [channels],
+  );
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const result = await finAiHandoffService.update(
+        maxAttempts, attachSummary, customerMessageEnabled, customerMessage,
+      );
+      setConfigured(result.configured);
+      toast.success("Handoff safeguards saved.");
+    } catch {
+      toast.error("Handoff safeguards could not be saved.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="p-8"><Skeleton active paragraph={{ rows: 8 }} /></div>;
+  }
 
   return (
-    <div className="space-y-6 p-6 sm:p-8 max-w-7xl font-sans text-[#B5BBC5]">
-      {/* Page Heading */}
-      <div className="flex flex-col gap-4 border-b border-[#1f212e] pb-5 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-6 p-6 sm:p-8 max-w-7xl text-[#B5BBC5]">
+      <div className="flex flex-col gap-4 border-b border-[#242A35] pb-5 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <div className="text-xs font-medium text-[#8B93A1]">
-            Escalation & Safety
-          </div>
-          <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#F5F6F8] sm:text-2xl">
-            Clarification & Handoff Safeguards
-          </h1>
-          <p className="mt-1.5 max-w-2xl text-xs sm:text-sm text-[#B5BBC5]">
-            Define boundary guardrails: when to clarify, when to transfer to staff, and target routing inboxes.
+          <h1 className="text-2xl font-bold tracking-tight text-[#F5F6F8]">Human handoff</h1>
+          <p className="mt-1 max-w-2xl text-sm leading-relaxed">
+            Control when Fin stops clarifying and what context the receiving support team gets.
           </p>
         </div>
-
-        <button className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DCE6F2] px-4 text-xs font-semibold text-[#090a0d] transition hover:bg-[#EBF1F7] cursor-pointer shadow-xs active:scale-98">
-          <Plus className="h-3.5 w-3.5" />
-          <span>New Rule</span>
-        </button>
+        <div className="flex items-center gap-3">
+          <span className={`rounded-full border px-2.5 py-1 text-xs ${configured ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-amber-500/30 bg-amber-500/10 text-amber-300"}`}>
+            {configured ? "Configured" : "Setup required"}
+          </span>
+          <Button type="primary" loading={saving} onClick={() => void save()} className="!bg-[#6F6BEF]">
+            Save safeguards
+          </Button>
+        </div>
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
-        {/* Section 1: Clarification Rules */}
-        <section className="rounded-xl border border-[#1f212e] bg-[#12131a] p-5 sm:p-6 shadow-xs space-y-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#1f212e] bg-[#0d0e12] text-[#DCE6F2]">
-              <HelpCircle className="h-4 w-4" />
-            </div>
+      {loadFailed && <Alert type="error" showIcon title="Handoff settings could not be loaded. Existing runtime defaults are shown." />}
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.72fr)]">
+        <section className="rounded-xl border border-[#242A35] bg-[#141820] p-5 sm:p-6">
+          <div className="flex items-start gap-3">
+            <Route className="mt-0.5 h-5 w-5 text-[#8F8CF4]" />
             <div>
-              <h2 className="text-sm font-semibold text-[#F5F6F8]">1. Clarification Triggers</h2>
-              <p className="text-xs text-[#8B93A1]">Conditions requiring proactive customer inquiry</p>
+              <h2 className="text-sm font-semibold text-[#F5F6F8]">Clarification limit</h2>
+              <p className="mt-1 text-xs leading-5 text-[#929AA8]">After this many clarification replies, Fin transfers the conversation instead of asking again.</p>
             </div>
           </div>
-
-          <div className="space-y-2.5">
-            {clarifyRules.map((rule) => (
-              <div
-                key={rule.title}
-                className="rounded-lg border border-[#1f212e] bg-[#0d0e12] p-3.5 flex items-start gap-3 hover:bg-[#181a24]/50 transition"
-              >
-                <div className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                  <Check className="h-2.5 w-2.5" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs sm:text-sm font-semibold text-[#F5F6F8]">{rule.title}</div>
-                  <div className="mt-1 text-xs leading-relaxed text-[#B5BBC5]">{rule.desc}</div>
-                </div>
-                <button className="text-xs font-semibold text-[#DCE6F2] hover:text-white transition cursor-pointer">Edit</button>
-              </div>
-            ))}
+          <div className="mt-5 flex items-center justify-between rounded-lg border border-[#2A303C] bg-[#0D1016] p-4">
+            <div>
+              <div className="text-sm font-medium text-[#F5F6F8]">Maximum clarification attempts</div>
+              <div className="mt-1 text-xs text-[#7F8795]">Set 0 to transfer immediately when evidence is insufficient.</div>
+            </div>
+            <InputNumber min={0} max={5} value={maxAttempts} onChange={(value) => setMaxAttempts(value ?? 0)} className="w-20" />
           </div>
 
-          <div className="pt-3 border-t border-[#1f212e]/60 flex items-center justify-between text-xs text-[#8B93A1]">
-            <span>Minimum confidence threshold for direct answers:</span>
-            <span className="font-mono text-[#DCE6F2] font-semibold">&gt;= {clarifyMinConfidence}%</span>
+          <div className="mt-4 flex items-center justify-between gap-5 rounded-lg border border-[#2A303C] bg-[#0D1016] p-4">
+            <div>
+              <div className="flex items-center gap-2 text-sm font-medium text-[#F5F6F8]"><UserRoundCheck className="h-4 w-4" /> Attach AI transfer summary</div>
+              <div className="mt-1 text-xs leading-5 text-[#7F8795]">Include the customer question, handoff reason, and task outcomes in the internal inbox note.</div>
+            </div>
+            <Switch checked={attachSummary} onChange={setAttachSummary} />
+          </div>
+
+          <div className="mt-4 rounded-lg border border-[#2A303C] bg-[#0D1016] p-4">
+            <div className="flex items-start justify-between gap-5">
+              <div>
+                <div className="text-sm font-medium text-[#F5F6F8]">Notify the customer</div>
+                <div className="mt-1 text-xs leading-5 text-[#7F8795]">Send one public message after Fin locks the conversation for human support.</div>
+              </div>
+              <Switch checked={customerMessageEnabled} onChange={setCustomerMessageEnabled} />
+            </div>
+            <Input.TextArea
+              className="mt-3"
+              rows={3}
+              maxLength={500}
+              disabled={!customerMessageEnabled}
+              value={customerMessage}
+              onChange={(event) => setCustomerMessage(event.target.value)}
+              aria-label="Customer handoff message"
+            />
           </div>
         </section>
 
-        {/* Section 2: Handoff Triggers */}
-        <section className="rounded-xl border border-[#1f212e] bg-[#12131a] p-5 sm:p-6 shadow-xs space-y-4">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#1f212e] bg-[#0d0e12] text-[#DCE6F2]">
-              <UserCheck className="h-4 w-4" />
-            </div>
+        <section className="rounded-xl border border-[#242A35] bg-[#141820] p-5 sm:p-6">
+          <div className="flex items-start gap-3">
+            <ShieldCheck className="mt-0.5 h-5 w-5 text-[#8F8CF4]" />
             <div>
-              <h2 className="text-sm font-semibold text-[#F5F6F8]">2. Escalation & Handoff Triggers</h2>
-              <p className="text-xs text-[#8B93A1]">Thresholds that immediately route to human agents</p>
+              <h2 className="text-sm font-semibold text-[#F5F6F8]">Built-in transfer safeguards</h2>
+              <p className="mt-1 text-xs text-[#929AA8]">These protections are enforced by the answer pipeline.</p>
             </div>
           </div>
-
-          <div className="space-y-2.5">
-            {handoffTriggers.map((trig) => (
-              <div
-                key={trig.title}
-                className="rounded-lg border border-[#1f212e] bg-[#0d0e12] p-3.5 flex items-start gap-3 hover:bg-[#181a24]/50 transition"
-              >
-                <span className="rounded-md border border-[#1f212e] bg-[#12131a] px-2 py-0.5 text-[11px] font-mono text-[#B5BBC5] shrink-0 mt-0.5">
-                  {trig.tag}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs sm:text-sm font-semibold text-[#F5F6F8]">{trig.title}</div>
-                  <div className="mt-1 text-xs leading-relaxed text-[#B5BBC5]">{trig.desc}</div>
-                </div>
-                <button className="text-xs font-semibold text-[#DCE6F2] hover:text-white transition cursor-pointer">Edit</button>
+          <div className="mt-4 space-y-3">
+            {safeguards.map(([title, description]) => (
+              <div key={title} className="flex gap-3 border-t border-[#242A35] pt-3 first:border-0 first:pt-0">
+                <Check className="mt-0.5 h-4 w-4 shrink-0 text-[#2CC9A1]" />
+                <div><div className="text-xs font-semibold text-[#E7E9ED]">{title}</div><p className="mt-0.5 text-[11px] leading-4 text-[#7F8795]">{description}</p></div>
               </div>
             ))}
-          </div>
-
-          <div className="pt-3 border-t border-[#1f212e]/60 flex items-center justify-between text-xs text-[#8B93A1]">
-            <span>Max retry attempts before handoff:</span>
-            <span className="font-mono text-[#DCE6F2] font-semibold">{handoffAfterAttempts} turns</span>
           </div>
         </section>
       </div>
 
-      {/* Section 3: Target Inboxes */}
-      <section className="rounded-xl border border-[#1f212e] bg-[#12131a] p-5 sm:p-6 shadow-xs space-y-4">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#1f212e] bg-[#0d0e12] text-[#DCE6F2]">
-            <Inbox className="h-4 w-4" />
-          </div>
-          <div>
-            <h2 className="text-sm font-semibold text-[#F5F6F8]">3. Target Team Inboxes</h2>
-            <p className="text-xs text-[#8B93A1]">Select where escalated conversations should land</p>
-          </div>
+      <section className="overflow-hidden rounded-xl border border-[#242A35] bg-[#141820]">
+        <div className="flex items-center justify-between border-b border-[#242A35] p-5 sm:px-6">
+          <div className="flex items-start gap-3"><Inbox className="mt-0.5 h-5 w-5 text-[#8F8CF4]" /><div><h2 className="text-sm font-semibold text-[#F5F6F8]">Channel inbox routing</h2><p className="mt-1 text-xs text-[#929AA8]">Handoffs stay in the team inbox already assigned to each channel.</p></div></div>
+          <span className="text-xs text-[#929AA8]">{routedCount}/{channels.filter((channel) => channel.isActive).length} active channels ready</span>
         </div>
-
-        <div className="grid gap-3.5 sm:grid-cols-3">
-          {[
-            {
-              id: "general",
-              title: "General Support Inbox",
-              desc: "Tier 1 triage team handles unclassified inbound escalations.",
-              active: targetInbox === "general",
-            },
-            {
-              id: "tier2",
-              title: "Tier 2 Technical Support",
-              desc: "Automatic routing for software bugs and API integration errors.",
-              active: targetInbox === "tier2",
-            },
-            {
-              id: "sales",
-              title: "Sales & Account Executive",
-              desc: "Direct handover for pricing requests and enterprise demo leads.",
-              active: targetInbox === "sales",
-            },
-          ].map((inbox) => (
-            <button
-              key={inbox.id}
-              onClick={() => setTargetInbox(inbox.id)}
-              className={`rounded-lg border p-4 text-left transition cursor-pointer ${
-                inbox.active
-                  ? "border-[#DCE6F2] bg-[#181a24] text-[#F5F6F8] shadow-xs"
-                  : "border-[#1f212e] bg-[#0d0e12] text-[#B5BBC5] hover:border-[#8B93A1] hover:bg-[#181a24]/50"
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className={`text-xs sm:text-sm font-semibold ${inbox.active ? "text-[#F5F6F8]" : "text-[#B5BBC5]"}`}>
-                  {inbox.title}
-                </span>
-                {inbox.active && <Check className="h-4 w-4 text-[#DCE6F2]" />}
-              </div>
-              <p className="mt-2 text-xs leading-relaxed text-[#8B93A1]">{inbox.desc}</p>
-            </button>
-          ))}
-        </div>
-
-        {/* Auto Summary Option */}
-        <div className="pt-3.5 border-t border-[#1f212e]/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2.5">
-            <Sparkles className="h-4 w-4 text-[#DCE6F2]" />
-            <div>
-              <div className="font-semibold text-[#F5F6F8]">Attach AI Conversation Summary on Transfer</div>
-              <div className="text-xs text-[#8B93A1]">
-                Automatically summarize customer issues and attempted knowledge lookups for the receiving staff agent.
-              </div>
-            </div>
+        {channels.length ? (
+          <div className="divide-y divide-[#242A35]">
+            {channels.map((channel) => {
+              const inboxId = targetInbox(channel);
+              const ready = channel.isActive && Boolean(inboxId);
+              return <div key={channel.id} className="grid gap-2 px-5 py-4 sm:grid-cols-[1fr_170px_1.2fr] sm:items-center sm:px-6"><div><div className="text-sm font-medium text-[#F5F6F8]">{channel.displayName}</div><div className="mt-0.5 text-xs text-[#7F8795]">{channel.channelType.replaceAll("_", " ")}</div></div><div className={`flex items-center gap-1.5 text-xs ${ready ? "text-emerald-300" : "text-amber-300"}`}>{ready ? <Check className="h-3.5 w-3.5" /> : <CircleAlert className="h-3.5 w-3.5" />}{ready ? "Ready" : channel.isActive ? "Inbox missing" : "Channel inactive"}</div><div className="truncate text-xs text-[#929AA8]">{inboxId ? (inboxNames[inboxId] ?? "Assigned team inbox") : "Assign an inbox in Channel settings"}</div></div>;
+            })}
           </div>
-          <button
-            onClick={() => setAutoSummary(!autoSummary)}
-            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition cursor-pointer active:scale-98 ${
-              autoSummary
-                ? "border-[#DCE6F2] bg-[#DCE6F2] text-[#090a0d]"
-                : "border-[#1f212e] bg-[#181a24] text-[#8B93A1] hover:text-[#F5F6F8]"
-            }`}
-          >
-            {autoSummary ? "Active (ON)" : "Disabled (OFF)"}
-          </button>
-        </div>
+        ) : <div className="p-8 text-center text-sm text-[#7F8795]">Connect a channel before enabling customer-facing handoff.</div>}
       </section>
     </div>
   );

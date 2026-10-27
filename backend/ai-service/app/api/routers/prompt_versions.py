@@ -34,7 +34,9 @@ async def _bot_id(tenant_id: UUID) -> UUID:
 @router.get("", response_model=list[PromptVersionResponse])
 async def list_prompt_versions(
     x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
 ) -> list[PromptVersion]:
+    _require_editor(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
     versions = await prompt_store.list_versions(tenant_id, await _bot_id(tenant_id))
     return versions

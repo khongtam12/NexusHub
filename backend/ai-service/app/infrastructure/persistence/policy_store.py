@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from pymongo import AsyncMongoClient, DESCENDING, ReturnDocument
+from pymongo import ASCENDING, AsyncMongoClient, DESCENDING, ReturnDocument
 from pymongo.errors import PyMongoError
 
 from app.config.settings import settings
@@ -18,6 +18,7 @@ from app.domain.policy import PolicyVersion, PolicyVersionStatus
 
 _client = AsyncMongoClient(settings.mongo_uri_trace)
 _collection = _client.get_default_database().get_collection("policy_versions")
+_audit = _client.get_default_database().get_collection("policy_version_audit")
 
 
 def _now() -> datetime:
@@ -32,6 +33,29 @@ def _model(document: dict) -> PolicyVersion:
 
 async def close() -> None:
     await _client.close()
+
+
+async def ensure_indexes() -> None:
+    await _collection.create_index(
+        [("tenant_id", ASCENDING), ("bot_version_id", ASCENDING), ("version", DESCENDING)],
+        unique=True,
+    )
+    await _audit.create_index(
+        [("tenant_id", ASCENDING), ("created_at", DESCENDING)]
+    )
+
+
+async def _record_audit(
+    *, tenant_id: UUID, bot_version_id: UUID, action: str,
+    resource_id: UUID, actor: str, reason: str | None = None,
+    previous_id: str | None = None,
+) -> None:
+    await _audit.insert_one({
+        "id": str(uuid4()), "tenant_id": str(tenant_id),
+        "bot_version_id": str(bot_version_id), "action": action,
+        "resource_id": str(resource_id), "previous_id": previous_id,
+        "actor": actor, "reason": reason, "created_at": _now(),
+    })
 
 
 async def list_versions(tenant_id: UUID, bot_version_id: UUID) -> list[PolicyVersion]:
@@ -67,6 +91,12 @@ async def create_draft(
         created_by=created_by, updated_by=created_by, created_at=now, updated_at=now, rollback_of=rollback_of,
     )
     await _collection.insert_one(record.model_dump(mode="json"))
+    await _record_audit(
+        tenant_id=tenant_id, bot_version_id=bot_version_id,
+        action="ROLLBACK_DRAFT_CREATED" if rollback_of else "DRAFT_CREATED",
+        resource_id=record.id, actor=created_by, reason=note,
+        previous_id=str(rollback_of) if rollback_of else None,
+    )
     return record
 
 
@@ -93,6 +123,10 @@ async def publish(tenant_id: UUID, bot_version_id: UUID, policy_version_id: UUID
     if not draft:
         return None
     now = _now()
+    previous = await _collection.find_one(
+        {"tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id), "status": "PUBLISHED"},
+        projection={"id": 1},
+    )
     await _collection.update_many(
         {"tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id), "status": "PUBLISHED"},
         {"$set": {"status": "ARCHIVED", "updated_at": now}},
@@ -100,6 +134,11 @@ async def publish(tenant_id: UUID, bot_version_id: UUID, policy_version_id: UUID
     await _collection.update_one(
         {"id": str(policy_version_id)},
         {"$set": {"status": "PUBLISHED", "published_at": now, "published_by": actor, "updated_by": actor, "updated_at": now}},
+    )
+    await _record_audit(
+        tenant_id=tenant_id, bot_version_id=bot_version_id, action="PUBLISHED",
+        resource_id=policy_version_id, actor=actor,
+        previous_id=previous.get("id") if previous else None,
     )
     return await get_version(tenant_id, bot_version_id, policy_version_id)
 

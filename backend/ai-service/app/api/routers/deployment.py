@@ -6,8 +6,10 @@ from fastapi import APIRouter, Header, HTTPException
 
 from app.api.dependencies import require_tenant_id
 from app.application import deployment_control
+from app.application import release_preflight
 from app.bot_version import get_active_bot_version
 from app.config.settings import settings
+from app.domain.deployment import DeploymentSettings
 from app.application.ports.channel_directory import ChannelDirectoryUnavailableError
 from app.api.contracts.deployment import DeploymentSettingsResponse, UpdateDeploymentSettingsRequest
 
@@ -32,7 +34,9 @@ async def _bot_id(tenant_id: UUID) -> UUID:
 @router.get("", response_model=DeploymentSettingsResponse)
 async def read_deployment(
     x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
 ) -> DeploymentSettingsResponse:
+    _require_editor(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
     current = await deployment_control.get_settings(tenant_id, await _bot_id(tenant_id))
     return DeploymentSettingsResponse(**current.model_dump(), global_enabled=settings.fin_ai_global_enabled)
@@ -47,10 +51,35 @@ async def update_deployment(
 ) -> DeploymentSettingsResponse:
     tenant_id = require_tenant_id(x_tenant_id)
     _require_editor(x_user_role)
+    bot_version_id = await _bot_id(tenant_id)
+    requests_live = (
+        request.mode.value != "OFF"
+        and (
+            request.mode.value == "LIVE"
+            or any(mode.value == "LIVE" for mode in request.channel_type_modes.values())
+            or any(mode.value == "LIVE" for mode in request.channel_modes.values())
+        )
+    )
+    if requests_live:
+        proposed_deployment = DeploymentSettings(
+            tenant_id=tenant_id,
+            bot_version_id=bot_version_id,
+            mode=request.mode,
+            channel_type_modes=request.channel_type_modes,
+            channel_modes=request.channel_modes,
+        )
+        preflight = await release_preflight.status(
+            tenant_id, bot_version_id, proposed_deployment
+        )
+        if not preflight["ready"]:
+            raise HTTPException(
+                status_code=409,
+                detail={"code": "PREFLIGHT_FAILED", **preflight},
+            )
     try:
         current = await deployment_control.update_settings(
             tenant_id,
-            await _bot_id(tenant_id),
+            bot_version_id,
             request.mode,
             request.channel_type_modes,
             request.channel_modes,

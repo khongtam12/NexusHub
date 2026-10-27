@@ -38,6 +38,9 @@ async def resolve_mode(
     except Exception:
         logger.exception("deployment lookup failed; failing closed tenant_id=%s", tenant_id)
         return DeploymentMode.OFF
+    # Tenant OFF is an emergency halt and must dominate every saved override.
+    if deployment.mode is DeploymentMode.OFF:
+        return DeploymentMode.OFF
     channel = ChannelType.parse(channel_type)
     normalized_channel_id = (channel_id or "").strip()
     if normalized_channel_id and normalized_channel_id in deployment.channel_modes:

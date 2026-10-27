@@ -1,85 +1,57 @@
 "use client";
 
 import React from "react";
-import { Button } from "antd";
-import {
-  CheckCircleOutlined,
-  WarningOutlined,
-  RightOutlined,
-  ArrowRightOutlined,
-} from "@ant-design/icons";
+import { Button, Skeleton } from "antd";
+import { ArrowRightOutlined, CheckCircleOutlined, ReloadOutlined, WarningOutlined } from "@ant-design/icons";
+
+import type { AgentTab } from "../../types";
+import type { FinAiReleasePreflight } from "@/services/fin-ai-release.service";
 
 interface ReleaseGatesChecklistProps {
-  benchmarkPassed: number;
-  benchmarkTotal: number;
-  benchmarkPending: number;
-  onOpenTestLab: () => void;
+  preflight: FinAiReleasePreflight | null;
+  loading: boolean;
+  onRetry: () => void;
+  onOpenGate: (tab: AgentTab) => void;
 }
 
-export function ReleaseGatesChecklist({
-  benchmarkPassed,
-  benchmarkTotal,
-  benchmarkPending,
-  onOpenTestLab,
-}: ReleaseGatesChecklistProps) {
+export function ReleaseGatesChecklist({ preflight, loading, onRetry, onOpenGate }: ReleaseGatesChecklistProps) {
   return (
     <section className="rounded-lg border border-[#242A35] bg-[#141820] p-6 space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-[#242A35]">
+      <div className="flex flex-col gap-3 border-b border-[#242A35] pb-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-base font-semibold text-[#F5F6F8]">Pre-flight release gates</h2>
-          <p className="text-xs text-[#B5BBC5]">
-            System readiness conditions verified before promoting to live customer traffic.
-          </p>
+          <p className="text-xs text-[#B5BBC5]">Live mode unlocks only when every required check passes.</p>
         </div>
-        <Button
-          type="link"
-          icon={<RightOutlined />}
-          iconPosition="end"
-          onClick={onOpenTestLab}
-          className="!text-[#8582EA] hover:!text-[#a2a0f0] font-medium !p-0 self-start sm:self-auto text-xs"
-        >
-          Review evaluation suite
+        <Button type="text" icon={<ReloadOutlined />} loading={loading} onClick={onRetry} className="!text-[#B5BBC5] self-start sm:self-auto">
+          Check again
         </Button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="flex items-center gap-2.5 rounded-lg border border-[#242A35]/60 bg-[#0B0D12]/50 p-3 text-xs">
-          <CheckCircleOutlined className="text-[#2CC9A1] text-base shrink-0" />
-          <span className="text-[#F5F6F8] font-medium">Knowledge grounding synced</span>
-        </div>
-
-        <div className="flex items-center gap-2.5 rounded-lg border border-[#242A35]/60 bg-[#0B0D12]/50 p-3 text-xs">
-          <CheckCircleOutlined className="text-[#2CC9A1] text-base shrink-0" />
-          <span className="text-[#F5F6F8] font-medium">System instructions locked</span>
-        </div>
-
-        {/* 18 of 24 benchmark tests: Interactive warning gate */}
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={onOpenTestLab}
-          onKeyDown={(e) => e.key === "Enter" && onOpenTestLab()}
-          className="flex items-center justify-between rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs cursor-pointer hover:bg-amber-500/15 hover:border-amber-500/40 transition-colors duration-150 ease-out select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] focus-visible:ring-offset-2 focus-visible:ring-offset-[#141820]"
-        >
-          <div className="flex items-center gap-2.5">
-            <WarningOutlined className="text-[#F59E0B] text-base shrink-0" />
-            <div>
-              <div className="text-[#F59E0B] font-semibold">
-                {benchmarkPassed}/{benchmarkTotal} tests passed
+      {loading && !preflight ? (
+        <Skeleton active paragraph={{ rows: 2 }} title={false} />
+      ) : preflight ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          {preflight.gates.map((gate) => (
+            <button
+              key={gate.code}
+              type="button"
+              onClick={() => onOpenGate(gate.actionTab)}
+              className={`group min-h-28 rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] ${gate.passed ? "border-emerald-500/25 bg-emerald-500/[0.07] hover:bg-emerald-500/10" : "border-amber-500/30 bg-amber-500/[0.08] hover:bg-amber-500/12"}`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                {gate.passed ? <CheckCircleOutlined className="mt-0.5 text-base text-[#2CC9A1]" /> : <WarningOutlined className="mt-0.5 text-base text-[#F59E0B]" />}
+                <ArrowRightOutlined className="text-[11px] text-[#667085] transition-transform group-hover:translate-x-0.5" />
               </div>
-              <div className="text-[11px] text-amber-300/80">
-                {benchmarkPending} benchmark tests pending
-              </div>
-            </div>
-          </div>
-          <ArrowRightOutlined className="text-[#F59E0B] text-xs" />
+              <div className={`mt-3 text-xs font-semibold ${gate.passed ? "text-[#F5F6F8]" : "text-[#F7C66B]"}`}>{gate.title}</div>
+              <p className="mt-1 text-[11px] leading-4 text-[#929AA8]">{gate.detail}</p>
+            </button>
+          ))}
         </div>
-
-        <div className="flex items-center gap-2.5 rounded-lg border border-[#242A35]/60 bg-[#0B0D12]/50 p-3 text-xs">
-          <CheckCircleOutlined className="text-[#2CC9A1] text-base shrink-0" />
-          <span className="text-[#F5F6F8] font-medium">Escalation routing configured</span>
+      ) : (
+        <div className="rounded-lg border border-red-500/25 bg-red-500/10 p-4 text-xs text-red-200">
+          Readiness could not be loaded. Release remains blocked until the checks can be verified.
         </div>
-      </div>
+      )}
     </section>
   );
 }

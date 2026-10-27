@@ -155,6 +155,45 @@ async def test_enriches_legacy_active_generation_with_source_names(monkeypatch):
     assert snapshot.searchable_section_count == 12
 
 
+async def test_enrich_backfills_source_version_for_existing_legacy_snapshot(monkeypatch):
+    document_id = uuid4()
+    generation = _generation({str(document_id): "legacy-v1"})
+    generation = generation.model_copy(update={
+        "source_snapshots": {
+            str(document_id): KnowledgeSourceSnapshot(
+                document_id=document_id,
+                source_content_id="content-42",
+                title="Product handbook",
+                source_type="application/pdf",
+                index_version="legacy-v1",
+            )
+        }
+    })
+
+    async def legacy_snapshots(*_args):
+        return {
+            str(document_id): {
+                "document_id": str(document_id),
+                "source_content_id": "content-42",
+                "title": "Product handbook",
+                "source_type": "application/pdf",
+                "source_version": "2026-10-27T10:15:00",
+                "index_version": "legacy-v1",
+                "searchable_section_count": 12,
+            }
+        }
+
+    monkeypatch.setattr(
+        generation_registry.opensearch,
+        "list_active_source_snapshots",
+        legacy_snapshots,
+    )
+
+    enriched = await generation_registry.enrich_active_source_snapshots(generation)
+
+    assert enriched.source_snapshots[str(document_id)].source_version == "2026-10-27T10:15:00"
+
+
 async def test_remove_document_creates_removed_generation_change(monkeypatch):
     tenant_id = uuid4()
     document_id = uuid4()

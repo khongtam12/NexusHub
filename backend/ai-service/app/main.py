@@ -1,8 +1,4 @@
-"""AI service composition root.
 
-Only process-level wiring belongs here. HTTP contracts are owned by routers
-and background-worker lifecycle is owned by ``bootstrap.lifespan``.
-"""
 
 import logging
 import sys
@@ -16,12 +12,29 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logging.getLogger("httpx").setLevel(logging.WARNING)
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from pymongo.errors import PyMongoError
 
-from app.api.routers import context_reconstruction, deployment, health, internal_jobs, knowledge_ai, knowledge_generations, policy_versions, prompt_versions, test_lab
+from app.api.routers import context_reconstruction, deployment, handoff, health, internal_jobs, knowledge_ai, knowledge_generations, policy_versions, prompt_versions, quality, release, test_lab
 from app.bootstrap.lifespan import lifespan
 
 app = FastAPI(title="ai-service", version="0.1.0", lifespan=lifespan)
+
+
+@app.exception_handler(PyMongoError)
+async def handle_mongo_unavailable(_request: Request, error: PyMongoError) -> JSONResponse:
+    """Expose persistence outages as retryable service failures, not application bugs."""
+    logging.getLogger(__name__).exception("MongoDB operation failed", exc_info=error)
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": "AI persistence is temporarily unavailable. Please retry shortly.",
+            "code": "AI_PERSISTENCE_UNAVAILABLE",
+        },
+    )
+
+
 app.include_router(health.router)
 app.include_router(internal_jobs.router)
 app.include_router(knowledge_ai.router)
@@ -31,6 +44,9 @@ app.include_router(policy_versions.router)
 app.include_router(prompt_versions.router)
 app.include_router(test_lab.router)
 app.include_router(deployment.router)
+app.include_router(quality.router)
+app.include_router(release.router)
+app.include_router(handoff.router)
 
 
 if __name__ == "__main__":

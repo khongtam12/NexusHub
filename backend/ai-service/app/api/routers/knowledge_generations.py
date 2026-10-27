@@ -68,7 +68,9 @@ async def list_knowledge_generations(
     limit: int = Query(default=25, ge=1, le=100),
     cursor: str | None = Query(default=None),
     x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
 ) -> KnowledgeGenerationPageResponse:
+    _require_editor(x_user_role)
     before_created_at, before_id = _decode_cursor(cursor)
     generations, has_more = await knowledge_generation_store.list_generation_page(
         require_tenant_id(x_tenant_id),
@@ -93,7 +95,9 @@ async def list_knowledge_generations(
 @router.get("/active", response_model=KnowledgeIndexGenerationResponse)
 async def active_knowledge_generation(
     x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
 ) -> KnowledgeIndexGenerationResponse:
+    _require_editor(x_user_role)
     active = await knowledge_generation_store.get_active(
         require_tenant_id(x_tenant_id), EMBEDDING_PROFILE.profile_id
     )

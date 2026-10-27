@@ -39,6 +39,24 @@ async def test_global_kill_switch_always_returns_off(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_tenant_off_dominates_saved_live_channel_override(monkeypatch):
+    tenant_id, bot_id = uuid4(), uuid4()
+
+    async def fake_get(*_args):
+        return DeploymentSettings(
+            tenant_id=tenant_id, bot_version_id=bot_id, mode=DeploymentMode.OFF,
+            channel_modes={"widget-main": DeploymentMode.LIVE},
+        )
+
+    monkeypatch.setattr(deployment_control.deployment_store, "get", fake_get)
+    monkeypatch.setattr(deployment_control.settings, "fin_ai_global_enabled", True)
+
+    assert await deployment_control.resolve_mode(
+        tenant_id, bot_id, "WEB_WIDGET", "widget-main"
+    ) is DeploymentMode.OFF
+
+
+@pytest.mark.asyncio
 async def test_resolve_context_normalizes_channel_and_exposes_visibility(monkeypatch):
     tenant_id = uuid4()
     bot_id = uuid4()

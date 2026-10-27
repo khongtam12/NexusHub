@@ -22,6 +22,7 @@ class KnowledgeSourceSnapshotResponse(BaseModel):
     source_content_id: str | None = Field(default=None, alias="sourceContentId")
     title: str
     source_type: str | None = Field(default=None, alias="sourceType")
+    source_version: str | None = Field(default=None, alias="sourceVersion")
     index_version: str = Field(alias="indexVersion")
     searchable_section_count: int = Field(alias="searchableSectionCount")
 

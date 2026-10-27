@@ -47,18 +47,28 @@ async def enrich_active_source_snapshots(
     generation: KnowledgeIndexGeneration,
 ) -> KnowledgeIndexGeneration:
     """Add display metadata to a legacy active generation without mutating history."""
-    if len(generation.source_snapshots) >= len(generation.document_versions):
+    missing_snapshots = set(generation.document_versions) - set(generation.source_snapshots)
+    missing_source_versions = {
+        document_id
+        for document_id, snapshot in generation.source_snapshots.items()
+        if snapshot.source_version is None
+    }
+    if not missing_snapshots and not missing_source_versions:
         return generation
     legacy = await opensearch.list_active_source_snapshots(
         generation.search_index, str(generation.tenant_id)
     )
     snapshots = dict(generation.source_snapshots)
     for document_id, value in legacy.items():
-        if (
-            generation.document_versions.get(document_id) == value.get("index_version")
-            and document_id not in snapshots
-        ):
+        if generation.document_versions.get(document_id) != value.get("index_version"):
+            continue
+        if document_id not in snapshots:
             snapshots[document_id] = KnowledgeSourceSnapshot.model_validate(value)
+            continue
+        if snapshots[document_id].source_version is None and value.get("source_version"):
+            snapshots[document_id] = snapshots[document_id].model_copy(
+                update={"source_version": str(value["source_version"])}
+            )
     return generation.model_copy(update={"source_snapshots": snapshots})
 
 
@@ -109,6 +119,7 @@ async def publish_document_version(
     source_content_id: str | None = None,
     title: str | None = None,
     source_type: str | None = None,
+    source_version: str | None = None,
     searchable_section_count: int = 0,
     actor: str = "knowledge-sync",
     reason: str | None = None,
@@ -131,6 +142,7 @@ async def publish_document_version(
             source_content_id=source_content_id or (previous_snapshot.source_content_id if previous_snapshot else None),
             title=title or (previous_snapshot.title if previous_snapshot else "Knowledge source"),
             source_type=source_type or (previous_snapshot.source_type if previous_snapshot else None),
+            source_version=source_version or (previous_snapshot.source_version if previous_snapshot else None),
             index_version=index_version,
             searchable_section_count=searchable_section_count,
         )

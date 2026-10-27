@@ -9,7 +9,7 @@ from app.application import deployment_control
 from app.bot_version import BotVersionConfig
 from app.infrastructure.http import platform_gateway
 from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
-from app.infrastructure.persistence import analytics_store, conversation_state_store
+from app.infrastructure.persistence import analytics_store, conversation_state_store, handoff_store
 from app.infrastructure.persistence.patches import TurnPatch
 from app.domain.deployment import DeploymentMode, RuntimeDeploymentContext
 from app.domain.conversation.models import TurnStatus
@@ -17,7 +17,13 @@ from app.domain.analytics import HandoffRecord
 
 logger = logging.getLogger(__name__)
 
-MAX_CLARIFICATION_ATTEMPTS = 2
+async def _handoff_settings(tenant_id: UUID, bot_version_id: UUID):
+    try:
+        return await handoff_store.get(tenant_id, bot_version_id)
+    except Exception:
+        logger.exception("cannot load handoff settings; using safe runtime defaults tenant_id=%s", tenant_id)
+        from app.domain.handoff import HandoffSettings
+        return HandoffSettings(tenant_id=tenant_id, bot_version_id=bot_version_id)
 
 REASONS = {
     "unanswerable": "Không tìm thấy câu trả lời đáng tin cậy trong tài liệu.",
@@ -44,15 +50,17 @@ async def ask_clarification(
 ) -> bool:
     from app.infrastructure.http import process_event_gateway
 
+    settings = await _handoff_settings(tenant_id, bot_version.id)
+    max_attempts = settings.max_clarification_attempts
     count = await process_event_gateway.increment_clarification_count(conversation_id)
-    if count > MAX_CLARIFICATION_ATTEMPTS:
+    if count > max_attempts:
         await process_event_gateway.reset_clarification_count(conversation_id)
         return False
 
     suggestions = list(dict.fromkeys(
         summary.get("query", "").strip() for summary in task_summaries if summary.get("query", "").strip()
     ))[:4]
-    remaining = MAX_CLARIFICATION_ATTEMPTS - count
+    remaining = max_attempts - count
     suffix = f" Bạn còn {remaining} lần làm rõ." if remaining else " Đây là lần làm rõ cuối trước khi chuyển nhân viên."
     if suggestions:
         content = (
@@ -118,8 +126,24 @@ async def handoff(
             turn_id, tenant_id, TurnPatch(status=TurnStatus.CANCELLED, ended_at=now())
         )
         return
+    if deployment.customer_visible and current_mode == DeploymentMode.LIVE:
+        current = await platform_gateway.get_conversation(conversation_id, str(tenant_id))
+        current_status = (current.get("data") or {}).get("status")
+        if current_status in {"PENDING_AGENT", "AGENT_HANDLED"}:
+            logger.info(
+                "duplicate handoff suppressed conversation_id=%s status=%s",
+                conversation_id, current_status,
+            )
+            await conversation_state_store.update_turn(
+                turn_id, tenant_id,
+                TurnPatch(status=TurnStatus.HANDOFF_PENDING, ended_at=now()),
+            )
+            return
     await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": reason})
     friendly_reason = REASONS.get(reason, reason)
+    settings = await _handoff_settings(tenant_id, bot_version.id)
+    if not settings.attach_conversation_summary:
+        task_summaries = []
     lines = [
         "🚨 [YÊU CẦU BÀN GIAO CHO NHÂN VIÊN]",
         f"👤 Khách hỏi: \"{turn_raw_text}\"",
@@ -127,6 +151,8 @@ async def handoff(
         "",
         "🔍 Chi tiết phân tích của AI:",
     ]
+    if not settings.attach_conversation_summary:
+        lines = lines[:3]
     for summary in task_summaries:
         status = "Chuyển tiếp cho người" if summary["status"] == "ESCALATED" else "Đã trả lời"
         detail = REASONS.get(summary.get("reason"), summary.get("reason") or "")
@@ -156,6 +182,17 @@ async def handoff(
         ),
     )
     if deployment.customer_visible and current_mode == DeploymentMode.LIVE:
+        # Change ownership first so another AI turn cannot race the public notice.
         await platform_gateway.update_conversation_status(
             conversation_id, {"toStatus": "PENDING_AGENT", "trigger": "LOW_AI_CONFIDENCE", "reason": reason}
         )
+        if settings.customer_message_enabled:
+            await platform_gateway.send_message({
+                "conversation_id": conversation_id,
+                "direction": "OUTBOUND",
+                "sender_type": "BOT",
+                "sender_id": str(bot_version.id),
+                "message_type": "TEXT",
+                "content": settings.customer_message,
+                "payload": {"handoffNotice": True, "reason": reason},
+            })

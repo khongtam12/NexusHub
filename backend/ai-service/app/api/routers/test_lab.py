@@ -1,11 +1,16 @@
 """Sandbox endpoint used by the future Fin AI Agent Admin Test Lab UI."""
 
+import base64
+from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException
 
 from app.api.contracts.test_lab import (
     GoldenCaseResponse,
+    GoldenCasePageResponse,
+    GoldenSuiteSummaryResponse,
+    GoldenSuiteRunResponse,
     SubmitTestLabFeedbackRequest,
     TestLabRunCreatedResponse,
     TestLabRunRecordResponse,
@@ -13,8 +18,11 @@ from app.api.contracts.test_lab import (
 )
 from app.api.dependencies import require_tenant_id
 from app.application import test_lab
+from app.application import golden_suite
+from app.application import evaluation_release_gate
 from app.bot_version import get_active_bot_version
 from app.infrastructure.persistence import test_lab_store
+from app.domain.evaluation.test_lab import GoldenCaseStatus
 
 router = APIRouter(prefix="/api/v1/fin-ai/test-lab", tags=["fin-ai-test-lab"])
 
@@ -37,6 +45,20 @@ def _actor(user_id: str | None) -> str:
 
 async def _bot_id(tenant_id: UUID) -> UUID:
     return (await get_active_bot_version(tenant_id)).id
+
+
+def _decode_cursor(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        padded = value + "=" * (-len(value) % 4)
+        return datetime.fromisoformat(base64.urlsafe_b64decode(padded).decode())
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(status_code=400, detail="Invalid Golden Case cursor") from None
+
+
+def _encode_cursor(value: datetime) -> str:
+    return base64.urlsafe_b64encode(value.isoformat().encode()).decode().rstrip("=")
 
 
 @router.post("/runs", status_code=201, response_model=TestLabRunCreatedResponse)
@@ -99,3 +121,73 @@ async def approve_golden_case(golden_id: UUID, x_tenant_id: str | None = Header(
     if golden is None:
         raise HTTPException(status_code=404, detail="Draft golden case not found")
     return golden
+
+
+@router.get("/golden-cases", response_model=GoldenCasePageResponse)
+async def list_golden_cases(
+    limit: int = 25,
+    cursor: str | None = None,
+    status: GoldenCaseStatus | None = None,
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
+):
+    _require_tester(x_user_role)
+    tenant_id = require_tenant_id(x_tenant_id)
+    bounded_limit = max(1, min(limit, 100))
+    items = await test_lab_store.list_goldens(
+        tenant_id, await _bot_id(tenant_id), limit=bounded_limit + 1,
+        before=_decode_cursor(cursor), status=status,
+    )
+    has_more = len(items) > bounded_limit
+    visible = items[:bounded_limit]
+    return GoldenCasePageResponse(
+        items=[GoldenCaseResponse.model_validate(item.model_dump()) for item in visible],
+        nextCursor=_encode_cursor(visible[-1].created_at) if has_more and visible else None,
+        hasMore=has_more,
+    )
+
+
+@router.get("/golden-cases/summary", response_model=GoldenSuiteSummaryResponse)
+async def get_golden_suite_summary(
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
+):
+    _require_tester(x_user_role)
+    tenant_id = require_tenant_id(x_tenant_id)
+    gate = await evaluation_release_gate.status(tenant_id, await _bot_id(tenant_id))
+    return GoldenSuiteSummaryResponse(
+        total=gate["total"], draft=gate["draft"], approved=gate["approved"],
+        suiteReady=gate["suite_ready"], releaseReady=gate["release_ready"],
+        lastRunTotal=gate["last_run_total"], lastRunPassed=gate["last_run_passed"],
+        lastRunFailed=gate["last_run_failed"], lastRunAt=gate["last_run_at"],
+    )
+
+
+@router.post("/golden-cases/runs", status_code=201, response_model=GoldenSuiteRunResponse)
+async def run_golden_suite(
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
+):
+    _require_approver(x_user_role)
+    tenant_id = require_tenant_id(x_tenant_id)
+    try:
+        result = await golden_suite.run(
+            tenant_id, await _bot_id(tenant_id), _actor(x_user_id)
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return GoldenSuiteRunResponse.model_validate(result.model_dump())
+
+
+@router.get("/golden-cases/runs/latest", response_model=GoldenSuiteRunResponse)
+async def get_latest_golden_suite_run(
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
+):
+    _require_tester(x_user_role)
+    tenant_id = require_tenant_id(x_tenant_id)
+    result = await test_lab_store.latest_suite_run(tenant_id, await _bot_id(tenant_id))
+    if result is None:
+        raise HTTPException(status_code=404, detail="No Golden suite run exists")
+    return GoldenSuiteRunResponse.model_validate(result.model_dump())

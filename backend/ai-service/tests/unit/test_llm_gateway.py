@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from app.infrastructure.llm import gateway
+from app.infrastructure.llm.providers import gemini
 from app.infrastructure.llm.gateway import (
     _CALLERS,
     _EMBEDDERS,
@@ -93,6 +94,34 @@ def test_to_gemini_schema_recurses_into_arrays_and_nested_objects():
 def test_to_gemini_schema_preserves_enum_values_unchanged():
     converted = _to_gemini_schema({"type": "string", "enum": ["a", "b", "unknown"]})
     assert converted["enum"] == ["a", "b", "unknown"]
+
+
+async def test_gemini_sends_api_key_in_header_instead_of_url(monkeypatch):
+    captured: dict = {}
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "candidates": [{"content": {"parts": [{"text": "{}"}]}}],
+                "usageMetadata": {},
+            }
+
+    async def post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return Response()
+
+    monkeypatch.setattr(gemini.settings, "gemini_api_key", "secret-test-key")
+    monkeypatch.setattr(gemini.client, "post", post)
+
+    await gemini.structured_call("gemini-test", "prompt", {"type": "object"})
+
+    assert captured["headers"] == {"x-goog-api-key": "secret-test-key"}
+    assert "params" not in captured
+    assert "secret-test-key" not in captured["url"]
 
 
 def test_role_config_covers_every_role_and_dispatch_table():
