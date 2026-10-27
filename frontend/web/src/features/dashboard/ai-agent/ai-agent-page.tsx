@@ -262,7 +262,7 @@ export function AIAgentPageFeature() {
 
           {activeTab === "attributes" && <AttributesView />}
 
-          {activeTab === "handoff" && <HandoffView />}
+          {activeTab === "handoff" && <HandoffView workspaceId={activeWorkspaceId} channels={releaseChannels} />}
 
           {activeTab === "workflows" && <WorkflowsView />}
 
@@ -270,6 +270,7 @@ export function AIAgentPageFeature() {
 
           {activeTab === "release" && (
             <ReleaseView
+              workspaceId={activeWorkspaceId}
               releaseMode={releaseMode}
               channels={releaseChannels}
               channelTypeModes={channelTypeModes}
@@ -281,11 +282,11 @@ export function AIAgentPageFeature() {
               onChangeReleaseMode={(mode) => void saveDeployment(mode)}
               onChangeChannelTypeMode={(channelType, mode) => void changeChannelTypeMode(channelType, mode)}
               onChangeChannelMode={(channelId, mode) => void changeChannelMode(channelId, mode)}
-              onOpenTestLab={() => setActiveTab("test")}
+              onOpenGate={(tab) => setActiveTab(tab)}
             />
           )}
 
-          {activeTab === "quality" && <QualityView />}
+          {activeTab === "quality" && <QualityView workspaceId={activeWorkspaceId} />}
 
           {activeTab === "settings" && <SettingsView />}
         </main>

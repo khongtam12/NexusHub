@@ -26,6 +26,12 @@ class GoldenCaseStatus(str, Enum):
     APPROVED = "APPROVED"
 
 
+class GoldenEvaluationStatus(str, Enum):
+    PASSED = "PASSED"
+    FAILED = "FAILED"
+    ERROR = "ERROR"
+
+
 class TestLabRunSpec(BaseModel):
     question: str
     prompt_version_id: UUID | None = None
@@ -82,7 +88,8 @@ class GoldenCase(BaseModel):
     id: UUID
     tenant_id: UUID
     bot_version_id: UUID
-    source_run_id: UUID
+    source_run_id: UUID | None = None
+    source_trace_id: UUID | None = None
     question: str
     expected_behavior: TestLabOutcome
     expected_document_ids: list[UUID] = Field(default_factory=list)
@@ -93,3 +100,27 @@ class GoldenCase(BaseModel):
     approved_by: str | None = None
     approved_at: datetime | None = None
 
+
+class GoldenCaseEvaluation(BaseModel):
+    golden_case_id: UUID
+    status: GoldenEvaluationStatus
+    expected_behavior: TestLabOutcome
+    actual_behavior: TestLabOutcome | None = None
+    expected_document_ids: list[UUID] = Field(default_factory=list)
+    actual_document_ids: list[UUID] = Field(default_factory=list)
+    behavior_matches: bool = False
+    sources_match: bool = False
+    reason: str | None = None
+
+
+class GoldenSuiteRun(BaseModel):
+    id: UUID
+    tenant_id: UUID
+    bot_version_id: UUID
+    total: int
+    passed: int
+    failed: int
+    errored: int
+    results: list[GoldenCaseEvaluation] = Field(default_factory=list)
+    created_by: str
+    created_at: datetime

@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Button, Alert } from "antd";
 import { StopOutlined, AlertOutlined } from "@ant-design/icons";
 
-import type { ReleaseMode } from "../../types";
+import type { AgentTab, ReleaseMode } from "../../types";
 import type { FinAiChannel } from "@/services/fin-ai-deployment.service";
 import type { ChannelResponse } from "@/services/channel.service";
+import { finAiReleaseService, type FinAiReleasePreflight } from "@/services/fin-ai-release.service";
 
 import { ConfirmationModal } from "../shared/confirmation-modal";
 import {
@@ -18,6 +19,7 @@ import {
 } from "../release";
 
 interface ReleaseViewProps {
+  workspaceId?: string | null;
   releaseMode: ReleaseMode;
   channels: ChannelResponse[];
   channelTypeModes: Partial<Record<FinAiChannel, ReleaseMode>>;
@@ -29,10 +31,11 @@ interface ReleaseViewProps {
   onChangeReleaseMode: (mode: ReleaseMode) => void;
   onChangeChannelTypeMode: (channelType: FinAiChannel, mode: ReleaseMode | null) => void;
   onChangeChannelMode: (channelId: string, mode: ReleaseMode | null) => void;
-  onOpenTestLab: () => void;
+  onOpenGate: (tab: AgentTab) => void;
 }
 
 export function ReleaseView({
+  workspaceId,
   releaseMode,
   channels,
   channelTypeModes,
@@ -44,24 +47,47 @@ export function ReleaseView({
   onChangeReleaseMode,
   onChangeChannelTypeMode,
   onChangeChannelMode,
-  onOpenTestLab,
+  onOpenGate,
 }: ReleaseViewProps) {
   const disabled = loading || saving || !globalEnabled;
 
   // Modals state for safety gates
   const [isHaltModalOpen, setIsHaltModalOpen] = useState(false);
   const [isLiveGateModalOpen, setIsLiveGateModalOpen] = useState(false);
+  const [preflight, setPreflight] = useState<FinAiReleasePreflight | null>(null);
+  const [preflightLoading, setPreflightLoading] = useState(true);
+
+  const loadPreflight = () => {
+    if (!workspaceId) return;
+    setPreflightLoading(true);
+    finAiReleaseService.preflight()
+      .then(setPreflight)
+      .catch(() => setPreflight(null))
+      .finally(() => setPreflightLoading(false));
+  };
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    let cancelled = false;
+    finAiReleaseService.preflight()
+      .then((result) => { if (!cancelled) setPreflight(result); })
+      .catch(() => { if (!cancelled) setPreflight(null); })
+      .finally(() => { if (!cancelled) setPreflightLoading(false); });
+    return () => { cancelled = true; };
+  }, [workspaceId]);
 
   const customOverrideCount = Object.keys(channelModes).length;
-  const benchmarkTotal = 24;
-  const benchmarkPassed = 18;
-  const benchmarkPending = benchmarkTotal - benchmarkPassed;
+  const evaluationGate = preflight?.gates.find((gate) => gate.code === "EVALUATION_PASSED");
+  const benchmarkTotal = Number(evaluationGate?.evidence.last_run_total ?? 0);
+  const benchmarkPassed = Number(evaluationGate?.evidence.last_run_passed ?? 0);
+  const benchmarkPending = Math.max(0, benchmarkTotal - benchmarkPassed);
+  const releaseReady = preflight?.ready ?? false;
 
   // Handle mode selection with pre-flight check
   const handleSelectMode = (targetMode: ReleaseMode) => {
     if (disabled || targetMode === releaseMode) return;
 
-    if (targetMode === "LIVE" && benchmarkPending > 0) {
+    if (targetMode === "LIVE" && !releaseReady) {
       setIsLiveGateModalOpen(true);
       return;
     }
@@ -76,7 +102,8 @@ export function ReleaseView({
 
   const confirmLiveRelease = () => {
     setIsLiveGateModalOpen(false);
-    onChangeReleaseMode("LIVE");
+    const firstFailedGate = preflight?.gates.find((gate) => !gate.passed);
+    onOpenGate(firstFailedGate?.actionTab ?? "test");
   };
 
   const confirmEmergencyHalt = () => {
@@ -118,7 +145,7 @@ export function ReleaseView({
           type="error"
           showIcon
           icon={<AlertOutlined className="text-red-400" />}
-          message="Service-level kill switch is active."
+          title="Service-level kill switch is active."
           description="All AI conversation processing is currently blocked across all workspaces. Settings remain intact and will resume immediately once released."
           className="!rounded-lg !border-red-500/30 !bg-red-500/10 !text-red-200"
         />
@@ -144,10 +171,10 @@ export function ReleaseView({
 
       {/* 4. Pre-flight Release Readiness Gates */}
       <ReleaseGatesChecklist
-        benchmarkPassed={benchmarkPassed}
-        benchmarkTotal={benchmarkTotal}
-        benchmarkPending={benchmarkPending}
-        onOpenTestLab={onOpenTestLab}
+        preflight={preflight}
+        loading={preflightLoading}
+        onRetry={loadPreflight}
+        onOpenGate={onOpenGate}
       />
 
       {/* 5. Full Width Endpoint Routing & Configuration */}
@@ -183,28 +210,17 @@ export function ReleaseView({
       <ConfirmationModal
         open={isLiveGateModalOpen}
         type="warning"
-        title="Unpassed Benchmark Tests Detected"
-        description={`You currently have ${benchmarkPending} of ${benchmarkTotal} benchmark tests pending or failing verification in Test Lab.`}
+        title="Release Checks Are Not Ready"
+        description={preflight?.gates.filter((gate) => !gate.passed).map((gate) => gate.detail).join(" ") || "Release readiness could not be verified."}
         extraContent={
           <div className="text-xs text-amber-300/90 bg-amber-500/10 border border-amber-500/20 p-2.5 rounded-lg">
-            Promoting to Live Production will allow the AI agent to send real messages to customers. We recommend reviewing failing test cases before proceeding.
+            Live mode can send messages to real customers. Resolve every failed gate before enabling it.
           </div>
         }
-        confirmText="Proceed to Live Anyway"
+        confirmText="Fix first failed check"
         cancelText="Cancel"
         onConfirm={confirmLiveRelease}
         onCancel={() => setIsLiveGateModalOpen(false)}
-        extraFooterActions={
-          <Button
-            onClick={() => {
-              setIsLiveGateModalOpen(false);
-              onOpenTestLab();
-            }}
-            className="!h-9 !px-3.5 !rounded-lg text-xs !bg-transparent !border-[#242A35] hover:!border-[#343D4C] !text-[#8582EA] hover:!text-[#a2a0f0] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
-          >
-            Review in Test Lab
-          </Button>
-        }
       />
     </div>
   );

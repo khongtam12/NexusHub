@@ -75,12 +75,12 @@ export function DeploymentHeroCockpit({
             <div className="text-xs text-[#8B93A1]">custom routing</div>
           </div>
           <div>
-            <div className="text-xs text-[#8B93A1]">Benchmark Tests</div>
+            <div className="text-xs text-[#8B93A1]">Golden Suite</div>
             <div className="mt-1 text-2xl font-bold text-[#F59E0B]">
               {benchmarkPassed}/{benchmarkTotal}
             </div>
             <div className="text-xs text-[#F59E0B] font-medium">
-              {benchmarkPending} pending review
+              {benchmarkPending} not passing
             </div>
           </div>
         </div>

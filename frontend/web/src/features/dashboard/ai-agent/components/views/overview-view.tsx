@@ -71,7 +71,7 @@ export function OverviewView({
               percent={readiness}
               showInfo={false}
               strokeColor="#DCE6F2"
-              trailColor="#1f212e"
+              railColor="#1f212e"
               size={{ height: 8 }}
             />
           </div>

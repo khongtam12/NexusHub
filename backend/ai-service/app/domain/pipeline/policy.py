@@ -41,6 +41,36 @@ def _matching_rule(
     return None
 
 
+def simulate(stage: PolicyStage, text: str, rules: list[PolicyRule]) -> dict[str, object]:
+    """Explain the deterministic decision without invoking an LLM."""
+    normalised_text = _normalise(text)
+    candidates = sorted(
+        (rule for rule in rules if rule.enabled and rule.stage is stage),
+        key=lambda rule: -rule.priority,
+    )
+    for rule in candidates:
+        for phrase in rule.phrases:
+            if _normalise(phrase) in normalised_text:
+                return {
+                    "matched": True,
+                    "action": rule.action.value,
+                    "matched_rule_code": rule.code,
+                    "matched_phrase": phrase,
+                    "evaluated_rule_count": len(candidates),
+                    "explanation": (
+                        f"Rule '{rule.code}' matched phrase '{phrase}' at {stage.value} stage."
+                    ),
+                }
+    return {
+        "matched": False,
+        "action": PolicyAction.ALLOW.value,
+        "matched_rule_code": None,
+        "matched_phrase": None,
+        "evaluated_rule_count": len(candidates),
+        "explanation": f"No enabled {stage.value} rule matched the supplied text.",
+    }
+
+
 def _pre_policy_text(task: RoutedTask) -> str:
 
     params = json.dumps(task.params or {}, ensure_ascii=False, sort_keys=True, default=str)

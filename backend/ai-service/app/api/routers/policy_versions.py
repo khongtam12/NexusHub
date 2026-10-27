@@ -7,11 +7,14 @@ from app.api.contracts.policy_versions import (
     CreatePolicyVersionRequest,
     PolicyVersionResponse,
     ReplacePolicyRulesRequest,
+    PolicySimulationRequest,
+    PolicySimulationResponse,
 )
 from app.api.dependencies import require_tenant_id
 from app.bot_version import get_active_bot_version
 from app.domain.policy import PolicyVersion
 from app.infrastructure.persistence import policy_store
+from app.domain.pipeline import policy as policy_engine
 
 router = APIRouter(prefix="/api/v1/fin-ai/policy-versions", tags=["fin-ai-policy"])
 
@@ -34,7 +37,9 @@ async def _bot_id(tenant_id: UUID) -> UUID:
 @router.get("", response_model=list[PolicyVersionResponse])
 async def list_policy_versions(
     x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
 ) -> list[PolicyVersion]:
+    _require_policy_editor(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
     versions = await policy_store.list_versions(tenant_id, await _bot_id(tenant_id))
     return versions
@@ -94,6 +99,25 @@ async def publish_policy_version(
     if published is None:
         raise HTTPException(status_code=404, detail="Draft policy version not found")
     return published
+
+
+@router.post("/{policy_version_id}/simulate", response_model=PolicySimulationResponse)
+async def simulate_policy_version(
+    policy_version_id: UUID,
+    request: PolicySimulationRequest,
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
+) -> PolicySimulationResponse:
+    tenant_id = require_tenant_id(x_tenant_id)
+    _require_policy_editor(x_user_role)
+    version = await policy_store.get_version(
+        tenant_id, await _bot_id(tenant_id), policy_version_id
+    )
+    if version is None:
+        raise HTTPException(status_code=404, detail="Policy version not found")
+    return PolicySimulationResponse.model_validate(
+        policy_engine.simulate(request.stage, request.text, version.rules)
+    )
 
 
 @router.post("/{policy_version_id}/rollback", status_code=201, response_model=PolicyVersionResponse)

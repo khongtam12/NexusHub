@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.domain.channels import ChannelType
 from app.domain.deployment import DeploymentMode
@@ -57,6 +57,15 @@ class Turn(BaseModel):
     updated_at: datetime
     ended_at: datetime | None = None
 
+    @field_validator("started_at", "updated_at", "ended_at")
+    @classmethod
+    def normalize_datetimes_to_utc(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
 
 class Track(str, Enum):
     INFO = "INFO"
@@ -101,3 +110,11 @@ class Task(BaseModel):
     updated_at: datetime
     resolved_at: datetime | None = None
 
+    @field_validator("confirm_expires_at", "created_at", "updated_at", "resolved_at")
+    @classmethod
+    def normalize_datetimes_to_utc(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)

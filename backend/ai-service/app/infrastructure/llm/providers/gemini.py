@@ -27,7 +27,7 @@ async def structured_call(model: str, prompt: str, schema: dict) -> StructuredCa
     key = require_api_key(settings.gemini_api_key, "GEMINI_API_KEY", "Gemini")
     response = await client.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-        params={"key": key},
+        headers={"x-goog-api-key": key},
         json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {
             "responseMimeType": "application/json", "responseSchema": to_schema(schema)}},
         timeout=30,
@@ -46,7 +46,7 @@ async def embed(model: str, text: str, task_type: EmbeddingTaskType) -> list[flo
     key = require_api_key(settings.gemini_api_key, "GEMINI_API_KEY", "Gemini")
     response = await client.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent",
-        params={"key": key},
+        headers={"x-goog-api-key": key},
         json={"content": {"parts": [{"text": text}]}, "taskType": task_type.value,
               "outputDimensionality": settings.embedding_dimension}, timeout=20,
     )

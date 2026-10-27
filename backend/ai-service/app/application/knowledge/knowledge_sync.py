@@ -121,6 +121,7 @@ async def handle_content_changed(event: ContentChangedEvent) -> None:
         source_content_id=event.content_id,
         title=data["title"],
         source_type=str(data.get("contentType") or data.get("type") or "DOCUMENT"),
+        source_version=str(data.get("updatedAt") or data.get("version") or quality.normalized_content_hash[:12]),
         searchable_section_count=len(chunks),
         reason=f"Published content {event.content_id}",
     )

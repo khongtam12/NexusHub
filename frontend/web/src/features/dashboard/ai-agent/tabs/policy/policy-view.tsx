@@ -9,12 +9,14 @@ import {
   Send,
   Shield,
   ShieldAlert,
+  FlaskConical,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   finAiTestLabService,
   type PolicyRule,
   type PolicyVersion,
+  type PolicySimulationResult,
 } from "@/services/fin-ai-test-lab.service";
 
 import { AgentTabHeader } from "../../components/shared/agent-tab-header";
@@ -39,6 +41,10 @@ export function PolicyView({ onOpenTestLab }: PolicyViewProps) {
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [rollingBackId, setRollingBackId] = useState<string | null>(null);
+  const [simulationStage, setSimulationStage] = useState<"PRE" | "POST">("PRE");
+  const [simulationText, setSimulationText] = useState("");
+  const [simulationResult, setSimulationResult] = useState<PolicySimulationResult | null>(null);
+  const [simulating, setSimulating] = useState(false);
 
   // Filters & Search for Rules in currently selected version
   const [searchQuery, setSearchQuery] = useState("");
@@ -213,6 +219,20 @@ export function PolicyView({ onOpenTestLab }: PolicyViewProps) {
       toast.error("Không thể rollback phiên bản này.");
     } finally {
       setRollingBackId(null);
+    }
+  };
+
+  const simulate = async () => {
+    if (!selectedId || !simulationText.trim()) return;
+    setSimulating(true);
+    try {
+      setSimulationResult(
+        await finAiTestLabService.simulatePolicy(selectedId, simulationStage, simulationText.trim())
+      );
+    } catch {
+      toast.error("Không thể mô phỏng Policy. Hãy lưu bản nháp trước và thử lại.");
+    } finally {
+      setSimulating(false);
     }
   };
 
@@ -492,6 +512,65 @@ export function PolicyView({ onOpenTestLab }: PolicyViewProps) {
                 </div>
               )}
             </div>
+          </section>
+
+          <section className="rounded-2xl border border-[#1f212e] bg-[#12131a] p-6 shadow-xs">
+            <div className="flex items-start gap-3">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#343D4C] bg-[#181a24] text-[#DCE6F2]">
+                <FlaskConical className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-[15px] font-bold text-[#F5F6F8]">Thử quy tắc trước khi phát hành</h2>
+                <p className="mt-1 text-xs leading-5 text-[#8B93A1]">
+                  Nhập một câu khách hàng có thể gửi. Hệ thống chỉ kiểm tra quy tắc xác định, không gọi mô hình AI và không gửi tin nhắn thật.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-[120px_minmax(0,1fr)_auto]">
+              <select
+                value={simulationStage}
+                onChange={(event) => setSimulationStage(event.target.value as "PRE" | "POST")}
+                className="h-10 rounded-xl border border-[#1f212e] bg-[#0d0e12] px-3 text-xs text-[#F5F6F8] outline-none focus:border-[#DCE6F2]"
+              >
+                <option value="PRE">Trước trả lời</option>
+                <option value="POST">Sau tạo nháp</option>
+              </select>
+              <input
+                value={simulationText}
+                onChange={(event) => {
+                  setSimulationText(event.target.value);
+                  setSimulationResult(null);
+                }}
+                placeholder="Ví dụ: Tôi muốn gặp nhân viên hỗ trợ"
+                className="h-10 rounded-xl border border-[#1f212e] bg-[#0d0e12] px-4 text-xs text-[#F5F6F8] placeholder:text-[#697386] outline-none focus:border-[#DCE6F2]"
+              />
+              <button
+                type="button"
+                disabled={!selectedId || !simulationText.trim() || simulating}
+                onClick={() => void simulate()}
+                className="h-10 rounded-xl bg-[#DCE6F2] px-4 text-xs font-semibold text-[#090a0d] transition hover:bg-[#EBF1F7] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {simulating ? "Đang kiểm tra…" : "Kiểm tra"}
+              </button>
+            </div>
+
+            {!selectedId && (
+              <p className="mt-3 text-xs text-amber-300">Hãy lưu bản nháp để có thể chạy mô phỏng.</p>
+            )}
+            {simulationResult && (
+              <div className={`mt-4 rounded-xl border p-4 ${simulationResult.matched ? "border-amber-500/30 bg-amber-500/8" : "border-emerald-500/30 bg-emerald-500/8"}`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`text-sm font-semibold ${simulationResult.matched ? "text-amber-300" : "text-emerald-300"}`}>
+                    {simulationResult.matched ? `Khớp hành động ${simulationResult.action}` : "Không có quy tắc nào bị kích hoạt"}
+                  </span>
+                  {simulationResult.matched_rule_code && (
+                    <code className="rounded bg-black/30 px-2 py-0.5 text-[11px] text-[#DCE6F2]">{simulationResult.matched_rule_code}</code>
+                  )}
+                </div>
+                <p className="mt-2 text-xs leading-5 text-[#B5BBC5]">{simulationResult.explanation}</p>
+              </div>
+            )}
           </section>
         </div>
 

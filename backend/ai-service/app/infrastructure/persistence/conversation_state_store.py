@@ -8,7 +8,7 @@ from uuid import UUID
 from pymongo import ASCENDING, DESCENDING, AsyncMongoClient, ReturnDocument
 
 from app.config.settings import settings
-from app.domain.conversation.models import Task, TaskStatus, Turn
+from app.domain.conversation.models import Task, TaskStatus, Turn, TurnStatus
 from app.infrastructure.persistence.mappers.conversation import (
     task_from_document,
     task_to_document,
@@ -39,6 +39,18 @@ async def ensure_indexes() -> None:
     await _turns.create_index(
         [("tenant_id", ASCENDING), ("conversation_id", ASCENDING), ("started_at", DESCENDING)]
     )
+    await _turns.create_index(
+        [("tenant_id", ASCENDING), ("started_at", DESCENDING), ("id", DESCENDING)]
+    )
+    await _turns.create_index(
+        [("tenant_id", ASCENDING), ("status", ASCENDING), ("started_at", DESCENDING)]
+    )
+    await _turns.create_index(
+        [("tenant_id", ASCENDING), ("deployment_mode", ASCENDING), ("started_at", DESCENDING)]
+    )
+    await _turns.create_index(
+        [("tenant_id", ASCENDING), ("channel_type", ASCENDING), ("started_at", DESCENDING)]
+    )
     await _tasks.create_index([("tenant_id", ASCENDING), ("id", ASCENDING)], unique=True)
     await _tasks.create_index(
         [("tenant_id", ASCENDING), ("conversation_id", ASCENDING), ("updated_at", DESCENDING)]
@@ -62,6 +74,68 @@ async def list_turns(
         {"tenant_id": str(tenant_id), "conversation_id": conversation_id}
     ).sort("started_at", DESCENDING).limit(limit)
     return [turn_from_document(document) async for document in cursor]
+
+
+async def list_tenant_turns(
+    tenant_id: UUID,
+    *,
+    limit: int = 50,
+    before: tuple[datetime, UUID] | None = None,
+    status: str | None = None,
+    conversation_id: str | None = None,
+    deployment_mode: str | None = None,
+    channel_type: str | None = None,
+    started_from: datetime | None = None,
+    started_to: datetime | None = None,
+) -> list[Turn]:
+    """List runtime turns for tenant-scoped operational review."""
+    query: dict[str, object] = {"tenant_id": str(tenant_id)}
+    time_filter: dict[str, datetime] = {}
+    if started_from is not None:
+        time_filter["$gte"] = started_from
+    if started_to is not None:
+        time_filter["$lte"] = started_to
+    if time_filter:
+        query["started_at"] = time_filter
+    if before is not None:
+        before_at, before_id = before
+        query["$or"] = [
+            {"started_at": {"$lt": before_at}},
+            {"started_at": before_at, "id": {"$lt": str(before_id)}},
+        ]
+    if status:
+        query["status"] = status
+    if conversation_id:
+        query["conversation_id"] = conversation_id
+    if deployment_mode:
+        query["deployment_mode"] = deployment_mode
+    if channel_type:
+        query["channel_type"] = channel_type
+    cursor = _turns.find(query).sort(
+        [("started_at", DESCENDING), ("id", DESCENDING)]
+    ).limit(limit)
+    return [turn_from_document(document) async for document in cursor]
+
+
+async def aggregate_quality_overview(tenant_id: UUID, cutoff: datetime) -> dict[str, int]:
+    pipeline = [
+        {"$match": {"tenant_id": str(tenant_id), "started_at": {"$gte": cutoff}}},
+        {"$group": {
+            "_id": None,
+            "total": {"$sum": 1},
+            "answered": {"$sum": {"$cond": [{"$eq": ["$status", TurnStatus.DONE.value]}, 1, 0]}},
+            "handoff": {"$sum": {"$cond": [{"$eq": ["$status", TurnStatus.HANDOFF_PENDING.value]}, 1, 0]}},
+            "clarification": {"$sum": {"$cond": [{"$eq": ["$status", TurnStatus.AWAITING_INFO.value]}, 1, 0]}},
+            "failed": {"$sum": {"$cond": [{"$eq": ["$status", TurnStatus.FAILED.value]}, 1, 0]}},
+        }},
+    ]
+    cursor = await _turns.aggregate(pipeline)
+    rows = [row async for row in cursor]
+    if not rows:
+        return {"total": 0, "answered": 0, "handoff": 0, "clarification": 0, "failed": 0}
+    return {key: int(rows[0].get(key, 0)) for key in (
+        "total", "answered", "handoff", "clarification", "failed"
+    )}
 
 
 async def update_turn(turn_id: UUID, tenant_id: UUID, patch: TurnPatch) -> Turn | None:

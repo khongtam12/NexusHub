@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from enum import Enum
 
+from pydantic import BaseModel
+
 
 class ChannelType(str, Enum):
     WEB_WIDGET = "WEB_WIDGET"
@@ -32,3 +34,11 @@ class KnowledgeAudience(str, Enum):
 
     FIN = "fin"
     COPILOT = "copilot"
+
+
+class ChannelIdentity(BaseModel):
+    id: str
+    channel_type: ChannelType
+    display_name: str
+    active: bool = True
+    target_inbox_id: str | None = None
