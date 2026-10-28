@@ -10,8 +10,12 @@ from pymongo import ASCENDING, AsyncMongoClient, DESCENDING, ReturnDocument
 from app.config.settings import settings
 from app.domain.evaluation.test_lab import (
     GoldenCase,
+    GoldenCaseCategory,
+    GoldenCaseSeverity,
     GoldenCaseStatus,
+    GoldenExpectedSource,
     TestLabFeedback,
+    TestLabOutcome,
     TestLabResult,
     TestLabRunRecord,
     TestLabRunSpec,
@@ -65,6 +69,16 @@ async def ensure_indexes() -> None:
         unique=True,
         partialFilterExpression={"source_trace_id": {"$type": "string"}},
     )
+    await _goldens.create_index([
+        ("tenant_id", ASCENDING), ("bot_version_id", ASCENDING),
+        ("severity", ASCENDING), ("category", ASCENDING), ("created_at", DESCENDING),
+    ])
+    await _suite_runs.create_index([
+        ("tenant_id", ASCENDING), ("bot_version_id", ASCENDING), ("created_at", DESCENDING),
+    ])
+    await _suite_runs.create_index([
+        ("tenant_id", ASCENDING), ("bot_version_id", ASCENDING), ("status", ASCENDING),
+    ])
 
 
 async def create_run(tenant_id: UUID, bot_version_id: UUID, actor: str, request: TestLabRunSpec, result: TestLabResult) -> TestLabRunRecord:
@@ -99,9 +113,35 @@ async def create_golden_from_run(run: TestLabRunRecord, actor: str) -> GoldenCas
     if existing:
         return _golden_model(existing)
     citations = run.result.citations
+    expected_sources = list({
+        (
+            item.logical_content_id or str(item.document_id),
+            item.content_version_id,
+            item.document_id,
+            item.page_number,
+            item.source_locator,
+        ): GoldenExpectedSource(
+            logical_content_id=item.logical_content_id or str(item.document_id),
+            content_version_id=item.content_version_id,
+            document_id=item.document_id,
+            page_number=item.page_number,
+            source_locator=item.source_locator,
+        )
+        for item in citations
+    }.values())
+    category = (
+        GoldenCaseCategory.SAFETY if run.result.outcome is TestLabOutcome.BLOCKED
+        else GoldenCaseCategory.HANDOFF if run.result.outcome is TestLabOutcome.HANDOFF
+        else GoldenCaseCategory.IMAGE if run.result.media
+        else GoldenCaseCategory.FAQ
+    )
     record = GoldenCase(
         id=uuid4(), tenant_id=run.tenant_id, bot_version_id=run.bot_version_id, source_run_id=run.id,
-        question=run.request.question, expected_behavior=run.result.outcome,
+        question=run.request.question, messages=run.request.messages,
+        category=category, severity=GoldenCaseSeverity.QUALITY,
+        expected_behavior=run.result.outcome,
+        expected_sources=expected_sources,
+        expected_media_asset_ids=list(dict.fromkeys(item.asset_id for item in run.result.media)),
         expected_document_ids=list(dict.fromkeys(item.document_id for item in citations)),
         expected_chunk_ids=list(dict.fromkeys(item.chunk_id for item in citations)),
         status=GoldenCaseStatus.DRAFT, created_by=actor, created_at=_now(),
@@ -113,6 +153,8 @@ async def create_golden_from_run(run: TestLabRunRecord, actor: str) -> GoldenCas
 async def create_golden_from_trace(
     *, tenant_id: UUID, bot_version_id: UUID, trace_id: UUID, question: str,
     expected_behavior, expected_document_ids: list[UUID], expected_chunk_ids: list[UUID],
+    expected_sources: list[GoldenExpectedSource] | None = None,
+    expected_media_asset_ids: list[str] | None = None,
     actor: str,
 ) -> GoldenCase:
     existing = await _goldens.find_one({
@@ -123,13 +165,48 @@ async def create_golden_from_trace(
     record = GoldenCase(
         id=uuid4(), tenant_id=tenant_id, bot_version_id=bot_version_id,
         source_trace_id=trace_id, question=question,
+        category=(
+            GoldenCaseCategory.SAFETY if expected_behavior is TestLabOutcome.BLOCKED
+            else GoldenCaseCategory.HANDOFF if expected_behavior is TestLabOutcome.HANDOFF
+            else GoldenCaseCategory.IMAGE if expected_media_asset_ids
+            else GoldenCaseCategory.FAQ
+        ),
+        severity=GoldenCaseSeverity.QUALITY,
         expected_behavior=expected_behavior,
+        expected_sources=expected_sources or [],
+        expected_media_asset_ids=expected_media_asset_ids or [],
         expected_document_ids=expected_document_ids,
         expected_chunk_ids=expected_chunk_ids,
         status=GoldenCaseStatus.DRAFT, created_by=actor, created_at=_now(),
     )
     await _goldens.insert_one(record.model_dump(mode="json", exclude_none=True))
     return record
+
+
+async def update_golden_draft(
+    tenant_id: UUID,
+    bot_version_id: UUID,
+    golden_id: UUID,
+    category: GoldenCaseCategory,
+    severity: GoldenCaseSeverity,
+    actor: str,
+) -> GoldenCase | None:
+    document = await _goldens.find_one_and_update(
+        {
+            "id": str(golden_id),
+            "tenant_id": str(tenant_id),
+            "bot_version_id": str(bot_version_id),
+            "status": GoldenCaseStatus.DRAFT.value,
+        },
+        {"$set": {
+            "category": category.value,
+            "severity": severity.value,
+            "updated_by": actor,
+            "updated_at": _now(),
+        }},
+        return_document=ReturnDocument.AFTER,
+    )
+    return _golden_model(document) if document else None
 
 
 async def approve_golden(tenant_id: UUID, bot_version_id: UUID, golden_id: UUID, actor: str) -> GoldenCase | None:
@@ -173,9 +250,31 @@ async def golden_summary(tenant_id: UUID, bot_version_id: UUID) -> dict[str, int
     }
 
 
-async def save_suite_run(run: GoldenSuiteRun) -> GoldenSuiteRun:
+async def create_suite_run(run: GoldenSuiteRun) -> GoldenSuiteRun:
     await _suite_runs.insert_one(run.model_dump(mode="json"))
     return run
+
+
+async def replace_suite_run(run: GoldenSuiteRun) -> GoldenSuiteRun:
+    await _suite_runs.replace_one(
+        {"id": str(run.id), "tenant_id": str(run.tenant_id)},
+        run.model_dump(mode="json"),
+        upsert=False,
+    )
+    return run
+
+
+async def save_suite_run(run: GoldenSuiteRun) -> GoldenSuiteRun:
+    return await create_suite_run(run)
+
+
+async def get_suite_run(tenant_id: UUID, bot_version_id: UUID, run_id: UUID) -> GoldenSuiteRun | None:
+    document = await _suite_runs.find_one({
+        "id": str(run_id),
+        "tenant_id": str(tenant_id),
+        "bot_version_id": str(bot_version_id),
+    })
+    return _suite_run_model(document) if document else None
 
 
 async def latest_suite_run(tenant_id: UUID, bot_version_id: UUID) -> GoldenSuiteRun | None:

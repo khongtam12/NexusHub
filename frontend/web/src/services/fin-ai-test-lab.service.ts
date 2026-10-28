@@ -1,6 +1,21 @@
 import { apiClient } from "@/services/api";
 
 export type TestLabFeedback = "CORRECT" | "INCORRECT" | "NEEDS_REVIEW";
+export type GoldenCaseCategory = "FAQ" | "PRODUCT" | "POLICY" | "AMBIGUITY" | "IMAGE" | "SAFETY" | "HANDOFF" | "OTHER";
+export type GoldenCaseSeverity = "CRITICAL" | "QUALITY" | "EXPERIMENTAL";
+
+export interface GoldenMessage {
+  role: "USER" | "ASSISTANT";
+  content: string;
+}
+
+export interface GoldenExpectedSource {
+  logical_content_id: string;
+  content_version_id?: string | null;
+  document_id?: string | null;
+  page_number?: number | null;
+  source_locator?: string | null;
+}
 
 export interface VersionOption {
   id: string;
@@ -46,6 +61,10 @@ export interface TestLabCitation {
   score: number;
   title?: string | null;
   section_title?: string | null;
+  logical_content_id?: string | null;
+  content_version_id?: string | null;
+  page_number?: number | null;
+  source_locator?: string | null;
   content_preview: string;
 }
 
@@ -66,7 +85,7 @@ export interface TestLabResult {
 export interface TestLabRunRecord {
   id: string;
   created_at: string;
-  request: { question: string; prompt_version_id?: string | null; policy_version_id?: string | null };
+  request: { question: string; messages?: GoldenMessage[]; prompt_version_id?: string | null; policy_version_id?: string | null };
   result: TestLabResult;
   feedback?: TestLabFeedback | null;
   feedback_note?: string | null;
@@ -77,7 +96,12 @@ export interface GoldenCase {
   source_run_id?: string | null;
   source_trace_id?: string | null;
   question: string;
+  messages: GoldenMessage[];
+  category: GoldenCaseCategory;
+  severity: GoldenCaseSeverity;
   expected_behavior: "ANSWER" | "HANDOFF" | "BLOCKED";
+  expected_sources: GoldenExpectedSource[];
+  expected_media_asset_ids: string[];
   expected_document_ids: string[];
   expected_chunk_ids: string[];
   status: "DRAFT" | "APPROVED";
@@ -103,6 +127,13 @@ export interface GoldenSuiteSummary {
   lastRunPassed: number;
   lastRunFailed: number;
   lastRunAt?: string | null;
+  criticalTotal: number;
+  criticalPassed: number;
+  qualityTotal: number;
+  qualityPassed: number;
+  qualityPassRate: number;
+  qualityMinPassRate: number;
+  gateViolations: string[];
 }
 
 export interface GoldenSuiteRun {
@@ -111,17 +142,44 @@ export interface GoldenSuiteRun {
   passed: number;
   failed: number;
   errored: number;
+  completed: number;
+  status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+  metrics: {
+    k: number;
+    recall_at_k: number;
+    mrr_at_k: number;
+    ndcg_at_k: number;
+  };
+  gate: {
+    passed: boolean;
+    critical_total: number;
+    critical_passed: number;
+    quality_total: number;
+    quality_passed: number;
+    quality_pass_rate: number;
+    quality_min_pass_rate: number;
+    violations: string[];
+  };
+  error?: string | null;
   results: {
     goldenCaseId: string;
     status: "PASSED" | "FAILED" | "ERROR";
     expectedBehavior: "ANSWER" | "HANDOFF" | "BLOCKED";
+    category: GoldenCaseCategory;
+    severity: GoldenCaseSeverity;
     actualBehavior?: "ANSWER" | "HANDOFF" | "BLOCKED" | null;
     behaviorMatches: boolean;
     sourcesMatch: boolean;
+    mediaMatches: boolean;
+    recallAtK?: number | null;
+    reciprocalRank?: number | null;
+    ndcgAtK?: number | null;
     reason?: string | null;
   }[];
   createdBy: string;
   createdAt: string;
+  startedAt?: string | null;
+  completedAt?: string | null;
 }
 
 export const finAiTestLabService = {
@@ -184,9 +242,15 @@ export const finAiTestLabService = {
     return (await apiClient.get<TestLabRunRecord[]>("/fin-ai/test-lab/runs")).data;
   },
 
-  async run(question: string, promptVersionId?: string, policyVersionId?: string) {
+  async run(
+    question: string,
+    messages: GoldenMessage[],
+    promptVersionId?: string,
+    policyVersionId?: string,
+  ) {
     return (await apiClient.post<{ runId: string; result: TestLabResult }>("/fin-ai/test-lab/runs", {
       question,
+      messages,
       prompt_version_id: promptVersionId || null,
       policy_version_id: policyVersionId || null,
       channel_type: "WEB_WIDGET",
@@ -215,8 +279,23 @@ export const finAiTestLabService = {
     return (await apiClient.post<GoldenCase>(`/fin-ai/test-lab/golden-cases/${goldenId}/approve`)).data;
   },
 
+  async updateGoldenCase(
+    goldenId: string,
+    category: GoldenCaseCategory,
+    severity: GoldenCaseSeverity,
+  ): Promise<GoldenCase> {
+    return (await apiClient.patch<GoldenCase>(`/fin-ai/test-lab/golden-cases/${goldenId}`, {
+      category,
+      severity,
+    })).data;
+  },
+
   async runGoldenSuite(): Promise<GoldenSuiteRun> {
     return (await apiClient.post<GoldenSuiteRun>("/fin-ai/test-lab/golden-cases/runs")).data;
+  },
+
+  async getGoldenSuiteRun(runId: string): Promise<GoldenSuiteRun> {
+    return (await apiClient.get<GoldenSuiteRun>(`/fin-ai/test-lab/golden-cases/runs/by-id/${runId}`)).data;
   },
 
   async latestGoldenSuiteRun(): Promise<GoldenSuiteRun | null> {

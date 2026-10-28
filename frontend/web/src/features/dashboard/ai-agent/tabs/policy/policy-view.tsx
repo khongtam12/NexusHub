@@ -1,15 +1,19 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
+  ChevronDown,
+  FlaskConical,
+  Play,
   Plus,
   Save,
   Search,
   Send,
   Shield,
   ShieldAlert,
-  FlaskConical,
+  X,
+  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -291,7 +295,7 @@ export function PolicyView({ onOpenTestLab }: PolicyViewProps) {
           title="Giai đoạn POST"
           value={postCount}
           unit="lọc kết quả"
-          badge={{ label: "Trước Gửi tin", variant: "purple" }}
+          badge={{ label: "Trước Gửi tin", variant: "indigo" }}
         />
 
         <StatMetricCard
@@ -316,11 +320,11 @@ export function PolicyView({ onOpenTestLab }: PolicyViewProps) {
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_310px]">
         {/* Left Column: Rules Management */}
         <div className="space-y-5">
-          <section className="rounded-2xl border border-[#1f212e] bg-[#12131a] p-6 shadow-xs space-y-5">
+          <section className="rounded-xl border border-[#242A35] bg-[#141820] p-6 space-y-5">
             {/* Section Header */}
-            <div className="flex flex-col gap-3.5 border-b border-[#1f212e] pb-4.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3.5 border-b border-[#242A35] pb-4.5 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-3">
-                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#1f212e] bg-[#0d0e12] text-[#DCE6F2]">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#242A35] bg-[#0B0D12] text-[#DCE6F2]">
                   <Shield className="h-4.5 w-4.5" />
                 </span>
                 <div>
@@ -335,7 +339,7 @@ export function PolicyView({ onOpenTestLab }: PolicyViewProps) {
                             ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
                             : selected.status === "DRAFT"
                             ? "border-amber-500/30 bg-amber-500/10 text-amber-400"
-                            : "border-[#1f212e] bg-[#181a24] text-[#8B93A1]"
+                            : "border-[#242A35] bg-[#191E28] text-[#8B93A1]"
                         }`}
                       >
                         {selected.status}
@@ -362,7 +366,7 @@ export function PolicyView({ onOpenTestLab }: PolicyViewProps) {
                   <button
                     type="button"
                     onClick={() => setRules((items) => [...items, emptyRule()])}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#1f212e] bg-[#181a24] px-3 py-2 text-xs font-semibold text-[#F5F6F8] transition hover:bg-[#1f2230] cursor-pointer active:scale-95"
+                    className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-[#242A35] bg-[#141820] px-3 text-xs font-semibold text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
                   >
                     <Plus className="h-3.5 w-3.5" />
                     <span>Thêm quy tắc</span>
@@ -372,63 +376,99 @@ export function PolicyView({ onOpenTestLab }: PolicyViewProps) {
             </div>
 
             {/* Filter and Search Bar for Rules */}
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pt-1">
-              <div className="relative flex-1 min-w-50">
-                <Search className="absolute left-3.5 top-2.5 h-3.5 w-3.5 text-[#8B93A1]" />
+            <div className="flex flex-col gap-3 pt-1">
+              {/* Search Bar */}
+              <div className="relative w-full">
+                <Search className="absolute left-3 top-2.5 h-4 w-4 text-[#8B93A1]" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Tìm quy tắc theo code hoặc từ khóa..."
-                  className="h-9 w-full rounded-lg border border-[#1f212e] bg-[#0d0e12] pl-9.5 pr-3.5 text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none focus:border-[#DCE6F2] focus-visible:ring-2 focus-visible:ring-[#DCE6F2]/30 transition"
+                  placeholder="Tìm quy tắc theo mã slug hoặc từ khóa..."
+                  className="h-9 w-full rounded-lg border border-[#242A35] bg-[#0B0D12] pl-9 pr-8 text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
                 />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="absolute right-2.5 top-2.5 text-[#8B93A1] hover:text-[#F5F6F8] cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
               </div>
 
-              <div className="flex items-center gap-2">
-                <div className="flex h-9 items-center rounded-lg border border-[#1f212e] bg-[#0d0e12] p-0.5 text-xs">
-                  <span className="px-2 text-[11px] text-[#8B93A1] font-medium">
-                    Stage:
-                  </span>
-                  {(["ALL", "PRE", "POST"] as const).map((stage) => (
+              {/* Segmented Filters & Stats Counter */}
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  {/* Stage Segmented Control */}
+                  <div className="flex h-8 items-center rounded-lg border border-[#242A35] bg-[#0B0D12] p-0.5 text-xs">
+                    <span className="px-2 text-[10px] uppercase font-semibold text-[#8B93A1] whitespace-nowrap">
+                      Stage
+                    </span>
+                    {(["ALL", "PRE", "POST"] as const).map((stage) => (
+                      <button
+                        key={stage}
+                        type="button"
+                        onClick={() => setStageFilter(stage)}
+                        className={`h-6.5 rounded-md px-2.5 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2] ${
+                          stageFilter === stage
+                            ? "bg-[#191E28] text-[#F5F6F8] font-semibold border border-[#343D4C]"
+                            : "text-[#8B93A1] hover:text-[#F5F6F8]"
+                        }`}
+                      >
+                        {stage}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Action Segmented Control */}
+                  <div className="flex h-8 items-center rounded-lg border border-[#242A35] bg-[#0B0D12] p-0.5 text-xs">
+                    <span className="px-2 text-[10px] uppercase font-semibold text-[#8B93A1] whitespace-nowrap">
+                      Action
+                    </span>
+                    {(["ALL", "FORCE_HANDOFF", "BLOCK", "REDACT"] as const).map((act) => (
+                      <button
+                        key={act}
+                        type="button"
+                        onClick={() => setActionFilter(act)}
+                        className={`h-6.5 rounded-md px-2.5 text-[11px] font-medium whitespace-nowrap transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2] ${
+                          actionFilter === act
+                            ? "bg-[#191E28] text-[#F5F6F8] font-semibold border border-[#343D4C]"
+                            : "text-[#8B93A1] hover:text-[#F5F6F8]"
+                        }`}
+                      >
+                        {act === "ALL"
+                          ? "Tất cả"
+                          : act === "FORCE_HANDOFF"
+                          ? "Handoff"
+                          : act === "BLOCK"
+                          ? "Block"
+                          : "Redact"}
+                      </button>
+                    ))}
+                  </div>
+
+                  {(stageFilter !== "ALL" || actionFilter !== "ALL" || searchQuery.trim()) && (
                     <button
-                      key={stage}
                       type="button"
-                      onClick={() => setStageFilter(stage)}
-                      className={`h-7 rounded-md px-2.5 text-[11px] font-medium transition cursor-pointer ${
-                        stageFilter === stage
-                          ? "bg-[#181a24] text-[#F5F6F8] font-semibold shadow-xs"
-                          : "text-[#8B93A1] hover:text-[#F5F6F8]"
-                      }`}
+                      onClick={() => {
+                        setStageFilter("ALL");
+                        setActionFilter("ALL");
+                        setSearchQuery("");
+                      }}
+                      className="text-[11px] text-[#8B93A1] hover:text-[#F5F6F8] whitespace-nowrap cursor-pointer px-1.5"
                     >
-                      {stage}
+                      Đặt lại
                     </button>
-                  ))}
+                  )}
                 </div>
 
-                <div className="flex h-9 items-center rounded-lg border border-[#1f212e] bg-[#0d0e12] p-0.5 text-xs">
-                  <span className="px-2 text-[11px] text-[#8B93A1] font-medium">
-                    Action:
-                  </span>
-                  {(["ALL", "FORCE_HANDOFF", "BLOCK", "REDACT"] as const).map((act) => (
-                    <button
-                      key={act}
-                      type="button"
-                      onClick={() => setActionFilter(act)}
-                      className={`h-7 rounded-md px-2.5 text-[11px] font-medium transition cursor-pointer ${
-                        actionFilter === act
-                          ? "bg-[#181a24] text-[#F5F6F8] font-semibold shadow-xs"
-                          : "text-[#8B93A1] hover:text-[#F5F6F8]"
-                      }`}
-                    >
-                      {act === "ALL"
-                        ? "Tất cả"
-                        : act === "FORCE_HANDOFF"
-                        ? "Handoff"
-                        : act === "BLOCK"
-                        ? "Block"
-                        : "Redact"}
-                    </button>
-                  ))}
+                <div className="flex items-center gap-1.5 text-xs text-[#8B93A1] whitespace-nowrap font-mono">
+                  <span>Hiển thị</span>
+                  <span className="font-bold text-[#F5F6F8]">{filteredRules.length}</span>
+                  <span>/</span>
+                  <span>{rules.length} quy tắc</span>
                 </div>
               </div>
             </div>
@@ -436,7 +476,7 @@ export function PolicyView({ onOpenTestLab }: PolicyViewProps) {
             {/* Rules List */}
             <div className="space-y-4 pt-2">
               {filteredRules.length === 0 ? (
-                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[#1f212e] p-10 text-center bg-[#0d0e12]/50">
+                <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-[#242A35] p-10 text-center bg-[#0B0D12]">
                   <ShieldAlert className="h-8 w-8 text-[#8B93A1] mb-2" />
                   <p className="text-sm font-bold text-[#F5F6F8] tracking-tight">Không tìm thấy quy tắc nào</p>
                   <p className="mt-1 text-xs text-[#8B93A1]">
@@ -464,7 +504,7 @@ export function PolicyView({ onOpenTestLab }: PolicyViewProps) {
             </div>
 
             {/* Note and Actions for Draft */}
-            <div className="pt-4.5 border-t border-[#1f212e] space-y-4">
+            <div className="pt-4.5 border-t border-[#242A35] space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-[#8B93A1] mb-1.5">
                   Ghi chú phiên bản (Audit Note)
@@ -475,7 +515,7 @@ export function PolicyView({ onOpenTestLab }: PolicyViewProps) {
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Ví dụ: Bổ sung quy tắc handoff cho khiếu nại tài chính và chặn từ ngữ bạo lực..."
-                  className="w-full rounded-xl border border-[#1f212e] bg-[#0d0e12] px-4 py-2.5 text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none focus:border-[#DCE6F2] focus-visible:ring-2 focus-visible:ring-[#DCE6F2]/30 disabled:opacity-60 transition"
+                  className="w-full rounded-lg border border-[#242A35] bg-[#0B0D12] px-4 py-2.5 text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2] disabled:opacity-60"
                 />
               </div>
 
@@ -483,7 +523,7 @@ export function PolicyView({ onOpenTestLab }: PolicyViewProps) {
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
                   <div className="text-xs text-[#8B93A1]">
                     * Các thay đổi chỉ có hiệu lực với khách hàng sau khi nhấn{" "}
-                    <strong className="text-[#DCE6F2]">Phát hành (Publish)</strong>.
+                    <strong className="text-[#F5F6F8]">Phát hành (Publish)</strong>.
                   </div>
 
                   <div className="flex items-center gap-2.5">
@@ -491,7 +531,7 @@ export function PolicyView({ onOpenTestLab }: PolicyViewProps) {
                       type="button"
                       disabled={saving}
                       onClick={() => void save()}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#1f212e] bg-[#181a24] px-4 py-2 text-xs font-semibold text-[#F5F6F8] transition hover:bg-[#1f2230] cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
+                      className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-[#242A35] bg-[#141820] px-4 text-xs font-semibold text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
                     >
                       <Save className="h-3.5 w-3.5" />
                       <span>{saving ? "Đang lưu…" : "Lưu Bản Nháp (Draft)"}</span>
@@ -502,7 +542,7 @@ export function PolicyView({ onOpenTestLab }: PolicyViewProps) {
                         type="button"
                         disabled={publishing}
                         onClick={() => void publish()}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#DCE6F2] px-4 py-2 text-xs font-semibold text-[#090a0d] transition hover:bg-[#EBF1F7] cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
+                        className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-[#DCE6F2] px-4 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-[#EBF1F7] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
                       >
                         <Send className="h-3.5 w-3.5" />
                         <span>{publishing ? "Đang xuất bản…" : "Phát hành (Publish)"}</span>
@@ -514,61 +554,129 @@ export function PolicyView({ onOpenTestLab }: PolicyViewProps) {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-[#1f212e] bg-[#12131a] p-6 shadow-xs">
-            <div className="flex items-start gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#343D4C] bg-[#181a24] text-[#DCE6F2]">
-                <FlaskConical className="h-4 w-4" />
-              </span>
-              <div>
-                <h2 className="text-[15px] font-bold text-[#F5F6F8]">Thử quy tắc trước khi phát hành</h2>
-                <p className="mt-1 text-xs leading-5 text-[#8B93A1]">
-                  Nhập một câu khách hàng có thể gửi. Hệ thống chỉ kiểm tra quy tắc xác định, không gọi mô hình AI và không gửi tin nhắn thật.
-                </p>
+          {/* Policy Simulation Console */}
+          <section className="rounded-xl border border-[#242A35] bg-[#141820] p-6 space-y-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-[#242A35] pb-4">
+              <div className="flex items-center gap-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#242A35] bg-[#0B0D12] text-[#DCE6F2]">
+                  <FlaskConical className="h-4 w-4" />
+                </span>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-[15px] font-bold text-[#F5F6F8] tracking-tight">
+                      Mô Phỏng & Kiểm Thử Xác Định
+                    </h2>
+                    <span className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-mono border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 font-medium">
+                      <Zap className="h-3 w-3" />
+                      Zero-LLM ~2ms
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-[#8B93A1] leading-relaxed">
+                    Kiểm tra câu hỏi thử nghiệm với các quy tắc xác định của phiên bản hiện tại trước khi xuất bản.
+                  </p>
+                </div>
               </div>
             </div>
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-[120px_minmax(0,1fr)_auto]">
-              <select
-                value={simulationStage}
-                onChange={(event) => setSimulationStage(event.target.value as "PRE" | "POST")}
-                className="h-10 rounded-xl border border-[#1f212e] bg-[#0d0e12] px-3 text-xs text-[#F5F6F8] outline-none focus:border-[#DCE6F2]"
-              >
-                <option value="PRE">Trước trả lời</option>
-                <option value="POST">Sau tạo nháp</option>
-              </select>
-              <input
-                value={simulationText}
-                onChange={(event) => {
-                  setSimulationText(event.target.value);
-                  setSimulationResult(null);
-                }}
-                placeholder="Ví dụ: Tôi muốn gặp nhân viên hỗ trợ"
-                className="h-10 rounded-xl border border-[#1f212e] bg-[#0d0e12] px-4 text-xs text-[#F5F6F8] placeholder:text-[#697386] outline-none focus:border-[#DCE6F2]"
-              />
+            <div className="flex flex-col sm:flex-row items-stretch gap-2.5">
+              <div className="relative shrink-0 sm:w-44">
+                <select
+                  value={simulationStage}
+                  onChange={(event) => setSimulationStage(event.target.value as "PRE" | "POST")}
+                  className="h-10 w-full appearance-none rounded-lg border border-[#242A35] bg-[#0B0D12] pl-3 pr-8 text-xs font-medium text-[#F5F6F8] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2] cursor-pointer"
+                >
+                  <option value="PRE">Stage: PRE (Trước Retrieval)</option>
+                  <option value="POST">Stage: POST (Sau Tạo nháp)</option>
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2.5 top-3.5 h-3.5 w-3.5 text-[#8B93A1]" />
+              </div>
+
+              <div className="relative flex-1 min-w-0">
+                <input
+                  value={simulationText}
+                  onChange={(event) => {
+                    setSimulationText(event.target.value);
+                    setSimulationResult(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && selectedId && simulationText.trim() && !simulating) {
+                      e.preventDefault();
+                      void simulate();
+                    }
+                  }}
+                  placeholder="Nhập câu thử nghiệm, ví dụ: Tôi muốn gặp nhân viên hỗ trợ ngay..."
+                  className="h-10 w-full rounded-lg border border-[#242A35] bg-[#0B0D12] px-3.5 text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
+                />
+                {simulationText && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSimulationText("");
+                      setSimulationResult(null);
+                    }}
+                    className="absolute right-2.5 top-3 text-[#8B93A1] hover:text-[#F5F6F8] p-0.5 rounded cursor-pointer"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
               <button
                 type="button"
                 disabled={!selectedId || !simulationText.trim() || simulating}
                 onClick={() => void simulate()}
-                className="h-10 rounded-xl bg-[#DCE6F2] px-4 text-xs font-semibold text-[#090a0d] transition hover:bg-[#EBF1F7] disabled:cursor-not-allowed disabled:opacity-40"
+                className="h-10 inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-[#DCE6F2] px-4 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-[#EBF1F7] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
               >
-                {simulating ? "Đang kiểm tra…" : "Kiểm tra"}
+                <Play className="h-3 w-3 fill-current" />
+                <span>{simulating ? "Đang chạy…" : "Kiểm tra"}</span>
               </button>
             </div>
 
             {!selectedId && (
-              <p className="mt-3 text-xs text-amber-300">Hãy lưu bản nháp để có thể chạy mô phỏng.</p>
+              <div className="flex items-center gap-2 rounded-lg border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-300">
+                <span>Vui lòng lưu bản nháp Policy để có thể chạy mô phỏng chính sách.</span>
+              </div>
             )}
+
             {simulationResult && (
-              <div className={`mt-4 rounded-xl border p-4 ${simulationResult.matched ? "border-amber-500/30 bg-amber-500/8" : "border-emerald-500/30 bg-emerald-500/8"}`}>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className={`text-sm font-semibold ${simulationResult.matched ? "text-amber-300" : "text-emerald-300"}`}>
-                    {simulationResult.matched ? `Khớp hành động ${simulationResult.action}` : "Không có quy tắc nào bị kích hoạt"}
-                  </span>
+              <div
+                className={`rounded-xl border p-4.5 transition-colors duration-150 ease-out ${
+                  simulationResult.matched
+                    ? "border-amber-500/30 bg-amber-500/8"
+                    : "border-emerald-500/30 bg-emerald-500/8"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/6 pb-3">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-bold tracking-tight ${
+                        simulationResult.matched
+                          ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                          : "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                      }`}
+                    >
+                      {simulationResult.matched ? "TRIGGERED" : "PASSED"}
+                    </span>
+                    <span className="text-xs font-medium text-[#F5F6F8]">
+                      {simulationResult.matched
+                        ? `Khớp hành động ${simulationResult.action}`
+                        : "Không có quy tắc nào bị kích hoạt"}
+                    </span>
+                  </div>
+
                   {simulationResult.matched_rule_code && (
-                    <code className="rounded bg-black/30 px-2 py-0.5 text-[11px] text-[#DCE6F2]">{simulationResult.matched_rule_code}</code>
+                    <div className="flex items-center gap-1.5 text-xs text-[#8B93A1]">
+                      <span>Mã quy tắc:</span>
+                      <code className="rounded border border-[#242A35] bg-[#0B0D12] px-2 py-0.5 font-mono text-xs text-[#DCE6F2]">
+                        {simulationResult.matched_rule_code}
+                      </code>
+                    </div>
                   )}
                 </div>
-                <p className="mt-2 text-xs leading-5 text-[#B5BBC5]">{simulationResult.explanation}</p>
+
+                <div className="mt-3 text-xs leading-relaxed text-[#B5BBC5]">
+                  {simulationResult.explanation}
+                </div>
               </div>
             )}
           </section>

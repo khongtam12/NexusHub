@@ -46,7 +46,7 @@ function MetricCard({ label, value, detail, icon: Icon }: {
     <div className="rounded-xl border border-[#242A35] bg-[#141820] p-5">
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium text-[#8B93A1]">{label}</span>
-        <Icon className="h-4 w-4 text-[#8582EA]" />
+        <Icon className="h-4 w-4 text-[#DCE6F2]" />
       </div>
       <div className="mt-3 text-2xl font-semibold tracking-tight text-[#F5F6F8]">{value}</div>
       <div className="mt-1 text-[11px] text-[#8B93A1]">{detail}</div>
@@ -124,7 +124,7 @@ function TraceInspector({ traceId, onClose }: { traceId: string; onClose: () => 
       <div className="min-h-full text-[#B5BBC5]">
         <header className="sticky top-0 z-10 flex items-start justify-between border-b border-[#242A35] bg-[#0B0D12]/95 p-5 backdrop-blur">
           <div>
-            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#8582EA]">Runtime trace</div>
+            <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#DCE6F2]">Runtime trace</div>
             <h2 className="mt-1 text-lg font-semibold text-[#F5F6F8]">Response inspector</h2>
             <div className="mt-1 font-mono text-[10px] text-[#697386]">{traceId}</div>
           </div>
@@ -162,18 +162,18 @@ function TraceInspector({ traceId, onClose }: { traceId: string; onClose: () => 
                   ["INCORRECT", "Incorrect", XCircle],
                   ["NEEDS_REVIEW", "Follow up", CircleHelp],
                 ] as const).map(([value, label, Icon]) => (
-                  <button key={value} onClick={() => setReviewVerdict(value)} className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition ${reviewVerdict === value ? "border-[#8582EA] bg-[#8582EA]/12 text-white" : "border-[#242A35] bg-[#0B0D12] text-[#8B93A1] hover:border-[#343D4C]"}`}>
+                  <button key={value} onClick={() => setReviewVerdict(value)} className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border text-xs font-medium transition cursor-pointer ${reviewVerdict === value ? "border-[#DCE6F2]/40 bg-[#191E28] ring-1 ring-[#DCE6F2]/30 text-white font-medium" : "border-[#242A35] bg-[#0B0D12] text-[#8B93A1] hover:border-[#343D4C] hover:text-[#F5F6F8]"}`}>
                     <Icon className="h-4 w-4" />{label}
                   </button>
                 ))}
               </div>
-              <textarea value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} maxLength={1000} rows={3} placeholder="Add evidence or explain what should change…" className="mt-3 w-full resize-none rounded-lg border border-[#242A35] bg-[#0B0D12] p-3 text-xs leading-5 text-white outline-none focus:border-[#8582EA]" />
+              <textarea value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} maxLength={1000} rows={3} placeholder="Add evidence or explain what should change…" className="mt-3 w-full resize-none rounded-lg border border-[#242A35] bg-[#0B0D12] p-3 text-xs leading-5 text-white outline-none hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2]" />
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <button onClick={() => void saveReview()} disabled={!reviewVerdict || reviewSaving} className="rounded-lg bg-[#DCE6F2] px-3 py-2 text-xs font-semibold text-[#0B0D12] disabled:opacity-40">{reviewSaving ? "Saving…" : "Save review"}</button>
+                <button onClick={() => void saveReview()} disabled={!reviewVerdict || reviewSaving} className="rounded-lg bg-[#DCE6F2] px-3 py-2 text-xs font-semibold text-[#0B0D12] disabled:opacity-40 cursor-pointer">{reviewSaving ? "Saving…" : "Save review"}</button>
                 {detail.review?.goldenCaseId ? (
                   <span className="text-xs text-emerald-300">Golden Draft created</span>
                 ) : (
-                  <button onClick={() => void createGolden()} disabled={detail.review?.verdict !== "CORRECT" || goldenSaving} className="rounded-lg border border-[#343D4C] px-3 py-2 text-xs font-medium text-[#F5F6F8] disabled:cursor-not-allowed disabled:opacity-35">{goldenSaving ? "Creating…" : "Create Golden Draft"}</button>
+                  <button onClick={() => void createGolden()} disabled={detail.review?.verdict !== "CORRECT" || goldenSaving} className="rounded-lg border border-[#343D4C] px-3 py-2 text-xs font-medium text-[#F5F6F8] disabled:cursor-not-allowed disabled:opacity-35 cursor-pointer">{goldenSaving ? "Creating…" : "Create Golden Draft"}</button>
                 )}
               </div>
               {reviewVerdict === "CORRECT" && !detail.review && <p className="mt-2 text-[10px] text-[#697386]">Save the review first, then create the Golden Draft.</p>}
@@ -185,7 +185,7 @@ function TraceInspector({ traceId, onClose }: { traceId: string; onClose: () => 
               <div className="space-y-2">
                 {detail.spans.map((span, index) => (
                   <div key={span.id} className="flex items-center gap-3 rounded-lg border border-[#242A35] bg-[#141820] px-3 py-2.5">
-                    <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#8582EA]/10 font-mono text-[10px] text-[#A7A5FF]">{index + 1}</div>
+                    <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[#191E28] border border-[#242A35] font-mono text-[10px] text-[#DCE6F2]">{index + 1}</div>
                     <div className="min-w-0 flex-1"><div className="text-xs font-medium text-[#F5F6F8]">{span.spanType.replaceAll("_", " ")}</div><div className="text-[10px] text-[#697386]">{span.providerUsed || "deterministic"}{span.modelUsed ? ` · ${span.modelUsed}` : ""}</div></div>
                     <span className="font-mono text-[10px] text-[#8B93A1]">{span.latencyMs} ms</span>
                   </div>
@@ -272,7 +272,7 @@ export function QualityView({ workspaceId }: { workspaceId?: string | null }) {
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-6 text-[#B5BBC5] sm:p-8">
       <div className="flex flex-col justify-between gap-4 border-b border-[#242A35] pb-5 sm:flex-row sm:items-end">
-        <div><div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#8582EA]">Runtime observability</div><h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-[#F5F6F8]">Quality & Health</h1><p className="mt-1.5 text-sm text-[#8B93A1]">Investigate real AI turns in Shadow and Live without exposing customer PII.</p></div>
+        <div><div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#DCE6F2]">Runtime observability</div><h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-[#F5F6F8]">Quality & Health</h1><p className="mt-1.5 text-sm text-[#8B93A1]">Investigate real AI turns in Shadow and Live without exposing customer PII.</p></div>
         <a href="/dashboard/reports" className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#242A35] bg-[#141820] px-3.5 text-xs font-medium text-[#F5F6F8] hover:bg-[#191E28]">Long-term reports <ArrowRight className="h-3.5 w-3.5" /></a>
       </div>
 
@@ -282,7 +282,7 @@ export function QualityView({ workspaceId }: { workspaceId?: string | null }) {
         <div className="flex flex-col gap-3 border-b border-[#242A35] p-4 lg:flex-row lg:items-center lg:justify-between">
           <div><h2 className="text-sm font-semibold text-[#F5F6F8]">Recent AI responses</h2><p className="mt-1 text-xs text-[#8B93A1]">{overview?.totalTurns ?? 0} runtime turns in the last 7 days</p></div>
           <div className="flex flex-wrap gap-2">
-            <input value={conversationId} onChange={(event) => setConversationId(event.target.value)} placeholder="Conversation ID" className="h-9 min-w-56 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 text-xs text-white outline-none focus:border-[#8582EA]" />
+            <input value={conversationId} onChange={(event) => setConversationId(event.target.value)} placeholder="Conversation ID" className="h-9 min-w-56 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 text-xs text-white outline-none hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2]" />
             <select value={status} onChange={(event) => setStatus(event.target.value)} className="h-9 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 text-xs text-white outline-none"><option value="">All outcomes</option><option value="DONE">Answered</option><option value="HANDOFF_PENDING">Handoff</option><option value="AWAITING_INFO">Clarification</option><option value="FAILED">Failed</option></select>
             <select value={deploymentMode} onChange={(event) => setDeploymentMode(event.target.value as "" | "SHADOW" | "LIVE")} className="h-9 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 text-xs text-white outline-none"><option value="">Mọi môi trường</option><option value="SHADOW">Chạy thử (Shadow)</option><option value="LIVE">Đang phục vụ khách</option></select>
             <button onClick={() => { setCursor(null); void load(false); }} className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#DCE6F2] px-3 text-xs font-semibold text-[#0B0D12]"><FileSearch className="h-3.5 w-3.5" /> Apply</button>

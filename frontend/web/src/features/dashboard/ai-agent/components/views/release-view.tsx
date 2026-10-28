@@ -132,7 +132,7 @@ export function ReleaseView({
             loading={saving}
             disabled={disabled || releaseMode === "OFF"}
             onClick={() => setIsHaltModalOpen(true)}
-            className="font-medium !h-9 !px-4 !rounded-lg transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
+            className="font-medium h-9! px-4! rounded-lg! transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
           >
             {releaseMode === "OFF" ? "Agent Halted" : "Emergency Halt"}
           </Button>
@@ -147,7 +147,7 @@ export function ReleaseView({
           icon={<AlertOutlined className="text-red-400" />}
           title="Service-level kill switch is active."
           description="All AI conversation processing is currently blocked across all workspaces. Settings remain intact and will resume immediately once released."
-          className="!rounded-lg !border-red-500/30 !bg-red-500/10 !text-red-200"
+          className="rounded-lg! border-red-500/30! bg-red-500/10! text-red-200!"
         />
       )}
 

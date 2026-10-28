@@ -21,7 +21,7 @@ from app.infrastructure.persistence import conversation_state_store
 from app.infrastructure.persistence import quality_review_store, test_lab_store
 from app.infrastructure.vector_store import qdrant
 from app.application.knowledge.indexer import VECTOR_COLLECTION_NAME
-from app.domain.evaluation.test_lab import TestLabOutcome
+from app.domain.evaluation.test_lab import GoldenExpectedSource, TestLabOutcome
 from app.domain.observability.quality import QualityReviewVerdict
 
 
@@ -167,6 +167,30 @@ async def create_golden_draft(tenant_id: UUID, trace_id: UUID, actor: str):
     document_ids = list(dict.fromkeys(
         UUID(str(point["document_id"])) for point in points if point.get("document_id")
     ))
+    expected_sources_by_key: dict[tuple, GoldenExpectedSource] = {}
+    expected_media_asset_ids: list[str] = []
+    for point in points:
+        if not point.get("document_id"):
+            continue
+        references = point.get("media_references") or []
+        first_reference = references[0] if references else {}
+        source = GoldenExpectedSource(
+            logical_content_id=str(point.get("source_content_id") or point["document_id"]),
+            content_version_id=(str(point["source_version"]) if point.get("source_version") else None),
+            document_id=UUID(str(point["document_id"])),
+            page_number=first_reference.get("page_number"),
+            source_locator=first_reference.get("source_locator"),
+        )
+        key = (
+            source.logical_content_id, source.content_version_id, source.document_id,
+            source.page_number, source.source_locator,
+        )
+        expected_sources_by_key[key] = source
+        expected_media_asset_ids.extend(
+            str(reference["asset_id"])
+            for reference in references
+            if reference.get("asset_id")
+        )
     redacted_question, _ = redact_pii(turn.input_text)
     behavior = (
         TestLabOutcome.ANSWER if turn.status is TurnStatus.DONE
@@ -177,6 +201,8 @@ async def create_golden_draft(tenant_id: UUID, trace_id: UUID, actor: str):
         tenant_id=tenant_id, bot_version_id=turn.bot_version_id, trace_id=trace_id,
         question=redacted_question, expected_behavior=behavior,
         expected_document_ids=document_ids, expected_chunk_ids=chunk_ids, actor=actor,
+        expected_sources=list(expected_sources_by_key.values()),
+        expected_media_asset_ids=list(dict.fromkeys(expected_media_asset_ids)),
     )
     await quality_review_store.attach_golden_case(tenant_id, trace_id, golden.id)
     return golden

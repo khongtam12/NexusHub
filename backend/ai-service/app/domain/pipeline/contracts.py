@@ -126,6 +126,8 @@ class RetrievalInput(BaseModel):
 class RetrievedChunk(BaseModel):
     chunk_id: UUID
     document_id: UUID
+    source_content_id: str | None = None
+    source_version: str | None = None
     content: str
     rerank_score: float
     authority_level: str

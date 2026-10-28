@@ -38,15 +38,15 @@ export function DeploymentHeroCockpit({
 
           <div className="flex items-center gap-3">
             {releaseMode === "LIVE" ? (
-              <Tag color="#2CC9A1" className="text-base px-3.5 py-1 font-semibold !m-0 !rounded-lg border-none text-[#0B0D12]">
+              <Tag color="#2CC9A1" className="text-base px-3.5 py-1 font-semibold m-0! rounded-lg! border-none text-[#0B0D12]">
                 Live Production
               </Tag>
             ) : releaseMode === "SHADOW" ? (
-              <Tag color="#8582EA" className="text-base px-3.5 py-1 font-semibold !m-0 !rounded-lg border-none text-white">
+              <span className="text-base px-3.5 py-1 font-semibold m-0! rounded-lg! border border-[#343D4C] bg-[#191E28] text-[#DCE6F2]">
                 Shadow Mode
-              </Tag>
+              </span>
             ) : (
-              <Tag color="#EF4444" className="text-base px-3.5 py-1 font-semibold !m-0 !rounded-lg border-none text-white">
+              <Tag color="#EF4444" className="text-base px-3.5 py-1 font-semibold m-0! rounded-lg! border-none text-white">
                 Disabled (Standby)
               </Tag>
             )}
@@ -71,7 +71,7 @@ export function DeploymentHeroCockpit({
           </div>
           <div>
             <div className="text-xs text-[#8B93A1]">Overrides</div>
-            <div className="mt-1 text-2xl font-bold text-[#8582EA]">{customOverrideCount}</div>
+            <div className="mt-1 text-2xl font-bold text-[#DCE6F2]">{customOverrideCount}</div>
             <div className="text-xs text-[#8B93A1]">custom routing</div>
           </div>
           <div>

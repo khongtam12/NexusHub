@@ -200,6 +200,8 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
         RetrievedChunk(
             chunk_id=item["id"],
             document_id=item["document_id"],
+            source_content_id=item.get("source_content_id"),
+            source_version=item.get("source_version"),
             content=item["content"],
             rerank_score=score,
             authority_level=item["authority_level"],

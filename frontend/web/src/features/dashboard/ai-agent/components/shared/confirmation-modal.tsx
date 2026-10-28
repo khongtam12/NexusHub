@@ -54,7 +54,7 @@ export function ConfirmationModal({
         return <CheckCircleOutlined className="text-[#2CC9A1] text-base shrink-0" />;
       case "info":
       default:
-        return <RocketOutlined className="text-[#8582EA] text-base shrink-0" />;
+        return <RocketOutlined className="text-[#DCE6F2] text-base shrink-0" />;
     }
   };
 
@@ -90,7 +90,7 @@ export function ConfirmationModal({
             key="cancel"
             onClick={onCancel}
             disabled={loading}
-            className="!h-9 !px-3.5 !rounded-lg text-xs !bg-transparent !border-[#242A35] hover:!border-[#343D4C] !text-[#B5BBC5] hover:!text-[#F5F6F8] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+            className="h-9! px-3.5! rounded-lg! text-xs bg-transparent! border-[#242A35]! hover:border-[#343D4C]! text-[#B5BBC5]! hover:text-[#F5F6F8]! transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
           >
             {cancelText}
           </Button>
@@ -101,7 +101,7 @@ export function ConfirmationModal({
             loading={loading}
             disabled={disabled}
             onClick={onConfirm}
-            className={`!h-9 !px-4 !rounded-lg text-xs transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] focus-visible:ring-offset-2 focus-visible:ring-offset-[#191E28] ${getConfirmButtonClasses()}`}
+            className={`h-9! px-4! rounded-lg! text-xs transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#191E28] ${getConfirmButtonClasses()}`}
           >
             {confirmText}
           </Button>

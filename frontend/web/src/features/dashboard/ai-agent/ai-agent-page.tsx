@@ -327,7 +327,7 @@ export function AIAgentPageFeature() {
               setReleaseModalOpen(false);
               void saveDeployment("SHADOW");
             }}
-            className="!h-9 !px-3.5 !rounded-lg text-xs !bg-transparent !border-[#242A35] hover:!border-[#343D4C] !text-[#B5BBC5] hover:!text-[#F5F6F8] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+            className="h-9! px-3.5! rounded-lg! text-xs bg-transparent! border-[#242A35]! hover:border-[#343D4C]! text-[#B5BBC5]! hover:text-[#F5F6F8]! transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
           >
             Retain Shadow
           </Button>

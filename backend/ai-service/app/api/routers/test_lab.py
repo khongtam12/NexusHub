@@ -4,7 +4,7 @@ import base64
 from datetime import datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException
 
 from app.api.contracts.test_lab import (
     GoldenCaseResponse,
@@ -15,6 +15,7 @@ from app.api.contracts.test_lab import (
     TestLabRunCreatedResponse,
     TestLabRunRecordResponse,
     TestLabRunRequest,
+    UpdateGoldenCaseRequest,
 )
 from app.api.dependencies import require_tenant_id
 from app.application import test_lab
@@ -123,6 +124,29 @@ async def approve_golden_case(golden_id: UUID, x_tenant_id: str | None = Header(
     return golden
 
 
+@router.patch("/golden-cases/{golden_id}", response_model=GoldenCaseResponse)
+async def update_golden_case(
+    golden_id: UUID,
+    request: UpdateGoldenCaseRequest,
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
+):
+    _require_approver(x_user_role)
+    tenant_id = require_tenant_id(x_tenant_id)
+    golden = await test_lab_store.update_golden_draft(
+        tenant_id,
+        await _bot_id(tenant_id),
+        golden_id,
+        request.category,
+        request.severity,
+        _actor(x_user_id),
+    )
+    if golden is None:
+        raise HTTPException(status_code=404, detail="Draft Golden Case not found")
+    return golden
+
+
 @router.get("/golden-cases", response_model=GoldenCasePageResponse)
 async def list_golden_cases(
     limit: int = 25,
@@ -160,11 +184,17 @@ async def get_golden_suite_summary(
         suiteReady=gate["suite_ready"], releaseReady=gate["release_ready"],
         lastRunTotal=gate["last_run_total"], lastRunPassed=gate["last_run_passed"],
         lastRunFailed=gate["last_run_failed"], lastRunAt=gate["last_run_at"],
+        criticalTotal=gate.get("critical_total", 0), criticalPassed=gate.get("critical_passed", 0),
+        qualityTotal=gate.get("quality_total", 0), qualityPassed=gate.get("quality_passed", 0),
+        qualityPassRate=gate.get("quality_pass_rate", 0.0),
+        qualityMinPassRate=gate.get("quality_min_pass_rate", 0.9),
+        gateViolations=gate.get("gate_violations", []),
     )
 
 
-@router.post("/golden-cases/runs", status_code=201, response_model=GoldenSuiteRunResponse)
+@router.post("/golden-cases/runs", status_code=202, response_model=GoldenSuiteRunResponse)
 async def run_golden_suite(
+    background_tasks: BackgroundTasks,
     x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
     x_user_id: str | None = Header(default=None, alias="X-User-Id"),
     x_user_role: str | None = Header(default=None, alias="X-User-Role"),
@@ -172,11 +202,26 @@ async def run_golden_suite(
     _require_approver(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
     try:
-        result = await golden_suite.run(
+        result, cases = await golden_suite.prepare(
             tenant_id, await _bot_id(tenant_id), _actor(x_user_id)
         )
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    background_tasks.add_task(golden_suite.execute, result, cases)
+    return GoldenSuiteRunResponse.model_validate(result.model_dump())
+
+
+@router.get("/golden-cases/runs/by-id/{run_id}", response_model=GoldenSuiteRunResponse)
+async def get_golden_suite_run(
+    run_id: UUID,
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
+):
+    _require_tester(x_user_role)
+    tenant_id = require_tenant_id(x_tenant_id)
+    result = await test_lab_store.get_suite_run(tenant_id, await _bot_id(tenant_id), run_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Golden suite run not found")
     return GoldenSuiteRunResponse.model_validate(result.model_dump())
 
 

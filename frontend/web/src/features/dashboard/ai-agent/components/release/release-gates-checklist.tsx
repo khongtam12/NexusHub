@@ -22,7 +22,7 @@ export function ReleaseGatesChecklist({ preflight, loading, onRetry, onOpenGate 
           <h2 className="text-base font-semibold text-[#F5F6F8]">Pre-flight release gates</h2>
           <p className="text-xs text-[#B5BBC5]">Live mode unlocks only when every required check passes.</p>
         </div>
-        <Button type="text" icon={<ReloadOutlined />} loading={loading} onClick={onRetry} className="!text-[#B5BBC5] self-start sm:self-auto">
+        <Button type="text" icon={<ReloadOutlined />} loading={loading} onClick={onRetry} className="text-[#B5BBC5]! self-start sm:self-auto">
           Check again
         </Button>
       </div>
@@ -36,14 +36,18 @@ export function ReleaseGatesChecklist({ preflight, loading, onRetry, onOpenGate 
               key={gate.code}
               type="button"
               onClick={() => onOpenGate(gate.actionTab)}
-              className={`group min-h-28 rounded-lg border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] ${gate.passed ? "border-emerald-500/25 bg-emerald-500/[0.07] hover:bg-emerald-500/10" : "border-amber-500/30 bg-amber-500/[0.08] hover:bg-amber-500/12"}`}
+              className={`group min-h-28 rounded-lg border p-3 text-left transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] cursor-pointer ${
+                gate.passed
+                  ? "border-[#242A35] bg-[#141820] hover:bg-[#191E28] hover:border-[#343D4C]"
+                  : "border-amber-500/30 bg-amber-500/8 hover:bg-amber-500/12 hover:border-amber-500/50"
+              }`}
             >
               <div className="flex items-start justify-between gap-2">
                 {gate.passed ? <CheckCircleOutlined className="mt-0.5 text-base text-[#2CC9A1]" /> : <WarningOutlined className="mt-0.5 text-base text-[#F59E0B]" />}
-                <ArrowRightOutlined className="text-[11px] text-[#667085] transition-transform group-hover:translate-x-0.5" />
+                <ArrowRightOutlined className="text-[11px] text-[#8B93A1]" />
               </div>
               <div className={`mt-3 text-xs font-semibold ${gate.passed ? "text-[#F5F6F8]" : "text-[#F7C66B]"}`}>{gate.title}</div>
-              <p className="mt-1 text-[11px] leading-4 text-[#929AA8]">{gate.detail}</p>
+              <p className="mt-1 text-[11px] leading-4 text-[#8B93A1]">{gate.detail}</p>
             </button>
           ))}
         </div>

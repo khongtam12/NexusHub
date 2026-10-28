@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React from "react";
 import { FileText, Lightbulb, Plus, Save, Send, Sparkles } from "lucide-react";
@@ -53,11 +53,11 @@ export function InstructionsEditor({
   };
 
   return (
-    <section className="rounded-2xl border border-[#1f212e] bg-[#12131a] p-6 shadow-xs space-y-5">
+    <section className="rounded-xl border border-[#242A35] bg-[#141820] p-6 space-y-5">
       {/* Header */}
-      <div className="flex flex-col gap-3.5 border-b border-[#1f212e] pb-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3.5 border-b border-[#242A35] pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#1f212e] bg-[#0d0e12] text-[#DCE6F2]">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#242A35] bg-[#0B0D12] text-[#DCE6F2]">
             <FileText className="h-4.5 w-4.5" />
           </span>
           <div>
@@ -74,7 +74,7 @@ export function InstructionsEditor({
           <button
             type="button"
             onClick={applyStarterTemplate}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#1f212e] bg-[#181a24] px-3 py-1.5 text-xs font-semibold text-[#F5F6F8] transition hover:bg-[#1f2230] cursor-pointer self-start sm:self-auto active:scale-95"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3 py-1.5 text-xs font-semibold text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer self-start sm:self-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
             title="Chèn khung chỉ dẫn 5 bước chuẩn"
           >
             <Sparkles className="h-3.5 w-3.5 text-[#DCE6F2]" />
@@ -85,7 +85,7 @@ export function InstructionsEditor({
 
       {/* Variable Chips Insertion Toolbar */}
       {editable && (
-        <div className="flex flex-wrap items-center gap-2 bg-[#0d0e12] p-3 rounded-xl border border-[#1f212e]">
+        <div className="flex flex-wrap items-center gap-2 bg-[#0B0D12] p-3 rounded-xl border border-[#242A35]">
           <span className="text-xs font-semibold text-[#8B93A1] flex items-center gap-1.5">
             <Lightbulb className="h-3.5 w-3.5 text-amber-400" />
             Biến động:
@@ -95,7 +95,7 @@ export function InstructionsEditor({
               key={idx}
               type="button"
               onClick={() => insertVariable(chip.label)}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#1f212e] bg-[#12131a] px-2.5 py-1 font-mono text-xs text-[#B5BBC5] transition hover:border-[#DCE6F2]/50 hover:bg-[#181a24] hover:text-[#F5F6F8] cursor-pointer active:scale-95"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#242A35] bg-[#141820] px-2.5 py-1 font-mono text-xs text-[#B5BBC5] transition-colors duration-150 ease-out hover:border-[#343D4C] hover:bg-[#191E28] hover:text-[#F5F6F8] cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
               title={chip.desc}
             >
               <span>{chip.label}</span>
@@ -113,12 +113,12 @@ export function InstructionsEditor({
           onChange={(e) => onChangeInstructions(e.target.value)}
           rows={16}
           placeholder="Nhập hướng dẫn chi tiết cho Fin AI..."
-          className="w-full resize-y rounded-xl border border-[#1f212e] bg-[#0d0e12] p-4 font-mono text-xs leading-relaxed text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none focus:border-[#DCE6F2] focus-visible:ring-2 focus-visible:ring-[#DCE6F2]/30 transition disabled:opacity-60"
+          className="w-full resize-y rounded-lg border border-[#242A35] bg-[#0B0D12] p-4 font-mono text-xs leading-relaxed text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2] disabled:opacity-60"
         />
       </div>
 
       {/* Audit Note & Footer Actions */}
-      <div className="pt-4.5 border-t border-[#1f212e] space-y-4">
+      <div className="pt-4.5 border-t border-[#242A35] space-y-4">
         <div>
           <label className="block text-xs font-semibold text-[#8B93A1] mb-1.5">
             Ghi chú phiên bản (Audit Note)
@@ -129,7 +129,7 @@ export function InstructionsEditor({
             value={note}
             onChange={(e) => onChangeNote(e.target.value)}
             placeholder="Ví dụ: Cập nhật hướng dẫn ngắn gọn cho kênh Web Widget và thêm bước xác thực đơn hàng..."
-            className="w-full rounded-xl border border-[#1f212e] bg-[#0d0e12] px-4 py-2.5 text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none focus:border-[#DCE6F2] focus-visible:ring-2 focus-visible:ring-[#DCE6F2]/30 disabled:opacity-60 transition"
+            className="w-full rounded-lg border border-[#242A35] bg-[#0B0D12] px-4 py-2.5 text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2] disabled:opacity-60"
           />
         </div>
 
@@ -137,7 +137,7 @@ export function InstructionsEditor({
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div className="text-xs text-[#8B93A1]">
               * Lưu nháp để thử nghiệm trong Sandbox. Nhấn{" "}
-              <strong className="text-[#DCE6F2]">Phát hành (Publish)</strong> khi sẵn sàng phục vụ khách hàng thật.
+              <strong className="text-[#F5F6F8]">Phát hành (Publish)</strong> khi sẵn sàng phục vụ khách hàng thật.
             </div>
 
             <div className="flex items-center gap-2.5">
@@ -145,7 +145,7 @@ export function InstructionsEditor({
                 type="button"
                 disabled={saving}
                 onClick={onSave}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#1f212e] bg-[#181a24] px-4 py-2 text-xs font-semibold text-[#F5F6F8] transition hover:bg-[#1f2230] cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-4 py-2 text-xs font-semibold text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
               >
                 <Save className="h-3.5 w-3.5" />
                 <span>{saving ? "Đang lưu…" : "Lưu Bản Nháp (Draft)"}</span>
@@ -156,7 +156,7 @@ export function InstructionsEditor({
                   type="button"
                   disabled={publishing}
                   onClick={onPublish}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#DCE6F2] px-4 py-2 text-xs font-semibold text-[#090a0d] transition hover:bg-[#EBF1F7] cursor-pointer shadow-xs active:scale-95 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#DCE6F2] px-4 py-2 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-[#EBF1F7] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
                 >
                   <Send className="h-3.5 w-3.5" />
                   <span>{publishing ? "Đang xuất bản…" : "Phát hành (Publish)"}</span>
