@@ -1,6 +1,7 @@
 package iuh.fit.membershipservice.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import iuh.fit.membershipservice.config.RoleDefaults;
 import iuh.fit.membershipservice.client.IdentityClient;
 import iuh.fit.membershipservice.dto.request.CreateTenantMemberRequest;
 import iuh.fit.membershipservice.dto.request.UpdateMemberPermissionsRequest;
@@ -30,14 +31,17 @@ public class MemberService {
     private final MemberRepository memberRepository;
     private final StringRedisTemplate redisTemplate;
     private final IdentityClient identityClient;
+    private final RoleDefaults roleDefaults;
     private final ObjectMapper objectMapper;
 
     public MemberService(MemberRepository memberRepository,
             StringRedisTemplate redisTemplate,
-            IdentityClient identityClient) {
+            IdentityClient identityClient,
+            RoleDefaults roleDefaults) {
         this.memberRepository = memberRepository;
         this.redisTemplate = redisTemplate;
         this.identityClient = identityClient;
+        this.roleDefaults = roleDefaults;
         this.objectMapper = new ObjectMapper();
     }
 
@@ -204,7 +208,15 @@ public class MemberService {
                 .orElseThrow(() -> new RuntimeException("Member not found"));
 
         if (request.getRole() != null) {
+            boolean roleChanged = request.getRole() != member.getRole();
             member.setRole(request.getRole());
+            if (roleChanged && request.getCustomPermissions() == null) {
+                // Changing the built-in role must not retain a stale per-member snapshot.
+                member.setCustomPermissions(null);
+                if (request.getRole() != MembershipRole.CUSTOM) {
+                    member.setCustomRole(null);
+                }
+            }
         }
         if (request.getSeatType() != null) {
             member.setSeatType(request.getSeatType());
@@ -215,10 +227,11 @@ public class MemberService {
 
         memberRepository.save(member);
 
-        // Xóa Cache Redis khi Admin cập nhật quyền
+        // Xóa Cache Redis khi Admin cập nhật quyền / role
         String cacheKey = "perm:" + member.getTenantId() + ":" + member.getUserId();
         redisTemplate.delete(cacheKey);
-        log.info("Evicted Redis permission cache for key={}", cacheKey);
+        redisTemplate.delete("member-role:" + member.getTenantId() + ":" + member.getUserId());
+        log.info("Evicted Redis permission and role cache for key={}", cacheKey);
 
         return member;
     }
@@ -239,26 +252,8 @@ public class MemberService {
         }
 
         try {
-            Map<String, Object> permsMap = member.getCustomPermissions();
-
-            // Nếu là OWNER -> Mặc định có toàn bộ quyền
-            if (member.getRole() == MembershipRole.OWNER) {
-                permsMap = Map.of(
-                        "conversation_access", Map.of("access", "ALL_CONVERSATIONS"),
-                        "settings", Map.of("access", "ALL"),
-                        "inbox", Map.of("access", "ALL"),
-                        "reports", Map.of("access", "ALL"),
-                        "knowledge", Map.of("access", "ALL"),
-                        "data_security", Map.of("access", "ALL"));
-            } else if ((permsMap == null || permsMap.isEmpty()) && member.getCustomRole() != null) {
-                permsMap = member.getCustomRole().getPermissions();
-            } else if (permsMap == null || permsMap.isEmpty()) {
-                // Default Agent fallback
-                permsMap = Map.of(
-                        "conversation_access", Map.of("access", "ALL_CONVERSATIONS"),
-                        "inbox", Map.of("access", "ALL"),
-                        "knowledge", Map.of("access", "ALL"));
-            }
+            // Owner -> toàn quyền; còn lại: customPermissions -> customRole -> default theo role
+            Map<String, Object> permsMap = roleDefaults.resolve(member);
 
             String jsonPermissions = objectMapper.writeValueAsString(permsMap);
 

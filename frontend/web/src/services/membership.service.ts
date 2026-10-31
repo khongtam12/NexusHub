@@ -31,6 +31,7 @@ export interface InvitationRequest {
   role?: "OWNER" | "ADMIN" | "AGENT" | "MEMBER" | "CUSTOM";
   customRoleId?: string;
   customPermissions?: Record<string, any>;
+  overrideRolePermissions?: boolean;
 }
 
 export interface AcceptInvitationResponse {
@@ -123,6 +124,7 @@ export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
       { key: "settings:billing", label: "Can manage Billing settings" },
       { key: "settings:usage_alerts", label: "Can manage usage alerts" },
       { key: "settings:hard_limits", label: "Can manage hard limits" },
+      { key: "settings:delete_workspace", label: "Can permanently delete the workspace" },
       { key: "settings:proactive_support", label: "Can manage Proactive Support settings" },
       { key: "settings:sender_domain", label: "Can edit sender domain" },
     ],
@@ -172,6 +174,9 @@ export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
     controlType: "CHECKBOX_LIST",
     permissions: [
       { key: "automation:view_settings", label: "Can view Fin and Automation settings" },
+      { key: "automation:manage_agent", label: "Can edit Fin prompts, policies, handoff and tests" },
+      { key: "automation:release_agent", label: "Can release, disable or roll back Fin AI" },
+      { key: "automation:view_quality", label: "Can inspect Fin AI quality and response traces" },
       { key: "automation:manage_workflows", label: "Can manage Automation settings and inbound Workflows" },
       { key: "automation:outbound_workflows", label: "Can manage outbound Workflows" },
     ],
@@ -207,6 +212,7 @@ export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
     controlType: "CHECKBOX_LIST",
     permissions: [
       { key: "inbox:create_conv", label: "Can create conversations", category: "Conversations" },
+      { key: "inbox:reply_conversations", label: "Can reply to customer conversations", category: "Conversations" },
       { key: "inbox:reassign_ownership", label: "Can reassign conversations and edit lead or user ownership", category: "Conversations" },
       { key: "inbox:reassign_away", label: "Can reassign conversations when going away", category: "Conversations" },
       { key: "inbox:manage_participants", label: "Can manage conversation participants", category: "Conversations" },

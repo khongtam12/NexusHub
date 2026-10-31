@@ -185,6 +185,7 @@ apiClient.interceptors.response.use(
       // Hiển thị thông báo khi bị chặn phân quyền (403 Forbidden)
       if (status === 403 && !isTenantLocked) {
         if (typeof window !== "undefined" && !window.location.pathname.includes("/accept-invite")) {
+          window.dispatchEvent(new CustomEvent("permissions-stale"));
           const displayMsg =
             message && message !== "Unauthorized" && !message.includes("Request failed")
               ? message

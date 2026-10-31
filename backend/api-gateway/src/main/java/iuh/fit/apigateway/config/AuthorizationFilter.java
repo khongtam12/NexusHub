@@ -37,24 +37,47 @@ public class AuthorizationFilter implements WebFilter {
     private final WebClient workspaceWebClient;
     private final ObjectMapper objectMapper;
 
-    private static final Map<String, String> PATH_MODULE_MAP = Map.of(
-            "/api/v1/tenant", "settings",
-            "/api/v1/member", "inbox",
-            "/api/v1/reports", "reports",
-            "/api/v1/knowledge", "knowledge",
-            "/api/v1/fin-ai", "knowledge",
-            "/api/v1/automation", "automation",
-            "/api/v1/outbound", "outbound",
-            "/api/v1/operator", "operator",
-            "/api/v1/apps", "apps_integrations",
-            "/api/v1/data", "data_security"
+    private static final Map<String, String> PATH_MODULE_MAP = Map.ofEntries(
+            Map.entry("/api/v1/tenant", "settings"),
+            Map.entry("/api/v1/member", "inbox"),
+            Map.entry("/api/v1/reports", "reports"),
+            Map.entry("/api/v1/knowledge", "knowledge"),
+            Map.entry("/api/v1/fin-ai", "automation"),
+            Map.entry("/api/v1/automation", "automation"),
+            Map.entry("/api/v1/outbound", "outbound"),
+            Map.entry("/api/v1/operator", "operator"),
+            Map.entry("/api/v1/apps", "apps_integrations"),
+            Map.entry("/api/v1/data", "data_security"),
+            Map.entry("/api/v1/contacts", "data_security"),
+            Map.entry("/api/v1/companies", "data_security"),
+            Map.entry("/api/v1/segments", "data_security"),
+            Map.entry("/api/v1/tags", "data_security"),
+            Map.entry("/api/v1/attribute-definitions", "data_security"),
+            Map.entry("/api/v1/storage", "data_security"),
+            Map.entry("/api/v1/conversations", "inbox"),
+            Map.entry("/api/v1/team-inboxes", "inbox"),
+            Map.entry("/api/v1/inboxes", "inbox"),
+            Map.entry("/api/v1/messages", "inbox"),
+            Map.entry("/api/v1/notifications", "inbox"),
+            Map.entry("/api/v1/email", "inbox"),
+            Map.entry("/api/v1/channels", "settings"),
+            Map.entry("/api/v1/channel-settings", "settings"),
+            Map.entry("/api/v1/mailboxes", "settings")
     );
 
     private static final java.util.List<String> TENANT_SCOPED_PATH_PREFIXES = java.util.List.of(
             "/api/v1/contacts", "/api/v1/conversations",
             "/api/v1/tags", "/api/v1/attribute-definitions",
             "/api/v1/companies", "/api/v1/segments",
-            "/api/v1/channels", "/api/v1/fin-ai"
+            "/api/v1/channels", "/api/v1/fin-ai",
+            "/api/v1/knowledge", "/api/v1/member",
+            "/api/v1/reports", "/api/v1/outbound",
+            "/api/v1/automation", "/api/v1/operator",
+            "/api/v1/apps", "/api/v1/data",
+            "/api/v1/team-inboxes", "/api/v1/inboxes",
+            "/api/v1/messages", "/api/v1/notifications",
+            "/api/v1/storage", "/api/v1/mailboxes",
+            "/api/v1/email", "/api/v1/channel-settings"
     );
 
     private static final PathPatternParser PATH_PARSER = new PathPatternParser();
@@ -62,7 +85,15 @@ public class AuthorizationFilter implements WebFilter {
     private static final java.util.List<PathPattern> URL_TENANT_PATTERNS = Stream.of(
             "/api/v1/tenant/{tenantId}/settings",
             "/api/v1/tenant/{tenantId}/status",
-            "/api/v1/tenant/{tenantId}")
+            "/api/v1/tenant/{tenantId}",
+            "/api/v1/member/tenant/{tenantId}/**",
+            "/api/v1/member/roles/tenant/{tenantId}/**",
+            "/api/v1/team-inboxes/tenant/{tenantId}/**",
+            "/api/v1/team-inboxes/{tenantId}/members/{memberId}",
+            "/api/v1/notifications/tenant/{tenantId}/**",
+            "/api/v1/channels/tenant/{channelType}/{tenantId}/**",
+            "/api/v1/channels/tenant/{tenantId}/**",
+            "/api/v1/channel-settings/{tenantId}/{channelType}/**")
             .map(PATH_PARSER::parse)
             .toList();
 
@@ -75,24 +106,44 @@ public class AuthorizationFilter implements WebFilter {
         OFF, SHADOW, ENFORCE
     }
 
+    private enum RbacEnforcementMode {
+        OFF, SHADOW, ENFORCE
+    }
+
     private boolean isExemptFromTenantLockCheck(String path) {
         return path.equals("/api/v1/tenant") || path.startsWith("/api/v1/tenant/user/")
                 || path.equals("/api/v1/member") || path.startsWith("/api/v1/member/user/");
     }
 
     private final TenantLockEnforcementMode enforcementMode;
+    private final RbacEnforcementMode rbacEnforcementMode;
+    private final ActionPermissionRegistry actionPermissionRegistry = new ActionPermissionRegistry();
 
     public AuthorizationFilter(
             ReactiveStringRedisTemplate redisTemplate,
             WebClient.Builder webClientBuilder,
             @Value("${tenantmember.service.base-url:http://localhost:8083}") String membershipBaseUrl,
             @Value("${workspace.service.base-url:http://localhost:8082}") String workspaceBaseUrl,
-            @Value("${tenant.lock-enforcement.mode:enforce}") String enforcementModeRaw) {
+            @Value("${tenant.lock-enforcement.mode:enforce}") String enforcementModeRaw,
+            @Value("${rbac.enforcement.mode:shadow}") String rbacEnforcementModeRaw) {
         this.redisTemplate = redisTemplate;
         this.webClient = webClientBuilder.baseUrl(membershipBaseUrl).build();
         this.workspaceWebClient = webClientBuilder.baseUrl(workspaceBaseUrl).build();
         this.objectMapper = new ObjectMapper();
         this.enforcementMode = parseEnforcementMode(enforcementModeRaw);
+        this.rbacEnforcementMode = parseRbacEnforcementMode(rbacEnforcementModeRaw);
+    }
+
+    private static RbacEnforcementMode parseRbacEnforcementMode(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return RbacEnforcementMode.SHADOW;
+        }
+        try {
+            return RbacEnforcementMode.valueOf(raw.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException error) {
+            log.warn("Invalid rbac.enforcement.mode='{}'. Using SHADOW.", raw);
+            return RbacEnforcementMode.SHADOW;
+        }
     }
 
     private static TenantLockEnforcementMode parseEnforcementMode(String raw) {
@@ -124,6 +175,8 @@ public class AuthorizationFilter implements WebFilter {
         if (urlTenantId != null && headerTenantId != null && !urlTenantId.equals(headerTenantId)) {
             log.warn("Tenant mismatch giữa URL và header: url={}, header={}, path={}",
                     urlTenantId, headerTenantId, path);
+            exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
+            return exchange.getResponse().setComplete();
         }
 
         return resolveAuthContext(exchange)
@@ -146,7 +199,7 @@ public class AuthorizationFilter implements WebFilter {
             String tenantId, boolean tenantScoped, AuthContext authCtx) {
         String userId = authCtx.userId();
 
-        if (tenantScoped && userId != null && tenantId == null) {
+        if (tenantScoped && userId != null && tenantId == null && !isTenantContextOptionalPath(path)) {
             log.warn("Rejecting tenant-scoped request without X-Tenant-Id: path={}, userId={}", path, userId);
             exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
             return exchange.getResponse().setComplete();
@@ -266,6 +319,21 @@ public class AuthorizationFilter implements WebFilter {
             return exchange.getResponse().setComplete();
         }
 
+        String requiredPermission = actionPermissionRegistry
+                .requiredPermission(exchange.getRequest().getMethod(), path)
+                .orElse(null);
+        if (requiredPermission != null && !hasActionPermission(jsonPermissions, requiredPermission)) {
+            if (rbacEnforcementMode == RbacEnforcementMode.ENFORCE) {
+                log.warn("RBAC denied request: method={}, path={}, tenantId={}, userId={}, permission={}",
+                        exchange.getRequest().getMethod(), path, tenantId, userId, requiredPermission);
+                return writePermissionDeniedResponse(exchange, requiredPermission);
+            }
+            if (rbacEnforcementMode == RbacEnforcementMode.SHADOW) {
+                log.warn("[RBAC-SHADOW] Would deny request: method={}, path={}, tenantId={}, userId={}, permission={}",
+                        exchange.getRequest().getMethod(), path, tenantId, userId, requiredPermission);
+            }
+        }
+
         if (!path.startsWith("/api/v1/fin-ai") || tenantId == null || userId == null) {
             return chain.filter(exchange);
         }
@@ -274,6 +342,48 @@ public class AuthorizationFilter implements WebFilter {
         // received from the browser is deliberately discarded.
         return resolveMembershipRole(tenantId, userId)
                 .flatMap(role -> chain.filter(withTrustedFinHeaders(exchange, userId, role)));
+    }
+
+    private boolean hasActionPermission(String jsonPermissions, String permission) {
+        if (jsonPermissions == null || jsonPermissions.isBlank() || "{}".equals(jsonPermissions)) {
+            return false;
+        }
+
+        int separator = permission.indexOf(':');
+        if (separator <= 0) {
+            return false;
+        }
+        String moduleKey = permission.substring(0, separator);
+
+        try {
+            JsonNode module = objectMapper.readTree(jsonPermissions).path(moduleKey);
+            String access = module.path("access").asText("");
+            if ("ALL".equalsIgnoreCase(access) || "FULL".equalsIgnoreCase(access)) {
+                return true;
+            }
+            if (!"SOME".equalsIgnoreCase(access) || !module.path("granted").isArray()) {
+                return false;
+            }
+            for (JsonNode granted : module.path("granted")) {
+                if (permission.equals(granted.asText())) {
+                    return true;
+                }
+            }
+            return false;
+        } catch (Exception error) {
+            log.error("Unable to evaluate action permission={} due to malformed permission JSON", permission, error);
+            return false;
+        }
+    }
+
+    private Mono<Void> writePermissionDeniedResponse(ServerWebExchange exchange, String permission) {
+        exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
+        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        String response = "{\"error\":\"PERMISSION_DENIED\",\"message\":\"Missing required permission\","
+                + "\"permission\":\"" + permission + "\"}";
+        DataBuffer buffer = exchange.getResponse().bufferFactory()
+                .wrap(response.getBytes(StandardCharsets.UTF_8));
+        return exchange.getResponse().writeWith(Mono.just(buffer));
     }
 
     private ServerWebExchange withTrustedFinHeaders(ServerWebExchange exchange, String userId, String role) {
@@ -318,6 +428,20 @@ public class AuthorizationFilter implements WebFilter {
 
     private boolean isTenantScopedPath(String path) {
         return TENANT_SCOPED_PATH_PREFIXES.stream().anyMatch(path::startsWith);
+    }
+
+    /**
+     * These endpoints are authenticated by Spring Security but establish or
+     * discover tenant context themselves, so they cannot require X-Tenant-Id.
+     */
+    private boolean isTenantContextOptionalPath(String path) {
+        return path.equals("/api/v1/tenant")
+                || path.startsWith("/api/v1/tenant/user/")
+                || path.equals("/api/v1/member")
+                || path.startsWith("/api/v1/member/user/")
+                || path.equals("/api/v1/member/agent")
+                || path.equals("/api/v1/member/invitation/accept")
+                || (path.startsWith("/api/v1/mailboxes/oauth/") && path.endsWith("/callback"));
     }
 
     private String resolveUrlTenantId(String path) {

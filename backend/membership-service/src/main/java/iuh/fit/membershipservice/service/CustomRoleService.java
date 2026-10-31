@@ -5,8 +5,11 @@ import iuh.fit.membershipservice.dto.response.CustomRoleResponse;
 import iuh.fit.membershipservice.exception.AppException;
 import iuh.fit.membershipservice.exception.ErrorCode;
 import iuh.fit.membershipservice.model.TenantCustomRole;
+import iuh.fit.membershipservice.model.TenantMember;
+import iuh.fit.membershipservice.repository.MemberRepository;
 import iuh.fit.membershipservice.repository.TenantCustomRoleRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,13 +22,17 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class CustomRoleService {
     private final TenantCustomRoleRepository customRoleRepository;
+    private final MemberRepository memberRepository;
+    private final StringRedisTemplate redisTemplate;
 
     public List<CustomRoleResponse> getCustomRolesByTenantId(String tenantId) {
         Map<String, CustomRoleResponse> uniqueRoles = new LinkedHashMap<>();
 
         customRoleRepository.findAllRolesForTenant(tenantId).forEach(r -> {
             String key = resolveRoleKey(r);
-            uniqueRoles.putIfAbsent(key, toResponse(r));
+            if (key != null) {
+                uniqueRoles.putIfAbsent(key, toResponse(r));
+            }
         });
 
         return uniqueRoles.values().stream().toList();
@@ -45,11 +52,12 @@ public class CustomRoleService {
 
     private String resolveRoleKey(TenantCustomRole role) {
         if (role.isSystem()) {
-            String nameUpper = role.getName() != null ? role.getName().trim().toUpperCase() : "";
-            if ("SYS_OWNER".equals(role.getId()) || nameUpper.contains("OWNER")) return "SYSTEM:OWNER";
-            if ("SYS_ADMIN".equals(role.getId()) || nameUpper.contains("ADMIN")) return "SYSTEM:ADMIN";
-            if ("SYS_AGENT".equals(role.getId()) || nameUpper.contains("AGENT") || nameUpper.contains("TEAMMATE")) return "SYSTEM:AGENT";
-            return "SYSTEM:" + (role.getName() != null ? role.getName().toUpperCase() : role.getId());
+            if ("SYS_OWNER".equals(role.getId())) return "SYSTEM:OWNER";
+            if ("SYS_ADMIN".equals(role.getId())) return "SYSTEM:ADMIN";
+            if ("SYS_AGENT".equals(role.getId())) return "SYSTEM:AGENT";
+            // Legacy system rows are deliberately hidden instead of being
+            // classified from a mutable display name.
+            return null;
         }
         return "CUSTOM:" + role.getId();
     }
@@ -91,6 +99,7 @@ public class CustomRoleService {
         role.setDeleted(true);
         role.setDeletedAt(LocalDateTime.now());
         customRoleRepository.save(role);
+        evictRoleMemberCaches(roleId);
     }
 
     @Transactional
@@ -104,6 +113,7 @@ public class CustomRoleService {
         }
         role.setUpdatedAt(LocalDateTime.now());
         TenantCustomRole updated = customRoleRepository.save(role);
+        evictRoleMemberCaches(roleId);
         return CustomRoleResponse.builder()
                 .id(updated.getId())
                 .name(updated.getName())
@@ -112,5 +122,12 @@ public class CustomRoleService {
                 .createdAt(updated.getCreatedAt())
                 .memberCount(updated.getMembers() != null ? updated.getMembers().size() : 0)
                 .build();
+    }
+
+    private void evictRoleMemberCaches(String roleId) {
+        for (TenantMember member : memberRepository.findByCustomRole_Id(roleId)) {
+            redisTemplate.delete("perm:" + member.getTenantId() + ":" + member.getUserId());
+            redisTemplate.delete("member-role:" + member.getTenantId() + ":" + member.getUserId());
+        }
     }
 }

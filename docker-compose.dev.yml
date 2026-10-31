@@ -35,6 +35,8 @@ services:
           path: ./backend/membership-service/src
         - action: rebuild
           path: ./backend/membership-service/pom.xml
+        - action: rebuild
+          path: ./backend/membership-service/Dockerfile
 
   channel-service:
     develop:
@@ -92,18 +94,23 @@ services:
         - action: rebuild
           path: ./backend/knowledge-service/pom.xml
 
-  # Uvicorn watches the bind-mounted application. Dependency changes rebuild
-  # the dev image so newly added Python packages are installed.
+  # Compose synchronizes changed Python files and restarts Uvicorn. This avoids
+  # a second file-watcher process and root-owned __pycache__ files on Windows.
   ai-service:
-    build:
-      target: dev
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8090
     environment:
-      WATCHFILES_FORCE_POLLING: "true"
-    volumes:
-      - ./backend/ai-service/app:/app/app
-      - ./backend/ai-service/seed_data:/app/seed_data
+      PYTHONDONTWRITEBYTECODE: "1"
     develop:
       watch:
+        - action: sync+restart
+          path: ./backend/ai-service/app
+          target: /app/app
+          ignore:
+            - "**/__pycache__/**"
+            - "**/*.pyc"
+        - action: sync+restart
+          path: ./backend/ai-service/seed_data
+          target: /app/seed_data
         - action: rebuild
           path: ./backend/ai-service/requirements.txt
 
@@ -111,7 +118,7 @@ services:
   message-service:
     build:
       target: dev
-    mem_limit: ${MESSAGE_DEV_MEMORY_LIMIT:-768m}
+    mem_limit: ${MESSAGE_DEV_MEMORY_LIMIT:-1g}
     environment:
       GOFLAGS: -p=1
     volumes:
@@ -122,8 +129,11 @@ services:
   web:
     build:
       target: dev
+    command: npm run dev -- --webpack
+    mem_limit: ${WEB_DEV_MEMORY_LIMIT:-2g}
     environment:
       WATCHPACK_POLLING: "true"
+      NODE_OPTIONS: ${WEB_DEV_NODE_OPTIONS:---max-old-space-size=1536}
     volumes:
       - ./frontend/web:/app
       - /app/node_modules

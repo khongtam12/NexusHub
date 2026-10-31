@@ -58,8 +58,9 @@ public class SecurityConfig {
                                 "/api/v1/public/telegram/**",
                                 "/api/v1/public/facebook/**",
                                 "/api/v1/knowledge/public/**",
-                                "api/v1/mailboxes/send-test",
-                                "/api/v1/conversations/{conversationId}/email/reply",
+                                // Mailgun does not send a NexusHub JWT. The notification
+                                // service validates Mailgun's HMAC signature instead.
+                                "/api/v1/email/inbound/mailgun",
                                 "/ws/guest"))
                                 .csrf(csrfSpec -> csrfSpec.disable())
                                 .cors(corsSpec -> corsSpec.configurationSource(corsConfigurationSource()))
@@ -75,41 +76,10 @@ public class SecurityConfig {
                                 .csrf(csrf -> csrf.disable())
                                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                                 .authorizeExchange(ex -> ex
-                                                .pathMatchers(
-                                                                "/api/v1/tenant",
-                                                                "/api/v1/member",
-                                                                "/api/v1/permissions/**",
-                                                                "/api/v1/tenant/user/{userId}",
-                                                                "/api/v1/member/invitation/send",
-                                                                "/api/v1/member/invitation/accept",
-                                                                "/api/v1/conversations",
-                                                                "/api/v1/notifications/**",
-                                                                "/api/v1/messages",
-                                                                "/api/v1/storage/**",
-                                                                "/api/v1/team-inboxes/tenant/{tenantId}",
-                                                                "/api/v1/member/invitation/tenant/{tenantId}/pending",
-                                                                "/api/v1/member/invitation/{invitationId}/resend",
-                                                                "/api/v1/member/invitation/{invitationId}",
-                                                                "/api/v1/tenant/{tenantId}/settings",
-                                                                "/api/v1/tenant/{tenantId}",
-                                                                "/api/v1/team-inboxes/members/{memberId}",
-                                                                "/api/v1/conversations/inbox/{inboxId}",
-                                                                "/api/v1/team-inboxes/**",
-                                                        "/api/v1/email/templates",
-                                                        "/api/v1/email/templates/{id}",
-                                                        "/api/v1/email/templates/{id}/toggle",
-                                                        "/api/v1/email/templates/preview",
-                                                        "/api/v1/email/templates/stats",
-                                                        "/api/v1/email/auto-reply-rules",
-                                                        "/api/v1/email/auto-reply-rules/{id}",
-                                                        "/api/v1/email/auto-reply-rules/{id}/toggle",
-                                                        "/api/v1/channels/tenant/email/{tenantId}/active",
-                                                        "/api/v1/channel-settings/{tenantId}/{channelType}",
-                                                        "/api/v1/channel-settings/{tenantId}/{channelType}/auto-reply",
-                                                        "/api/v1/channel-settings/{tenantId}/{channelType}/auto-reply/enabled"
-
-                                                )
-                                                .hasAuthority("SCOPE_USER")
+                                                // Authenticated auth endpoints (me, change-password and
+                                                // user lookup) are shared by workspace and system admins.
+                                                .pathMatchers("/api/v1/auth/**")
+                                                .authenticated()
                                                 .pathMatchers(HttpMethod.GET, "/api/v1/admin/**")
                                                 .hasAnyAuthority("SCOPE_SUPER_ADMIN", "SCOPE_SUPPORT_ADMIN")
                                                 .pathMatchers(HttpMethod.POST,
@@ -118,7 +88,14 @@ public class SecurityConfig {
                                                 .hasAnyAuthority("SCOPE_SUPER_ADMIN", "SCOPE_SUPPORT_ADMIN")
                                                 .pathMatchers("/api/v1/admin/**")
                                                 .hasAuthority("SCOPE_SUPER_ADMIN")
-                                                .anyExchange().authenticated())
+                                                // Every non-public business endpoint is deny-by-default
+                                                // for tokens that are not workspace users. New APIs are
+                                                // protected without having to extend a manual allow-list.
+                                                .pathMatchers("/api/v1/**")
+                                                .hasAuthority("SCOPE_USER")
+                                                .pathMatchers("/ws", "/ws/**")
+                                                .hasAuthority("SCOPE_USER")
+                                                .anyExchange().denyAll())
                                 .oauth2ResourceServer(oauth2 -> oauth2
                                                 .jwt(jwt -> jwt.jwtDecoder(jwtDecoder())))
                                 .addFilterBefore(cookieToAuthFilter(), SecurityWebFiltersOrder.AUTHENTICATION)
