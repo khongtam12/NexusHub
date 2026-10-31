@@ -14,7 +14,7 @@ services:
     image: postgres:18.4-alpine
     container_name: nexushub-postgres
     restart: always
-    mem_limit: 1g
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:-1g}
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -31,7 +31,7 @@ services:
     image: redis:8.6-alpine
     container_name: nexushub-redis
     restart: always
-    mem_limit: 256m
+    mem_limit: ${REDIS_MEMORY_LIMIT:-256m}
     ports:
       - "${REDIS_PORT}:6379"
     volumes:
@@ -43,7 +43,7 @@ services:
     image: rabbitmq:4.3-management-alpine
     container_name: nexushub-rabbitmq
     restart: always
-    mem_limit: 512m
+    mem_limit: ${RABBITMQ_MEMORY_LIMIT:-512m}
     ports:
       - "${RABBITMQ_PORT}:5672"
       - "${RABBITMQ_MANAGEMENT_PORT}:15672"
@@ -56,7 +56,7 @@ services:
     image: qdrant/qdrant:v1.19.0
     container_name: nexushub-qdrant
     restart: always
-    mem_limit: 1g
+    mem_limit: ${QDRANT_MEMORY_LIMIT:-1g}
     ports:
       - "${QDRANT_PORT}:6333"
     volumes:
@@ -68,7 +68,7 @@ services:
     image: opensearchproject/opensearch:2.19.1
     container_name: nexushub-opensearch
     restart: always
-    mem_limit: 1g
+    mem_limit: ${OPENSEARCH_MEMORY_LIMIT:-1g}
     environment:
       discovery.type: single-node
       DISABLE_SECURITY_PLUGIN: "true"
@@ -87,25 +87,25 @@ services:
       target: runtime
     container_name: nexushub-api-gateway
     restart: always
-    mem_limit: 768m
+    mem_limit: ${JAVA_SERVICE_MEMORY_LIMIT:-768m}
     ports:
       - "${GATEWAY_PORT}:8080"
     environment:
       JWT_SIGNER_KEY: ${JWT_SIGNER_KEY}
-      IDENTITY_SERVICE_BASE_URL: ${IDENTITY_SERVICE_BASE_URL}
-      WORKSPACE_SERVICE_BASE_URL: ${WORKSPACE_SERVICE_BASE_URL}
-      MEMBERSHIP_SERVICE_BASE_URL: ${MEMBERSHIP_SERVICE_BASE_URL}
-      CHANNEL_SERVICE_BASE_URL: ${CHANNEL_SERVICE_BASE_URL}
-      NOTIFICATION_SERVICE_BASE_URL: ${NOTIFICATION_SERVICE_BASE_URL}
-      CONVERSATION_SERVICE_BASE_URL: ${CONVERSATION_SERVICE_BASE_URL}
-      MESSAGE_SERVICE_BASE_URL: ${MESSAGE_SERVICE_BASE_URL}
-      STORAGE_SERVICE_BASE_URL: ${STORAGE_SERVICE_BASE_URL}
-      CONTACT_SERVICE_BASE_URL: ${CONTACT_SERVICE_BASE_URL}
-      TAXONOMY_SERVICE_BASE_URL: ${TAXONOMY_SERVICE_BASE_URL}
-      KNOWLEDGE_SERVICE_BASE_URL: ${KNOWLEDGE_SERVICE_BASE_URL}
+      IDENTITY_SERVICE_BASE_URL: http://identity-service:8081
+      WORKSPACE_SERVICE_BASE_URL: http://workspace-service:8082
+      MEMBERSHIP_SERVICE_BASE_URL: http://membership-service:8083
+      CHANNEL_SERVICE_BASE_URL: http://channel-service:8084
+      NOTIFICATION_SERVICE_BASE_URL: http://notification-service:8085
+      CONVERSATION_SERVICE_BASE_URL: http://conversation-service:8086
+      MESSAGE_SERVICE_BASE_URL: http://message-service:8087
+      STORAGE_SERVICE_BASE_URL: http://storage-service:8088
+      CONTACT_SERVICE_BASE_URL: http://contact-service:8089
+      TAXONOMY_SERVICE_BASE_URL: http://taxonomy-service:8091
+      KNOWLEDGE_SERVICE_BASE_URL: http://knowledge-service:8092
       AI_SERVICE_BASE_URL: http://ai-service:8090
-      WS_MESSAGE_SERVICE_URL: ${WS_MESSAGE_SERVICE_URL}
-      WEB_BASE_URL: ${WEB_BASE_URL}
+      WS_MESSAGE_SERVICE_URL: ws://message-service:8087
+      WEB_BASE_URL: http://web:3000
       TENANT_LOCK_ENFORCEMENT_MODE: ${TENANT_LOCK_ENFORCEMENT_MODE:-enforce}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
@@ -122,7 +122,7 @@ services:
       target: runtime
     container_name: nexushub-identity-service
     restart: always
-    mem_limit: 768m
+    mem_limit: ${JAVA_SERVICE_MEMORY_LIMIT:-768m}
     ports:
       - "${IDENTITY_PORT}:8081"
     environment:
@@ -133,8 +133,8 @@ services:
       INTERNAL_ADMIN_SHARED_SECRET: ${INTERNAL_ADMIN_SHARED_SECRET}
       ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-}
       ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
-      MEMBERSHIP_SERVICE_BASE_URL: ${MEMBERSHIP_SERVICE_BASE_URL}
-      WORKSPACE_SERVICE_BASE_URL: ${WORKSPACE_SERVICE_BASE_URL}
+      MEMBERSHIP_SERVICE_BASE_URL: http://membership-service:8083
+      WORKSPACE_SERVICE_BASE_URL: http://workspace-service:8082
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       RABBITMQ_HOST: rabbitmq
@@ -159,17 +159,17 @@ services:
       target: runtime
     container_name: nexushub-workspace-service
     restart: always
-    mem_limit: 768m
+    mem_limit: ${JAVA_SERVICE_MEMORY_LIMIT:-768m}
     ports:
       - "${WORKSPACE_PORT}:8082"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/workspace-service
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
-      MEMBERSHIP_SERVICE_BASE_URL: ${MEMBERSHIP_SERVICE_BASE_URL}
-      IDENTITY_SERVICE_BASE_URL: ${IDENTITY_SERVICE_BASE_URL}
-      CHANNEL_SERVICE_BASE_URL: ${CHANNEL_SERVICE_BASE_URL}
-      NOTIFICATION_SERVICE_BASE_URL: ${NOTIFICATION_SERVICE_BASE_URL}
+      MEMBERSHIP_SERVICE_BASE_URL: http://membership-service:8083
+      IDENTITY_SERVICE_BASE_URL: http://identity-service:8081
+      CHANNEL_SERVICE_BASE_URL: http://channel-service:8084
+      NOTIFICATION_SERVICE_BASE_URL: http://notification-service:8085
       JWT_SIGNER_KEY: ${JWT_SIGNER_KEY}
       INTERNAL_ADMIN_SHARED_SECRET: ${INTERNAL_ADMIN_SHARED_SECRET}
       SPRING_DATA_REDIS_HOST: redis
@@ -186,7 +186,7 @@ services:
       target: runtime
     container_name: nexushub-membership-service
     restart: always
-    mem_limit: 768m
+    mem_limit: ${JAVA_SERVICE_MEMORY_LIMIT:-768m}
     ports:
       - "${MEMBERSHIP_PORT}:8083"
     environment:
@@ -197,7 +197,7 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
-      IDENTITY_SERVICE_BASE_URL: ${IDENTITY_SERVICE_BASE_URL}
+      IDENTITY_SERVICE_BASE_URL: http://identity-service:8081
       FRONTEND_INVITE_URL: ${FRONTEND_INVITE_URL}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
@@ -215,16 +215,16 @@ services:
       target: runtime
     container_name: nexushub-channel-service
     restart: always
-    mem_limit: 768m
+    mem_limit: ${JAVA_SERVICE_MEMORY_LIMIT:-768m}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/channel-service
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
-      CONTACT_SERVICE_BASE_URL: ${CONTACT_SERVICE_BASE_URL}
-      MESSAGE_SERVICE_BASE_URL: ${MESSAGE_SERVICE_BASE_URL}
-      CONVERSATION_SERVICE_BASE_URL: ${CONVERSATION_SERVICE_BASE_URL}
-      STORAGE_SERVICE_BASE_URL: ${STORAGE_SERVICE_BASE_URL}
-      WORKSPACE_SERVICE_BASE_URL: ${WORKSPACE_SERVICE_BASE_URL}
+      CONTACT_SERVICE_BASE_URL: http://contact-service:8089
+      MESSAGE_SERVICE_BASE_URL: http://message-service:8087
+      CONVERSATION_SERVICE_BASE_URL: http://conversation-service:8086
+      STORAGE_SERVICE_BASE_URL: http://storage-service:8088
+      WORKSPACE_SERVICE_BASE_URL: http://workspace-service:8082
       SCRIPT_EMBEDING: ${SCRIPT_EMBEDING}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
@@ -260,7 +260,7 @@ services:
       target: runtime
     container_name: nexushub-notification-service
     restart: always
-    mem_limit: 768m
+    mem_limit: ${JAVA_SERVICE_MEMORY_LIMIT:-768m}
     ports:
       - "${NOTIFICATION_PORT}:8085"
     environment:
@@ -269,7 +269,7 @@ services:
       MONGO_URI_NOTIFICATION: ${MONGO_URI_NOTIFICATION}
       MAIL_USERNAME: ${MAIL_USERNAME}
       MAIL_PASSWORD: ${MAIL_PASSWORD}
-      STORAGE_SERVICE_BASE_URL: ${STORAGE_SERVICE_BASE_URL}
+      STORAGE_SERVICE_BASE_URL: http://storage-service:8088
       WEB_BASE_URL: ${WEB_BASE_URL}
       # De trong la binh thuong; chi can khi dung ket noi mailbox bang OAuth.
       GMAIL_CLIENT_ID: ${GMAIL_CLIENT_ID:-}
@@ -295,12 +295,12 @@ services:
       target: runtime
     container_name: nexushub-conversation-service
     restart: always
-    mem_limit: 768m
+    mem_limit: ${JAVA_SERVICE_MEMORY_LIMIT:-768m}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/conversation-service
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
-      CONTACT_SERVICE_BASE_URL: ${CONTACT_SERVICE_BASE_URL}
+      CONTACT_SERVICE_BASE_URL: http://contact-service:8089
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       RABBITMQ_HOST: rabbitmq
@@ -321,12 +321,12 @@ services:
       target: runtime
     container_name: nexushub-message-service
     restart: always
-    mem_limit: 384m
+    mem_limit: ${MESSAGE_SERVICE_MEMORY_LIMIT:-384m}
     environment:
       PORT: 8087
       MONGO_URI: ${MONGO_URI_MESSAGE}
       MONGO_DB_NAME: ${MONGO_DB_NAME}
-      REDIS_ADDR: ${REDIS_ADDR}
+      REDIS_ADDR: ${DOCKER_REDIS_ADDR:-redis:6379}
       RABBITMQ_URL: amqp://${RABBITMQ_USERNAME}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
     depends_on:
       - redis
@@ -341,7 +341,7 @@ services:
       target: runtime
     container_name: nexushub-storage-service
     restart: always
-    mem_limit: 256m
+    mem_limit: ${STORAGE_SERVICE_MEMORY_LIMIT:-256m}
     ports:
       - "${STORAGE_PORT}:8088"
     environment:
@@ -359,7 +359,7 @@ services:
       target: runtime
     container_name: nexushub-contact-service
     restart: always
-    mem_limit: 768m
+    mem_limit: ${JAVA_SERVICE_MEMORY_LIMIT:-768m}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/contact-service
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
@@ -368,7 +368,7 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
-      TAXONOMY_SERVICE_BASE_URL: ${TAXONOMY_SERVICE_BASE_URL}
+      TAXONOMY_SERVICE_BASE_URL: http://taxonomy-service:8091
     depends_on:
       - postgres
       - rabbitmq
@@ -382,7 +382,7 @@ services:
       target: runtime
     container_name: nexushub-taxonomy-service
     restart: always
-    mem_limit: 512m
+    mem_limit: ${TAXONOMY_SERVICE_MEMORY_LIMIT:-512m}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/taxonomy-service
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
@@ -404,7 +404,7 @@ services:
       target: runtime
     container_name: nexushub-knowledge-service
     restart: always
-    mem_limit: 512m
+    mem_limit: ${KNOWLEDGE_SERVICE_MEMORY_LIMIT:-512m}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/knowledge-service
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
@@ -413,9 +413,9 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
-      TAXONOMY_SERVICE_BASE_URL: ${TAXONOMY_SERVICE_BASE_URL}
-      STORAGE_SERVICE_BASE_URL: ${STORAGE_SERVICE_BASE_URL}
-      MEMBERSHIP_SERVICE_BASE_URL: ${MEMBERSHIP_SERVICE_BASE_URL}
+      TAXONOMY_SERVICE_BASE_URL: http://taxonomy-service:8091
+      STORAGE_SERVICE_BASE_URL: http://storage-service:8088
+      MEMBERSHIP_SERVICE_BASE_URL: http://membership-service:8083
       # Giai đoạn B5 (knowledge-b5-github-oauth-connector-plan-v0.1.md, P0) --
       # để trống ở .env là bình thường cho tới khi đăng ký GitHub App xong;
       # service vẫn khởi động sạch (fail lazily khi thật sự dùng tính năng).
@@ -436,17 +436,19 @@ services:
       target: runtime
     container_name: nexushub-ai-service
     restart: always
-    mem_limit: 1g
+    mem_limit: ${AI_SERVICE_MEMORY_LIMIT:-1g}
     ports:
       - "${AI_SERVICE_PORT}:8090"
     environment:
       PORT: 8090
-      REDIS_ADDR: ${REDIS_ADDR}
-      CONTACT_SERVICE_BASE_URL: ${CONTACT_SERVICE_BASE_URL}
-      CONVERSATION_SERVICE_BASE_URL: ${CONVERSATION_SERVICE_BASE_URL}
-      MESSAGE_SERVICE_BASE_URL: ${MESSAGE_SERVICE_BASE_URL}
-      CHANNEL_SERVICE_BASE_URL: ${CHANNEL_SERVICE_BASE_URL}
-      KNOWLEDGE_SERVICE_BASE_URL: ${KNOWLEDGE_SERVICE_BASE_URL}
+      REDIS_ADDR: ${DOCKER_REDIS_ADDR:-redis:6379}
+      CONTACT_SERVICE_BASE_URL: http://contact-service:8089
+      CONVERSATION_SERVICE_BASE_URL: http://conversation-service:8086
+      MESSAGE_SERVICE_BASE_URL: http://message-service:8087
+      CHANNEL_SERVICE_BASE_URL: http://channel-service:8084
+      KNOWLEDGE_SERVICE_BASE_URL: http://knowledge-service:8092
+      OPENBLAS_NUM_THREADS: ${OPENBLAS_NUM_THREADS:-1}
+      OMP_NUM_THREADS: ${OMP_NUM_THREADS:-1}
       QDRANT_URL: http://qdrant:6333
       OPENSEARCH_URL: http://opensearch:9200
       RABBITMQ_HOST: rabbitmq
@@ -519,7 +521,7 @@ services:
         NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID}
     container_name: nexushub-web
     restart: always
-    mem_limit: 1g
+    mem_limit: ${WEB_MEMORY_LIMIT:-1g}
     ports:
       - "${WEB_PORT}:3000"
     environment:
