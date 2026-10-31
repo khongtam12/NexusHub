@@ -21,12 +21,20 @@ Example request:
 
 ```json
 {
-  "question": "Giá gói Pro là bao nhiêu?",
+  "question": "Còn màu xanh thì sao?",
+  "messages": [
+    {"role": "USER", "content": "Sản phẩm ABC giá bao nhiêu?"},
+    {"role": "ASSISTANT", "content": "Giá là 500.000 đồng."},
+    {"role": "USER", "content": "Còn màu xanh thì sao?"}
+  ],
   "prompt_version_id": "optional draft-or-published UUID",
   "policy_version_id": "optional draft-or-published UUID",
-  "channel": "WEB"
+  "channel_type": "WEB_WIDGET"
 }
 ```
+
+`question` tương ứng với USER message cuối cùng. Client cũ chỉ gửi `question`
+vẫn hoạt động; service tự chuyển nó thành một phần tử `messages[]`.
 
 If no version ID is sent, Test Lab uses the active published Prompt and Policy.
 If a version ID is sent, it must belong to the current tenant and bot; this is
@@ -62,10 +70,59 @@ with tenant, bot, selected versions, request, result and reviewer feedback.
 | `GET` | `/runs/{runId}` | Inspect one full run. |
 | `POST` | `/runs/{runId}/feedback` | Set `CORRECT`, `INCORRECT`, or `NEEDS_REVIEW`. |
 | `POST` | `/runs/{runId}/golden-cases` | Create a Golden Case draft from its evidence. |
+| `PATCH` | `/golden-cases/{goldenId}` | Owner/Admin classifies a Draft by category and severity. |
 | `POST` | `/golden-cases/{goldenId}/approve` | Owner/Admin approves a Golden Case. |
+| `POST` | `/golden-cases/runs` | Start an asynchronous Golden Suite run; returns `202` and a `PENDING` run. |
+| `GET` | `/golden-cases/runs/by-id/{runId}` | Poll progress and per-case results. |
+| `POST` | `/golden-cases/runs/by-id/{runId}/cancel` | Request cancellation; pending runs stop immediately and running jobs stop at the next case checkpoint. |
+| `GET` | `/golden-cases/runs/latest` | Load the latest run after reopening Test Lab. |
 
-Golden Cases are stored in `golden_cases`. A generated draft copies the tested
-question, expected outcome, cited document IDs and cited chunk IDs. This makes
-the regression expectation traceable back to the human-reviewed test run.
+Golden Cases are stored in `golden_cases`. A generated draft copies the full
+conversation, expected outcome, stable source identity (`logical_content_id`,
+`content_version_id`, `page_number`, `source_locator`) and expected media asset
+IDs. Legacy document/chunk IDs are retained for backward compatibility, but
+the stable source identity prevents a normal re-chunk from invalidating the suite.
+Cases are classified by category and severity before approval.
 Only an Owner/Admin can approve a Golden Case; a Reviewer may run tests,
 provide feedback and propose a draft.
+
+## Phase 6D-B1: asynchronous evaluation and severity-aware gate
+
+Suite runs move through `PENDING`, `RUNNING`, then `COMPLETED` or `FAILED`.
+Progress is persisted after every completed case, so the UI does not keep a long
+HTTP request open. At most three cases call the AI pipeline concurrently. Network,
+timeout, rate-limit and provider `5xx` failures retry up to three times with bounded
+exponential backoff; deterministic failures are not retried.
+
+For cases with expected sources, the runner reports document-level `Recall@5`,
+`MRR@5`, and `nDCG@5`. Cases without an expected source, such as a pure handoff or
+safety case, are excluded from the retrieval metric denominator.
+
+The release decision applies these rules:
+
+- every `CRITICAL` case must pass;
+- at least 90% of `QUALITY` cases must pass;
+- `EXPERIMENTAL` failures are visible but do not block release;
+- only a completed run can satisfy the gate.
+
+## Phase 6D-B2: durable execution and reproducible snapshots
+
+Starting a suite stores a MongoDB job and publishes only its immutable identity to
+the durable RabbitMQ queue `fin-ai.golden-suite.run`. The consumer atomically claims
+the job with a worker lease before executing it. RabbitMQ acknowledges the event only
+after the handler finishes; process termination therefore returns an unacknowledged
+event to the queue. Expired leases, including legacy running jobs with no lease, may
+be reclaimed safely. Already completed jobs are idempotent no-ops.
+
+Every run snapshots the approved case IDs and the active Prompt, Policy, Knowledge
+generation, embedding profile, generator model profile, and Core System Prompt
+version. Evaluation reads those pinned versions instead of whichever versions happen
+to be active later. Results are checkpointed after each case, so a reclaimed job skips
+completed cases. A cancellation request is observed between case checkpoints.
+
+Runtime controls:
+
+- `GOLDEN_SUITE_QUEUE_NAME`: durable RabbitMQ queue name;
+- `GOLDEN_SUITE_LEASE_SECONDS`: stale-worker recovery window;
+- `GOLDEN_SUITE_WORKER_MAX_ATTEMPTS`: maximum worker claims before permanent failure;
+- `GOLDEN_SUITE_CONCURRENCY`: bounded case-level concurrency per suite.

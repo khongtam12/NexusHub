@@ -142,13 +142,20 @@ async def _expand_section_context(primary: list[tuple[dict, float, float]]) -> l
 
 async def run(data: RetrievalInput) -> RetrievalOutput:
     dependencies = get_pipeline_dependencies()
-    generation = (
-        await dependencies.knowledge_generations.get_active(
-            str(data.tenant_id), dependencies.embedding_profile_id
+    generation = None
+    if dependencies.knowledge_generations is not None:
+        generation = (
+            await dependencies.knowledge_generations.get_generation(
+                str(data.tenant_id), dependencies.embedding_profile_id,
+                str(data.knowledge_generation_id),
+            )
+            if data.knowledge_generation_id is not None
+            else await dependencies.knowledge_generations.get_active(
+                str(data.tenant_id), dependencies.embedding_profile_id
+            )
         )
-        if dependencies.knowledge_generations is not None
-        else None
-    )
+        if data.knowledge_generation_id is not None and generation is None:
+            raise ValueError("Pinned knowledge generation is not available")
     document_versions = generation.document_versions if generation is not None else None
     retrieval_queries = build_retrieval_queries(data.query, data.max_reformulate)
     query_vectors = await asyncio.gather(
@@ -200,6 +207,8 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
         RetrievedChunk(
             chunk_id=item["id"],
             document_id=item["document_id"],
+            source_content_id=item.get("source_content_id"),
+            source_version=item.get("source_version"),
             content=item["content"],
             rerank_score=score,
             authority_level=item["authority_level"],

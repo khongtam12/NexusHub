@@ -16,7 +16,7 @@ interface StatMetricCardProps {
 
 const BADGE_STYLES = {
   indigo: "border-[#242A35] bg-[#191E28] text-[#F5F6F8]",
-  purple: "border-purple-500/30 bg-purple-500/10 text-purple-300",
+  purple: "border-[#343D4C] bg-[#191E28] text-[#DCE6F2]",
   emerald: "border-emerald-500/30 bg-emerald-500/10 text-emerald-400",
   amber: "border-amber-500/30 bg-amber-500/10 text-amber-400",
 };

@@ -82,7 +82,7 @@ export function EndpointRoutingTable({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <BranchesOutlined className="text-[#8582EA]" />
+            <BranchesOutlined className="text-[#DCE6F2]" />
             <h2 className="text-base font-semibold text-[#F5F6F8]">
               Entrypoint routing & configuration
             </h2>
@@ -98,12 +98,12 @@ export function EndpointRoutingTable({
             value={endpointSearch}
             onChange={(e) => setEndpointSearch(e.target.value)}
             allowClear
-            className="w-48 sm:w-56 !h-9 !bg-[#0B0D12] !border-[#242A35] !text-xs !rounded-lg text-[#F5F6F8] placeholder:text-[#8B93A1] hover:!border-[#343D4C] focus:!border-[#8582EA] [&_.ant-input]:!bg-transparent [&_.ant-input]:!text-xs"
+            className="w-48 sm:w-56 h-9! bg-[#0B0D12]! border-[#242A35]! text-xs! rounded-lg! text-[#F5F6F8] placeholder:text-[#8B93A1] hover:border-[#343D4C]! focus:border-[#DCE6F2]! [&_.ant-input]:bg-transparent! [&_.ant-input]:text-xs!"
           />
           <div className="text-xs text-[#8B93A1] shrink-0">
             <span>{channels.length} connected</span>
             {customOverrideCount > 0 && (
-              <span className="ml-2 font-medium text-[#8582EA]">
+              <span className="ml-2 font-medium text-[#DCE6F2]">
                 ({customOverrideCount} {customOverrideCount === 1 ? "override" : "overrides"})
               </span>
             )}
@@ -113,7 +113,7 @@ export function EndpointRoutingTable({
 
       {/* Channel Type Defaults Toolbar */}
       {availableChannelTypes.length > 0 && (
-        <div className="rounded-lg border border-[#242A35]/60 bg-[#0B0D12]/50 p-3.5 space-y-2">
+        <div className="rounded-lg border border-[#242A35] bg-[#0B0D12] p-3.5 space-y-2">
           <div className="flex items-center gap-2 text-xs font-medium text-[#8B93A1]">
             <SlidersOutlined />
             <span>Channel type defaults (fallback for unconfigured endpoints)</span>
@@ -141,7 +141,7 @@ export function EndpointRoutingTable({
                       onChangeChannelTypeMode(channelType, val === "INHERIT" ? null : (val as ReleaseMode))
                     }
                     suffixIcon={<DownOutlined className="text-[10px] text-[#8B93A1]" />}
-                    className="w-36 text-xs !h-8.5 [&_.ant-select-selector]:!h-8.5 [&_.ant-select-selector]:!min-h-[34px] [&_.ant-select-selector]:!rounded-lg [&_.ant-select-selector]:!border-[#242A35] [&_.ant-select-selector]:!bg-[#0B0D12] hover:[&_.ant-select-selector]:!border-[#343D4C] focus-within:[&_.ant-select-selector]:!border-[#8582EA] [&_.ant-select-selection-item]:!leading-[32px] [&_.ant-select-arrow]:!text-[#8B93A1]"
+                    className="w-36 text-xs h-8.5! [&_.ant-select-selector]:h-8.5! [&_.ant-select-selector]:min-h-8.5! [&_.ant-select-selector]:rounded-lg! [&_.ant-select-selector]:border-[#242A35]! [&_.ant-select-selector]:bg-[#0B0D12]! hover:[&_.ant-select-selector]:border-[#343D4C]! focus-within:[&_.ant-select-selector]:border-[#DCE6F2]! [&_.ant-select-selection-item]:leading-8! [&_.ant-select-arrow]:text-[#8B93A1]!"
                     options={[
                       {
                         value: "INHERIT",
@@ -166,14 +166,14 @@ export function EndpointRoutingTable({
           showIcon
           title="Channel Synchronization Alert"
           description="Connected channels could not be loaded. Per-channel controls are temporarily unavailable."
-          className="!rounded-lg !border-amber-500/30 !bg-amber-500/10 !text-amber-200"
+          className="rounded-lg! border-amber-500/30! bg-amber-500/10! text-amber-200!"
         />
       ) : channels.length === 0 ? (
-        <div className="rounded-lg border border-[#242A35] bg-[#0B0D12]/50 p-8 text-center text-xs text-[#8B93A1]">
+        <div className="rounded-lg border border-[#242A35] bg-[#0B0D12] p-8 text-center text-xs text-[#8B93A1]">
           No communication channels have been connected to this workspace yet.
         </div>
       ) : filteredChannels.length === 0 ? (
-        <div className="rounded-lg border border-[#242A35] bg-[#0B0D12]/50 p-8 text-center text-xs text-[#8B93A1]">
+        <div className="rounded-lg border border-[#242A35] bg-[#0B0D12] p-8 text-center text-xs text-[#8B93A1]">
           No endpoints matching &quot;{endpointSearch}&quot;.
         </div>
       ) : (
@@ -236,7 +236,7 @@ export function EndpointRoutingTable({
                             onChangeChannelMode(channel.id, val === "INHERIT" ? null : (val as ReleaseMode))
                           }
                           suffixIcon={<DownOutlined className="text-[10px] text-[#8B93A1]" />}
-                          className="w-44 text-xs !h-9 [&_.ant-select-selector]:!h-9 [&_.ant-select-selector]:!min-h-[36px] [&_.ant-select-selector]:!rounded-lg [&_.ant-select-selector]:!border-[#242A35] [&_.ant-select-selector]:!bg-[#0B0D12] hover:[&_.ant-select-selector]:!border-[#343D4C] focus-within:[&_.ant-select-selector]:!border-[#8582EA] [&_.ant-select-selection-item]:!leading-[34px] [&_.ant-select-arrow]:!text-[#8B93A1]"
+                          className="w-44 text-xs h-9! [&_.ant-select-selector]:h-9! [&_.ant-select-selector]:min-h-9! [&_.ant-select-selector]:rounded-lg! [&_.ant-select-selector]:border-[#242A35]! [&_.ant-select-selector]:bg-[#0B0D12]! hover:[&_.ant-select-selector]:border-[#343D4C]! focus-within:[&_.ant-select-selector]:border-[#DCE6F2]! [&_.ant-select-selection-item]:leading-8.5! [&_.ant-select-arrow]:text-[#8B93A1]!"
                           options={[
                             {
                               value: "INHERIT",
@@ -249,7 +249,7 @@ export function EndpointRoutingTable({
                         />
                         {configuredMode && (
                           <Tooltip title="Custom override applied for this specific endpoint">
-                            <span className="text-[10px] text-[#8582EA] font-medium bg-[#8582EA]/10 border border-[#8582EA]/20 px-1.5 py-0.5 rounded">
+                            <span className="text-[10px] text-[#DCE6F2] font-medium bg-[#191E28] border border-[#343D4C] px-1.5 py-0.5 rounded">
                               Custom
                             </span>
                           </Tooltip>
@@ -261,15 +261,15 @@ export function EndpointRoutingTable({
                     <td className="py-3 pr-2 text-right">
                       <div className="inline-flex flex-col items-end">
                         {effectiveMode === "LIVE" ? (
-                          <Tag color="#2CC9A1" className="!m-0 font-semibold text-xs border-none text-[#0B0D12]">
+                          <Tag color="#2CC9A1" className="m-0! font-semibold text-xs border-none text-[#0B0D12]">
                             Live
                           </Tag>
                         ) : effectiveMode === "SHADOW" ? (
-                          <Tag color="#8582EA" className="!m-0 font-semibold text-xs border-none text-white">
+                          <span className="m-0! font-semibold text-xs rounded border border-[#343D4C] bg-[#191E28] px-2 py-0.5 text-[#DCE6F2]">
                             Shadow
-                          </Tag>
+                          </span>
                         ) : (
-                          <Tag color="#4B5563" className="!m-0 font-semibold text-xs border-none text-white">
+                          <Tag color="#4B5563" className="m-0! font-semibold text-xs border-none text-white">
                             Off
                           </Tag>
                         )}

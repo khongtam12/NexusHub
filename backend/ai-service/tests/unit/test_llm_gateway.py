@@ -4,6 +4,7 @@ import httpx
 import pytest
 
 from app.infrastructure.llm import gateway
+from app.infrastructure.llm.errors import LLMProviderUnavailable
 from app.infrastructure.llm.providers import gemini
 from app.infrastructure.llm.gateway import (
     _CALLERS,
@@ -189,6 +190,28 @@ async def test_transient_error_retries_then_uses_configured_fallback(monkeypatch
     assert metadata is not None
     assert metadata.provider == Provider.OPENAI
     assert metadata.model == "gpt-test"
+
+
+async def test_exhausted_transient_routes_raise_provider_unavailable(monkeypatch):
+    request = httpx.Request("POST", "https://example.test")
+
+    async def unavailable(model, prompt, schema):
+        response = httpx.Response(503, request=request)
+        raise httpx.HTTPStatusError("unavailable", request=request, response=response)
+
+    monkeypatch.setitem(
+        gateway.ROLE_ROUTES,
+        Role.GENERATOR,
+        (ModelRoute(Provider.GEMINI, "gemini-test"),),
+    )
+    monkeypatch.setitem(gateway._CALLERS, Provider.GEMINI, unavailable)
+    monkeypatch.setattr(gateway, "_MAX_RETRIES_PER_PROVIDER", 1)
+
+    with pytest.raises(LLMProviderUnavailable) as exc_info:
+        await gateway.generate_draft("prompt", {"type": "object"})
+
+    assert exc_info.value.role == Role.GENERATOR.value
+    assert isinstance(exc_info.value.__cause__, httpx.HTTPStatusError)
 
 
 async def test_authentication_error_does_not_hide_bad_configuration_with_fallback(monkeypatch):

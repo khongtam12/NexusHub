@@ -61,7 +61,7 @@ export function AgentTabHeader({
           <button
             type="button"
             onClick={onOpenTestLab}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3.5 text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3.5 text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
           >
             <FlaskConical className="h-3.5 w-3.5 text-[#B5BBC5]" />
             <span>Test trong Sandbox</span>
@@ -74,7 +74,7 @@ export function AgentTabHeader({
           <button
             type="button"
             onClick={primaryAction.onClick}
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DCE6F2] px-4 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-[#EBF1F7] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DCE6F2] px-4 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-[#EBF1F7] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
           >
             {primaryAction.icon ?? <Plus className="h-3.5 w-3.5" />}
             <span>{primaryAction.label}</span>

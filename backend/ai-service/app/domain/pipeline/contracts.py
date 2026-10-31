@@ -115,6 +115,7 @@ class RetrievalInput(BaseModel):
     owner_id: UUID | None = None
     now_ts: datetime
     max_reformulate: int
+    knowledge_generation_id: UUID | None = None
 
 
 
@@ -126,6 +127,8 @@ class RetrievalInput(BaseModel):
 class RetrievedChunk(BaseModel):
     chunk_id: UUID
     document_id: UUID
+    source_content_id: str | None = None
+    source_version: str | None = None
     content: str
     rerank_score: float
     authority_level: str

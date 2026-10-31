@@ -39,7 +39,7 @@ export function RuntimePostureSelector({
               tabIndex={0}
               onClick={() => onSelectMode("OFF")}
               onKeyDown={(e) => e.key === "Enter" && onSelectMode("OFF")}
-              className={`relative flex flex-col justify-between rounded-lg border p-5 text-left transition-colors duration-150 ease-out select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12] ${
+              className={`relative flex flex-col justify-between rounded-lg border p-5 text-left transition-colors duration-150 ease-out select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12] ${
                 isSelected
                   ? "border-red-500/50 bg-[#191E28] ring-1 ring-red-500/40 text-[#F5F6F8]"
                   : "border-[#242A35] bg-[#141820] text-[#B5BBC5] hover:border-[#343D4C] hover:bg-[#191E28]"
@@ -63,7 +63,7 @@ export function RuntimePostureSelector({
                     </div>
                   </div>
                   {isSelected && (
-                    <Tag color="#EF4444" className="!m-0 text-xs font-semibold px-2 py-0.5 rounded">
+                    <Tag color="#EF4444" className="m-0! text-xs font-semibold px-2 py-0.5 rounded">
                       Active
                     </Tag>
                   )}
@@ -88,9 +88,9 @@ export function RuntimePostureSelector({
               tabIndex={0}
               onClick={() => onSelectMode("SHADOW")}
               onKeyDown={(e) => e.key === "Enter" && onSelectMode("SHADOW")}
-              className={`relative flex flex-col justify-between rounded-lg border p-5 text-left transition-colors duration-150 ease-out select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12] ${
+              className={`relative flex flex-col justify-between rounded-lg border p-5 text-left transition-colors duration-150 ease-out select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12] ${
                 isSelected
-                  ? "border-[#8582EA]/60 bg-[#191E28] ring-1 ring-[#8582EA]/50 text-[#F5F6F8]"
+                  ? "border-[#DCE6F2]/40 bg-[#191E28] ring-1 ring-[#DCE6F2]/30 text-[#F5F6F8]"
                   : "border-[#242A35] bg-[#141820] text-[#B5BBC5] hover:border-[#343D4C] hover:bg-[#191E28]"
               } ${disabled ? "opacity-50 cursor-not-allowed pointer-events-none" : "cursor-pointer"}`}
             >
@@ -100,7 +100,7 @@ export function RuntimePostureSelector({
                     <div
                       className={`flex h-9 w-9 items-center justify-center rounded-lg border text-base ${
                         isSelected
-                          ? "border-[#8582EA]/30 bg-[#8582EA]/10 text-[#8582EA]"
+                          ? "border-[#DCE6F2]/30 bg-[#DCE6F2]/10 text-[#DCE6F2]"
                           : "border-[#242A35] bg-[#0B0D12] text-[#8B93A1]"
                       }`}
                     >
@@ -112,9 +112,9 @@ export function RuntimePostureSelector({
                     </div>
                   </div>
                   {isSelected && (
-                    <Tag color="#8582EA" className="!m-0 text-xs font-semibold px-2 py-0.5 rounded">
+                    <span className="m-0 text-xs font-semibold px-2 py-0.5 rounded-md border border-[#343D4C] bg-[#191E28] text-[#DCE6F2]">
                       Active
-                    </Tag>
+                    </span>
                   )}
                 </div>
                 <p className="mt-3.5 text-xs leading-relaxed text-[#B5BBC5]">
@@ -137,7 +137,7 @@ export function RuntimePostureSelector({
               tabIndex={0}
               onClick={() => onSelectMode("LIVE")}
               onKeyDown={(e) => e.key === "Enter" && onSelectMode("LIVE")}
-              className={`relative flex flex-col justify-between rounded-lg border p-5 text-left transition-colors duration-150 ease-out select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12] ${
+              className={`relative flex flex-col justify-between rounded-lg border p-5 text-left transition-colors duration-150 ease-out select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12] ${
                 isSelected
                   ? "border-emerald-500/50 bg-[#191E28] ring-1 ring-emerald-500/40 text-[#F5F6F8]"
                   : "border-[#242A35] bg-[#141820] text-[#B5BBC5] hover:border-[#343D4C] hover:bg-[#191E28]"
@@ -161,7 +161,7 @@ export function RuntimePostureSelector({
                     </div>
                   </div>
                   {isSelected && (
-                    <Tag color="#2CC9A1" className="!m-0 text-xs font-semibold px-2 py-0.5 rounded border-none text-[#0B0D12]">
+                    <Tag color="#2CC9A1" className="m-0! text-xs font-semibold px-2 py-0.5 rounded border-none text-[#0B0D12]">
                       Active
                     </Tag>
                   )}

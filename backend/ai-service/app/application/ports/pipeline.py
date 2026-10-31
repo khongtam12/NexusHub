@@ -75,6 +75,10 @@ class KnowledgeGenerationPort(Protocol):
         self, tenant_id: str, embedding_profile_id: str
     ) -> KnowledgeIndexGeneration | None: ...
 
+    async def get_generation(
+        self, tenant_id: str, embedding_profile_id: str, generation_id: str
+    ) -> KnowledgeIndexGeneration | None: ...
+
 
 @dataclass(frozen=True)
 class PipelineDependencies:

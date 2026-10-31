@@ -301,7 +301,7 @@ export function KnowledgeView({
         extraActions={
           <Link
             href="/dashboard/knowledge"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3.5 text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] cursor-pointer"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3.5 text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] cursor-pointer"
           >
             <span>Knowledge Hub</span>
             <ExternalLink className="h-3.5 w-3.5 text-[#8B93A1]" />
@@ -352,7 +352,7 @@ export function KnowledgeView({
         <div className="flex flex-col gap-3 border-b border-[#242A35] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2 text-sm font-semibold text-[#F5F6F8]">
-              <History className="h-4 w-4 text-[#8582EA]" />
+              <History className="h-4 w-4 text-[#DCE6F2]" />
               <span>AI knowledge versions</span>
             </div>
             <p className="mt-1 text-xs text-[#8B93A1]">
@@ -375,7 +375,7 @@ export function KnowledgeView({
           </div>
         ) : isGenerationLoading ? (
           <div className="flex items-center justify-center gap-2 px-5 py-12 text-xs text-[#8B93A1]">
-            <Loader2 className="h-4 w-4 animate-spin text-[#8582EA]" /> Loading release history…
+            <Loader2 className="h-4 w-4 animate-spin text-[#DCE6F2]" /> Loading release history…
           </div>
         ) : generationLoadFailed ? (
           <div className="flex items-center justify-between gap-4 px-5 py-8">
@@ -385,7 +385,7 @@ export function KnowledgeView({
             <button
               type="button"
               onClick={() => void loadGenerations()}
-              className="rounded-lg border border-[#242A35] bg-[#141820] px-3 py-1.5 text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:border-[#343D4C] hover:bg-[#191E28] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+              className="rounded-lg border border-[#242A35] bg-[#141820] px-3 py-1.5 text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:border-[#343D4C] hover:bg-[#191E28] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
             >
               Try again
             </button>
@@ -435,7 +435,7 @@ export function KnowledgeView({
                       <button
                         type="button"
                         onClick={() => setDetailGeneration(generation)}
-                        className="rounded text-left text-sm font-semibold text-[#F5F6F8] transition-colors hover:text-[#A4A1F4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+                        className="rounded text-left text-sm font-semibold text-[#F5F6F8] transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
                         aria-label={`View audit details for ${isActive ? "current knowledge" : "previous knowledge version"}`}
                       >
                         {isActive ? "Current knowledge" : "Previous knowledge version"}
@@ -469,7 +469,7 @@ export function KnowledgeView({
                               key={source.documentId}
                               href={`/dashboard/knowledge/contents/${source.sourceContentId}`}
                               title={`Open ${source.title}`}
-                              className="max-w-56 truncate rounded-md border border-[#242A35] bg-[#0B0D12] px-2 py-1 text-[11px] text-[#B5BBC5] transition-colors duration-150 ease-out hover:border-[#343D4C] hover:bg-[#191E28] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] focus-visible:ring-offset-1 focus-visible:ring-offset-[#141820]"
+                              className="max-w-56 truncate rounded-md border border-[#242A35] bg-[#0B0D12] px-2 py-1 text-[11px] text-[#B5BBC5] transition-colors duration-150 ease-out hover:border-[#343D4C] hover:bg-[#191E28] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-1 focus-visible:ring-offset-[#141820]"
                             >
                               {source.title}
                             </Link>
@@ -500,7 +500,7 @@ export function KnowledgeView({
                         setRollbackTarget(generation);
                         setRollbackReason("");
                       }}
-                      className="col-start-2 mt-2 inline-flex h-8 w-fit items-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3 text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:border-[#343D4C] hover:bg-[#191E28] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] focus-visible:ring-offset-1 focus-visible:ring-offset-[#141820] sm:col-start-3 sm:row-start-1 sm:mt-0"
+                      className="col-start-2 mt-2 inline-flex h-8 w-fit items-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3 text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:border-[#343D4C] hover:bg-[#191E28] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-1 focus-visible:ring-offset-[#141820] sm:col-start-3 sm:row-start-1 sm:mt-0"
                     >
                       <RotateCcw className="h-3.5 w-3.5 text-[#8B93A1]" />
                       <span>{generation.status === "RETIRED" ? "Restore version" : "Use this version"}</span>
@@ -515,7 +515,7 @@ export function KnowledgeView({
                   type="button"
                   onClick={() => void loadMoreGenerations()}
                   disabled={generationLoadingMore}
-                  className="inline-flex h-8 items-center gap-2 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 text-xs font-medium text-[#B5BBC5] transition-colors duration-150 ease-out hover:border-[#343D4C] hover:text-[#F5F6F8] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+                  className="inline-flex h-8 items-center gap-2 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 text-xs font-medium text-[#B5BBC5] transition-colors duration-150 ease-out hover:border-[#343D4C] hover:text-[#F5F6F8] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
                 >
                   {generationLoadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   Load older versions
@@ -536,7 +536,7 @@ export function KnowledgeView({
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="flex h-9 items-center gap-2 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 text-xs text-[#B5BBC5] transition-colors duration-150 ease-out focus-within:border-[#343D4C] focus-within:ring-1 focus-within:ring-[#8582EA]/50">
+            <div className="flex h-9 items-center gap-2 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 text-xs text-[#B5BBC5] transition-colors duration-150 ease-out focus-within:border-[#343D4C] focus-within:ring-1 focus-within:ring-[#DCE6F2]/30">
               <Search className="h-3.5 w-3.5 text-[#8B93A1] shrink-0" />
               <input
                 type="text"
@@ -554,7 +554,7 @@ export function KnowledgeView({
                 setStatusFilter(e.target.value);
               }}
               aria-label="Filter status"
-              className="h-9 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 text-xs text-[#F5F6F8] outline-none cursor-pointer transition-colors duration-150 ease-out hover:border-[#343D4C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+              className="h-9 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 text-xs text-[#F5F6F8] outline-none cursor-pointer transition-colors duration-150 ease-out hover:border-[#343D4C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
             >
               <option value="ALL" className="bg-[#141820] text-[#F5F6F8]">All statuses</option>
               <option value="READY" className="bg-[#141820] text-[#F5F6F8]">Ready</option>
@@ -602,7 +602,7 @@ export function KnowledgeView({
                   <td className="px-5 py-3.5 text-right">
                     <Link
                       href={source.contentId ? `/dashboard/knowledge/contents/${source.contentId}` : "/dashboard/knowledge/sources"}
-                      className="inline-flex items-center text-xs font-medium text-[#B5BBC5] hover:text-[#F5F6F8] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] rounded px-1.5 py-0.5 cursor-pointer"
+                      className="inline-flex items-center text-xs font-medium text-[#B5BBC5] hover:text-[#F5F6F8] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] rounded px-1.5 py-0.5 cursor-pointer"
                     >
                       Details →
                     </Link>
@@ -620,7 +620,7 @@ export function KnowledgeView({
                 <tr>
                   <td colSpan={6} className="px-5 py-10 text-center text-xs text-[#8B93A1]">
                     <span className="inline-flex items-center gap-2">
-                      <Loader2 className="h-4 w-4 animate-spin text-[#8582EA]" /> Loading sources…
+                      <Loader2 className="h-4 w-4 animate-spin text-[#DCE6F2]" /> Loading sources…
                     </span>
                   </td>
                 </tr>
@@ -645,7 +645,7 @@ export function KnowledgeView({
                 type="button"
                 disabled={sourcePageIndex === 0 || sourceLoading}
                 onClick={() => setSourcePageIndex((page) => Math.max(0, page - 1))}
-                className="h-8 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 font-medium text-[#B5BBC5] hover:border-[#343D4C] hover:text-[#F5F6F8] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+                className="h-8 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 font-medium text-[#B5BBC5] hover:border-[#343D4C] hover:text-[#F5F6F8] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
               >
                 Previous
               </button>
@@ -653,7 +653,7 @@ export function KnowledgeView({
                 type="button"
                 disabled={sourcePageIndex + 1 >= (sourcePage?.totalPages ?? 0) || sourceLoading}
                 onClick={() => setSourcePageIndex((page) => page + 1)}
-                className="h-8 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 font-medium text-[#B5BBC5] hover:border-[#343D4C] hover:text-[#F5F6F8] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+                className="h-8 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 font-medium text-[#B5BBC5] hover:border-[#343D4C] hover:text-[#F5F6F8] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
               >
                 Next
               </button>
@@ -676,7 +676,7 @@ export function KnowledgeView({
           </div>
           <Link
             href="/dashboard/knowledge/gap-suggestions"
-            className="text-xs font-medium text-[#B5BBC5] hover:text-[#F5F6F8] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] rounded px-1.5 py-1"
+            className="text-xs font-medium text-[#B5BBC5] hover:text-[#F5F6F8] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] rounded px-1.5 py-1"
           >
             View all gaps
           </Link>
@@ -698,7 +698,7 @@ export function KnowledgeView({
 
               <Link
                 href="/dashboard/knowledge/contents"
-                className="mt-3 text-xs font-medium text-[#8582EA] hover:text-[#A4A1F4] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] rounded text-left"
+                className="mt-3 text-xs font-medium text-[#B5BBC5] hover:text-[#F5F6F8] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] rounded text-left"
               >
                 Draft article →
               </Link>
@@ -734,7 +734,7 @@ export function KnowledgeView({
               maxLength={500}
               rows={3}
               placeholder="Example: Restore the version before the pricing policy update"
-              className="w-full resize-none rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 py-2 text-xs text-[#F5F6F8] outline-none transition-colors duration-150 ease-out placeholder:text-[#8B93A1] hover:border-[#343D4C] focus-visible:border-[#8582EA] focus-visible:ring-2 focus-visible:ring-[#8582EA] focus-visible:ring-offset-2 focus-visible:ring-offset-[#191E28]"
+              className="w-full resize-none rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 py-2 text-xs text-[#F5F6F8] outline-none transition-colors duration-150 ease-out placeholder:text-[#8B93A1] hover:border-[#343D4C] focus-visible:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#191E28]"
             />
           </label>
         }
@@ -754,7 +754,7 @@ export function KnowledgeView({
             <div className="sticky top-0 flex items-start justify-between gap-4 border-b border-[#242A35] bg-[#141820] px-5 py-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <History className="h-4 w-4 text-[#8582EA]" />
+                  <History className="h-4 w-4 text-[#DCE6F2]" />
                   <h2 id="knowledge-version-detail-title" className="text-base font-semibold text-[#F5F6F8]">
                     Knowledge change details
                   </h2>
@@ -767,7 +767,7 @@ export function KnowledgeView({
                 type="button"
                 onClick={() => setDetailGeneration(null)}
                 aria-label="Close knowledge version details"
-                className="rounded-lg p-1.5 text-[#8B93A1] hover:bg-[#191E28] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+                className="rounded-lg p-1.5 text-[#8B93A1] hover:bg-[#191E28] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -846,7 +846,7 @@ export function KnowledgeView({
                       <Link
                         key={source.documentId}
                         href={`/dashboard/knowledge/contents/${source.sourceContentId}`}
-                        className="rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 py-2 text-xs text-[#B5BBC5] hover:border-[#343D4C] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+                        className="rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 py-2 text-xs text-[#B5BBC5] hover:border-[#343D4C] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
                       >
                         {source.title} ↗
                       </Link>

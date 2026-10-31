@@ -8,7 +8,22 @@ const config: Config = {
     "./src/features/**/*.{js,ts,jsx,tsx,mdx}",
   ],
   theme: {
-    extend: {},
+    extend: {
+      colors: {
+        canvas: "#0B0D12",
+        surface: {
+          DEFAULT: "#141820",
+          elevated: "#191E28",
+        },
+        border: {
+          subtle: "#242A35",
+          interactive: "#343D4C",
+        },
+        accent: {
+          focus: "#DCE6F2",
+        },
+      },
+    },
   },
   plugins: [],
 };

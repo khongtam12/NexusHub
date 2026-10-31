@@ -74,15 +74,28 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
     found = await retrieval.run(RetrievalInput(
         query=task.query or pre.redacted_text, tenant_id=tenant_id, visibility_allowed=["PUBLIC", "INTERNAL"],
         now_ts=_now(), max_reformulate=0, audience=KnowledgeAudience.FIN,
+        knowledge_generation_id=request.knowledge_generation_id,
     ))
     mid = await guardrail_mid.run(GuardrailMidInput(chunks=[GuardrailMidChunk(chunk_id=c.chunk_id, content=c.content) for c in found.chunks]))
     safe_ids = set(mid.safe_chunk_ids)
     safe_chunks = [SafeChunk(chunk_id=c.chunk_id, content=c.content, authority_level=c.authority_level, effective_from=c.effective_from, effective_to=c.effective_to, index_version=c.index_version) for c in found.chunks if c.chunk_id in safe_ids]
-    common = {**base, "retrieved_count": len(found.chunks), "safe_chunk_count": len(safe_chunks), "flagged_chunk_ids": [item.chunk_id for item in mid.flagged]}
+    common = {
+        **base,
+        "retrieved_count": len(found.chunks),
+        "retrieved_source_ids": [
+            chunk.source_content_id or str(chunk.document_id)
+            for chunk in found.chunks
+        ],
+        "safe_chunk_count": len(safe_chunks),
+        "flagged_chunk_ids": [item.chunk_id for item in mid.flagged],
+    }
     if not safe_chunks:
         return _response(TestLabOutcome.HANDOFF, reason="no_safe_retrieval_context", **common)
 
     generator_provider, generator_model = llm_gateway.ROLE_CONFIG[Role.GENERATOR]
+    active_model_profile = f"{generator_provider.value}:{generator_model}"
+    if request.model_profile_id and request.model_profile_id != active_model_profile:
+        raise ValueError("Pinned model profile no longer matches the active worker configuration")
     generated = await generation.run(DraftGenerationInput(
         query=task.query or pre.redacted_text,
         safe_chunks=safe_chunks,
@@ -93,10 +106,11 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
             for rule in policy_rules
             if rule.enabled
         ],
+        recent_messages=request.messages[:-1],
         prompt_version_id=prompt_version_id,
         policy_version_id=policy_version_id,
         knowledge_generation_id=found.knowledge_generation_id,
-        model_profile_id=f"{generator_provider.value}:{generator_model}",
+        model_profile_id=request.model_profile_id or active_model_profile,
         context_budget=ContextBudget(
             total_tokens=settings.generator_context_max_tokens,
             business_prompt_tokens=settings.generator_business_prompt_max_tokens,
@@ -131,7 +145,23 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
         return _response(TestLabOutcome.HANDOFF, reason=f"policy_post_{policy_post.action.value}:{policy_post.matched_rule_code}", verification={"verifyA": verify_a.model_dump(), "verifyB": verifier_results}, **common)
 
     cited_ids = {chunk_id for sentence in supported for chunk_id in sentence.cited_chunk_ids}
-    citations = [TestLabCitation(chunk_id=chunk.chunk_id, document_id=chunk.document_id, score=chunk.rerank_score, title=None, section_title=chunk.section_title, content_preview=chunk.content[:300]) for chunk in found.chunks if chunk.chunk_id in cited_ids]
+    citations = []
+    for chunk in found.chunks:
+        if chunk.chunk_id not in cited_ids:
+            continue
+        source_reference = chunk.media_references[0] if chunk.media_references else None
+        citations.append(TestLabCitation(
+            chunk_id=chunk.chunk_id,
+            document_id=chunk.document_id,
+            score=chunk.rerank_score,
+            title=None,
+            section_title=chunk.section_title,
+            logical_content_id=chunk.source_content_id,
+            content_version_id=chunk.source_version,
+            page_number=source_reference.page_number if source_reference else None,
+            source_locator=source_reference.source_locator if source_reference else None,
+            content_preview=chunk.content[:300],
+        ))
     media, seen_assets = [], set()
     for chunk in found.chunks:
         if chunk.chunk_id not in cited_ids:
@@ -140,5 +170,13 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
             if reference.asset_id in seen_assets:
                 continue
             seen_assets.add(reference.asset_id)
-            media.append(TestLabMedia(asset_id=reference.asset_id, url=reference.url, content_type=reference.content_type, source_chunk_id=chunk.chunk_id, confidence=reference.confidence))
+            media.append(TestLabMedia(
+                asset_id=reference.asset_id,
+                url=reference.url,
+                content_type=reference.content_type,
+                source_chunk_id=chunk.chunk_id,
+                confidence=reference.confidence,
+                page_number=reference.page_number,
+                source_locator=reference.source_locator,
+            ))
     return _response(TestLabOutcome.ANSWER, answer=answer, citations=citations, media=media, verification={"verifyA": verify_a.model_dump(), "verifyB": verifier_results}, **common)

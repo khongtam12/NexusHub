@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI
 
@@ -18,6 +19,7 @@ from app.application.ports.pipeline import configure_pipeline_dependencies
 from app.application.ports.channel_directory import configure_channel_directory
 from app.application.knowledge.knowledge_sync import handle_content_changed
 from app.application.knowledge.indexer import SEARCH_INDEX_NAME, VECTOR_COLLECTION_NAME
+from app.application import golden_suite
 from app.infrastructure.http import client as http_client
 from app.infrastructure.http import process_event_gateway
 from app.infrastructure.observability import trace_store
@@ -28,13 +30,21 @@ from app.infrastructure.search import opensearch
 from app.infrastructure.vector_store import qdrant
 from app.infrastructure.adapters.pipeline import build_pipeline_dependencies
 from app.infrastructure.adapters.channel_directory import HttpChannelDirectoryAdapter
-from app.workers import knowledge_sync_worker, redis_turn_worker
+from app.workers import golden_suite_worker, knowledge_sync_worker, redis_turn_worker
 
 logger = logging.getLogger(__name__)
+GOLDEN_SUITE_WORKER_ID = f"ai-service-{uuid4()}"
 
 
 async def _on_turn_flush(turn: redis_turn_worker.CoalescedTurn) -> None:
     await handle_turn(turn.conversation_id, turn.inbound_message_id, turn.turn_raw_text, turn.tenant_id)
+
+
+async def _on_golden_suite_run(event: golden_suite_worker.GoldenSuiteRunEvent) -> None:
+    await golden_suite.handle_queued_run(
+        UUID(event.run_id), UUID(event.tenant_id), UUID(event.bot_version_id),
+        GOLDEN_SUITE_WORKER_ID,
+    )
 
 
 async def _cancel_and_await(task: asyncio.Task, *, name: str) -> None:
@@ -65,13 +75,16 @@ async def lifespan(app: FastAPI):
     await opensearch.ensure_index(SEARCH_INDEX_NAME)
     redis_task = asyncio.create_task(redis_turn_worker.run(_on_turn_flush))
     knowledge_sync_task = asyncio.create_task(knowledge_sync_worker.run(handle_content_changed))
+    golden_suite_task = asyncio.create_task(golden_suite_worker.run(_on_golden_suite_run))
     app.state.subscriber_task = redis_task
     app.state.knowledge_sync_task = knowledge_sync_task
+    app.state.golden_suite_task = golden_suite_task
     try:
         yield
     finally:
         await _cancel_and_await(redis_task, name="redis subscriber")
         await _cancel_and_await(knowledge_sync_task, name="rabbitmq subscriber")
+        await _cancel_and_await(golden_suite_task, name="golden suite worker")
         await http_client.close()
         await qdrant.close()
         await opensearch.close()

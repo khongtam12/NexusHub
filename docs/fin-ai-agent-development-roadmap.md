@@ -44,6 +44,24 @@ Phạm vi bảo vệ tập trung vào agent trả lời từ Knowledge. Tool th�
 > một lần tới token-count API. Mọi profile áp dụng safety margin, còn input/output token
 > thực tế được lấy từ response generation và ghi vào trace. Cần tiếp tục thu thập sai số
 > thực tế để hiệu chỉnh profile cho từng model.
+>
+> Cập nhật 2026-10-27: Phase 6D-A đã hoàn thành nền dữ liệu Golden Suite. Golden Case hỗ trợ
+> hội thoại `messages[]`, category/severity, nguồn ổn định theo content/version/page/locator
+> và ảnh kỳ vọng. Test Lab có thể tiếp tục hội thoại, tạo Golden Draft từ sandbox/runtime,
+> Owner/Admin chỉnh tiêu chí trước khi duyệt, còn batch runner kiểm tra outcome, nguồn và ảnh.
+> Dữ liệu Golden Case cũ được chuyển đổi tương thích khi đọc, không cần migration Mongo thủ công.
+>
+> Cập nhật 2026-10-28: Phase 6D-B1 đã có Golden Suite job bất đồng bộ trong AI service,
+> progress lưu sau từng case, concurrency giới hạn, retry lỗi tạm thời, Recall/MRR/nDCG@5
+> và release gate theo severity. UI Test Lab polling tiến độ và diễn giải metric bằng ngôn
+> ngữ nghiệp vụ. Còn lại của 6D: durable worker/recovery, snapshot component versions,
+> policy expectation, baseline tolerance và LLM-as-a-Judge đã hiệu chỉnh bằng nhãn người.
+>
+> Cập nhật 2026-10-28: Phase 6D-B2 đã chuyển Golden Suite sang RabbitMQ durable worker,
+> claim job nguyên tử bằng MongoDB lease, phục hồi job RUNNING quá hạn, giới hạn số lần thử,
+> checkpoint theo từng case và hỗ trợ hủy. Mỗi run khóa danh sách Golden Case cùng phiên bản
+> Prompt, Policy, Knowledge generation, embedding, model và Core System Prompt. Phần còn lại
+> của 6D là baseline/tolerance, policy assertions, judge độc lập đã hiệu chỉnh và unified gate.
 
 | Hạng mục | Trạng thái |
 |---|---|
@@ -54,7 +72,7 @@ Phạm vi bảo vệ tập trung vào agent trả lời từ Knowledge. Tool th�
 | Prompt/Policy version backend | Đã có |
 | UI Prompt/Policy | Đang hoàn thiện tích hợp runtime |
 | Test Lab đơn lẻ, feedback và Golden Draft | Đã có nền tảng |
-| Golden Suite chạy batch và Release Gate | Chưa có |
+| Golden Suite chạy batch và Release Gate | Đang làm — 6D-A/B1/B2 đã có; còn baseline tolerance, policy assertions, calibrated judge và unified publish gate |
 | Core trace, index generation và kill switch | Đã có nền tảng, API reconstruction và UI rollback generation |
 | Shadow mode, takeover lock và canary | Chưa có |
 | Short-term memory có summary | Chưa có |

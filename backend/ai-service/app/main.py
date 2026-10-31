@@ -15,6 +15,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pymongo.errors import PyMongoError
+from app.infrastructure.llm.errors import LLMProviderUnavailable
 
 from app.api.routers import context_reconstruction, deployment, handoff, health, internal_jobs, knowledge_ai, knowledge_generations, policy_versions, prompt_versions, quality, release, test_lab
 from app.bootstrap.lifespan import lifespan
@@ -31,6 +32,26 @@ async def handle_mongo_unavailable(_request: Request, error: PyMongoError) -> JS
         content={
             "detail": "AI persistence is temporarily unavailable. Please retry shortly.",
             "code": "AI_PERSISTENCE_UNAVAILABLE",
+        },
+    )
+
+
+@app.exception_handler(LLMProviderUnavailable)
+async def handle_llm_provider_unavailable(
+    _request: Request,
+    error: LLMProviderUnavailable,
+) -> JSONResponse:
+    """Return a retryable service error instead of exposing provider failures as HTTP 500."""
+    logging.getLogger(__name__).warning(
+        "All LLM routes are temporarily unavailable role=%s",
+        error.role,
+    )
+    return JSONResponse(
+        status_code=503,
+        headers={"Retry-After": "5"},
+        content={
+            "detail": "The AI provider is temporarily unavailable. Please retry shortly.",
+            "code": "AI_PROVIDER_UNAVAILABLE",
         },
     )
 

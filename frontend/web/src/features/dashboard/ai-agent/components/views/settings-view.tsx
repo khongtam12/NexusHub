@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import {
@@ -54,7 +54,7 @@ export function SettingsView() {
   return (
     <div className="space-y-6 p-6 sm:p-8 max-w-7xl font-sans text-[#B5BBC5]">
       {/* Page Heading */}
-      <div className="flex flex-col gap-4 border-b border-[#1f212e] pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 border-b border-[#242A35] pb-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="text-xs font-medium text-[#8B93A1]">
             System Preferences
@@ -69,7 +69,7 @@ export function SettingsView() {
 
         <button
           onClick={handleSave}
-          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DCE6F2] px-4 text-xs font-semibold text-[#090a0d] transition hover:bg-[#EBF1F7] cursor-pointer shadow-xs active:scale-98"
+          className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#DCE6F2] px-4 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-[#EBF1F7] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
         >
           {isSaved ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
           <span>{isSaved ? "Saved" : "Save Changes"}</span>
@@ -80,7 +80,7 @@ export function SettingsView() {
         {/* Left Column: Identity & Parameters */}
         <div className="space-y-5">
           {/* Identity */}
-          <section className="rounded-xl border border-[#1f212e] bg-[#12131a] p-5 sm:p-6 shadow-xs space-y-4">
+          <section className="rounded-xl border border-[#242A35] bg-[#141820] p-5 sm:p-6 space-y-4">
             <div>
               <h2 className="text-sm font-semibold text-[#F5F6F8]">1. Assistant Identity</h2>
               <p className="text-xs text-[#8B93A1]">Public profile displayed to end-users in channels</p>
@@ -93,7 +93,7 @@ export function SettingsView() {
                   type="text"
                   value={agentName}
                   onChange={(e) => setAgentName(e.target.value)}
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#1f212e] bg-[#0d0e12] px-3 text-xs text-[#F5F6F8] outline-none focus:border-[#DCE6F2] transition placeholder:text-[#8B93A1]"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 text-xs text-[#F5F6F8] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2] placeholder:text-[#8B93A1]"
                   placeholder="e.g. Nexus Assistant"
                 />
                 <span className="mt-1.5 block text-[11px] text-[#8B93A1]">
@@ -108,10 +108,10 @@ export function SettingsView() {
                     <button
                       key={av.id}
                       onClick={() => setAvatarIndex(av.id)}
-                      className={`flex h-9 w-9 items-center justify-center rounded-lg border ${
-                        av.bg
-                      } text-xs transition cursor-pointer ${
-                        avatarIndex === av.id ? "ring-2 ring-[#DCE6F2] scale-105" : "opacity-70 hover:opacity-100"
+                      className={`flex h-9 w-9 items-center justify-center rounded-lg border text-xs transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] ${
+                        avatarIndex === av.id
+                          ? "border-[#DCE6F2]/40 bg-[#191E28] ring-1 ring-[#DCE6F2]/30 text-[#F5F6F8]"
+                          : "border-[#242A35] bg-[#0B0D12] text-[#8B93A1] hover:border-[#343D4C] hover:bg-[#191E28] hover:text-[#F5F6F8]"
                       }`}
                       title={av.label}
                     >
@@ -124,7 +124,7 @@ export function SettingsView() {
           </section>
 
           {/* Response Parameters */}
-          <section className="rounded-xl border border-[#1f212e] bg-[#12131a] p-5 sm:p-6 shadow-xs space-y-4">
+          <section className="rounded-xl border border-[#242A35] bg-[#141820] p-5 sm:p-6 space-y-4">
             <div>
               <h2 className="text-sm font-semibold text-[#F5F6F8]">2. Response Parameters</h2>
               <p className="text-xs text-[#8B93A1]">Configure language runtime and hallucination guards</p>
@@ -136,7 +136,7 @@ export function SettingsView() {
                 <select
                   value={primaryLang}
                   onChange={(e) => setPrimaryLang(e.target.value)}
-                  className="mt-1.5 h-9 w-full rounded-lg border border-[#1f212e] bg-[#0d0e12] px-3 text-xs text-[#F5F6F8] outline-none cursor-pointer focus:border-[#DCE6F2] transition"
+                  className="mt-1.5 h-9 w-full rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 text-xs text-[#F5F6F8] outline-none cursor-pointer transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
                 >
                   <option value="en">English (US)</option>
                   <option value="vi">Vietnamese (Tiếng Việt)</option>
@@ -161,7 +161,7 @@ export function SettingsView() {
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#1f212e]/60">
+            <div className="pt-3 border-t border-[#242A35]">
               <div className="flex justify-between text-xs font-semibold text-[#F5F6F8]">
                 <span>Model Temperature (Creativity vs Determinism)</span>
                 <span className="font-mono text-[#DCE6F2]">{temperature} (Strict Grounding)</span>
@@ -184,21 +184,23 @@ export function SettingsView() {
           </section>
         </div>
 
-        {/* Right Column: Audit Log */}
-        <section className="rounded-xl border border-[#1f212e] bg-[#12131a] p-5 sm:p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-[#1f212e] pb-3">
+        {/* Right Column: Audit Log (Informational Card) */}
+        <section className="rounded-xl border border-[#242A35] bg-[#141820] p-5 sm:p-6 space-y-4">
+          <div className="flex items-center justify-between border-b border-[#242A35] pb-3">
             <div className="flex items-center gap-2">
               <History className="h-4 w-4 text-[#8B93A1]" />
               <h2 className="text-sm font-semibold text-[#F5F6F8]">Change Log (Audit Trail)</h2>
             </div>
-            <span className="text-[11px] font-mono text-[#8B93A1]">Recent</span>
+            <span className="text-[11px] font-mono text-[#8B93A1] rounded-md border border-[#242A35] bg-[#0B0D12] px-2 py-0.5">
+              Recent
+            </span>
           </div>
 
           <div className="space-y-4">
             {auditHistory.map((item, idx) => (
               <div
                 key={idx}
-                className="relative pl-4 before:absolute before:left-1 before:top-2 before:bottom-0 before:w-px before:bg-[#1f212e] last:before:hidden"
+                className="relative pl-4 before:absolute before:left-1 before:top-2 before:bottom-0 before:w-px before:bg-[#242A35] last:before:hidden"
               >
                 <span className="absolute left-0 top-2 h-2 w-2 rounded-full bg-[#DCE6F2]" />
                 <div className="text-xs font-semibold text-[#F5F6F8]">{item.action}</div>

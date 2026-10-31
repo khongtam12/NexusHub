@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useState } from "react";
 import { Plus, Tag, X } from "lucide-react";
@@ -8,6 +8,7 @@ interface TagChipInputProps {
   editable: boolean;
   onAddTag: (tag: string) => void;
   onRemoveTag: (index: number) => void;
+  hideHeader?: boolean;
   label?: string;
   subLabel?: string;
   hint?: string;
@@ -20,7 +21,8 @@ export function TagChipInput({
   editable,
   onAddTag,
   onRemoveTag,
-  label = "Cụm từ khóa kích hoạt (Phrases)",
+  hideHeader = false,
+  label = "Cụm từ khóa kích hoạt",
   subLabel,
   hint = "Khớp không phân biệt hoa/thường",
   placeholder = "Nhập cụm từ khóa rồi nhấn Enter hoặc dấu phẩy (,)...",
@@ -46,35 +48,37 @@ export function TagChipInput({
   };
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F5F6F8]">
-          <Tag className="h-3.5 w-3.5 text-[#B5BBC5]" />
-          <span>{label}</span>
-          <span className="text-[#8B93A1] text-[11px] font-normal">
-            {subLabel ?? `(${tags.length} cụm từ)`}
-          </span>
-        </div>
+    <div className="space-y-2">
+      {!hideHeader && (
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F5F6F8]">
+            <Tag className="h-3.5 w-3.5 text-[#B5BBC5] shrink-0" />
+            <span>{label}</span>
+            <span className="text-[#8B93A1] text-[11px] font-normal">
+              {subLabel ?? `(${tags.length} cụm từ)`}
+            </span>
+          </div>
 
-        {hint && <span className="text-[11px] text-[#8B93A1]">{hint}</span>}
-      </div>
+          {hint && <span className="text-[11px] text-[#8B93A1]">{hint}</span>}
+        </div>
+      )}
 
       {/* Tags Chips Display */}
-      <div className="flex flex-wrap gap-1.5 min-h-9 p-2.5 rounded-xl border border-[#1f212e] bg-[#0d0e12]">
+      <div className="flex flex-wrap gap-1.5 min-h-9 p-2.5 rounded-lg border border-[#242A35] bg-[#0B0D12]">
         {tags.length === 0 ? (
           <span className="text-xs text-[#8B93A1] italic py-0.5">{emptyText}</span>
         ) : (
           tags.map((tag, pIdx) => (
             <span
               key={pIdx}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#1f212e] bg-[#181a24] px-2.5 py-1 text-xs font-medium text-[#F5F6F8]"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[#242A35] bg-[#191E28] px-2.5 py-1 text-xs font-medium text-[#F5F6F8]"
             >
               <span>{tag}</span>
               {editable && (
                 <button
                   type="button"
                   onClick={() => onRemoveTag(pIdx)}
-                  className="hover:text-rose-400 text-[#8B93A1] transition cursor-pointer"
+                  className="hover:text-rose-400 text-[#8B93A1] transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-400 rounded shrink-0"
                   title="Xóa từ khóa"
                 >
                   <X className="h-3 w-3" />
@@ -87,22 +91,22 @@ export function TagChipInput({
 
       {/* Input row (only when editable) */}
       {editable && (
-        <div className="mt-2.5 flex items-center gap-2">
+        <div className="flex items-center gap-2">
           <input
             type="text"
             value={inputVal}
             onChange={(e) => setInputVal(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
-            className="flex-1 rounded-xl border border-[#1f212e] bg-[#0d0e12] px-3.5 py-2 text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none focus:border-[#DCE6F2] focus-visible:ring-2 focus-visible:ring-[#DCE6F2]/30 transition"
+            className="h-9 flex-1 min-w-0 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3.5 text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
           />
           <button
             type="button"
             onClick={handleAddClick}
             disabled={!inputVal.trim()}
-            className="inline-flex items-center gap-1 rounded-xl border border-[#1f212e] bg-[#12131a] px-3.5 py-2 text-xs font-semibold text-[#F5F6F8] transition hover:bg-[#181a24] disabled:opacity-40 cursor-pointer active:scale-95"
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-[#242A35] bg-[#141820] px-3.5 text-xs font-semibold text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Plus className="h-3.5 w-3.5 shrink-0" />
             <span>Thêm</span>
           </button>
         </div>

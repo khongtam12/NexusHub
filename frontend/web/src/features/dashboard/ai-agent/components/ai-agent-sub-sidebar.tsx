@@ -82,9 +82,9 @@ export function AIAgentSubSidebar({
   }));
 
   const getNavItemClass = (tab: AgentTab) =>
-    `flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors duration-150 ease-out cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] ${
+    `flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors duration-150 ease-out cursor-pointer min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] ${
       activeTab === tab
-        ? "bg-[#191E28] text-[#F5F6F8] font-semibold border-l-2 border-[#8582EA]"
+        ? "bg-[#191E28] text-[#F5F6F8] font-semibold border-l-2 border-[#DCE6F2]"
         : "text-[#B5BBC5] hover:bg-[#191E28]/60 hover:text-[#F5F6F8]"
     }`;
 
@@ -116,7 +116,7 @@ export function AIAgentSubSidebar({
           <Dropdown menu={{ items: modeMenuItems }} trigger={["click"]} placement="bottomLeft">
             <button
               type="button"
-              className="flex w-full items-center justify-between rounded-lg border border-[#242A35] bg-[#141820] px-2.5 py-1.5 text-left text-xs text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+              className="flex w-full items-center justify-between rounded-lg border border-[#242A35] bg-[#141820] px-2.5 py-1.5 text-left text-xs text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
             >
               <div className="min-w-0 flex-1 truncate pr-1">
                 <div className="text-[11px] font-medium text-[#8B93A1]">Service Mode</div>
@@ -301,7 +301,7 @@ export function AIAgentSubSidebar({
         <div className="space-y-1">
           <button
             onClick={() => handleItemClick("workflows")}
-            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[11px] text-[#8B93A1] hover:bg-[#141820] hover:text-[#F5F6F8] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+            className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[11px] text-[#8B93A1] hover:bg-[#141820] hover:text-[#F5F6F8] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
           >
             <span className="flex items-center gap-1.5">
               <Layers className="h-3 w-3 text-[#8B93A1]" />
@@ -328,9 +328,9 @@ export function AIAgentSubSidebar({
             if (onOpenStudio) onOpenStudio();
             else handleItemClick("test");
           }}
-          className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3 py-2 text-xs font-semibold text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+          className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3 py-2 text-xs font-semibold text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
         >
-          <Sparkles className="h-3.5 w-3.5 text-[#8582EA]" />
+          <Sparkles className="h-3.5 w-3.5 text-[#DCE6F2]" />
           <span>AI Agent Studio</span>
           <ArrowUpRight className="h-3 w-3 text-[#8B93A1]" />
         </button>
@@ -352,7 +352,7 @@ export function AIAgentSubSidebar({
               percent={Math.round((onboardingProgress.completed / onboardingProgress.total) * 100)}
               showInfo={false}
               size="small"
-              strokeColor="#8582EA"
+              strokeColor="#DCE6F2"
               railColor="#242A35"
             />
           </div>
@@ -362,7 +362,7 @@ export function AIAgentSubSidebar({
               if (onContinueSetup) onContinueSetup();
               else handleItemClick("instructions");
             }}
-            className="mt-2.5 flex w-full items-center justify-center rounded-lg border border-[#242A35] bg-[#191E28] py-1.5 text-[11px] font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28]/80 hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+            className="mt-2.5 flex w-full items-center justify-center rounded-lg border border-[#242A35] bg-[#191E28] py-1.5 text-[11px] font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28]/80 hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
           >
             Continue setup
           </button>

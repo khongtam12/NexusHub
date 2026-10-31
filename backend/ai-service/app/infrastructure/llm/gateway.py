@@ -9,6 +9,7 @@ from time import perf_counter
 import httpx
 
 from app.infrastructure.llm.prompts import VERIFY_RESPONSE_SCHEMA, VERIFY_SYSTEM_PROMPT
+from app.infrastructure.llm.errors import LLMProviderUnavailable
 from app.infrastructure.llm.providers import gemini
 from app.infrastructure.llm.registry import (
     ROLE_CAPABILITY,
@@ -152,7 +153,9 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) 
             route.provider.value,
             route.model,
         )
-    raise last_error or RuntimeError(f"All providers exhausted for role={role.value}")
+    if last_error is not None:
+        raise LLMProviderUnavailable(role.value) from last_error
+    raise RuntimeError(f"All providers exhausted for role={role.value}")
 
 
 async def generate_draft(prompt: str, response_schema: dict) -> str:

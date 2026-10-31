@@ -40,7 +40,7 @@ export function AIAgentTopBar({
       <div className="flex items-center gap-2.5 min-w-0">
         <button
           onClick={onOpenMobileMenu}
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#242A35] bg-[#141820] text-[#B5BBC5] hover:text-[#F5F6F8] hover:bg-[#191E28] hover:border-[#343D4C] lg:hidden cursor-pointer transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+          className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#242A35] bg-[#141820] text-[#B5BBC5] hover:text-[#F5F6F8] hover:bg-[#191E28] hover:border-[#343D4C] lg:hidden cursor-pointer transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
           aria-label="Toggle navigation"
         >
           <Menu className="h-4 w-4" />
@@ -75,7 +75,7 @@ export function AIAgentTopBar({
         {activeTab !== "test" && (
           <button
             onClick={onOpenTestLab}
-            className="flex items-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3 py-1.5 text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+            className="flex items-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3 py-1.5 text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
             title="Open AI Test Lab"
           >
             <FlaskConical className="h-3.5 w-3.5 text-[#B5BBC5]" />
@@ -86,7 +86,7 @@ export function AIAgentTopBar({
         {activeTab !== "release" && (
           <button
             onClick={onOpenReleaseModal}
-            className="flex items-center gap-1.5 rounded-lg bg-[#DCE6F2] px-3.5 py-1.5 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-[#EBF1F7] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
+            className="flex items-center gap-1.5 rounded-lg bg-[#DCE6F2] px-3.5 py-1.5 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-[#EBF1F7] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
             title="Manage release mode"
           >
             <Rocket className="h-3.5 w-3.5" />
