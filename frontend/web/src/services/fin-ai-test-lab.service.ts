@@ -169,6 +169,11 @@ export interface GoldenSuiteRun {
     system_prompt_version: string;
   } | null;
   attempt: number;
+  workerId?: string | null;
+  leaseExpiresAt?: string | null;
+  heartbeatAt?: string | null;
+  recoveryCount: number;
+  recoveryEnqueuedAt?: string | null;
   cancelRequested: boolean;
   error?: string | null;
   results: {

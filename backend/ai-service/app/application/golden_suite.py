@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
@@ -26,6 +28,7 @@ MAX_SUITE_CASES = 1000
 MAX_ATTEMPTS = 3
 METRIC_K = 5
 QUALITY_MIN_PASS_RATE = 0.9
+logger = logging.getLogger(__name__)
 
 
 def _now() -> datetime:
@@ -177,6 +180,21 @@ def _with_progress(run: GoldenSuiteRun, results: list[GoldenCaseEvaluation], **u
     return run.model_copy(update=values)
 
 
+def _run_integrity_error(run: GoldenSuiteRun) -> str | None:
+    if run.snapshot is None:
+        return "Golden Suite snapshot is missing"
+    if run.total < 1:
+        return "Golden Suite must contain at least one case"
+    if len(run.case_ids) != run.total:
+        return (
+            "Golden Suite case snapshot is incomplete: "
+            f"expected {run.total}, found {len(run.case_ids)}"
+        )
+    if len(set(run.case_ids)) != len(run.case_ids):
+        return "Golden Suite case snapshot contains duplicate case IDs"
+    return None
+
+
 async def prepare(tenant_id: UUID, bot_version_id: UUID, actor: str) -> tuple[GoldenSuiteRun, list[GoldenCase]]:
     latest = await test_lab_store.latest_suite_run(tenant_id, bot_version_id)
     if latest and latest.status in {GoldenSuiteRunStatus.PENDING, GoldenSuiteRunStatus.RUNNING}:
@@ -309,7 +327,19 @@ async def handle_queued_run(
             GoldenSuiteRunStatus.CANCELLED,
         }:
             return
-        raise RuntimeError("Golden Suite run is currently leased by another worker")
+        # A duplicate durable event may be delivered while another worker owns
+        # the lease. Acknowledging it is safe: the active worker has the source
+        # event, while the recovery scanner will republish after lease expiry.
+        return
+    integrity_error = _run_integrity_error(claimed)
+    if integrity_error:
+        failed = claimed.model_copy(update={
+            "status": GoldenSuiteRunStatus.FAILED,
+            "error": integrity_error,
+            "completed_at": _now(),
+        })
+        await test_lab_store.replace_suite_run(failed)
+        return
     if claimed.attempt > settings.golden_suite_worker_max_attempts:
         failed = claimed.model_copy(update={
             "status": GoldenSuiteRunStatus.FAILED,
@@ -330,6 +360,43 @@ async def handle_queued_run(
         await test_lab_store.replace_suite_run(failed)
         return
     await execute(claimed, cases)
+
+
+async def recover_stale_runs_once(
+    publish: Callable[[GoldenSuiteRun], Awaitable[None]],
+) -> dict[str, int]:
+    candidates = await test_lab_store.list_stale_suite_runs(
+        settings.golden_suite_recovery_batch_size
+    )
+    recovered = failed = cancelled = 0
+    for run in candidates:
+        if run.cancel_requested:
+            finished = await test_lab_store.finish_stale_suite_run(
+                run, GoldenSuiteRunStatus.CANCELLED, None,
+            )
+            cancelled += int(finished is not None)
+            continue
+        integrity_error = _run_integrity_error(run)
+        if integrity_error:
+            finished = await test_lab_store.finish_stale_suite_run(
+                run, GoldenSuiteRunStatus.FAILED, integrity_error,
+            )
+            failed += int(finished is not None)
+            continue
+        reserved = await test_lab_store.reserve_suite_recovery(run)
+        if reserved is None:
+            continue
+        try:
+            await publish(reserved)
+            recovered += 1
+        except Exception:
+            logger.exception("Could not republish stale Golden Suite run_id=%s", run.id)
+    return {
+        "candidates": len(candidates),
+        "recovered": recovered,
+        "failed": failed,
+        "cancelled": cancelled,
+    }
 
 
 async def run(tenant_id: UUID, bot_version_id: UUID, actor: str) -> GoldenSuiteRun:

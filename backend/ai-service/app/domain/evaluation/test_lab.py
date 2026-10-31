@@ -275,6 +275,8 @@ class GoldenSuiteRun(BaseModel):
     worker_id: str | None = None
     lease_expires_at: datetime | None = None
     heartbeat_at: datetime | None = None
+    recovery_count: int = 0
+    recovery_enqueued_at: datetime | None = None
     cancel_requested: bool = False
     error: str | None = None
     created_by: str

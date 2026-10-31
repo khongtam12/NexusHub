@@ -126,3 +126,19 @@ Runtime controls:
 - `GOLDEN_SUITE_LEASE_SECONDS`: stale-worker recovery window;
 - `GOLDEN_SUITE_WORKER_MAX_ATTEMPTS`: maximum worker claims before permanent failure;
 - `GOLDEN_SUITE_CONCURRENCY`: bounded case-level concurrency per suite.
+
+### Phase 6D-B2.1: orphan recovery
+
+A periodic recovery scan detects pending jobs that were never dispatched and running
+jobs whose worker lease expired. Recoverable jobs must have an immutable snapshot and
+exactly `total` unique case IDs; the scanner reserves and republishes those identities
+with a recovery cooldown. Legacy or corrupted jobs fail closed instead of completing
+with an empty result, while stale jobs with a cancellation request become `CANCELLED`.
+Duplicate queue deliveries are acknowledged when another healthy worker owns the lease.
+
+Recovery controls:
+
+- `GOLDEN_SUITE_RECOVERY_SCAN_SECONDS`: interval between stale-job scans;
+- `GOLDEN_SUITE_PENDING_STALE_SECONDS`: grace period before a pending job is stale;
+- `GOLDEN_SUITE_RECOVERY_RETRY_SECONDS`: cooldown before another republish attempt;
+- `GOLDEN_SUITE_RECOVERY_BATCH_SIZE`: maximum jobs inspected per scan.

@@ -20,3 +20,9 @@ ENV PORT=8090
 EXPOSE 8090
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8090"]
+
+FROM runtime AS dev
+
+ENV WATCHFILES_FORCE_POLLING=true
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8090", "--reload", "--reload-dir", "/app/app"]

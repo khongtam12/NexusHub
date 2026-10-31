@@ -45,6 +45,57 @@ function versionLabel(value: VersionOption) {
   return `v${value.version} · ${value.status.toLowerCase()}`;
 }
 
+function suiteRuntimeState(run: GoldenSuiteRun | null) {
+  if (!run) return null;
+  const workerInterrupted = run.status === "RUNNING" && (
+    !run.leaseExpiresAt || new Date(run.leaseExpiresAt).getTime() < Date.now()
+  );
+  if (run.status === "PENDING") {
+    return {
+      label: run.recoveryCount > 0 ? "Đang khôi phục" : "Đang chờ worker",
+      description: run.recoveryCount > 0
+        ? "Hệ thống đã đưa lại lượt kiểm định vào hàng đợi."
+        : "Yêu cầu đã được ghi nhận và đang chờ tài nguyên xử lý.",
+      tone: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+      warning: false,
+    };
+  }
+  if (run.status === "RUNNING") {
+    return {
+      label: workerInterrupted ? "Đang kết nối lại" : "Đang kiểm định",
+      description: workerInterrupted
+        ? "Worker đã ngắt nhịp. Hệ thống sẽ tự phục hồi lượt kiểm định."
+        : "AI đang kiểm tra lần lượt các tình huống đã duyệt.",
+      tone: workerInterrupted
+        ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+        : "border-[#8582EA]/40 bg-[#8582EA]/10 text-[#B8B6FF]",
+      warning: workerInterrupted,
+    };
+  }
+  if (run.status === "COMPLETED" && run.gate.passed) {
+    return {
+      label: "Đủ điều kiện",
+      description: "Bộ kiểm định đã hoàn tất và đạt điều kiện phát hành.",
+      tone: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+      warning: false,
+    };
+  }
+  if (run.status === "CANCELLED") {
+    return {
+      label: "Đã dừng",
+      description: "Lượt kiểm định đã được dừng theo yêu cầu.",
+      tone: "border-[#394150] bg-[#202631] text-[#B5BBC5]",
+      warning: false,
+    };
+  }
+  return {
+    label: "Cần xử lý",
+    description: "Lượt kiểm định chưa đạt hoặc không thể hoàn tất.",
+    tone: "border-rose-500/30 bg-rose-500/10 text-rose-300",
+    warning: false,
+  };
+}
+
 function GoldenSuiteView({
   cases, summary, suiteRun, loading, running, hasMore, approvingId, metadataSavingId,
   onApprove, onUpdate, onLoadMore, onRun, onCancel,
@@ -66,6 +117,7 @@ function GoldenSuiteView({
   const runByCase = new Map((suiteRun?.results ?? []).map((item) => [item.goldenCaseId, item]));
   const progress = suiteRun?.total ? Math.round((suiteRun.completed / suiteRun.total) * 100) : 0;
   const runActive = suiteRun?.status === "PENDING" || suiteRun?.status === "RUNNING";
+  const runtimeState = suiteRuntimeState(suiteRun);
   return (
     <div className="min-h-0 flex-1 overflow-y-auto bg-[#0B0D12] p-5 sm:p-7">
       <div className="mx-auto max-w-5xl space-y-5">
@@ -120,9 +172,14 @@ function GoldenSuiteView({
                     <p className="mt-1 text-xs text-[#8B93A1]">
                       {suiteRun.completed}/{suiteRun.total} tình huống đã xử lý
                     </p>
+                    {runtimeState && (
+                      <p className={`mt-1 text-[11px] leading-4 ${runtimeState.warning ? "text-amber-300" : "text-[#6F7887]"}`}>
+                        {runtimeState.description}
+                      </p>
+                    )}
                   </div>
-                  <span className={`rounded-md border px-2 py-1 text-[10px] font-semibold ${suiteRun.status === "COMPLETED" && suiteRun.gate.passed ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : runActive ? "border-[#8582EA]/40 bg-[#8582EA]/10 text-[#B8B6FF]" : "border-rose-500/30 bg-rose-500/10 text-rose-300"}`}>
-                    {runActive ? "Đang chạy" : suiteRun.gate.passed ? "Đủ điều kiện" : "Cần xử lý"}
+                  <span className={`rounded-md border px-2 py-1 text-[10px] font-semibold ${runtimeState?.tone ?? "border-[#394150] text-[#B5BBC5]"}`}>
+                    {runtimeState?.label ?? suiteRun.status}
                   </span>
                 </div>
                 <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-[#242A35]" aria-label={`Tiến độ ${progress}%`}>
@@ -279,6 +336,7 @@ export function TestLabView() {
   const [metadataSavingId, setMetadataSavingId] = useState<string | null>(null);
   const [suiteRun, setSuiteRun] = useState<GoldenSuiteRun | null>(null);
   const [suiteStarting, setSuiteStarting] = useState(false);
+  const [pageVisible, setPageVisible] = useState(true);
   const suiteRunning = suiteStarting || suiteRun?.status === "PENDING" || suiteRun?.status === "RUNNING";
 
   const load = useCallback(async () => {
@@ -340,19 +398,29 @@ export function TestLabView() {
   }, []);
 
   useEffect(() => {
+    const updateVisibility = () => setPageVisible(document.visibilityState === "visible");
+    updateVisibility();
+    document.addEventListener("visibilitychange", updateVisibility);
+    return () => document.removeEventListener("visibilitychange", updateVisibility);
+  }, []);
+
+  useEffect(() => {
     if (!suiteRun || (suiteRun.status !== "PENDING" && suiteRun.status !== "RUNNING")) {
       return;
     }
+    if (!pageVisible) return;
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       try {
         const updated = await finAiTestLabService.getGoldenSuiteRun(suiteRun.id);
         if (cancelled) return;
         setSuiteRun(updated);
-        if (updated.status === "COMPLETED" || updated.status === "FAILED") {
+        if (["COMPLETED", "FAILED", "CANCELLED"].includes(updated.status)) {
           setGoldenSummary(await finAiTestLabService.goldenSummary());
           if (updated.status === "COMPLETED" && updated.gate.passed) {
             toast.success("Bộ kiểm định đã đạt điều kiện phát hành.");
+          } else if (updated.status === "CANCELLED") {
+            toast.info("Bộ kiểm định đã dừng.");
           } else {
             toast.warning("Bộ kiểm định còn tình huống cần xử lý.");
           }
@@ -362,12 +430,12 @@ export function TestLabView() {
           toast.error("Không thể cập nhật tiến độ kiểm định.");
         }
       }
-    }, 1200);
+    }, 3000);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [suiteRun]);
+  }, [pageVisible, suiteRun]);
 
   const run = async () => {
     if (!question.trim() || isRunning) return;

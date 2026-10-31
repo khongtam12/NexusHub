@@ -19,6 +19,9 @@ from app.domain.evaluation.test_lab import (
     GoldenCaseStatus,
     GoldenEvaluationStatus,
     GoldenExpectedSource,
+    GoldenSuiteRun,
+    GoldenSuiteRunStatus,
+    GoldenSuiteSnapshot,
     TestLabOutcome as LabOutcome,
     TestLabResult as LabRunResponse,
     TestLabRunRecord as LabRunRecord,
@@ -322,3 +325,77 @@ def test_suite_retrieval_metrics_ignore_cases_without_expected_sources():
     assert metrics.recall_at_k == 1.0
     assert metrics.mrr_at_k == 0.5
     assert metrics.ndcg_at_k == 0.75
+
+
+def _suite_run(*, total=1, case_ids=None, snapshot=True, status=GoldenSuiteRunStatus.RUNNING):
+    return GoldenSuiteRun(
+        id=uuid4(), tenant_id=TENANT, bot_version_id=uuid4(),
+        total=total, passed=0, failed=0, errored=0, status=status,
+        case_ids=list(case_ids or []),
+        snapshot=GoldenSuiteSnapshot(
+            embedding_profile_id="embedding-v1",
+            model_profile_id="gemini:model-v1",
+            system_prompt_version="system-v1",
+        ) if snapshot else None,
+        created_by="owner-1", created_at=datetime.now(timezone.utc),
+        started_at=datetime.now(timezone.utc),
+    )
+
+
+def test_golden_suite_integrity_rejects_legacy_and_incomplete_snapshots():
+    legacy = _suite_run(total=3, case_ids=[], snapshot=False)
+    incomplete = _suite_run(total=3, case_ids=[uuid4()], snapshot=True)
+
+    assert golden_suite._run_integrity_error(legacy) == "Golden Suite snapshot is missing"
+    assert "expected 3, found 1" in golden_suite._run_integrity_error(incomplete)
+
+
+async def test_recovery_scan_fails_legacy_and_republishes_valid_run(monkeypatch):
+    valid_case_id = uuid4()
+    valid = _suite_run(total=1, case_ids=[valid_case_id], snapshot=True)
+    legacy = _suite_run(total=3, case_ids=[], snapshot=False)
+    cancelled_run = _suite_run(total=1, case_ids=[uuid4()], snapshot=True)
+    cancelled_run = cancelled_run.model_copy(update={"cancel_requested": True})
+    finished = []
+    published = []
+
+    async def fake_list(_limit):
+        return [legacy, valid, cancelled_run]
+
+    async def fake_finish(run, status, error):
+        finished.append((run.id, status, error))
+        return run.model_copy(update={"status": status, "error": error})
+
+    async def fake_reserve(run):
+        return run.model_copy(update={"recovery_count": 1})
+
+    async def fake_publish(run):
+        published.append(run.id)
+
+    monkeypatch.setattr(golden_suite.test_lab_store, "list_stale_suite_runs", fake_list)
+    monkeypatch.setattr(golden_suite.test_lab_store, "finish_stale_suite_run", fake_finish)
+    monkeypatch.setattr(golden_suite.test_lab_store, "reserve_suite_recovery", fake_reserve)
+
+    summary = await golden_suite.recover_stale_runs_once(fake_publish)
+
+    assert summary == {"candidates": 3, "recovered": 1, "failed": 1, "cancelled": 1}
+    assert published == [valid.id]
+    assert finished[0][1] is GoldenSuiteRunStatus.FAILED
+    assert finished[1][1] is GoldenSuiteRunStatus.CANCELLED
+
+
+async def test_duplicate_event_is_acknowledged_while_another_worker_owns_lease(monkeypatch):
+    active = _suite_run(total=1, case_ids=[uuid4()], snapshot=True)
+
+    async def fake_claim(*_args):
+        return None
+
+    async def fake_get(*_args):
+        return active
+
+    monkeypatch.setattr(golden_suite.test_lab_store, "claim_suite_run", fake_claim)
+    monkeypatch.setattr(golden_suite.test_lab_store, "get_suite_run", fake_get)
+
+    await golden_suite.handle_queued_run(
+        active.id, active.tenant_id, active.bot_version_id, "worker-duplicate"
+    )

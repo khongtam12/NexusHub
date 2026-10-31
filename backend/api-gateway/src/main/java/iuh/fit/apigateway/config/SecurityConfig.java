@@ -23,6 +23,7 @@ import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 import org.springframework.web.server.WebFilter;
 
 import javax.crypto.spec.SecretKeySpec;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 
@@ -172,6 +173,7 @@ public class SecurityConfig {
                 config.setAllowedHeaders(List.of("*"));
                 config.setExposedHeaders(List.of("Set-Cookie", "Authorization"));
                 config.setAllowCredentials(true);
+                config.setMaxAge(Duration.ofMinutes(10));
 
                 UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
                 source.registerCorsConfiguration("/**", config);
