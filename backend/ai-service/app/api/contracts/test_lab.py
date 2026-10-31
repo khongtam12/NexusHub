@@ -158,6 +158,11 @@ class GoldenSuiteRunResponse(BaseModel):
     gate: GoldenSuiteGate
     snapshot: GoldenSuiteSnapshot | None = None
     attempt: int = 0
+    worker_id: str | None = Field(default=None, alias="workerId")
+    lease_expires_at: datetime | None = Field(default=None, alias="leaseExpiresAt")
+    heartbeat_at: datetime | None = Field(default=None, alias="heartbeatAt")
+    recovery_count: int = Field(default=0, alias="recoveryCount")
+    recovery_enqueued_at: datetime | None = Field(default=None, alias="recoveryEnqueuedAt")
     cancel_requested: bool = Field(default=False, alias="cancelRequested")
     error: str | None = None
     created_by: str = Field(alias="createdBy")

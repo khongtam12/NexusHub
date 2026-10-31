@@ -80,6 +80,18 @@ class Settings(BaseSettings):
     golden_suite_concurrency: int = Field(
         default=1, gt=0, le=10, validation_alias="GOLDEN_SUITE_CONCURRENCY"
     )
+    golden_suite_recovery_scan_seconds: int = Field(
+        default=15, gt=0, validation_alias="GOLDEN_SUITE_RECOVERY_SCAN_SECONDS"
+    )
+    golden_suite_pending_stale_seconds: int = Field(
+        default=30, gt=0, validation_alias="GOLDEN_SUITE_PENDING_STALE_SECONDS"
+    )
+    golden_suite_recovery_retry_seconds: int = Field(
+        default=60, gt=0, validation_alias="GOLDEN_SUITE_RECOVERY_RETRY_SECONDS"
+    )
+    golden_suite_recovery_batch_size: int = Field(
+        default=100, gt=0, le=1000, validation_alias="GOLDEN_SUITE_RECOVERY_BATCH_SIZE"
+    )
 
 
     mongo_uri_trace: str = Field(default="", validation_alias="MONGO_URI_AI_SERVICE")

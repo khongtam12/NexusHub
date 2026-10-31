@@ -79,6 +79,10 @@ async def ensure_indexes() -> None:
     await _suite_runs.create_index([
         ("tenant_id", ASCENDING), ("bot_version_id", ASCENDING), ("status", ASCENDING),
     ])
+    await _suite_runs.create_index([
+        ("status", ASCENDING), ("lease_expires_at", ASCENDING),
+        ("recovery_enqueued_at", ASCENDING),
+    ])
 
 
 async def create_run(tenant_id: UUID, bot_version_id: UUID, actor: str, request: TestLabRunSpec, result: TestLabResult) -> TestLabRunRecord:
@@ -325,7 +329,7 @@ async def claim_suite_run(
                 },
                 {
                     "status": GoldenSuiteRunStatus.RUNNING.value,
-                    "lease_expires_at": {"$exists": False},
+                    "lease_expires_at": None,
                 },
             ],
         },
@@ -359,6 +363,101 @@ async def heartbeat_suite_run(run: GoldenSuiteRun, worker_id: str, lease_seconds
         }},
     )
     return result.modified_count == 1
+
+
+def _stale_status_clause(status: GoldenSuiteRunStatus, now: datetime) -> dict:
+    now_iso = now.isoformat()
+    pending_cutoff = (
+        now - timedelta(seconds=settings.golden_suite_pending_stale_seconds)
+    ).isoformat()
+    if status is GoldenSuiteRunStatus.PENDING:
+        return {
+            "status": GoldenSuiteRunStatus.PENDING.value,
+            "created_at": {"$lt": pending_cutoff},
+        }
+    if status is GoldenSuiteRunStatus.RUNNING:
+        return {
+            "status": GoldenSuiteRunStatus.RUNNING.value,
+            "$or": [
+                {"lease_expires_at": {"$lt": now_iso}},
+                {
+                    "lease_expires_at": None,
+                    "started_at": {"$lt": pending_cutoff},
+                },
+            ],
+        }
+    return {"status": "__NOT_RECOVERABLE__"}
+
+
+async def list_stale_suite_runs(limit: int) -> list[GoldenSuiteRun]:
+    now = _now()
+    retry_cutoff = (
+        now - timedelta(seconds=settings.golden_suite_recovery_retry_seconds)
+    ).isoformat()
+    cursor = _suite_runs.find({
+        "$and": [
+            {"$or": [
+                _stale_status_clause(GoldenSuiteRunStatus.PENDING, now),
+                _stale_status_clause(GoldenSuiteRunStatus.RUNNING, now),
+            ]},
+            {"$or": [
+                {"recovery_enqueued_at": {"$exists": False}},
+                {"recovery_enqueued_at": {"$lt": retry_cutoff}},
+            ]},
+        ],
+    }).sort("created_at", ASCENDING).limit(limit)
+    return [_suite_run_model(document) async for document in cursor]
+
+
+async def reserve_suite_recovery(run: GoldenSuiteRun) -> GoldenSuiteRun | None:
+    now = _now()
+    retry_cutoff = (
+        now - timedelta(seconds=settings.golden_suite_recovery_retry_seconds)
+    ).isoformat()
+    document = await _suite_runs.find_one_and_update(
+        {
+            "id": str(run.id),
+            "tenant_id": str(run.tenant_id),
+            "bot_version_id": str(run.bot_version_id),
+            "cancel_requested": {"$ne": True},
+            **_stale_status_clause(run.status, now),
+            "$and": [{"$or": [
+                {"recovery_enqueued_at": {"$exists": False}},
+                {"recovery_enqueued_at": {"$lt": retry_cutoff}},
+            ]}],
+        },
+        {
+            "$set": {"recovery_enqueued_at": now.isoformat()},
+            "$inc": {"recovery_count": 1},
+        },
+        return_document=ReturnDocument.AFTER,
+    )
+    return _suite_run_model(document) if document else None
+
+
+async def finish_stale_suite_run(
+    run: GoldenSuiteRun,
+    status: GoldenSuiteRunStatus,
+    error: str | None,
+) -> GoldenSuiteRun | None:
+    if status not in {GoldenSuiteRunStatus.FAILED, GoldenSuiteRunStatus.CANCELLED}:
+        raise ValueError("stale Golden Suite run must finish as FAILED or CANCELLED")
+    document = await _suite_runs.find_one_and_update(
+        {
+            "id": str(run.id),
+            "tenant_id": str(run.tenant_id),
+            "bot_version_id": str(run.bot_version_id),
+            **_stale_status_clause(run.status, _now()),
+        },
+        {"$set": {
+            "status": status.value,
+            "cancel_requested": run.cancel_requested,
+            "error": error,
+            "completed_at": _now().isoformat(),
+        }},
+        return_document=ReturnDocument.AFTER,
+    )
+    return _suite_run_model(document) if document else None
 
 
 async def request_suite_cancel(

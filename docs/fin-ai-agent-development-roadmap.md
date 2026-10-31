@@ -62,6 +62,11 @@ Phạm vi bảo vệ tập trung vào agent trả lời từ Knowledge. Tool th�
 > checkpoint theo từng case và hỗ trợ hủy. Mỗi run khóa danh sách Golden Case cùng phiên bản
 > Prompt, Policy, Knowledge generation, embedding, model và Core System Prompt. Phần còn lại
 > của 6D là baseline/tolerance, policy assertions, judge độc lập đã hiệu chỉnh và unified gate.
+>
+> Cập nhật 2026-10-31: Phase 6D-B2.1 bổ sung recovery scanner cho PENDING/RUNNING bị
+> bỏ rơi, validation bắt buộc snapshot/case IDs, fail-closed cho run legacy, phục hồi
+> cancellation và chống duplicate-event requeue nóng. UI phân biệt chờ worker, đang chạy
+> và đang khôi phục; polling giảm còn 3 giây và dừng khi tab trình duyệt bị ẩn.
 
 | Hạng mục | Trạng thái |
 |---|---|

@@ -20,6 +20,7 @@ from app.application.ports.channel_directory import configure_channel_directory
 from app.application.knowledge.knowledge_sync import handle_content_changed
 from app.application.knowledge.indexer import SEARCH_INDEX_NAME, VECTOR_COLLECTION_NAME
 from app.application import golden_suite
+from app.config.settings import settings
 from app.infrastructure.http import client as http_client
 from app.infrastructure.http import process_event_gateway
 from app.infrastructure.observability import trace_store
@@ -45,6 +46,29 @@ async def _on_golden_suite_run(event: golden_suite_worker.GoldenSuiteRunEvent) -
         UUID(event.run_id), UUID(event.tenant_id), UUID(event.bot_version_id),
         GOLDEN_SUITE_WORKER_ID,
     )
+
+
+async def _publish_recovered_golden_suite(run) -> None:
+    await golden_suite_worker.publish(golden_suite_worker.GoldenSuiteRunEvent(
+        run_id=str(run.id),
+        tenant_id=str(run.tenant_id),
+        bot_version_id=str(run.bot_version_id),
+    ))
+
+
+async def _recover_golden_suite_runs() -> None:
+    while True:
+        try:
+            summary = await golden_suite.recover_stale_runs_once(
+                _publish_recovered_golden_suite
+            )
+            if any(summary[key] for key in ("recovered", "failed", "cancelled")):
+                logger.info("Golden Suite recovery scan result=%s", summary)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Golden Suite recovery scan failed")
+        await asyncio.sleep(settings.golden_suite_recovery_scan_seconds)
 
 
 async def _cancel_and_await(task: asyncio.Task, *, name: str) -> None:
@@ -76,12 +100,15 @@ async def lifespan(app: FastAPI):
     redis_task = asyncio.create_task(redis_turn_worker.run(_on_turn_flush))
     knowledge_sync_task = asyncio.create_task(knowledge_sync_worker.run(handle_content_changed))
     golden_suite_task = asyncio.create_task(golden_suite_worker.run(_on_golden_suite_run))
+    golden_suite_recovery_task = asyncio.create_task(_recover_golden_suite_runs())
     app.state.subscriber_task = redis_task
     app.state.knowledge_sync_task = knowledge_sync_task
     app.state.golden_suite_task = golden_suite_task
+    app.state.golden_suite_recovery_task = golden_suite_recovery_task
     try:
         yield
     finally:
+        await _cancel_and_await(golden_suite_recovery_task, name="golden suite recovery")
         await _cancel_and_await(redis_task, name="redis subscriber")
         await _cancel_and_await(knowledge_sync_task, name="rabbitmq subscriber")
         await _cancel_and_await(golden_suite_task, name="golden suite worker")
