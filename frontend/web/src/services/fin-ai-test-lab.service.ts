@@ -143,7 +143,7 @@ export interface GoldenSuiteRun {
   failed: number;
   errored: number;
   completed: number;
-  status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+  status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED";
   metrics: {
     k: number;
     recall_at_k: number;
@@ -160,6 +160,16 @@ export interface GoldenSuiteRun {
     quality_min_pass_rate: number;
     violations: string[];
   };
+  snapshot?: {
+    prompt_version_id?: string | null;
+    policy_version_id?: string | null;
+    knowledge_generation_id?: string | null;
+    embedding_profile_id: string;
+    model_profile_id: string;
+    system_prompt_version: string;
+  } | null;
+  attempt: number;
+  cancelRequested: boolean;
   error?: string | null;
   results: {
     goldenCaseId: string;
@@ -296,6 +306,12 @@ export const finAiTestLabService = {
 
   async getGoldenSuiteRun(runId: string): Promise<GoldenSuiteRun> {
     return (await apiClient.get<GoldenSuiteRun>(`/fin-ai/test-lab/golden-cases/runs/by-id/${runId}`)).data;
+  },
+
+  async cancelGoldenSuiteRun(runId: string): Promise<GoldenSuiteRun> {
+    return (await apiClient.post<GoldenSuiteRun>(
+      `/fin-ai/test-lab/golden-cases/runs/by-id/${runId}/cancel`,
+    )).data;
   },
 
   async latestGoldenSuiteRun(): Promise<GoldenSuiteRun | null> {

@@ -68,6 +68,18 @@ class Settings(BaseSettings):
     knowledge_sync_retry_max_seconds: float = Field(
         default=16.0, validation_alias="KNOWLEDGE_SYNC_RETRY_MAX_SECONDS"
     )
+    golden_suite_queue_name: str = Field(
+        default="fin-ai.golden-suite.run", validation_alias="GOLDEN_SUITE_QUEUE_NAME"
+    )
+    golden_suite_lease_seconds: int = Field(
+        default=300, gt=0, validation_alias="GOLDEN_SUITE_LEASE_SECONDS"
+    )
+    golden_suite_worker_max_attempts: int = Field(
+        default=3, gt=0, validation_alias="GOLDEN_SUITE_WORKER_MAX_ATTEMPTS"
+    )
+    golden_suite_concurrency: int = Field(
+        default=1, gt=0, le=10, validation_alias="GOLDEN_SUITE_CONCURRENCY"
+    )
 
 
     mongo_uri_trace: str = Field(default="", validation_alias="MONGO_URI_AI_SERVICE")

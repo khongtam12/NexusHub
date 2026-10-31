@@ -70,6 +70,11 @@ class MongoKnowledgeGenerationAdapter:
     async def get_active(self, tenant_id: str, embedding_profile_id: str):
         return await knowledge_generation_store.get_active(UUID(tenant_id), embedding_profile_id)
 
+    async def get_generation(self, tenant_id: str, embedding_profile_id: str, generation_id: str):
+        return await knowledge_generation_store.get_generation(
+            UUID(tenant_id), embedding_profile_id, UUID(generation_id)
+        )
+
 
 def build_pipeline_dependencies() -> PipelineDependencies:
     generator_route = ROLE_ROUTES[Role.GENERATOR][0]

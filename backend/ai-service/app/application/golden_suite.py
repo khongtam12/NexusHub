@@ -1,19 +1,25 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 import httpx
 
 from app.application import test_lab
 from app.application.evaluation.retrieval_metrics import mean, ndcg_at_k, recall_at_k, reciprocal_rank
+from app.application.pipeline.context_compiler import CORE_SYSTEM_PROMPT_VERSION
+from app.bot_version import get_active_bot_version
+from app.config.settings import settings
 from app.domain.evaluation.test_lab import (
     GoldenCase, GoldenCaseEvaluation, GoldenCaseSeverity, GoldenCaseStatus,
     GoldenEvaluationStatus, GoldenExpectedSource, GoldenSuiteGate,
-    GoldenSuiteMetrics, GoldenSuiteRun, GoldenSuiteRunStatus, TestLabRunSpec,
+    GoldenSuiteMetrics, GoldenSuiteRun, GoldenSuiteRunStatus, GoldenSuiteSnapshot,
+    TestLabRunSpec,
 )
-from app.infrastructure.persistence import test_lab_store
+from app.infrastructure.llm.routing import EMBEDDING_PROFILE, ROLE_ROUTES
+from app.infrastructure.llm.types import Role
+from app.infrastructure.persistence import knowledge_generation_store, test_lab_store
 from app.infrastructure.llm.errors import LLMProviderUnavailable
 
 MAX_SUITE_CASES = 1000
@@ -56,8 +62,19 @@ def _is_retryable(error: Exception) -> bool:
     return False
 
 
-async def _evaluate_once(tenant_id: UUID, case: GoldenCase) -> GoldenCaseEvaluation:
-    result = await test_lab.run(tenant_id, TestLabRunSpec(question=case.question, messages=case.messages))
+async def _evaluate_once(
+    tenant_id: UUID,
+    case: GoldenCase,
+    snapshot: GoldenSuiteSnapshot | None = None,
+) -> GoldenCaseEvaluation:
+    result = await test_lab.run(tenant_id, TestLabRunSpec(
+        question=case.question,
+        messages=case.messages,
+        prompt_version_id=snapshot.prompt_version_id if snapshot else None,
+        policy_version_id=snapshot.policy_version_id if snapshot else None,
+        knowledge_generation_id=snapshot.knowledge_generation_id if snapshot else None,
+        model_profile_id=snapshot.model_profile_id if snapshot else None,
+    ))
     actual_documents = list(dict.fromkeys(citation.document_id for citation in result.citations))
     actual_sources = list({
         (
@@ -97,10 +114,14 @@ async def _evaluate_once(tenant_id: UUID, case: GoldenCase) -> GoldenCaseEvaluat
     )
 
 
-async def _evaluate(tenant_id: UUID, case: GoldenCase) -> GoldenCaseEvaluation:
+async def _evaluate(
+    tenant_id: UUID,
+    case: GoldenCase,
+    snapshot: GoldenSuiteSnapshot | None = None,
+) -> GoldenCaseEvaluation:
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
-            return await _evaluate_once(tenant_id, case)
+            return await _evaluate_once(tenant_id, case, snapshot)
         except Exception as exc:
             if attempt < MAX_ATTEMPTS and _is_retryable(exc):
                 await asyncio.sleep(0.25 * (2 ** (attempt - 1)))
@@ -167,30 +188,94 @@ async def prepare(tenant_id: UUID, bot_version_id: UUID, actor: str) -> tuple[Go
         raise ValueError("No approved Golden Cases are available")
     if len(cases) > MAX_SUITE_CASES:
         raise ValueError(f"Golden suite exceeds the {MAX_SUITE_CASES}-case limit")
+    bot = await get_active_bot_version(tenant_id)
+    if bot.id != bot_version_id:
+        raise ValueError("Active bot version changed while preparing the Golden suite")
+    generation = await knowledge_generation_store.get_active(
+        tenant_id, EMBEDDING_PROFILE.profile_id
+    )
+    generator_route = ROLE_ROUTES[Role.GENERATOR][0]
+    snapshot = GoldenSuiteSnapshot(
+        prompt_version_id=bot.prompt_version_id,
+        policy_version_id=bot.policy_version_id,
+        knowledge_generation_id=generation.id if generation else None,
+        embedding_profile_id=EMBEDDING_PROFILE.profile_id,
+        model_profile_id=f"{generator_route.provider.value}:{generator_route.model}",
+        system_prompt_version=CORE_SYSTEM_PROMPT_VERSION,
+    )
     run = GoldenSuiteRun(
         id=uuid4(), tenant_id=tenant_id, bot_version_id=bot_version_id,
         total=len(cases), passed=0, failed=0, errored=0,
         status=GoldenSuiteRunStatus.PENDING,
+        snapshot=snapshot,
+        case_ids=[case.id for case in cases],
         created_by=actor, created_at=_now(),
     )
     return await test_lab_store.create_suite_run(run), cases
 
 
 async def execute(run: GoldenSuiteRun, cases: list[GoldenCase]) -> GoldenSuiteRun:
-    current = run.model_copy(update={"status": GoldenSuiteRunStatus.RUNNING, "started_at": _now()})
+    now = _now()
+    current = run.model_copy(update={
+        "status": GoldenSuiteRunStatus.RUNNING,
+        "started_at": run.started_at or now,
+        "heartbeat_at": now,
+        "lease_expires_at": now + timedelta(seconds=settings.golden_suite_lease_seconds),
+    })
     await test_lab_store.replace_suite_run(current)
-    semaphore = asyncio.Semaphore(MAX_CONCURRENCY)
+    semaphore = asyncio.Semaphore(settings.golden_suite_concurrency)
+
+    async def keep_lease_alive() -> None:
+        if not run.worker_id:
+            return
+        interval = max(1, settings.golden_suite_lease_seconds // 3)
+        while True:
+            await asyncio.sleep(interval)
+            renewed = await test_lab_store.heartbeat_suite_run(
+                run, run.worker_id, settings.golden_suite_lease_seconds,
+            )
+            if not renewed:
+                return
+
+    heartbeat_task = asyncio.create_task(keep_lease_alive()) if run.worker_id else None
 
     async def bounded(case: GoldenCase) -> GoldenCaseEvaluation:
         async with semaphore:
-            return await _evaluate(run.tenant_id, case)
+            return await _evaluate(run.tenant_id, case, run.snapshot)
 
-    results: list[GoldenCaseEvaluation] = []
+    results: list[GoldenCaseEvaluation] = list(run.results)
+    completed_case_ids = {item.golden_case_id for item in results}
+    remaining_cases = [case for case in cases if case.id not in completed_case_ids]
     try:
-        tasks = [asyncio.create_task(bounded(case)) for case in cases]
+        if run.snapshot is not None:
+            generator_route = ROLE_ROUTES[Role.GENERATOR][0]
+            active_model_profile = f"{generator_route.provider.value}:{generator_route.model}"
+            if run.snapshot.model_profile_id != active_model_profile:
+                raise ValueError("Golden Suite model profile changed after the run was queued")
+            if run.snapshot.embedding_profile_id != EMBEDDING_PROFILE.profile_id:
+                raise ValueError("Golden Suite embedding profile changed after the run was queued")
+            if run.snapshot.system_prompt_version != CORE_SYSTEM_PROMPT_VERSION:
+                raise ValueError("Golden Suite system prompt changed after the run was queued")
+        tasks = [asyncio.create_task(bounded(case)) for case in remaining_cases]
         for completed_task in asyncio.as_completed(tasks):
             results.append(await completed_task)
-            current = _with_progress(current, results)
+            stored = await test_lab_store.get_suite_run(run.tenant_id, run.bot_version_id, run.id)
+            if stored and stored.cancel_requested:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+                current = _with_progress(
+                    current, results, status=GoldenSuiteRunStatus.CANCELLED,
+                    completed_at=_now(), cancel_requested=True,
+                )
+                return await test_lab_store.replace_suite_run(current)
+            heartbeat = _now()
+            current = _with_progress(
+                current,
+                results,
+                heartbeat_at=heartbeat,
+                lease_expires_at=heartbeat + timedelta(seconds=settings.golden_suite_lease_seconds),
+            )
             await test_lab_store.replace_suite_run(current)
         current = _with_progress(
             current, results, status=GoldenSuiteRunStatus.COMPLETED, completed_at=_now(),
@@ -200,7 +285,51 @@ async def execute(run: GoldenSuiteRun, cases: list[GoldenCase]) -> GoldenSuiteRu
             current, results, status=GoldenSuiteRunStatus.FAILED,
             error=f"{type(exc).__name__}: {exc}", completed_at=_now(),
         )
+    finally:
+        if heartbeat_task is not None:
+            heartbeat_task.cancel()
+            await asyncio.gather(heartbeat_task, return_exceptions=True)
     return await test_lab_store.replace_suite_run(current)
+
+
+async def handle_queued_run(
+    run_id: UUID,
+    tenant_id: UUID,
+    bot_version_id: UUID,
+    worker_id: str,
+) -> None:
+    claimed = await test_lab_store.claim_suite_run(
+        tenant_id, bot_version_id, run_id, worker_id, settings.golden_suite_lease_seconds,
+    )
+    if claimed is None:
+        existing = await test_lab_store.get_suite_run(tenant_id, bot_version_id, run_id)
+        if existing is None or existing.status in {
+            GoldenSuiteRunStatus.COMPLETED,
+            GoldenSuiteRunStatus.FAILED,
+            GoldenSuiteRunStatus.CANCELLED,
+        }:
+            return
+        raise RuntimeError("Golden Suite run is currently leased by another worker")
+    if claimed.attempt > settings.golden_suite_worker_max_attempts:
+        failed = claimed.model_copy(update={
+            "status": GoldenSuiteRunStatus.FAILED,
+            "error": "Golden Suite exceeded worker retry limit",
+            "completed_at": _now(),
+        })
+        await test_lab_store.replace_suite_run(failed)
+        return
+    cases = await test_lab_store.get_goldens_by_ids(
+        tenant_id, bot_version_id, claimed.case_ids,
+    )
+    if len(cases) != len(claimed.case_ids):
+        failed = claimed.model_copy(update={
+            "status": GoldenSuiteRunStatus.FAILED,
+            "error": "One or more snapshotted Golden Cases are no longer available",
+            "completed_at": _now(),
+        })
+        await test_lab_store.replace_suite_run(failed)
+        return
+    await execute(claimed, cases)
 
 
 async def run(tenant_id: UUID, bot_version_id: UUID, actor: str) -> GoldenSuiteRun:

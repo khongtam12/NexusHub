@@ -16,6 +16,7 @@ from app.domain.evaluation.test_lab import (
     GoldenSuiteGate,
     GoldenSuiteMetrics,
     GoldenSuiteRunStatus,
+    GoldenSuiteSnapshot,
     TestLabFeedback,
     TestLabOutcome,
     TestLabResult,
@@ -155,6 +156,9 @@ class GoldenSuiteRunResponse(BaseModel):
     results: list[GoldenCaseEvaluationResponse]
     metrics: GoldenSuiteMetrics
     gate: GoldenSuiteGate
+    snapshot: GoldenSuiteSnapshot | None = None
+    attempt: int = 0
+    cancel_requested: bool = Field(default=False, alias="cancelRequested")
     error: str | None = None
     created_by: str = Field(alias="createdBy")
     created_at: datetime = Field(alias="createdAt")

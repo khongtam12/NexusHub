@@ -8,6 +8,7 @@
 .env.production
 *.env.local
 .env.*
+!**/.env.example
 .env.docker
 
 # 2. Build & Output Directories

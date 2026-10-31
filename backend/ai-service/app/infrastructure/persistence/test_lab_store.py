@@ -1,8 +1,7 @@
-"""Persistent test evidence and Golden Question drafts for the Admin Test Lab."""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 from pymongo import ASCENDING, AsyncMongoClient, DESCENDING, ReturnDocument
@@ -20,6 +19,7 @@ from app.domain.evaluation.test_lab import (
     TestLabRunRecord,
     TestLabRunSpec,
     GoldenSuiteRun,
+    GoldenSuiteRunStatus,
 )
 
 _client = AsyncMongoClient(settings.mongo_uri_trace)
@@ -237,6 +237,26 @@ async def list_goldens(
     return [_golden_model(item) async for item in cursor]
 
 
+async def get_goldens_by_ids(
+    tenant_id: UUID,
+    bot_version_id: UUID,
+    case_ids: list[UUID],
+) -> list[GoldenCase]:
+    if not case_ids:
+        return []
+    cursor = _goldens.find({
+        "id": {"$in": [str(item) for item in case_ids]},
+        "tenant_id": str(tenant_id),
+        "bot_version_id": str(bot_version_id),
+        "status": GoldenCaseStatus.APPROVED.value,
+    })
+    by_id: dict[UUID, GoldenCase] = {}
+    async for document in cursor:
+        item = _golden_model(document)
+        by_id[item.id] = item
+    return [by_id[item] for item in case_ids if item in by_id]
+
+
 async def golden_summary(tenant_id: UUID, bot_version_id: UUID) -> dict[str, int]:
     cursor = await _goldens.aggregate([
         {"$match": {"tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id)}},
@@ -256,9 +276,14 @@ async def create_suite_run(run: GoldenSuiteRun) -> GoldenSuiteRun:
 
 
 async def replace_suite_run(run: GoldenSuiteRun) -> GoldenSuiteRun:
-    await _suite_runs.replace_one(
+    values = run.model_dump(mode="json")
+    # A cancellation may arrive between the worker reading and checkpointing a
+    # run. Never let an older in-memory `False` erase that durable request.
+    if not run.cancel_requested:
+        values.pop("cancel_requested", None)
+    await _suite_runs.update_one(
         {"id": str(run.id), "tenant_id": str(run.tenant_id)},
-        run.model_dump(mode="json"),
+        {"$set": values},
         upsert=False,
     )
     return run
@@ -274,6 +299,94 @@ async def get_suite_run(tenant_id: UUID, bot_version_id: UUID, run_id: UUID) -> 
         "tenant_id": str(tenant_id),
         "bot_version_id": str(bot_version_id),
     })
+    return _suite_run_model(document) if document else None
+
+
+async def claim_suite_run(
+    tenant_id: UUID,
+    bot_version_id: UUID,
+    run_id: UUID,
+    worker_id: str,
+    lease_seconds: int,
+) -> GoldenSuiteRun | None:
+    now = _now()
+    lease_expires_at = now + timedelta(seconds=lease_seconds)
+    document = await _suite_runs.find_one_and_update(
+        {
+            "id": str(run_id),
+            "tenant_id": str(tenant_id),
+            "bot_version_id": str(bot_version_id),
+            "cancel_requested": {"$ne": True},
+            "$or": [
+                {"status": GoldenSuiteRunStatus.PENDING.value},
+                {
+                    "status": GoldenSuiteRunStatus.RUNNING.value,
+                    "lease_expires_at": {"$lt": now.isoformat()},
+                },
+                {
+                    "status": GoldenSuiteRunStatus.RUNNING.value,
+                    "lease_expires_at": {"$exists": False},
+                },
+            ],
+        },
+        {
+            "$set": {
+                "status": GoldenSuiteRunStatus.RUNNING.value,
+                "worker_id": worker_id,
+                "started_at": now.isoformat(),
+                "heartbeat_at": now.isoformat(),
+                "lease_expires_at": lease_expires_at.isoformat(),
+            },
+            "$inc": {"attempt": 1},
+        },
+        return_document=ReturnDocument.AFTER,
+    )
+    return _suite_run_model(document) if document else None
+
+
+async def heartbeat_suite_run(run: GoldenSuiteRun, worker_id: str, lease_seconds: int) -> bool:
+    now = _now()
+    result = await _suite_runs.update_one(
+        {
+            "id": str(run.id),
+            "tenant_id": str(run.tenant_id),
+            "status": GoldenSuiteRunStatus.RUNNING.value,
+            "worker_id": worker_id,
+        },
+        {"$set": {
+            "heartbeat_at": now.isoformat(),
+            "lease_expires_at": (now + timedelta(seconds=lease_seconds)).isoformat(),
+        }},
+    )
+    return result.modified_count == 1
+
+
+async def request_suite_cancel(
+    tenant_id: UUID, bot_version_id: UUID, run_id: UUID
+) -> GoldenSuiteRun | None:
+    identity = {
+        "id": str(run_id),
+        "tenant_id": str(tenant_id),
+        "bot_version_id": str(bot_version_id),
+    }
+    document = await _suite_runs.find_one_and_update(
+        {
+            **identity,
+            "status": GoldenSuiteRunStatus.PENDING.value,
+        },
+        {"$set": {
+            "cancel_requested": True,
+            "status": GoldenSuiteRunStatus.CANCELLED.value,
+            "completed_at": _now().isoformat(),
+        }},
+        return_document=ReturnDocument.AFTER,
+    )
+    if document is None:
+        document = await _suite_runs.find_one_and_update(
+            {**identity, "status": GoldenSuiteRunStatus.RUNNING.value},
+            {"$set": {"cancel_requested": True}},
+            return_document=ReturnDocument.AFTER,
+        )
     return _suite_run_model(document) if document else None
 
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Bot, BookCheck, Check, FileText, FlaskConical, Play, RefreshCw, ShieldCheck, Sparkles, X } from "lucide-react";
+import { Bot, BookCheck, Check, FileText, FlaskConical, Play, ShieldCheck, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/services/api";
 import {
@@ -47,7 +47,7 @@ function versionLabel(value: VersionOption) {
 
 function GoldenSuiteView({
   cases, summary, suiteRun, loading, running, hasMore, approvingId, metadataSavingId,
-  onApprove, onUpdate, onLoadMore, onRun,
+  onApprove, onUpdate, onLoadMore, onRun, onCancel,
 }: {
   cases: GoldenCase[];
   summary: GoldenSuiteSummary | null;
@@ -61,6 +61,7 @@ function GoldenSuiteView({
   onUpdate: (item: GoldenCase, category: GoldenCaseCategory, severity: GoldenCaseSeverity) => void;
   onLoadMore: () => void;
   onRun: () => void;
+  onCancel: () => void;
 }) {
   const runByCase = new Map((suiteRun?.results ?? []).map((item) => [item.goldenCaseId, item]));
   const progress = suiteRun?.total ? Math.round((suiteRun.completed / suiteRun.total) * 100) : 0;
@@ -77,14 +78,19 @@ function GoldenSuiteView({
                   Golden Cases are reviewed examples that define expected AI behavior. Drafts never affect a release until an Owner or Admin approves them.
                 </p>
               </div>
-              <button
-                onClick={onRun}
-                disabled={!summary?.suiteReady || running}
-                className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#DCE6F2] px-3.5 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-[#EBF1F7] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
-              >
-                {running ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5 fill-current" />}
-                {running ? "Running suite…" : "Run approved suite"}
-              </button>
+              {running ? (
+                <button onClick={onCancel} className="inline-flex h-9 items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400">
+                  <X className="h-3.5 w-3.5" /> Dừng kiểm định
+                </button>
+              ) : (
+                <button
+                  onClick={onRun}
+                  disabled={!summary?.suiteReady}
+                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#DCE6F2] px-3.5 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-[#EBF1F7] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" /> Run approved suite
+                </button>
+              )}
             </div>
             {summary?.lastRunAt && (
               <p className={`mt-3 text-xs ${summary.releaseReady ? "text-emerald-300" : "text-amber-300"}`}>
@@ -272,7 +278,8 @@ export function TestLabView() {
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [metadataSavingId, setMetadataSavingId] = useState<string | null>(null);
   const [suiteRun, setSuiteRun] = useState<GoldenSuiteRun | null>(null);
-  const [suiteRunning, setSuiteRunning] = useState(false);
+  const [suiteStarting, setSuiteStarting] = useState(false);
+  const suiteRunning = suiteStarting || suiteRun?.status === "PENDING" || suiteRun?.status === "RUNNING";
 
   const load = useCallback(async () => {
     try {
@@ -334,10 +341,8 @@ export function TestLabView() {
 
   useEffect(() => {
     if (!suiteRun || (suiteRun.status !== "PENDING" && suiteRun.status !== "RUNNING")) {
-      setSuiteRunning(false);
       return;
     }
-    setSuiteRunning(true);
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       try {
@@ -354,7 +359,6 @@ export function TestLabView() {
         }
       } catch {
         if (!cancelled) {
-          setSuiteRunning(false);
           toast.error("Không thể cập nhật tiến độ kiểm định.");
         }
       }
@@ -473,12 +477,24 @@ export function TestLabView() {
   };
 
   const runGoldenSuite = async () => {
-    setSuiteRunning(true);
+    setSuiteStarting(true);
     try {
       setSuiteRun(await finAiTestLabService.runGoldenSuite());
     } catch {
-      setSuiteRunning(false);
       toast.error("Không thể bắt đầu bộ kiểm định.");
+    } finally {
+      setSuiteStarting(false);
+    }
+  };
+
+  const cancelGoldenSuite = async () => {
+    if (!suiteRun) return;
+    try {
+      const updated = await finAiTestLabService.cancelGoldenSuiteRun(suiteRun.id);
+      setSuiteRun(updated);
+      toast.success("Đã gửi yêu cầu dừng bộ kiểm định.");
+    } catch {
+      toast.error("Không thể dừng bộ kiểm định ở trạng thái hiện tại.");
     }
   };
 
@@ -546,6 +562,7 @@ export function TestLabView() {
           onUpdate={(item, category, severity) => void updateGolden(item, category, severity)}
           onLoadMore={() => void loadMoreGoldens()}
           onRun={() => void runGoldenSuite()}
+          onCancel={() => void cancelGoldenSuite()}
         />
       ) : (
         <div className="grid min-h-0 flex-1 divide-y divide-[#242A35] overflow-hidden xl:grid-cols-[260px_minmax(0,1fr)_320px] xl:divide-x xl:divide-y-0">

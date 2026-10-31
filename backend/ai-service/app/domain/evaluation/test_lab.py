@@ -38,6 +38,7 @@ class GoldenSuiteRunStatus(str, Enum):
     RUNNING = "RUNNING"
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
 
 
 class GoldenCaseCategory(str, Enum):
@@ -62,6 +63,8 @@ class TestLabRunSpec(BaseModel):
     messages: list[ConversationMessage] = Field(default_factory=list)
     prompt_version_id: UUID | None = None
     policy_version_id: UUID | None = None
+    knowledge_generation_id: UUID | None = None
+    model_profile_id: str | None = None
     channel_type: ChannelType = ChannelType.WEB_WIDGET
 
     @model_validator(mode="before")
@@ -244,6 +247,15 @@ class GoldenSuiteGate(BaseModel):
     violations: list[str] = Field(default_factory=list)
 
 
+class GoldenSuiteSnapshot(BaseModel):
+    prompt_version_id: UUID | None = None
+    policy_version_id: UUID | None = None
+    knowledge_generation_id: UUID | None = None
+    embedding_profile_id: str
+    model_profile_id: str
+    system_prompt_version: str
+
+
 class GoldenSuiteRun(BaseModel):
     id: UUID
     tenant_id: UUID
@@ -257,6 +269,13 @@ class GoldenSuiteRun(BaseModel):
     results: list[GoldenCaseEvaluation] = Field(default_factory=list)
     metrics: GoldenSuiteMetrics = Field(default_factory=GoldenSuiteMetrics)
     gate: GoldenSuiteGate = Field(default_factory=GoldenSuiteGate)
+    snapshot: GoldenSuiteSnapshot | None = None
+    case_ids: list[UUID] = Field(default_factory=list)
+    attempt: int = 0
+    worker_id: str | None = None
+    lease_expires_at: datetime | None = None
+    heartbeat_at: datetime | None = None
+    cancel_requested: bool = False
     error: str | None = None
     created_by: str
     created_at: datetime

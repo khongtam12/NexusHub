@@ -74,6 +74,7 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
     found = await retrieval.run(RetrievalInput(
         query=task.query or pre.redacted_text, tenant_id=tenant_id, visibility_allowed=["PUBLIC", "INTERNAL"],
         now_ts=_now(), max_reformulate=0, audience=KnowledgeAudience.FIN,
+        knowledge_generation_id=request.knowledge_generation_id,
     ))
     mid = await guardrail_mid.run(GuardrailMidInput(chunks=[GuardrailMidChunk(chunk_id=c.chunk_id, content=c.content) for c in found.chunks]))
     safe_ids = set(mid.safe_chunk_ids)
@@ -92,6 +93,9 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
         return _response(TestLabOutcome.HANDOFF, reason="no_safe_retrieval_context", **common)
 
     generator_provider, generator_model = llm_gateway.ROLE_CONFIG[Role.GENERATOR]
+    active_model_profile = f"{generator_provider.value}:{generator_model}"
+    if request.model_profile_id and request.model_profile_id != active_model_profile:
+        raise ValueError("Pinned model profile no longer matches the active worker configuration")
     generated = await generation.run(DraftGenerationInput(
         query=task.query or pre.redacted_text,
         safe_chunks=safe_chunks,
@@ -106,7 +110,7 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
         prompt_version_id=prompt_version_id,
         policy_version_id=policy_version_id,
         knowledge_generation_id=found.knowledge_generation_id,
-        model_profile_id=f"{generator_provider.value}:{generator_model}",
+        model_profile_id=request.model_profile_id or active_model_profile,
         context_budget=ContextBudget(
             total_tokens=settings.generator_context_max_tokens,
             business_prompt_tokens=settings.generator_business_prompt_max_tokens,

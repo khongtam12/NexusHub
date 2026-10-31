@@ -115,6 +115,7 @@ class RetrievalInput(BaseModel):
     owner_id: UUID | None = None
     now_ts: datetime
     max_reformulate: int
+    knowledge_generation_id: UUID | None = None
 
 
 

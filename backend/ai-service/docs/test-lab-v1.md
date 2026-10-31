@@ -74,6 +74,7 @@ with tenant, bot, selected versions, request, result and reviewer feedback.
 | `POST` | `/golden-cases/{goldenId}/approve` | Owner/Admin approves a Golden Case. |
 | `POST` | `/golden-cases/runs` | Start an asynchronous Golden Suite run; returns `202` and a `PENDING` run. |
 | `GET` | `/golden-cases/runs/by-id/{runId}` | Poll progress and per-case results. |
+| `POST` | `/golden-cases/runs/by-id/{runId}/cancel` | Request cancellation; pending runs stop immediately and running jobs stop at the next case checkpoint. |
 | `GET` | `/golden-cases/runs/latest` | Load the latest run after reopening Test Lab. |
 
 Golden Cases are stored in `golden_cases`. A generated draft copies the full
@@ -104,6 +105,24 @@ The release decision applies these rules:
 - `EXPERIMENTAL` failures are visible but do not block release;
 - only a completed run can satisfy the gate.
 
-The current background executor runs inside the AI service process. MongoDB keeps
-its progress and result, but a later production-hardening step should move execution
-to a durable queue/worker and mark or resume stale `RUNNING` jobs after a process restart.
+## Phase 6D-B2: durable execution and reproducible snapshots
+
+Starting a suite stores a MongoDB job and publishes only its immutable identity to
+the durable RabbitMQ queue `fin-ai.golden-suite.run`. The consumer atomically claims
+the job with a worker lease before executing it. RabbitMQ acknowledges the event only
+after the handler finishes; process termination therefore returns an unacknowledged
+event to the queue. Expired leases, including legacy running jobs with no lease, may
+be reclaimed safely. Already completed jobs are idempotent no-ops.
+
+Every run snapshots the approved case IDs and the active Prompt, Policy, Knowledge
+generation, embedding profile, generator model profile, and Core System Prompt
+version. Evaluation reads those pinned versions instead of whichever versions happen
+to be active later. Results are checkpointed after each case, so a reclaimed job skips
+completed cases. A cancellation request is observed between case checkpoints.
+
+Runtime controls:
+
+- `GOLDEN_SUITE_QUEUE_NAME`: durable RabbitMQ queue name;
+- `GOLDEN_SUITE_LEASE_SECONDS`: stale-worker recovery window;
+- `GOLDEN_SUITE_WORKER_MAX_ATTEMPTS`: maximum worker claims before permanent failure;
+- `GOLDEN_SUITE_CONCURRENCY`: bounded case-level concurrency per suite.

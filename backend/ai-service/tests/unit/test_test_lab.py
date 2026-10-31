@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
 import pytest
@@ -157,9 +158,14 @@ async def test_golden_suite_compares_behavior_and_source_documents(monkeypatch):
             )],
         )
     async def fake_save(run): return run
+    async def fake_bot(_tenant_id):
+        return SimpleNamespace(id=bot_id, prompt_version_id=None, policy_version_id=None)
+    async def fake_generation(*_args): return None
     monkeypatch.setattr(golden_suite.test_lab_store, "list_goldens", fake_list)
     monkeypatch.setattr(golden_suite.test_lab, "run", fake_run)
     monkeypatch.setattr(golden_suite.test_lab_store, "save_suite_run", fake_save)
+    monkeypatch.setattr(golden_suite, "get_active_bot_version", fake_bot)
+    monkeypatch.setattr(golden_suite.knowledge_generation_store, "get_active", fake_generation)
 
     result = await golden_suite.run(TENANT, bot_id, "owner-1")
 
@@ -201,6 +207,7 @@ def test_legacy_golden_case_migrates_document_ids_to_stable_sources():
 
 async def test_golden_suite_checks_version_page_media_and_preserves_history(monkeypatch):
     bot_id, document_id, chunk_id = uuid4(), uuid4(), uuid4()
+    prompt_id, policy_id, generation_id = uuid4(), uuid4(), uuid4()
     case = GoldenCase(
         id=uuid4(), tenant_id=TENANT, bot_version_id=bot_id,
         question="Còn màu xanh thì sao?",
@@ -226,6 +233,10 @@ async def test_golden_suite_checks_version_page_media_and_preserves_history(monk
     async def fake_run(_tenant_id, request):
         from app.domain.evaluation.test_lab import TestLabCitation, TestLabMedia
         captured["messages"] = request.messages
+        captured["prompt_version_id"] = request.prompt_version_id
+        captured["policy_version_id"] = request.policy_version_id
+        captured["knowledge_generation_id"] = request.knowledge_generation_id
+        captured["model_profile_id"] = request.model_profile_id
         return LabRunResponse(
             outcome=LabOutcome.ANSWER,
             citations=[TestLabCitation(
@@ -242,17 +253,30 @@ async def test_golden_suite_checks_version_page_media_and_preserves_history(monk
             )],
         )
     async def fake_save(run): return run
+    async def fake_bot(_tenant_id):
+        return SimpleNamespace(
+            id=bot_id, prompt_version_id=prompt_id, policy_version_id=policy_id,
+        )
+    async def fake_generation(*_args):
+        return SimpleNamespace(id=generation_id)
     monkeypatch.setattr(golden_suite.test_lab_store, "list_goldens", fake_list)
     monkeypatch.setattr(golden_suite.test_lab, "run", fake_run)
     monkeypatch.setattr(golden_suite.test_lab_store, "save_suite_run", fake_save)
+    monkeypatch.setattr(golden_suite, "get_active_bot_version", fake_bot)
+    monkeypatch.setattr(golden_suite.knowledge_generation_store, "get_active", fake_generation)
 
     result = await golden_suite.run(TENANT, bot_id, "owner-1")
 
     assert len(captured["messages"]) == 3
+    assert captured["prompt_version_id"] == prompt_id
+    assert captured["policy_version_id"] == policy_id
+    assert captured["knowledge_generation_id"] == generation_id
+    assert captured["model_profile_id"] == result.snapshot.model_profile_id
     assert result.passed == 1
     assert result.results[0].sources_match is True
     assert result.results[0].media_matches is True
     assert result.results[0].severity is GoldenCaseSeverity.CRITICAL
+    assert result.case_ids == [case.id]
 
 
 def test_release_gate_requires_all_critical_and_ninety_percent_quality():
