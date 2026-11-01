@@ -340,6 +340,46 @@ class MembershipService {
   async deleteCustomRole(roleId: string): Promise<void> {
     await apiClient.delete(`/member/roles/${roleId}`);
   }
+
+  async getWorkspaceOwners(tenantId: string): Promise<WorkspaceOwner[]> {
+    const response = await apiClient.get<WorkspaceOwner[]>(`/member/tenant/${tenantId}/owners`);
+    return response.data;
+  }
+
+  async getWorkspaceOwnerHistory(tenantId: string): Promise<OwnerEvent[]> {
+    const response = await apiClient.get<OwnerEvent[]>(`/member/tenant/${tenantId}/owners/history`);
+    return response.data;
+  }
+
+  async addWorkspaceOwner(tenantId: string, memberId: string): Promise<void> {
+    await apiClient.post(`/member/tenant/${tenantId}/owners`, { memberId });
+  }
+
+  async removeWorkspaceOwner(tenantId: string, memberId: string): Promise<void> {
+    await apiClient.delete(`/member/tenant/${tenantId}/owners/${memberId}`);
+  }
+
+  async transferWorkspaceOwnership(tenantId: string, memberId: string): Promise<void> {
+    await apiClient.post(`/member/tenant/${tenantId}/owners/transfer`, { memberId });
+  }
+}
+
+export interface WorkspaceOwner {
+  memberId: string;
+  userId: string;
+  name: string;
+  email: string | null;
+  avatarUrl: string | null;
+  status: string;
+  joinedAt: string | null;
+}
+
+export interface OwnerEvent {
+  id: string;
+  action: "PROMOTED" | "REMOVED" | "TRANSFERRED";
+  actorName: string;
+  targetName: string;
+  createdAt: string;
 }
 
 export interface CustomRole {
