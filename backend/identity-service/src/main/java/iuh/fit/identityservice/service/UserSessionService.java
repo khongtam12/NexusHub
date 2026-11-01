@@ -1,5 +1,6 @@
 package iuh.fit.identityservice.service;
 
+import java.util.Collection;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jwt.JWTClaimsSet;
 import iuh.fit.identityservice.dto.response.SessionResponse;
@@ -27,6 +28,7 @@ public class UserSessionService {
     private final AuthenticationService authenticationService;
     private final UserRefreshTokenRepository refreshTokenRepository;
     private final SessionRevocationService sessionRevocationService;
+    private final TokenRevocationService tokenRevocationService;
 
     private record Caller(String userId, String sessionId) {
     }
@@ -70,6 +72,14 @@ public class UserSessionService {
                 .toList();
         revoke(tokens);
         return (int) tokens.stream().map(UserRefreshToken::effectiveSessionId).distinct().count();
+    }
+
+    @Transactional
+    public void signOutUsers(Collection<String> userIds) {
+        for (String userId : userIds) {
+            revoke(activeTokens(userId));
+            tokenRevocationService.revokeSessionsIssuedUntilNow(userId);
+        }
     }
 
     private void revoke(List<UserRefreshToken> tokens) {
