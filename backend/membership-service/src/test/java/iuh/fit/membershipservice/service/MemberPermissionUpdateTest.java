@@ -1,5 +1,6 @@
 package iuh.fit.membershipservice.service;
 
+import iuh.fit.membershipservice.config.RoleDefaults;
 import iuh.fit.membershipservice.client.IdentityClient;
 import iuh.fit.membershipservice.dto.request.UpdateMemberPermissionsRequest;
 import iuh.fit.membershipservice.exception.AppException;
@@ -47,8 +48,8 @@ class MemberPermissionUpdateTest {
 
     @BeforeEach
     void setUp() {
-        MemberAccessService access = new MemberAccessService(memberRepository, new AuthorizationService());
-        service = new MemberService(memberRepository, redisTemplate, identityClient, access, memberCacheEvictor);
+        MemberAccessService access = new MemberAccessService(memberRepository, new AuthorizationService(new RoleDefaults()));
+        service = new MemberService(memberRepository, redisTemplate, identityClient, new RoleDefaults(), access, memberCacheEvictor);
     }
 
     private TenantMember member(String id, MembershipRole role, Map<String, Object> permissions) {

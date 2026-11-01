@@ -14,6 +14,7 @@ from app.api.dependencies import require_tenant_id
 from app.bot_version import get_active_bot_version
 from app.domain.policy import PolicyVersion
 from app.infrastructure.persistence import policy_store
+from app.infrastructure.persistence.versioning import DraftRevisionConflictError
 from app.domain.pipeline import policy as policy_engine
 
 router = APIRouter(prefix="/api/v1/fin-ai/policy-versions", tags=["fin-ai-policy"])
@@ -73,14 +74,17 @@ async def replace_policy_draft(
 ) -> PolicyVersion:
     tenant_id = require_tenant_id(x_tenant_id)
     _require_policy_editor(x_user_role)
-    updated = await policy_store.replace_draft(
-        tenant_id,
-        await _bot_id(tenant_id),
-        policy_version_id,
-        [rule.to_domain() for rule in request.rules],
-        request.note,
-        _actor(x_user_id),
-    )
+    try:
+        updated = await policy_store.replace_draft(
+            tenant_id,
+            await _bot_id(tenant_id),
+            policy_version_id,
+            [rule.to_domain() for rule in request.rules],
+            request.note,
+            _actor(x_user_id),
+        )
+    except DraftRevisionConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if updated is None:
         raise HTTPException(status_code=404, detail="Draft policy version not found")
     return updated

@@ -37,7 +37,7 @@ class AuthorizationFilterTest {
     void setUp() {
         redisTemplate = mock(ReactiveStringRedisTemplate.class);
         valueOperations = mock(ReactiveValueOperations.class);
-        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce");
+        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce", "shadow");
         chainCalled = new AtomicBoolean(false);
         chain = exchange -> {
             chainCalled.set(true);
@@ -96,6 +96,43 @@ class AuthorizationFilterTest {
 
         assertThat(chainCalled).isFalse();
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void newlyScopedNotificationRequestWithoutTenantHeaderIsRejected() {
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/notifications/user/user-1").build());
+
+        filter.filter(withPrincipal(exchange, "user-1", "SCOPE_USER"), chain).block();
+
+        assertThat(chainCalled).isFalse();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void rejectsTenantIdMismatchBetweenUrlAndTrustedHeader() {
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/member/tenant/tenant-b")
+                        .header("X-Tenant-Id", "tenant-a")
+                        .build());
+
+        filter.filter(withPrincipal(exchange, "user-1", "SCOPE_USER"), chain).block();
+
+        assertThat(chainCalled).isFalse();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        verifyNoInteractions(redisTemplate);
+    }
+
+    @Test
+    void authenticatedOauthCallbackMayResolveTenantFromState() {
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/api/v1/mailboxes/oauth/google/callback?code=x&state=y").build());
+
+        filter.filter(withPrincipal(exchange, "user-1", "SCOPE_USER"), chain).block();
+
+        assertThat(chainCalled).isTrue();
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verifyNoInteractions(redisTemplate);
     }
 
     @Test

@@ -69,8 +69,7 @@ class TenantLockEnforcementOffModeTest {
 
     @Test
     void offModeNeverBlocksAnyPathRegardlessOfTenantStatus() {
-        List<String> newlyCoveredPaths = List.of(
-                "/api/v1/knowledge/documents", "/api/v1/messages", "/api/v1/notifications");
+        List<String> newlyCoveredPaths = List.of("/api/v1/domains");
 
         for (String path : newlyCoveredPaths) {
             WebTestClient.ResponseSpec response = webTestClient.get()

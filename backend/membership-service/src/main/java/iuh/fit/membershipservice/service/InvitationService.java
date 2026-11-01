@@ -74,7 +74,11 @@ public class InvitationService {
         invitation.setInvitedBy(rq.getInvitedBy());
         invitation.setRole(rq.getRole() != null ? rq.getRole() : MembershipRole.AGENT);
         invitation.setSeatType(rq.getSeatType() != null ? rq.getSeatType() : SeatType.FULL_SEAT);
-        invitation.setCustomPermissions(rq.getCustomPermissions());
+        // Do not snapshot role permissions into every invitation. A snapshot would
+        // permanently override later changes to SYS_AGENT/SYS_ADMIN/custom roles.
+        invitation.setCustomPermissions(Boolean.TRUE.equals(rq.getOverrideRolePermissions())
+                ? rq.getCustomPermissions()
+                : null);
         invitation.setStatus(TenantInvitationStatus.PENDING);
         invitation.setExpiresAt(LocalDateTime.now(ZoneOffset.UTC).plusHours(24));
         invitation.setPrimaryInbox(rq.getPrimaryInbox());

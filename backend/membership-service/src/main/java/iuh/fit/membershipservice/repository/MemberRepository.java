@@ -31,4 +31,6 @@ public interface MemberRepository extends JpaRepository<TenantMember, String> {
    @Lock(LockModeType.PESSIMISTIC_WRITE)
    @Query("SELECT m FROM TenantMember m WHERE m.tenantId = :tenantId AND m.role = iuh.fit.membershipservice.model.MembershipRole.OWNER")
    List<TenantMember> lockOwners(@Param("tenantId") String tenantId);
+
+   List<TenantMember> findByCustomRole_Id(String customRoleId);
 }

@@ -29,4 +29,6 @@ class PromptVersion(BaseModel):
     published_at: datetime | None = None
     published_by: str | None = None
     rollback_of: UUID | None = None
+    revision_of: UUID | None = None
+    superseded_by: UUID | None = None
 

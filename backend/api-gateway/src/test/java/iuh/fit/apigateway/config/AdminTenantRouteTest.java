@@ -83,7 +83,7 @@ class AdminTenantRouteTest {
                 .uri("/internal/admin/actors/some-user-id")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token("SUPER_ADMIN"))
                 .exchange()
-                .expectStatus().isNotFound();
+                .expectStatus().isForbidden();
     }
 
     private int indexOfRoute(List<Route> routes, String routeId) {

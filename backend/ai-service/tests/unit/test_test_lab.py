@@ -22,6 +22,7 @@ from app.domain.evaluation.test_lab import (
     GoldenSuiteRun,
     GoldenSuiteRunStatus,
     GoldenSuiteSnapshot,
+    TestLabFeedback as Feedback,
     TestLabOutcome as LabOutcome,
     TestLabResult as LabRunResponse,
     TestLabRunRecord as LabRunRecord,
@@ -88,6 +89,41 @@ async def test_reviewer_can_run_sandbox_without_delivery(monkeypatch):
 async def test_test_lab_rejects_non_review_role():
     with pytest.raises(HTTPException) as exc_info:
         await test_lab.run_test_lab(LabRunRequest(question="Giá?"), x_tenant_id=str(TENANT), x_user_role="AGENT")
+    assert exc_info.value.status_code == 403
+
+
+async def test_golden_case_requires_correct_sandbox_feedback(monkeypatch):
+    bot_id = uuid4()
+    run = LabRunRecord(
+        id=uuid4(), tenant_id=TENANT, bot_version_id=bot_id,
+        created_by="reviewer-1", created_at=datetime.now(timezone.utc),
+        request=LabRunSpec(question="How do I deploy?"),
+        result=LabRunResponse(outcome=LabOutcome.ANSWER, answer="Use the release pipeline."),
+        feedback=Feedback.NEEDS_REVIEW,
+    )
+
+    async def fake_bot_id(_tenant_id): return bot_id
+    async def fake_get_run(*_args): return run
+
+    monkeypatch.setattr(test_lab, "_bot_id", fake_bot_id)
+    monkeypatch.setattr(test_lab.test_lab_store, "get_run", fake_get_run)
+
+    with pytest.raises(HTTPException) as exc_info:
+        await test_lab.create_golden_from_run(
+            run.id,
+            x_tenant_id=str(TENANT),
+            x_user_id="reviewer-1",
+            x_user_role="REVIEWER",
+        )
+
+    assert exc_info.value.status_code == 409
+    assert "correct" in exc_info.value.detail.lower()
+
+
+def test_only_owner_can_approve_golden_suite_baseline():
+    test_lab._require_owner("OWNER")
+    with pytest.raises(HTTPException) as exc_info:
+        test_lab._require_owner("ADMIN")
     assert exc_info.value.status_code == 403
 
 

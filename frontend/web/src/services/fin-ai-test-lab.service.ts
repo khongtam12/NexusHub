@@ -29,6 +29,8 @@ export interface PromptVersion extends VersionOption {
   instructions: string;
   created_at: string;
   published_at?: string | null;
+  revision_of?: string | null;
+  superseded_by?: string | null;
 }
 
 export interface PolicyRule {
@@ -44,6 +46,8 @@ export interface PolicyVersion extends VersionOption {
   rules: PolicyRule[];
   created_at: string;
   published_at?: string | null;
+  revision_of?: string | null;
+  superseded_by?: string | null;
 }
 
 export interface PolicySimulationResult {
@@ -104,11 +108,16 @@ export interface GoldenCase {
   expected_media_asset_ids: string[];
   expected_document_ids: string[];
   expected_chunk_ids: string[];
-  status: "DRAFT" | "APPROVED";
+  status: "DRAFT" | "APPROVED" | "ARCHIVED";
   created_by: string;
   created_at: string;
   approved_by?: string | null;
   approved_at?: string | null;
+  revision_of?: string | null;
+  superseded_by?: string | null;
+  status_reason?: string | null;
+  status_changed_by?: string | null;
+  status_changed_at?: string | null;
 }
 
 export interface GoldenCasePage {
@@ -133,7 +142,65 @@ export interface GoldenSuiteSummary {
   qualityPassed: number;
   qualityPassRate: number;
   qualityMinPassRate: number;
+  baselineId?: string | null;
+  baselineRunId?: string | null;
+  baselineApprovedBy?: string | null;
+  baselineApprovedAt?: string | null;
+  regression?: GoldenSuiteRegression | null;
+  snapshotMatchesActive: boolean;
+  caseSetMatchesCurrent: boolean;
   gateViolations: string[];
+}
+
+export interface GoldenMetricRegression {
+  baseline: number;
+  candidate: number;
+  drop: number;
+  max_drop: number;
+  passed: boolean;
+}
+
+export interface GoldenSuiteRegression {
+  baseline_id: string;
+  baseline_run_id: string;
+  comparable_suite: boolean;
+  passed: boolean;
+  quality_pass_rate: GoldenMetricRegression;
+  recall_at_k: GoldenMetricRegression;
+  mrr_at_k: GoldenMetricRegression;
+  ndcg_at_k: GoldenMetricRegression;
+  violations: string[];
+}
+
+export interface GoldenSuiteBaseline {
+  id: string;
+  runId: string;
+  caseIds: string[];
+  snapshot: NonNullable<GoldenSuiteRun["snapshot"]>;
+  metrics: GoldenSuiteRun["metrics"];
+  gate: GoldenSuiteRun["gate"];
+  tolerance: {
+    quality_pass_rate: number;
+    recall_at_k: number;
+    mrr_at_k: number;
+    ndcg_at_k: number;
+  };
+  approvedBy: string;
+  approvedAt: string;
+  note?: string | null;
+}
+
+export interface GoldenSuiteBaselineAudit {
+  id: string;
+  previousBaselineId?: string | null;
+  newBaselineId: string;
+  previousRunId?: string | null;
+  newRunId: string;
+  previousTolerance?: GoldenSuiteBaseline["tolerance"] | null;
+  newTolerance: GoldenSuiteBaseline["tolerance"];
+  reason?: string | null;
+  changedBy: string;
+  changedAt: string;
 }
 
 export interface GoldenSuiteRun {
@@ -160,6 +227,7 @@ export interface GoldenSuiteRun {
     quality_min_pass_rate: number;
     violations: string[];
   };
+  regression?: GoldenSuiteRegression | null;
   snapshot?: {
     prompt_version_id?: string | null;
     policy_version_id?: string | null;
@@ -276,8 +344,10 @@ export const finAiTestLabService = {
     return (await apiClient.post<TestLabRunRecord>(`/fin-ai/test-lab/runs/${runId}/feedback`, { feedback })).data;
   },
 
-  async createGoldenCase(runId: string) {
-    return apiClient.post(`/fin-ai/test-lab/runs/${runId}/golden-cases`);
+  async createGoldenCase(runId: string): Promise<GoldenCase> {
+    return (await apiClient.post<GoldenCase>(
+      `/fin-ai/test-lab/runs/${runId}/golden-cases`,
+    )).data;
   },
 
   async listGoldenCases(limit = 25, cursor?: string | null): Promise<GoldenCasePage> {
@@ -290,8 +360,34 @@ export const finAiTestLabService = {
     return (await apiClient.get<GoldenSuiteSummary>("/fin-ai/test-lab/golden-cases/summary")).data;
   },
 
+  async goldenBaseline(): Promise<GoldenSuiteBaseline | null> {
+    return (await apiClient.get<GoldenSuiteBaseline | null>(
+      "/fin-ai/test-lab/golden-cases/baseline",
+    )).data;
+  },
+
+  async goldenBaselineHistory(): Promise<GoldenSuiteBaselineAudit[]> {
+    return (await apiClient.get<GoldenSuiteBaselineAudit[]>(
+      "/fin-ai/test-lab/golden-cases/baseline/history",
+    )).data;
+  },
+
   async approveGoldenCase(goldenId: string): Promise<GoldenCase> {
     return (await apiClient.post<GoldenCase>(`/fin-ai/test-lab/golden-cases/${goldenId}/approve`)).data;
+  },
+
+  async returnGoldenCaseToDraft(goldenId: string, reason: string): Promise<GoldenCase> {
+    return (await apiClient.post<GoldenCase>(
+      `/fin-ai/test-lab/golden-cases/${goldenId}/return-to-draft`,
+      { reason },
+    )).data;
+  },
+
+  async archiveGoldenCase(goldenId: string, reason: string): Promise<GoldenCase> {
+    return (await apiClient.post<GoldenCase>(
+      `/fin-ai/test-lab/golden-cases/${goldenId}/archive`,
+      { reason },
+    )).data;
   },
 
   async updateGoldenCase(
@@ -305,8 +401,15 @@ export const finAiTestLabService = {
     })).data;
   },
 
-  async runGoldenSuite(): Promise<GoldenSuiteRun> {
-    return (await apiClient.post<GoldenSuiteRun>("/fin-ai/test-lab/golden-cases/runs")).data;
+  async runGoldenSuite(candidate?: {
+    prompt_version_id?: string | null;
+    policy_version_id?: string | null;
+    knowledge_generation_id?: string | null;
+  }): Promise<GoldenSuiteRun> {
+    return (await apiClient.post<GoldenSuiteRun>(
+      "/fin-ai/test-lab/golden-cases/runs",
+      candidate ?? {},
+    )).data;
   },
 
   async getGoldenSuiteRun(runId: string): Promise<GoldenSuiteRun> {
@@ -316,6 +419,25 @@ export const finAiTestLabService = {
   async cancelGoldenSuiteRun(runId: string): Promise<GoldenSuiteRun> {
     return (await apiClient.post<GoldenSuiteRun>(
       `/fin-ai/test-lab/golden-cases/runs/by-id/${runId}/cancel`,
+    )).data;
+  },
+
+  async approveGoldenSuiteBaseline(
+    runId: string,
+    maxDrop = 0.02,
+    note?: string,
+  ): Promise<GoldenSuiteBaseline> {
+    return (await apiClient.post<GoldenSuiteBaseline>(
+      `/fin-ai/test-lab/golden-cases/runs/by-id/${runId}/baseline`,
+      {
+        tolerance: {
+          quality_pass_rate: maxDrop,
+          recall_at_k: maxDrop,
+          mrr_at_k: maxDrop,
+          ndcg_at_k: maxDrop,
+        },
+        note: note || null,
+      },
     )).data;
   },
 

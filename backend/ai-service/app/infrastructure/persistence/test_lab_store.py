@@ -13,6 +13,8 @@ from app.domain.evaluation.test_lab import (
     GoldenCaseSeverity,
     GoldenCaseStatus,
     GoldenExpectedSource,
+    GoldenSuiteBaseline,
+    GoldenSuiteBaselineAudit,
     TestLabFeedback,
     TestLabOutcome,
     TestLabResult,
@@ -21,12 +23,16 @@ from app.domain.evaluation.test_lab import (
     GoldenSuiteRun,
     GoldenSuiteRunStatus,
 )
+from app.infrastructure.persistence.versioning import GoldenCaseLifecycleConflictError
 
 _client = AsyncMongoClient(settings.mongo_uri_trace)
 _db = _client.get_default_database()
 _runs = _db.get_collection("test_lab_runs")
 _goldens = _db.get_collection("golden_cases")
 _suite_runs = _db.get_collection("golden_suite_runs")
+_suite_baselines = _db.get_collection("golden_suite_baselines")
+_suite_baseline_audit = _db.get_collection("golden_suite_baseline_audit")
+_golden_audit = _db.get_collection("golden_case_audit")
 
 
 def _now() -> datetime:
@@ -49,6 +55,18 @@ def _suite_run_model(document: dict) -> GoldenSuiteRun:
     payload = dict(document)
     payload.pop("_id", None)
     return GoldenSuiteRun.model_validate(payload)
+
+
+def _suite_baseline_model(document: dict) -> GoldenSuiteBaseline:
+    payload = dict(document)
+    payload.pop("_id", None)
+    return GoldenSuiteBaseline.model_validate(payload)
+
+
+def _suite_baseline_audit_model(document: dict) -> GoldenSuiteBaselineAudit:
+    payload = dict(document)
+    payload.pop("_id", None)
+    return GoldenSuiteBaselineAudit.model_validate(payload)
 
 
 async def close() -> None:
@@ -83,6 +101,16 @@ async def ensure_indexes() -> None:
         ("status", ASCENDING), ("lease_expires_at", ASCENDING),
         ("recovery_enqueued_at", ASCENDING),
     ])
+    await _suite_baselines.create_index(
+        [("tenant_id", ASCENDING), ("bot_version_id", ASCENDING)],
+        unique=True,
+    )
+    await _suite_baseline_audit.create_index(
+        [("tenant_id", ASCENDING), ("bot_version_id", ASCENDING), ("changed_at", DESCENDING)]
+    )
+    await _golden_audit.create_index(
+        [("tenant_id", ASCENDING), ("golden_case_id", ASCENDING), ("created_at", DESCENDING)]
+    )
 
 
 async def create_run(tenant_id: UUID, bot_version_id: UUID, actor: str, request: TestLabRunSpec, result: TestLabResult) -> TestLabRunRecord:
@@ -112,10 +140,16 @@ async def set_feedback(tenant_id: UUID, bot_version_id: UUID, run_id: UUID, feed
 
 async def create_golden_from_run(run: TestLabRunRecord, actor: str) -> GoldenCase:
     existing = await _goldens.find_one({
-        "tenant_id": str(run.tenant_id), "source_run_id": str(run.id)
+        "tenant_id": str(run.tenant_id),
+        "source_run_id": str(run.id),
+        "status": {"$in": [GoldenCaseStatus.DRAFT.value, GoldenCaseStatus.APPROVED.value]},
     })
     if existing:
         return _golden_model(existing)
+    previous = await _goldens.find_one(
+        {"tenant_id": str(run.tenant_id), "source_run_id": str(run.id)},
+        sort=[("created_at", DESCENDING)],
+    )
     citations = run.result.citations
     expected_sources = list({
         (
@@ -149,8 +183,14 @@ async def create_golden_from_run(run: TestLabRunRecord, actor: str) -> GoldenCas
         expected_document_ids=list(dict.fromkeys(item.document_id for item in citations)),
         expected_chunk_ids=list(dict.fromkeys(item.chunk_id for item in citations)),
         status=GoldenCaseStatus.DRAFT, created_by=actor, created_at=_now(),
+        revision_of=UUID(str(previous["id"])) if previous else None,
     )
     await _goldens.insert_one(record.model_dump(mode="json", exclude_none=True))
+    if previous:
+        await _goldens.update_one(
+            {"id": str(previous["id"]), "superseded_by": {"$in": [None, ""]}},
+            {"$set": {"superseded_by": str(record.id)}},
+        )
     return record
 
 
@@ -222,6 +262,123 @@ async def approve_golden(tenant_id: UUID, bot_version_id: UUID, golden_id: UUID,
     return _golden_model(document) if document else None
 
 
+async def _ensure_no_active_suite(tenant_id: UUID, bot_version_id: UUID) -> None:
+    active = await _suite_runs.find_one({
+        "tenant_id": str(tenant_id),
+        "bot_version_id": str(bot_version_id),
+        "status": {"$in": [
+            GoldenSuiteRunStatus.PENDING.value,
+            GoldenSuiteRunStatus.RUNNING.value,
+        ]},
+    }, projection={"id": 1})
+    if active:
+        raise GoldenCaseLifecycleConflictError(
+            "Golden Cases cannot change while an evaluation suite is pending or running"
+        )
+
+
+async def _record_golden_status_audit(
+    *, tenant_id: UUID, bot_version_id: UUID, golden_case_id: UUID,
+    action: str, actor: str, reason: str, replacement_id: UUID | None = None,
+) -> None:
+    await _golden_audit.insert_one({
+        "id": str(uuid4()),
+        "tenant_id": str(tenant_id),
+        "bot_version_id": str(bot_version_id),
+        "golden_case_id": str(golden_case_id),
+        "replacement_id": str(replacement_id) if replacement_id else None,
+        "action": action,
+        "actor": actor,
+        "reason": reason,
+        "created_at": _now(),
+    })
+
+
+async def return_golden_to_draft(
+    tenant_id: UUID, bot_version_id: UUID, golden_id: UUID,
+    actor: str, reason: str,
+) -> GoldenCase | None:
+    await _ensure_no_active_suite(tenant_id, bot_version_id)
+    source = await _goldens.find_one({
+        "id": str(golden_id), "tenant_id": str(tenant_id),
+        "bot_version_id": str(bot_version_id),
+        "status": GoldenCaseStatus.APPROVED.value,
+    })
+    if source is None:
+        return None
+    now = _now()
+    new_id = uuid4()
+    payload = dict(source)
+    payload.pop("_id", None)
+    payload.update({
+        "id": str(new_id),
+        "source_run_id": None,
+        "source_trace_id": None,
+        "status": GoldenCaseStatus.DRAFT.value,
+        "created_by": actor,
+        "created_at": now,
+        "updated_by": actor,
+        "updated_at": now,
+        "approved_by": None,
+        "approved_at": None,
+        "revision_of": str(golden_id),
+        "superseded_by": None,
+        "status_reason": reason,
+        "status_changed_by": actor,
+        "status_changed_at": now,
+    })
+    await _goldens.insert_one(payload)
+    result = await _goldens.update_one(
+        {"id": str(golden_id), "status": GoldenCaseStatus.APPROVED.value},
+        {"$set": {
+            "status": GoldenCaseStatus.ARCHIVED.value,
+            "superseded_by": str(new_id),
+            "status_reason": reason,
+            "status_changed_by": actor,
+            "status_changed_at": now,
+        }},
+    )
+    if result.modified_count != 1:
+        await _goldens.delete_one({"id": str(new_id)})
+        raise GoldenCaseLifecycleConflictError("Golden Case was changed by another user")
+    await _record_golden_status_audit(
+        tenant_id=tenant_id, bot_version_id=bot_version_id,
+        golden_case_id=golden_id, replacement_id=new_id,
+        action="RETURNED_TO_DRAFT", actor=actor, reason=reason,
+    )
+    return _golden_model(payload)
+
+
+async def archive_golden(
+    tenant_id: UUID, bot_version_id: UUID, golden_id: UUID,
+    actor: str, reason: str,
+) -> GoldenCase | None:
+    await _ensure_no_active_suite(tenant_id, bot_version_id)
+    now = _now()
+    document = await _goldens.find_one_and_update(
+        {
+            "id": str(golden_id), "tenant_id": str(tenant_id),
+            "bot_version_id": str(bot_version_id),
+            "status": GoldenCaseStatus.APPROVED.value,
+        },
+        {"$set": {
+            "status": GoldenCaseStatus.ARCHIVED.value,
+            "status_reason": reason,
+            "status_changed_by": actor,
+            "status_changed_at": now,
+        }},
+        return_document=ReturnDocument.AFTER,
+    )
+    if document is None:
+        return None
+    await _record_golden_status_audit(
+        tenant_id=tenant_id, bot_version_id=bot_version_id,
+        golden_case_id=golden_id, action="ARCHIVED",
+        actor=actor, reason=reason,
+    )
+    return _golden_model(document)
+
+
 async def list_goldens(
     tenant_id: UUID,
     bot_version_id: UUID,
@@ -237,8 +394,26 @@ async def list_goldens(
         query["created_at"] = {"$lt": before}
     if status is not None:
         query["status"] = status.value
+    else:
+        query["status"] = {"$ne": GoldenCaseStatus.ARCHIVED.value}
     cursor = _goldens.find(query).sort("created_at", DESCENDING).limit(limit)
     return [_golden_model(item) async for item in cursor]
+
+
+async def list_approved_golden_ids(
+    tenant_id: UUID,
+    bot_version_id: UUID,
+) -> set[UUID]:
+    """Return the complete approved suite identity without loading case payloads."""
+    cursor = _goldens.find(
+        {
+            "tenant_id": str(tenant_id),
+            "bot_version_id": str(bot_version_id),
+            "status": GoldenCaseStatus.APPROVED.value,
+        },
+        projection={"id": 1, "_id": 0},
+    )
+    return {UUID(str(document["id"])) async for document in cursor}
 
 
 async def get_goldens_by_ids(
@@ -495,3 +670,57 @@ async def latest_suite_run(tenant_id: UUID, bot_version_id: UUID) -> GoldenSuite
         sort=[("created_at", DESCENDING)],
     )
     return _suite_run_model(document) if document else None
+
+
+async def get_suite_baseline(
+    tenant_id: UUID,
+    bot_version_id: UUID,
+) -> GoldenSuiteBaseline | None:
+    document = await _suite_baselines.find_one({
+        "tenant_id": str(tenant_id),
+        "bot_version_id": str(bot_version_id),
+    })
+    return _suite_baseline_model(document) if document else None
+
+
+async def save_suite_baseline(baseline: GoldenSuiteBaseline) -> GoldenSuiteBaseline:
+    """Replace the active baseline only after an explicit Owner approval."""
+    previous = await get_suite_baseline(baseline.tenant_id, baseline.bot_version_id)
+    await _suite_baselines.find_one_and_replace(
+        {
+            "tenant_id": str(baseline.tenant_id),
+            "bot_version_id": str(baseline.bot_version_id),
+        },
+        baseline.model_dump(mode="json", exclude_none=True),
+        upsert=True,
+    )
+    audit = GoldenSuiteBaselineAudit(
+        id=uuid4(),
+        tenant_id=baseline.tenant_id,
+        bot_version_id=baseline.bot_version_id,
+        previous_baseline_id=previous.id if previous else None,
+        new_baseline_id=baseline.id,
+        previous_run_id=previous.run_id if previous else None,
+        new_run_id=baseline.run_id,
+        previous_tolerance=previous.tolerance if previous else None,
+        new_tolerance=baseline.tolerance,
+        reason=baseline.note,
+        changed_by=baseline.approved_by,
+        changed_at=baseline.approved_at,
+    )
+    await _suite_baseline_audit.insert_one(
+        audit.model_dump(mode="json", exclude_none=True)
+    )
+    return baseline
+
+
+async def list_suite_baseline_audit(
+    tenant_id: UUID,
+    bot_version_id: UUID,
+    limit: int = 50,
+) -> list[GoldenSuiteBaselineAudit]:
+    cursor = _suite_baseline_audit.find({
+        "tenant_id": str(tenant_id),
+        "bot_version_id": str(bot_version_id),
+    }).sort("changed_at", DESCENDING).limit(limit)
+    return [_suite_baseline_audit_model(document) async for document in cursor]

@@ -1,5 +1,6 @@
 package iuh.fit.membershipservice.service;
 
+import iuh.fit.membershipservice.config.RoleDefaults;
 import iuh.fit.membershipservice.model.MembershipRole;
 import iuh.fit.membershipservice.model.TenantMember;
 import org.springframework.stereotype.Service;
@@ -9,6 +10,12 @@ import java.util.Map;
 
 @Service
 public class AuthorizationService {
+
+    private final RoleDefaults roleDefaults;
+
+    public AuthorizationService(RoleDefaults roleDefaults) {
+        this.roleDefaults = roleDefaults;
+    }
 
     public boolean hasPermission(TenantMember member, String moduleKey, String actionKey) {
         if (member == null) {
@@ -20,17 +27,11 @@ public class AuthorizationService {
             return true;
         }
 
-        // 2. Nếu không có customPermissions -> Dùng quyền mặc định của AGENT
-        Map<String, Object> customPerms = member.getCustomPermissions();
-        if ((customPerms == null || customPerms.isEmpty()) && member.getCustomRole() != null) {
-            customPerms = member.getCustomRole().getPermissions();
-        }
-        if (customPerms == null || customPerms.isEmpty()) {
-            customPerms = RolePermissionDefaults.forRole(member.getRole());
-        }
+        // 2. member.customPermissions -> customRole -> mặc định theo role (Admin/Agent)
+        Map<String, Object> perms = roleDefaults.resolve(member);
 
-        // 3. Đọc dữ liệu cài đặt từ JSON của Module đó
-        Object configObj = customPerms.get(moduleKey);
+        // 3. Module không khai báo được coi là NONE
+        Object configObj = perms.get(moduleKey);
         if (configObj == null) {
             return false;
         }

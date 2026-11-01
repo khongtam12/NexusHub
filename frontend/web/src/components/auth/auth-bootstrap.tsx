@@ -45,5 +45,18 @@ export function AuthBootstrap() {
     };
   }, [initialized, setLoading, setInitialized, clearUser, setError]);
 
+  useEffect(() => {
+    let lastRefreshAt = 0;
+    const refreshPermissions = () => {
+      const now = Date.now();
+      if (now - lastRefreshAt < 2000) return;
+      lastRefreshAt = now;
+      void authService.getCurrentUser();
+    };
+
+    window.addEventListener("permissions-stale", refreshPermissions);
+    return () => window.removeEventListener("permissions-stale", refreshPermissions);
+  }, []);
+
   return null;
 }

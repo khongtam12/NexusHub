@@ -6,10 +6,9 @@ tmp_dir = "tmp"
   bin = "./tmp/message-service"
   full_bin = "./tmp/message-service"
   include_ext = ["go"]
-  exclude_dir = ["tmp", "vendor"]
-  delay = 1000
-  poll = true
-  poll_interval = 1000
+  exclude_dir = ["tmp", "vendor", ".git", ".idea"]
+  delay = 1500
+  poll = false
 
 [log]
   time = false

@@ -11,6 +11,8 @@ import {
   membershipService,
 } from "@/services/membership.service";
 import { useAuthStore } from "@/stores/auth-store";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 
 export function InviteTeammatePage() {
   const router = useRouter();
@@ -60,10 +62,11 @@ export function InviteTeammatePage() {
   };
 
   // Kiểm tra quyền của người dùng hiện tại trong Workspace: Chỉ OWNER và ADMIN mới được truy cập trang mời
-  const currentUserRole = useAuthStore.getState().user?.tenantRole || "";
-  const canInvite = currentUserRole === "OWNER" || currentUserRole === "ADMIN";
+  const { can, isLoading: permissionsLoading } = usePermissions();
+  const canInvite = can(PERMISSIONS.settings.teammates);
 
   useEffect(() => {
+    if (permissionsLoading) return;
     if (!canInvite) {
       router.replace("/dashboard/settings?tab=teammates");
       return;
@@ -100,7 +103,7 @@ export function InviteTeammatePage() {
       setSelectedPermissions(initialSelected);
       setSelectedModuleValues(initialModuleValues);
     });
-  }, [canInvite, router]);
+  }, [canInvite, permissionsLoading, router]);
 
   // Multi-email tag helper handlers
   const addEmailsFromText = (text: string) => {
@@ -295,7 +298,10 @@ export function InviteTeammatePage() {
         seatType,
         role,
         customRoleId: customRoleId || undefined,
-        customPermissions: customPermsPayload,
+        // A selected role remains the source of truth. Only the explicit
+        // Custom Permissions option creates a per-member override.
+        customPermissions: customRoleId ? undefined : customPermsPayload,
+        overrideRolePermissions: !customRoleId,
       };
 
       await membershipService.sendInvitation(invitation);

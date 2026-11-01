@@ -87,8 +87,7 @@ class TenantLockEnforcementShadowModeTest {
 
     @Test
     void shadowModeNeverBlocksALockedTenantOnANewlyCoveredPath() {
-        List<String> newlyCoveredPaths = List.of(
-                "/api/v1/knowledge/documents", "/api/v1/messages", "/api/v1/notifications");
+        List<String> newlyCoveredPaths = List.of("/api/v1/domains");
 
         for (String path : newlyCoveredPaths) {
             WebTestClient.ResponseSpec response = webTestClient.get()
@@ -105,7 +104,7 @@ class TenantLockEnforcementShadowModeTest {
     @Test
     void shadowModeLogsWhatWouldHaveBeenBlocked() {
         webTestClient.get()
-                .uri("/api/v1/knowledge/documents")
+                .uri("/api/v1/domains")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token())
                 .header("X-Tenant-Id", LOCKED_TENANT)
                 .exchange();

@@ -1,5 +1,6 @@
 package iuh.fit.membershipservice.service;
 
+import iuh.fit.membershipservice.config.RoleDefaults;
 import iuh.fit.membershipservice.client.ConversationClient;
 import iuh.fit.membershipservice.client.IdentityClient;
 import iuh.fit.membershipservice.dto.request.CreateCustomRoleRequest;
@@ -35,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -62,7 +64,7 @@ class InvitationAndRoleAuthorizationTest {
     private TenantCustomRoleRepository tenantCustomRoleRepository;
     @Spy
     private MemberAccessService memberAccessService =
-            new MemberAccessService(null, new AuthorizationService());
+            new MemberAccessService(null, new AuthorizationService(new RoleDefaults()));
 
     @InjectMocks
     private InvitationService invitationService;
@@ -73,7 +75,8 @@ class InvitationAndRoleAuthorizationTest {
 
     @BeforeEach
     void setUp() {
-        customRoleService = new CustomRoleService(tenantCustomRoleRepository, memberAccessService);
+        customRoleService = new CustomRoleService(tenantCustomRoleRepository, memberAccessService, memberRepository,
+                mock(MemberCacheEvictor.class));
         doReturn(admin).when(memberAccessService).requireTeamManager(TENANT_ID, CALLER);
     }
 

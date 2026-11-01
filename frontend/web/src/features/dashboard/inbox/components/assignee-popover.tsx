@@ -24,8 +24,7 @@ interface AssigneePopoverProps {
   currentInboxTeammates: EnrichedInboxMember[];
   otherWorkspaceTeammates: Teammate[];
   isManagerOrAdmin: boolean;
-  isSuperAdmin: boolean;
-  userRole?: string;
+  canReassignAcrossWorkspace: boolean;
   isSearchingTeammates: boolean;
   debouncedSearchQuery: string;
   onSelectAgent: (agentId: string | null) => void;
@@ -43,8 +42,7 @@ export function AssigneePopover({
   currentInboxTeammates,
   otherWorkspaceTeammates,
   isManagerOrAdmin,
-  isSuperAdmin,
-  userRole,
+  canReassignAcrossWorkspace,
   isSearchingTeammates,
   debouncedSearchQuery,
   onSelectAgent,
@@ -162,7 +160,7 @@ export function AssigneePopover({
             )}
 
             {/* NHÓM 2: Nhân viên thuộc phòng ban khác (CHỈ hiển thị cho Owner/Admin khi có tìm kiếm) */}
-            {(isSuperAdmin || userRole === "OWNER" || userRole === "ADMIN") && (
+            {canReassignAcrossWorkspace && (
               <div>
                 {isSearchingTeammates ? (
                   <div className="p-3 space-y-2">

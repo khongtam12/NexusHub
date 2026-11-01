@@ -1,5 +1,6 @@
 package iuh.fit.membershipservice.service;
 
+import iuh.fit.membershipservice.config.RoleDefaults;
 import iuh.fit.membershipservice.client.IdentityClient;
 import iuh.fit.membershipservice.dto.response.OwnerEventResponse;
 import iuh.fit.membershipservice.dto.response.UserResponse;
@@ -57,7 +58,7 @@ class WorkspaceOwnerServiceTest {
 
     @BeforeEach
     void setUp() {
-        MemberAccessService access = new MemberAccessService(memberRepository, new AuthorizationService());
+        MemberAccessService access = new MemberAccessService(memberRepository, new AuthorizationService(new RoleDefaults()));
         service = new WorkspaceOwnerService(memberRepository, eventRepository, access, memberCacheEvictor, notifier,
                 identityClient);
         when(memberRepository.lockOwners(TENANT_ID)).thenReturn(owners);

@@ -12,6 +12,7 @@ from app.api.dependencies import require_tenant_id
 from app.bot_version import get_active_bot_version
 from app.domain.prompt_versions import PromptVersion
 from app.infrastructure.persistence import prompt_store
+from app.infrastructure.persistence.versioning import DraftRevisionConflictError
 
 router = APIRouter(prefix="/api/v1/fin-ai/prompt-versions", tags=["fin-ai-prompt"])
 
@@ -54,7 +55,13 @@ async def create_prompt_draft(request: CreatePromptVersionRequest, x_tenant_id: 
 async def replace_prompt_draft(prompt_version_id: UUID, request: ReplacePromptGuidanceRequest, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_id: str | None = Header(default=None, alias="X-User-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")) -> PromptVersion:
     tenant_id = require_tenant_id(x_tenant_id)
     _require_editor(x_user_role)
-    updated = await prompt_store.replace_draft(tenant_id, await _bot_id(tenant_id), prompt_version_id, request.persona, request.instructions, request.note, _actor(x_user_id))
+    try:
+        updated = await prompt_store.replace_draft(
+            tenant_id, await _bot_id(tenant_id), prompt_version_id,
+            request.persona, request.instructions, request.note, _actor(x_user_id),
+        )
+    except DraftRevisionConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if updated is None:
         raise HTTPException(status_code=404, detail="Draft prompt version not found")
     return updated

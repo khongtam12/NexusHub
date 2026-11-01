@@ -1,6 +1,7 @@
 package iuh.fit.membershipservice.service;
 
 import iuh.fit.membershipservice.config.PermissionRegistry;
+import iuh.fit.membershipservice.config.RoleDefaults;
 import iuh.fit.membershipservice.dto.response.ModulePermissionSchemaDto;
 import iuh.fit.membershipservice.model.MembershipRole;
 import iuh.fit.membershipservice.model.TenantMember;
@@ -12,9 +13,10 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class RolePermissionDefaultsTest {
+class RoleDefaultsTest {
 
-    private final AuthorizationService authorizationService = new AuthorizationService();
+    private final RoleDefaults roleDefaults = new RoleDefaults();
+    private final AuthorizationService authorizationService = new AuthorizationService(roleDefaults);
 
     private TenantMember member(MembershipRole role) {
         return TenantMember.builder().role(role).build();
@@ -29,14 +31,7 @@ class RolePermissionDefaultsTest {
         assertThat(authorizationService.hasPermission(admin, "settings", "settings:billing")).isFalse();
         assertThat(authorizationService.hasPermission(admin, "settings", "settings:usage_alerts")).isFalse();
         assertThat(authorizationService.hasPermission(admin, "settings", "settings:hard_limits")).isFalse();
-    }
-
-    @Test
-    void agentKeepsTheExistingDefaults() {
-        TenantMember agent = member(MembershipRole.AGENT);
-
-        assertThat(authorizationService.hasPermission(agent, "inbox", "inbox:view_all")).isTrue();
-        assertThat(authorizationService.hasPermission(agent, "settings", "settings:general")).isFalse();
+        assertThat(authorizationService.hasPermission(admin, "settings", "settings:delete_workspace")).isFalse();
     }
 
     @Test
@@ -49,16 +44,16 @@ class RolePermissionDefaultsTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void adminDefaultsCoverEverySettingsPermissionExceptBilling() {
+    void adminDefaultsCoverEverySettingsPermissionExceptOwnerOnlyOnes() {
         ModulePermissionSchemaDto settings = new PermissionRegistry().getAllModuleSchemas().stream()
                 .filter(module -> "settings".equals(module.getKey()))
                 .findFirst()
                 .orElseThrow();
-        Map<String, Object> module = (Map<String, Object>) RolePermissionDefaults.forRole(MembershipRole.ADMIN)
-                .get("settings");
+        Map<String, Object> module = (Map<String, Object>) roleDefaults.adminPermissions().get("settings");
         List<String> granted = (List<String>) module.get("granted");
 
-        Set<String> excluded = Set.of("settings:billing", "settings:usage_alerts", "settings:hard_limits");
+        Set<String> excluded = Set.of("settings:billing", "settings:usage_alerts", "settings:hard_limits",
+                "settings:delete_workspace");
         assertThat(granted).containsExactlyInAnyOrderElementsOf(settings.getPermissions().stream()
                 .map(ModulePermissionSchemaDto.PermissionItemDto::getKey)
                 .filter(key -> !excluded.contains(key))

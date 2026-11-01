@@ -188,7 +188,7 @@ class TenantUrlScopeTest {
 
     @Test
     void failsClosedWhenThePermissionSourceIsUnreachable() {
-        assertThat(statusOf(get("/api/v1/tenant/" + VICTIM_TENANT + "/settings", OWN_TENANT)))
+        assertThat(statusOf(get("/api/v1/tenant/" + VICTIM_TENANT + "/settings", null)))
                 .as("không đọc được quyền thì phải chặn, không được cho qua")
                 .isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
     }

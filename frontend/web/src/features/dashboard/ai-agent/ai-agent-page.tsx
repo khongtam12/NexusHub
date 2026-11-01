@@ -14,6 +14,8 @@ import {
 } from "@/services/fin-ai-deployment.service";
 import { channelService, type ChannelResponse } from "@/services/channel.service";
 import { toast } from "@/components/ui/toast";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 
 import type { AgentServiceMode, AgentTab, ReadinessItem, ReleaseMode } from "./types";
 import { AIAgentSubSidebar } from "./components/ai-agent-sub-sidebar";
@@ -39,6 +41,10 @@ const readinessItems: ReadinessItem[] = [
 
 export function AIAgentPageFeature() {
   const activeWorkspaceId = useActiveWorkspace();
+  const { can } = usePermissions();
+  const canManageAgent = can(PERMISSIONS.automation.manageAgent);
+  const canReleaseAgent = can(PERMISSIONS.automation.releaseAgent);
+  const canViewQuality = can(PERMISSIONS.automation.viewQuality);
 
   // Navigation & Mode States
   const [activeTab, setActiveTab] = useState<AgentTab>("overview");
@@ -123,6 +129,10 @@ export function AIAgentPageFeature() {
     nextChannelTypes = channelTypeModes,
     reason = `Changed tenant runtime mode to ${nextMode}`,
   ) => {
+    if (!canReleaseAgent) {
+      toast.error("You do not have permission to release Fin AI.");
+      return;
+    }
     setDeploymentSaving(true);
     try {
       const deployment = await finAiDeploymentService.update(
@@ -203,20 +213,31 @@ export function AIAgentPageFeature() {
     }));
   }, [gaps]);
 
+  const selectTab = (tab: AgentTab) => {
+    if (tab === "release" && !canReleaseAgent) return;
+    if (tab === "quality" && !canViewQuality) return;
+    if (["instructions", "attributes", "policies", "handoff", "workflows", "test", "settings"].includes(tab)
+        && !canManageAgent) return;
+    setActiveTab(tab);
+  };
+
   return (
     <div className="flex h-full min-h-0 w-full overflow-hidden bg-[#0B0D12] text-[#B5BBC5] font-sans">
       {/* 1. Sub-Sidebar */}
       <AIAgentSubSidebar
         activeTab={activeTab}
-        onSelectTab={(tab) => setActiveTab(tab)}
+        onSelectTab={selectTab}
         serviceMode={serviceMode}
         onChangeServiceMode={setServiceMode}
         releaseMode={releaseMode}
         isMobileOpen={isMobileOpen}
         onCloseMobile={() => setIsMobileOpen(false)}
-        onOpenStudio={() => setActiveTab("test")}
-        onContinueSetup={() => setActiveTab("instructions")}
+        onOpenStudio={() => selectTab("test")}
+        onContinueSetup={() => selectTab("instructions")}
         onboardingProgress={{ completed: 3, total: 5 }}
+        canManage={canManageAgent}
+        canRelease={canReleaseAgent}
+        canViewQuality={canViewQuality}
       />
 
       {/* 2. Main Content Area */}
@@ -226,15 +247,17 @@ export function AIAgentPageFeature() {
           activeTab={activeTab}
           onOpenMobileMenu={() => setIsMobileOpen(true)}
           releaseMode={releaseMode}
-          onOpenTestLab={() => setActiveTab("test")}
-          onOpenReleaseModal={() => setReleaseModalOpen(true)}
+          onOpenTestLab={() => selectTab("test")}
+          onOpenReleaseModal={() => canReleaseAgent && setReleaseModalOpen(true)}
+          canManage={canManageAgent}
+          canRelease={canReleaseAgent}
         />
 
         {/* Dynamic View Content Area */}
         <main className="no-scrollbar min-h-0 flex-1 overflow-y-auto bg-[#0B0D12]">
           {activeTab === "overview" && (
             <OverviewView
-              onSelectTab={(tab) => setActiveTab(tab)}
+              onSelectTab={selectTab}
               releaseMode={releaseMode}
               readiness={readiness}
               readinessItems={readinessItems}
@@ -253,11 +276,11 @@ export function AIAgentPageFeature() {
           )}
 
           {activeTab === "instructions" && (
-            <InstructionsView onOpenTestLab={() => setActiveTab("test")} />
+            <InstructionsView onOpenTestLab={() => selectTab("test")} />
           )}
 
           {activeTab === "policies" && (
-            <PolicyView onOpenTestLab={() => setActiveTab("test")} />
+            <PolicyView onOpenTestLab={() => selectTab("test")} />
           )}
 
           {activeTab === "attributes" && <AttributesView />}
@@ -282,11 +305,11 @@ export function AIAgentPageFeature() {
               onChangeReleaseMode={(mode) => void saveDeployment(mode)}
               onChangeChannelTypeMode={(channelType, mode) => void changeChannelTypeMode(channelType, mode)}
               onChangeChannelMode={(channelId, mode) => void changeChannelMode(channelId, mode)}
-              onOpenGate={(tab) => setActiveTab(tab)}
+              onOpenGate={selectTab}
             />
           )}
 
-          {activeTab === "quality" && <QualityView workspaceId={activeWorkspaceId} />}
+          {activeTab === "quality" && canViewQuality && <QualityView workspaceId={activeWorkspaceId} />}
 
           {activeTab === "settings" && <SettingsView />}
         </main>
@@ -294,7 +317,7 @@ export function AIAgentPageFeature() {
 
       {/* Release Confirmation Dialog - Using shared ConfirmationModal */}
       <ConfirmationModal
-        open={releaseModalOpen}
+        open={releaseModalOpen && canReleaseAgent}
         type="info"
         title="Confirm Deployment Mode Change"
         description={

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useAuthStore } from "@/stores/auth-store";
+import { findRouteRule } from "@/constants/route-access";
 
 export type ConversationAccessScope =
     | "ALL_CONVERSATIONS"
@@ -22,9 +23,14 @@ type PermissionDetail = {
 
 export function usePermissions(userState?: UserPermissionState) {
     const currentUser = useAuthStore((state) => state.user);
+    const authLoading = useAuthStore((state) => state.loading);
+    const initialized = useAuthStore((state) => state.initialized);
     const user = userState || currentUser;
 
-    const userRole = (user?.tenantRole || (user as any)?.role || "MEMBER").toUpperCase();
+    const legacyRole = user && "role" in user && typeof user.role === "string"
+        ? user.role
+        : undefined;
+    const userRole = (user?.tenantRole || legacyRole || "MEMBER").toUpperCase();
     const scope: ConversationAccessScope = user?.conversationAccess || "ALL_CONVERSATIONS";
 
     const permissionSet = useMemo(() => {
@@ -74,20 +80,34 @@ export function usePermissions(userState?: UserPermissionState) {
     const hasPermission = (permissionKey: string): boolean => {
         if (isSuperAdmin) return true;
 
-        if (permissionKey === "inbox:view_all") {
-            return (permissionSet.has("inbox:view_all") || hasModuleWildcard(permissionKey)) &&
-                (scope === "ALL_CONVERSATIONS" || scope === "ALL_EXCEPT_ASSIGNED_TO");
-        }
         if (permissionKey === "inbox:view_team_inboxes") {
-            return (permissionSet.has("inbox:view_team_inboxes") || permissionSet.has("inbox:view_all") || hasModuleWildcard(permissionKey)) &&
+            return (permissionSet.has("inbox:view_team_inboxes") || hasModuleWildcard(permissionKey)) &&
                 (scope === "ALL_CONVERSATIONS" || scope === "ASSIGNED_TO_THEIR_TEAMS_ONLY");
         }
         if (permissionKey === "inbox:view_assigned_to_me") {
-            return (permissionSet.has("inbox:view_assigned_to_me") || permissionSet.has("inbox:view_all") || hasModuleWildcard(permissionKey)) &&
+            return (permissionSet.has("inbox:view_assigned_to_me") || hasModuleWildcard(permissionKey)) &&
                 scope !== "MENTIONS_OR_URL_ONLY";
         }
         return permissionSet.has(permissionKey) || hasModuleWildcard(permissionKey);
     };
 
-    return { hasPermission, isSuperAdmin, userRole, permissionSet };
+    const canAny = (permissionKeys: string[]): boolean =>
+        permissionKeys.some((key) => hasPermission(key));
+
+    const canAccessRoute = (pathname: string): boolean => {
+        const rule = findRouteRule(pathname);
+        if (!rule) return true;
+        return canAny(rule.anyOf);
+    };
+
+    return {
+        hasPermission,
+        can: hasPermission,
+        canAny,
+        canAccessRoute,
+        isSuperAdmin,
+        userRole,
+        permissionSet,
+        isLoading: authLoading || !initialized,
+    };
 }

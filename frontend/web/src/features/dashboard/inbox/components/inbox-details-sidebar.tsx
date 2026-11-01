@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useMemo, useCallback } from "react";
 import { ConversationDetailItem, ConversationListItem, conversationService, TeamInboxItem, TeamInboxMemberItem } from "@/services/conversation.service"; import { membershipService, Teammate } from "@/services/membership.service";
 import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 import { Check, UserX, Search } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
 import { brandService, BrandResponse } from "@/services/brand.service";
@@ -40,7 +41,8 @@ export function InboxDetailsSidebar({
   onChangeTeamInbox,
   onSelectConversation,
 }: InboxDetailsSidebarProps) {
-  const { isSuperAdmin, userRole } = usePermissions();
+  const { can } = usePermissions();
+  const canReassignOwnership = can(PERMISSIONS.inbox.reassignOwnership);
   const [teammates, setTeammates] = useState<Teammate[]>([]);
   const [isAssigning, setIsAssigning] = useState(false);
   const [isAssignMenuOpen, setIsAssignMenuOpen] = useState(false);
@@ -169,10 +171,10 @@ export function InboxDetailsSidebar({
     (m) => m.memberId === currentAgentId || m.memberId === user?.agentId || m.memberId === currentUserId
   );
   const isInboxManager = currentUserInboxMember?.roleInInbox === "MANAGER";
-  const isTenantAdminOrOwner = isSuperAdmin || userRole === "ADMIN" || userRole === "OWNER";
+  const canReassignAcrossWorkspace = canReassignOwnership;
 
   // CHỈ Owner/Admin Workspace HOẶC Manager của Team Inbox này mới có quyền gán ca cho đồng nghiệp khác
-  const isManagerOrAdmin = isTenantAdminOrOwner || isInboxManager;
+  const isManagerOrAdmin = canReassignAcrossWorkspace || isInboxManager;
 
   const isDetailLoaded = Boolean(selectedConversation?.channelStatus || selectedConversation?.emailChannelStatus);
   const conversationBrand = isDetailLoaded
@@ -204,8 +206,7 @@ export function InboxDetailsSidebar({
 
   // Thực thi Server Search khi Owner/Admin nhập từ khóa tìm kiếm (Tên hoặc Email)
   useEffect(() => {
-    const isOwnerOrAdmin = isSuperAdmin || userRole === "OWNER" || userRole === "ADMIN";
-    if (tenantId && isOwnerOrAdmin && debouncedSearchQuery.trim().length > 0) {
+    if (tenantId && canReassignOwnership && debouncedSearchQuery.trim().length > 0) {
       setIsSearchingTeammates(true);
       membershipService
         .getTeammates(tenantId, { query: debouncedSearchQuery.trim(), limit: 10 })
@@ -222,7 +223,7 @@ export function InboxDetailsSidebar({
       setSearchResultsTeammates([]);
       setIsSearchingTeammates(false);
     }
-  }, [tenantId, debouncedSearchQuery, isSuperAdmin, userRole]);
+  }, [tenantId, debouncedSearchQuery, canReassignOwnership]);
 
   // NHÓM 1: Thành viên thuộc Inbox hiện tại (Lấy 100% từ API hòm thư chuyên biệt, tự lọc theo từ khóa nếu có)
   const currentInboxTeammates = useMemo(() => {
@@ -391,8 +392,7 @@ export function InboxDetailsSidebar({
                 currentInboxTeammates={currentInboxTeammates}
                 otherWorkspaceTeammates={otherWorkspaceTeammates}
                 isManagerOrAdmin={isManagerOrAdmin}
-                isSuperAdmin={isSuperAdmin}
-                userRole={userRole}
+                canReassignAcrossWorkspace={canReassignAcrossWorkspace}
                 isSearchingTeammates={isSearchingTeammates}
                 debouncedSearchQuery={debouncedSearchQuery}
                 onSelectAgent={handleSelectAgent}

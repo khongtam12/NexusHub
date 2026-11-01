@@ -1,5 +1,6 @@
 package iuh.fit.membershipservice.service;
 
+import iuh.fit.membershipservice.config.RoleDefaults;
 import iuh.fit.membershipservice.exception.AppException;
 import iuh.fit.membershipservice.exception.ErrorCode;
 import iuh.fit.membershipservice.model.MembershipRole;
@@ -39,7 +40,7 @@ class MemberAccessServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new MemberAccessService(memberRepository, new AuthorizationService());
+        service = new MemberAccessService(memberRepository, new AuthorizationService(new RoleDefaults()));
     }
 
     private TenantMember member(MembershipRole role, MembershipStatus status, Map<String, Object> permissions) {

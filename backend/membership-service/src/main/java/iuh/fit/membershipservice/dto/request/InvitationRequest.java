@@ -24,4 +24,9 @@ public class InvitationRequest {
     private SeatType seatType;
     private String customRoleId;
     private Map<String, Object> customPermissions;
+    /**
+     * Must be explicitly true when customPermissions are a per-member override.
+     * Normal role assignment resolves permissions from the referenced role.
+     */
+    private Boolean overrideRolePermissions;
 }

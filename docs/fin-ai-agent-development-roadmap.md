@@ -67,9 +67,20 @@ Phạm vi bảo vệ tập trung vào agent trả lời từ Knowledge. Tool th�
 > bỏ rơi, validation bắt buộc snapshot/case IDs, fail-closed cho run legacy, phục hồi
 > cancellation và chống duplicate-event requeue nóng. UI phân biệt chờ worker, đang chạy
 > và đang khôi phục; polling giảm còn 3 giây và dừng khi tab trình duyệt bị ẩn.
+>
+> Cập nhật 2026-11-01: Phase 6D-C đã có baseline do Owner duyệt, tolerance chống
+> regression, so sánh quality/Recall/MRR/nDCG, lựa chọn candidate Prompt/Policy/Knowledge
+> và kiểm tra snapshot active trong pre-flight. Một run đạt của cấu hình khác không thể
+> mở khóa LIVE. Phần tiếp theo là Phase 6D-D policy assertions, sau đó là independent judge.
 
 | Hạng mục | Trạng thái |
 |---|---|
+> Phase 6D-C hardening: every Prompt/Policy Draft edit creates a new immutable
+> revision; replacing a baseline requires an Owner reason and writes audit history.
+> Failed Golden Cases are never excluded automatically. Owner/Admin may create a new
+> Draft revision or archive an obsolete approved case with a mandatory reason, and
+> lifecycle changes are locked while a suite is pending or running.
+
 | PDF ingestion, chunking, Qdrant và OpenSearch | Đã có nền tảng |
 | Hybrid retrieval, MMR và retrieval evaluation | Đã có phần lớn |
 | Citation và ảnh lấy từ PDF | Đã có nền tảng |
@@ -77,7 +88,7 @@ Phạm vi bảo vệ tập trung vào agent trả lời từ Knowledge. Tool th�
 | Prompt/Policy version backend | Đã có |
 | UI Prompt/Policy | Đang hoàn thiện tích hợp runtime |
 | Test Lab đơn lẻ, feedback và Golden Draft | Đã có nền tảng |
-| Golden Suite chạy batch và Release Gate | Đang làm — 6D-A/B1/B2 đã có; còn baseline tolerance, policy assertions, calibrated judge và unified publish gate |
+| Golden Suite chạy batch và Release Gate | Đang làm — 6D-A/B1/B2/C đã có; còn policy assertions, calibrated judge và unified publish gate |
 | Core trace, index generation và kill switch | Đã có nền tảng, API reconstruction và UI rollback generation |
 | Shadow mode, takeover lock và canary | Chưa có |
 | Short-term memory có summary | Chưa có |

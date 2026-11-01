@@ -9,12 +9,13 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from pymongo import ASCENDING, AsyncMongoClient, DESCENDING, ReturnDocument
+from pymongo import ASCENDING, AsyncMongoClient, DESCENDING
 from pymongo.errors import PyMongoError
 
 from app.config.settings import settings
 from app.domain.policy import PolicyRule
 from app.domain.policy import PolicyVersion, PolicyVersionStatus
+from app.infrastructure.persistence.versioning import DraftRevisionConflictError
 
 _client = AsyncMongoClient(settings.mongo_uri_trace)
 _collection = _client.get_default_database().get_collection("policy_versions")
@@ -79,6 +80,7 @@ async def create_draft(
     created_by: str,
     note: str | None = None,
     rollback_of: UUID | None = None,
+    revision_of: UUID | None = None,
 ) -> PolicyVersion:
     latest = await _collection.find_one(
         {"tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id)}, sort=[("version", DESCENDING)]
@@ -88,14 +90,19 @@ async def create_draft(
         id=uuid4(), tenant_id=tenant_id, bot_version_id=bot_version_id,
         version=(int(latest["version"]) + 1) if latest else 1,
         status=PolicyVersionStatus.DRAFT, rules=rules, note=note,
-        created_by=created_by, updated_by=created_by, created_at=now, updated_at=now, rollback_of=rollback_of,
+        created_by=created_by, updated_by=created_by, created_at=now, updated_at=now,
+        rollback_of=rollback_of, revision_of=revision_of,
     )
     await _collection.insert_one(record.model_dump(mode="json"))
     await _record_audit(
         tenant_id=tenant_id, bot_version_id=bot_version_id,
-        action="ROLLBACK_DRAFT_CREATED" if rollback_of else "DRAFT_CREATED",
+        action=(
+            "ROLLBACK_DRAFT_CREATED" if rollback_of
+            else "DRAFT_REVISED" if revision_of
+            else "DRAFT_CREATED"
+        ),
         resource_id=record.id, actor=created_by, reason=note,
-        previous_id=str(rollback_of) if rollback_of else None,
+        previous_id=str(rollback_of or revision_of) if (rollback_of or revision_of) else None,
     )
     return record
 
@@ -103,17 +110,35 @@ async def create_draft(
 async def replace_draft(
     tenant_id: UUID, bot_version_id: UUID, policy_version_id: UUID, rules: list[PolicyRule], note: str | None, updated_by: str,
 ) -> PolicyVersion | None:
-    document = await _collection.find_one_and_update(
-        {"id": str(policy_version_id), "tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id), "status": "DRAFT"},
+    source = await _collection.find_one({
+        "id": str(policy_version_id), "tenant_id": str(tenant_id),
+        "bot_version_id": str(bot_version_id), "status": "DRAFT",
+    })
+    if source is None:
+        return None
+    revision = await create_draft(
+        tenant_id, bot_version_id, rules, updated_by, note,
+        revision_of=policy_version_id,
+    )
+    result = await _collection.update_one(
+        {
+            "id": str(policy_version_id), "tenant_id": str(tenant_id),
+            "bot_version_id": str(bot_version_id), "status": "DRAFT",
+        },
         {"$set": {
-            "rules": [rule.model_dump(mode="json") for rule in rules],
-            "note": note,
+            "status": PolicyVersionStatus.ARCHIVED.value,
+            "superseded_by": str(revision.id),
             "updated_by": updated_by,
             "updated_at": _now(),
         }},
-        return_document=ReturnDocument.AFTER,
     )
-    return _model(document) if document else None
+    if result.modified_count != 1:
+        await _collection.update_one(
+            {"id": str(revision.id)},
+            {"$set": {"status": PolicyVersionStatus.ARCHIVED.value}},
+        )
+        raise DraftRevisionConflictError("Policy draft was already revised by another user")
+    return revision
 
 
 async def publish(tenant_id: UUID, bot_version_id: UUID, policy_version_id: UUID, actor: str) -> PolicyVersion | None:

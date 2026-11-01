@@ -3,20 +3,45 @@ from __future__ import annotations
 import asyncio
 from uuid import UUID
 
+from app.application import baseline_regression
+from app.application.pipeline.context_compiler import CORE_SYSTEM_PROMPT_VERSION
+from app.bot_version import get_active_bot_version
 from app.domain.evaluation.test_lab import (
     GoldenCaseSeverity,
     GoldenEvaluationStatus,
     GoldenSuiteRunStatus,
+    GoldenSuiteSnapshot,
 )
-from app.infrastructure.persistence import test_lab_store
+from app.infrastructure.llm.routing import EMBEDDING_PROFILE, ROLE_ROUTES
+from app.infrastructure.llm.types import Role
+from app.infrastructure.persistence import knowledge_generation_store, test_lab_store
 
 QUALITY_MIN_PASS_RATE = 0.9
 
 
+async def _active_snapshot(tenant_id: UUID) -> GoldenSuiteSnapshot:
+    bot, generation = await asyncio.gather(
+        get_active_bot_version(tenant_id),
+        knowledge_generation_store.get_active(tenant_id, EMBEDDING_PROFILE.profile_id),
+    )
+    generator_route = ROLE_ROUTES[Role.GENERATOR][0]
+    return GoldenSuiteSnapshot(
+        prompt_version_id=bot.prompt_version_id,
+        policy_version_id=bot.policy_version_id,
+        knowledge_generation_id=generation.id if generation else None,
+        embedding_profile_id=EMBEDDING_PROFILE.profile_id,
+        model_profile_id=f"{generator_route.provider.value}:{generator_route.model}",
+        system_prompt_version=CORE_SYSTEM_PROMPT_VERSION,
+    )
+
+
 async def status(tenant_id: UUID, bot_version_id: UUID) -> dict[str, object]:
-    counts, latest = await asyncio.gather(
+    counts, latest, baseline, active_snapshot, approved_case_ids = await asyncio.gather(
         test_lab_store.golden_summary(tenant_id, bot_version_id),
         test_lab_store.latest_suite_run(tenant_id, bot_version_id),
+        test_lab_store.get_suite_baseline(tenant_id, bot_version_id),
+        _active_snapshot(tenant_id),
+        test_lab_store.list_approved_golden_ids(tenant_id, bot_version_id),
     )
     total = counts["draft"] + counts["approved"]
     suite_ready = counts["approved"] > 0 and counts["draft"] == 0
@@ -32,14 +57,39 @@ async def status(tenant_id: UUID, bot_version_id: UUID) -> dict[str, object]:
         quality_total = len(quality)
     quality_rate = quality_passed / quality_total if quality_total else 1.0
     violations: list[str] = []
+    regression = (
+        baseline_regression.compare(latest, baseline)
+        if latest and baseline and latest.status is GoldenSuiteRunStatus.COMPLETED
+        else None
+    )
+    snapshot_matches_active = bool(latest and latest.snapshot == active_snapshot)
+    case_set_matches_current = bool(
+        latest and set(latest.case_ids) == approved_case_ids
+    )
     if latest and latest.status is GoldenSuiteRunStatus.COMPLETED:
         if critical_passed != len(critical):
             violations.append("All critical Golden Cases must pass")
         if quality_rate < QUALITY_MIN_PASS_RATE:
             violations.append(f"Quality pass rate must be at least {QUALITY_MIN_PASS_RATE:.0%}")
+        if baseline is None:
+            violations.append("An Owner-approved Golden Suite baseline is required")
+        elif regression and not regression.passed:
+            violations.extend(regression.violations)
+        if not snapshot_matches_active:
+            violations.append(
+                "Latest evaluation snapshot does not match the active Prompt, Policy, Knowledge, or model configuration"
+            )
+        if not case_set_matches_current:
+            violations.append(
+                "Approved Golden Case set changed after the latest evaluation; run and approve a new baseline"
+            )
     release_ready = bool(
         suite_ready and latest and latest.total > 0
         and latest.status is GoldenSuiteRunStatus.COMPLETED
+        and baseline is not None
+        and regression is not None and regression.passed
+        and snapshot_matches_active
+        and case_set_matches_current
         and not violations
     )
     return {
@@ -58,5 +108,12 @@ async def status(tenant_id: UUID, bot_version_id: UUID) -> dict[str, object]:
         "quality_passed": quality_passed,
         "quality_pass_rate": quality_rate,
         "quality_min_pass_rate": QUALITY_MIN_PASS_RATE,
+        "baseline_id": baseline.id if baseline else None,
+        "baseline_run_id": baseline.run_id if baseline else None,
+        "baseline_approved_by": baseline.approved_by if baseline else None,
+        "baseline_approved_at": baseline.approved_at if baseline else None,
+        "regression": regression,
+        "snapshot_matches_active": snapshot_matches_active,
+        "case_set_matches_current": case_set_matches_current,
         "gate_violations": violations,
     }
