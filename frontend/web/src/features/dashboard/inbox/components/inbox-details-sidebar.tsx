@@ -54,7 +54,7 @@ export function InboxDetailsSidebar({
   useEffect(() => {
     if (tenantId) {
       membershipService
-        .getTeammates(tenantId)
+        .getTeammates(tenantId, { limit: 100 })
         .then((res) => {
           setTeammates(res || []);
         })
