@@ -142,3 +142,51 @@ Recovery controls:
 - `GOLDEN_SUITE_PENDING_STALE_SECONDS`: grace period before a pending job is stale;
 - `GOLDEN_SUITE_RECOVERY_RETRY_SECONDS`: cooldown before another republish attempt;
 - `GOLDEN_SUITE_RECOVERY_BATCH_SIZE`: maximum jobs inspected per scan.
+
+## Phase 6D-C: approved baseline and candidate regression
+
+An Owner may explicitly promote a completed, passing run to the tenant's approved
+baseline. The baseline stores the immutable case IDs, component snapshot, absolute
+gate, retrieval metrics, configured tolerances, approval actor, and approval time.
+It is never replaced automatically by a later run.
+
+Each completed run is compared with that baseline on quality pass rate, Recall@K,
+MRR@K, and nDCG@K. A changed case set is reported as non-comparable, critical and
+absolute quality gates still apply, and any metric drop beyond its approved tolerance
+blocks release readiness.
+
+`POST /golden-cases/runs` accepts optional `prompt_version_id`,
+`policy_version_id`, and `knowledge_generation_id`. Selected candidate versions are
+validated for the tenant and frozen into the run snapshot before the RabbitMQ event is
+published. Omitting a field preserves the previous behavior and selects the active
+version. Archived Prompt/Policy and failed Knowledge generations are rejected.
+
+The active release pre-flight also requires the latest passing run snapshot to equal
+the current active Prompt, Policy, Knowledge, embedding, generator model, and Core
+System Prompt versions. This prevents evidence from one candidate from unlocking
+customer-visible traffic for another configuration.
+
+Additional endpoints:
+
+- `GET /golden-cases/baseline`: inspect the active approved baseline;
+- `GET /golden-cases/baseline/history`: inspect immutable baseline replacement audit records;
+- `POST /golden-cases/runs/by-id/{runId}/baseline`: Owner-only baseline approval;
+- `POST /golden-cases/{goldenId}/return-to-draft`: create a new Draft revision and archive the approved source;
+- `POST /golden-cases/{goldenId}/archive`: remove an obsolete approved case from future suites while preserving history.
+
+Replacing an existing baseline requires a reason. Editing a Prompt or Policy Draft
+does not overwrite its MongoDB document: the service inserts a new numbered Draft,
+sets `revision_of`, and archives the previous Draft with `superseded_by`. This makes a
+candidate snapshot reproducible even when another administrator continues editing.
+
+A failed evaluation result never automatically removes its Golden Case. Owner/Admin
+must either fix the product until the approved expectation passes, create a new Draft
+revision when the expectation is wrong, or archive the case with an audit reason when
+the business scenario is obsolete. Golden Case lifecycle changes are blocked while a
+suite is `PENDING` or `RUNNING`, so an executing job cannot lose its pinned case set.
+
+The Golden Suite UI exposes baseline audit through a lazy-loaded **View history**
+drawer. It presents the initial approval or replacement event, actor, timestamp,
+previous and new run, business reason, and accepted quality-drop change. Opening Test
+Lab does not fetch this ledger; the request is made only when the user opens or
+refreshes it.

@@ -25,6 +25,7 @@ class TestLabFeedback(str, Enum):
 class GoldenCaseStatus(str, Enum):
     DRAFT = "DRAFT"
     APPROVED = "APPROVED"
+    ARCHIVED = "ARCHIVED"
 
 
 class GoldenEvaluationStatus(str, Enum):
@@ -179,6 +180,11 @@ class GoldenCase(BaseModel):
     updated_at: datetime | None = None
     approved_by: str | None = None
     approved_at: datetime | None = None
+    revision_of: UUID | None = None
+    superseded_by: UUID | None = None
+    status_reason: str | None = None
+    status_changed_by: str | None = None
+    status_changed_at: datetime | None = None
 
     @model_validator(mode="before")
     @classmethod
@@ -236,6 +242,35 @@ class GoldenSuiteMetrics(BaseModel):
     ndcg_at_k: float = 0.0
 
 
+class GoldenSuiteTolerance(BaseModel):
+    """Maximum accepted drop from an explicitly approved baseline."""
+
+    quality_pass_rate: float = Field(default=0.02, ge=0.0, le=1.0)
+    recall_at_k: float = Field(default=0.02, ge=0.0, le=1.0)
+    mrr_at_k: float = Field(default=0.02, ge=0.0, le=1.0)
+    ndcg_at_k: float = Field(default=0.02, ge=0.0, le=1.0)
+
+
+class GoldenMetricRegression(BaseModel):
+    baseline: float
+    candidate: float
+    drop: float
+    max_drop: float
+    passed: bool
+
+
+class GoldenSuiteRegression(BaseModel):
+    baseline_id: UUID
+    baseline_run_id: UUID
+    comparable_suite: bool = True
+    passed: bool = False
+    quality_pass_rate: GoldenMetricRegression
+    recall_at_k: GoldenMetricRegression
+    mrr_at_k: GoldenMetricRegression
+    ndcg_at_k: GoldenMetricRegression
+    violations: list[str] = Field(default_factory=list)
+
+
 class GoldenSuiteGate(BaseModel):
     passed: bool = False
     critical_total: int = 0
@@ -256,6 +291,38 @@ class GoldenSuiteSnapshot(BaseModel):
     system_prompt_version: str
 
 
+class GoldenSuiteBaseline(BaseModel):
+    """Owner-approved release evidence. It changes only through explicit approval."""
+
+    id: UUID
+    tenant_id: UUID
+    bot_version_id: UUID
+    run_id: UUID
+    case_ids: list[UUID] = Field(default_factory=list)
+    snapshot: GoldenSuiteSnapshot
+    metrics: GoldenSuiteMetrics
+    gate: GoldenSuiteGate
+    tolerance: GoldenSuiteTolerance = Field(default_factory=GoldenSuiteTolerance)
+    approved_by: str
+    approved_at: datetime
+    note: str | None = None
+
+
+class GoldenSuiteBaselineAudit(BaseModel):
+    id: UUID
+    tenant_id: UUID
+    bot_version_id: UUID
+    previous_baseline_id: UUID | None = None
+    new_baseline_id: UUID
+    previous_run_id: UUID | None = None
+    new_run_id: UUID
+    previous_tolerance: GoldenSuiteTolerance | None = None
+    new_tolerance: GoldenSuiteTolerance
+    reason: str | None = None
+    changed_by: str
+    changed_at: datetime
+
+
 class GoldenSuiteRun(BaseModel):
     id: UUID
     tenant_id: UUID
@@ -269,6 +336,7 @@ class GoldenSuiteRun(BaseModel):
     results: list[GoldenCaseEvaluation] = Field(default_factory=list)
     metrics: GoldenSuiteMetrics = Field(default_factory=GoldenSuiteMetrics)
     gate: GoldenSuiteGate = Field(default_factory=GoldenSuiteGate)
+    regression: GoldenSuiteRegression | None = None
     snapshot: GoldenSuiteSnapshot | None = None
     case_ids: list[UUID] = Field(default_factory=list)
     attempt: int = 0

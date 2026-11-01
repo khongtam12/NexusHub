@@ -133,6 +133,7 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/fin-ai/prompt-versions/{versionId}/rollback", "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/policy-versions/{versionId}/publish", "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/policy-versions/{versionId}/rollback", "automation:release_agent"),
+            rule(HttpMethod.POST, "/api/v1/fin-ai/test-lab/golden-cases/runs/by-id/{runId}/baseline", "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/test-lab/**", "automation:manage_agent"),
             rule(HttpMethod.PUT, "/api/v1/fin-ai/**", "automation:manage_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/**", "automation:manage_agent"),

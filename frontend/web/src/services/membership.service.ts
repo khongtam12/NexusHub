@@ -301,6 +301,18 @@ class MembershipService {
     return response.data;
   }
 
+  async resolveTeammates(tenantId: string, actorIds: string[]): Promise<Teammate[]> {
+    const uniqueIds = Array.from(new Set(actorIds.filter(Boolean))).slice(0, 100);
+    if (!tenantId || uniqueIds.length === 0) return [];
+    const response = await apiClient.get<Teammate[]>(`/member/tenant/${tenantId}`, {
+      params: {
+        actorIds: uniqueIds.join(","),
+        limit: uniqueIds.length,
+      },
+    });
+    return response.data;
+  }
+
   async getPendingInvitations(tenantId: string, agentId?: string): Promise<PendingInvitation[]> {
     const query = agentId ? `?agentId=${encodeURIComponent(agentId)}` : "";
     const response = await apiClient.get<PendingInvitation[]>(

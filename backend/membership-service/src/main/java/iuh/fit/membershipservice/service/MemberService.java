@@ -23,6 +23,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -103,9 +104,25 @@ public class MemberService {
             String alias,
             int limit) {
 
+        return getTeammatesByTenant(
+                tenantId, query, status, seatType, copilotAccess, alias, limit, Set.of());
+    }
+
+    public List<TeammateResponse> getTeammatesByTenant(
+            String tenantId,
+            String query,
+            MembershipStatus status,
+            SeatType seatType,
+            String copilotAccess,
+            String alias,
+            int limit,
+            Set<String> actorIds) {
+
         List<TenantMember> members = memberRepository.findByTenantId(tenantId);
 
         return members.stream()
+                .filter(m -> actorIds == null || actorIds.isEmpty()
+                        || actorIds.contains(m.getId()) || actorIds.contains(m.getUserId()))
                 // 1. Lọc theo Status
                 .filter(m -> status == null || m.getStatus() == status)
                 // 2. Lọc theo SeatType

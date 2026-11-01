@@ -184,9 +184,14 @@ export function PolicyView({ onOpenTestLab }: PolicyViewProps) {
         ? await finAiTestLabService.updatePolicy(selectedId, sanitizedRules, note.trim() || undefined)
         : await finAiTestLabService.createPolicy(sanitizedRules, note.trim() || undefined);
 
-      setVersions((items) => [result, ...items.filter((item) => item.id !== result.id)]);
+      const refreshed = await finAiTestLabService.listPolicyVersions();
+      setVersions(refreshed);
       choose(result);
-      toast.success("Đã lưu bản nháp Policy thành công.");
+      toast.success(
+        selectedId
+          ? `Đã tạo Policy revision v${result.version}; revision trước được lưu trong lịch sử.`
+          : "Đã lưu bản nháp Policy thành công."
+      );
     } catch {
       toast.error("Không thể lưu Policy. Yêu cầu quyền Owner hoặc Admin workspace.");
     } finally {

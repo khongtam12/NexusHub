@@ -113,9 +113,14 @@ export function InstructionsView({ onOpenTestLab }: InstructionsViewProps) {
             note.trim() || undefined
           );
 
-      setVersions((items) => [version, ...items.filter((item) => item.id !== version.id)]);
+      const refreshed = await finAiTestLabService.listPromptVersions();
+      setVersions(refreshed);
       selectVersion(version);
-      toast.success("Đã lưu Prompt bản nháp thành công.");
+      toast.success(
+        selectedId
+          ? `Đã tạo Prompt revision v${version.version}; revision trước được lưu trong lịch sử.`
+          : "Đã lưu Prompt bản nháp thành công."
+      );
     } catch {
       toast.error("Không thể lưu Prompt. Yêu cầu quyền Owner hoặc Admin workspace.");
     } finally {
