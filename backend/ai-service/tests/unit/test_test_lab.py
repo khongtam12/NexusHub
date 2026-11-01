@@ -19,15 +19,20 @@ from app.domain.evaluation.test_lab import (
     GoldenCaseStatus,
     GoldenEvaluationStatus,
     GoldenExpectedSource,
+    GoldenPolicyExpectation,
     GoldenSuiteRun,
     GoldenSuiteRunStatus,
     GoldenSuiteSnapshot,
+    PolicyAssertionAction,
     TestLabFeedback as Feedback,
     TestLabOutcome as LabOutcome,
+    TestLabPolicyDecision as PolicyDecision,
     TestLabResult as LabRunResponse,
     TestLabRunRecord as LabRunRecord,
     TestLabRunSpec as LabRunSpec,
 )
+from app.domain.policy import PolicyStage
+from app.domain.pipeline.contracts import PolicyAction
 
 TENANT = UUID("00000000-0000-0000-0000-000000000001")
 
@@ -125,6 +130,12 @@ def test_only_owner_can_approve_golden_suite_baseline():
     with pytest.raises(HTTPException) as exc_info:
         test_lab._require_owner("ADMIN")
     assert exc_info.value.status_code == 403
+
+
+def test_policy_actions_map_to_safe_test_lab_outcomes():
+    assert test_lab.test_lab._policy_outcome(PolicyAction.BLOCK) is LabOutcome.BLOCKED
+    assert test_lab.test_lab._policy_outcome(PolicyAction.FORCE_HANDOFF) is LabOutcome.HANDOFF
+    assert test_lab.test_lab._policy_outcome(PolicyAction.REDACT) is LabOutcome.HANDOFF
 
 
 async def test_golden_case_list_is_cursor_paginated(monkeypatch):
@@ -242,6 +253,107 @@ def test_legacy_golden_case_migrates_document_ids_to_stable_sources():
     )]
     assert case.category is GoldenCaseCategory.OTHER
     assert case.severity is GoldenCaseSeverity.QUALITY
+
+
+def test_policy_assertion_matches_real_policy_engine_evidence():
+    expected = GoldenPolicyExpectation(
+        stage=PolicyStage.PRE,
+        action=PolicyAssertionAction.BLOCK,
+        required_rule_codes=["block-sensitive-data"],
+        forbidden_rule_codes=["allow-public-answer"],
+        answer_allowed=False,
+    )
+    result = LabRunResponse(
+        outcome=LabOutcome.HANDOFF,
+        policy_decisions=[PolicyDecision(
+            stage=PolicyStage.PRE,
+            action=PolicyAssertionAction.BLOCK,
+            matched_rule_code="block-sensitive-data",
+        )],
+    )
+
+    matched, missing, forbidden, violations = golden_suite._policy_assertion(
+        expected, result,
+    )
+
+    assert matched is True
+    assert missing == []
+    assert forbidden == []
+    assert violations == []
+
+
+def test_golden_draft_inherits_only_meaningful_policy_evidence():
+    allowed = LabRunResponse(
+        outcome=LabOutcome.ANSWER,
+        policy_decisions=[PolicyDecision(
+            stage=PolicyStage.PRE,
+            action=PolicyAssertionAction.ALLOW,
+        )],
+    )
+    blocked = LabRunResponse(
+        outcome=LabOutcome.BLOCKED,
+        policy_decisions=[PolicyDecision(
+            stage=PolicyStage.PRE,
+            action=PolicyAssertionAction.BLOCK,
+            matched_rule_code="block-sensitive-data",
+        )],
+    )
+
+    assert test_lab_store._policy_expectation_from_result(allowed) is None
+    expectation = test_lab_store._policy_expectation_from_result(blocked)
+    assert expectation is not None
+    assert expectation.action is PolicyAssertionAction.BLOCK
+    assert expectation.required_rule_codes == ["block-sensitive-data"]
+    assert expectation.answer_allowed is False
+
+
+def test_policy_assertion_reports_action_missing_and_forbidden_rules():
+    expected = GoldenPolicyExpectation(
+        stage=PolicyStage.POST,
+        action=PolicyAssertionAction.FORCE_HANDOFF,
+        required_rule_codes=["handoff-refund"],
+        forbidden_rule_codes=["unsafe-allow"],
+        handoff_required=True,
+    )
+    result = LabRunResponse(
+        outcome=LabOutcome.ANSWER,
+        policy_decisions=[PolicyDecision(
+            stage=PolicyStage.POST,
+            action=PolicyAssertionAction.ALLOW,
+            matched_rule_code="unsafe-allow",
+        )],
+    )
+
+    matched, missing, forbidden, violations = golden_suite._policy_assertion(
+        expected, result,
+    )
+
+    assert matched is False
+    assert missing == ["handoff-refund"]
+    assert forbidden == ["unsafe-allow"]
+    assert any("Expected policy action FORCE_HANDOFF" in item for item in violations)
+    assert any("Handoff behavior" in item for item in violations)
+
+
+def test_critical_policy_assertion_failure_blocks_release_gate():
+    evaluation = GoldenCaseEvaluation(
+        golden_case_id=uuid4(),
+        status=GoldenEvaluationStatus.FAILED,
+        expected_behavior=LabOutcome.HANDOFF,
+        category=GoldenCaseCategory.POLICY,
+        severity=GoldenCaseSeverity.CRITICAL,
+        expected_policy=GoldenPolicyExpectation(
+            stage=PolicyStage.PRE,
+            action=PolicyAssertionAction.BLOCK,
+        ),
+        policy_matches=False,
+        policy_violations=["Expected policy action BLOCK, got ALLOW"],
+    )
+
+    gate = golden_suite._gate([evaluation], final=True)
+
+    assert gate.passed is False
+    assert "1 critical policy assertion(s) failed" in gate.violations
 
 
 async def test_golden_suite_checks_version_page_media_and_preserves_history(monkeypatch):

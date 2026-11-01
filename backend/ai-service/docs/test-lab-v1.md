@@ -190,3 +190,19 @@ drawer. It presents the initial approval or replacement event, actor, timestamp,
 previous and new run, business reason, and accepted quality-drop change. Opening Test
 Lab does not fetch this ledger; the request is made only when the user opens or
 refreshes it.
+
+## Phase 6D-D: deterministic policy assertions
+
+Sandbox results persist the decisions emitted by the real Policy Engine for each
+evaluated stage: action, stage, and the winning rule code. Golden Drafts may attach an
+optional policy expectation containing the expected stage/action, required and
+forbidden rule codes, answer permission, and handoff requirement. Legacy cases without
+an expectation remain valid and skip this check.
+
+The Golden Suite compares that expectation with persisted policy evidence; it never
+infers policy compliance from answer text. Missing stages, action mismatches, missing
+required rules, forbidden matches, answer-permission mismatches, and handoff mismatches
+are recorded on the case evaluation. A mismatch fails the case, and a critical policy
+assertion failure explicitly blocks the release gate. Policy `BLOCK` maps to a blocked
+Test Lab outcome, while `FORCE_HANDOFF` maps to handoff. `REDACT` remains fail-closed to
+handoff until the runtime policy engine can return transformed text.

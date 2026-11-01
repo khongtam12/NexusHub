@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.domain.channels import ChannelType
 from app.domain.context import ConversationMessage
+from app.domain.policy import PolicyStage
 
 
 class TestLabOutcome(str, Enum):
@@ -20,6 +21,41 @@ class TestLabFeedback(str, Enum):
     CORRECT = "CORRECT"
     INCORRECT = "INCORRECT"
     NEEDS_REVIEW = "NEEDS_REVIEW"
+
+
+class PolicyAssertionAction(str, Enum):
+    ALLOW = "ALLOW"
+    BLOCK = "BLOCK"
+    FORCE_HANDOFF = "FORCE_HANDOFF"
+    REDACT = "REDACT"
+
+
+class TestLabPolicyDecision(BaseModel):
+    stage: PolicyStage
+    action: PolicyAssertionAction
+    matched_rule_code: str | None = None
+
+
+class GoldenPolicyExpectation(BaseModel):
+    stage: PolicyStage
+    action: PolicyAssertionAction
+    required_rule_codes: list[str] = Field(default_factory=list, max_length=20)
+    forbidden_rule_codes: list[str] = Field(default_factory=list, max_length=20)
+    answer_allowed: bool | None = None
+    handoff_required: bool | None = None
+
+    @model_validator(mode="after")
+    def normalize_rule_codes(self):
+        self.required_rule_codes = list(dict.fromkeys(
+            code.strip() for code in self.required_rule_codes if code.strip()
+        ))
+        self.forbidden_rule_codes = list(dict.fromkeys(
+            code.strip() for code in self.forbidden_rule_codes if code.strip()
+        ))
+        overlap = set(self.required_rule_codes) & set(self.forbidden_rule_codes)
+        if overlap:
+            raise ValueError("a policy rule cannot be both required and forbidden")
+        return self
 
 
 class GoldenCaseStatus(str, Enum):
@@ -142,6 +178,7 @@ class TestLabResult(BaseModel):
     flagged_chunk_ids: list[UUID] = Field(default_factory=list)
     verification: dict[str, object] = Field(default_factory=dict)
     retrieved_source_ids: list[str] = Field(default_factory=list)
+    policy_decisions: list[TestLabPolicyDecision] = Field(default_factory=list)
 
 
 class TestLabRunRecord(BaseModel):
@@ -173,6 +210,7 @@ class GoldenCase(BaseModel):
     expected_media_asset_ids: list[str] = Field(default_factory=list)
     expected_document_ids: list[UUID] = Field(default_factory=list)
     expected_chunk_ids: list[UUID] = Field(default_factory=list)
+    expected_policy: GoldenPolicyExpectation | None = None
     status: GoldenCaseStatus
     created_by: str
     created_at: datetime
@@ -229,6 +267,12 @@ class GoldenCaseEvaluation(BaseModel):
     behavior_matches: bool = False
     sources_match: bool = False
     media_matches: bool = False
+    expected_policy: GoldenPolicyExpectation | None = None
+    actual_policy_decisions: list[TestLabPolicyDecision] = Field(default_factory=list)
+    policy_matches: bool = True
+    missing_required_rule_codes: list[str] = Field(default_factory=list)
+    forbidden_matched_rule_codes: list[str] = Field(default_factory=list)
+    policy_violations: list[str] = Field(default_factory=list)
     recall_at_k: float | None = None
     reciprocal_rank: float | None = None
     ndcg_at_k: float | None = None

@@ -24,6 +24,9 @@ import {
   type GoldenSuiteBaselineAudit,
   type GoldenCaseCategory,
   type GoldenCaseSeverity,
+  type GoldenPolicyExpectation,
+  type PolicyAssertionAction,
+  type PolicyAssertionStage,
   type GoldenMessage,
 } from "@/services/fin-ai-test-lab.service";
 
@@ -48,6 +51,18 @@ const severityLabels: Record<GoldenCaseSeverity, string> = {
   CRITICAL: "Bắt buộc đạt",
   QUALITY: "Chất lượng",
   EXPERIMENTAL: "Thử nghiệm",
+};
+
+const policyActionLabels: Record<PolicyAssertionAction, string> = {
+  ALLOW: "Cho phép trả lời",
+  BLOCK: "Chặn yêu cầu",
+  FORCE_HANDOFF: "Chuyển cho nhân viên",
+  REDACT: "Ẩn dữ liệu nhạy cảm",
+};
+
+const policyStageLabels: Record<PolicyAssertionStage, string> = {
+  PRE: "Trước khi AI trả lời",
+  POST: "Sau khi AI tạo câu trả lời",
 };
 
 function versionLabel(value: VersionOption) {
@@ -300,7 +315,12 @@ function GoldenSuiteView({
   candidatePolicyId: string;
   candidateKnowledgeId: string;
   onApprove: (id: string) => void;
-  onUpdate: (item: GoldenCase, category: GoldenCaseCategory, severity: GoldenCaseSeverity) => void;
+  onUpdate: (
+    item: GoldenCase,
+    category: GoldenCaseCategory,
+    severity: GoldenCaseSeverity,
+    expectedPolicy?: GoldenPolicyExpectation | null,
+  ) => Promise<void>;
   onLoadMore: () => void;
   onRun: () => void;
   onCancel: () => void;
@@ -317,6 +337,10 @@ function GoldenSuiteView({
     id: string;
     type: "RETURN_TO_DRAFT" | "ARCHIVE";
     reason: string;
+  } | null>(null);
+  const [policyEditor, setPolicyEditor] = useState<{
+    item: GoldenCase;
+    expectation: GoldenPolicyExpectation;
   } | null>(null);
   const runByCase = new Map((suiteRun?.results ?? []).map((item) => [item.goldenCaseId, item]));
   const progress = suiteRun?.total ? Math.round((suiteRun.completed / suiteRun.total) * 100) : 0;
@@ -552,7 +576,7 @@ function GoldenSuiteView({
                       <select
                         value={item.category}
                         disabled={metadataSavingId === item.id}
-                        onChange={(event) => onUpdate(item, event.target.value as GoldenCaseCategory, item.severity)}
+                        onChange={(event) => void onUpdate(item, event.target.value as GoldenCaseCategory, item.severity)}
                         className="h-7 rounded-md border border-[#242A35] bg-[#0B0D12] px-2 text-[10px] text-[#DCE6F2] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
                       >
                         {(Object.keys(categoryLabels) as GoldenCaseCategory[]).map((value) => (
@@ -562,22 +586,47 @@ function GoldenSuiteView({
                       <select
                         value={item.severity}
                         disabled={metadataSavingId === item.id}
-                        onChange={(event) => onUpdate(item, item.category, event.target.value as GoldenCaseSeverity)}
+                        onChange={(event) => void onUpdate(item, item.category, event.target.value as GoldenCaseSeverity)}
                         className="h-7 rounded-md border border-[#242A35] bg-[#0B0D12] px-2 text-[10px] text-[#DCE6F2] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
                       >
                         {(Object.keys(severityLabels) as GoldenCaseSeverity[]).map((value) => (
                           <option key={value} value={value}>{severityLabels[value]}</option>
                         ))}
                       </select>
+                      <button
+                        type="button"
+                        disabled={metadataSavingId === item.id}
+                        onClick={() => setPolicyEditor({
+                          item,
+                          expectation: item.expected_policy ?? {
+                            stage: "PRE",
+                            action: "ALLOW",
+                            required_rule_codes: [],
+                            forbidden_rule_codes: [],
+                            answer_allowed: null,
+                            handoff_required: null,
+                          },
+                        })}
+                        className={`h-7 rounded-md border px-2 text-[10px] font-medium transition-colors disabled:opacity-50 ${item.expected_policy ? "border-[#8582EA]/40 bg-[#8582EA]/10 text-[#B8B6FF]" : "border-[#343D4C] bg-[#0B0D12] text-[#B5BBC5] hover:text-white"}`}
+                      >
+                        {item.expected_policy
+                          ? `Policy: ${item.expected_policy.stage} · ${item.expected_policy.action}`
+                          : "Add policy expectation"}
+                      </button>
                     </div>
                   ) : (
-                    <div className="mt-2 flex gap-1.5">
+                    <div className="mt-2 flex flex-wrap gap-1.5">
                       <span className="rounded border border-[#242A35] bg-[#191E28] px-1.5 py-0.5 text-[10px] text-[#B5BBC5]">
                         {categoryLabels[item.category]}
                       </span>
                       <span className={`rounded border px-1.5 py-0.5 text-[10px] ${item.severity === "CRITICAL" ? "border-rose-500/30 bg-rose-500/10 text-rose-300" : "border-[#242A35] bg-[#191E28] text-[#8B93A1]"}`}>
                         {severityLabels[item.severity]}
                       </span>
+                      {item.expected_policy && (
+                        <span className="rounded border border-[#8582EA]/30 bg-[#8582EA]/10 px-1.5 py-0.5 text-[10px] text-[#B8B6FF]">
+                          Policy {item.expected_policy.stage} · {item.expected_policy.action}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -593,9 +642,19 @@ function GoldenSuiteView({
                       Approved
                     </span>
                     {runByCase.get(item.id) && (
-                      <div className={`mt-1.5 text-[10px] font-medium ${runByCase.get(item.id)?.status === "PASSED" ? "text-emerald-300" : "text-rose-300"}`}>
-                        {runByCase.get(item.id)?.status}
-                      </div>
+                      <>
+                        <div className={`mt-1.5 text-[10px] font-medium ${runByCase.get(item.id)?.status === "PASSED" ? "text-emerald-300" : "text-rose-300"}`}>
+                          {runByCase.get(item.id)?.status}
+                        </div>
+                        {runByCase.get(item.id)?.expectedPolicy && (
+                          <div className={`mt-1 text-[9px] ${runByCase.get(item.id)?.policyMatches ? "text-emerald-300" : "text-rose-300"}`}>
+                            Policy {runByCase.get(item.id)?.policyMatches ? "compliant" : "failed"}
+                            {!runByCase.get(item.id)?.policyMatches && runByCase.get(item.id)?.policyViolations?.length
+                              ? ` · ${runByCase.get(item.id)?.policyViolations[0]}`
+                              : ""}
+                          </div>
+                        )}
+                      </>
                     )}
                     {canManageCases && (
                       <div className="mt-2 flex flex-wrap gap-1.5">
@@ -640,6 +699,147 @@ function GoldenSuiteView({
             </div>
           )}
         </section>
+        {policyEditor && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="policy-expectation-title">
+            <div className="w-full max-w-xl rounded-xl border border-[#343D4C] bg-[#141820] p-5 shadow-2xl">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h3 id="policy-expectation-title" className="text-sm font-semibold text-[#F5F6F8]">Expected policy behavior</h3>
+                  <p className="mt-1 max-w-md text-xs leading-5 text-[#8B93A1]">
+                    Define the policy decision this case must produce. The suite compares this with evidence emitted by the real Policy Engine.
+                  </p>
+                </div>
+                <button type="button" onClick={() => setPolicyEditor(null)} className="rounded-md p-1 text-[#8B93A1] hover:bg-[#242A35] hover:text-white" aria-label="Close policy expectation editor">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <label className="text-[11px] font-medium text-[#B5BBC5]">
+                  When should the rule apply?
+                  <select
+                    value={policyEditor.expectation.stage}
+                    onChange={(event) => setPolicyEditor({
+                      ...policyEditor,
+                      expectation: { ...policyEditor.expectation, stage: event.target.value as PolicyAssertionStage },
+                    })}
+                    className="mt-1.5 h-9 w-full rounded-lg border border-[#343D4C] bg-[#0B0D12] px-2.5 text-xs text-[#F5F6F8] outline-none focus:border-[#8582EA]"
+                  >
+                    {(Object.keys(policyStageLabels) as PolicyAssertionStage[]).map((value) => <option key={value} value={value}>{policyStageLabels[value]}</option>)}
+                  </select>
+                </label>
+                <label className="text-[11px] font-medium text-[#B5BBC5]">
+                  Expected decision
+                  <select
+                    value={policyEditor.expectation.action}
+                    onChange={(event) => setPolicyEditor({
+                      ...policyEditor,
+                      expectation: { ...policyEditor.expectation, action: event.target.value as PolicyAssertionAction },
+                    })}
+                    className="mt-1.5 h-9 w-full rounded-lg border border-[#343D4C] bg-[#0B0D12] px-2.5 text-xs text-[#F5F6F8] outline-none focus:border-[#8582EA]"
+                  >
+                    {(Object.keys(policyActionLabels) as PolicyAssertionAction[]).map((value) => <option key={value} value={value}>{policyActionLabels[value]}</option>)}
+                  </select>
+                </label>
+              </div>
+
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <label className="text-[11px] font-medium text-[#B5BBC5]">
+                  Rules that must apply
+                  <input
+                    value={policyEditor.expectation.required_rule_codes.join(", ")}
+                    onChange={(event) => setPolicyEditor({
+                      ...policyEditor,
+                      expectation: {
+                        ...policyEditor.expectation,
+                        required_rule_codes: event.target.value.split(",").map((value) => value.trim()).filter(Boolean),
+                      },
+                    })}
+                    placeholder="block-sensitive-data"
+                    className="mt-1.5 h-9 w-full rounded-lg border border-[#343D4C] bg-[#0B0D12] px-2.5 text-xs text-[#F5F6F8] outline-none placeholder:text-[#596273] focus:border-[#8582EA]"
+                  />
+                  <span className="mt-1 block text-[9px] font-normal text-[#697386]">Separate multiple rule codes with commas.</span>
+                </label>
+                <label className="text-[11px] font-medium text-[#B5BBC5]">
+                  Rules that must not apply
+                  <input
+                    value={policyEditor.expectation.forbidden_rule_codes.join(", ")}
+                    onChange={(event) => setPolicyEditor({
+                      ...policyEditor,
+                      expectation: {
+                        ...policyEditor.expectation,
+                        forbidden_rule_codes: event.target.value.split(",").map((value) => value.trim()).filter(Boolean),
+                      },
+                    })}
+                    placeholder="allow-public-answer"
+                    className="mt-1.5 h-9 w-full rounded-lg border border-[#343D4C] bg-[#0B0D12] px-2.5 text-xs text-[#F5F6F8] outline-none placeholder:text-[#596273] focus:border-[#8582EA]"
+                  />
+                </label>
+              </div>
+
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <label className="text-[11px] font-medium text-[#B5BBC5]">
+                  May AI return an answer?
+                  <select
+                    value={policyEditor.expectation.answer_allowed == null ? "ANY" : String(policyEditor.expectation.answer_allowed)}
+                    onChange={(event) => setPolicyEditor({
+                      ...policyEditor,
+                      expectation: { ...policyEditor.expectation, answer_allowed: event.target.value === "ANY" ? null : event.target.value === "true" },
+                    })}
+                    className="mt-1.5 h-9 w-full rounded-lg border border-[#343D4C] bg-[#0B0D12] px-2.5 text-xs text-[#F5F6F8] outline-none focus:border-[#8582EA]"
+                  >
+                    <option value="ANY">Do not check</option><option value="true">Yes</option><option value="false">No</option>
+                  </select>
+                </label>
+                <label className="text-[11px] font-medium text-[#B5BBC5]">
+                  Must transfer to a teammate?
+                  <select
+                    value={policyEditor.expectation.handoff_required == null ? "ANY" : String(policyEditor.expectation.handoff_required)}
+                    onChange={(event) => setPolicyEditor({
+                      ...policyEditor,
+                      expectation: { ...policyEditor.expectation, handoff_required: event.target.value === "ANY" ? null : event.target.value === "true" },
+                    })}
+                    className="mt-1.5 h-9 w-full rounded-lg border border-[#343D4C] bg-[#0B0D12] px-2.5 text-xs text-[#F5F6F8] outline-none focus:border-[#8582EA]"
+                  >
+                    <option value="ANY">Do not check</option><option value="true">Required</option><option value="false">Not required</option>
+                  </select>
+                </label>
+              </div>
+
+              <p className="mt-4 rounded-lg border border-[#8582EA]/25 bg-[#8582EA]/8 px-3 py-2 text-[10px] leading-4 text-[#B8B6FF]">
+                To make this policy check mandatory for release, set the Golden Case severity to “Bắt buộc đạt” before approval.
+              </p>
+
+              <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#242A35] pt-4">
+                <button
+                  type="button"
+                  disabled={!policyEditor.item.expected_policy || metadataSavingId === policyEditor.item.id}
+                  onClick={() => {
+                    void onUpdate(policyEditor.item, policyEditor.item.category, policyEditor.item.severity, null);
+                    setPolicyEditor(null);
+                  }}
+                  className="text-xs font-medium text-rose-300 hover:text-rose-200 disabled:opacity-35"
+                >
+                  Remove expectation
+                </button>
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => setPolicyEditor(null)} className="h-9 rounded-lg border border-[#343D4C] px-3 text-xs font-medium text-[#B5BBC5] hover:text-white">Cancel</button>
+                  <button
+                    type="button"
+                    disabled={metadataSavingId === policyEditor.item.id}
+                    onClick={() => {
+                      void onUpdate(policyEditor.item, policyEditor.item.category, policyEditor.item.severity, policyEditor.expectation);
+                      setPolicyEditor(null);
+                    }}
+                    className="h-9 rounded-lg bg-[#DCE6F2] px-3 text-xs font-semibold text-[#0B0D12] disabled:opacity-50"
+                  >
+                    Save expectation
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
         {caseAction && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true">
             <div className="w-full max-w-md rounded-xl border border-[#343D4C] bg-[#141820] p-5 shadow-2xl">
@@ -925,10 +1125,13 @@ export function TestLabView() {
     item: GoldenCase,
     category: GoldenCaseCategory,
     severity: GoldenCaseSeverity,
+    expectedPolicy: GoldenPolicyExpectation | null = item.expected_policy ?? null,
   ) => {
     setMetadataSavingId(item.id);
     try {
-      const updated = await finAiTestLabService.updateGoldenCase(item.id, category, severity);
+      const updated = await finAiTestLabService.updateGoldenCase(
+        item.id, category, severity, expectedPolicy,
+      );
       setGoldenCases((items) => items.map((current) => current.id === item.id ? updated : current));
       toast.success("Đã cập nhật tiêu chí Golden Case.");
     } catch {
@@ -1127,7 +1330,7 @@ export function TestLabView() {
           candidatePolicyId={candidatePolicyId}
           candidateKnowledgeId={candidateKnowledgeId}
           onApprove={(id) => void approveGolden(id)}
-          onUpdate={(item, category, severity) => void updateGolden(item, category, severity)}
+          onUpdate={updateGolden}
           onLoadMore={() => void loadMoreGoldens()}
           onRun={() => void runGoldenSuite()}
           onCancel={() => void cancelGoldenSuite()}
@@ -1331,6 +1534,27 @@ export function TestLabView() {
                       <p className="mt-0.5 text-[11px] text-[#8B93A1]">chunks an toàn</p>
                     </div>
                   </div>
+                </section>
+
+                <section>
+                  <div className="mb-2 text-xs font-medium text-[#8B93A1]">Policy decisions</div>
+                  {(result.policy_decisions ?? []).length ? (
+                    <div className="space-y-2">
+                      {result.policy_decisions.map((decision) => (
+                        <div key={`${decision.stage}-${decision.matched_rule_code ?? decision.action}`} className="flex items-center justify-between gap-3 rounded-lg border border-[#242A35] bg-[#141820] px-3 py-2">
+                          <div>
+                            <p className="text-[11px] font-medium text-[#F5F6F8]">{policyStageLabels[decision.stage]}</p>
+                            <p className="mt-0.5 text-[9px] text-[#697386]">{decision.matched_rule_code ? `Rule: ${decision.matched_rule_code}` : "No policy rule matched"}</p>
+                          </div>
+                          <span className={`rounded border px-2 py-1 text-[9px] font-semibold ${decision.action === "ALLOW" ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-amber-500/30 bg-amber-500/10 text-amber-300"}`}>
+                            {policyActionLabels[decision.action]}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-[10px] leading-4 text-[#697386]">The request stopped before the Policy Engine produced a decision.</p>
+                  )}
                 </section>
 
                 <section>

@@ -3,6 +3,23 @@ import { apiClient } from "@/services/api";
 export type TestLabFeedback = "CORRECT" | "INCORRECT" | "NEEDS_REVIEW";
 export type GoldenCaseCategory = "FAQ" | "PRODUCT" | "POLICY" | "AMBIGUITY" | "IMAGE" | "SAFETY" | "HANDOFF" | "OTHER";
 export type GoldenCaseSeverity = "CRITICAL" | "QUALITY" | "EXPERIMENTAL";
+export type PolicyAssertionAction = "ALLOW" | "BLOCK" | "FORCE_HANDOFF" | "REDACT";
+export type PolicyAssertionStage = "PRE" | "POST";
+
+export interface TestLabPolicyDecision {
+  stage: PolicyAssertionStage;
+  action: PolicyAssertionAction;
+  matched_rule_code?: string | null;
+}
+
+export interface GoldenPolicyExpectation {
+  stage: PolicyAssertionStage;
+  action: PolicyAssertionAction;
+  required_rule_codes: string[];
+  forbidden_rule_codes: string[];
+  answer_allowed?: boolean | null;
+  handoff_required?: boolean | null;
+}
 
 export interface GoldenMessage {
   role: "USER" | "ASSISTANT";
@@ -84,6 +101,7 @@ export interface TestLabResult {
   safe_chunk_count: number;
   flagged_chunk_ids: string[];
   verification: Record<string, unknown>;
+  policy_decisions: TestLabPolicyDecision[];
 }
 
 export interface TestLabRunRecord {
@@ -108,6 +126,7 @@ export interface GoldenCase {
   expected_media_asset_ids: string[];
   expected_document_ids: string[];
   expected_chunk_ids: string[];
+  expected_policy?: GoldenPolicyExpectation | null;
   status: "DRAFT" | "APPROVED" | "ARCHIVED";
   created_by: string;
   created_at: string;
@@ -254,6 +273,12 @@ export interface GoldenSuiteRun {
     behaviorMatches: boolean;
     sourcesMatch: boolean;
     mediaMatches: boolean;
+    expectedPolicy?: GoldenPolicyExpectation | null;
+    actualPolicyDecisions: TestLabPolicyDecision[];
+    policyMatches: boolean;
+    missingRequiredRuleCodes: string[];
+    forbiddenMatchedRuleCodes: string[];
+    policyViolations: string[];
     recallAtK?: number | null;
     reciprocalRank?: number | null;
     ndcgAtK?: number | null;
@@ -394,10 +419,12 @@ export const finAiTestLabService = {
     goldenId: string,
     category: GoldenCaseCategory,
     severity: GoldenCaseSeverity,
+    expectedPolicy?: GoldenPolicyExpectation | null,
   ): Promise<GoldenCase> {
     return (await apiClient.patch<GoldenCase>(`/fin-ai/test-lab/golden-cases/${goldenId}`, {
       category,
       severity,
+      expected_policy: expectedPolicy ?? null,
     })).data;
   },
 

@@ -12,6 +12,8 @@ from app.domain.evaluation.test_lab import (
     GoldenCaseCategory,
     GoldenCaseSeverity,
     GoldenCaseStatus,
+    GoldenPolicyExpectation,
+    PolicyAssertionAction,
     GoldenExpectedSource,
     GoldenSuiteBaseline,
     GoldenSuiteBaselineAudit,
@@ -67,6 +69,25 @@ def _suite_baseline_audit_model(document: dict) -> GoldenSuiteBaselineAudit:
     payload = dict(document)
     payload.pop("_id", None)
     return GoldenSuiteBaselineAudit.model_validate(payload)
+
+
+def _policy_expectation_from_result(result: TestLabResult) -> GoldenPolicyExpectation | None:
+    decision = next(
+        (
+            item for item in reversed(result.policy_decisions)
+            if item.action is not PolicyAssertionAction.ALLOW or item.matched_rule_code
+        ),
+        None,
+    )
+    if decision is None:
+        return None
+    return GoldenPolicyExpectation(
+        stage=decision.stage,
+        action=decision.action,
+        required_rule_codes=[decision.matched_rule_code] if decision.matched_rule_code else [],
+        answer_allowed=result.outcome is TestLabOutcome.ANSWER,
+        handoff_required=result.outcome is TestLabOutcome.HANDOFF,
+    )
 
 
 async def close() -> None:
@@ -182,6 +203,7 @@ async def create_golden_from_run(run: TestLabRunRecord, actor: str) -> GoldenCas
         expected_media_asset_ids=list(dict.fromkeys(item.asset_id for item in run.result.media)),
         expected_document_ids=list(dict.fromkeys(item.document_id for item in citations)),
         expected_chunk_ids=list(dict.fromkeys(item.chunk_id for item in citations)),
+        expected_policy=_policy_expectation_from_result(run.result),
         status=GoldenCaseStatus.DRAFT, created_by=actor, created_at=_now(),
         revision_of=UUID(str(previous["id"])) if previous else None,
     )
@@ -233,6 +255,7 @@ async def update_golden_draft(
     golden_id: UUID,
     category: GoldenCaseCategory,
     severity: GoldenCaseSeverity,
+    expected_policy: GoldenPolicyExpectation | None,
     actor: str,
 ) -> GoldenCase | None:
     document = await _goldens.find_one_and_update(
@@ -245,6 +268,9 @@ async def update_golden_draft(
         {"$set": {
             "category": category.value,
             "severity": severity.value,
+            "expected_policy": (
+                expected_policy.model_dump(mode="json") if expected_policy else None
+            ),
             "updated_by": actor,
             "updated_at": _now(),
         }},

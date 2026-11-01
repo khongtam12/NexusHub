@@ -211,6 +211,7 @@ async def update_golden_case(
         golden_id,
         request.category,
         request.severity,
+        request.expected_policy,
         _actor(x_user_id),
     )
     if golden is None:
