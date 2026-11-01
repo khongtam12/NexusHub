@@ -8,12 +8,13 @@ export interface OfficeHoursConfig {
   startTime: string;
   endTime: string;
   timezone: string;
-  outOfOfficeMessage: string;
 }
 
 interface OfficeHoursSettingCardProps {
   config: OfficeHoursConfig;
   onChange: (config: OfficeHoursConfig) => void;
+  title?: string;
+  disabled?: boolean;
 }
 
 const WEEKDAYS = [
@@ -44,7 +45,12 @@ const TIMEZONE_OPTIONS = [
   { value: "Australia/Sydney", label: "Australia/Sydney (AEST)" },
 ];
 
-export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({ config, onChange }) => {
+export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({
+  config,
+  onChange,
+  title = "Set team office hours",
+  disabled = false,
+}) => {
   const toggleDay = (dayId: string) => {
     const updatedDays = config.days.includes(dayId)
       ? config.days.filter((d) => d !== dayId)
@@ -53,18 +59,16 @@ export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({ 
   };
 
   return (
-    <div className="rounded-xl border border-white/10 bg-[#232632] p-5 space-y-4 font-sans text-slate-100 shadow-lg">
+    <fieldset
+      disabled={disabled}
+      className="rounded-xl border border-white/10 bg-[#232632] p-5 space-y-4 font-sans text-slate-100 shadow-lg disabled:opacity-70"
+    >
       {/* Header Row */}
       <div className="flex items-center justify-between">
         <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <h4 className="text-xs font-bold text-white">Set team office hours</h4>
-            <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[9px] font-bold text-emerald-400 border border-emerald-500/30">
-              Unlocked
-            </span>
-          </div>
+          <h4 className="text-xs font-bold text-white">{title}</h4>
           <p className="text-[11px] text-slate-300 leading-relaxed">
-            Specify working hours for this team inbox to set expectations for incoming messages.
+            Specify working hours for this team inbox.
           </p>
         </div>
 
@@ -189,22 +193,8 @@ export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({ 
               </div>
             </div>
           </div>
-
-          {/* Out of Office Message Area */}
-          <div className="space-y-1.5">
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Out-of-office Auto Reply Message
-            </label>
-            <textarea
-              rows={2}
-              value={config.outOfOfficeMessage}
-              onChange={(e) => onChange({ ...config, outOfOfficeMessage: e.target.value })}
-              placeholder="We are currently away. We will respond during business hours..."
-              className="w-full rounded-xl border border-white/10 bg-[#161820] p-3 text-xs text-white placeholder-slate-500 outline-none focus:border-orange-500 transition leading-relaxed"
-            />
-          </div>
         </div>
       )}
-    </div>
+    </fieldset>
   );
 };

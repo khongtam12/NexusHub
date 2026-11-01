@@ -4,8 +4,6 @@ import React, { RefObject } from "react";
 import { TeammateSearchSection, TeammateItem } from "./teammate-search-section";
 import { AssignmentMethodSelector, AssignmentMethod } from "./assignment-method-selector";
 import { BalancedAssignmentLimitCard } from "./balanced-assignment-limit-card";
-import { OfficeHoursSettingCard, OfficeHoursConfig } from "./office-hours-setting-card";
-import { ReplyTimeSettingCard, ReplyTimeConfig } from "./reply-time-setting-card";
 
 interface TeamInboxCardProps {
   inboxName: string;
@@ -45,11 +43,6 @@ interface TeamInboxCardProps {
   onCancel: () => void;
   onSave: () => void;
   isSaving: boolean;
-  planTier: "ESSENTIAL" | "ADVANCED" | "EXPERT";
-  officeHours: OfficeHoursConfig;
-  setOfficeHours: (config: OfficeHoursConfig) => void;
-  replyTime: ReplyTimeConfig;
-  setReplyTime: (config: ReplyTimeConfig) => void;
 }
 
 export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
@@ -90,13 +83,7 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
   onCancel,
   onSave,
   isSaving,
-  planTier,
-  officeHours,
-  setOfficeHours,
-  replyTime,
-  setReplyTime,
 }) => {
-  const isPremiumUnlocked = planTier === "ADVANCED" || planTier === "EXPERT";
   return (
     <div className="rounded-xl border border-indigo-500/20 bg-[#1c1e28] p-6 md:p-7 shadow-[0_0_25px_rgba(99,102,241,0.08)] space-y-6">
       {/* Card Top Title Row */}
@@ -202,27 +189,6 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
 
           {/* SUB-CARDS THEO TỪNG THUẬT TOÁN */}
           <div className="space-y-4 pt-2">
-            {/* Sub-card 1: Set team office hours */}
-            {isPremiumUnlocked ? (
-              <OfficeHoursSettingCard config={officeHours} onChange={setOfficeHours} />
-            ) : (
-              <div className="rounded-xl border border-white/10 bg-[#232632] p-5 space-y-3">
-                <h4 className="text-xs font-bold text-white">Set team office hours</h4>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  If a conversation is assigned outside of your team's office hours, this feature shows the customer when you'll be back in their timezone. Reply times let you tell customers how quickly to expect replies during office hours.{" "}
-                  <a href="#" className="text-sky-400 hover:underline font-medium">More about office hours and reply times.</a>
-                </p>
-
-                <button
-                  type="button"
-                  onClick={onOpenPlanModal}
-                  className="flex items-center gap-2 rounded-full bg-[#d0c6f5] px-4 py-1.5 text-xs font-bold text-[#3a2d6b] hover:bg-[#b8a7f0] transition shadow"
-                >
-                  <span className="text-sm font-black">↑</span> Get the feature
-                </button>
-              </div>
-            )}
-
             {/* 🟣 METHOD: BALANCED -> Assignment Limit & Skill-based routing */}
             {assignmentMethod === "BALANCED" && (
               <BalancedAssignmentLimitCard
@@ -232,27 +198,6 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
                 setSkillRouting={setSkillRouting}
                 onOpenPlanModal={onOpenPlanModal}
               />
-            )}
-
-            {/* Sub-card 2: Set team reply time */}
-            {isPremiumUnlocked ? (
-              <ReplyTimeSettingCard config={replyTime} onChange={setReplyTime} />
-            ) : (
-              <div className="rounded-xl border border-white/10 bg-[#232632] p-5 space-y-3">
-                <h4 className="text-xs font-bold text-white">Set team reply time</h4>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  If a conversation is assigned outside of your team's office hours, this feature shows the customer when you'll be back in their timezone. Reply times let you tell customers how quickly to expect replies during office hours.{" "}
-                  <a href="#" className="text-sky-400 hover:underline font-medium">More about office hours and reply times.</a>
-                </p>
-
-                <button
-                  type="button"
-                  onClick={onOpenPlanModal}
-                  className="flex items-center gap-2 rounded-full bg-[#d0c6f5] px-4 py-1.5 text-xs font-bold text-[#3a2d6b] hover:bg-[#b8a7f0] transition shadow"
-                >
-                  <span className="text-sm font-black">↑</span> Get the feature
-                </button>
-              </div>
             )}
           </div>
 
