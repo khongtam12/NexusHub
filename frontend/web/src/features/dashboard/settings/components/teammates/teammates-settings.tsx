@@ -9,6 +9,7 @@ import { membershipService, Teammate } from "@/services/membership.service";
 import { useAuthStore } from "@/stores/auth-store";
 import { InvitedTab } from "./invited-tab";
 import { RolesTab } from "./roles-tab";
+import { Avatar } from "@/components/ui/avatar";
 
 const TABLE_COLUMNS = [
   { key: "name", label: "Name", hint: false, sortable: true },
@@ -21,28 +22,7 @@ const TABLE_COLUMNS = [
   { key: "alias", label: "Alias", hint: true, sortable: false },
 ] as const;
 
-function getInitials(name?: string): string {
-  if (!name) return "TM";
-  const parts = name.trim().split(" ");
-  if (parts.length >= 2) {
-    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-  }
-  return name.slice(0, 2).toUpperCase();
-}
-
-function getAvatarColor(id?: string): string {
-  const colors = ["#3b82f6", "#8b5cf6", "#ec4899", "#f97316", "#10b981", "#6366f1"];
-  if (!id) return colors[0];
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) {
-    hash = id.charCodeAt(i) + ((hash << 5) - hash);
-  }
-  return colors[Math.abs(hash) % colors.length];
-}
-
 function TeammateRow({ tm }: { tm: Teammate }) {
-  const initials = getInitials(tm.name);
-  const color = getAvatarColor(tm.id);
   const seatDisplay = tm.seatType === "FULL_SEAT" ? "FULL" : tm.seatType === "LITE_SEAT" ? "LITE" : "-";
   const statusDisplay = tm.status === "ACTIVE" ? "Active" : "Inactive";
 
@@ -52,20 +32,7 @@ function TeammateRow({ tm }: { tm: Teammate }) {
       <td className="px-4 py-3.5">
         <div className="flex items-center gap-3">
           <div className="relative shrink-0">
-            {tm.avatarUrl ? (
-              <img
-                src={tm.avatarUrl}
-                alt={tm.name}
-                className="h-9 w-9 rounded-full object-cover border border-white/10"
-              />
-            ) : (
-              <div
-                className="flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold text-white shadow"
-                style={{ backgroundColor: color }}
-              >
-                {initials}
-              </div>
-            )}
+            <Avatar src={tm.avatarUrl} name={tm.name} seed={tm.userId || tm.id} size={36} className="border border-white/10" />
             <span
               className={[
                 "absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#0e0f15]",

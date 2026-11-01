@@ -25,6 +25,9 @@ type Client struct {
 	userID   string
 	presence PresenceManager
 
+	sessionID string
+	tenantID  string
+
 	guest      bool
 	guestTopic string
 }
@@ -61,7 +64,7 @@ func NewGuestClient(hub *Hub, conn *websocket.Conn, userID string, presence Pres
 
 func (c *Client) subscribeAllowed(topic string) bool {
 	if !c.guest {
-		return true
+		return c.staffTopicAllowed(topic)
 	}
 	const prefix = "conversation:"
 	conversationID := strings.TrimPrefix(topic, prefix)
@@ -76,7 +79,10 @@ func (c *Client) subscribeAllowed(topic string) bool {
 }
 
 func (c *Client) typingAllowed(topic string) bool {
-	return !c.guest || (c.guestTopic != "" && topic == c.guestTopic)
+	if !c.guest {
+		return c.hub.isSubscribed(c, topic)
+	}
+	return c.guestTopic != "" && topic == c.guestTopic
 }
 
 func Upgrade(w http.ResponseWriter, r *http.Request) (*websocket.Conn, error) {
@@ -86,8 +92,10 @@ func Upgrade(w http.ResponseWriter, r *http.Request) (*websocket.Conn, error) {
 func (c *Client) ReadPump() {
 	ctx := context.Background()
 	_ = c.presence.MarkWsOnline(ctx, c.userID)
+	c.hub.trackSession(c)
 
 	defer func() {
+		c.hub.untrackSession(c)
 		_ = c.presence.ClearWsOnline(context.Background(), c.userID)
 		c.hub.removeClientAllTopics(c)
 		_ = c.conn.Close()

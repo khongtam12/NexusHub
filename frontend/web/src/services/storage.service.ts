@@ -1,8 +1,9 @@
 import { apiClient } from "./api";
 
-export interface PresignedUrlResponse {
+export interface PresignedUploadResponse {
   uploadUrl: string;
   fileUrl: string;
+  key: string;
 }
 
 export interface UploadResponse {
@@ -17,16 +18,13 @@ export class StorageService {
     folder = "chat/attachments",
     onProgress?: (percent: number) => void
   ): Promise<UploadResponse> {
-    const timestamp = Date.now();
-    const cleanFileName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
-    const key = `${folder}/${timestamp}_${cleanFileName}`;
     const contentType = file.type || "application/octet-stream";
 
-    const response = await apiClient.get<PresignedUrlResponse>(
-      `/storage/presigned-url?key=${encodeURIComponent(key)}&contentType=${encodeURIComponent(contentType)}`
+    const response = await apiClient.get<PresignedUploadResponse>(
+      `/storage/presigned-upload?folder=${encodeURIComponent(folder)}&fileName=${encodeURIComponent(file.name)}&contentType=${encodeURIComponent(contentType)}`
     );
 
-    const { uploadUrl, fileUrl } = response.data;
+    const { uploadUrl, fileUrl, key } = response.data;
 
     await new Promise<void>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -51,25 +49,6 @@ export class StorageService {
       url: fileUrl,
       fileName: file.name,
     };
-  }
-
-  async uploadFile(file: File, onProgress?: (percent: number) => void, folder?: string): Promise<UploadResponse> {
-    const formData = new FormData();
-    formData.append("file", file);
-
-    const query = folder ? `?folder=${encodeURIComponent(folder)}` : "";
-    const response = await apiClient.post<{ status: number; message: string; data: UploadResponse }>(
-      `/storage/upload${query}`,
-      formData,
-      {
-        onUploadProgress: onProgress
-          ? (event) => {
-              if (event.total) onProgress(Math.round((event.loaded / event.total) * 100));
-            }
-          : undefined,
-      }
-    );
-    return response.data.data;
   }
 }
 

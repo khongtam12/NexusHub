@@ -49,6 +49,8 @@ class ConversationChannelScopingTest {
     private TeamInboxRepository teamInboxRepository;
     @Mock
     private TeamInboxChannelMappingRepository teamInboxChannelMappingRepository;
+    @Mock
+    private ConversationTransitionRecorder transitionRecorder;
 
     @InjectMocks
     private ConversationService conversationService;

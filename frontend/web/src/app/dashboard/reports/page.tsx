@@ -1,11 +1,10 @@
-import { RoutePlaceholder } from "@/components/shell/route-placeholder";
+import { Suspense } from "react";
+import { ReportsPage } from "@/features/dashboard/reports/reports-page";
 
-export default function ReportsPage() {
+export default function Page() {
   return (
-    <RoutePlaceholder
-      eyebrow="Reports"
-      title="Monitor support quality and team performance"
-      description="Use this route for metrics, charts, and trends once the backend data is wired in."
-    />
+    <Suspense fallback={null}>
+      <ReportsPage />
+    </Suspense>
   );
 }

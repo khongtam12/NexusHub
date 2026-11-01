@@ -3,6 +3,7 @@
 import { ConversationDetailItem, conversationService } from "@/services/conversation.service";
 import { messageService } from "@/services/message.service";
 import { Button } from "antd";
+import { Avatar } from "@/components/ui/avatar";
 
 interface ChannelBadge {
   icon: string;
@@ -70,13 +71,19 @@ export function ChatHeader({
         {presenceEnabled && viewerAgents.length > 0 && (
           <div className="flex items-center -space-x-1.5 overflow-hidden pr-2 border-r border-white/5 mr-1 py-1">
             {viewerAgents.map((agent) => (
-              <img
+              <span
                 key={agent?.id}
-                src={agent?.avatarUrl || "/default-avatar.png"}
-                alt={agent?.name}
                 title={`${agent?.name || "A teammate"} is viewing this conversation`}
-                className="h-5 w-5 rounded-full ring-2 ring-[#171b26] object-cover"
-              />
+                className="inline-flex"
+              >
+                <Avatar
+                  src={agent?.avatarUrl}
+                  name={agent?.name}
+                  seed={agent?.id}
+                  size={20}
+                  className="ring-2 ring-[#171b26]"
+                />
+              </span>
             ))}
           </div>
         )}

@@ -122,6 +122,11 @@ export interface ChangeConversationInboxRequest {
   inboxId: string;
 }
 
+export interface AgentStatus {
+  status: "ONLINE" | "AWAY" | "OFFLINE";
+  manualAway: boolean;
+}
+
 type ConversationPageApiResponse = {
   data: {
     conversations: ConversationListItem[];
@@ -582,8 +587,16 @@ export class ConversationService {
   }
 
 
-  async updateAgentStatus(agentId: string, status: 'ONLINE' | 'AWAY'): Promise<void> {
-    await apiClient.put(`/conversations/agent-status?agentId=${encodeURIComponent(agentId)}&status=${encodeURIComponent(status)}`);
+  async getOwnAgentStatus(): Promise<AgentStatus> {
+    const response = await apiClient.get<ApiResponse<AgentStatus>>("/conversations/agent-status/me");
+    return response.data.data;
+  }
+
+  async updateAgentStatus(status: "ONLINE" | "AWAY"): Promise<AgentStatus> {
+    const response = await apiClient.put<ApiResponse<AgentStatus>>(
+      `/conversations/agent-status?status=${encodeURIComponent(status)}`
+    );
+    return response.data.data;
   }
 
 

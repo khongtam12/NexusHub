@@ -7,8 +7,11 @@ import { primaryNav, secondaryNav } from "@/constants/navigation";
 import { DashboardIcon } from "./dashboard-icon";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/stores/auth-store";
+import { Avatar } from "@/components/ui/avatar";
+import { useAgentAvailabilityStore } from "@/stores/agent-availability-store";
+import { useAgentAvailabilitySync } from "@/hooks/use-agent-availability-sync";
 import { workspaceService } from "@/services/workspace.service";
-import { conversationService } from "@/services/conversation.service";
+import { useReportAccess } from "@/features/dashboard/reports/use-report-access";
 
 type SidebarIcon = "inbox" | "grid" | "book" | "chart" | "send" | "users" | "gear" | "user";
 
@@ -99,55 +102,13 @@ export function DashboardSidebar() {
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>("");
   const [workspaceSubmenuOpen, setWorkspaceSubmenuOpen] = useState(false);
 
-  const [awayMode, setAwayMode] = useState(false);
+  const awayMode = useAgentAvailabilityStore((state) => state.status === "AWAY");
+  const awayUpdating = useAgentAvailabilityStore((state) => state.updating);
+  useAgentAvailabilitySync(!!cachedUser?.id);
 
-  useEffect(() => {
-    const storedAwayMode = localStorage.getItem("agent_away_mode");
-    if (storedAwayMode !== null) {
-      setAwayMode(storedAwayMode === "true");
-    }
-  }, []);
-
-  const handleToggleAwayMode = async () => {
-    const nextMode = !awayMode;
-    setAwayMode(nextMode);
-    localStorage.setItem("agent_away_mode", String(nextMode));
-
-    const agentId = cachedUser?.agentId;
-    if (agentId) {
-      try {
-        await conversationService.updateAgentStatus(agentId, nextMode ? "AWAY" : "ONLINE");
-      } catch (err) {
-        console.error("Failed to sync away mode status with backend:", err);
-      }
-    }
+  const handleToggleAwayMode = () => {
+    useAgentAvailabilityStore.getState().setAway(!awayMode);
   };
-  useEffect(() => {
-    if (!cachedUser?.agentId) return;
-
-    const idleMs = 15 * 60 * 1000;
-    let timer: ReturnType<typeof setTimeout>;
-
-    const markActive = () => {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (!awayMode) {
-          setAwayMode(true);
-          localStorage.setItem("agent_away_mode", "true");
-          conversationService.updateAgentStatus(cachedUser.agentId!, "AWAY").catch(() => { });
-        }
-      }, idleMs);
-    };
-
-    const events = ["mousemove", "keydown", "click", "scroll", "touchstart"];
-    events.forEach((event) => window.addEventListener(event, markActive));
-    markActive();
-
-    return () => {
-      clearTimeout(timer);
-      events.forEach((event) => window.removeEventListener(event, markActive));
-    };
-  }, [cachedUser?.agentId, awayMode]);
 
   // Fetch workspaces from the backend dynamically when the user logs in / profile loads
   useEffect(() => {
@@ -257,6 +218,8 @@ export function DashboardSidebar() {
   };
 
   const isDrawerOpen = pinned || hovered;
+  const { canViewReports } = useReportAccess();
+  const isNavVisible = (href: string) => canViewReports || href !== "/dashboard/reports";
 
   const railItems = [
     { href: "/dashboard/inbox", icon: "inbox" as const, title: "Inbox" },
@@ -265,7 +228,7 @@ export function DashboardSidebar() {
     { href: "/dashboard/reports", icon: "chart" as const, title: "Reports" },
     { href: "/dashboard/outbound", icon: "send" as const, title: "Outbound" },
     { href: "/dashboard/contacts", icon: "users" as const, title: "Contacts" },
-  ];
+  ].filter((item) => isNavVisible(item.href));
 
   return (
     <aside
@@ -333,7 +296,7 @@ export function DashboardSidebar() {
                     : "bg-[#11151b] text-white hover:bg-[#161a22]",
                 ].join(" ")}
               >
-                <DashboardIcon name="user" />
+                <Avatar src={cachedUser?.avatarUrl} name={displayName} seed={cachedUser?.id} size={32} />
               </button>
 
               {/* Profile Popup Menu — luôn mount, ẩn/hiện bằng CSS */}
@@ -348,24 +311,28 @@ export function DashboardSidebar() {
                 style={{ minWidth: 260 }}
               >
                 {/* User info header */}
-                <div className="flex items-center gap-3 px-4 py-4 border-b border-white/8 rounded-t-2xl">
-                  <div className="h-9 w-9 rounded-full bg-slate-600 flex items-center justify-center shrink-0">
-                    <svg fill="currentColor" viewBox="0 0 24 24" className="h-5 w-5 text-slate-300">
-                      <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z" />
-                    </svg>
-                  </div>
-                  <span className="text-[15px] font-semibold text-white">{displayName}</span>
-                </div>
+                <Link
+                  href="/dashboard/profile"
+                  onClick={() => setProfileOpen(false)}
+                  className="flex items-center gap-3 px-4 py-4 border-b border-white/8 rounded-t-2xl hover:bg-white/5 transition"
+                >
+                  <Avatar src={cachedUser?.avatarUrl} name={displayName} seed={cachedUser?.id} size={36} />
+                  <span className="min-w-0">
+                    <span className="block truncate text-[15px] font-semibold text-white">{displayName}</span>
+                    <span className="block text-xs text-slate-400">View profile</span>
+                  </span>
+                </Link>
 
                 {/* Away mode */}
                 <div className="flex items-center justify-between px-4 py-3.5 border-b border-white/8">
                   <span className="text-[14px] font-medium text-white">Away mode</span>
                   <button
                     type="button"
-                    onClick={handleToggleAwayMode} // <-- SỬ DỤNG HÀM MỚI
+                    onClick={handleToggleAwayMode}
+                    disabled={awayUpdating}
                     className={[
                       "relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200",
-                      awayMode ? "bg-[#e28a3b]" : "bg-slate-700", // Thêm màu cam đặc trưng khi Away
+                      awayMode ? "bg-[#e28a3b]" : "bg-slate-700",
                     ].join(" ")}
                     role="switch"
                     aria-checked={awayMode}
@@ -380,27 +347,8 @@ export function DashboardSidebar() {
                   </button>
                 </div>
 
-                {/* Theme / Language / Workspace */}
+                {/* Workspace */}
                 <div className="border-b border-white/8">
-                  {[
-                    { label: "Theme", value: "Match system" },
-                    { label: "Language", value: "English (US)" },
-                  ].map((item) => (
-                    <button
-                      key={item.label}
-                      type="button"
-                      className="flex w-full items-center justify-between px-4 py-3 text-[14px] text-white hover:bg-white/5 transition"
-                    >
-                      <span>
-                        <span className="font-medium">{item.label}:</span>{" "}
-                        <span className="text-slate-400">{item.value}</span>
-                      </span>
-                      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-4 w-4 text-slate-500">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                      </svg>
-                    </button>
-                  ))}
-
                   {/* Workspace trigger & sub-popover */}
                   <div
                     className="relative"
@@ -410,11 +358,11 @@ export function DashboardSidebar() {
                     <button
                       type="button"
                       className={[
-                        "flex w-full items-center justify-between px-4 py-3 text-[14px] text-white hover:bg-white/5 transition",
+                        "flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-[14px] text-white hover:bg-white/5 transition",
                         workspaceSubmenuOpen ? "bg-white/5" : ""
                       ].join(" ")}
                     >
-                      <span>
+                      <span className="min-w-0">
                         <span className="font-medium">Workspace:</span>{" "}
                         <span className="text-slate-400">{activeWorkspace.name}</span>
                       </span>
@@ -602,7 +550,7 @@ export function DashboardSidebar() {
             <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">
               Workspace
             </div>
-            {primaryNav.map((item) => (
+            {primaryNav.filter((item) => isNavVisible(item.href)).map((item) => (
               <SidebarRow
                 key={item.href}
                 href={item.href}

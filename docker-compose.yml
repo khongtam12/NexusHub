@@ -301,6 +301,9 @@ services:
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       CONTACT_SERVICE_BASE_URL: http://contact-service:8089
+      MEMBERSHIP_SERVICE_BASE_URL: http://membership-service:8083
+      CHANNEL_SERVICE_BASE_URL: http://channel-service:8084
+      NOTIFICATION_SERVICE_BASE_URL: http://notification-service:8085
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       RABBITMQ_HOST: rabbitmq
@@ -328,6 +331,8 @@ services:
       MONGO_DB_NAME: ${MONGO_DB_NAME}
       REDIS_ADDR: ${DOCKER_REDIS_ADDR:-redis:6379}
       RABBITMQ_URL: amqp://${RABBITMQ_USERNAME}:${RABBITMQ_PASSWORD}@rabbitmq:5672/
+      CONVERSATION_SERVICE_URL: ${CONVERSATION_SERVICE_BASE_URL}
+      MEMBERSHIP_SERVICE_URL: ${MEMBERSHIP_SERVICE_BASE_URL}
     depends_on:
       - redis
       - rabbitmq

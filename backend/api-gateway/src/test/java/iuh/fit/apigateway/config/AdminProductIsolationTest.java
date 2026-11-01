@@ -48,7 +48,7 @@ class AdminProductIsolationTest {
         // Không khẳng định mã thành công vì service đích không chạy trong test; điều
         // cần
         // khẳng định là request KHÔNG bị chặn ở tầng phân quyền.
-        assertNotForbidden("USER", "/api/v1/tenant/user/some-user-id");
+        assertNotForbidden("USER", "/api/v1/tenant/user/probe-USER");
     }
 
     @Test

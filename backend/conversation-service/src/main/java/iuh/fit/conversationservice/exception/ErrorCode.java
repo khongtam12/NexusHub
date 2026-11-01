@@ -21,6 +21,10 @@ public enum ErrorCode {
     CONVERSATION_STATE_OUTDATED(1015,
             "Dữ liệu cuộc hội thoại đã được cập nhật bởi một phiên làm việc khác. Vui lòng tải lại trang.",
             HttpStatus.CONFLICT),
+    REPORT_ACCESS_DENIED(1016, "Bạn không có quyền xem báo cáo của workspace này", HttpStatus.FORBIDDEN),
+    INVALID_REPORT_FILTER(1017, "Bộ lọc báo cáo không hợp lệ"),
+    AGENT_STATUS_FORBIDDEN(1018, "Bạn chỉ có thể đổi trạng thái của chính mình trong workspace này", HttpStatus.FORBIDDEN),
+    INVALID_AGENT_STATUS(1019, "Trạng thái phải là ONLINE hoặc AWAY"),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

@@ -9,6 +9,7 @@ import iuh.fit.identityservice.exception.ErrorCode;
 import iuh.fit.identityservice.service.AuthenticationService;
 import iuh.fit.identityservice.service.PasswordResetService;
 import iuh.fit.identityservice.util.CookieUtil;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -30,9 +31,10 @@ public class AuthController {
 
     @PostMapping("/login")
     public ResponseEntity<?> login(@RequestBody AuthenticationRequest request,
+                                   HttpServletRequest httpRequest,
                                    HttpServletResponse response) {
         try {
-            AuthenticationResponse authRes = authService.authenticate(request);
+            AuthenticationResponse authRes = authService.authenticate(request, ClientInfo.from(httpRequest));
             cookieUtil.setAuthCookies(response, authRes);
             return ResponseEntity.ok(ApiResponse.success(Map.of(
                     "userId", authRes.getUserId(),
@@ -57,9 +59,10 @@ public class AuthController {
 
     @PostMapping("/google")
     public ResponseEntity<?> loginWithGoogle(@RequestBody GoogleLoginRequest request,
+                                              HttpServletRequest httpRequest,
                                               HttpServletResponse response) {
         try {
-            AuthenticationResponse authRes = authService.authenticateWithGoogle(request);
+            AuthenticationResponse authRes = authService.authenticateWithGoogle(request, ClientInfo.from(httpRequest));
             cookieUtil.setAuthCookies(response, authRes);
             return ResponseEntity.ok(ApiResponse.success(Map.of(
                     "userId", authRes.getUserId(),
@@ -90,9 +93,10 @@ public class AuthController {
                 .body(ApiResponse.created(authService.register(request)));
     }
     @PostMapping("/verify-otp")
-    public ResponseEntity<?> verifyOtp(@RequestBody VerifyOtpRequest request,HttpServletResponse response) {
+    public ResponseEntity<?> verifyOtp(@RequestBody VerifyOtpRequest request, HttpServletRequest httpRequest,
+                                       HttpServletResponse response) {
         try {
-            AuthenticationResponse authRes = authService.verifyOtp(request);
+            AuthenticationResponse authRes = authService.verifyOtp(request, ClientInfo.from(httpRequest));
             cookieUtil.setAuthCookies(response, authRes);
             return ResponseEntity.ok(ApiResponse.success(Map.of(
                     "userId",authRes.getUserId(),
@@ -171,9 +175,40 @@ public class AuthController {
     }
 
 
+    @PatchMapping("/me")
+    public ResponseEntity<?> updateCurrentUser(
+            @CookieValue(value = "access_token", required = false) String cookieToken,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @Valid @RequestBody UpdateProfileRequest request) {
+
+        String token = CookieUtil.extractToken(cookieToken, authHeader);
+        if (token == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
+                    .status(ErrorCode.UNAUTHENTICATED.getCode())
+                    .message("Không tìm thấy token xác thực")
+                    .build());
+        }
+
+        try {
+            return ResponseEntity.ok(ApiResponse.success(authService.updateProfile(token, request)));
+        } catch (AppException e) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
+                    .status(e.getErrorCode().getCode())
+                    .message(e.getErrorCode().getMessage())
+                    .build());
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.builder()
+                    .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
+                    .message("Cập nhật hồ sơ thất bại")
+                    .build());
+        }
+    }
+
+
     @PostMapping("/refresh")
     public ResponseEntity<?> refresh(
             @CookieValue(value = "refresh_token", required = false) String refreshToken,
+            HttpServletRequest httpRequest,
             HttpServletResponse response) {
 
         if (refreshToken == null || refreshToken.isBlank()) {
@@ -184,7 +219,7 @@ public class AuthController {
         }
 
         try {
-            AuthenticationResponse authRes = authService.refreshToken(refreshToken);
+            AuthenticationResponse authRes = authService.refreshToken(refreshToken, ClientInfo.from(httpRequest));
             cookieUtil.setAuthCookies(response, authRes);
             return ResponseEntity.ok(ApiResponse.success(Map.of(
                     "userId", authRes.getUserId(),

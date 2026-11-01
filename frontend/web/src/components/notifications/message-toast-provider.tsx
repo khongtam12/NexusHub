@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useCallback, ReactNode } from "react";
+import { Avatar } from "@/components/ui/avatar";
 
 export interface MessageToast {
   id: string;
@@ -87,23 +88,23 @@ export function MessageToastProvider({ children, onSelectConversation }: Message
             >
               {/* Avatar + Icon Kênh */}
               <div className="relative shrink-0">
-                {toast.contactAvatarUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={toast.contactAvatarUrl}
-                    alt={toast.contactName}
-                    className="h-10 w-10 rounded-xl object-cover ring-2 ring-white/10"
-                  />
-                ) : (
-                  <div
-                    className={[
-                      "flex h-10 w-10 items-center justify-center rounded-xl text-base font-bold shadow-md text-white",
-                      channelBg,
-                    ].join(" ")}
-                  >
-                    {channelIcon}
-                  </div>
-                )}
+                <Avatar
+                  src={toast.contactAvatarUrl}
+                  name={toast.contactName}
+                  size={40}
+                  shape="rounded"
+                  className="ring-2 ring-white/10"
+                  fallback={
+                    <div
+                      className={[
+                        "flex h-10 w-10 items-center justify-center rounded-xl text-base font-bold shadow-md text-white",
+                        channelBg,
+                      ].join(" ")}
+                    >
+                      {channelIcon}
+                    </div>
+                  }
+                />
 
                 <span
                   className={[

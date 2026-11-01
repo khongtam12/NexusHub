@@ -25,6 +25,7 @@ import iuh.fit.identityservice.model.OtpVerification;
 import iuh.fit.identityservice.model.User;
 import iuh.fit.identityservice.model.UserRefreshToken;
 import iuh.fit.identityservice.model.enums.OtpPurpose;
+import iuh.fit.identityservice.model.enums.RevokeReason;
 import iuh.fit.identityservice.model.enums.UserStatus;
 import iuh.fit.identityservice.repository.OtpVerificationRepository;
 import iuh.fit.identityservice.repository.UserRefreshTokenRepository;
@@ -63,6 +64,7 @@ public class AuthenticationService {
     private final ObjectMapper objectMapper;
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
     private final TokenRevocationService tokenRevocationService;
+    private final SessionRevocationService sessionRevocationService;
     @NonFinal
     @Value("${jwt.signer-key}")
     protected String JWT_SIGNER_KEY;
@@ -72,6 +74,10 @@ public class AuthenticationService {
 
 
     public AuthenticationResponse authenticate(AuthenticationRequest request) {
+        return authenticate(request, ClientInfo.unknown());
+    }
+
+    public AuthenticationResponse authenticate(AuthenticationRequest request, ClientInfo client) {
         User user = userRepository.findUserByEmail(request.getEmail())
                 .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
 
@@ -83,8 +89,9 @@ public class AuthenticationService {
             throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
         }
 
-        String accessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES);
-        String refreshToken = generateRefreshTokenAndSave(user);
+        String sessionId = UUID.randomUUID().toString();
+        String accessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES, sessionId);
+        String refreshToken = generateRefreshTokenAndSave(user, sessionId, LocalDateTime.now(ZoneOffset.UTC), client);
 
         return AuthenticationResponse.builder()
                 .userId(user.getId())
@@ -158,6 +165,11 @@ public class AuthenticationService {
      */
     @Transactional
     public AuthenticationResponse authenticateWithGoogle(GoogleLoginRequest request) {
+        return authenticateWithGoogle(request, ClientInfo.unknown());
+    }
+
+    @Transactional
+    public AuthenticationResponse authenticateWithGoogle(GoogleLoginRequest request, ClientInfo client) {
         GoogleIdToken idToken;
         try {
             idToken = googleIdTokenVerifier.verify(request.getIdToken());
@@ -225,8 +237,9 @@ public class AuthenticationService {
             user = userRepository.saveAndFlush(user);
         }
 
-        String accessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES);
-        String refreshToken = generateRefreshTokenAndSave(user);
+        String sessionId = UUID.randomUUID().toString();
+        String accessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES, sessionId);
+        String refreshToken = generateRefreshTokenAndSave(user, sessionId, LocalDateTime.now(ZoneOffset.UTC), client);
 
         return AuthenticationResponse.builder()
                 .userId(user.getId())
@@ -238,6 +251,11 @@ public class AuthenticationService {
 
     @Transactional
     public AuthenticationResponse verifyOtp(VerifyOtpRequest request) {
+        return verifyOtp(request, ClientInfo.unknown());
+    }
+
+    @Transactional
+    public AuthenticationResponse verifyOtp(VerifyOtpRequest request, ClientInfo client) {
         OtpVerification otp = otpVerificationRepository
                 .findByEmailAndOtpCodeAndIsUsedFalse(request.getEmail(), request.getOtpCode(),
                         OtpPurpose.EMAIL_VERIFICATION)
@@ -257,8 +275,9 @@ public class AuthenticationService {
         user.setStatus(UserStatus.ACTIVE);
         userRepository.save(user);
 
-        String accessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES);
-        String refreshToken = generateRefreshTokenAndSave(user);
+        String sessionId = UUID.randomUUID().toString();
+        String accessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES, sessionId);
+        String refreshToken = generateRefreshTokenAndSave(user, sessionId, LocalDateTime.now(ZoneOffset.UTC), client);
 
         return AuthenticationResponse.builder()
                 .accessToken(accessToken)
@@ -407,8 +426,14 @@ public class AuthenticationService {
                 || "MENTIONS_OR_URL_ONLY".equals(access);
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = AppException.class)
     public AuthenticationResponse refreshToken(String rawRefreshToken) throws JOSEException, ParseException {
+        return refreshToken(rawRefreshToken, ClientInfo.unknown());
+    }
+
+    @Transactional(noRollbackFor = AppException.class)
+    public AuthenticationResponse refreshToken(String rawRefreshToken, ClientInfo client)
+            throws JOSEException, ParseException {
         JWTClaimsSet claims = verifyRefreshToken(rawRefreshToken);
         String jti = claims.getJWTID();
         String userId = claims.getStringClaim("userId");
@@ -432,8 +457,11 @@ public class AuthenticationService {
         if (storedToken.getRevokedAt() != null) {
             // Token đã bị thu hồi => có thể bị tấn công replay, thu hồi tất cả token của
             // user
-            log.warn("Refresh token replay detected for user: {}", userId);
-            refreshTokenRepository.revokeAllByUserId(userId);
+            RevokeReason reason = storedToken.getRevokeReason();
+            if (reason == null || reason == RevokeReason.ROTATED) {
+                log.warn("Refresh token replay detected for user: {}", userId);
+                refreshTokenRepository.revokeAllByUserId(userId);
+            }
             throw new AppException(ErrorCode.UNAUTHENTICATED);
         }
 
@@ -443,6 +471,7 @@ public class AuthenticationService {
 
         // Thu hồi token cũ
         storedToken.setRevokedAt(LocalDateTime.now(ZoneOffset.UTC));
+        storedToken.setRevokeReason(RevokeReason.ROTATED);
         refreshTokenRepository.save(storedToken);
 
         User user = userRepository.findById(userId)
@@ -452,8 +481,13 @@ public class AuthenticationService {
             throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
         }
 
-        String newAccessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES);
-        String newRefreshToken = generateRefreshTokenAndSave(user);
+        String sessionId = storedToken.effectiveSessionId();
+        ClientInfo sessionClient = client.userAgent() != null || client.ipAddress() != null
+                ? client
+                : new ClientInfo(storedToken.getDeviceInfo(), storedToken.getIpAddress());
+        String newAccessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES, sessionId);
+        String newRefreshToken = generateRefreshTokenAndSave(user, sessionId, storedToken.getSessionStartedAt(),
+                sessionClient);
 
         return AuthenticationResponse.builder()
                 .userId(user.getId())
@@ -468,10 +502,14 @@ public class AuthenticationService {
         try {
             JWTClaimsSet claims = verifyRefreshToken(rawRefreshToken);
             String jti = claims.getJWTID();
-            refreshTokenRepository.findByJti(jti).ifPresent(t -> {
-                t.setRevokedAt(LocalDateTime.now(ZoneOffset.UTC));
-                refreshTokenRepository.save(t);
-            });
+            refreshTokenRepository.findByJti(jti)
+                    .filter(t -> t.getRevokedAt() == null)
+                    .ifPresent(t -> {
+                        t.setRevokedAt(LocalDateTime.now(ZoneOffset.UTC));
+                        t.setRevokeReason(RevokeReason.LOGOUT);
+                        refreshTokenRepository.save(t);
+                        sessionRevocationService.revoke(t.effectiveSessionId());
+                    });
         } catch (Exception e) {
             log.warn("Logout error (token may already be invalid): {}", e.getMessage());
         }
@@ -501,6 +539,23 @@ public class AuthenticationService {
     }
 
     @Transactional
+    public UserDTO updateProfile(String accessToken, UpdateProfileRequest request) throws JOSEException, ParseException {
+        JWTClaimsSet claims = verifyAccessToken(accessToken);
+        String userId = claims.getStringClaim("userId");
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+
+        user.setFirstName(request.getFirstName().trim());
+        user.setLastName(blankToNull(request.getLastName()));
+        user.setAvatarUrl(blankToNull(request.getAvatarUrl()));
+        return UserMapper.toUserDTO(userRepository.save(user));
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     public void updateLastActiveTenant(String accessToken, String tenantId) throws JOSEException, ParseException {
         JWTClaimsSet claims = verifyAccessToken(accessToken);
         String userId = claims.getStringClaim("userId");
@@ -543,7 +598,7 @@ public class AuthenticationService {
         return signedJWT.getJWTClaimsSet();
     }
 
-    private String generateToken(User user, long amount, ChronoUnit unit) {
+    private String generateToken(User user, long amount, ChronoUnit unit, String sessionId) {
         JWSHeader header = new JWSHeader(JWSAlgorithm.HS512);
         JWTClaimsSet claimsSet = new JWTClaimsSet.Builder()
                 .subject(user.getId())
@@ -554,6 +609,7 @@ public class AuthenticationService {
                 .claim("userId", user.getId())
                 .claim("email", user.getEmail())
                 .claim("scope", user.getSystemRole().name())
+                .claim("sid", sessionId)
                 .build();
 
         JWSObject jwsObject = new JWSObject(header, new Payload(claimsSet.toJSONObject()));
@@ -566,7 +622,8 @@ public class AuthenticationService {
     }
 
     @Transactional
-    protected String generateRefreshTokenAndSave(User user) {
+    protected String generateRefreshTokenAndSave(User user, String sessionId, LocalDateTime sessionStartedAt,
+            ClientInfo client) {
         String jti = UUID.randomUUID().toString();
         LocalDateTime expiresAt = LocalDateTime.now(ZoneOffset.UTC).plus(REFRESH_TOKEN_DAYS, ChronoUnit.DAYS);
 
@@ -595,6 +652,10 @@ public class AuthenticationService {
                     .tokenHash(tokenHash)
                     .expiresAt(expiresAt)
                     .user(user)
+                    .sessionId(sessionId)
+                    .sessionStartedAt(sessionStartedAt)
+                    .deviceInfo(client.userAgent())
+                    .ipAddress(client.ipAddress())
                     .build();
             refreshTokenRepository.save(entity);
 

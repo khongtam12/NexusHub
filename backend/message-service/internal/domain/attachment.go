@@ -13,4 +13,6 @@ type Attachment struct {
 	FacebookType    string                 `json:"facebook_type,omitempty" bson:"facebook_type,omitempty"`
 	AttachmentKind  string                 `json:"attachment_kind,omitempty" bson:"attachment_kind,omitempty"`
 	FacebookPayload map[string]interface{} `json:"facebook_payload,omitempty" bson:"facebook_payload,omitempty"`
+	UploadStatus    string                 `json:"upload_status,omitempty" bson:"upload_status,omitempty"`
+	UploadError     string                 `json:"upload_error,omitempty" bson:"upload_error,omitempty"`
 }

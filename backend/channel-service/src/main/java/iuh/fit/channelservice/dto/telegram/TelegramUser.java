@@ -24,4 +24,7 @@ public class TelegramUser {
     private String lastName;
 
     private String username;
+
+    @JsonProperty("language_code")
+    private String languageCode;
 }

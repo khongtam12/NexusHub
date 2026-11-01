@@ -4,16 +4,23 @@ import iuh.fit.channelservice.client.ContactClient;
 import iuh.fit.channelservice.client.ConversationClient;
 import iuh.fit.channelservice.client.MessageClient;
 import iuh.fit.channelservice.client.TelegramApiClient;
+import iuh.fit.channelservice.dto.chat.MediaContent;
+import iuh.fit.channelservice.dto.event.MessageAttachmentEvent;
 import iuh.fit.channelservice.dto.request.CreateGuestContactRequest;
 import iuh.fit.channelservice.dto.request.SaveMessageRequest;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
 import iuh.fit.channelservice.dto.telegram.TelegramChat;
 import iuh.fit.channelservice.dto.telegram.TelegramMessage;
+import iuh.fit.channelservice.dto.telegram.TelegramMessageReactionUpdated;
+import iuh.fit.channelservice.dto.telegram.TelegramReactionType;
 import iuh.fit.channelservice.dto.telegram.TelegramUpdate;
 import iuh.fit.channelservice.dto.telegram.TelegramUser;
 import iuh.fit.channelservice.dto.telegram.TelegramWebhookInfo;
 import iuh.fit.channelservice.exception.InvalidWebhookSecretException;
+import iuh.fit.channelservice.exception.MediaTransferException;
 import iuh.fit.channelservice.exception.TelegramApiException;
+import iuh.fit.channelservice.inbound.ChatInboundPipeline;
+import iuh.fit.channelservice.inbound.TelegramInboundAdapter;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
@@ -23,7 +30,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -39,11 +45,13 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -74,12 +82,18 @@ class TelegramServiceTest {
     private ChannelConversationBindingRepository bindingRepository;
     @Mock
     private TenantStatusGuard tenantStatusGuard;
+    @Mock
+    private ChannelMediaStorage mediaStorage;
 
-    @InjectMocks
     private TelegramService telegramService;
 
     @BeforeEach
     void setUp() {
+        ChatInboundPipeline pipeline = new ChatInboundPipeline(contactClient, conversationClient, messageClient,
+                deliveryTracker, bindingRepository, tenantChannelRepository, mediaStorage,
+                inboundMessageOutboxService, inboundOutboxFeatureFlags);
+        telegramService = new TelegramService(tenantChannelRepository, telegramApiClient, pipeline,
+                new TelegramInboundAdapter(telegramApiClient, 20971520L), tenantStatusGuard, mediaStorage);
         ReflectionTestUtils.setField(telegramService, "webhookPublicBaseUrl", "https://nexus.example.com");
         ReflectionTestUtils.setField(telegramService, "webhookMaxConnections", 1);
         lenient().when(deliveryTracker.claimInboundEvent(anyString(), any())).thenReturn(true);
@@ -146,18 +160,18 @@ class TelegramServiceTest {
     @Test
     void handleUpdate_outboxEnabled_usesOutboxAsTheOnlyMessageDedupeBoundary() {
         when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
-        when(inboundOutboxFeatureFlags.isTelegramEnabled()).thenReturn(true);
+        when(inboundOutboxFeatureFlags.isEnabledFor(ChannelType.TELEGRAM)).thenReturn(true);
         when(contactClient.getOrCreateGuestContact(any())).thenReturn("contact-9");
         when(conversationClient.getOrCreateActiveConversation(anyString(), anyString(), anyString(), anyString()))
                 .thenReturn("conv-9");
         when(inboundMessageOutboxService.enqueue(eq("TELEGRAM"), eq(CHANNEL_ID),
-                eq("telegram:channel-1:10"), any(SaveMessageRequest.class))).thenReturn(true);
+                eq("telegram:channel-1:555:10"), any(SaveMessageRequest.class))).thenReturn(true);
 
         String messageId = telegramService.handleUpdate(CHANNEL_ID, updateWithText("chào qua outbox"), SECRET);
 
-        assertThat(messageId).isEqualTo("telegram:channel-1:10");
+        assertThat(messageId).isEqualTo("telegram:channel-1:555:10");
         verify(inboundMessageOutboxService).enqueue(eq("TELEGRAM"), eq(CHANNEL_ID),
-                eq("telegram:channel-1:10"), any(SaveMessageRequest.class));
+                eq("telegram:channel-1:555:10"), any(SaveMessageRequest.class));
         verify(deliveryTracker, never()).claimInboundEvent(CHANNEL_ID, "1");
         verify(messageClient, never()).saveMessage(any());
     }
@@ -263,11 +277,11 @@ class TelegramServiceTest {
         TenantChannel channel = telegramChannel(true);
         String tinDai = "x".repeat(9000);
 
-        telegramService.sendOutboundText(channel, "555", tinDai, 0, null);
+        telegramService.sendOutboundText(channel, "555", tinDai, 0, null, null);
 
         ArgumentCaptor<String> captor = ArgumentCaptor.forClass(String.class);
         verify(telegramApiClient, org.mockito.Mockito.atLeast(2))
-                .sendMessage(eq(BOT_TOKEN), eq("555"), captor.capture());
+                .sendMessage(eq(BOT_TOKEN), eq("555"), captor.capture(), isNull());
 
         assertThat(captor.getAllValues()).allSatisfy(phan -> assertThat(phan.length()).isLessThanOrEqualTo(4096));
         assertThat(String.join("", captor.getAllValues())).isEqualTo(tinDai);
@@ -277,9 +291,9 @@ class TelegramServiceTest {
     void sendOutboundText_tinNganThiGuiNguyenMotLan() {
         TenantChannel channel = telegramChannel(true);
 
-        telegramService.sendOutboundText(channel, "555", "Chào bạn", 0, null);
+        telegramService.sendOutboundText(channel, "555", "Chào bạn", 0, null, null);
 
-        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "Chào bạn");
+        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "Chào bạn", null);
     }
 
     @Test
@@ -593,6 +607,7 @@ class TelegramServiceTest {
                 .url("https://nexus.example.com/api/v1/public/telegram/webhook/" + CHANNEL_ID)
                 .lastErrorDate(1_000L)
                 .lastErrorMessage("Wrong response from the webhook: 530")
+                .allowedUpdates(TelegramApiClient.ALLOWED_UPDATES)
                 .build());
 
         TelegramConnectionResponse status = telegramService.describeConnection(channel);
@@ -686,9 +701,9 @@ class TelegramServiceTest {
     void sendOutboundText_dungTokenCuaChinhKenhDo() {
         TenantChannel channel = telegramChannel(true);
 
-        telegramService.sendOutboundText(channel, "555", "Chào bạn", 0, null);
+        telegramService.sendOutboundText(channel, "555", "Chào bạn", 0, null, null);
 
-        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "Chào bạn");
+        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "Chào bạn", null);
     }
 
     @Test
@@ -735,9 +750,91 @@ class TelegramServiceTest {
         when(telegramApiClient.getWebhookInfo(BOT_TOKEN)).thenReturn(TelegramWebhookInfo.builder()
                 .url("https://nexus.example.com/api/v1/public/telegram/webhook/" + CHANNEL_ID)
                 .maxConnections(1)
+                .allowedUpdates(TelegramApiClient.ALLOWED_UPDATES)
                 .build());
 
         assertThat(telegramService.describeConnection(channel).getMessage()).isEqualTo("Webhook đang hoạt động.");
+    }
+
+    @Test
+    void describeConnection_chuaDangKyNhanCamXuc_thiNhacKetNoiLai() {
+        TenantChannel channel = telegramChannel(true);
+        when(telegramApiClient.getWebhookInfo(BOT_TOKEN)).thenReturn(TelegramWebhookInfo.builder()
+                .url("https://nexus.example.com/api/v1/public/telegram/webhook/" + CHANNEL_ID)
+                .maxConnections(1)
+                .allowedUpdates(java.util.List.of("message"))
+                .build());
+
+        TelegramConnectionResponse status = telegramService.describeConnection(channel);
+
+        assertThat(status.isConnected()).isTrue();
+        assertThat(status.getMessage()).contains("chưa nhận cảm xúc của khách").contains("Kết nối lại");
+    }
+
+    @Test
+    void allowedUpdatesThieuHoacMacDinh_thiLaCauHinhCu() {
+        assertThat(telegramService.isAllowedUpdatesOutdated(null)).isTrue();
+        assertThat(telegramService.isAllowedUpdatesOutdated(java.util.List.of("message"))).isTrue();
+        assertThat(telegramService.isAllowedUpdatesOutdated(java.util.List.of("message", "message_reaction")))
+                .isFalse();
+        assertThat(telegramService.isAllowedUpdatesOutdated(
+                java.util.List.of("message", "message_reaction", "edited_message"))).isFalse();
+    }
+
+    private TelegramUpdate reactionUpdate(String chatType, TelegramUser user, String oldEmoji, String newEmoji) {
+        return TelegramUpdate.builder()
+                .updateId(50L)
+                .messageReaction(TelegramMessageReactionUpdated.builder()
+                        .chat(TelegramChat.builder().id(555L).type(chatType).build())
+                        .messageId(10L)
+                        .user(user)
+                        .oldReaction(oldEmoji == null ? java.util.List.of()
+                                : java.util.List.of(TelegramReactionType.builder().type("emoji").emoji(oldEmoji).build()))
+                        .newReaction(newEmoji == null ? java.util.List.of()
+                                : java.util.List.of(TelegramReactionType.builder().type("emoji").emoji(newEmoji).build()))
+                        .build())
+                .build();
+    }
+
+    @SuppressWarnings("unchecked")
+    @Test
+    void handleUpdate_camXucCuaKhach_thiApVaoTinGoc() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+        when(contactClient.getOrCreateGuestContact(any())).thenReturn("contact-9");
+        when(messageClient.getMessageByChannelMessageId(TENANT_ID, "telegram:channel-1:555:10"))
+                .thenReturn(Map.of("data", Map.of("id", "msg-10")));
+
+        String result = telegramService.handleUpdate(CHANNEL_ID,
+                reactionUpdate("private", TelegramUser.builder().id(555L).firstName("Lan").build(), "👍", "❤"),
+                SECRET);
+
+        assertThat(result).isNull();
+        ArgumentCaptor<Map<String, Object>> body = ArgumentCaptor.forClass(Map.class);
+        verify(messageClient).setReaction(eq("msg-10"), body.capture());
+        assertThat(body.getValue()).containsEntry("emoji", "❤").containsEntry("action", "react")
+                .containsEntry("user_id", "contact-9");
+        verify(messageClient, never()).saveMessage(any());
+    }
+
+    @Test
+    void handleUpdate_camXucTuNhom_thiBoQua() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+
+        telegramService.handleUpdate(CHANNEL_ID,
+                reactionUpdate("supergroup", TelegramUser.builder().id(555L).build(), null, "👍"), SECRET);
+
+        verify(messageClient, never()).setReaction(anyString(), any());
+        verify(deliveryTracker, never()).claimInboundEvent(anyString(), any());
+    }
+
+    @Test
+    void handleUpdate_camXucKhongRoNguoiTha_thiBoQua() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(telegramChannel(true)));
+
+        telegramService.handleUpdate(CHANNEL_ID, reactionUpdate("private", null, null, "👍"), SECRET);
+
+        verify(messageClient, never()).setReaction(anyString(), any());
+        verify(contactClient, never()).getOrCreateGuestContact(any());
     }
 
     @Test
@@ -745,19 +842,155 @@ class TelegramServiceTest {
         String tinDai = "a".repeat(4000) + "\n" + "b".repeat(4000) + "\n" + "c".repeat(100);
         java.util.List<Integer> tienDo = new java.util.ArrayList<>();
 
-        telegramService.sendOutboundText(telegramChannel(true), "555", tinDai, 1, tienDo::add);
+        telegramService.sendOutboundText(telegramChannel(true), "555", tinDai, 1, tienDo::add, null);
 
-        verify(telegramApiClient, never()).sendMessage(BOT_TOKEN, "555", "a".repeat(4000));
-        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "b".repeat(4000));
-        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "c".repeat(100));
+        verify(telegramApiClient, never()).sendMessage(BOT_TOKEN, "555", "a".repeat(4000), null);
+        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "b".repeat(4000), null);
+        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "c".repeat(100), null);
         assertThat(tienDo).containsExactly(2, 3);
+    }
+
+    @Test
+    void sendOutboundText_coReply_chiGanVaoPhanDauVaTraRefPhanDau() {
+        String tinDai = "a".repeat(4000) + "\n" + "b".repeat(100);
+        when(telegramApiClient.sendMessage(BOT_TOKEN, "555", "a".repeat(4000), 5L))
+                .thenReturn(TelegramMessage.builder().messageId(100L).build());
+        when(telegramApiClient.sendMessage(BOT_TOKEN, "555", "b".repeat(100), null))
+                .thenReturn(TelegramMessage.builder().messageId(101L).build());
+
+        String ref = telegramService.sendOutboundText(telegramChannel(true), "555", tinDai, 0, null, 5L);
+
+        assertThat(ref).isEqualTo("555:100");
+        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "a".repeat(4000), 5L);
+        verify(telegramApiClient).sendMessage(BOT_TOKEN, "555", "b".repeat(100), null);
+    }
+
+    @Test
+    void sendOutboundText_guiTiepTuPhanSau_thiKhongGanReplyNua() {
+        String tinDai = "a".repeat(4000) + "\n" + "b".repeat(100);
+        when(telegramApiClient.sendMessage(BOT_TOKEN, "555", "b".repeat(100), null))
+                .thenReturn(TelegramMessage.builder().messageId(101L).build());
+
+        String ref = telegramService.sendOutboundText(telegramChannel(true), "555", tinDai, 1, null, 5L);
+
+        assertThat(ref).isEqualTo("555:101");
+        verify(telegramApiClient, never()).sendMessage(eq(BOT_TOKEN), eq("555"), anyString(), eq(5L));
+    }
+
+    @Test
+    void sendOutboundText_telegramKhongTraTin_thiTraNull() {
+        assertThat(telegramService.sendOutboundText(telegramChannel(true), "555", "Chào bạn", 0, null, null))
+                .isNull();
+    }
+
+    private MessageAttachmentEvent outboundFile(String url, String name, String mimeType) {
+        return MessageAttachmentEvent.builder().fileUrl(url).fileName(name).mimeType(mimeType).build();
+    }
+
+    @Test
+    void sendOutboundAttachments_taiTuStorageVaGuiDungMethod() {
+        when(mediaStorage.fetchForUpload("https://s3/a.png")).thenReturn(new MediaContent(new byte[] {1}, null));
+        when(mediaStorage.fetchForUpload("https://s3/b.pdf")).thenReturn(new MediaContent(new byte[] {2}, null));
+        when(telegramApiClient.sendMedia(eq(BOT_TOKEN), eq("sendPhoto"), eq("photo"), eq("555"), any(),
+                eq("a.png"), eq("image/png"))).thenReturn(TelegramMessage.builder().messageId(300L).build());
+        java.util.List<Integer> tienDo = new java.util.ArrayList<>();
+
+        String ref = telegramService.sendOutboundAttachments(telegramChannel(true), "555", java.util.List.of(
+                outboundFile("https://s3/a.png", "a.png", "image/png"),
+                outboundFile("https://s3/b.pdf", "b.pdf", "application/pdf")), 0, tienDo::add);
+
+        assertThat(ref).isEqualTo("555:300");
+        verify(telegramApiClient).sendMedia(eq(BOT_TOKEN), eq("sendDocument"), eq("document"), eq("555"), any(),
+                eq("b.pdf"), eq("application/pdf"));
+        assertThat(tienDo).containsExactly(1, 2);
+    }
+
+    @Test
+    void sendOutboundAttachments_guiLai_thiBoQuaFileDaGui() {
+        when(mediaStorage.fetchForUpload("https://s3/b.pdf")).thenReturn(new MediaContent(new byte[] {2}, null));
+
+        telegramService.sendOutboundAttachments(telegramChannel(true), "555", java.util.List.of(
+                outboundFile("https://s3/a.png", "a.png", "image/png"),
+                outboundFile("https://s3/b.pdf", "b.pdf", "application/pdf")), 1, null);
+
+        verify(mediaStorage, never()).fetchForUpload("https://s3/a.png");
+        verify(telegramApiClient).sendMedia(eq(BOT_TOKEN), eq("sendDocument"), eq("document"), eq("555"), any(),
+                eq("b.pdf"), eq("application/pdf"));
+    }
+
+    @Test
+    void sendOutboundAttachments_khongCoMime_thiDungContentTypeKhiTai() {
+        when(mediaStorage.fetchForUpload("https://s3/v")).thenReturn(
+                new MediaContent(new byte[] {1}, "video/MP4; codecs=avc1"));
+
+        telegramService.sendOutboundAttachments(telegramChannel(true), "555",
+                java.util.List.of(outboundFile("https://s3/v", "clip", null)), 0, null);
+
+        verify(telegramApiClient).sendMedia(eq(BOT_TOKEN), eq("sendVideo"), eq("video"), eq("555"), any(),
+                eq("clip"), eq("video/mp4"));
+    }
+
+    @Test
+    void sendOutboundAttachments_anhBiTuChoi400_thiGuiLaiDangDocument() {
+        when(mediaStorage.fetchForUpload("https://s3/a.png")).thenReturn(new MediaContent(new byte[] {1}, null));
+        when(telegramApiClient.sendMedia(eq(BOT_TOKEN), eq("sendPhoto"), eq("photo"), eq("555"), any(), any(),
+                any())).thenThrow(new TelegramApiException("PHOTO_INVALID_DIMENSIONS", 400));
+        when(telegramApiClient.sendMedia(eq(BOT_TOKEN), eq("sendDocument"), eq("document"), eq("555"), any(),
+                any(), any())).thenReturn(TelegramMessage.builder().messageId(301L).build());
+
+        String ref = telegramService.sendOutboundAttachments(telegramChannel(true), "555",
+                java.util.List.of(outboundFile("https://s3/a.png", "a.png", "image/png")), 0, null);
+
+        assertThat(ref).isEqualTo("555:301");
+    }
+
+    @Test
+    void sendOutboundAttachments_anhLoiKhac400_thiNemLai() {
+        when(mediaStorage.fetchForUpload("https://s3/a.png")).thenReturn(new MediaContent(new byte[] {1}, null));
+        when(telegramApiClient.sendMedia(eq(BOT_TOKEN), eq("sendPhoto"), eq("photo"), eq("555"), any(), any(),
+                any())).thenThrow(new TelegramApiException("Forbidden: bot was blocked by the user", 403));
+        TenantChannel channel = telegramChannel(true);
+        java.util.List<MessageAttachmentEvent> files =
+                java.util.List.of(outboundFile("https://s3/a.png", "a.png", "image/png"));
+
+        assertThatThrownBy(() -> telegramService.sendOutboundAttachments(channel, "555", files, 0, null))
+                .isInstanceOf(TelegramApiException.class);
+        verify(telegramApiClient, never()).sendMedia(anyString(), eq("sendDocument"), anyString(), anyString(),
+                any(), any(), any());
+    }
+
+    @Test
+    void sendOutboundAttachments_thieuFileUrl_thiLoiVinhVien() {
+        TenantChannel channel = telegramChannel(true);
+        java.util.List<MessageAttachmentEvent> files = java.util.List.of(outboundFile(" ", "a.png", "image/png"));
+
+        assertThatThrownBy(() -> telegramService.sendOutboundAttachments(channel, "555", files, 0, null))
+                .isInstanceOf(MediaTransferException.class)
+                .satisfies(ex -> assertThat(iuh.fit.channelservice.util.FailureClassifier.isPermanentFailure(ex))
+                        .isTrue());
+    }
+
+    @Test
+    void sendOutboundAttachments_danhSachRong_thiKhongGuiGi() {
+        assertThat(telegramService.sendOutboundAttachments(telegramChannel(true), "555", java.util.List.of(), 0,
+                null)).isNull();
+        verifyNoInteractions(mediaStorage);
+    }
+
+    @Test
+    void sendOutboundReaction_goiTelegramBangTokenCuaKenh() {
+        telegramService.sendOutboundReaction(telegramChannel(true), "555", 10L, "👍");
+        telegramService.sendOutboundReaction(telegramChannel(true), "555", 11L, null);
+
+        verify(telegramApiClient).setMessageReaction(BOT_TOKEN, "555", 10L, "👍");
+        verify(telegramApiClient).setMessageReaction(BOT_TOKEN, "555", 11L, null);
     }
 
     @Test
     void sendOutboundText_tinNganThiKhongGhiTienDo() {
         java.util.List<Integer> tienDo = new java.util.ArrayList<>();
 
-        telegramService.sendOutboundText(telegramChannel(true), "555", "Chào bạn", 0, tienDo::add);
+        telegramService.sendOutboundText(telegramChannel(true), "555", "Chào bạn", 0, tienDo::add, null);
 
         assertThat(tienDo).isEmpty();
     }

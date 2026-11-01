@@ -38,6 +38,18 @@ public class StorageController {
 
     }
 
+    @GetMapping("/presigned-upload")
+    public ResponseEntity<?> getClientPresignedUpload(
+            @RequestParam String folder,
+            @RequestParam String fileName,
+            @RequestParam String contentType) {
+        try {
+            return ResponseEntity.ok(s3Service.createClientUpload(folder, fileName, contentType));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
     @DeleteMapping("/delete")
     public ResponseEntity<?> deleteFile(@RequestParam String key) {
         s3Service.deleteFile(key);

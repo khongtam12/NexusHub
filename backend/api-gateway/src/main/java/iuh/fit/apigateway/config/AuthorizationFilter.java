@@ -66,6 +66,12 @@ public class AuthorizationFilter implements WebFilter {
             .map(PATH_PARSER::parse)
             .toList();
 
+    private static final java.util.List<PathPattern> OWN_USER_PATTERNS = Stream.of(
+            "/api/v1/tenant/user/{userId}",
+            "/api/v1/member/user/{userId}")
+            .map(PATH_PARSER::parse)
+            .toList();
+
     private static final String TENANT_STATUS_CACHE_PREFIX = "tenant:status:";
     private static final Duration TENANT_STATUS_CACHE_TTL = Duration.ofSeconds(60);
 
@@ -145,6 +151,13 @@ public class AuthorizationFilter implements WebFilter {
     private Mono<Void> processRequest(ServerWebExchange exchange, WebFilterChain chain, String path,
             String tenantId, boolean tenantScoped, AuthContext authCtx) {
         String userId = authCtx.userId();
+
+        String pathUserId = resolvePathUserId(path);
+        if (pathUserId != null && userId != null && !pathUserId.equals(userId)) {
+            log.warn("Rejecting lookup of another user's data: path={}, userId={}", path, userId);
+            exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
+            return exchange.getResponse().setComplete();
+        }
 
         if (tenantScoped && userId != null && tenantId == null) {
             log.warn("Rejecting tenant-scoped request without X-Tenant-Id: path={}, userId={}", path, userId);
@@ -326,6 +339,17 @@ public class AuthorizationFilter implements WebFilter {
             PathPattern.PathMatchInfo info = pattern.matchAndExtract(container);
             if (info != null) {
                 return info.getUriVariables().get("tenantId");
+            }
+        }
+        return null;
+    }
+
+    private String resolvePathUserId(String path) {
+        PathContainer container = PathContainer.parsePath(path);
+        for (PathPattern pattern : OWN_USER_PATTERNS) {
+            PathPattern.PathMatchInfo info = pattern.matchAndExtract(container);
+            if (info != null) {
+                return info.getUriVariables().get("userId");
             }
         }
         return null;

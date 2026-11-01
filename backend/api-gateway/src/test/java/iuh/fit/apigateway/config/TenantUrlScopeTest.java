@@ -130,7 +130,7 @@ class TenantUrlScopeTest {
     void routeWithAUserIdInTheSamePositionIsNotMistakenForATenantRoute() {
         givenPermissions(OWN_TENANT, OWNER_PERMISSIONS);
 
-        assertNotForbidden(get("/api/v1/tenant/user/some-user-id", OWN_TENANT));
+        assertNotForbidden(get("/api/v1/tenant/user/" + USER_ID, OWN_TENANT));
     }
 
     @Test

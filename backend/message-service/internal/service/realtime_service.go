@@ -1,22 +1,46 @@
 package service
 
 import (
+	"context"
+	"log"
 	"time"
 
 	"iuh.fit/message-service/internal/domain"
 	"iuh.fit/message-service/internal/dto"
-	"iuh.fit/message-service/internal/realtime"
 )
 
+type TenantResolver interface {
+	TenantOf(ctx context.Context, conversationID string) (string, error)
+}
+
+type Broadcaster interface {
+	Broadcast(topic string, payload any)
+	BroadcastStaffOnly(topic string, payload any)
+}
+
 type RealtimeService struct {
-	hub *realtime.Hub
+	hub     Broadcaster
+	tenants TenantResolver
 }
 
-func NewRealtimeService(hub *realtime.Hub) *RealtimeService {
-	return &RealtimeService{hub: hub}
+func NewRealtimeService(hub Broadcaster, tenants TenantResolver) *RealtimeService {
+	return &RealtimeService{hub: hub, tenants: tenants}
 }
 
-func (s *RealtimeService) BroadcastMessageCreated(msgID, channelMessageID, conversationID, workspaceID, content, contentHTML, senderType, senderID, subject, messageType string, direction string, reply *domain.Reply, attachments []domain.Attachment, payload map[string]interface{}, isInternal bool, mentionedAgentIDs []string) {
+func (s *RealtimeService) conversationTenant(conversationID string) string {
+	if s.tenants == nil {
+		return ""
+	}
+	tenantID, err := s.tenants.TenantOf(context.Background(), conversationID)
+	if err != nil {
+		log.Printf("could not resolve the workspace of conversation %s: %v", conversationID, err)
+		return ""
+	}
+	return tenantID
+}
+
+func (s *RealtimeService) BroadcastMessageCreated(msgID, channelMessageID, conversationID, content, contentHTML, senderType, senderID, subject, messageType string, direction string, reply *domain.Reply, attachments []domain.Attachment, payload map[string]interface{}, isInternal bool, mentionedAgentIDs []string) {
+	workspaceID := s.conversationTenant(conversationID)
 	event := dto.RealtimeEvent{
 		Type:        "message.created",
 		Scope:       "conversation",
@@ -56,7 +80,6 @@ func (s *RealtimeService) BroadcastMessageCreated(msgID, channelMessageID, conve
 	}
 
 	broadcast("conversation:"+conversationID, event)
-	broadcast("conversations", event)
 	// Nếu là ghi chú nội bộ có @mention, phát thêm kênh mentions cho từng agent được tag
 	if isInternal && len(mentionedAgentIDs) > 0 {
 		for _, agentID := range mentionedAgentIDs {
@@ -94,7 +117,6 @@ func (s *RealtimeService) BroadcastConversationUpdated(conversationID, workspace
 	}
 
 	s.hub.Broadcast("conversation:"+conversationID, event)
-	s.hub.Broadcast("conversations", event)
 
 	if workspaceID != "" {
 		s.hub.Broadcast("workspace:"+workspaceID+":conversations", event)
