@@ -347,27 +347,8 @@ export function DashboardSidebar() {
                   </button>
                 </div>
 
-                {/* Theme / Language / Workspace */}
+                {/* Workspace */}
                 <div className="border-b border-white/8">
-                  {[
-                    { label: "Theme", value: "Match system" },
-                    { label: "Language", value: "English (US)" },
-                  ].map((item) => (
-                    <button
-                      key={item.label}
-                      type="button"
-                      className="flex w-full items-center justify-between px-4 py-3 text-[14px] text-white hover:bg-white/5 transition"
-                    >
-                      <span>
-                        <span className="font-medium">{item.label}:</span>{" "}
-                        <span className="text-slate-400">{item.value}</span>
-                      </span>
-                      <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-4 w-4 text-slate-500">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                      </svg>
-                    </button>
-                  ))}
-
                   {/* Workspace trigger & sub-popover */}
                   <div
                     className="relative"
@@ -377,11 +358,11 @@ export function DashboardSidebar() {
                     <button
                       type="button"
                       className={[
-                        "flex w-full items-center justify-between px-4 py-3 text-[14px] text-white hover:bg-white/5 transition",
+                        "flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-[14px] text-white hover:bg-white/5 transition",
                         workspaceSubmenuOpen ? "bg-white/5" : ""
                       ].join(" ")}
                     >
-                      <span>
+                      <span className="min-w-0">
                         <span className="font-medium">Workspace:</span>{" "}
                         <span className="text-slate-400">{activeWorkspace.name}</span>
                       </span>
