@@ -161,6 +161,13 @@ class AuthService {
     await apiClient.delete(`/auth/sessions/${encodeURIComponent(sessionId)}`);
   }
 
+  async signOutWorkspaceTeammates(): Promise<number> {
+    const response = await apiClient.post<BackendResponse<{ signedOut: number }>>(
+      "/auth/workspace-sessions/sign-out-all"
+    );
+    return response.data?.data?.signedOut ?? 0;
+  }
+
   async revokeOtherSessions(): Promise<number> {
     const response = await apiClient.post<BackendResponse<{ revoked: number }>>("/auth/sessions/revoke-others");
     return response.data?.data?.revoked ?? 0;

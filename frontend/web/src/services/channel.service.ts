@@ -5,6 +5,7 @@ export type ChannelType = "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER" | "EMAIL";
 export interface ChannelConfig {
   title?: string;
   domain?: string;
+  enforceDomain?: boolean;
   targetInboxId?: string;
   primaryColor?: string;
   logoUrl?: string;

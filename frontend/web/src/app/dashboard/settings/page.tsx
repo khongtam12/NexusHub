@@ -11,6 +11,7 @@ import { EmailSettings } from "@/features/dashboard/settings/components/channels
 import { FacebookSettings } from "@/features/dashboard/settings/components/channels/FacebookSettings";
 import { BrandSettings } from "@/features/dashboard/settings/components/brands/brand-settings";
 import { OfficeHoursSettings } from "@/features/dashboard/settings/components/inbox/office-hours-settings";
+import { SecuritySettings } from "@/features/dashboard/settings/components/security/security-settings";
 
 
 interface PageProps {
@@ -72,6 +73,9 @@ export default async function SettingsPage({ searchParams }: PageProps) {
   }
   if (tab === "hours") {
     return <OfficeHoursSettings />;
+  }
+  if (tab === "security") {
+    return <SecuritySettings />;
   }
 
 
