@@ -1,49 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { contactService, type ContactNoteResponse } from "@/services/contact.service";
-import { useAuthStore } from "@/stores/auth-store";
-import { toast } from "@/components/ui/toast";
+import { useState } from "react";
+import { useContactNotes } from "../hooks/use-contact-notes";
 
 export function ContactNotesTab({ contactId }: { contactId: string }) {
-  const currentUserId = useAuthStore((state) => state.user?.id);
-  const [notes, setNotes] = useState<ContactNoteResponse[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { notes, isLoading, isSubmitting, addNote } = useContactNotes(contactId);
   const [draft, setDraft] = useState("");
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const loadNotes = () => {
-    setIsLoading(true);
-    return contactService
-      .getContactNotes(contactId)
-      .then(setNotes)
-      .catch((err) => {
-        console.error("Failed to load contact notes", err);
-        toast.error("Failed to load notes");
-      })
-      .finally(() => setIsLoading(false));
-  };
-
-  useEffect(() => {
-    loadNotes();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contactId]);
 
   const handleSubmit = async () => {
-    const content = draft.trim();
-    if (!content || !currentUserId || isSubmitting) return;
-    try {
-      setIsSubmitting(true);
-      await contactService.addContactNote(contactId, { authorId: currentUserId, content });
-      setDraft("");
-      await loadNotes();
-      toast.success("Note added");
-    } catch (err) {
-      console.error("Failed to add contact note", err);
-      toast.error("Failed to add note");
-    } finally {
-      setIsSubmitting(false);
-    }
+    if (isSubmitting) return;
+    if (await addNote(draft.trim())) setDraft("");
   };
 
   return (

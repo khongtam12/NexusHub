@@ -6,6 +6,7 @@ import { usePermissions } from "@/hooks/use-permissions";
 import { Check, UserX, Search } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
 import { AssigneePopover } from "./assignee-popover";
+import { InboxUserNotes } from "./details/inbox-user-notes";
 
 interface InboxDetailsSidebarProps {
   detailsTab: "details" | "copilot";
@@ -46,6 +47,7 @@ export function InboxDetailsSidebar({
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     attributes: true,
     userData: true,
+    userNotes: false,
   });
   const user = useAuthStore((s) => s.user);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -453,7 +455,28 @@ export function InboxDetailsSidebar({
             )}
           </div>
 
+          {selectedConversation?.contactId && (
+            <div className="p-3.5 space-y-2">
+              <button
+                onClick={() => toggleSection("userNotes")}
+                className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition"
+              >
+                <div className="flex items-center gap-2">
+                  <span>📝</span>
+                  <span>User notes</span>
+                </div>
+                <span className="text-[10px] text-slate-500">{openSections.userNotes ? "⌵" : "⌃"}</span>
+              </button>
 
+              {openSections.userNotes && (
+                <InboxUserNotes
+                  key={selectedConversation.contactId}
+                  contactId={selectedConversation.contactId}
+                  teammates={teammates}
+                />
+              )}
+            </div>
+          )}
         </div>
       ) : (
         /* Copilot Tab Content */
