@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Configuration;
 public class RabbitMQConfig {
 
     public static final String INVITATION_QUEUE = "tenant.invitations";
+    public static final String OWNER_CHANGED_QUEUE = "workspace.owner.changed";
 
     /**
      * Khai báo queue "tenant.invitations" với durable = true.
@@ -19,6 +20,11 @@ public class RabbitMQConfig {
     @Bean
     public Queue invitationQueue() {
         return new Queue(INVITATION_QUEUE, true);
+    }
+
+    @Bean
+    public Queue ownerChangedQueue() {
+        return new Queue(OWNER_CHANGED_QUEUE, true);
     }
 
     /**

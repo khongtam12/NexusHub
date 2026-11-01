@@ -39,6 +39,14 @@ public class MemberAccessService {
         return member;
     }
 
+    public TenantMember requireOwner(String tenantId, String userId) {
+        TenantMember member = requireActiveMember(tenantId, userId);
+        if (member.getRole() != MembershipRole.OWNER) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        return member;
+    }
+
     public void requireAssignableRole(TenantMember caller, MembershipRole role) {
         if (role == MembershipRole.OWNER) {
             throw new AppException(ErrorCode.OWNER_ROLE_NOT_ASSIGNABLE);
