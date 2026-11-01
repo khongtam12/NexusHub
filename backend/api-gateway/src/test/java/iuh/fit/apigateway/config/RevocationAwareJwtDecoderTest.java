@@ -118,6 +118,66 @@ class RevocationAwareJwtDecoderTest {
         StepVerifier.create(decoder.decode("bad")).expectError(BadJwtException.class).verify();
     }
 
+    @Test
+    void rejectsATokenOfARevokedSession() {
+        when(delegate.decode("t")).thenReturn(Mono.just(jwtWithSession("session-1")));
+        when(valueOps.get(KEY)).thenReturn(Mono.empty());
+        when(valueOps.get("session:revoked:session-1")).thenReturn(Mono.just("1"));
+
+        StepVerifier.create(decoder.decode("t")).expectError(BadJwtException.class).verify();
+    }
+
+    @Test
+    void passesATokenOfAnotherSessionOfTheSameUser() {
+        Jwt jwt = jwtWithSession("session-2");
+        when(delegate.decode("t")).thenReturn(Mono.just(jwt));
+        when(valueOps.get(KEY)).thenReturn(Mono.empty());
+        when(valueOps.get("session:revoked:session-1")).thenReturn(Mono.just("1"));
+        when(valueOps.get("session:revoked:session-2")).thenReturn(Mono.empty());
+
+        StepVerifier.create(decoder.decode("t")).expectNext(jwt).verifyComplete();
+    }
+
+    @Test
+    void stillRejectsAUserWideRevocationWhenTheSessionIsFine() {
+        long now = Instant.now().getEpochSecond();
+        Jwt jwt = Jwt.withTokenValue("t")
+                .header("alg", "HS512")
+                .subject(USER_ID)
+                .claim("userId", USER_ID)
+                .claim("sid", "session-1")
+                .issuedAt(Instant.ofEpochSecond(now - 60))
+                .expiresAt(Instant.ofEpochSecond(now + 840))
+                .build();
+        when(delegate.decode("t")).thenReturn(Mono.just(jwt));
+        when(valueOps.get(KEY)).thenReturn(Mono.just(String.valueOf(now)));
+        when(valueOps.get("session:revoked:session-1")).thenReturn(Mono.empty());
+
+        StepVerifier.create(decoder.decode("t")).expectError(BadJwtException.class).verify();
+    }
+
+    @Test
+    void failsOpenWhenTheSessionLookupErrors() {
+        Jwt jwt = jwtWithSession("session-1");
+        when(delegate.decode("t")).thenReturn(Mono.just(jwt));
+        when(valueOps.get(KEY)).thenReturn(Mono.empty());
+        when(valueOps.get("session:revoked:session-1")).thenReturn(Mono.error(new IllegalStateException("Redis down")));
+
+        StepVerifier.create(decoder.decode("t")).expectNext(jwt).verifyComplete();
+    }
+
+    private Jwt jwtWithSession(String sessionId) {
+        Instant issuedAt = Instant.now();
+        return Jwt.withTokenValue("t")
+                .header("alg", "HS512")
+                .subject(USER_ID)
+                .claim("userId", USER_ID)
+                .claim("sid", sessionId)
+                .issuedAt(issuedAt)
+                .expiresAt(issuedAt.plusSeconds(900))
+                .build();
+    }
+
     private Jwt jwtIssuedAt(Instant issuedAt) {
         return Jwt.withTokenValue("t")
                 .header("alg", "HS512")

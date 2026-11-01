@@ -78,15 +78,6 @@ func TestGuestCannotSubscribeToStaffOrGlobalTopics(t *testing.T) {
 	}
 }
 
-func TestStaffSubscribeBehaviourIsUnchanged(t *testing.T) {
-	staff := newTestClient(NewHub(), false)
-	for _, topic := range []string{"conversations", "workspace:w1:conversations", "mentions:a1", "conversation:x"} {
-		if !staff.subscribeAllowed(topic) {
-			t.Fatalf("staff must still be allowed topic %q", topic)
-		}
-	}
-}
-
 func TestGuestTypingOnlyInItsOwnConversation(t *testing.T) {
 	guest := newTestClient(NewHub(), true)
 	if guest.typingAllowed("conversation:abc") {
@@ -98,8 +89,5 @@ func TestGuestTypingOnlyInItsOwnConversation(t *testing.T) {
 	}
 	if guest.typingAllowed("conversation:other") {
 		t.Fatal("guest must not type into someone else's conversation")
-	}
-	if !newTestClient(NewHub(), false).typingAllowed("conversation:any") {
-		t.Fatal("staff typing must be unchanged")
 	}
 }

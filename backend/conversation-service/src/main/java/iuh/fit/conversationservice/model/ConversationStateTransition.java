@@ -36,6 +36,7 @@ public class ConversationStateTransition {
     @Enumerated(EnumType.STRING)
     private StateTrigger trigger;
 
+    private String assigneeId;
     private String triggeredByUserId;
     private String triggerDetail;
     private String reason;

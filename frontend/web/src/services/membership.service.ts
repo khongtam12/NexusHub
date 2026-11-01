@@ -72,6 +72,17 @@ export interface Teammate {
   joinedAt?: string;
 }
 
+export interface UserMembership {
+  id: string;
+  tenantId: string;
+  userId: string;
+  role: "OWNER" | "ADMIN" | "AGENT" | "MEMBER" | "CUSTOM";
+  status: "ACTIVE" | "SUSPENDED" | "PENDING_INVITATION";
+  seatType?: "FULL_SEAT" | "LITE_SEAT";
+  joinedAt?: string;
+  customRole?: { id: string; name: string } | null;
+}
+
 export interface GetTeammatesParams {
   query?: string;
   status?: string;
@@ -283,6 +294,11 @@ class MembershipService {
     }
 
     return DEFAULT_PERMISSION_CATALOG;
+  }
+
+  async getMembershipsByUser(userId: string): Promise<UserMembership[]> {
+    const response = await apiClient.get<UserMembership[]>(`/member/user/${userId}`);
+    return response.data ?? [];
   }
 
   async getTeammates(tenantId: string, params?: GetTeammatesParams): Promise<Teammate[]> {

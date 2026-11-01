@@ -3,7 +3,7 @@
 import { Table, Tag, type TableColumnsType } from "antd";
 import type { CompanyResponse } from "@/services/company.service";
 import type { AttributeDefinitionResponse } from "@/services/attribute-definition.service";
-import { CompanyAvatar } from "./company-avatar";
+import { Avatar } from "@/components/ui/avatar";
 
 interface CompanyTableProps {
   companies: CompanyResponse[];
@@ -44,7 +44,7 @@ export function CompanyTable({
       key: "name",
       render: (_, record) => (
         <div className="flex items-center gap-3">
-          <CompanyAvatar id={record.id} name={record.name} size={36} />
+          <Avatar seed={record.id} name={record.name} size={36} shape="rounded" />
           <span className="text-sm font-semibold text-white">{record.name}</span>
         </div>
       ),

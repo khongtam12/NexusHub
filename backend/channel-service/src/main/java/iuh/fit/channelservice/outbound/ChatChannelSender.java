@@ -18,6 +18,10 @@ public interface ChatChannelSender {
     /** Tên hiển thị trong log và lý do bỏ qua, ví dụ "Telegram". */
     String displayName();
 
+    default String platformKey() {
+        return null;
+    }
+
     /**
      * Gửi phần chữ. Kênh tự chia tin dài theo giới hạn riêng; phải bỏ qua
      * {@code alreadySentParts} phần đầu (đã gửi ở lần giao trước) và báo tiến độ qua
@@ -29,6 +33,19 @@ public interface ChatChannelSender {
     default String sendText(TenantChannel channel, String recipientExternalId, String text,
             int alreadySentParts, IntConsumer onPartSent, String replyToPlatformMessageId) {
         return sendText(channel, recipientExternalId, text, alreadySentParts, onPartSent);
+    }
+
+    default boolean supportsReactionSync() {
+        return false;
+    }
+
+    default String normalizeReaction(String emoji) {
+        return emoji;
+    }
+
+    default void setReaction(TenantChannel channel, String recipientExternalId, String targetPlatformRef,
+            String emojiOrNull) {
+        throw new UnsupportedOperationException("Kênh " + displayName() + " chưa hỗ trợ đồng bộ cảm xúc.");
     }
 
     default boolean supportsAttachments() {

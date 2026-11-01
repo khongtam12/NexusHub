@@ -5,7 +5,7 @@ import { Button, Drawer, Popconfirm, Tabs } from "antd";
 import { DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import { companyService, type CompanyResponse } from "@/services/company.service";
 import { toast } from "@/components/ui/toast";
-import { CompanyAvatar } from "./company-avatar";
+import { Avatar } from "@/components/ui/avatar";
 import { CompanyFormModal, type CompanyFormValues } from "./company-form-modal";
 import { CompanyAttributesTab } from "./company-attributes-tab";
 import { CompanyTagsTab } from "./company-tags-tab";
@@ -79,7 +79,7 @@ export function CompanyDetailPanel({ companyId, onClose, onChanged }: CompanyDet
         title={
           isLoading || !company ? null : (
             <div className="flex items-center gap-3">
-              <CompanyAvatar id={company.id} name={company.name} size={40} />
+              <Avatar seed={company.id} name={company.name} size={40} shape="rounded" />
               <div className="min-w-0 text-base font-bold text-white">{company.name}</div>
             </div>
           )

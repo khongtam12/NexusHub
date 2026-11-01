@@ -30,6 +30,12 @@ public enum ErrorCode {
             "Tài khoản đang bị khoá. Mở khoá tài khoản trước khi gửi mã đặt lại mật khẩu."),
     PASSWORD_RESET_TARGET_ADMIN(1024,
             "Không gửi mã đặt lại mật khẩu cho tài khoản quản trị qua thao tác này."),
+    PROFILE_FIRST_NAME_INVALID(1025, "Tên không được để trống và tối đa 120 ký tự"),
+    PROFILE_LAST_NAME_INVALID(1026, "Họ tối đa 120 ký tự"),
+    PROFILE_AVATAR_URL_INVALID(1027, "Ảnh đại diện phải là URL http(s) và tối đa 500 ký tự"),
+    SESSION_NOT_FOUND(1028, "Không tìm thấy phiên đăng nhập"),
+    SESSION_IS_CURRENT(1029, "Không thể thu hồi phiên đang dùng. Hãy đăng xuất thay vì thu hồi"),
+    SESSION_CURRENT_UNKNOWN(1030, "Không xác định được phiên hiện tại. Hãy đăng nhập lại rồi thử lại"),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

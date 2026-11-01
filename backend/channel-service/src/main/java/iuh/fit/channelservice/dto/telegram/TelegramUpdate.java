@@ -21,4 +21,7 @@ public class TelegramUpdate {
     private Long updateId;
 
     private TelegramMessage message;
+
+    @JsonProperty("message_reaction")
+    private TelegramMessageReactionUpdated messageReaction;
 }

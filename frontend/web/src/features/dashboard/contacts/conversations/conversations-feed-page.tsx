@@ -9,6 +9,7 @@ import { getChannelMeta } from "@/features/dashboard/inbox/utils/channel-meta";
 import { formatRelativeTime } from "@/features/dashboard/inbox/utils/inbox-helpers";
 import { useConversationFeed, type ConversationFeedTab } from "./use-conversation-feed";
 import { groupConversationsByDay } from "./group-by-day";
+import { Avatar } from "@/components/ui/avatar";
 
 const TAB_LABELS: Record<ConversationFeedTab, string> = {
   active: "Open",
@@ -29,23 +30,25 @@ function ConversationRow({ conv, onOpen }: { conv: ConversationListItem; onOpen:
       className="flex w-full flex-col gap-2 rounded-xl border border-white/10 bg-white/[0.02] p-4 text-left transition hover:border-white/20 hover:bg-white/5"
     >
       <div className="flex items-start gap-3">
-        {conv.contactAvatarUrl ? (
-          <img
-            src={conv.contactAvatarUrl}
-            alt={contactName}
-            className="h-9 w-9 shrink-0 rounded-full object-cover border border-white/10"
-          />
-        ) : isAgentLast ? (
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-slate-400">
-            <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
-              <path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.42 0-8 2.24-8 5v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1c0-2.76-3.58-5-8-5z" />
-            </svg>
-          </div>
-        ) : (
-          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${meta.containerStyle}`}>
-            {contactName.slice(0, 1).toUpperCase()}
-          </div>
-        )}
+        <Avatar
+          src={conv.contactAvatarUrl}
+          name={contactName}
+          size={36}
+          className="border border-white/10"
+          fallback={
+            isAgentLast ? (
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-slate-400">
+                <svg viewBox="0 0 24 24" fill="currentColor" className="h-5 w-5">
+                  <path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zm0 2c-4.42 0-8 2.24-8 5v1a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-1c0-2.76-3.58-5-8-5z" />
+                </svg>
+              </div>
+            ) : (
+              <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-bold ${meta.containerStyle}`}>
+                {contactName.slice(0, 1).toUpperCase()}
+              </div>
+            )
+          }
+        />
 
         <div className="min-w-0 flex-1 pt-0.5">
           <p className="text-sm text-slate-200">

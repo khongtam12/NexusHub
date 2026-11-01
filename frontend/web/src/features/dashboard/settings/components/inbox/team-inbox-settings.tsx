@@ -158,8 +158,6 @@ export function TeamInboxSettings() {
           name: tm.name || tm.email,
           email: tm.email,
           avatarUrl: tm.avatarUrl,
-          avatarInitials: tm.name ? tm.name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2) : "TM",
-          avatarColor: "#3b5998",
           status: (tm.status === "ACTIVE" ? "Active" : "Away") as "Active" | "Away" | "Invited",
         }));
       }
@@ -184,8 +182,6 @@ export function TeamInboxSettings() {
           name: tm.name || tm.email,
           email: tm.email,
           avatarUrl: tm.avatarUrl,
-          avatarInitials: tm.name ? tm.name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2) : "TM",
-          avatarColor: "#3b5998",
           status: (tm.status === "ACTIVE" ? "Active" : "Away") as "Active" | "Away" | "Invited",
         }));
       }

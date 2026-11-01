@@ -5,8 +5,11 @@ import iuh.fit.conversationservice.dto.event.MessageCreatedEvent;
 import iuh.fit.conversationservice.model.Conversation;
 import iuh.fit.conversationservice.model.ConversationMention;
 import iuh.fit.conversationservice.model.ConversationStatus;
+import iuh.fit.conversationservice.model.StateTrigger;
 import iuh.fit.conversationservice.repository.ConversationMentionRepository;
 import iuh.fit.conversationservice.repository.ConversationRepository;
+import iuh.fit.conversationservice.service.ConversationMetricsService;
+import iuh.fit.conversationservice.service.ConversationTransitionRecorder;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,14 +28,20 @@ public class RedisMessageSubscriber implements MessageListener {
     private final ObjectMapper objectMapper = new ObjectMapper()
             .registerModule(new JavaTimeModule());
     private final ConversationMentionRepository conversationMentionRepository;
+    private final ConversationTransitionRecorder transitionRecorder;
+    private final ConversationMetricsService metricsService;
 
     // @Value("${app.timezone:Asia/Ho_Chi_Minh}")
     // private String appTimezone;
 
     public RedisMessageSubscriber(ConversationRepository conversationRepository,
-            ConversationMentionRepository conversationMentionRepository) {
+            ConversationMentionRepository conversationMentionRepository,
+            ConversationTransitionRecorder transitionRecorder,
+            ConversationMetricsService metricsService) {
         this.conversationRepository = conversationRepository;
         this.conversationMentionRepository = conversationMentionRepository;
+        this.transitionRecorder = transitionRecorder;
+        this.metricsService = metricsService;
     }
 
     @Override
@@ -55,8 +64,13 @@ public class RedisMessageSubscriber implements MessageListener {
                     conv.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
                     updateUnreadCount(conv, event);
 
+                    ConversationStatus previousStatus = conv.getStatus();
+                    String previousAssignedAgentId = conv.getAssignedAgentId();
+                    boolean selfAssigned = false;
+
                     if ("AGENT".equals(event.getSenderType())
                             && event.getSenderId() != null && !event.getSenderId().isBlank()
+                            && !event.getSenderId().startsWith("system:")
                             && (conv.getAssignedAgentId() == null || conv.getAssignedAgentId().isBlank())) {
                         boolean shouldSelfAssign = true;
                         if (conv.getInbox() != null && conv.getInbox().getSelfAssignOnReply() != null) {
@@ -67,6 +81,7 @@ public class RedisMessageSubscriber implements MessageListener {
                         if (shouldSelfAssign) {
                             conv.setAssignedAgentId(event.getSenderId());
                             conv.setStatus(ConversationStatus.AGENT_HANDLED);
+                            selfAssigned = true;
                             log.info("Self-assigned conversation {} to agent {} on reply",
                                     conv.getId(), event.getSenderId());
                         } else {
@@ -74,7 +89,23 @@ public class RedisMessageSubscriber implements MessageListener {
                         }
                     }
 
-                    conversationRepository.save(conv);
+                    Conversation saved = conversationRepository.save(conv);
+                    if (selfAssigned) {
+                        try {
+                            transitionRecorder.record(saved, previousStatus, previousAssignedAgentId,
+                                    StateTrigger.AGENT_TAKE_OVER, "self_assign_on_reply");
+                        } catch (Exception e) {
+                            log.error("Failed to record self-assign transition for conversationId={}",
+                                    event.getConversationId(), e);
+                        }
+                    }
+                    try {
+                        metricsService.onMessage(saved.getId(), event.getSenderType(), event.getSenderId(),
+                                localTime);
+                    } catch (Exception e) {
+                        log.error("Failed to update message metrics for conversationId={}",
+                                event.getConversationId(), e);
+                    }
                     log.info("Successfully updated lastMessage for conversationId={}", event.getConversationId());
                 }
 

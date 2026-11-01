@@ -67,6 +67,7 @@ public class ConversationService {
         @Value("${app.conversation.reopen-threshold-hours:24}")
         private int reopenThresholdHours;
         private final MembershipClient membershipClient;
+        private final ConversationTransitionRecorder transitionRecorder;
 
         @Transactional
         public ConversationDetailResponse createConversation(ConversationRequest rq) throws JsonProcessingException {
@@ -93,6 +94,7 @@ public class ConversationService {
                                 .conversation(conversation)
                                 .fromStatus(null)
                                 .toStatus(initialStatus)
+                                .assigneeId(hasAgent ? rq.getAssignedAgentId() : null)
                                 .trigger(trigger)
                                 .reason("Khoi tao cuoc hoi thoai moi")
                                 .timestamp(now)
@@ -113,6 +115,7 @@ public class ConversationService {
                 conversation.getStateTransitions().add(transition);
 
                 Conversation saved = conversationRepository.save(conversation);
+                transitionRecorder.trackCascaded(saved, transition, null);
                 Map<String, Object> data = new HashMap<>();
                 data.put("eventName", "conversation.created");
                 data.put("conversationId", saved.getId());
@@ -242,6 +245,7 @@ public class ConversationService {
                                 .conversation(conversation)
                                 .fromStatus(fromStatus)
                                 .toStatus(toStatus)
+                                .assigneeId(conversation.getAssignedAgentId())
                                 .trigger(rq.getTrigger())
                                 .reason(rq.getReason())
                                 .timestamp(now)
@@ -261,6 +265,7 @@ public class ConversationService {
                         conversation.setClosedAt(null);
                 }
                 Conversation saved = conversationRepository.save(conversation);
+                transitionRecorder.trackCascaded(saved, transition, saved.getAssignedAgentId());
 
                 Map<String, Object> eventPayload = new HashMap<>();
                 eventPayload.put("eventName", "status.changed");
@@ -303,6 +308,8 @@ public class ConversationService {
                 try {
                         return contactServiceClient.getContactsByIds(contactIds);
                 } catch (Exception e) {
+                        log.warn("Could not fetch {} contacts from contact-service, falling back to placeholder names: {}",
+                                        contactIds.size(), e.getMessage());
                         return Map.of();
                 }
         }
@@ -716,6 +723,7 @@ public class ConversationService {
                         // Kiểm tra nếu được đóng trong vòng reopenThresholdHours (mặc định 24h)
                         if (closedAt != null && closedAt.plusHours(reopenThresholdHours).isAfter(now)) {
                                 ConversationStatus fromStatus = existing.getStatus();
+                                String previousAssignedAgentId = existing.getAssignedAgentId();
                                 ConversationStatus toStatus;
 
                                 if ((existing.getChannelId() == null || existing.getChannelId().isBlank())
@@ -747,6 +755,7 @@ public class ConversationService {
                                                 .conversation(existing)
                                                 .fromStatus(fromStatus)
                                                 .toStatus(toStatus)
+                                                .assigneeId(existing.getAssignedAgentId())
                                                 .trigger(StateTrigger.CUSTOMER_NEW_MESSAGE)
                                                 .reason("Khách hàng nhắn tin lại trong vòng 24h, tự động mở lại cuộc hội thoại")
                                                 .timestamp(now)
@@ -754,6 +763,7 @@ public class ConversationService {
                                 existing.getStateTransitions().add(transition);
 
                                 Conversation saved = conversationRepository.save(existing);
+                                transitionRecorder.trackCascaded(saved, transition, previousAssignedAgentId);
 
                                 // Phát socket realtime thông báo đổi trạng thái cho Agent
                                 publishStatusChangedEvent(saved);
@@ -801,6 +811,7 @@ public class ConversationService {
                 newConv.getStateTransitions().add(transition);
 
                 Conversation saved = conversationRepository.save(newConv);
+                transitionRecorder.trackCascaded(saved, transition, null);
                 autoAssignIfPossible(saved);
                 return saved.getId();
         }
@@ -866,6 +877,7 @@ public class ConversationService {
                                 .updatedAt(LocalDateTime.now())
                                 .build();
                 Conversation savedConversation = conversationRepository.save(conversation);
+                transitionRecorder.record(savedConversation, null, null, StateTrigger.CUSTOMER_NEW_MESSAGE, null);
                 log.info("🎯 Successfully routed Conversation id={} to Inbox={}",
                                 savedConversation.getId(),
                                 targetInbox != null ? targetInbox.getName() : "Unassigned");
@@ -1014,13 +1026,15 @@ public class ConversationService {
                 // throw new AppException(ErrorCode.CONVERSATION_STATE_OUTDATED);
                 // }
                 String previousAssignedAgentId = conversation.getAssignedAgentId();
+                ConversationStatus previousStatus = conversation.getStatus();
                 LocalDateTime dbNow = LocalDateTime.now();
                 Instant eventNow = Instant.now();
 
                 conversation.setAssignedAgentId(agentId);
                 conversation.setUpdatedAt(dbNow);
 
-                if (agentId != null && !agentId.isBlank()) {
+                boolean assigning = agentId != null && !agentId.isBlank();
+                if (assigning) {
                         if (conversation.getStatus() == ConversationStatus.PENDING_AGENT
                                         || conversation.getStatus() == ConversationStatus.BOT_HANDLED) {
                                 conversation.setStatus(ConversationStatus.AGENT_HANDLED);
@@ -1030,6 +1044,9 @@ public class ConversationService {
                 }
 
                 Conversation saved = conversationRepository.save(conversation);
+                transitionRecorder.record(saved, previousStatus, previousAssignedAgentId,
+                                assigning ? StateTrigger.AGENT_TAKE_OVER : StateTrigger.AGENT_RETURN_TO_QUEUE,
+                                "manual_assign");
 
                 Map<String, Object> eventPayload = new HashMap<>();
                 eventPayload.put("eventName", "assignee.changed");
@@ -1195,6 +1212,7 @@ public class ConversationService {
                 }
 
                 String previousAssignedAgentId = conversation.getAssignedAgentId();
+                ConversationStatus previousStatus = conversation.getStatus();
                 LocalDateTime now = LocalDateTime.now();
 
                 conversation.setInbox(newInbox);
@@ -1218,6 +1236,9 @@ public class ConversationService {
                 }
 
                 Conversation saved = conversationRepository.save(conversation);
+                transitionRecorder.record(saved, previousStatus, previousAssignedAgentId,
+                                assigneeStillValid ? StateTrigger.AGENT_TAKE_OVER : StateTrigger.AGENT_RETURN_TO_QUEUE,
+                                "inbox_changed");
 
                 Map<String, Object> eventPayload = new HashMap<>();
                 eventPayload.put("eventName", "conversation.inbox_changed");
@@ -1305,9 +1326,13 @@ public class ConversationService {
                         Optional<String> agentId = strategy.selectAgent(inbox, conversation);
 
                         if (agentId.isPresent()) {
+                                ConversationStatus previousStatus = conversation.getStatus();
+                                String previousAssignedAgentId = conversation.getAssignedAgentId();
                                 conversation.setAssignedAgentId(agentId.get());
                                 conversation.setStatus(ConversationStatus.AGENT_HANDLED);
-                                conversationRepository.save(conversation);
+                                Conversation saved = conversationRepository.save(conversation);
+                                transitionRecorder.record(saved, previousStatus, previousAssignedAgentId,
+                                                StateTrigger.AGENT_TAKE_OVER, "auto_assign");
                                 log.info("Auto-assigned conversation {} to agent {} via {}",
                                                 conversation.getId(), agentId.get(), method);
                         } else {
@@ -1381,22 +1406,6 @@ public class ConversationService {
                                 })
                                 .collect(Collectors.toList());
                 return new PageImpl<>(dtos, pageable, mentionPage.getTotalElements());
-        }
-
-        public void updateAgentStatus(String agentId, String status) {
-                System.out.println("agentId=" + agentId + ", status=" + status);
-                String manualAwayKey = "presence:user:" + agentId + ":manual-away";
-                String onlineKey = "presence:user:" + agentId + ":online";
-                String statusKey = "presence:user:" + agentId + ":status";
-
-                if ("AWAY".equalsIgnoreCase(status)) {
-                        redisTemplate.opsForValue().set(manualAwayKey, "1");
-                        redisTemplate.opsForValue().set(statusKey, "AWAY");
-                } else {
-                        redisTemplate.delete(manualAwayKey);
-                        redisTemplate.opsForValue().set(statusKey, "ONLINE", java.time.Duration.ofSeconds(70));
-                        redisTemplate.opsForValue().set(onlineKey, "1", java.time.Duration.ofSeconds(70));
-                }
         }
 
         private boolean isAgentOnline(String agentId) {

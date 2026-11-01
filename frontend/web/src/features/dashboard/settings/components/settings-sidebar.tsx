@@ -4,7 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { SettingsIcon } from "./ui/settings-icon";
-import { useAuthStore } from "@/stores/auth-store";
 
 interface SidebarItem {
   id: string;
@@ -23,12 +22,10 @@ interface SidebarGroup {
 export function SettingsSidebar() {
   const searchParams = useSearchParams();
   const activeTab = searchParams.get("tab") || "general";
-  const googleLinked = useAuthStore((state) => state.user?.googleLinked);
 
   // Accordion open/close states
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
     Workspace: true,
-    Account: true,
     Subscription: false,
     Channels: false,
     Inbox: false,
@@ -77,9 +74,6 @@ export function SettingsSidebar() {
 
       ],
     },
-    ...(googleLinked
-      ? []
-      : [{ name: "Account", items: [{ id: "account", name: "Password", tabKey: "account" }] }]),
     { name: "Subscription" },
     {
       name: "Channels", items: [

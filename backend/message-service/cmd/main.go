@@ -12,6 +12,8 @@ import (
 
 	"iuh.fit/message-service/config"
 	"iuh.fit/message-service/internal/consumer"
+	"iuh.fit/message-service/internal/conversationtenant"
+	"iuh.fit/message-service/internal/membership"
 	httpController "iuh.fit/message-service/internal/controller/http"
 	wsController "iuh.fit/message-service/internal/controller/websocket"
 	"iuh.fit/message-service/internal/realtime"
@@ -53,9 +55,11 @@ func main() {
 	rabbitPkg.Connect()
 	defer rabbitPkg.Close()
 
+	conversationTenants := conversationtenant.NewHTTPResolver()
 	hub := realtime.NewHub()
+	hub.SetConversationTenants(conversationTenants)
 	go hub.Run()
-	realtimeSvc := service.NewRealtimeService(hub)
+	realtimeSvc := service.NewRealtimeService(hub, conversationTenants)
 
 	publisher := redisPkg.NewMessagePublisher(cfg.RabbitMQURL)
 	defer publisher.Close()
@@ -79,6 +83,9 @@ func main() {
 	aiProcessSub := service.NewAIProcessSubscriber(rdb, realtimeSvc)
 	go aiProcessSub.Run(context.Background())
 
+	sessionRevocationSub := service.NewSessionRevocationSubscriber(rdb, hub)
+	go sessionRevocationSub.Run(context.Background())
+
 	r := gin.Default()
 
 	// Health check endpoint
@@ -88,7 +95,7 @@ func main() {
 
 	httpController.NewMessageController(r, svc)
 	presenceSvc := service.NewPresenceService(rdb)
-	wsController.NewRealtimeController(r, hub, presenceSvc)
+	wsController.NewRealtimeController(r, hub, presenceSvc, membership.NewClientFromEnv())
 
 	// 4. Run HTTP server
 	addr := fmt.Sprintf(":%s", cfg.Port)

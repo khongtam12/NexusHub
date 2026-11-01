@@ -48,6 +48,14 @@ private  String bucketName ;
 
 
     }
+    public Map<String, String> createClientUpload(String folder, String fileName, String contentType) {
+        String key = ClientUploadKey.build(folder, fileName);
+        return Map.of(
+                "uploadUrl", generatePresignedUrl(key, contentType),
+                "fileUrl", getFileUrl(key),
+                "key", key);
+    }
+
     public String getFileUrl(String key) {
         return s3Client.utilities()
                 .getUrl(builder -> builder.bucket(bucketName).key(key))

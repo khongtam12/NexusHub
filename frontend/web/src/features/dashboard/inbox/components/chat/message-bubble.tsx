@@ -10,6 +10,7 @@ import {
 import { DeliveryStatusBadge } from "./delivery-status-badge";
 import { MessageBodyRenderer } from "./message-body-renderer";
 import { MessageAttachmentsRenderer } from "./message-attachments-renderer";
+import { Avatar } from "@/components/ui/avatar";
 import { KnowledgeMediaRenderer } from "./knowledge-media-renderer";
 
 interface MessageBubbleProps {
@@ -124,7 +125,7 @@ export function MessageBubble({
     message.reply?.original_message_id?.trim() || message.reply?.content?.trim() || hasReplyAttachments
   );
   const replyPreview =
-    hasReplyAttachments && isFacebookAttachmentPlaceholder(message.reply?.content)
+    hasReplyAttachments && isAttachmentPlaceholder(message.reply?.content)
       ? attachmentPreviewText(replyAttachments)
       : message.reply?.content?.trim() || attachmentPreviewText(replyAttachments) || payloadSubject || "(no subject)";
   const quotedImage = replyAttachments.find(isImageAttachment);
@@ -183,13 +184,17 @@ export function MessageBubble({
     >
       {isCustomer && !isBot &&
         (showAvatar ? (
-          <div className="h-8 w-8 shrink-0 rounded-full border border-white/10 bg-slate-800 overflow-hidden flex items-center justify-center text-xs font-bold text-slate-200 shadow-sm">
-            {customerAvatar ? (
-              <img src={customerAvatar} alt="Customer" className="h-full w-full object-cover" />
-            ) : (
-              "\u{1F464}"
-            )}
-          </div>
+          <Avatar
+            src={customerAvatar}
+            name="Customer"
+            size={32}
+            className="border border-white/10 shadow-sm"
+            fallback={
+              <div className="h-8 w-8 shrink-0 rounded-full border border-white/10 bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-200 shadow-sm">
+                {"\u{1F464}"}
+              </div>
+            }
+          />
         ) : (
           <div className="w-8 shrink-0" />
         ))}
@@ -390,13 +395,7 @@ export function MessageBubble({
                   <div className="flex flex-col gap-1.5 max-h-36 overflow-y-auto pr-1">
                     {g.users.map((u, i) => (
                       <div key={i} className="flex items-center gap-2">
-                        <div className="h-5 w-5 rounded-full bg-sky-600 shrink-0 overflow-hidden flex items-center justify-center text-[10px] font-bold text-white border border-white/20">
-                          {u.avatar ? (
-                            <img src={u.avatar} alt={u.name} className="h-full w-full object-cover" />
-                          ) : (
-                            u.name.charAt(0).toUpperCase()
-                          )}
-                        </div>
+                        <Avatar src={u.avatar} name={u.name} size={20} className="border border-white/20" />
                         <span className="text-[11px] text-slate-100 font-medium truncate leading-tight">
                           {u.name}
                         </span>

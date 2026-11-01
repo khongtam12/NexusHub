@@ -62,8 +62,7 @@ public class AuthorizationFilter implements WebFilter {
             Map.entry("/api/v1/email", "inbox"),
             Map.entry("/api/v1/channels", "settings"),
             Map.entry("/api/v1/channel-settings", "settings"),
-            Map.entry("/api/v1/mailboxes", "settings")
-    );
+            Map.entry("/api/v1/mailboxes", "settings"));
 
     private static final java.util.List<String> TENANT_SCOPED_PATH_PREFIXES = java.util.List.of(
             "/api/v1/contacts", "/api/v1/conversations",
@@ -77,8 +76,7 @@ public class AuthorizationFilter implements WebFilter {
             "/api/v1/team-inboxes", "/api/v1/inboxes",
             "/api/v1/messages", "/api/v1/notifications",
             "/api/v1/storage", "/api/v1/mailboxes",
-            "/api/v1/email", "/api/v1/channel-settings"
-    );
+            "/api/v1/email", "/api/v1/channel-settings");
 
     private static final PathPatternParser PATH_PARSER = new PathPatternParser();
 
@@ -94,6 +92,12 @@ public class AuthorizationFilter implements WebFilter {
             "/api/v1/channels/tenant/{channelType}/{tenantId}/**",
             "/api/v1/channels/tenant/{tenantId}/**",
             "/api/v1/channel-settings/{tenantId}/{channelType}/**")
+            .map(PATH_PARSER::parse)
+            .toList();
+
+    private static final java.util.List<PathPattern> OWN_USER_PATTERNS = Stream.of(
+            "/api/v1/tenant/user/{userId}",
+            "/api/v1/member/user/{userId}")
             .map(PATH_PARSER::parse)
             .toList();
 
@@ -276,17 +280,20 @@ public class AuthorizationFilter implements WebFilter {
                 .flatMap(tenantStatus -> {
                     if (!"ACTIVE".equals(tenantStatus)) {
                         if (enforcementMode == TenantLockEnforcementMode.ENFORCE) {
-                            log.warn("Blocking non-tenant-scoped request to locked tenant: path={}, tenantId={}, status={}",
+                            log.warn(
+                                    "Blocking non-tenant-scoped request to locked tenant: path={}, tenantId={}, status={}",
                                     path, tenantId, tenantStatus);
                             return writeTenantLockedResponse(exchange);
                         }
-                        log.warn("[SHADOW] Would block request to locked tenant (not enforced): path={}, tenantId={}, status={}",
+                        log.warn(
+                                "[SHADOW] Would block request to locked tenant (not enforced): path={}, tenantId={}, status={}",
                                 path, tenantId, tenantStatus);
                     }
                     return evaluatePermissionOnly(exchange, chain, path, tenantId, permissionsMono);
                 })
                 .onErrorResume(e -> {
-                    log.warn("Failed to check tenant status for non-tenant-scoped path (fail-open, not blocking): path={}, tenantId={}: {}",
+                    log.warn(
+                            "Failed to check tenant status for non-tenant-scoped path (fail-open, not blocking): path={}, tenantId={}: {}",
                             path, tenantId, e.getMessage());
                     return evaluatePermissionOnly(exchange, chain, path, tenantId, permissionsMono);
                 });
@@ -295,7 +302,8 @@ public class AuthorizationFilter implements WebFilter {
     private Mono<Void> evaluatePermissionOnly(ServerWebExchange exchange, WebFilterChain chain,
             String path, String tenantId, Mono<String> permissionsMono) {
         return permissionsMono
-                .flatMap(jsonPermissions -> evaluateModulePermission(exchange, chain, path, jsonPermissions, tenantId, null))
+                .flatMap(jsonPermissions -> evaluateModulePermission(exchange, chain, path, jsonPermissions, tenantId,
+                        null))
                 .onErrorResume(e -> {
                     log.error("Unhandled error in AuthorizationFilter for path={}: {}", path, e.getMessage(), e);
                     return chain.filter(exchange);
@@ -455,6 +463,16 @@ public class AuthorizationFilter implements WebFilter {
         return null;
     }
 
+    private String resolvePathUserId(String path) {
+        PathContainer container = PathContainer.parsePath(path);
+        for (PathPattern pattern : OWN_USER_PATTERNS) {
+            PathPattern.PathMatchInfo info = pattern.matchAndExtract(container);
+            if (info != null) {
+                return info.getUriVariables().get("userId");
+            }
+        }
+        return null;
+    }
 
     private Mono<String> fetchAndCachePermissions(String tenantId, String userId, String cacheKey) {
         return webClient.get()
@@ -522,8 +540,8 @@ public class AuthorizationFilter implements WebFilter {
 
     private boolean isPublicPath(String path) {
         return path.startsWith("/api/v1/auth") ||
-               path.startsWith("/api/v1/member/invitation/accept") ||
-               path.startsWith("/api/v1/permissions");
+                path.startsWith("/api/v1/member/invitation/accept") ||
+                path.startsWith("/api/v1/permissions");
     }
 
     private boolean isForbiddenPath(String path, String jsonPermissions) {

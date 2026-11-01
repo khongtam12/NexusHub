@@ -15,10 +15,12 @@ import iuh.fit.channelservice.model.ChannelConversationBinding;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.outbound.ChatChannelSender;
 import iuh.fit.channelservice.outbound.ChatChannelSenders;
+import iuh.fit.channelservice.outbound.ReactionSyncService;
 import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.service.ChannelDeliveryTracker;
 import iuh.fit.channelservice.service.FacebookService;
+import iuh.fit.channelservice.util.ChannelMessageIds;
 import iuh.fit.channelservice.util.FailureClassifier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,6 +51,7 @@ public class OutboundMessageListener {
     private final MessageStatusNotifier statusNotifier;
     private final MessageClient messageClient;
     private final FacebookService facebookService;
+    private final ReactionSyncService reactionSyncService;
 
     @RabbitListener(queues = RabbitMQConfig.TELEGRAM_OUTBOUND_QUEUE)
     public void onMessage(String payload) {
@@ -56,7 +59,7 @@ public class OutboundMessageListener {
         try {
             raw = objectMapper.readValue(payload, Map.class);
         } catch (Exception e) {
-            log.error("Bá» qua sá»± kiá»‡n outbound khÃ´ng Ä‘á»c Ä‘Æ°á»£c: {}", e.getMessage(), e);
+            log.error("Bỏ qua sự kiện outbound không đọc được: {}", e.getMessage(), e);
             return;
         }
         if ("message.reaction_changed".equals(stringValue(raw.get("type")))) {
@@ -86,12 +89,19 @@ public class OutboundMessageListener {
         }
         if (event.getMessageId() == null || event.getMessageId().isBlank()
                 || event.getConversationId() == null || event.getConversationId().isBlank()) {
-            log.warn("Bá» qua reaction outbound do thiáº¿u messageId/conversationId");
+            log.warn("Bỏ qua reaction outbound do thiếu messageId/conversationId");
             return;
         }
 
         Target target = resolveTarget(event.getConversationId());
-        if (target == null || target.channel() == null || target.channel().getChannelType() == null
+        if (target == null || target.channel() == null) {
+            return;
+        }
+        if (target.sender().supportsReactionSync()) {
+            syncReaction(event, target);
+            return;
+        }
+        if (target.channel().getChannelType() == null
                 || !"FB_MESSENGER".equals(target.channel().getChannelType().name())) {
             return;
         }
@@ -114,6 +124,35 @@ public class OutboundMessageListener {
                     event.getMessageId(), event.getAction(), event.getEmoji(), ex.getMessage());
             throw ex;
         }
+    }
+
+    private void syncReaction(MessageReactionChangedEvent event, Target target) {
+        TenantChannel channel = target.channel();
+        if (!channel.isActive()) {
+            log.warn("Kênh {} {} đang tắt, không đồng bộ cảm xúc của tin {}", target.sender().displayName(),
+                    channel.getId(), event.getMessageId());
+            return;
+        }
+        Optional<String> recipientId = findRecipient(event.getConversationId(), target.conversation(), channel);
+        if (recipientId.isEmpty()) {
+            log.warn("Không xác định được người nhận để đồng bộ cảm xúc conversation={} channelId={}",
+                    event.getConversationId(), channel.getId());
+            return;
+        }
+        reactionSyncService.sync(channel, target.sender(), recipientId.get(), event.getMessageId(),
+                target.conversation().getContactId());
+    }
+
+    private Optional<String> findRecipient(String conversationId, ConversationDetailResponse conversation,
+            TenantChannel channel) {
+        Optional<ChannelConversationBinding> binding = bindingRepository.findWithChannel(conversationId);
+        if (binding.isPresent()) {
+            return channel.getId().equals(binding.get().getChannel().getId())
+                    ? Optional.ofNullable(binding.get().getExternalChatId())
+                    : Optional.empty();
+        }
+        List<String> identities = identitiesOf(conversation, channel);
+        return identities.size() == 1 ? Optional.of(identities.get(0)) : Optional.empty();
     }
 
     private void dispatch(MessageCreatedEvent event) {
@@ -219,7 +258,7 @@ public class OutboundMessageListener {
         }
 
         String platformMessageId = null;
-        String replyToPlatformMessageId = resolveReplyToPlatformMessageId(event, channel);
+        String replyToPlatformMessageId = resolveReplyToPlatformMessageId(event, channel, sender);
         if (shouldSendText) {
             platformMessageId = sender.sendText(channel, recipientId, event.getContent(),
                     deliveryTracker.sentParts(messageId),
@@ -235,15 +274,15 @@ public class OutboundMessageListener {
             }
         }
 
-        rememberPlatformMessageId(messageId, channel, platformMessageId);
+        rememberPlatformMessageId(messageId, channel, sender, platformMessageId);
         deliveryTracker.markSent(messageId, channel, recipientId);
         statusNotifier.delivered(messageId);
     }
 
-    private String resolveReplyToPlatformMessageId(MessageCreatedEvent event, TenantChannel channel) {
-        if (event == null || event.getReply() == null || channel == null
-                || channel.getChannelType() == null
-                || !"FB_MESSENGER".equals(channel.getChannelType().name())) {
+    private String resolveReplyToPlatformMessageId(MessageCreatedEvent event, TenantChannel channel,
+            ChatChannelSender sender) {
+        String platformKey = platformKeyOf(channel, sender);
+        if (event == null || event.getReply() == null || platformKey == null) {
             return null;
         }
 
@@ -255,29 +294,35 @@ public class OutboundMessageListener {
         try {
             Map<String, Object> originalMessage = extractDataMap(messageClient.getMessageById(originalMessageId));
             String channelMessageId = stringValue(originalMessage.get("channel_message_id"));
-            String prefix = "facebook:" + channel.getId() + ":";
-            if (channelMessageId != null && channelMessageId.startsWith(prefix)) {
-                return channelMessageId.substring(prefix.length());
-            }
+            return ChannelMessageIds.parse(platformKey, channel.getId(), channelMessageId).orElse(null);
         } catch (Exception ex) {
-            log.warn("Khong lay duoc Facebook reply_to cho messageId={}: {}", originalMessageId, ex.getMessage());
+            log.warn("Không lấy được tin gốc để reply ra {} cho messageId={}: {}",
+                    sender.displayName(), originalMessageId, ex.getMessage());
         }
         return null;
     }
 
-    private void rememberPlatformMessageId(String messageId, TenantChannel channel, String platformMessageId) {
-        if (channel == null || channel.getChannelType() == null
-                || !"FB_MESSENGER".equals(channel.getChannelType().name())
-                || platformMessageId == null || platformMessageId.isBlank()) {
+    private void rememberPlatformMessageId(String messageId, TenantChannel channel, ChatChannelSender sender,
+            String platformMessageId) {
+        String platformKey = platformKeyOf(channel, sender);
+        if (platformKey == null || platformMessageId == null || platformMessageId.isBlank()) {
             return;
         }
         try {
-            String channelMessageId = "facebook:" + channel.getId() + ":" + platformMessageId;
+            String channelMessageId = ChannelMessageIds.build(platformKey, channel.getId(), platformMessageId);
             messageClient.updateChannelMessageId(messageId, Map.of("channel_message_id", channelMessageId));
         } catch (Exception ex) {
-            log.warn("Không cập nhật được Facebook channel_message_id cho messageId={}: {}",
-                    messageId, ex.getMessage());
+            log.warn("Không cập nhật được channel_message_id ({}) cho messageId={}: {}",
+                    sender.displayName(), messageId, ex.getMessage());
         }
+    }
+
+    private String platformKeyOf(TenantChannel channel, ChatChannelSender sender) {
+        if (channel == null) {
+            return null;
+        }
+        String declared = sender != null ? sender.platformKey() : null;
+        return declared != null ? declared : ChannelMessageIds.platformKeyOf(channel.getChannelType());
     }
 
     @SuppressWarnings("unchecked")

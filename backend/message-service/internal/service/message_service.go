@@ -133,7 +133,6 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 			msg.ID,
 			msg.ChannelMessageID,
 			msg.ConversationID,
-			"",
 			msg.Content,
 			msg.ContentHTML,
 			string(msg.SenderType),

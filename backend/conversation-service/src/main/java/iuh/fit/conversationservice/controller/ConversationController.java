@@ -3,10 +3,12 @@ package iuh.fit.conversationservice.controller;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import iuh.fit.conversationservice.dto.event.EmailOutboundEvent;
 import iuh.fit.conversationservice.dto.request.*;
+import iuh.fit.conversationservice.dto.response.AgentStatusResponse;
 import iuh.fit.conversationservice.dto.response.ApiResponse;
 import iuh.fit.conversationservice.dto.response.ConversationChannelSendabilityResponse;
 import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
 import iuh.fit.conversationservice.dto.response.InboxSidebarSummaryResponse;
+import iuh.fit.conversationservice.service.AgentStatusService;
 import iuh.fit.conversationservice.service.ConversationService;
 import iuh.fit.conversationservice.service.EmailReplyService;
 import jakarta.validation.Valid;
@@ -20,10 +22,13 @@ import java.util.Map;
 public class ConversationController {
     private final ConversationService conversationService;
     private final EmailReplyService emailReplyService;
+    private final AgentStatusService agentStatusService;
 
-    public ConversationController(ConversationService conversationService, EmailReplyService emailReplyService) {
+    public ConversationController(ConversationService conversationService, EmailReplyService emailReplyService,
+            AgentStatusService agentStatusService) {
         this.conversationService = conversationService;
         this.emailReplyService = emailReplyService;
+        this.agentStatusService = agentStatusService;
     }
 
     @PostMapping
@@ -194,12 +199,20 @@ public class ConversationController {
         return ApiResponse.success(null);
     }
 
+    @GetMapping("/agent-status/me")
+    public ApiResponse<AgentStatusResponse> getOwnAgentStatus(
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId) {
+        return ApiResponse.success(agentStatusService.getOwnStatus(tenantId, userId));
+    }
+
     @PutMapping("/agent-status")
-    public ApiResponse<Void> updateAgentStatus(
-            @RequestParam String agentId,
+    public ApiResponse<AgentStatusResponse> updateAgentStatus(
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId,
+            @RequestParam(required = false) String agentId,
             @RequestParam String status) {
-        conversationService.updateAgentStatus(agentId, status);
-        return ApiResponse.success(null);
+        return ApiResponse.success(agentStatusService.updateOwnStatus(tenantId, userId, agentId, status));
     }
     @PostMapping("/{conversationId}/email/reply")
     public ResponseEntity<?> reply(

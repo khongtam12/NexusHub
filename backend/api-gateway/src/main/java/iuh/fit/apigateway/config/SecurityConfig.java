@@ -14,15 +14,18 @@ import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import static org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers.pathMatchers;
 
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
+import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 
 import javax.crypto.spec.SecretKeySpec;
+import java.security.Principal;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -126,16 +129,28 @@ public class SecurityConfig {
         @Bean
         public WebFilter userHeaderFilter() {
                 return (exchange, chain) -> exchange.getPrincipal()
-                                .flatMap(principal -> {
-                                        String userId = principal.getName();
-                                        ServerHttpRequest request = exchange.getRequest()
-                                                        .mutate()
-                                                        .header("X-User-Id", userId)
-                                                        .build();
+                                .map(principal -> withIdentityHeaders(exchange, principal))
+                                .defaultIfEmpty(withIdentityHeaders(exchange, null))
+                                .flatMap(chain::filter);
+        }
 
-                                        return chain.filter(exchange.mutate().request(request).build());
+        private static ServerWebExchange withIdentityHeaders(ServerWebExchange exchange, Principal principal) {
+                String sessionId = principal instanceof JwtAuthenticationToken jwtAuthentication
+                                ? jwtAuthentication.getToken().getClaimAsString("sid")
+                                : null;
+                ServerHttpRequest request = exchange.getRequest()
+                                .mutate()
+                                .headers(headers -> {
+                                        if (principal != null) {
+                                                headers.set("X-User-Id", principal.getName());
+                                        }
+                                        headers.remove("X-Session-Id");
+                                        if (sessionId != null && !sessionId.isBlank()) {
+                                                headers.set("X-Session-Id", sessionId);
+                                        }
                                 })
-                                .switchIfEmpty(chain.filter(exchange));
+                                .build();
+                return exchange.mutate().request(request).build();
         }
 
         @Bean
