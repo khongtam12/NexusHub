@@ -55,7 +55,7 @@ public class AuthorizationFilter implements WebFilter {
             "/api/v1/tags", "/api/v1/attribute-definitions",
             "/api/v1/companies", "/api/v1/segments",
             "/api/v1/channels", "/api/v1/fin-ai",
-            "/api/v1/knowledge/ai/copilot"
+            "/api/v1/knowledge/ai/copilot", "/api/v1/brands"
     );
 
     private static final PathPatternParser PATH_PARSER = new PathPatternParser();
