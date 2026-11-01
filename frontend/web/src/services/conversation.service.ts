@@ -74,6 +74,7 @@ export interface ConversationDetailItem extends ConversationListItem {
   contactEmail?: string;
   emailFrom?: string;
   emailSubject?: string;
+  brandId?: string | null;
   contactPhone?: string;
   contactCompany?: string;
   contactType?: string;

@@ -5,6 +5,7 @@ import { ConversationDetailItem, ConversationListItem, conversationService, Team
 import { usePermissions } from "@/hooks/use-permissions";
 import { Check, UserX, Search } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
+import { brandService, BrandResponse } from "@/services/brand.service";
 import { AssigneePopover } from "./assignee-popover";
 import { InboxConversationTopics } from "./details/inbox-conversation-topics";
 import { InboxRecentConversations } from "./details/inbox-recent-conversations";
@@ -67,6 +68,19 @@ export function InboxDetailsSidebar({
         })
         .catch((err) => {
           console.error("Error fetching teammates:", err);
+        });
+    }
+  }, [tenantId]);
+
+  const [brands, setBrands] = useState<BrandResponse[]>([]);
+
+  useEffect(() => {
+    if (tenantId) {
+      brandService
+        .listBrands(true)
+        .then(setBrands)
+        .catch((err) => {
+          console.error("Error fetching brands:", err);
         });
     }
   }, [tenantId]);
@@ -159,6 +173,11 @@ export function InboxDetailsSidebar({
 
   // CHỈ Owner/Admin Workspace HOẶC Manager của Team Inbox này mới có quyền gán ca cho đồng nghiệp khác
   const isManagerOrAdmin = isTenantAdminOrOwner || isInboxManager;
+
+  const isDetailLoaded = Boolean(selectedConversation?.channelStatus || selectedConversation?.emailChannelStatus);
+  const conversationBrand = isDetailLoaded
+    ? brands.find((brand) => brand.id === selectedConversation?.brandId) || brands.find((brand) => brand.isDefault)
+    : undefined;
 
   const currentAssignedId = selectedConversation?.assignedAgentId;
   const currentAssignedTeammate = teammates.find(
@@ -409,6 +428,12 @@ export function InboxDetailsSidebar({
                   <span className="text-slate-400 shrink-0">Company</span>
                   <span className="min-w-0 truncate text-slate-300">
                     {selectedConversation?.contactCompany || "—"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-400 shrink-0">Brand</span>
+                  <span className="min-w-0 truncate text-slate-300" title={conversationBrand?.name}>
+                    {conversationBrand?.name || "—"}
                   </span>
                 </div>
                 {selectedConversation?.emailSubject && (
