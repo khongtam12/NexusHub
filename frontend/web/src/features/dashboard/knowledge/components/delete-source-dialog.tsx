@@ -15,7 +15,7 @@ interface DeleteSourceDialogProps {
 
 export function DeleteSourceDialog({ source, onClose, onDeleted }: DeleteSourceDialogProps) {
   const [contentCount, setContentCount] = useState<number | null>(null);
-  const [deleteContents, setDeleteContents] = useState(false);
+  const [deleteContents, setDeleteContents] = useState(true);
   const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
@@ -38,7 +38,7 @@ export function DeleteSourceDialog({ source, onClose, onDeleted }: DeleteSourceD
     try {
       const result = await knowledgeSourceService.deleteSource(source.id, deleteContents);
       if (result.deletedContentCount > 0) {
-        toast.success(`Source deleted along with ${result.deletedContentCount} content page(s)`);
+        toast.success(`Source and ${result.deletedContentCount} content page(s) deleted. AI knowledge update queued.`);
       } else if (result.orphanedContentCount > 0) {
         toast.warning(`Source deleted — ${result.orphanedContentCount} content page(s) kept (now unlinked)`);
       } else {
@@ -73,13 +73,19 @@ export function DeleteSourceDialog({ source, onClose, onDeleted }: DeleteSourceD
             {contentCount === 1 ? "" : "s"}.
           </p>
           <Checkbox checked={deleteContents} onChange={(e) => setDeleteContents(e.target.checked)}>
-            Delete all {contentCount} content page{contentCount === 1 ? "" : "s"} too
+            Delete all {contentCount} content page{contentCount === 1 ? "" : "s"} and remove them from AI
           </Checkbox>
-          {!deleteContents && (
-            <p className="mt-2 text-xs text-slate-500">
-              Left unchecked, the content stays but is no longer linked to a source.
-            </p>
-          )}
+          <div
+            className={`mt-3 rounded-lg border px-3 py-2.5 text-xs ${
+              deleteContents
+                ? "border-red-400/20 bg-red-400/[0.06] text-red-200/90"
+                : "border-amber-400/20 bg-amber-400/[0.06] text-amber-200/90"
+            }`}
+          >
+            {deleteContents
+              ? "Published content will be removed from the AI knowledge index after background synchronization. Previous knowledge versions remain available for rollback."
+              : "The content will remain as standalone knowledge. If it is published and enabled for AI, the agent will continue using it."}
+          </div>
         </>
       )}
     </Modal>

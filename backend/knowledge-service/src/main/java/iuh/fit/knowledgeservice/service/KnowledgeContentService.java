@@ -31,6 +31,7 @@ import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeOutboxEventRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import iuh.fit.knowledgeservice.service.media.MediaMirrorService;
+import iuh.fit.knowledgeservice.service.media.ContentVersionMediaService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -57,12 +58,14 @@ public class KnowledgeContentService {
     private final KnowledgeSourceRepository sourceRepository;
     private final KnowledgeFolderRepository folderRepository;
     private final MediaMirrorService mediaMirrorService;
+    private final ContentVersionMediaService versionMediaService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public KnowledgeContentService(KnowledgeContentRepository contentRepository,
             KnowledgeContentVersionRepository versionRepository, KnowledgeOutboxEventRepository outboxRepository,
             KnowledgeMapper mapper, KnowledgeSourceRepository sourceRepository,
-            KnowledgeFolderRepository folderRepository, MediaMirrorService mediaMirrorService) {
+            KnowledgeFolderRepository folderRepository, MediaMirrorService mediaMirrorService,
+            ContentVersionMediaService versionMediaService) {
         this.contentRepository = contentRepository;
         this.versionRepository = versionRepository;
         this.outboxRepository = outboxRepository;
@@ -70,6 +73,7 @@ public class KnowledgeContentService {
         this.sourceRepository = sourceRepository;
         this.folderRepository = folderRepository;
         this.mediaMirrorService = mediaMirrorService;
+        this.versionMediaService = versionMediaService;
     }
 
     // getReferenceById -- chỉ cần khoá ngoại để ghi, không nạp cả folder (tránh
@@ -123,7 +127,10 @@ public class KnowledgeContentService {
 
     @Transactional(readOnly = true)
     public ContentResponse getContent(String tenantId, String id) {
-        return mapper.toContentResponse(requireContent(tenantId, id));
+        KnowledgeContent content = requireContent(tenantId, id);
+        ContentResponse response = mapper.toContentResponse(content);
+        response.setAttachments(mediaMirrorService.listAttachments(content.getId()));
+        return response;
     }
 
     @Transactional(readOnly = true)
@@ -147,16 +154,8 @@ public class KnowledgeContentService {
         content.setTitle(target.getTitleSnapshot());
         content.setBody(target.getBodySnapshot());
         KnowledgeContent saved = contentRepository.save(content);
-
-        KnowledgeContentVersion version = KnowledgeContentVersion.builder()
-                .content(saved)
-                .titleSnapshot(saved.getTitle())
-                .bodySnapshot(saved.getBody())
-                .statusSnapshot(saved.getStatus())
-                .triggerType(VersionTrigger.RESTORE)
-                .editedBy(userId)
-                .build();
-        versionRepository.save(version);
+        versionMediaService.restore(saved, target);
+        saveVersionSnapshot(saved, VersionTrigger.RESTORE, userId);
 
         if (saved.getStatus() == ContentStatus.PUBLISHED) {
             publishChangedEvent(saved, ContentChangedAction.PUBLISHED);
@@ -233,15 +232,7 @@ public class KnowledgeContentService {
         KnowledgeContent saved = contentRepository.save(content);
 
         if (touchesIndex && saved.getStatus() == ContentStatus.PUBLISHED) {
-            KnowledgeContentVersion version = KnowledgeContentVersion.builder()
-                    .content(saved)
-                    .titleSnapshot(saved.getTitle())
-                    .bodySnapshot(saved.getBody())
-                    .statusSnapshot(saved.getStatus())
-                    .triggerType(VersionTrigger.EDIT)
-                    .editedBy(userId)
-                    .build();
-            versionRepository.save(version);
+            saveVersionSnapshot(saved, VersionTrigger.EDIT, userId);
             publishChangedEvent(saved, ContentChangedAction.PUBLISHED);
         }
 
@@ -272,15 +263,7 @@ public class KnowledgeContentService {
                 .build();
         KnowledgeContent saved = contentRepository.save(content);
 
-        KnowledgeContentVersion version = KnowledgeContentVersion.builder()
-                .content(saved)
-                .titleSnapshot(saved.getTitle())
-                .bodySnapshot(saved.getBody())
-                .statusSnapshot(saved.getStatus())
-                .triggerType(VersionTrigger.PUBLISH)
-                .editedBy(userId)
-                .build();
-        versionRepository.save(version);
+        saveVersionSnapshot(saved, VersionTrigger.PUBLISH, userId);
 
         publishChangedEvent(saved, ContentChangedAction.PUBLISHED);
         return mapper.toContentResponse(saved);
@@ -309,15 +292,7 @@ public class KnowledgeContentService {
         content.setPublishedAt(LocalDateTime.now());
         KnowledgeContent saved = contentRepository.save(content);
 
-        KnowledgeContentVersion version = KnowledgeContentVersion.builder()
-                .content(saved)
-                .titleSnapshot(saved.getTitle())
-                .bodySnapshot(saved.getBody())
-                .statusSnapshot(saved.getStatus())
-                .triggerType(VersionTrigger.PUBLISH)
-                .editedBy(userId)
-                .build();
-        versionRepository.save(version);
+        saveVersionSnapshot(saved, VersionTrigger.PUBLISH, userId);
 
         publishChangedEvent(saved, ContentChangedAction.PUBLISHED);
         return mapper.toContentResponse(saved);
@@ -338,10 +313,24 @@ public class KnowledgeContentService {
     @Transactional
     public void deleteContent(String tenantId, String id) {
         KnowledgeContent content = requireContent(tenantId, id);
-        mediaMirrorService.unlinkContentMedia(content.getId());
         versionRepository.deleteByContentId(content.getId());
+        mediaMirrorService.unlinkContentMedia(content.getId());
         contentRepository.delete(content);
         publishChangedEvent(content, ContentChangedAction.DELETED);
+    }
+
+    private KnowledgeContentVersion saveVersionSnapshot(KnowledgeContent content, VersionTrigger triggerType,
+            String editedBy) {
+        KnowledgeContentVersion version = versionRepository.save(KnowledgeContentVersion.builder()
+                .content(content)
+                .titleSnapshot(content.getTitle())
+                .bodySnapshot(content.getBody())
+                .statusSnapshot(content.getStatus())
+                .triggerType(triggerType)
+                .editedBy(editedBy)
+                .build());
+        versionMediaService.snapshot(version, content.getId());
+        return version;
     }
 
     private void publishChangedEvent(KnowledgeContent content, ContentChangedAction action) {

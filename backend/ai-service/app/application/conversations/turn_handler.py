@@ -1,0 +1,194 @@
+from __future__ import annotations
+
+import logging
+import inspect
+from uuid import UUID, uuid4
+import httpx
+from app.application.conversations.escalation_service import handoff
+from app.application.conversations.pipeline_runner import run_pipeline
+from app.application import deployment_control
+from app.bot_version import get_active_bot_version
+from app.domain.deployment import DeploymentMode
+from app.domain.conversation.models import CoverageStatus, Turn, TurnStatus
+from app.domain.context import ConversationMessage
+from app.config.settings import settings
+from app.infrastructure.http import platform_gateway as external_services
+from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
+from app.infrastructure.observability import trace_store as trace
+from app.infrastructure.persistence import conversation_state_store
+from app.infrastructure.persistence.patches import TurnPatch
+from app.application.conversations.tracing import now
+from seed_data.demo_tenant import DEMO_TENANT_ID
+
+logger = logging.getLogger(__name__)
+
+
+def _recent_conversation_messages(
+    messages: list[dict], current_inbound_message_id: str
+) -> list[ConversationMessage]:
+    """Normalize Message Service's newest-first payload into chronological context."""
+
+    normalized: list[ConversationMessage] = []
+    for message in reversed(messages):
+        if bool(message.get("isInternal") or message.get("is_internal")):
+            continue
+        message_id = str(message.get("id") or message.get("_id") or "")
+        if message_id == current_inbound_message_id:
+            continue
+        content = str(message.get("content") or "").strip()
+        if not content:
+            continue
+        sender_type = str(message.get("senderType") or message.get("sender_type") or "").upper()
+        direction = str(message.get("direction") or "").upper()
+        role = "ASSISTANT" if sender_type == "BOT" or direction == "OUTBOUND" else "USER"
+        normalized.append(ConversationMessage(role=role, content=content))
+    return normalized[-settings.generator_recent_message_limit:]
+
+
+async def _resolve_active_bot_version(tenant_id: UUID):
+    result = get_active_bot_version(tenant_id)
+    return await result if inspect.isawaitable(result) else result
+
+async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_text: str, tenant_id_str: str = "") -> None:
+    turn_id = uuid4()
+
+
+
+    if not tenant_id_str:
+        tenant_id_str = str(DEMO_TENANT_ID)
+    try:
+        from uuid import UUID as _UUID
+        tenant_id = _UUID(tenant_id_str)
+    except ValueError:
+        tenant_id = DEMO_TENANT_ID
+        tenant_id_str = str(DEMO_TENANT_ID)
+    try:
+        conversation_resp = await external_services.get_conversation(conversation_id, tenant_id_str)
+    except httpx.HTTPError:
+        logger.exception("get_conversation failed for conversation_id=%s", conversation_id)
+        return
+    conversation = conversation_resp.get("data") or {}
+
+
+
+    real_tenant_id_str = conversation.get("tenantId")
+    if real_tenant_id_str and real_tenant_id_str != tenant_id_str:
+        tenant_id_str = real_tenant_id_str
+        try:
+            from uuid import UUID as _UUID
+            tenant_id = _UUID(real_tenant_id_str)
+        except ValueError:
+            pass
+    bot_version = await _resolve_active_bot_version(tenant_id)
+    channel_id = conversation.get("channelId")
+    channel_type = conversation.get("channelType") or "WEB_WIDGET"
+    deployment = await deployment_control.resolve_context(
+        tenant_id,
+        bot_version.id,
+        channel_type,
+        channel_id,
+    )
+    if deployment.mode == DeploymentMode.OFF:
+        logger.info(
+            "Fin AI disabled; skipping turn tenant_id=%s conversation_id=%s channel=%s",
+            tenant_id, conversation_id, channel_type,
+        )
+        return
+    await emit_event(conversation_id, ProcessEventType.STARTED)
+
+
+    required_status = "BOT_HANDLED" if deployment.customer_visible else "AGENT_HANDLED"
+    if conversation.get("status") != required_status:
+        return
+
+    contact_id = conversation.get("contactId")
+    if not contact_id:
+        logger.error("conversation %s has no contactId", conversation_id)
+        return
+
+    try:
+        contact = await external_services.get_contact(contact_id, tenant_id_str)
+    except httpx.HTTPError:
+        logger.exception("get_contact failed for contact_id=%s", contact_id)
+        return
+
+
+
+
+
+    if contact.get("tenantId") != tenant_id_str:
+        logger.error(
+            "tenant mismatch: contact %s tenantId=%s, expected %s",
+            contact_id,
+            contact.get("tenantId"),
+            tenant_id_str,
+        )
+        return
+
+    try:
+        raw_messages = await external_services.list_recent_messages(
+            conversation_id,
+            limit=settings.generator_recent_message_limit + 1,
+        )
+        recent_messages = _recent_conversation_messages(raw_messages, inbound_message_id)
+    except httpx.HTTPError:
+        logger.warning(
+            "recent conversation history unavailable conversation_id=%s",
+            conversation_id,
+            exc_info=True,
+        )
+        recent_messages = []
+
+    started_at = now()
+    await conversation_state_store.create_turn(
+        Turn(
+            id=turn_id,
+            conversation_id=conversation_id,
+            contact_id=contact_id,
+            tenant_id=tenant_id,
+            bot_version_id=bot_version.id,
+            deployment_mode=deployment.mode,
+            channel_type=deployment.channel_type,
+            inbound_message_id=inbound_message_id,
+            input_text=turn_raw_text,
+            status=TurnStatus.PROCESSING,
+            coverage_status=CoverageStatus.PARTIAL,
+            started_at=started_at,
+            updated_at=started_at,
+        )
+    )
+
+    try:
+        await run_pipeline(
+            turn_id, tenant_id, bot_version, conversation_id, contact_id, turn_raw_text,
+            deployment=deployment,
+            recent_messages=recent_messages,
+        )
+    except Exception:
+        logger.exception(
+            "unexpected error running pipeline for turn_id=%s conversation_id=%s", turn_id, conversation_id
+        )
+        await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": "system_error"})
+        await conversation_state_store.update_turn(
+            turn_id,
+            tenant_id,
+            TurnPatch(status=TurnStatus.FAILED, ended_at=now()),
+        )
+
+        try:
+            await handoff(
+                turn_id=turn_id,
+                tenant_id=tenant_id,
+                bot_version=bot_version,
+                conversation_id=conversation_id,
+                turn_raw_text=turn_raw_text,
+                reason="unexpected_error",
+                task_summaries=[],
+                deployment=deployment,
+            )
+        except Exception:
+            logger.exception(
+                "handoff itself failed after unexpected error, turn_id=%s conversation_id=%s",
+                turn_id,
+                conversation_id,
+            )

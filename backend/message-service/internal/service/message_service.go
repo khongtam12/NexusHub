@@ -142,6 +142,7 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 			string(msg.Direction),
 			replyPtr,
 			msg.Attachments,
+			msg.Payload,
 			msg.IsInternal,
 			msg.MentionedAgentIDs,
 		)

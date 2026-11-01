@@ -2,6 +2,7 @@ package iuh.fit.knowledgeservice.service.connector;
 
 import iuh.fit.knowledgeservice.model.ConnectorKind;
 import iuh.fit.knowledgeservice.model.KnowledgeSource;
+import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import iuh.fit.knowledgeservice.service.SourceContentUpserter;
 import iuh.fit.knowledgeservice.service.SourceSyncRunService;
 import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
@@ -41,13 +42,15 @@ class PdfUploadConnectorImageTest {
     @Mock
     private SourceContentUpserter upserter;
     @Mock
+    private KnowledgeSourceRepository sourceRepository;
+    @Mock
     private SafeHttpFetcher fetcher;
     @Mock
     private MediaMirrorService mediaMirrorService;
 
     private PdfUploadConnector connector() {
         MediaLimits limits = new MediaLimits(5L * 1024 * 1024, 30, 100, List.of("image/png"));
-        return new PdfUploadConnector(upserter, fetcher, mediaMirrorService, limits);
+        return new PdfUploadConnector(upserter, sourceRepository, fetcher, mediaMirrorService, limits);
     }
 
     private static KnowledgeSource source() {
@@ -107,7 +110,8 @@ class PdfUploadConnectorImageTest {
         String body = bodyCaptor.getValue();
         assertTrue(body.contains("Page one content"), "văn bản gốc không được mất:\n" + body);
         assertTrue(body.contains("(Ảnh trang 1)"), "phải có chú thích trang:\n" + body);
-        assertTrue(body.contains("![](https://s3/mirrored.png)"), "phải chèn URL đã mirror:\n" + body);
+        assertTrue(body.contains("![](/api/v1/knowledge/media/asset-1)"),
+                "phải chèn media proxy URL, không làm lộ storage URL:\n" + body);
         assertTrue(body.indexOf("Page one content") < body.indexOf("(Ảnh trang 1)"),
                 "ảnh phải nằm SAU văn bản, không xen giữa:\n" + body);
     }
@@ -144,10 +148,11 @@ class PdfUploadConnectorImageTest {
         connector().sync("run-1", "t1", "u1", source(), new SourceSyncRunService.RunCounters());
 
         verify(mediaMirrorService).linkAssets("content-1", List.of("asset-1"));
+        verify(sourceRepository).updateLastContentId("src-1", "t1", "content-1");
     }
 
     @Test
-    void mirrorFails_neverCallsFindContentIdOrLinkAssets() throws Exception {
+    void mirrorFails_stillResolvesContentIdButDoesNotLinkAssets() throws Exception {
         byte[] pdfBytes = onePagePdfWithImage("Page one content", randomImage(200, 200, 4));
         when(fetcher.fetchBytes("https://s3/original.pdf")).thenReturn(pdfBytes);
         when(mediaMirrorService.mirrorBytes(eq("t1"), eq("src-1"), any(), eq("image/png"), eq("pdf-page-1")))
@@ -157,7 +162,7 @@ class PdfUploadConnectorImageTest {
 
         connector().sync("run-1", "t1", "u1", source(), new SourceSyncRunService.RunCounters());
 
-        verify(upserter, org.mockito.Mockito.never()).findContentId(any(), any(), any());
+        verify(upserter).findContentId("t1", "src-1", "https://s3/original.pdf");
         verify(mediaMirrorService, org.mockito.Mockito.never()).linkAssets(any(), any());
     }
 }

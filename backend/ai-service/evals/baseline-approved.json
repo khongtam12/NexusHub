@@ -1,0 +1,7 @@
+{
+  "metrics": {
+    "recallAtK": 1.0,
+    "mrrAtK": 1.0,
+    "ndcgAtK": 1.0
+  }
+}

@@ -23,7 +23,7 @@ public class KnowledgeContentVersion {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "content_id", nullable = false,
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+            foreignKey = @ForeignKey(name = "fk_kcontent_version_content"))
     private KnowledgeContent content;
 
     @Column(name = "title_snapshot", nullable = false)

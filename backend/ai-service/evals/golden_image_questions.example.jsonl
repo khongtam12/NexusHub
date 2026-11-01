@@ -1,0 +1,2 @@
+{"id":"lsp-diagram","question":"Hãy giải thích nguyên lý Liskov Substitution","expected_behavior":"ATTACH","expected_asset_ids":["replace-with-reviewed-lsp-asset-id"],"risk_level":"normal","notes":"Review the correct diagram asset ID after source sync.","tenant_id":"replace-with-tenant-id"}
+{"id":"plain-text-no-image","question":"Tóm tắt phần mở đầu của tài liệu","expected_behavior":"NO_ATTACH","risk_level":"normal","notes":"Use a reviewed text-only answer; no image may be returned.","tenant_id":"replace-with-tenant-id"}

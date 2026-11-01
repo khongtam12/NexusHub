@@ -1,0 +1,233 @@
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import re
+
+from app.application.ports.pipeline import EmbeddingTask, get_pipeline_dependencies
+from app.application.knowledge.indexer import SEARCH_INDEX_NAME, VECTOR_COLLECTION_NAME
+from app.domain.pipeline.contracts import RetrievalInput, RetrievalOutput, RetrievedChunk
+from app.domain.knowledge.models import MediaReference
+from app.domain.pipeline.query_rewrite import build_retrieval_queries
+
+RRF_K = 60
+CANDIDATE_LIMIT = 20
+RERANK_CANDIDATES = 12
+RESULT_LIMIT = 5
+MMR_LAMBDA = 0.70
+CONTEXT_EXPANSION_LIMIT = 2
+CONTEXT_SCORE_DISCOUNT = 0.001
+logger = logging.getLogger(__name__)
+AUTHORITY_BONUS = {
+    "OFFICIAL_POLICY": 0.04,
+    "PRODUCT_DOC": 0.02,
+    "FAQ": 0.01,
+    "AGENT_TRANSCRIPT": 0.0,
+    "EXTERNAL_CONTRIBUTED": 0.0,
+}
+
+
+def _rrf_fuse(*ranked_lists: list[dict]) -> list[dict]:
+    scores: dict[str, float] = {}
+    payloads: dict[str, dict] = {}
+    for ranked in ranked_lists:
+        for rank, item in enumerate(ranked, start=1):
+            item_id = item["id"]
+            scores[item_id] = scores.get(item_id, 0.0) + 1 / (RRF_K + rank)
+            payloads.setdefault(item_id, item)
+    return [payloads[item_id] for item_id in sorted(scores, key=lambda i: scores[i], reverse=True)]
+
+
+def _authority_bonus(authority_level: str | None) -> float:
+    """Prefer governed knowledge when relevance is otherwise close."""
+    return AUTHORITY_BONUS.get(authority_level or "", 0.0)
+
+
+def _rank_candidates(candidates: list[dict], raw_scores: list[float]) -> list[tuple[dict, float, float]]:
+    """Sort reranked candidates using a small, auditable authority preference."""
+    ranked = [
+        (candidate, raw_score, raw_score + _authority_bonus(candidate.get("authority_level")))
+        for candidate, raw_score in zip(candidates, raw_scores, strict=True)
+    ]
+    return sorted(ranked, key=lambda item: item[2], reverse=True)
+
+
+def _content_terms(content: str) -> set[str]:
+    return set(re.findall(r"\w+", content.lower(), flags=re.UNICODE))
+
+
+def _lexical_similarity(left: str, right: str) -> float:
+    """Jaccard similarity used as a lightweight duplicate penalty for MMR."""
+    left_terms = _content_terms(left)
+    right_terms = _content_terms(right)
+    union = left_terms | right_terms
+    return len(left_terms & right_terms) / len(union) if union else 0.0
+
+
+def _select_diverse_candidates(
+    ranked: list[tuple[dict, float, float]], limit: int
+) -> list[tuple[dict, float, float]]:
+    """Apply MMR-style selection to avoid redundant chunks in LLM context."""
+    remaining = list(ranked)
+    selected: list[tuple[dict, float, float]] = []
+
+    while remaining and len(selected) < limit:
+        if not selected:
+            selected.append(remaining.pop(0))
+            continue
+
+        def mmr_score(candidate: tuple[dict, float, float]) -> float:
+            max_similarity = max(
+                _lexical_similarity(candidate[0]["content"], chosen[0]["content"])
+                for chosen in selected
+            )
+            return MMR_LAMBDA * candidate[2] - (1 - MMR_LAMBDA) * max_similarity
+
+        best = max(remaining, key=mmr_score)
+        selected.append(best)
+        remaining.remove(best)
+
+    # Preserve descending relevance order for downstream consumers while the
+    # selected set itself remains diversity-aware.
+    return sorted(selected, key=lambda item: item[2], reverse=True)
+
+
+def _eligible_section_context(
+    primary: list[tuple[dict, float, float]], fetched: list[dict], limit: int
+) -> list[tuple[dict, float, str]]:
+    """Keep only neighbouring chunks from the same document and section."""
+    by_id = {item["id"]: item for item in fetched}
+    primary_ids = {item[0]["id"] for item in primary}
+    seen_ids = set(primary_ids)
+    context: list[tuple[dict, float, str]] = []
+
+    for item, _raw_score, score in primary:
+        for field in ("previous_chunk_id", "next_chunk_id"):
+            neighbour_id = item.get(field)
+            neighbour = by_id.get(neighbour_id)
+            if (
+                neighbour is None
+                or neighbour_id in seen_ids
+                or neighbour.get("tenant_id") != item.get("tenant_id")
+                or neighbour.get("document_id") != item.get("document_id")
+                or neighbour.get("section_path", []) != item.get("section_path", [])
+            ):
+                continue
+            context.append((neighbour, score - CONTEXT_SCORE_DISCOUNT, item["id"]))
+            seen_ids.add(neighbour_id)
+            if len(context) >= limit:
+                return context
+    return context
+
+
+async def _expand_section_context(primary: list[tuple[dict, float, float]]) -> list[tuple[dict, float, str]]:
+    neighbour_ids = [
+        neighbour_id
+        for item, _raw_score, _score in primary
+        for neighbour_id in (item.get("previous_chunk_id"), item.get("next_chunk_id"))
+        if neighbour_id
+    ]
+    if not neighbour_ids:
+        return []
+    try:
+        fetched = await get_pipeline_dependencies().vector_search.get_by_ids(
+            VECTOR_COLLECTION_NAME, list(dict.fromkeys(neighbour_ids))
+        )
+    except Exception:
+        logger.warning("context expansion skipped because neighbour lookup failed", exc_info=True)
+        return []
+    return _eligible_section_context(primary, fetched, CONTEXT_EXPANSION_LIMIT)
+
+
+async def run(data: RetrievalInput) -> RetrievalOutput:
+    dependencies = get_pipeline_dependencies()
+    generation = None
+    if dependencies.knowledge_generations is not None:
+        generation = (
+            await dependencies.knowledge_generations.get_generation(
+                str(data.tenant_id), dependencies.embedding_profile_id,
+                str(data.knowledge_generation_id),
+            )
+            if data.knowledge_generation_id is not None
+            else await dependencies.knowledge_generations.get_active(
+                str(data.tenant_id), dependencies.embedding_profile_id
+            )
+        )
+        if data.knowledge_generation_id is not None and generation is None:
+            raise ValueError("Pinned knowledge generation is not available")
+    document_versions = generation.document_versions if generation is not None else None
+    retrieval_queries = build_retrieval_queries(data.query, data.max_reformulate)
+    query_vectors = await asyncio.gather(
+        *(dependencies.llm.embed_text(query, EmbeddingTask.QUERY) for query in retrieval_queries)
+    )
+    owner_id = str(data.owner_id) if data.owner_id else None
+
+    async def search_one(query: str, query_vector: list[float]) -> tuple[list[dict], list[dict]]:
+        vector_results, bm25_results = await asyncio.gather(
+            dependencies.vector_search.search(
+                VECTOR_COLLECTION_NAME, query_vector, tenant_id=str(data.tenant_id),
+                visibility_allowed=[value.value for value in data.visibility_allowed],
+                now_ts=data.now_ts.isoformat(), owner_id=owner_id,
+                limit=CANDIDATE_LIMIT, audience=data.audience,
+                embedding_profile_id=dependencies.embedding_profile_id,
+                document_versions=document_versions,
+            ),
+            dependencies.lexical_search.search(
+                SEARCH_INDEX_NAME, query, tenant_id=str(data.tenant_id),
+                visibility_allowed=[value.value for value in data.visibility_allowed],
+                now_ts=data.now_ts.isoformat(), owner_id=owner_id,
+                limit=CANDIDATE_LIMIT, audience=data.audience,
+                document_versions=document_versions,
+            ),
+        )
+        return vector_results, bm25_results
+
+    search_results = await asyncio.gather(
+        *(search_one(query, vector) for query, vector in zip(retrieval_queries, query_vectors, strict=True))
+    )
+
+    candidates = _rrf_fuse(*(ranked for pair in search_results for ranked in pair))[:RERANK_CANDIDATES]
+    scores = await dependencies.llm.score_pairs(data.query, [c["content"] for c in candidates])
+
+    reranked = _rank_candidates(candidates, scores)
+    top = _select_diverse_candidates(reranked, RESULT_LIMIT)
+    context = await _expand_section_context(top)
+
+    result_items = [
+        (item, score, False, None)
+        for item, _raw_score, score in top
+    ] + [
+        (item, score, True, context_of_chunk_id)
+        for item, score, context_of_chunk_id in context
+    ]
+    result_items.sort(key=lambda item: item[1], reverse=True)
+
+    chunks = [
+        RetrievedChunk(
+            chunk_id=item["id"],
+            document_id=item["document_id"],
+            source_content_id=item.get("source_content_id"),
+            source_version=item.get("source_version"),
+            content=item["content"],
+            rerank_score=score,
+            authority_level=item["authority_level"],
+            effective_from=item["effective_from"],
+            effective_to=item.get("effective_to"),
+            section_path=item.get("section_path", []),
+            section_title=item.get("section_title"),
+            previous_chunk_id=item.get("previous_chunk_id"),
+            next_chunk_id=item.get("next_chunk_id"),
+            is_contextual=is_contextual,
+            context_of_chunk_id=context_of_chunk_id,
+            media_references=[MediaReference(**reference) for reference in item.get("media_references", [])],
+            index_version=item.get("index_version"),
+        )
+        for item, score, is_contextual, context_of_chunk_id in result_items
+    ]
+
+    return RetrievalOutput(
+        chunks=chunks,
+        reformulate_count=len(retrieval_queries) - 1,
+        knowledge_generation_id=generation.id if generation else None,
+    )

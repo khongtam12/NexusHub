@@ -2,11 +2,34 @@
 @import "tailwindcss";
 
 :root {
-  --background: #090a0d;
-  --foreground: #ffffff;
-  --app-font-sans: var(--font-geist-sans), "Noto Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --app-font-mono: var(--font-geist-mono), "Noto Sans Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  --background: #0B0D12;
+  --foreground: #F5F6F8;
+  --app-font-sans: "Noto Sans", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --app-font-mono: "Noto Sans Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
   --app-font-serif: Georgia, "Times New Roman", Times, serif;
+
+  /* Enterprise Dark Mode Design Tokens (Linear/Vercel/Stripe) */
+  --canvas: #0B0D12;
+  --surface: #141820;
+  --surface-elevated: #191E28;
+  --border-subtle: #242A35;
+  --border-interactive: #343D4C;
+  --accent-focus: #DCE6F2;
+
+  /* Intercom Fin AI Agent Design Tokens - Synchronized with Inbox & Settings */
+  --intercom-app-bg: #0B0D12;
+  --intercom-sidebar-bg: #0B0D12;
+  --intercom-surface: #141820;
+  --intercom-surface-elevated: #191E28;
+  --intercom-border: #242A35;
+  --intercom-border-subtle: #242A35;
+  --intercom-text-primary: #F5F6F8;
+  --intercom-text-secondary: #B5BBC5;
+  --intercom-text-muted: #8B93A1;
+  --intercom-primary-action: #DCE6F2;
+  --intercom-primary-action-text: #0B0D12;
+  --intercom-primary-action-hover: #EBF1F7;
+  --intercom-hover: #191E28;
 }
 
 @theme inline {
@@ -15,7 +38,33 @@
   --font-sans: var(--app-font-sans);
   --font-mono: var(--app-font-mono);
   --font-serif: var(--app-font-serif);
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-interactive: var(--border-interactive);
+  --color-accent-focus: var(--accent-focus);
+
+  --color-intercom-bg: var(--intercom-app-bg);
+  --color-intercom-sidebar: var(--intercom-sidebar-bg);
+  --color-intercom-surface: var(--intercom-surface);
+  --color-intercom-elevated: var(--intercom-surface-elevated);
+  --color-intercom-border: var(--intercom-border);
+  --color-intercom-primary: var(--intercom-text-primary);
+  --color-intercom-secondary: var(--intercom-text-secondary);
+  --color-intercom-muted: var(--intercom-text-muted);
+  --color-intercom-action: var(--intercom-primary-action);
+  --color-intercom-action-hover: var(--intercom-primary-action-hover);
+  --color-intercom-hover: var(--intercom-hover);
 }
+
+/* Surface Elevation Utility Classes */
+.bg-canvas { background-color: #0B0D12; }
+.bg-surface { background-color: #141820; }
+.bg-surface-elevated { background-color: #191E28; }
+.border-subtle { border-color: #242A35; }
+.border-interactive { border-color: #343D4C; }
 
 body {
   background: var(--background);

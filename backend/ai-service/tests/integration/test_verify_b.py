@@ -3,9 +3,9 @@
 Needs OPENAI_API_KEY. Costs a real API call each run.
 """
 
-from app.pipeline.verification import verify_b
-from app.schemas.entities import VerifierVerdict
-from app.schemas.pipeline_io import VerifyBInput
+from app.application.pipeline.verification import verify_b
+from app.domain.evaluation.models import VerifierVerdict
+from app.domain.pipeline.contracts import VerifyBInput
 
 _SOURCE = "Gói Pro: 490.000đ/tháng (tính theo mỗi workspace). Tối đa 10 người dùng."
 

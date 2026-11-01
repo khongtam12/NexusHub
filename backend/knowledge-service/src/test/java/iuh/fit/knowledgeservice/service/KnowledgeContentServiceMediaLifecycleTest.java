@@ -10,6 +10,7 @@ import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeOutboxEventRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import iuh.fit.knowledgeservice.service.media.MediaMirrorService;
+import iuh.fit.knowledgeservice.service.media.ContentVersionMediaService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -39,10 +40,12 @@ class KnowledgeContentServiceMediaLifecycleTest {
     private KnowledgeFolderRepository folderRepository;
     @Mock
     private MediaMirrorService mediaMirrorService;
+    @Mock
+    private ContentVersionMediaService versionMediaService;
 
     private KnowledgeContentService service() {
         return new KnowledgeContentService(contentRepository, versionRepository, outboxRepository, mapper,
-                sourceRepository, folderRepository, mediaMirrorService);
+                sourceRepository, folderRepository, mediaMirrorService, versionMediaService);
     }
 
     private static KnowledgeContent content(ContentStatus status) {

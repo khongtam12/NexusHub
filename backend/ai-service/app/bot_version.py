@@ -1,53 +1,21 @@
-"""Active `BotVersion` config lookup — schema-v0.1.md §3.1.
 
-The one place the Orchestrator asks "which bot_version is active for this
-tenant, and what does it allow". v0.1 has no persistence for `BotVersion`
-yet (phase4-orchestrator-plan-v0.1.md §1 decision (b), confirmed 2026-08-18)
-— `get_active_bot_version()` reads the fixed demo config from `seed_data/`
-instead of a DB row. When real persistence lands (required before M3.2),
-only this function's body changes to a DB query; callers (orchestrator.py)
-keep the same `BotVersionConfig` shape and never see the difference.
-
-`visibility_mode_for()` is what removes the need to hardcode `"LIVE"`
-anywhere: `Turn.visibility_mode` is *derived* from `rollout_stage` (schema
-§3.1.1's own mapping table), not a separate decision.
-"""
 
 from __future__ import annotations
 
-from enum import Enum
+import asyncio
+import logging
 from uuid import UUID
 
 from pydantic import BaseModel
 
-from app.schemas.entities import VisibilityMode
+from app.domain.policy import PolicyRule
+from app.infrastructure.persistence import bot_version_store, policy_store, prompt_store
 from seed_data.demo_bot_version import (
-    DEMO_BOT_VERSION_ID,
     DEMO_POLICY_RULES,
-    DEMO_ROLLOUT_STAGE,
     DEMO_RUNTIME_LIMITS,
 )
-from seed_data.demo_tenant import DEMO_TENANT_ID
 
-
-class RolloutStage(str, Enum):
-    SHADOW = "SHADOW"
-    LIMITED = "LIMITED"
-    EXPANDED = "EXPANDED"
-    FULL = "FULL"
-
-
-# schema-v0.1.md §3.1.1
-_ROLLOUT_STAGE_TO_VISIBILITY_MODE: dict[RolloutStage, VisibilityMode] = {
-    RolloutStage.SHADOW: VisibilityMode.SHADOW,
-    RolloutStage.LIMITED: VisibilityMode.LIVE,
-    RolloutStage.EXPANDED: VisibilityMode.LIVE,
-    RolloutStage.FULL: VisibilityMode.LIVE,
-}
-
-
-def visibility_mode_for(stage: RolloutStage) -> VisibilityMode:
-    return _ROLLOUT_STAGE_TO_VISIBILITY_MODE[stage]
+logger = logging.getLogger(__name__)
 
 
 class RuntimeLimits(BaseModel):
@@ -63,24 +31,47 @@ class RuntimeLimits(BaseModel):
 class BotVersionConfig(BaseModel):
     id: UUID
     tenant_id: UUID
-    rollout_stage: RolloutStage
     runtime_limits: RuntimeLimits
-    policy_rules: list[dict]
+    policy_rules: list[PolicyRule]
+    policy_version_id: UUID | None = None
+    prompt_persona: str | None = None
+    prompt_instructions: str | None = None
+    prompt_version_id: UUID | None = None
 
-    @property
-    def visibility_mode(self) -> VisibilityMode:
-        return visibility_mode_for(self.rollout_stage)
+async def get_active_bot_version(tenant_id: UUID) -> BotVersionConfig:
+    try:
+        record = await bot_version_store.get_or_create_active(tenant_id)
+        bot_version_id = record.id
+    except Exception:
+        logger.exception(
+            "cannot load bot-version registry; using stable tenant fallback tenant_id=%s",
+            tenant_id,
+        )
+        bot_version_id = bot_version_store.default_bot_version_id(tenant_id)
 
+    policy_rules = DEMO_POLICY_RULES
+    policy_version_id = None
+    try:
+        policy_version, prompt_version = await asyncio.gather(
+            policy_store.published(tenant_id, bot_version_id),
+            prompt_store.published(tenant_id, bot_version_id),
+        )
+    except Exception:
+        # Config storage must not turn a transient Mongo outage into a chat outage.
+        logger.exception("cannot load published policy; using demo fallback tenant_id=%s", tenant_id)
+        policy_version = None
+        prompt_version = None
+    if policy_version is not None:
+        policy_rules = policy_version.rules
+        policy_version_id = policy_version.id
 
-def get_active_bot_version(tenant_id: UUID) -> BotVersionConfig:
-    """v0.1: single demo tenant/bot_version (scope-v0.1.md §5) — `tenant_id`
-    is accepted (not ignored silently) so the signature already matches what
-    a real per-tenant lookup will need, but v0.1 only ever has one answer."""
-    # Cho phép chạy thử nghiệm với mọi tenant_id gửi sang từ local
     return BotVersionConfig(
-        id=DEMO_BOT_VERSION_ID,
+        id=bot_version_id,
         tenant_id=tenant_id,
-        rollout_stage=RolloutStage(DEMO_ROLLOUT_STAGE),
         runtime_limits=RuntimeLimits(**DEMO_RUNTIME_LIMITS),
-        policy_rules=DEMO_POLICY_RULES,
+        policy_rules=policy_rules,
+        policy_version_id=policy_version_id,
+        prompt_persona=prompt_version.persona if prompt_version else None,
+        prompt_instructions=prompt_version.instructions if prompt_version else None,
+        prompt_version_id=prompt_version.id if prompt_version else None,
     )

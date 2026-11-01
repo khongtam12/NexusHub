@@ -11,8 +11,8 @@ Plus the happy path, since it's the other half of the same contract
 import pytest
 from uuid import uuid4
 
-from app.pipeline.assembler import AssemblerConsistencyError, run
-from app.schemas.pipeline_io import AssemblerInput, CitationForAssembly, TaskResultForAssembly
+from app.domain.pipeline.assembler import AssemblerConsistencyError, run
+from app.domain.pipeline.contracts import AssemblerInput, CitationForAssembly, TaskResultForAssembly
 
 
 def _task(task_id=None, status="DONE", text="", citations=None) -> TaskResultForAssembly:

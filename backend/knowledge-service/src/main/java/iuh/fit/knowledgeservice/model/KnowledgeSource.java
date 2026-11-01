@@ -13,8 +13,9 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "knowledge_sources", indexes = {
         @Index(name = "idx_ksource_tenant", columnList = "tenant_id"),
-
-        @Index(name = "idx_ksource_next_sync", columnList = "next_sync_at")
+        @Index(name = "idx_ksource_next_sync", columnList = "next_sync_at"),
+        @Index(name = "idx_ksource_tenant_last_synced", columnList = "tenant_id,last_synced_at,id"),
+        @Index(name = "idx_ksource_tenant_status", columnList = "tenant_id,sync_status")
 })
 public class KnowledgeSource {
     @Id
@@ -54,7 +55,7 @@ public class KnowledgeSource {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "folder_id",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+            foreignKey = @ForeignKey(name = "fk_ksource_folder"))
     private KnowledgeFolder folder;
 
     @Column(name = "last_content_id")

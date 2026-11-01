@@ -40,6 +40,23 @@ public class MediaAsset {
     @Column(name = "origin_url", columnDefinition = "TEXT")
     private String originUrl;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "ocr_status", nullable = false)
+    @Builder.Default
+    private OcrStatus ocrStatus = OcrStatus.PENDING;
+
+    @Column(name = "ocr_text", columnDefinition = "TEXT")
+    private String ocrText;
+
+    @Column(name = "ocr_confidence")
+    private Double ocrConfidence;
+
+    @Column(name = "ocr_language", length = 16)
+    private String ocrLanguage;
+
+    @Column(name = "ocr_error", length = 500)
+    private String ocrError;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 

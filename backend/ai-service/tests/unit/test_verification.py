@@ -3,15 +3,15 @@
 Covers the acceptance criteria from build-plan-v0.1.md task 1.1:
 - câu thiếu citation -> all_cited=False
 - số lệch tool_result -> literal_number_match=False
-- chunk hết hạn -> all_sources_in_date=False
+- chunk háº¿t háº¡n -> all_sources_in_date=False
 Plus citation_ids_valid and the all-pass happy path, since those are the
 other two fields of the same contract (api-contract-v0.1.md §4.6 Tầng A).
 """
 
 from uuid import uuid4
 
-from app.pipeline.verification import verify_a, verify_c
-from app.schemas.pipeline_io import (
+from app.application.pipeline.verification import verify_a, verify_c
+from app.domain.pipeline.contracts import (
     DraftSentenceWithCitations,
     RetrievedChunk,
     VerifyAInput,
@@ -139,8 +139,8 @@ async def test_info_track_number_not_in_cited_chunk_fails_even_if_in_another_chu
     other_chunk = _chunk(content="Gói Team giá 1.290.000đ/tháng.")
     data = VerifyAInput(
         draft_sentences=[
-            # Claims Team's price but only cites the Pro chunk -> must fail,
-            # even though the number is real and appears in *some* source.
+
+
             DraftSentenceWithCitations(
                 text="Gói Pro có giá 1.290.000đ mỗi tháng.", cited_chunk_ids=[cited_chunk.chunk_id]
             ),
@@ -176,7 +176,7 @@ async def test_all_pass_when_grounded_cited_and_in_date():
     )
 
 
-# --- Tier C (build-plan-v0.1.md task 3.7) -----------------------------------
+
 
 
 async def test_rerank_score_above_threshold_is_answerable():

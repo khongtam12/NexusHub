@@ -6,8 +6,8 @@ over a hand-written sample set (~10-15 sentences).
 
 from uuid import uuid4
 
-from app.pipeline.guardrail_pre import run
-from app.schemas.pipeline_io import GuardrailPreInput
+from app.domain.pipeline.guardrail_pre import run
+from app.domain.pipeline.contracts import GuardrailPreInput
 
 _TENANT_ID = uuid4()
 

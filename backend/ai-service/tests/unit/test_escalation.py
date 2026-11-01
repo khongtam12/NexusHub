@@ -5,9 +5,9 @@ RETRY_REFORMULATE->HEDGE->CLARIFY->PARTIAL->HANDOFF, dừng đúng nấc theo
 track (RETRY_REFORMULATE chỉ cho info).
 """
 
-from app.pipeline.escalation import MISSING_SLOT_REASON, next_rung
-from app.schemas.entities import Track
-from app.schemas.pipeline_io import GateResult, LadderAction
+from app.domain.pipeline.escalation import MISSING_SLOT_REASON, next_rung
+from app.domain.conversation.models import Track
+from app.domain.pipeline.contracts import GateResult, LadderAction
 
 _FAILED = GateResult(passed=False, reason="low_confidence")
 _MISSING_SLOT = GateResult(passed=False, reason=MISSING_SLOT_REASON)
@@ -63,8 +63,8 @@ async def test_after_partial_moves_to_handoff():
 
 
 async def test_max_clarification_turns_is_configurable_per_call():
-    # design-criteria.md §4.3: per-tenant via BotVersion.runtime_limits,
-    # not a fixed constant (code-organization-refactor-v0.1.md A.1).
+
+
     still_under_custom_budget = await next_rung(
         _MISSING_SLOT,
         LadderAction.CLARIFY,

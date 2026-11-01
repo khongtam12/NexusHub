@@ -8,6 +8,7 @@
 .env.production
 *.env.local
 .env.*
+!**/.env.example
 .env.docker
 
 # 2. Build & Output Directories
@@ -50,6 +51,7 @@ temp/
 # 6. Docker & Local Data
 postgres_data/
 mongo_data/
+postgres-backup/
 
 # 7. Planning docs
 # Da bo ignore (2026-08-26): viec untrack + ignore o commit ea3441c khien

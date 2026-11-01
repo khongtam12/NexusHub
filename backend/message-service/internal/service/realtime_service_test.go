@@ -43,7 +43,7 @@ func (s stubTenants) TenantOf(ctx context.Context, conversationID string) (strin
 
 func broadcastMessage(svc *RealtimeService, internal bool) {
 	svc.BroadcastMessageCreated("m1", "", "c1", "hello", "", "AGENT", "agent-1", "", "TEXT", "OUTBOUND",
-		nil, nil, internal, nil)
+		nil, nil, nil, internal, nil)
 }
 
 func TestNewMessageReachesTheConversationsWorkspace(t *testing.T) {

@@ -1,0 +1,202 @@
+package iuh.fit.knowledgeservice.service;
+
+import iuh.fit.knowledgeservice.client.StorageServiceClient;
+import iuh.fit.knowledgeservice.dto.request.UpdateSourceRequest;
+import iuh.fit.knowledgeservice.dto.response.SourceResponse;
+import iuh.fit.knowledgeservice.dto.response.SourcePageResponse;
+import iuh.fit.knowledgeservice.mapper.KnowledgeMapper;
+import iuh.fit.knowledgeservice.model.ConnectorKind;
+import iuh.fit.knowledgeservice.model.ContentStatus;
+import iuh.fit.knowledgeservice.model.KnowledgeContent;
+import iuh.fit.knowledgeservice.model.KnowledgeSource;
+import iuh.fit.knowledgeservice.model.SourceSyncStatus;
+import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
+import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
+import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
+import iuh.fit.knowledgeservice.repository.SourceSyncRunRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.jpa.domain.Specification;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class KnowledgeSourceLifecycleTest {
+
+    @Mock private KnowledgeSourceRepository sourceRepository;
+    @Mock private KnowledgeContentRepository contentRepository;
+    @Mock private KnowledgeFolderRepository folderRepository;
+    @Mock private KnowledgeContentService contentService;
+    @Mock private StorageServiceClient storageServiceClient;
+    @Mock private SourceSyncRunService runService;
+    @Mock private SourceSyncRunRepository runRepository;
+    @Mock private SourceSyncRunner syncRunner;
+    @Mock private KnowledgeMapper mapper;
+
+    private KnowledgeSourceService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new KnowledgeSourceService(
+                sourceRepository,
+                contentRepository,
+                folderRepository,
+                contentService,
+                storageServiceClient,
+                runService,
+                runRepository,
+                syncRunner,
+                mapper);
+    }
+
+    @Test
+    void renamingPdfSourceUpdatesItsPublishedContentSoAiReindexEventCanBeCreated() {
+        KnowledgeSource source = KnowledgeSource.builder()
+                .id("source-1")
+                .tenantId("tenant-1")
+                .connectorKind(ConnectorKind.PDF_UPLOAD)
+                .name("Old handbook")
+                .config("{\"fileUrl\":\"https://storage/handbook.pdf\"}")
+                .build();
+        KnowledgeContent content = KnowledgeContent.builder()
+                .id("content-1")
+                .tenantId("tenant-1")
+                .sourceId("source-1")
+                .title("Old handbook")
+                .status(ContentStatus.PUBLISHED)
+                .build();
+        SourceResponse response = SourceResponse.builder().id("source-1").build();
+
+        when(sourceRepository.findByIdAndTenantId("source-1", "tenant-1")).thenReturn(Optional.of(source));
+        when(sourceRepository.save(source)).thenReturn(source);
+        when(contentRepository.findByTenantIdAndSourceId("tenant-1", "source-1"))
+                .thenReturn(List.of(content));
+        when(mapper.toSourceResponse(source)).thenReturn(response);
+        when(contentRepository.findFirstByTenantIdAndSourceIdOrderByUpdatedAtDesc("tenant-1", "source-1"))
+                .thenReturn(Optional.of(content));
+
+        service.updateSource(
+                "tenant-1",
+                "source-1",
+                UpdateSourceRequest.builder().name("New handbook").build(),
+                "owner-1");
+
+        verify(contentService).updateContent(
+                org.mockito.ArgumentMatchers.eq("tenant-1"),
+                org.mockito.ArgumentMatchers.eq("content-1"),
+                argThat(request -> "New handbook".equals(request.getTitle())),
+                org.mockito.ArgumentMatchers.eq("owner-1"));
+    }
+
+    @Test
+    void listingLegacyPdfSourceBackfillsItsContentLink() {
+        KnowledgeSource source = KnowledgeSource.builder()
+                .id("source-1")
+                .tenantId("tenant-1")
+                .connectorKind(ConnectorKind.PDF_UPLOAD)
+                .name("Handbook")
+                .config("{\"fileUrl\":\"https://storage/handbook.pdf\"}")
+                .build();
+        KnowledgeContent content = KnowledgeContent.builder().id("content-1").build();
+        SourceResponse response = SourceResponse.builder().id("source-1").build();
+        when(sourceRepository.findByTenantId("tenant-1")).thenReturn(List.of(source));
+        when(mapper.toSourceResponse(source)).thenReturn(response);
+        when(contentRepository.findFirstByTenantIdAndSourceIdOrderByUpdatedAtDesc("tenant-1", "source-1"))
+                .thenReturn(Optional.of(content));
+
+        SourceResponse item = service.listSources("tenant-1").get(0);
+
+        assertEquals("content-1", item.getLastContentId());
+    }
+
+    @Test
+    void pagedSourcesReturnFilteredPageAndTenantWideSummary() {
+        KnowledgeSource source = KnowledgeSource.builder()
+                .id("source-1")
+                .tenantId("tenant-1")
+                .connectorKind(ConnectorKind.PDF_UPLOAD)
+                .syncStatus(SourceSyncStatus.ACTIVE)
+                .name("Handbook")
+                .config("{}")
+                .build();
+        SourceResponse response = SourceResponse.builder()
+                .id("source-1")
+                .lastContentId("content-1")
+                .build();
+        when(sourceRepository.findAll(any(Specification.class), any(PageRequest.class)))
+                .thenReturn(new PageImpl<>(List.of(source), PageRequest.of(0, 5), 12));
+        when(mapper.toSourceResponse(source)).thenReturn(response);
+        when(sourceRepository.countByTenantId("tenant-1")).thenReturn(15L);
+        when(sourceRepository.countByTenantIdAndSyncStatus("tenant-1", SourceSyncStatus.ACTIVE))
+                .thenReturn(10L);
+        when(sourceRepository.countByTenantIdAndSyncStatus("tenant-1", SourceSyncStatus.UNVERIFIED))
+                .thenReturn(3L);
+        when(sourceRepository.countByTenantIdAndSyncStatus("tenant-1", SourceSyncStatus.BROKEN))
+                .thenReturn(2L);
+
+        SourcePageResponse page = service.searchSources(
+                "tenant-1", "hand", ConnectorKind.PDF_UPLOAD, SourceSyncStatus.ACTIVE,
+                0, 5, "lastSyncedAt,desc");
+
+        assertEquals(1, page.getItems().size());
+        assertEquals(12, page.getTotalElements());
+        assertEquals(3, page.getTotalPages());
+        assertEquals(15, page.getAllSourceCount());
+        assertEquals(10, page.getReadySourceCount());
+        assertEquals(3, page.getSyncingSourceCount());
+        assertEquals(2, page.getWarningSourceCount());
+    }
+
+    @Test
+    void deletingSourceWithContentsDeletesEachContentAndThereforePublishesRemovalEvents() {
+        KnowledgeSource source = KnowledgeSource.builder()
+                .id("source-1")
+                .tenantId("tenant-1")
+                .connectorKind(ConnectorKind.WEBSITE_CRAWL)
+                .name("Docs")
+                .config("{}")
+                .build();
+        KnowledgeContent first = KnowledgeContent.builder().id("content-1").build();
+        KnowledgeContent second = KnowledgeContent.builder().id("content-2").build();
+        when(sourceRepository.findByIdAndTenantId("source-1", "tenant-1")).thenReturn(Optional.of(source));
+        when(contentRepository.findByTenantIdAndSourceId("tenant-1", "source-1"))
+                .thenReturn(List.of(first, second));
+
+        service.deleteSource("tenant-1", "source-1", true);
+
+        verify(contentService).deleteContent("tenant-1", "content-1");
+        verify(contentService).deleteContent("tenant-1", "content-2");
+    }
+
+    @Test
+    void deletingOnlyConnectorKeepsContentAndDoesNotPublishRemovalEvents() {
+        KnowledgeSource source = KnowledgeSource.builder()
+                .id("source-1")
+                .tenantId("tenant-1")
+                .connectorKind(ConnectorKind.WEBSITE_CRAWL)
+                .name("Docs")
+                .config("{}")
+                .build();
+        KnowledgeContent content = KnowledgeContent.builder().id("content-1").build();
+        when(sourceRepository.findByIdAndTenantId("source-1", "tenant-1")).thenReturn(Optional.of(source));
+        when(contentRepository.findByTenantIdAndSourceId("tenant-1", "source-1"))
+                .thenReturn(List.of(content));
+
+        service.deleteSource("tenant-1", "source-1", false);
+
+        verify(contentService, never()).deleteContent("tenant-1", "content-1");
+    }
+}

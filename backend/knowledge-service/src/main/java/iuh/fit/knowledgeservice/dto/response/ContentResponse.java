@@ -4,6 +4,7 @@ import iuh.fit.knowledgeservice.model.*;
 import lombok.*;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Getter
 @Setter
@@ -39,4 +40,6 @@ public class ContentResponse {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private LocalDateTime publishedAt;
+    @Builder.Default
+    private List<MediaAttachmentResponse> attachments = List.of();
 }

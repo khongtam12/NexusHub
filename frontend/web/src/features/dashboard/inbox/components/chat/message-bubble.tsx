@@ -11,6 +11,7 @@ import { DeliveryStatusBadge } from "./delivery-status-badge";
 import { MessageBodyRenderer } from "./message-body-renderer";
 import { MessageAttachmentsRenderer } from "./message-attachments-renderer";
 import { Avatar } from "@/components/ui/avatar";
+import { KnowledgeMediaRenderer } from "./knowledge-media-renderer";
 
 interface MessageBubbleProps {
   message: Message;
@@ -367,6 +368,7 @@ export function MessageBubble({
         )}
 
         <MessageAttachmentsRenderer message={message} />
+        <KnowledgeMediaRenderer message={message} />
 
         {reactionGroups.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 mt-2 pt-1.5 border-t border-white/10">

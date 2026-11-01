@@ -1,0 +1,152 @@
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+SERVICE_ROOT = Path(__file__).resolve().parents[2]
+REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(REPOSITORY_ROOT / ".env", SERVICE_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    port: int = 8090
+
+    redis_addr: str = "redis:6379"
+    verified_answer_cache_enabled: bool = Field(
+        default=False, validation_alias="VERIFIED_ANSWER_CACHE_ENABLED"
+    )
+    verified_answer_cache_ttl_seconds: int = Field(
+        default=86400, validation_alias="VERIFIED_ANSWER_CACHE_TTL_SECONDS"
+    )
+    fin_ai_global_enabled: bool = Field(
+        default=True, validation_alias="FIN_AI_GLOBAL_ENABLED"
+    )
+    generator_context_max_tokens: int = Field(
+        default=6000, validation_alias="GENERATOR_CONTEXT_MAX_TOKENS"
+    )
+    generator_business_prompt_max_tokens: int = Field(
+        default=500, validation_alias="GENERATOR_BUSINESS_PROMPT_MAX_TOKENS"
+    )
+    generator_history_max_tokens: int = Field(
+        default=1000, validation_alias="GENERATOR_HISTORY_MAX_TOKENS"
+    )
+    generator_knowledge_max_tokens: int = Field(
+        default=3500, validation_alias="GENERATOR_KNOWLEDGE_MAX_TOKENS"
+    )
+    generator_recent_message_limit: int = Field(
+        default=8, gt=0, validation_alias="GENERATOR_RECENT_MESSAGE_LIMIT"
+    )
+    token_count_safety_margin_percent: float = Field(
+        default=15.0, ge=0.0, validation_alias="TOKEN_COUNT_SAFETY_MARGIN_PERCENT"
+    )
+
+    contact_service_base_url: str = "http://contact-service:8089"
+    conversation_service_base_url: str = "http://conversation-service:8086"
+    message_service_base_url: str = "http://message-service:8087"
+    channel_service_base_url: str = "http://channel-service:8084"
+    knowledge_service_base_url: str = "http://knowledge-service:8092"
+
+    qdrant_url: str = "http://qdrant:6333"
+    opensearch_url: str = "http://opensearch:9200"
+
+    rabbitmq_host: str = "rabbitmq"
+    rabbitmq_port: int = 5672
+    rabbitmq_username: str = "guest"
+    rabbitmq_password: str = "guest"
+    knowledge_sync_max_attempts: int = Field(
+        default=6, validation_alias="KNOWLEDGE_SYNC_MAX_ATTEMPTS"
+    )
+    knowledge_sync_retry_base_seconds: float = Field(
+        default=1.0, validation_alias="KNOWLEDGE_SYNC_RETRY_BASE_SECONDS"
+    )
+    knowledge_sync_retry_max_seconds: float = Field(
+        default=16.0, validation_alias="KNOWLEDGE_SYNC_RETRY_MAX_SECONDS"
+    )
+    golden_suite_queue_name: str = Field(
+        default="fin-ai.golden-suite.run", validation_alias="GOLDEN_SUITE_QUEUE_NAME"
+    )
+    golden_suite_lease_seconds: int = Field(
+        default=300, gt=0, validation_alias="GOLDEN_SUITE_LEASE_SECONDS"
+    )
+    golden_suite_worker_max_attempts: int = Field(
+        default=3, gt=0, validation_alias="GOLDEN_SUITE_WORKER_MAX_ATTEMPTS"
+    )
+    golden_suite_concurrency: int = Field(
+        default=1, gt=0, le=10, validation_alias="GOLDEN_SUITE_CONCURRENCY"
+    )
+    golden_suite_recovery_scan_seconds: int = Field(
+        default=15, gt=0, validation_alias="GOLDEN_SUITE_RECOVERY_SCAN_SECONDS"
+    )
+    golden_suite_pending_stale_seconds: int = Field(
+        default=30, gt=0, validation_alias="GOLDEN_SUITE_PENDING_STALE_SECONDS"
+    )
+    golden_suite_recovery_retry_seconds: int = Field(
+        default=60, gt=0, validation_alias="GOLDEN_SUITE_RECOVERY_RETRY_SECONDS"
+    )
+    golden_suite_recovery_batch_size: int = Field(
+        default=100, gt=0, le=1000, validation_alias="GOLDEN_SUITE_RECOVERY_BATCH_SIZE"
+    )
+
+
+    mongo_uri_trace: str = Field(default="", validation_alias="MONGO_URI_AI_SERVICE")
+
+
+    gemini_api_key: str = Field(default="", validation_alias="GEMINI_API_KEY")
+    openai_api_key: str = Field(default="", validation_alias="OPENAI_API_KEY")
+    anthropic_api_key: str = Field(default="", validation_alias="ANTHROPIC_API_KEY")
+    cohere_api_key: str = Field(default="", validation_alias="COHERE_API_KEY")
+
+    generator_provider: str = Field(default="openai", validation_alias="GENERATOR_PROVIDER")
+    generator_model: str = Field(default="gpt-5-mini", validation_alias="GENERATOR_MODEL")
+    generator_fallback_provider: str = Field(
+        default="gemini", validation_alias="GENERATOR_FALLBACK_PROVIDER"
+    )
+    generator_fallback_model: str = Field(
+        default="gemini-2.5-flash", validation_alias="GENERATOR_FALLBACK_MODEL"
+    )
+
+    router_provider: str = Field(default="openai", validation_alias="ROUTER_PROVIDER")
+    router_model: str = Field(default="gpt-5-mini", validation_alias="ROUTER_MODEL")
+    router_fallback_provider: str = Field(
+        default="gemini", validation_alias="ROUTER_FALLBACK_PROVIDER"
+    )
+    router_fallback_model: str = Field(
+        default="gemini-2.5-flash", validation_alias="ROUTER_FALLBACK_MODEL"
+    )
+
+    verifier_provider: str = Field(default="gemini", validation_alias="VERIFIER_PROVIDER")
+    verifier_model: str = Field(default="gemini-2.5-flash", validation_alias="VERIFIER_MODEL")
+    verifier_fallback_provider: str = Field(
+        default="openai", validation_alias="VERIFIER_FALLBACK_PROVIDER"
+    )
+    verifier_fallback_model: str = Field(
+        default="gpt-5-mini", validation_alias="VERIFIER_FALLBACK_MODEL"
+    )
+
+    embedding_provider: str = Field(default="gemini", validation_alias="EMBEDDING_PROVIDER")
+    embedding_model: str = Field(default="gemini-embedding-001", validation_alias="EMBEDDING_MODEL")
+    embedding_dimension: int = Field(default=768, validation_alias="EMBEDDING_DIMENSION")
+    embedding_profile_id: str = Field(
+        default="gemini-embedding-001-768-v1", validation_alias="EMBEDDING_PROFILE_ID"
+    )
+
+    reranker_provider: str = Field(default="cohere", validation_alias="RERANKER_PROVIDER")
+    reranker_model: str = Field(default="rerank-v4.0-pro", validation_alias="RERANKER_MODEL")
+
+    knowledge_vector_collection: str = Field(
+        default="kb_chunks_gemini_v1", validation_alias="KNOWLEDGE_VECTOR_COLLECTION"
+    )
+    knowledge_search_index: str = Field(
+        default="kb_chunks", validation_alias="KNOWLEDGE_SEARCH_INDEX"
+    )
+
+    bypass_verification: bool = Field(default=False, validation_alias="BYPASS_VERIFICATION")
+
+
+settings = Settings()

@@ -14,7 +14,7 @@ import uuid
 
 import pytest_asyncio
 
-from app.clients import opensearch as osc
+from app.infrastructure.search import opensearch as osc
 
 
 @pytest_asyncio.fixture
@@ -26,7 +26,7 @@ async def index():
 
 
 async def test_ensure_index_is_idempotent(index):
-    await osc.ensure_index(index)  # second call must not raise
+    await osc.ensure_index(index)
     assert await osc.client.indices.exists(index=index)
 
 

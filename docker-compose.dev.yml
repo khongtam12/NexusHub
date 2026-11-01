@@ -1,112 +1,129 @@
 volumes:
-  maven_repo:
   go_build_cache:
 
 services:
+  # Java source is compiled into the image, so a source or pom change must
+  # rebuild and restart that service. BuildKit reuses Maven dependency layers.
   api-gateway:
-    build:
-      target: dev
-    mem_limit: 1200m
-    volumes:
-      - ./backend/api-gateway:/app
-      - /app/target
-      - maven_repo:/root/.m2
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/api-gateway/src
+        - action: rebuild
+          path: ./backend/api-gateway/pom.xml
 
   identity-service:
-    build:
-      target: dev
-    mem_limit: 1200m
-    volumes:
-      - ./backend/identity-service:/app
-      - /app/target
-      - maven_repo:/root/.m2
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/identity-service/src
+        - action: rebuild
+          path: ./backend/identity-service/pom.xml
 
   workspace-service:
-    build:
-      target: dev
-    mem_limit: 1200m
-    volumes:
-      - ./backend/workspace-service:/app
-      - /app/target
-      - maven_repo:/root/.m2
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/workspace-service/src
+        - action: rebuild
+          path: ./backend/workspace-service/pom.xml
 
   membership-service:
-    build:
-      target: dev
-    mem_limit: 1200m
-    volumes:
-      - ./backend/membership-service:/app
-      - /app/target
-      - maven_repo:/root/.m2
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/membership-service/src
+        - action: rebuild
+          path: ./backend/membership-service/pom.xml
 
   channel-service:
-    build:
-      target: dev
-    mem_limit: 1200m
-    volumes:
-      - ./backend/channel-service:/app
-      - /app/target
-      - maven_repo:/root/.m2
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/channel-service/src
+        - action: rebuild
+          path: ./backend/channel-service/pom.xml
 
   notification-service:
-    build:
-      target: dev
-    mem_limit: 1200m
-    volumes:
-      - ./backend/notification-service:/app
-      - /app/target
-      - maven_repo:/root/.m2
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/notification-service/src
+        - action: rebuild
+          path: ./backend/notification-service/pom.xml
 
   conversation-service:
-    build:
-      target: dev
-    mem_limit: 1200m
-    volumes:
-      - ./backend/conversation-service:/app
-      - /app/target
-      - maven_repo:/root/.m2
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/conversation-service/src
+        - action: rebuild
+          path: ./backend/conversation-service/pom.xml
 
   storage-service:
-    build:
-      target: dev
-    mem_limit: 1200m
-    volumes:
-      - ./backend/storage-service:/app
-      - /app/target
-      - maven_repo:/root/.m2
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/storage-service/src
+        - action: rebuild
+          path: ./backend/storage-service/pom.xml
 
   contact-service:
-    build:
-      target: dev
-    mem_limit: 1200m
-    volumes:
-      - ./backend/contact-service:/app
-      - /app/target
-      - maven_repo:/root/.m2
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/contact-service/src
+        - action: rebuild
+          path: ./backend/contact-service/pom.xml
 
   taxonomy-service:
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/taxonomy-service/src
+        - action: rebuild
+          path: ./backend/taxonomy-service/pom.xml
+
+  knowledge-service:
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/knowledge-service/src
+        - action: rebuild
+          path: ./backend/knowledge-service/pom.xml
+
+  # Uvicorn watches the bind-mounted application. Dependency changes rebuild
+  # the dev image so newly added Python packages are installed.
+  ai-service:
     build:
       target: dev
-    mem_limit: 800m
+    environment:
+      WATCHFILES_FORCE_POLLING: "true"
     volumes:
-      - ./backend/taxonomy-service:/app
-      - /app/target
-      - maven_repo:/root/.m2
+      - ./backend/ai-service/app:/app/app
+      - ./backend/ai-service/seed_data:/app/seed_data
+    develop:
+      watch:
+        - action: rebuild
+          path: ./backend/ai-service/requirements.txt
 
+  # Air recompiles and restarts the Go process when mounted source changes.
   message-service:
     build:
       target: dev
-    mem_limit: 1g
+    mem_limit: ${MESSAGE_DEV_MEMORY_LIMIT:-768m}
     environment:
-      GOFLAGS: -p=2
+      GOFLAGS: -p=1
     volumes:
       - ./backend/message-service:/src
       - go_build_cache:/root/.cache/go-build
 
+  # Next.js dev server provides HMR for the mounted application source.
   web:
     build:
       target: dev
-    mem_limit: 1g
+    environment:
+      WATCHPACK_POLLING: "true"
     volumes:
       - ./frontend/web:/app
       - /app/node_modules

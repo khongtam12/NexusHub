@@ -25,7 +25,7 @@ public class SourceSyncRun {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "source_id", nullable = false,
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+            foreignKey = @ForeignKey(name = "fk_source_sync_run_source"))
     private KnowledgeSource source;
 
     @Enumerated(EnumType.STRING)

@@ -24,7 +24,7 @@ public class KnowledgeFolder {
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_id",
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+            foreignKey = @ForeignKey(name = "fk_kfolder_parent"))
     private KnowledgeFolder parent;
 
     @Column(nullable = false)

@@ -9,15 +9,21 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.clients import opensearch as osc  # noqa: E402
-from app.clients import qdrant as qc  # noqa: E402
-from app.ingestion.seed import seed_kb  # noqa: E402
+from app.infrastructure.search import opensearch as osc
+from app.infrastructure.vector_store import qdrant as qc
+from app.application.knowledge.seed import seed_kb
+from app.application.knowledge.indexer import SEARCH_INDEX_NAME, VECTOR_COLLECTION_NAME
+from app.infrastructure.llm.routing import EMBEDDING_PROFILE
 
 
 async def main() -> None:
     try:
         total = await seed_kb()
-        print(f"Seeded {total} chunks into Qdrant + OpenSearch (collection/index: kb_chunks)")
+        print(
+            f"Seeded {total} chunks with profile={EMBEDDING_PROFILE.profile_id} "
+            f"into Qdrant collection={VECTOR_COLLECTION_NAME} "
+            f"and OpenSearch index={SEARCH_INDEX_NAME}"
+        )
     finally:
         await osc.client.close()
         await qc.client.close()

@@ -4,8 +4,11 @@ import iuh.fit.knowledgeservice.dto.request.CreateSourceRequest;
 import iuh.fit.knowledgeservice.dto.request.UpdateSourceRequest;
 import iuh.fit.knowledgeservice.dto.response.DeleteSourceResponse;
 import iuh.fit.knowledgeservice.dto.response.SourceResponse;
+import iuh.fit.knowledgeservice.dto.response.SourcePageResponse;
 import iuh.fit.knowledgeservice.dto.response.SourceSyncRunResponse;
 import iuh.fit.knowledgeservice.dto.response.SyncStartedResponse;
+import iuh.fit.knowledgeservice.model.ConnectorKind;
+import iuh.fit.knowledgeservice.model.SourceSyncStatus;
 import iuh.fit.knowledgeservice.service.KnowledgeSourceService;
 import iuh.fit.knowledgeservice.service.SourceSyncRunService;
 import org.springframework.http.HttpStatus;
@@ -36,6 +39,19 @@ public class KnowledgeSourceController {
         return ResponseEntity.ok(sourceService.listSources(tenantId));
     }
 
+    @GetMapping("/paged")
+    public ResponseEntity<SourcePageResponse> searchSources(
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) ConnectorKind connectorKind,
+            @RequestParam(required = false) SourceSyncStatus syncStatus,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "lastSyncedAt,desc") String sort) {
+        return ResponseEntity.ok(sourceService.searchSources(
+                tenantId, q, connectorKind, syncStatus, page, size, sort));
+    }
+
     @PostMapping("/{id}/sync")
     public ResponseEntity<SyncStartedResponse> syncSource(@RequestHeader("X-Tenant-Id") String tenantId,
             @RequestHeader("X-User-Id") String userId, @PathVariable String id) {
@@ -56,8 +72,9 @@ public class KnowledgeSourceController {
 
     @PatchMapping("/{id}")
     public ResponseEntity<SourceResponse> updateSource(@RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestHeader(value = "X-User-Id", defaultValue = "system") String userId,
             @PathVariable String id, @RequestBody UpdateSourceRequest request) {
-        return ResponseEntity.ok(sourceService.updateSource(tenantId, id, request));
+        return ResponseEntity.ok(sourceService.updateSource(tenantId, id, request, userId));
     }
 
     @DeleteMapping("/{id}")

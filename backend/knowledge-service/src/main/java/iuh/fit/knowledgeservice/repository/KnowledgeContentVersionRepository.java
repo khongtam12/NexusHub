@@ -8,5 +8,7 @@ import java.util.List;
 public interface KnowledgeContentVersionRepository extends JpaRepository<KnowledgeContentVersion, String> {
     List<KnowledgeContentVersion> findByContentIdOrderByCreatedAtDesc(String contentId);
 
+    java.util.Optional<KnowledgeContentVersion> findTopByContentIdOrderByCreatedAtDesc(String contentId);
+
     void deleteByContentId(String contentId);
 }

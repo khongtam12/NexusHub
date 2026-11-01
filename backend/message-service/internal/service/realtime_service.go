@@ -39,7 +39,7 @@ func (s *RealtimeService) conversationTenant(conversationID string) string {
 	return tenantID
 }
 
-func (s *RealtimeService) BroadcastMessageCreated(msgID, channelMessageID, conversationID, content, contentHTML, senderType, senderID, subject, messageType string, direction string, reply *domain.Reply, attachments []domain.Attachment, isInternal bool, mentionedAgentIDs []string) {
+func (s *RealtimeService) BroadcastMessageCreated(msgID, channelMessageID, conversationID, content, contentHTML, senderType, senderID, subject, messageType string, direction string, reply *domain.Reply, attachments []domain.Attachment, payload map[string]interface{}, isInternal bool, mentionedAgentIDs []string) {
 	workspaceID := s.conversationTenant(conversationID)
 	event := dto.RealtimeEvent{
 		Type:        "message.created",
@@ -67,6 +67,7 @@ func (s *RealtimeService) BroadcastMessageCreated(msgID, channelMessageID, conve
 			"direction":          direction,
 			"reply":              reply,
 			"attachments":        attachments,
+			"payload":            payload,
 			"isInternal":         isInternal,
 			"is_internal":        isInternal,
 			"mentionedAgentIds":  mentionedAgentIDs,

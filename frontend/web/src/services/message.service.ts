@@ -22,6 +22,18 @@ export interface Attachment {
   facebook_payload?: Record<string, unknown>;
 }
 
+/** A private image extracted from a cited Knowledge document. */
+export interface KnowledgeMediaAttachment {
+  assetId: string;
+  url: string;
+  contentType: string;
+  label?: string | null;
+  pageNumber?: number | null;
+  sourceLocator?: string | null;
+  sourceChunkId?: string;
+  confidence?: number;
+}
+
 export interface Reaction {
   emoji: string;
   user_id: string;
