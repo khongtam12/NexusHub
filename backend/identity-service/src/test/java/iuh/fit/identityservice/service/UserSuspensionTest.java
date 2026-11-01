@@ -126,10 +126,11 @@ class UserSuspensionTest {
         ResendOtpRequest request = new ResendOtpRequest();
         request.setEmail("victim@nexushub.test");
 
-        assertThatThrownBy(() -> authenticationService.resendOtp(request))
-                .isInstanceOf(AppException.class)
-                .extracting(e -> ((AppException) e).getErrorCode())
-                .isEqualTo(ErrorCode.UNAUTHENTICATED);
+        long otpsBefore = otpRepository.count();
+
+        assertThatCode(() -> authenticationService.resendOtp(request)).doesNotThrowAnyException();
+
+        assertThat(otpRepository.count()).isEqualTo(otpsBefore);
     }
 
     @Test
