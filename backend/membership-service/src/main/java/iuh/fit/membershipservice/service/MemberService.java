@@ -267,11 +267,7 @@ public class MemberService {
             } else if ((permsMap == null || permsMap.isEmpty()) && member.getCustomRole() != null) {
                 permsMap = member.getCustomRole().getPermissions();
             } else if (permsMap == null || permsMap.isEmpty()) {
-                // Default Agent fallback
-                permsMap = Map.of(
-                        "conversation_access", Map.of("access", "ALL_CONVERSATIONS"),
-                        "inbox", Map.of("access", "ALL"),
-                        "knowledge", Map.of("access", "ALL"));
+                permsMap = RolePermissionDefaults.forRole(member.getRole());
             }
 
             String jsonPermissions = objectMapper.writeValueAsString(permsMap);

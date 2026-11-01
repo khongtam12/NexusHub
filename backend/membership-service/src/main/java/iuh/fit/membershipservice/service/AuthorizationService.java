@@ -26,10 +26,7 @@ public class AuthorizationService {
             customPerms = member.getCustomRole().getPermissions();
         }
         if (customPerms == null || customPerms.isEmpty()) {
-            customPerms = Map.of(
-                    "conversation_access", Map.of("access", "ALL_CONVERSATIONS"),
-                    "inbox", Map.of("access", "ALL"),
-                    "knowledge", Map.of("access", "ALL"));
+            customPerms = RolePermissionDefaults.forRole(member.getRole());
         }
 
         // 3. Đọc dữ liệu cài đặt từ JSON của Module đó
