@@ -1,5 +1,6 @@
 package iuh.fit.contactservice.service;
 
+import feign.FeignException;
 import iuh.fit.contactservice.client.TaxonomyServiceClient;
 import iuh.fit.contactservice.dto.request.AssignTagRequest;
 import iuh.fit.contactservice.dto.request.BatchTagAssignmentRequest;
@@ -140,7 +141,13 @@ public class ContactService {
         }
         BatchTagAssignmentRequest request = BatchTagAssignmentRequest.builder()
                 .tenantId(tenantId).entityType("CONTACT").entityIds(contactIds).build();
-        return taxonomyServiceClient.getTagsForEntities(request);
+        try {
+            return taxonomyServiceClient.getTagsForEntities(request);
+        } catch (FeignException e) {
+            log.warn("Could not load tags for {} contacts of tenant {}: {}", contactIds.size(), tenantId,
+                    e.getMessage());
+            return Map.of();
+        }
     }
 
     @Transactional(readOnly = true)
