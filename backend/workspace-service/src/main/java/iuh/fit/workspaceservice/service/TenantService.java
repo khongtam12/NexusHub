@@ -39,6 +39,7 @@ public class TenantService {
     private  final ObjectMapper objectMapper;
     private final TenantMapper tenantMapper;
     private final TenantCacheEvictor cacheEvictor;
+    private final BrandService brandService;
     private static final String REDIS_CONFIG_PREFIX = TenantCacheKeys.CONFIG_PREFIX;
 
     public WorkspaceConfigDto getWorkspaceSettings(String tenantId) {
@@ -188,6 +189,7 @@ private void cacheConfig(String cacheKey, WorkspaceConfigDto dto) {
             throw new IllegalStateException("Failed to create owner member for tenant", ex);
         }
 
+        brandService.createDefaultBrand(savedTenant);
         return savedTenant;
     }
 

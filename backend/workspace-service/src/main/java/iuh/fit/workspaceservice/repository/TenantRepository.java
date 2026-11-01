@@ -4,6 +4,7 @@ import iuh.fit.workspaceservice.model.Tenant;
 import iuh.fit.workspaceservice.model.TenantStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -21,4 +22,7 @@ public interface TenantRepository extends JpaRepository<Tenant,String>, JpaSpeci
     long countByCreatedAtAfter(LocalDateTime from);
 
     List<Tenant> findByStatusAndDeletedAtLessThanEqual(TenantStatus status, LocalDateTime cutoff);
+
+    @Query("SELECT t FROM Tenant t WHERE t.deleted = false AND NOT EXISTS (SELECT b.id FROM Brand b WHERE b.tenant = t)")
+    List<Tenant> findActiveTenantsWithoutBrand();
 }

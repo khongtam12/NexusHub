@@ -1,5 +1,6 @@
 package iuh.fit.workspaceservice.service;
 
+import iuh.fit.workspaceservice.dto.internal.MemberRoleResponse;
 import iuh.fit.workspaceservice.client.MembershipClient;
 import iuh.fit.workspaceservice.dto.request.CreateTenantMemberRequest;
 import iuh.fit.workspaceservice.dto.response.AdminTenantMemberResponse;
@@ -32,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * (MembershipClient, Redis, Jackson) để @DataJpaTest tạo được bean, dù không dùng tới.
  */
 @DataJpaTest
-@Import({TenantDomainService.class, TenantService.class, TenantCacheEvictor.class,
+@Import({TenantDomainService.class, TenantService.class, BrandService.class, TenantCacheEvictor.class,
         TenantMapperImpl.class, RedisTestConfig.class, JacksonTestConfig.class})
 @ActiveProfiles("test")
 class TenantDomainServiceLockoutTest {
@@ -106,6 +107,11 @@ class TenantDomainServiceLockoutTest {
     }
 
     private static final class UnusedMembershipClient implements MembershipClient {
+        @Override
+        public MemberRoleResponse getMemberRole(String tenantId, String userId) {
+            throw new UnsupportedOperationException();
+        }
+
         @Override
         public TenantMemberResponse createTenantMember(CreateTenantMemberRequest request) {
             throw new UnsupportedOperationException();
