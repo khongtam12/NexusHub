@@ -13,7 +13,9 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity
-@Table(name = "conversations")
+@Table(name = "conversations", indexes = {
+        @Index(name = "idx_conversation_tenant_contact", columnList = "tenant_id, contact_id")
+})
 public class Conversation {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)

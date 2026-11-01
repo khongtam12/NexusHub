@@ -77,6 +77,13 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
         @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId and c.status != 'RESOLVED' ORDER BY COALESCE(c.lastMessageSentAt, c.createdAt) DESC")
         Page<Conversation> getAllConversationActive(@Param("tenantId") String tenantId, Pageable pageable);
 
+        @Query(value = "SELECT c FROM Conversation c LEFT JOIN FETCH c.inbox WHERE c.tenantId = :tenantId AND c.contactId = :contactId AND c.id <> :excludedId AND (c.isSpam IS NULL OR c.isSpam = false) ORDER BY COALESCE(c.lastMessageSentAt, c.createdAt) DESC",
+                        countQuery = "SELECT COUNT(c) FROM Conversation c WHERE c.tenantId = :tenantId AND c.contactId = :contactId AND c.id <> :excludedId AND (c.isSpam IS NULL OR c.isSpam = false)")
+        Page<Conversation> findRecentByContact(@Param("tenantId") String tenantId,
+                        @Param("contactId") String contactId,
+                        @Param("excludedId") String excludedId,
+                        Pageable pageable);
+
         @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT' AND (c.inbox.id IN (SELECT tm.inbox.id FROM TeamInboxMember tm WHERE tm.memberId = :memberId)) ORDER BY c.createdAt DESC")
         Page<Conversation> findUnassignedConversationsByTenantIdAndMemberId(
                         @Param("tenantId") String tenantId,
