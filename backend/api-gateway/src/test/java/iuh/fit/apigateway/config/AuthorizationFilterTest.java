@@ -168,6 +168,34 @@ class AuthorizationFilterTest {
         assertThat(exchange.getResponse().getStatusCode()).isNull();
     }
 
+    @Test
+    void teamInboxUpdateFromNonMemberIsRejected() {
+        cachedPermissions("{}");
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.patch("/api/v1/team-inboxes/inbox-1")
+                        .header("X-Tenant-Id", "other-tenant")
+                        .build());
+
+        filter.filter(withPrincipal(exchange, "user-1", "SCOPE_USER"), chain).block();
+
+        assertThat(chainCalled).isFalse();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void teamInboxUpdateFromMemberPassesThrough() {
+        cachedPermissions("{\"inbox\":{\"access\":\"ALL\"}}");
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.patch("/api/v1/team-inboxes/inbox-1")
+                        .header("X-Tenant-Id", "tenant-1")
+                        .build());
+
+        filter.filter(withPrincipal(exchange, "user-1", "SCOPE_USER"), chain).block();
+
+        assertThat(chainCalled).isTrue();
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+    }
+
     private void cachedPermissions(String json) {
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
         when(valueOperations.get(startsWith("perm:"))).thenReturn(Mono.just(json));
