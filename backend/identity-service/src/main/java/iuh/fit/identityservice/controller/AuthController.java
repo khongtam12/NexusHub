@@ -42,8 +42,10 @@ public class AuthController {
             )));
         } catch (AppException e) {
             ErrorCode errorCode = e.getErrorCode();
-            HttpStatus status = (errorCode == ErrorCode.UNAUTHENTICATED || errorCode == ErrorCode.USER_NOT_EXISTED)
-                    ? HttpStatus.UNAUTHORIZED : HttpStatus.BAD_REQUEST;
+            HttpStatus status = errorCode == ErrorCode.TOO_MANY_ATTEMPTS
+                    ? HttpStatus.TOO_MANY_REQUESTS
+                    : (errorCode == ErrorCode.UNAUTHENTICATED || errorCode == ErrorCode.USER_NOT_EXISTED)
+                            ? HttpStatus.UNAUTHORIZED : HttpStatus.BAD_REQUEST;
             return ResponseEntity.status(status).body(ApiResponse.builder()
                     .status(errorCode.getCode())
                     .message(errorCode.getMessage())
@@ -103,7 +105,9 @@ public class AuthController {
                     "authenticated", true
             )));
         }catch (AppException e){
-            return ResponseEntity.badRequest().body(ApiResponse.builder()
+            HttpStatus status = e.getErrorCode() == ErrorCode.TOO_MANY_ATTEMPTS
+                    ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.BAD_REQUEST;
+            return ResponseEntity.status(status).body(ApiResponse.builder()
                     .status(e.getErrorCode().getCode())
                     .message(e.getErrorCode().getMessage())
                     .build()

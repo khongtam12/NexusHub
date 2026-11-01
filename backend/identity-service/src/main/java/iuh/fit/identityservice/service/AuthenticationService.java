@@ -65,6 +65,8 @@ public class AuthenticationService {
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
     private final TokenRevocationService tokenRevocationService;
     private final SessionRevocationService sessionRevocationService;
+    private final AuthAttemptLimiter attemptLimiter;
+    private volatile String dummyPasswordHash;
     @NonFinal
     @Value("${jwt.signer-key}")
     protected String JWT_SIGNER_KEY;
@@ -78,12 +80,21 @@ public class AuthenticationService {
     }
 
     public AuthenticationResponse authenticate(AuthenticationRequest request, ClientInfo client) {
-        User user = userRepository.findUserByEmail(request.getEmail())
-                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+        if (attemptLimiter.isLoginBlocked(request.getEmail(), client.ipAddress())) {
+            throw new AppException(ErrorCode.TOO_MANY_ATTEMPTS);
+        }
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+        Optional<User> found = userRepository.findUserByEmail(request.getEmail());
+        String storedHash = found.map(User::getPassword).orElse(null);
+        String rawPassword = request.getPassword() != null ? request.getPassword() : "";
+        boolean matches = passwordEncoder.matches(rawPassword, storedHash != null ? storedHash : dummyPasswordHash());
+        if (storedHash == null || !matches) {
+            attemptLimiter.recordLoginFailure(request.getEmail(), client.ipAddress());
             throw new AppException(ErrorCode.UNAUTHENTICATED);
         }
+
+        User user = found.get();
+        attemptLimiter.clearLoginFailures(request.getEmail());
 
         if (user.getStatus() == UserStatus.SUSPENDED) {
             throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
@@ -99,6 +110,13 @@ public class AuthenticationService {
                 .refreshToken(refreshToken)
                 .authenticated(true)
                 .build();
+    }
+
+    private String dummyPasswordHash() {
+        if (dummyPasswordHash == null) {
+            dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
+        }
+        return dummyPasswordHash;
     }
 
     @Transactional
@@ -256,13 +274,18 @@ public class AuthenticationService {
 
     @Transactional
     public AuthenticationResponse verifyOtp(VerifyOtpRequest request, ClientInfo client) {
+        if (attemptLimiter.isOtpBlocked(request.getEmail())) {
+            throw new AppException(ErrorCode.TOO_MANY_ATTEMPTS);
+        }
         OtpVerification otp = otpVerificationRepository
                 .findByEmailAndOtpCodeAndIsUsedFalse(request.getEmail(), request.getOtpCode(),
                         OtpPurpose.EMAIL_VERIFICATION)
-                .orElseThrow(() -> new AppException(ErrorCode.INVALID_OTP));
-        if (otp.getExpiryTime().isBefore(LocalDateTime.now(ZoneOffset.UTC))) {
+                .orElse(null);
+        if (otp == null || otp.getExpiryTime().isBefore(LocalDateTime.now(ZoneOffset.UTC))) {
+            attemptLimiter.recordOtpFailure(request.getEmail());
             throw new AppException(ErrorCode.INVALID_OTP);
         }
+        attemptLimiter.clearOtpFailures(request.getEmail());
         otp.setUsed(true);
         otpVerificationRepository.save(otp);
 
