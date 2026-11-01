@@ -46,8 +46,13 @@ public class InvitationService {
     private final ConversationClient conversationClient;
     private final TenantInvitationMapper tenantInvitationMapper;
     private final TenantCustomRoleRepository tenantCustomRoleRepository;
+    private final MemberAccessService memberAccessService;
 
-    public void sendInvitation(InvitationRequest rq) throws NoSuchAlgorithmException {
+    public void sendInvitation(InvitationRequest rq, String callerId) throws NoSuchAlgorithmException {
+        TenantMember caller = memberAccessService.requireTeamManager(rq.getTenantId(), callerId);
+        memberAccessService.requireAssignableRole(caller, rq.getRole());
+        rq.setInvitedBy(callerId);
+
         List<String> targetEmails = new ArrayList<>();
         if (rq.getEmails() != null && !rq.getEmails().isEmpty()) {
             targetEmails.addAll(rq.getEmails());
@@ -78,6 +83,9 @@ public class InvitationService {
         if (rq.getCustomRoleId() != null && !rq.getCustomRoleId().isBlank()) {
             TenantCustomRole customRole = tenantCustomRoleRepository.findById(rq.getCustomRoleId()).orElse(null);
             if (customRole != null) {
+                if (customRole.getTenantId() != null && !customRole.getTenantId().equals(rq.getTenantId())) {
+                    throw new AppException(ErrorCode.ROLE_NOT_FOUND);
+                }
                 invitation.setCustomRole(customRole);
 
             }
@@ -155,7 +163,7 @@ public class InvitationService {
         TenantMember tenantMember = TenantMember.builder()
                 .tenantId(invitation.getTenantId())
                 .userId(user.getId())
-                .role(invitation.getRole())
+                .role(invitation.getRole() == MembershipRole.OWNER ? MembershipRole.ADMIN : invitation.getRole())
                 .seatType(invitation.getSeatType())
                 .customRole(invitation.getCustomRole())
                 .customPermissions(invitation.getCustomPermissions())
@@ -180,15 +188,8 @@ public class InvitationService {
         return invitation.getTenantId();
     }
 
-    public List<TenantInvitationResponse> getPendingInvitationsByTenantId(String tenantId, String agentId) {
-        if (agentId != null && !agentId.isBlank()) {
-            TenantMember currentMember = memberRepository.findById(agentId)
-                    .orElseGet(() -> memberRepository.findByTenantIdAndUserId(tenantId, agentId).orElse(null));
-            if (currentMember != null && currentMember.getRole() != MembershipRole.OWNER
-                    && currentMember.getRole() != MembershipRole.ADMIN) {
-                throw new AppException(ErrorCode.UNAUTHORIZED);
-            }
-        }
+    public List<TenantInvitationResponse> getPendingInvitationsByTenantId(String tenantId, String callerId) {
+        memberAccessService.requireTeamManager(tenantId, callerId);
 
         List<TenantInvitation> list = invitationRepository.findByTenantIdAndStatus(tenantId,
                 TenantInvitationStatus.PENDING);
@@ -197,9 +198,10 @@ public class InvitationService {
     }
 
     @Transactional
-    public void resendInvitation(String invitationId) throws NoSuchAlgorithmException {
+    public void resendInvitation(String invitationId, String callerId) throws NoSuchAlgorithmException {
         TenantInvitation invitation = invitationRepository.findById(invitationId)
                 .orElseThrow(() -> new AppException(ErrorCode.INVITATION_NOT_FOUND));
+        memberAccessService.requireTeamManager(invitation.getTenantId(), callerId);
         if (invitation.getStatus() != TenantInvitationStatus.PENDING) {
             throw new AppException(ErrorCode.INVALID_INVITATION);
         }
@@ -231,9 +233,10 @@ public class InvitationService {
     }
 
     @Transactional
-    public void revokeInvitation(String invitationId) {
+    public void revokeInvitation(String invitationId, String callerId) {
         TenantInvitation invitation = invitationRepository.findById(invitationId)
                 .orElseThrow(() -> new AppException(ErrorCode.INVITATION_NOT_FOUND));
+        memberAccessService.requireTeamManager(invitation.getTenantId(), callerId);
         invitationRepository.delete(invitation);
         log.info("Revoked invitationId={} for email={}", invitationId, invitation.getEmail());
     }

@@ -44,14 +44,12 @@ public class AuthorizationService {
             if ("NONE".equals(accessLevel) || "OFF".equals(accessLevel)) {
                 return false; // Bị tắt quyền
             }
-            if ("ALL".equals(accessLevel)) {
+            if ("ALL".equals(accessLevel) || "FULL".equals(accessLevel)) {
                 return true;  // Cho phép toàn bộ
             }
-            if ("SOME".equals(accessLevel)) {
-                Object grantedList = moduleConfig.get("granted");
-                if (grantedList instanceof List<?> list) {
-                    return list.contains(actionKey);
-                }
+            Object grantedList = moduleConfig.get("granted");
+            if (grantedList instanceof List<?> list) {
+                return list.contains(actionKey);
             }
         }
 

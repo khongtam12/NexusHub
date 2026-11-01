@@ -21,8 +21,10 @@ public class InvitationController {
     }
 
     @PostMapping("/send")
-    public ResponseEntity<?> inviteMember(@RequestBody InvitationRequest rq) throws NoSuchAlgorithmException {
-        invitationService.sendInvitation(rq);
+    public ResponseEntity<?> inviteMember(
+            @RequestBody InvitationRequest rq,
+            @RequestHeader(value = "X-User-Id", required = false) String callerId) throws NoSuchAlgorithmException {
+        invitationService.sendInvitation(rq, callerId);
         return ResponseEntity.ok().build();
     }
 
@@ -36,19 +38,23 @@ public class InvitationController {
     @GetMapping("/tenant/{tenantId}/pending")
     public ResponseEntity<List<TenantInvitationResponse>> getPendingInvitations(
             @PathVariable String tenantId,
-            @RequestParam(required = false) String agentId) {
+            @RequestHeader(value = "X-User-Id", required = false) String callerId) {
         List<TenantInvitationResponse> list = invitationService
-                .getPendingInvitationsByTenantId(tenantId, agentId);
+                .getPendingInvitationsByTenantId(tenantId, callerId);
         return ResponseEntity.ok(list);
     }
     @PostMapping("/{invitationId}/resend")
-    public ResponseEntity<String> resendInvitation(@PathVariable String invitationId) throws NoSuchAlgorithmException {
-        invitationService.resendInvitation(invitationId);
+    public ResponseEntity<String> resendInvitation(
+            @PathVariable String invitationId,
+            @RequestHeader(value = "X-User-Id", required = false) String callerId) throws NoSuchAlgorithmException {
+        invitationService.resendInvitation(invitationId, callerId);
         return ResponseEntity.ok("Resent successfully");
     }
     @DeleteMapping("/{invitationId}")
-    public ResponseEntity<String> revokeInvitation(@PathVariable String invitationId) {
-        invitationService.revokeInvitation(invitationId);
+    public ResponseEntity<String> revokeInvitation(
+            @PathVariable String invitationId,
+            @RequestHeader(value = "X-User-Id", required = false) String callerId) {
+        invitationService.revokeInvitation(invitationId, callerId);
         return ResponseEntity.ok("Revoked successfully");
     }
 

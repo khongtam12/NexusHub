@@ -25,13 +25,16 @@ public class CustomRoleController {
     @PostMapping("/tenant/{tenantId}")
     public ResponseEntity<CustomRoleResponse> createCustomRole(
             @PathVariable String tenantId,
+            @RequestHeader(value = "X-User-Id", required = false) String callerId,
             @Valid @RequestBody CreateCustomRoleRequest request) {
-        return ResponseEntity.ok(customRoleService.createCustomRole(tenantId, request));
+        return ResponseEntity.ok(customRoleService.createCustomRole(tenantId, callerId, request));
     }
 
     @DeleteMapping("/{roleId}")
-    public ResponseEntity<String> deleteCustomRole(@PathVariable String roleId) {
-        customRoleService.deleteCustomRole(roleId);
+    public ResponseEntity<String> deleteCustomRole(
+            @PathVariable String roleId,
+            @RequestHeader(value = "X-User-Id", required = false) String callerId) {
+        customRoleService.deleteCustomRole(roleId, callerId);
         return ResponseEntity.ok("Deleted custom role successfully");
     }
 }
