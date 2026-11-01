@@ -24,7 +24,7 @@ public class CreateTeamInboxRequest {
     private List<String> channelIds;
 
     // Office Hours Configuration
-    private boolean officeHoursEnabled;
+    private Boolean officeHoursEnabled;
     private String workingDays;
     private String startTime;
     private String endTime;
@@ -32,6 +32,6 @@ public class CreateTeamInboxRequest {
     private String outOfOfficeMessage;
 
     // Reply Time Configuration
-    private boolean replyTimeEnabled;
+    private Boolean replyTimeEnabled;
     private String expectedReplyTime;
 }

@@ -75,8 +75,9 @@ public class TeamInboxController {
     @PatchMapping("/{inboxId}")
     public ResponseEntity<TeamInboxDetailResponse> updateInbox(
             @PathVariable String inboxId,
+            @RequestHeader("X-Tenant-Id") String tenantId,
             @RequestBody UpdateTeamInboxRequest request) {
-        return ResponseEntity.ok(teamInboxService.updateInbox(inboxId, request));
+        return ResponseEntity.ok(teamInboxService.updateInbox(inboxId, tenantId, request));
     }
     @GetMapping("/tenant/{tenantId}/detailed")
     public ResponseEntity<List<TeamInboxDetailResponse>> getDetailedInboxesByTenant(@PathVariable String tenantId) {
