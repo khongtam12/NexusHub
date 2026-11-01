@@ -40,6 +40,7 @@ public class ChannelMapper {
                     .displayName(tenantChannel.getDisplayName())
                     .config(maskSecrets(tenantChannel.getConfig()))
                     .isActive(tenantChannel.isActive())
+                    .brandId(tenantChannel.getBrandId())
                     .build();
         }
 
@@ -90,6 +91,7 @@ public class ChannelMapper {
                 .displayName(tenantChannel.getDisplayName())
                 .config(maskSecrets(tenantChannel.getConfig()))
                 .isActive(tenantChannel.isActive())
+                .brandId(tenantChannel.getBrandId())
                 .embedScriptSnippet(snippet)
                 .build();
     }

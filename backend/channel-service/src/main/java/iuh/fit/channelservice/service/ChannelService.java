@@ -324,6 +324,7 @@ public class ChannelService {
                             .status(status)
                             .canSend(canSend)
                             .reason(canSend ? null : resolveChannelBlockedReason(status))
+                            .brandId(channel.getBrandId())
                             .build();
                 })
                 .orElse(ChannelStatusResponse.builder()
@@ -353,6 +354,12 @@ public class ChannelService {
         }
         return "Channel is missing";
     }
+    public ChannelResponse assignBrand(String id, String brandId, String callerTenantId) {
+        TenantChannel channel = requireOwnedChannel(id, callerTenantId);
+        channel.setBrandId(brandId == null || brandId.isBlank() ? null : brandId);
+        return channelMapper.toChannelResponse(saveChannel(channel));
+    }
+
     public ChannelResponse updateChannel(String id, UpdateChannelRequest request, String callerTenantId){
         TenantChannel channel = requireOwnedChannel(id, callerTenantId);
         if(request.getDisplayName() != null){
@@ -688,6 +695,7 @@ public class ChannelService {
                             .status(status)
                             .canSend(canSend)
                             .reason(canSend ? null : resolveEmailChannelBlockedReason(status))
+                            .brandId(channel.getBrandId())
                             .build();
                 })
                 .orElseThrow();

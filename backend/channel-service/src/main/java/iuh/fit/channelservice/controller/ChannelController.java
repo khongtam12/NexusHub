@@ -1,5 +1,6 @@
 package iuh.fit.channelservice.controller;
 
+import iuh.fit.channelservice.dto.request.AssignChannelBrandRequest;
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
 import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
 import iuh.fit.channelservice.dto.request.FacebookOAuthConnectRequest;
@@ -86,6 +87,14 @@ public class ChannelController {
             @PathVariable String id,
             @RequestBody UpdateChannelRequest request){
         return ResponseEntity.ok(channelService.updateChannel(id, request, tenantId));
+    }
+
+    @PutMapping("/{id}/brand")
+    public ResponseEntity<ChannelResponse> assignBrand(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id,
+            @RequestBody AssignChannelBrandRequest request) {
+        return ResponseEntity.ok(channelService.assignBrand(id, request.brandId(), tenantId));
     }
 
     @PatchMapping("/{id}/toggle")

@@ -18,4 +18,5 @@ public class ChannelStatusResponse {
     private String status;
     private Boolean canSend;
     private String reason;
+    private String brandId;
 }
