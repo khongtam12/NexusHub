@@ -73,6 +73,7 @@ export interface CreateTeamInboxRequest {
 export interface ConversationDetailItem extends ConversationListItem {
   contactEmail?: string;
   emailFrom?: string;
+  emailSubject?: string;
   contactPhone?: string;
   contactCompany?: string;
   contactType?: string;

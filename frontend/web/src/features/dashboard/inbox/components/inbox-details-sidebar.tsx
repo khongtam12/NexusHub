@@ -404,6 +404,14 @@ export function InboxDetailsSidebar({
                     {selectedConversation?.contactCompany || "—"}
                   </span>
                 </div>
+                {selectedConversation?.emailSubject && (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-slate-400 shrink-0">Subject</span>
+                    <span className="min-w-0 truncate text-slate-300" title={selectedConversation.emailSubject}>
+                      {selectedConversation.emailSubject}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -444,6 +452,7 @@ export function InboxDetailsSidebar({
               </div>
             )}
           </div>
+
 
         </div>
       ) : (
