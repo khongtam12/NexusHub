@@ -18,6 +18,11 @@ export interface TeamInboxDetail {
   ignoreAwayStatus: boolean;
   maxAssignmentLimit: number;
   isDefault: boolean;
+  officeHoursEnabled?: boolean;
+  workingDays?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
+  timezone?: string | null;
   members?: TeamInboxMemberResponse[];
 }
 
