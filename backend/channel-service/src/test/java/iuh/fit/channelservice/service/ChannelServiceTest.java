@@ -1320,4 +1320,29 @@ class ChannelServiceTest {
                 .isInstanceOf(ChannelNotFoundException.class);
         verify(tenantChannelRepository, never()).save(telegram);
     }
+
+    @Test
+    void updateChannel_khongChoBatGioiHanDomainKhiChuaKhaiBao() {
+        TenantChannel widget = channel("widget-1", ChannelType.WEB_WIDGET);
+        when(tenantChannelRepository.findById("widget-1")).thenReturn(Optional.of(widget));
+        UpdateChannelRequest request = new UpdateChannelRequest();
+        request.setConfig(Map.of("enforceDomain", true));
+
+        assertThatThrownBy(() -> channelService.updateChannel("widget-1", request, TENANT_ID))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(tenantChannelRepository, never()).save(widget);
+    }
+
+    @Test
+    void updateChannel_khongChoXoaHetDomainKhiDangBatGioiHan() {
+        TenantChannel widget = channel("widget-1", ChannelType.WEB_WIDGET);
+        widget.getConfig().put("enforceDomain", true);
+        widget.getConfig().put("domain", "shop.example.com");
+        when(tenantChannelRepository.findById("widget-1")).thenReturn(Optional.of(widget));
+        UpdateChannelRequest request = new UpdateChannelRequest();
+        request.setDomain("");
+
+        assertThatThrownBy(() -> channelService.updateChannel("widget-1", request, TENANT_ID))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

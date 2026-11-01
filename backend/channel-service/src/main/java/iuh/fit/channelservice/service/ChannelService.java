@@ -1,5 +1,6 @@
 package iuh.fit.channelservice.service;
 
+import iuh.fit.channelservice.util.WidgetOriginPolicy;
 import iuh.fit.channelservice.dto.facebook.OAuthState;
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
 import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
@@ -410,6 +411,11 @@ public class ChannelService {
                     log.warn("Could not map channel {} to inbox {}: {}", channel.getId(), request.getTargetInboxId(), e.getMessage());
                 }
             }
+        }
+
+        if (channel.getChannelType() == ChannelType.WEB_WIDGET
+                && WidgetOriginPolicy.isEnforced(config) && !WidgetOriginPolicy.hasDomains(config)) {
+            throw new IllegalArgumentException("Cần khai báo ít nhất một tên miền trước khi bật giới hạn");
         }
 
         boolean nextActive = request.getIsActive() != null ? request.getIsActive() : channel.isActive();

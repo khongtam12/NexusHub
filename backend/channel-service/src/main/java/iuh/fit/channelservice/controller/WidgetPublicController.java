@@ -8,6 +8,7 @@ import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.service.ChannelService;
 import iuh.fit.channelservice.service.TenantStatusGuard;
 import iuh.fit.channelservice.service.WidgetPublicService;
+import iuh.fit.channelservice.util.WidgetOriginPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -24,8 +25,13 @@ public class WidgetPublicController {
     private final WidgetPublicService widgetPublicService;
     private final TenantStatusGuard tenantStatusGuard;
 
+    private static final String ORIGIN_HEADER = "Origin";
+    private static final String ORIGIN_DENIED = "Widget không được phép chạy trên tên miền này";
+
     @GetMapping("/config/{channelId}")
-    public ResponseEntity<?> getWidgetConfig(@PathVariable String channelId) {
+    public ResponseEntity<?> getWidgetConfig(
+            @PathVariable String channelId,
+            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin) {
         ChannelStatusResponse status = channelService.getChannelStatus(channelId);
         if (!Boolean.TRUE.equals(status.getCanSend())) {
             return ResponseEntity.badRequest().body(status.getReason());
@@ -38,11 +44,19 @@ public class WidgetPublicController {
         if (!tenantStatusGuard.isTenantActive(channel.getTenantId())) {
             return ResponseEntity.badRequest().body("Kênh kết nối web Widget không tồn tại");
         }
+        if (!WidgetOriginPolicy.isAllowed(channel.getConfig(), origin)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
+        }
         return ResponseEntity.ok(channel);
     }
 
     @PostMapping("/messages")
-    public ResponseEntity<?> receiveWidgetMessage(@RequestBody WidgetMessageRequest request) {
+    public ResponseEntity<?> receiveWidgetMessage(
+            @RequestBody WidgetMessageRequest request,
+            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin) {
+        if (!widgetPublicService.isOriginAllowed(request.getChannelId(), origin)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
+        }
         try {
             WidgetMessageResponse response = widgetPublicService.processWidgetMessage(request);
             return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
@@ -58,7 +72,11 @@ public class WidgetPublicController {
             @PathVariable String channelId,
             @PathVariable String guestId,
             @RequestParam(value = "limit", required = false) Integer limit,
-            @RequestParam(value = "beforeId", required = false) String beforeId) {
+            @RequestParam(value = "beforeId", required = false) String beforeId,
+            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin) {
+        if (!widgetPublicService.isOriginAllowed(channelId, origin)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
+        }
         try {
             Object response = widgetPublicService.getWidgetMessages(channelId, guestId, limit, beforeId);
             return ResponseEntity.ok(response);
@@ -81,7 +99,11 @@ public class WidgetPublicController {
 
     @PostMapping("/presigned-url")
     public ResponseEntity<?> getWidgetPresignedUrl(
-            @RequestBody iuh.fit.channelservice.dto.request.WidgetPresignedUrlRequest request) {
+            @RequestBody iuh.fit.channelservice.dto.request.WidgetPresignedUrlRequest request,
+            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin) {
+        if (!widgetPublicService.isOriginAllowed(request.getChannelId(), origin)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
+        }
         try {
             Map<String, Object> response = widgetPublicService.generateWidgetPresignedUrl(request);
             return ResponseEntity.ok(response);
