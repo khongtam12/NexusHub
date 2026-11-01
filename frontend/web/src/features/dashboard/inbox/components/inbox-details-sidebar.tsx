@@ -6,6 +6,7 @@ import { usePermissions } from "@/hooks/use-permissions";
 import { Check, UserX, Search } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
 import { AssigneePopover } from "./assignee-popover";
+import { InboxConversationTopics } from "./details/inbox-conversation-topics";
 import { InboxUserNotes } from "./details/inbox-user-notes";
 
 interface InboxDetailsSidebarProps {
@@ -412,6 +413,13 @@ export function InboxDetailsSidebar({
                     <span className="min-w-0 truncate text-slate-300" title={selectedConversation.emailSubject}>
                       {selectedConversation.emailSubject}
                     </span>
+                  </div>
+                )}
+
+                {selectedConversation?.id && (
+                  <div className="pt-2 border-t border-white/[0.04] space-y-1.5">
+                    <div className="text-slate-400">Topics</div>
+                    <InboxConversationTopics key={selectedConversation.id} conversationId={selectedConversation.id} />
                   </div>
                 )}
               </div>

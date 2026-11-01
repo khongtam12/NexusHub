@@ -144,12 +144,13 @@ export function TagSettings() {
     <CrmAntdProvider>
       <div className="p-6">
         <h2 className="mb-1 text-lg font-bold text-white">Tags</h2>
-        <p className="mb-4 text-sm text-slate-400">Quản lý tag dùng để gắn nhãn contact và company.</p>
+        <p className="mb-4 text-sm text-slate-400">Quản lý tag dùng để gắn nhãn contact, company và hội thoại.</p>
         <Tabs
           defaultActiveKey="CONTACT"
           items={[
             { key: "CONTACT", label: "Contacts", children: <TagList entityType="CONTACT" /> },
             { key: "COMPANY", label: "Companies", children: <TagList entityType="COMPANY" /> },
+            { key: "CONVERSATION", label: "Conversations", children: <TagList entityType="CONVERSATION" /> },
           ]}
         />
       </div>
