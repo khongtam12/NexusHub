@@ -15,6 +15,7 @@ public class RabbitMQConfig {
 
     public static final String INVITATION_QUEUE = "tenant.invitations";
     public static final String OTP_QUEUE = "auth.otp";
+    public static final String OWNER_CHANGED_QUEUE = "workspace.owner.changed";
     public static final String EMAIL_INBOUND_QUEUE  = "email.inbound";
     public static final String EMAIL_OUTBOUND_QUEUE = "email.outbound";
     public static final String EMAIL_PROCESSING_FAILED_QUEUE ="email.processing.failed";
@@ -32,6 +33,11 @@ public class RabbitMQConfig {
     /**
      * Khai báo queue "auth.otp" để tự động khởi tạo trên RabbitMQ
      */
+    @Bean
+    public Queue ownerChangedQueue() {
+        return new Queue(OWNER_CHANGED_QUEUE, true);
+    }
+
     @Bean
     public Queue otpQueue() {
         return new Queue(OTP_QUEUE, true);
