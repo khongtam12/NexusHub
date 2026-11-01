@@ -9,6 +9,7 @@ import { TagSettings } from "@/features/dashboard/settings/components/data/tag-s
 import { AttributeDefinitionSettings } from "@/features/dashboard/settings/components/data/attribute-definition-settings";
 import { EmailSettings } from "@/features/dashboard/settings/components/channels/EmailSettings";
 import { FacebookSettings } from "@/features/dashboard/settings/components/channels/FacebookSettings";
+import { BrandSettings } from "@/features/dashboard/settings/components/brands/brand-settings";
 
 
 interface PageProps {
@@ -64,6 +65,9 @@ export default async function SettingsPage({ searchParams }: PageProps) {
   }
   if (tab === "email") {
     return <EmailSettings />;
+  }
+  if (tab === "brands") {
+    return <BrandSettings />;
   }
 
 
