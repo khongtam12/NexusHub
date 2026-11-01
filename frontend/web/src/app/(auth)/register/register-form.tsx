@@ -518,6 +518,16 @@ export function RegisterForm() {
                                         <p className="mt-1 text-[11px] text-slate-400">
                                             Open your email client. It may take up to a minute to arrive.
                                         </p>
+                                        <p className="mt-1 text-[11px] text-slate-400">
+                                            Already have an account? No code is sent in that case.{" "}
+                                            <button
+                                                type="button"
+                                                onClick={() => router.push("/login")}
+                                                className="font-medium text-slate-600 underline"
+                                            >
+                                                Log in instead
+                                            </button>
+                                        </p>
                                     </div>
 
                                     {/* Mở nhanh Client Mail */}
