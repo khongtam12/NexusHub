@@ -383,7 +383,7 @@ public class ConversationService {
                         response.setContactEmail(contact.getEmail());
                         response.setContactPhone(contact.getPhone());
                         response.setContactAvatarUrl(contact.getAvatarUrl());
-                        response.setContactCompany(contact.getCompany());
+                        response.setContactCompany(contact.getCompanyName());
                         response.setContactType(contact.getType());
                         response.setContactStatus(contact.getStatus());
                         response.setContactLastActivityAt(contact.getLastActivityAt());

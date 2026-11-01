@@ -27,6 +27,7 @@ public class ConversationDetailResponse {
     private String contactStatus;
     private LocalDateTime contactLastActivityAt;
     private String emailFrom;
+    private String emailSubject;
     private String channelType;
     private String channelId;
     private ConversationStatus status;
