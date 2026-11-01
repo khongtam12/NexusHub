@@ -5,7 +5,17 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 SERVICE_ROOT = Path(__file__).resolve().parents[2]
-REPOSITORY_ROOT = Path(__file__).resolve().parents[4]
+
+
+def _repository_root() -> Path:
+    """Find the checkout root locally and fall back safely inside containers."""
+    for candidate in (SERVICE_ROOT, *SERVICE_ROOT.parents):
+        if (candidate / "docker-compose.yml").is_file():
+            return candidate
+    return SERVICE_ROOT
+
+
+REPOSITORY_ROOT = _repository_root()
 
 
 class Settings(BaseSettings):

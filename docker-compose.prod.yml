@@ -1,0 +1,48 @@
+# Production hardening overlay.
+#
+# Run with:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+#
+# Internal services remain reachable over nexushub-net by service name, but
+# are not published on the Docker host. Customer traffic must enter through
+# the API Gateway (and the web application), so Gateway authentication,
+# tenant isolation and action-level RBAC cannot be bypassed via service ports.
+
+services:
+  postgres:
+    ports: !reset []
+
+  redis:
+    ports: !reset []
+
+  rabbitmq:
+    ports: !reset []
+
+  qdrant:
+    ports: !reset []
+
+  opensearch:
+    ports: !reset []
+
+  api-gateway:
+    environment:
+      RBAC_ENFORCEMENT_MODE: enforce
+      TENANT_LOCK_ENFORCEMENT_MODE: enforce
+
+  identity-service:
+    ports: !reset []
+
+  workspace-service:
+    ports: !reset []
+
+  membership-service:
+    ports: !reset []
+
+  notification-service:
+    ports: !reset []
+
+  storage-service:
+    ports: !reset []
+
+  ai-service:
+    ports: !reset []

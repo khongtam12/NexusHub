@@ -60,6 +60,7 @@ public class PermissionRegistry {
                     PermissionItemDto.builder().key("settings:billing").label("Can manage Billing settings").indented(false).liteAllowed(false).build(),
                     PermissionItemDto.builder().key("settings:usage_alerts").label("Can manage usage alerts").indented(false).liteAllowed(false).build(),
                     PermissionItemDto.builder().key("settings:hard_limits").label("Can manage hard limits").indented(false).liteAllowed(false).build(),
+                    PermissionItemDto.builder().key("settings:delete_workspace").label("Can permanently delete the workspace").indented(false).liteAllowed(false).build(),
                     PermissionItemDto.builder().key("settings:proactive_support").label("Can manage Proactive Support settings").indented(false).liteAllowed(false).build(),
                     PermissionItemDto.builder().key("settings:sender_domain").label("Can edit sender domain").indented(false).liteAllowed(false).build()
                 ))
@@ -125,6 +126,9 @@ public class PermissionRegistry {
                 .controlType("CHECKBOX_LIST")
                 .permissions(List.of(
                     new PermissionItemDto("automation:view_settings", "Can view Fin and Automation settings", null, false),
+                    new PermissionItemDto("automation:manage_agent", "Can edit Fin prompts, policies, handoff and tests", null, false),
+                    new PermissionItemDto("automation:release_agent", "Can release, disable or roll back Fin AI", null, false),
+                    new PermissionItemDto("automation:view_quality", "Can inspect Fin AI quality and response traces", null, false),
                     new PermissionItemDto("automation:manage_workflows", "Can manage Automation settings and inbound Workflows", null, false),
                     new PermissionItemDto("automation:outbound_workflows", "Can manage outbound Workflows", null, false)
                 ))
@@ -175,6 +179,7 @@ public class PermissionRegistry {
                         new PermissionItemDto("inbox:view_assigned_to_me", "Can view Assigned to me conversations", "Conversations", false),
                         // Category: Conversations
                     new PermissionItemDto("inbox:create_conv", "Can create conversations", "Conversations", false),
+                    new PermissionItemDto("inbox:reply_conversations", "Can reply to customer conversations", "Conversations", false),
                     new PermissionItemDto("inbox:reassign_ownership", "Can reassign conversations and edit lead or user ownership", "Conversations", false),
                     new PermissionItemDto("inbox:reassign_away", "Can reassign conversations when going away", "Conversations", false),
                     new PermissionItemDto("inbox:manage_participants", "Can manage conversation participants", "Conversations", false),

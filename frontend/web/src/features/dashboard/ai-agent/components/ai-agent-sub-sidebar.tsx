@@ -35,6 +35,9 @@ interface SubSidebarProps {
   onOpenStudio?: () => void;
   onContinueSetup?: () => void;
   onboardingProgress?: { completed: number; total: number };
+  canManage?: boolean;
+  canRelease?: boolean;
+  canViewQuality?: boolean;
 }
 
 const SERVICE_MODES: { id: AgentServiceMode; label: string; desc: string }[] = [
@@ -55,6 +58,9 @@ export function AIAgentSubSidebar({
   onOpenStudio,
   onContinueSetup,
   onboardingProgress = { completed: 3, total: 5 },
+  canManage = false,
+  canRelease = false,
+  canViewQuality = false,
 }: SubSidebarProps) {
   const [trainingOpen, setTrainingOpen] = useState(true);
 
@@ -171,7 +177,7 @@ export function AIAgentSubSidebar({
                 </div>
               </button>
 
-              <button
+              {canManage && <button
                 onClick={() => handleItemClick("instructions")}
                 className={getNavItemClass("instructions")}
               >
@@ -179,9 +185,9 @@ export function AIAgentSubSidebar({
                   <MessageSquareText className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
                   <span className="truncate">Instructions</span>
                 </div>
-              </button>
+              </button>}
 
-              <button
+              {canManage && <button
                 onClick={() => handleItemClick("attributes")}
                 className={getNavItemClass("attributes")}
               >
@@ -189,9 +195,9 @@ export function AIAgentSubSidebar({
                   <Tags className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
                   <span className="truncate">Attributes</span>
                 </div>
-              </button>
+              </button>}
 
-              <button
+              {canManage && <button
                 onClick={() => handleItemClick("policies")}
                 className={getNavItemClass("policies")}
               >
@@ -199,9 +205,9 @@ export function AIAgentSubSidebar({
                   <Shield className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
                   <span className="truncate">Policies</span>
                 </div>
-              </button>
+              </button>}
 
-              <button
+              {canManage && <button
                 onClick={() => handleItemClick("handoff")}
                 className={getNavItemClass("handoff")}
               >
@@ -209,9 +215,9 @@ export function AIAgentSubSidebar({
                   <ArrowRightLeft className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
                   <span className="truncate">Handoff Rules</span>
                 </div>
-              </button>
+              </button>}
 
-              <button
+              {canManage && <button
                 onClick={() => handleItemClick("workflows")}
                 className={getNavItemClass("workflows")}
               >
@@ -220,13 +226,13 @@ export function AIAgentSubSidebar({
                   <span className="truncate">Workflows</span>
                 </div>
                 <span className="rounded-md px-1.5 py-0.5 text-[9px] font-medium bg-[#191E28] text-[#B5BBC5] border border-[#242A35]">Beta</span>
-              </button>
+              </button>}
             </div>
           )}
         </div>
 
         {/* TESTING */}
-        <div className="space-y-0.5">
+        {canManage && <div className="space-y-0.5">
           <div className="px-2 py-1 text-xs font-medium text-[#8B93A1]">
             Testing
           </div>
@@ -240,10 +246,10 @@ export function AIAgentSubSidebar({
             </div>
             <span className="rounded-md px-1.5 py-0.5 text-[9px] font-medium bg-[#191E28] text-[#B5BBC5] border border-[#242A35]">Sandbox</span>
           </button>
-        </div>
+        </div>}
 
         {/* RELEASE */}
-        <div className="space-y-0.5">
+        {canRelease && <div className="space-y-0.5">
           <div className="px-2 py-1 text-xs font-medium text-[#8B93A1]">
             Deployment
           </div>
@@ -261,10 +267,10 @@ export function AIAgentSubSidebar({
               }`}
             />
           </button>
-        </div>
+        </div>}
 
         {/* MONITORING */}
-        <div className="space-y-0.5">
+        {canViewQuality && <div className="space-y-0.5">
           <div className="px-2 py-1 text-xs font-medium text-[#8B93A1]">
             Monitoring
           </div>
@@ -277,10 +283,10 @@ export function AIAgentSubSidebar({
               <span className="truncate">Quality & Health</span>
             </div>
           </button>
-        </div>
+        </div>}
 
         {/* SETTINGS */}
-        <div className="space-y-0.5">
+        {canManage && <div className="space-y-0.5">
           <div className="px-2 py-1 text-xs font-medium text-[#8B93A1]">
             Configuration
           </div>
@@ -293,12 +299,12 @@ export function AIAgentSubSidebar({
               <span className="truncate">Settings</span>
             </div>
           </button>
-        </div>
+        </div>}
       </nav>
 
       {/* 3. Bottom Area: Placeholders, Studio button, Setup Card */}
       <div className="shrink-0 space-y-2.5 border-t border-[#242A35] p-3 bg-[#0B0D12]">
-        <div className="space-y-1">
+        {canManage && <div className="space-y-1">
           <button
             onClick={() => handleItemClick("workflows")}
             className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-[11px] text-[#8B93A1] hover:bg-[#141820] hover:text-[#F5F6F8] transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
@@ -320,10 +326,10 @@ export function AIAgentSubSidebar({
             </span>
             <span className="text-[10px] text-[#8B93A1]">Placeholder</span>
           </div>
-        </div>
+        </div>}
 
         {/* Studio Button */}
-        <button
+        {canManage && <button
           onClick={() => {
             if (onOpenStudio) onOpenStudio();
             else handleItemClick("test");
@@ -333,7 +339,7 @@ export function AIAgentSubSidebar({
           <Sparkles className="h-3.5 w-3.5 text-[#DCE6F2]" />
           <span>AI Agent Studio</span>
           <ArrowUpRight className="h-3 w-3 text-[#8B93A1]" />
-        </button>
+        </button>}
 
         {/* Setup Card */}
         <div className="rounded-lg border border-[#242A35] bg-[#141820] p-3">
@@ -357,7 +363,7 @@ export function AIAgentSubSidebar({
             />
           </div>
 
-          <button
+          {canManage && <button
             onClick={() => {
               if (onContinueSetup) onContinueSetup();
               else handleItemClick("instructions");
@@ -365,7 +371,7 @@ export function AIAgentSubSidebar({
             className="mt-2.5 flex w-full items-center justify-center rounded-lg border border-[#242A35] bg-[#191E28] py-1.5 text-[11px] font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28]/80 hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
           >
             Continue setup
-          </button>
+          </button>}
         </div>
       </div>
     </div>

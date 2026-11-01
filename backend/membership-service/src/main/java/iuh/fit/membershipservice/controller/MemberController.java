@@ -11,7 +11,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/v1/member")
@@ -61,9 +64,18 @@ public class MemberController {
             @RequestParam(required = false) SeatType seatType,
             @RequestParam(required = false) String copilotAccess,
             @RequestParam(required = false) String alias,
+            @RequestParam(required = false) String actorIds,
             @RequestParam(defaultValue = "10") int limit) {
+        Set<String> requestedActors = actorIds == null || actorIds.isBlank()
+                ? Set.of()
+                : Arrays.stream(actorIds.split(","))
+                        .map(String::trim)
+                        .filter(value -> !value.isBlank())
+                        .limit(100)
+                        .collect(Collectors.toSet());
         List<TeammateResponse> teammates = memberService.getTeammatesByTenant(
-                tenantId, query, status, seatType, copilotAccess, alias, limit);
+                tenantId, query, status, seatType, copilotAccess, alias,
+                Math.min(Math.max(limit, 1), 100), requestedActors);
         return ResponseEntity.ok(teammates);
     }
 

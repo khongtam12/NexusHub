@@ -1,0 +1,50 @@
+export const PERMISSIONS = {
+  inbox: {
+    viewAssigned: "inbox:view_assigned_to_me",
+    viewTeams: "inbox:view_team_inboxes",
+    viewQueue: "inbox:view_service_queue",
+    viewManagement: "inbox:view_management",
+    reassignOwnership: "inbox:reassign_ownership",
+    replyConversations: "inbox:reply_conversations",
+  },
+  knowledge: {
+    manageContent: "knowledge:manage_content",
+    draft: "knowledge:draft_articles",
+    publish: "knowledge:publish_articles",
+    deleteContent: "knowledge:delete_content",
+    manageFolders: "knowledge:manage_folders",
+    manageSources: "knowledge:manage_sources",
+    viewAnalytics: "knowledge:view_analytics",
+  },
+  automation: {
+    viewSettings: "automation:view_settings",
+    manageAgent: "automation:manage_agent",
+    releaseAgent: "automation:release_agent",
+    viewQuality: "automation:view_quality",
+  },
+  reports: { access: "reports:access" },
+  data: { accessLists: "data:access_lists" },
+  settings: {
+    general: "settings:general",
+    teammates: "settings:teammates",
+    profileOwn: "settings:profile_own",
+    status: "settings:status",
+    billing: "settings:billing",
+    deleteWorkspace: "settings:delete_workspace",
+  },
+  outbound: {
+    bulkMessage: "outbound:bulk_message",
+    publishNews: "outbound:publish_news",
+    sendEmails: "outbound:send_emails",
+    exportData: "outbound:export_data",
+    tours: "outbound:tours",
+    surveysLive: "outbound:surveys_live",
+    surveysData: "outbound:surveys_data",
+  },
+} as const;
+
+type NestedValues<T> = T extends string
+  ? T
+  : { [K in keyof T]: NestedValues<T[K]> }[keyof T];
+
+export type PermissionKey = NestedValues<typeof PERMISSIONS>;

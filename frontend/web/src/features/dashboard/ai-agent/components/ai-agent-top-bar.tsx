@@ -9,6 +9,8 @@ interface TopBarProps {
   releaseMode: ReleaseMode;
   onOpenTestLab: () => void;
   onOpenReleaseModal: () => void;
+  canManage: boolean;
+  canRelease: boolean;
 }
 
 const TAB_BREADCRUMBS: Record<AgentTab, { group: string; label: string }> = {
@@ -31,6 +33,8 @@ export function AIAgentTopBar({
   releaseMode,
   onOpenTestLab,
   onOpenReleaseModal,
+  canManage,
+  canRelease,
 }: TopBarProps) {
   const breadcrumb = TAB_BREADCRUMBS[activeTab] || { group: "Fin AI Agent", label: "Overview" };
 
@@ -72,7 +76,7 @@ export function AIAgentTopBar({
           </span>
         </div>
 
-        {activeTab !== "test" && (
+        {canManage && activeTab !== "test" && (
           <button
             onClick={onOpenTestLab}
             className="flex items-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3 py-1.5 text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
@@ -83,7 +87,7 @@ export function AIAgentTopBar({
           </button>
         )}
 
-        {activeTab !== "release" && (
+        {canRelease && activeTab !== "release" && (
           <button
             onClick={onOpenReleaseModal}
             className="flex items-center gap-1.5 rounded-lg bg-[#DCE6F2] px-3.5 py-1.5 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-[#EBF1F7] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"

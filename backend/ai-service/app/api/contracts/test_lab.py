@@ -14,9 +14,12 @@ from app.domain.evaluation.test_lab import (
     GoldenEvaluationStatus,
     GoldenExpectedSource,
     GoldenSuiteGate,
+    GoldenSuiteBaselineAudit,
+    GoldenSuiteRegression,
     GoldenSuiteMetrics,
     GoldenSuiteRunStatus,
     GoldenSuiteSnapshot,
+    GoldenSuiteTolerance,
     TestLabFeedback,
     TestLabOutcome,
     TestLabResult,
@@ -43,6 +46,23 @@ class SubmitTestLabFeedbackRequest(BaseModel):
 class UpdateGoldenCaseRequest(BaseModel):
     category: GoldenCaseCategory
     severity: GoldenCaseSeverity
+
+
+class ChangeGoldenCaseStatusRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+class ApproveGoldenSuiteBaselineRequest(BaseModel):
+    tolerance: GoldenSuiteTolerance = Field(default_factory=GoldenSuiteTolerance)
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class RunGoldenSuiteRequest(BaseModel):
+    """Optional candidate versions to freeze into the evaluation snapshot."""
+
+    prompt_version_id: UUID | None = None
+    policy_version_id: UUID | None = None
+    knowledge_generation_id: UUID | None = None
 
 
 class TestLabRunCreatedResponse(BaseModel):
@@ -88,6 +108,11 @@ class GoldenCaseResponse(BaseModel):
     updated_at: datetime | None = None
     approved_by: str | None = None
     approved_at: datetime | None = None
+    revision_of: UUID | None = None
+    superseded_by: UUID | None = None
+    status_reason: str | None = None
+    status_changed_by: str | None = None
+    status_changed_at: datetime | None = None
 
 
 class GoldenCasePageResponse(BaseModel):
@@ -116,6 +141,13 @@ class GoldenSuiteSummaryResponse(BaseModel):
     quality_passed: int = Field(default=0, alias="qualityPassed")
     quality_pass_rate: float = Field(default=0.0, alias="qualityPassRate")
     quality_min_pass_rate: float = Field(default=0.9, alias="qualityMinPassRate")
+    baseline_id: UUID | None = Field(default=None, alias="baselineId")
+    baseline_run_id: UUID | None = Field(default=None, alias="baselineRunId")
+    baseline_approved_by: str | None = Field(default=None, alias="baselineApprovedBy")
+    baseline_approved_at: datetime | None = Field(default=None, alias="baselineApprovedAt")
+    regression: GoldenSuiteRegression | None = None
+    snapshot_matches_active: bool = Field(default=False, alias="snapshotMatchesActive")
+    case_set_matches_current: bool = Field(default=False, alias="caseSetMatchesCurrent")
     gate_violations: list[str] = Field(default_factory=list, alias="gateViolations")
 
 
@@ -156,6 +188,7 @@ class GoldenSuiteRunResponse(BaseModel):
     results: list[GoldenCaseEvaluationResponse]
     metrics: GoldenSuiteMetrics
     gate: GoldenSuiteGate
+    regression: GoldenSuiteRegression | None = None
     snapshot: GoldenSuiteSnapshot | None = None
     attempt: int = 0
     worker_id: str | None = Field(default=None, alias="workerId")
@@ -169,3 +202,33 @@ class GoldenSuiteRunResponse(BaseModel):
     created_at: datetime = Field(alias="createdAt")
     started_at: datetime | None = Field(default=None, alias="startedAt")
     completed_at: datetime | None = Field(default=None, alias="completedAt")
+
+
+class GoldenSuiteBaselineResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: UUID
+    run_id: UUID = Field(alias="runId")
+    case_ids: list[UUID] = Field(default_factory=list, alias="caseIds")
+    snapshot: GoldenSuiteSnapshot
+    metrics: GoldenSuiteMetrics
+    gate: GoldenSuiteGate
+    tolerance: GoldenSuiteTolerance
+    approved_by: str = Field(alias="approvedBy")
+    approved_at: datetime = Field(alias="approvedAt")
+    note: str | None = None
+
+
+class GoldenSuiteBaselineAuditResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: UUID
+    previous_baseline_id: UUID | None = Field(default=None, alias="previousBaselineId")
+    new_baseline_id: UUID = Field(alias="newBaselineId")
+    previous_run_id: UUID | None = Field(default=None, alias="previousRunId")
+    new_run_id: UUID = Field(alias="newRunId")
+    previous_tolerance: GoldenSuiteTolerance | None = Field(default=None, alias="previousTolerance")
+    new_tolerance: GoldenSuiteTolerance = Field(alias="newTolerance")
+    reason: str | None = None
+    changed_by: str = Field(alias="changedBy")
+    changed_at: datetime = Field(alias="changedAt")

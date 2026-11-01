@@ -7,6 +7,7 @@ import { primaryNav, secondaryNav } from "@/constants/navigation";
 import { DashboardIcon } from "./dashboard-icon";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/stores/auth-store";
+import { usePermissions } from "@/hooks/use-permissions";
 import { Avatar } from "@/components/ui/avatar";
 import { useAgentAvailabilityStore } from "@/stores/agent-availability-store";
 import { useAgentAvailabilitySync } from "@/hooks/use-agent-availability-sync";
@@ -176,6 +177,11 @@ export function DashboardSidebar() {
 
   const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0] || { id: "", name: "Select workspace..." };
 
+  // Ẩn mục điều hướng mà role hiện tại không được vào (chờ auth khởi tạo thì hiện đủ)
+  const authInitialized = useAuthStore((state) => state.initialized);
+  const { canAccessRoute } = usePermissions();
+  const canSee = (href: string) => !authInitialized || canAccessRoute(href);
+
   // Clean timeouts on unmount
   useEffect(() => {
     return () => {
@@ -250,7 +256,7 @@ export function DashboardSidebar() {
           </div>
 
           <div className="mt-1 flex flex-1 flex-col items-center gap-2">
-            {railItems.map((item) => (
+            {railItems.filter((item) => canSee(item.href)).map((item) => (
               <SidebarRailIcon
                 key={item.href}
                 href={item.href}
@@ -550,7 +556,7 @@ export function DashboardSidebar() {
             <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">
               Workspace
             </div>
-            {primaryNav.filter((item) => isNavVisible(item.href)).map((item) => (
+            {primaryNav.filter((item) => canSee(item.href)).map((item) => (
               <SidebarRow
                 key={item.href}
                 href={item.href}
@@ -564,7 +570,7 @@ export function DashboardSidebar() {
             <div className="pt-4 px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">
               Settings
             </div>
-            {secondaryNav.map((item) => (
+            {secondaryNav.filter((item) => canSee(item.href)).map((item) => (
               <SidebarRow
                 key={item.href}
                 href={item.href}

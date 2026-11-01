@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 
 import httpx
 
-from app.application import test_lab
+from app.application import baseline_regression, test_lab
 from app.application.evaluation.retrieval_metrics import mean, ndcg_at_k, recall_at_k, reciprocal_rank
 from app.application.pipeline.context_compiler import CORE_SYSTEM_PROMPT_VERSION
 from app.bot_version import get_active_bot_version
@@ -19,9 +19,17 @@ from app.domain.evaluation.test_lab import (
     GoldenSuiteMetrics, GoldenSuiteRun, GoldenSuiteRunStatus, GoldenSuiteSnapshot,
     TestLabRunSpec,
 )
+from app.domain.knowledge.generations import KnowledgeGenerationStatus
+from app.domain.policy import PolicyVersionStatus
+from app.domain.prompt_versions import PromptVersionStatus
 from app.infrastructure.llm.routing import EMBEDDING_PROFILE, ROLE_ROUTES
 from app.infrastructure.llm.types import Role
-from app.infrastructure.persistence import knowledge_generation_store, test_lab_store
+from app.infrastructure.persistence import (
+    knowledge_generation_store,
+    policy_store,
+    prompt_store,
+    test_lab_store,
+)
 from app.infrastructure.llm.errors import LLMProviderUnavailable
 
 MAX_SUITE_CASES = 1000
@@ -195,7 +203,15 @@ def _run_integrity_error(run: GoldenSuiteRun) -> str | None:
     return None
 
 
-async def prepare(tenant_id: UUID, bot_version_id: UUID, actor: str) -> tuple[GoldenSuiteRun, list[GoldenCase]]:
+async def prepare(
+    tenant_id: UUID,
+    bot_version_id: UUID,
+    actor: str,
+    *,
+    prompt_version_id: UUID | None = None,
+    policy_version_id: UUID | None = None,
+    knowledge_generation_id: UUID | None = None,
+) -> tuple[GoldenSuiteRun, list[GoldenCase]]:
     latest = await test_lab_store.latest_suite_run(tenant_id, bot_version_id)
     if latest and latest.status in {GoldenSuiteRunStatus.PENDING, GoldenSuiteRunStatus.RUNNING}:
         raise ValueError("A Golden suite run is already in progress")
@@ -209,13 +225,37 @@ async def prepare(tenant_id: UUID, bot_version_id: UUID, actor: str) -> tuple[Go
     bot = await get_active_bot_version(tenant_id)
     if bot.id != bot_version_id:
         raise ValueError("Active bot version changed while preparing the Golden suite")
-    generation = await knowledge_generation_store.get_active(
-        tenant_id, EMBEDDING_PROFILE.profile_id
-    )
+    selected_prompt_id = prompt_version_id or bot.prompt_version_id
+    selected_policy_id = policy_version_id or bot.policy_version_id
+    if prompt_version_id:
+        prompt = await prompt_store.get_version(tenant_id, bot.id, prompt_version_id)
+        if prompt is None:
+            raise ValueError("Candidate prompt version was not found for this tenant")
+        if prompt.status is PromptVersionStatus.ARCHIVED:
+            raise ValueError("Archived prompt versions cannot be evaluated as release candidates")
+    if policy_version_id:
+        policy = await policy_store.get_version(tenant_id, bot.id, policy_version_id)
+        if policy is None:
+            raise ValueError("Candidate policy version was not found for this tenant")
+        if policy.status is PolicyVersionStatus.ARCHIVED:
+            raise ValueError("Archived policy versions cannot be evaluated as release candidates")
+
+    if knowledge_generation_id:
+        generation = await knowledge_generation_store.get_generation(
+            tenant_id, EMBEDDING_PROFILE.profile_id, knowledge_generation_id
+        )
+        if generation is None:
+            raise ValueError("Candidate knowledge generation was not found for this tenant")
+        if generation.status is KnowledgeGenerationStatus.FAILED:
+            raise ValueError("Failed knowledge generations cannot be evaluated as release candidates")
+    else:
+        generation = await knowledge_generation_store.get_active(
+            tenant_id, EMBEDDING_PROFILE.profile_id
+        )
     generator_route = ROLE_ROUTES[Role.GENERATOR][0]
     snapshot = GoldenSuiteSnapshot(
-        prompt_version_id=bot.prompt_version_id,
-        policy_version_id=bot.policy_version_id,
+        prompt_version_id=selected_prompt_id,
+        policy_version_id=selected_policy_id,
         knowledge_generation_id=generation.id if generation else None,
         embedding_profile_id=EMBEDDING_PROFILE.profile_id,
         model_profile_id=f"{generator_route.provider.value}:{generator_route.model}",
@@ -298,6 +338,9 @@ async def execute(run: GoldenSuiteRun, cases: list[GoldenCase]) -> GoldenSuiteRu
         current = _with_progress(
             current, results, status=GoldenSuiteRunStatus.COMPLETED, completed_at=_now(),
         )
+        current = current.model_copy(update={
+            "regression": await baseline_regression.compare_with_active_baseline(current),
+        })
     except Exception as exc:
         current = _with_progress(
             current, results, status=GoldenSuiteRunStatus.FAILED,
