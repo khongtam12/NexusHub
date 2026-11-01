@@ -127,6 +127,48 @@ class TenantUrlScopeTest {
     }
 
     @Test
+    void memberCreationIsNotAvailableThroughTheGateway() {
+        givenPermissions(OWN_TENANT, OWNER_PERMISSIONS);
+
+        assertForbidden(webTestClient.post()
+                .uri("/api/v1/member")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token())
+                .header("X-Tenant-Id", OWN_TENANT)
+                .bodyValue("{\"tenantId\":\"" + VICTIM_TENANT + "\",\"userId\":\"" + USER_ID + "\"}"));
+    }
+
+    @Test
+    void readingMembersOfSomeoneElsesWorkspaceIsBlocked() {
+        givenPermissions(OWN_TENANT, OWNER_PERMISSIONS);
+        givenPermissions(VICTIM_TENANT, NOT_A_MEMBER);
+
+        assertForbidden(get("/api/v1/member/tenant/" + VICTIM_TENANT, OWN_TENANT));
+        assertForbidden(get("/api/v1/member/tenant/" + VICTIM_TENANT + "/user/" + USER_ID + "/detail", OWN_TENANT));
+        assertForbidden(get("/api/v1/member/invitation/tenant/" + VICTIM_TENANT + "/pending", OWN_TENANT));
+        assertForbidden(get("/api/v1/member/roles/tenant/" + VICTIM_TENANT, OWN_TENANT));
+    }
+
+    @Test
+    void creatingARoleInSomeoneElsesWorkspaceIsBlocked() {
+        givenPermissions(OWN_TENANT, OWNER_PERMISSIONS);
+        givenPermissions(VICTIM_TENANT, NOT_A_MEMBER);
+
+        assertForbidden(webTestClient.post()
+                .uri("/api/v1/member/roles/tenant/" + VICTIM_TENANT)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token())
+                .header("X-Tenant-Id", OWN_TENANT)
+                .bodyValue("{\"name\":\"role\"}"));
+    }
+
+    @Test
+    void membersOfTheWorkspaceStillReadItsTeam() {
+        givenPermissions(VICTIM_TENANT, OWNER_PERMISSIONS);
+        givenTenantStatus(VICTIM_TENANT, "ACTIVE");
+
+        assertNotForbidden(get("/api/v1/member/tenant/" + VICTIM_TENANT, VICTIM_TENANT));
+    }
+
+    @Test
     void routeWithAUserIdInTheSamePositionIsNotMistakenForATenantRoute() {
         givenPermissions(OWN_TENANT, OWNER_PERMISSIONS);
 

@@ -78,6 +78,8 @@ public class SecurityConfig {
                                 .csrf(csrf -> csrf.disable())
                                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                                 .authorizeExchange(ex -> ex
+                                                .pathMatchers(HttpMethod.POST, "/api/v1/member")
+                                                .denyAll()
                                                 .pathMatchers(
                                                                 "/api/v1/storage/presigned-url",
                                                                 "/api/v1/storage/upload",
