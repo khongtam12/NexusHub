@@ -435,6 +435,7 @@ public class ConversationService {
                         }
 
                         response.setEmailChannelId(status.getChannelId());
+                        response.setBrandId(status.getBrandId());
                         response.setEmailChannelStatus(status.getStatus());
                         response.setEmailChannelCanSend(Boolean.TRUE.equals(status.getCanSend()));
                         response.setEmailChannelUnavailableReason(status.getReason());
@@ -468,6 +469,7 @@ public class ConversationService {
                                 return;
                         }
 
+                        response.setBrandId(status.getBrandId());
                         response.setChannelStatus(status.getStatus());
                         response.setChannelCanSend(Boolean.TRUE.equals(status.getCanSend()));
                         response.setChannelUnavailableReason(status.getReason());

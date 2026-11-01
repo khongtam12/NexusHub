@@ -54,4 +54,5 @@ public class ConversationDetailResponse {
     private String channelStatus;
     private Boolean channelCanSend;
     private String channelUnavailableReason;
+    private String brandId;
 }
