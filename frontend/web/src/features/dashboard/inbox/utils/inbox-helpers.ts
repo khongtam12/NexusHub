@@ -6,6 +6,19 @@ import {
   InboxPresetCategoryId,
 } from "../types/inbox.types";
 
+export function formatLastMessagePreview(content?: string) {
+  const text = content?.trim();
+  if (!text) return "No messages yet";
+  const facebookAttachmentMatch = text.match(/^\[Facebook\s+(.+?)\s+attachment\]$/i);
+  if (!facebookAttachmentMatch) return text;
+
+  const type = facebookAttachmentMatch[1]?.toLowerCase();
+  if (type === "image") return "Đã gửi 1 ảnh";
+  if (type === "video") return "Đã gửi 1 video";
+  if (type === "audio") return "Đã gửi 1 âm thanh";
+  return "Đã gửi 1 tệp";
+}
+
 export function formatTimestamp(isoString?: string, timeZone: string = "Asia/Ho_Chi_Minh"): string {
   if (!isoString) return "";
 

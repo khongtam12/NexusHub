@@ -17,7 +17,7 @@ import { useInboxConversations } from "./hooks/use-inbox-conversations";
 import { useInboxMessages } from "./hooks/use-inbox-messages";
 import { useInboxRealtime } from "./hooks/use-inbox-realtime";
 
-import { getInboxCategoryInfo, formatTimestamp } from "./utils/inbox-helpers";
+import { getInboxCategoryInfo, formatTimestamp, toCardChannel } from "./utils/inbox-helpers";
 
 function InboxPageContent() {
   const { user } = useAuthStore();
@@ -227,6 +227,9 @@ function InboxPageContent() {
           tenantId={tenantId}
           onAssignAgent={handleAssignAgent}
           onChangeTeamInbox={handleChangeTeamInbox}
+          onSelectConversation={(conversation) =>
+            handleSelectCard(toCardChannel(conversation.channelType), conversation.id)
+          }
           onMouseDownResize={handleMouseDownDetailsResize}
           style={{ width: `${detailsWidth}px` }}
         />

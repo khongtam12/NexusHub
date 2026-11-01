@@ -407,6 +407,13 @@ export class ConversationService {
     return response.data;
   }
 
+  async getRecentConversations(conversationId: string, page = 0, size = 5): Promise<ConversationPageResult> {
+    const res = await apiClient.get<{ data: ConversationPageResult }>(
+      `/conversations/${conversationId}/recent?page=${page}&size=${size}`
+    );
+    return res.data.data;
+  }
+
   async getConversationsByInboxPaged(
     inboxId: string,
     tenantId: string,

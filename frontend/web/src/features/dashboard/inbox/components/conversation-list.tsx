@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { ConversationListItem } from "@/services/conversation.service";
 import { getChannelMeta } from "../utils/channel-meta";
+import { formatLastMessagePreview } from "../utils/inbox-helpers";
 import { Avatar } from "@/components/ui/avatar";
 
 export type CardChannel = "messenger" | "email" | "whatsapp" | "phone";
@@ -28,19 +29,6 @@ function toCardChannel(channelType?: string): CardChannel {
   if (normalized === "whatsapp") return "whatsapp";
   if (normalized === "phone") return "phone";
   return "messenger";
-}
-
-function formatLastMessagePreview(content?: string) {
-  const text = content?.trim();
-  if (!text) return "No messages yet";
-  const facebookAttachmentMatch = text.match(/^\[Facebook\s+(.+?)\s+attachment\]$/i);
-  if (!facebookAttachmentMatch) return text;
-
-  const type = facebookAttachmentMatch[1]?.toLowerCase();
-  if (type === "image") return "Đã gửi 1 ảnh";
-  if (type === "video") return "Đã gửi 1 video";
-  if (type === "audio") return "Đã gửi 1 âm thanh";
-  return "Đã gửi 1 tệp";
 }
 
 export function ConversationList({

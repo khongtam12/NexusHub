@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState, useRef, useMemo, useCallback } from "react";
-import { ConversationDetailItem, conversationService, TeamInboxItem, TeamInboxMemberItem } from "@/services/conversation.service"; import { membershipService, Teammate } from "@/services/membership.service";
+import { ConversationDetailItem, ConversationListItem, conversationService, TeamInboxItem, TeamInboxMemberItem } from "@/services/conversation.service"; import { membershipService, Teammate } from "@/services/membership.service";
 import { usePermissions } from "@/hooks/use-permissions";
 import { Check, UserX, Search } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
 import { AssigneePopover } from "./assignee-popover";
 import { InboxConversationTopics } from "./details/inbox-conversation-topics";
+import { InboxRecentConversations } from "./details/inbox-recent-conversations";
 import { InboxUserNotes } from "./details/inbox-user-notes";
 
 interface InboxDetailsSidebarProps {
@@ -21,6 +22,7 @@ interface InboxDetailsSidebarProps {
   className?: string;
   onMouseDownResize?: (e: React.MouseEvent) => void;
   onChangeTeamInbox?: (inboxId: string) => void | Promise<void>;
+  onSelectConversation?: (conversation: ConversationListItem) => void;
 }
 
 export function InboxDetailsSidebar({
@@ -35,6 +37,7 @@ export function InboxDetailsSidebar({
   className = "",
   onMouseDownResize,
   onChangeTeamInbox,
+  onSelectConversation,
 }: InboxDetailsSidebarProps) {
   const { isSuperAdmin, userRole } = usePermissions();
   const [teammates, setTeammates] = useState<Teammate[]>([]);
@@ -48,6 +51,7 @@ export function InboxDetailsSidebar({
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     attributes: true,
     userData: true,
+    recentConversations: false,
     userNotes: false,
   });
   const user = useAuthStore((s) => s.user);
@@ -462,6 +466,29 @@ export function InboxDetailsSidebar({
               </div>
             )}
           </div>
+
+          {selectedConversation?.id && selectedConversation.contactId && (
+            <div className="p-3.5 space-y-2">
+              <button
+                onClick={() => toggleSection("recentConversations")}
+                className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition"
+              >
+                <div className="flex items-center gap-2">
+                  <span>💬</span>
+                  <span>Recent conversations</span>
+                </div>
+                <span className="text-[10px] text-slate-500">{openSections.recentConversations ? "⌵" : "⌃"}</span>
+              </button>
+
+              {openSections.recentConversations && (
+                <InboxRecentConversations
+                  key={selectedConversation.id}
+                  conversationId={selectedConversation.id}
+                  onSelectConversation={onSelectConversation}
+                />
+              )}
+            </div>
+          )}
 
           {selectedConversation?.contactId && (
             <div className="p-3.5 space-y-2">
