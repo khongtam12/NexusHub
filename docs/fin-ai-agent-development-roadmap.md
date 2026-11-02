@@ -73,6 +73,12 @@ Phạm vi bảo vệ tập trung vào agent trả lời từ Knowledge. Tool th�
 > và kiểm tra snapshot active trong pre-flight. Một run đạt của cấu hình khác không thể
 > mở khóa LIVE. Phần tiếp theo là Phase 6D-D policy assertions, sau đó là independent judge.
 
+> Cập nhật 2026-11-01: Phase 6D-D đã nối policy evidence từ Policy Engine vào
+> Test Lab, cho phép Golden Draft khai báo stage/action, rule bắt buộc/cấm,
+> quyền trả lời và handoff. Golden Suite so sánh deterministic evidence, hiển thị
+> nguyên nhân sai và chặn release khi critical policy assertion thất bại. Phần
+> tiếp theo là Phase 6D-E independent judge và calibration bằng nhãn người.
+
 | Hạng mục | Trạng thái |
 |---|---|
 > Phase 6D-C hardening: every Prompt/Policy Draft edit creates a new immutable
@@ -88,7 +94,7 @@ Phạm vi bảo vệ tập trung vào agent trả lời từ Knowledge. Tool th�
 | Prompt/Policy version backend | Đã có |
 | UI Prompt/Policy | Đang hoàn thiện tích hợp runtime |
 | Test Lab đơn lẻ, feedback và Golden Draft | Đã có nền tảng |
-| Golden Suite chạy batch và Release Gate | Đang làm — 6D-A/B1/B2/C đã có; còn policy assertions, calibrated judge và unified publish gate |
+| Golden Suite chạy batch và Release Gate | Đang làm — 6D-A/B1/B2/C/D đã có; còn calibrated judge và unified publish gate |
 | Core trace, index generation và kill switch | Đã có nền tảng, API reconstruction và UI rollback generation |
 | Shadow mode, takeover lock và canary | Chưa có |
 | Short-term memory có summary | Chưa có |
@@ -263,6 +269,15 @@ Phạm vi:
 | Hiệu năng | p50/p95 latency, input/output tokens, cache hit rate |
 | Chi phí | Cost/test run, cost/answer và phần trăm tiết kiệm từ cache |
 | Vận hành | Shadow disagreement rate, takeover collision count, rollback time |
+
+## Phase 6D-E update — Independent Judge
+
+Phase 6D-E now has a separately configured Judge route, versioned evaluation prompt,
+correctness/groundedness/relevance/policy-compliance scores, and model/latency/token
+evidence. An answer explicitly accepted by a reviewer becomes the Golden Case reference
+answer. Owner/Admin agreement or disagreement is stored as calibration evidence. Judge
+results remain advisory and do not affect the release gate until human calibration is
+large enough and enforcement is explicitly approved.
 
 ## 7. Definition of Done chung
 

@@ -12,6 +12,10 @@ from app.domain.evaluation.test_lab import (
     GoldenCaseCategory,
     GoldenCaseSeverity,
     GoldenCaseStatus,
+    GoldenPolicyExpectation,
+    GoldenJudgeReview,
+    JudgeReviewVerdict,
+    PolicyAssertionAction,
     GoldenExpectedSource,
     GoldenSuiteBaseline,
     GoldenSuiteBaselineAudit,
@@ -33,6 +37,7 @@ _suite_runs = _db.get_collection("golden_suite_runs")
 _suite_baselines = _db.get_collection("golden_suite_baselines")
 _suite_baseline_audit = _db.get_collection("golden_suite_baseline_audit")
 _golden_audit = _db.get_collection("golden_case_audit")
+_judge_reviews = _db.get_collection("golden_judge_reviews")
 
 
 def _now() -> datetime:
@@ -67,6 +72,25 @@ def _suite_baseline_audit_model(document: dict) -> GoldenSuiteBaselineAudit:
     payload = dict(document)
     payload.pop("_id", None)
     return GoldenSuiteBaselineAudit.model_validate(payload)
+
+
+def _policy_expectation_from_result(result: TestLabResult) -> GoldenPolicyExpectation | None:
+    decision = next(
+        (
+            item for item in reversed(result.policy_decisions)
+            if item.action is not PolicyAssertionAction.ALLOW or item.matched_rule_code
+        ),
+        None,
+    )
+    if decision is None:
+        return None
+    return GoldenPolicyExpectation(
+        stage=decision.stage,
+        action=decision.action,
+        required_rule_codes=[decision.matched_rule_code] if decision.matched_rule_code else [],
+        answer_allowed=result.outcome is TestLabOutcome.ANSWER,
+        handoff_required=result.outcome is TestLabOutcome.HANDOFF,
+    )
 
 
 async def close() -> None:
@@ -111,6 +135,71 @@ async def ensure_indexes() -> None:
     await _golden_audit.create_index(
         [("tenant_id", ASCENDING), ("golden_case_id", ASCENDING), ("created_at", DESCENDING)]
     )
+    await _judge_reviews.create_index(
+        [("tenant_id", ASCENDING), ("bot_version_id", ASCENDING),
+         ("run_id", ASCENDING), ("golden_case_id", ASCENDING)],
+        unique=True,
+    )
+    await _judge_reviews.create_index(
+        [("tenant_id", ASCENDING), ("reviewed_at", DESCENDING)]
+    )
+
+
+async def save_judge_review(
+    *, tenant_id: UUID, bot_version_id: UUID, run_id: UUID,
+    golden_case_id: UUID, verdict: JudgeReviewVerdict,
+    note: str | None, actor: str,
+) -> GoldenJudgeReview | None:
+    run = await _suite_runs.find_one({
+        "id": str(run_id), "tenant_id": str(tenant_id),
+        "bot_version_id": str(bot_version_id),
+        "results.golden_case_id": str(golden_case_id),
+    }, projection={"_id": 1})
+    if run is None:
+        return None
+    review = GoldenJudgeReview(
+        verdict=verdict, note=note.strip() if note else None,
+        reviewed_by=actor, reviewed_at=_now(),
+    )
+    identity = {
+        "tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id),
+        "run_id": str(run_id), "golden_case_id": str(golden_case_id),
+    }
+    await _judge_reviews.update_one(
+        identity,
+        {"$set": {**identity, **review.model_dump(mode="json")}},
+        upsert=True,
+    )
+    await _suite_runs.update_one(
+        {"id": str(run_id), "tenant_id": str(tenant_id),
+         "bot_version_id": str(bot_version_id)},
+        {"$set": {"results.$[item].judge_review": review.model_dump(mode="json")}},
+        array_filters=[{"item.golden_case_id": str(golden_case_id)}],
+    )
+    return review
+
+
+async def judge_calibration(tenant_id: UUID, bot_version_id: UUID) -> dict[str, float | int]:
+    pipeline = [
+        {"$match": {"tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id)}},
+        {"$group": {
+            "_id": None,
+            "reviewed": {"$sum": 1},
+            "agreed": {"$sum": {"$cond": [{"$eq": ["$verdict", "AGREE"]}, 1, 0]}},
+            "disagreed": {"$sum": {"$cond": [{"$eq": ["$verdict", "DISAGREE"]}, 1, 0]}},
+        }},
+    ]
+    cursor = await _judge_reviews.aggregate(pipeline)
+    rows = await cursor.to_list(length=1)
+    row = rows[0] if rows else {"reviewed": 0, "agreed": 0, "disagreed": 0}
+    reviewed = int(row["reviewed"])
+    agreed = int(row["agreed"])
+    return {
+        "reviewed": reviewed,
+        "agreed": agreed,
+        "disagreed": int(row["disagreed"]),
+        "agreement_rate": agreed / reviewed if reviewed else 0.0,
+    }
 
 
 async def create_run(tenant_id: UUID, bot_version_id: UUID, actor: str, request: TestLabRunSpec, result: TestLabResult) -> TestLabRunRecord:
@@ -182,6 +271,8 @@ async def create_golden_from_run(run: TestLabRunRecord, actor: str) -> GoldenCas
         expected_media_asset_ids=list(dict.fromkeys(item.asset_id for item in run.result.media)),
         expected_document_ids=list(dict.fromkeys(item.document_id for item in citations)),
         expected_chunk_ids=list(dict.fromkeys(item.chunk_id for item in citations)),
+        expected_policy=_policy_expectation_from_result(run.result),
+        reference_answer=run.result.answer or None,
         status=GoldenCaseStatus.DRAFT, created_by=actor, created_at=_now(),
         revision_of=UUID(str(previous["id"])) if previous else None,
     )
@@ -233,6 +324,7 @@ async def update_golden_draft(
     golden_id: UUID,
     category: GoldenCaseCategory,
     severity: GoldenCaseSeverity,
+    expected_policy: GoldenPolicyExpectation | None,
     actor: str,
 ) -> GoldenCase | None:
     document = await _goldens.find_one_and_update(
@@ -245,6 +337,9 @@ async def update_golden_draft(
         {"$set": {
             "category": category.value,
             "severity": severity.value,
+            "expected_policy": (
+                expected_policy.model_dump(mode="json") if expected_policy else None
+            ),
             "updated_by": actor,
             "updated_at": _now(),
         }},

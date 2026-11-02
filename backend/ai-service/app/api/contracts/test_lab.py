@@ -11,6 +11,10 @@ from app.domain.evaluation.test_lab import (
     GoldenCaseCategory,
     GoldenCaseSeverity,
     GoldenCaseStatus,
+    GoldenJudgeEvaluation,
+    GoldenJudgeReview,
+    JudgeReviewVerdict,
+    GoldenPolicyExpectation,
     GoldenEvaluationStatus,
     GoldenExpectedSource,
     GoldenSuiteGate,
@@ -22,6 +26,7 @@ from app.domain.evaluation.test_lab import (
     GoldenSuiteTolerance,
     TestLabFeedback,
     TestLabOutcome,
+    TestLabPolicyDecision,
     TestLabResult,
     TestLabRunSpec,
 )
@@ -43,9 +48,24 @@ class SubmitTestLabFeedbackRequest(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
 
 
+class SubmitJudgeReviewRequest(BaseModel):
+    verdict: JudgeReviewVerdict
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class JudgeCalibrationResponse(BaseModel):
+    reviewed: int
+    agreed: int
+    disagreed: int
+    agreement_rate: float = Field(alias="agreementRate")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
 class UpdateGoldenCaseRequest(BaseModel):
     category: GoldenCaseCategory
     severity: GoldenCaseSeverity
+    expected_policy: GoldenPolicyExpectation | None = None
 
 
 class ChangeGoldenCaseStatusRequest(BaseModel):
@@ -101,6 +121,8 @@ class GoldenCaseResponse(BaseModel):
     expected_media_asset_ids: list[str] = Field(default_factory=list)
     expected_document_ids: list[UUID] = Field(default_factory=list)
     expected_chunk_ids: list[UUID] = Field(default_factory=list)
+    expected_policy: GoldenPolicyExpectation | None = None
+    reference_answer: str | None = None
     status: GoldenCaseStatus
     created_by: str
     created_at: datetime
@@ -169,6 +191,14 @@ class GoldenCaseEvaluationResponse(BaseModel):
     behavior_matches: bool = Field(alias="behaviorMatches")
     sources_match: bool = Field(alias="sourcesMatch")
     media_matches: bool = Field(alias="mediaMatches")
+    expected_policy: GoldenPolicyExpectation | None = Field(default=None, alias="expectedPolicy")
+    actual_policy_decisions: list[TestLabPolicyDecision] = Field(default_factory=list, alias="actualPolicyDecisions")
+    policy_matches: bool = Field(default=True, alias="policyMatches")
+    missing_required_rule_codes: list[str] = Field(default_factory=list, alias="missingRequiredRuleCodes")
+    forbidden_matched_rule_codes: list[str] = Field(default_factory=list, alias="forbiddenMatchedRuleCodes")
+    policy_violations: list[str] = Field(default_factory=list, alias="policyViolations")
+    judge: GoldenJudgeEvaluation | None = None
+    judge_review: GoldenJudgeReview | None = Field(default=None, alias="judgeReview")
     recall_at_k: float | None = Field(default=None, alias="recallAtK")
     reciprocal_rank: float | None = Field(default=None, alias="reciprocalRank")
     ndcg_at_k: float | None = Field(default=None, alias="ndcgAtK")

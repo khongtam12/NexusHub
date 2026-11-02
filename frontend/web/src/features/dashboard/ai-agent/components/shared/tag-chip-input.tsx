@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
-import { Plus, Tag, X } from "lucide-react";
+import React, { useRef, useState } from "react";
+import { Tag, X } from "lucide-react";
 
 interface TagChipInputProps {
   tags: string[];
@@ -22,40 +22,57 @@ export function TagChipInput({
   onAddTag,
   onRemoveTag,
   hideHeader = false,
-  label = "Cụm từ khóa kích hoạt",
+  label = "Trigger Keywords & Phrases",
   subLabel,
-  hint = "Khớp không phân biệt hoa/thường",
-  placeholder = "Nhập cụm từ khóa rồi nhấn Enter hoặc dấu phẩy (,)...",
-  emptyText = "Chưa có từ khóa nào. Hãy nhập từ khóa bên dưới để kích hoạt rule.",
+  hint = "Case-insensitive matching • Paste comma or newline list",
+  placeholder = "Type keyword and hit Enter or paste list (,)...",
+  emptyText = "No keywords added yet.",
 }: TagChipInputProps) {
   const [inputVal, setInputVal] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const processIncomingText = (text: string) => {
+    const parts = text
+      .split(/[\n,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length === 0) return;
+    parts.forEach((p) => onAddTag(p));
+    setInputVal("");
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" || e.key === ",") {
       e.preventDefault();
-      if (inputVal.trim()) {
-        onAddTag(inputVal.trim());
-        setInputVal("");
-      }
+      processIncomingText(inputVal);
+    } else if (e.key === "Backspace" && !inputVal && tags.length > 0) {
+      onRemoveTag(tags.length - 1);
     }
   };
 
-  const handleAddClick = () => {
-    if (inputVal.trim()) {
-      onAddTag(inputVal.trim());
-      setInputVal("");
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasteData = e.clipboardData.getData("text");
+    if (pasteData.includes(",") || pasteData.includes("\n") || pasteData.includes(";")) {
+      e.preventDefault();
+      processIncomingText(pasteData);
+    }
+  };
+
+  const handleContainerClick = () => {
+    if (editable && inputRef.current) {
+      inputRef.current.focus();
     }
   };
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
       {!hideHeader && (
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F5F6F8]">
             <Tag className="h-3.5 w-3.5 text-[#B5BBC5] shrink-0" />
             <span>{label}</span>
             <span className="text-[#8B93A1] text-[11px] font-normal">
-              {subLabel ?? `(${tags.length} cụm từ)`}
+              {subLabel ?? `(${tags.length} phrases)`}
             </span>
           </div>
 
@@ -63,54 +80,57 @@ export function TagChipInput({
         </div>
       )}
 
-      {/* Tags Chips Display */}
-      <div className="flex flex-wrap gap-1.5 min-h-9 p-2.5 rounded-lg border border-[#242A35] bg-[#0B0D12]">
-        {tags.length === 0 ? (
-          <span className="text-xs text-[#8B93A1] italic py-0.5">{emptyText}</span>
-        ) : (
-          tags.map((tag, pIdx) => (
-            <span
-              key={pIdx}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[#242A35] bg-[#191E28] px-2.5 py-1 text-xs font-medium text-[#F5F6F8]"
-            >
-              <span>{tag}</span>
-              {editable && (
-                <button
-                  type="button"
-                  onClick={() => onRemoveTag(pIdx)}
-                  className="hover:text-rose-400 text-[#8B93A1] transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-400 rounded shrink-0"
-                  title="Xóa từ khóa"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </span>
-          ))
-        )}
-      </div>
+      {/* Unified Inline Container: Chips and Input inside the same single border box */}
+      <div
+        onClick={handleContainerClick}
+        className={`min-h-10 flex flex-wrap items-center gap-1.5 p-2 rounded-lg border bg-[#0B0D12] transition-colors duration-150 ease-out cursor-text ${
+          editable
+            ? "border-[#242A35] hover:border-[#343D4C] focus-within:border-[#DCE6F2] focus-within:ring-1 focus-within:ring-[#DCE6F2]"
+            : "border-[#242A35]/60 opacity-80"
+        }`}
+      >
+        {tags.map((tag, pIdx) => (
+          <span
+            key={pIdx}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[#242A35] bg-[#191E28] px-2.5 py-1 text-xs font-medium text-[#F5F6F8] transition-colors"
+          >
+            <span>{tag}</span>
+            {editable && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemoveTag(pIdx);
+                }}
+                className="hover:text-rose-400 text-[#8B93A1] transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-rose-400 rounded shrink-0"
+                title="Remove keyword"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </span>
+        ))}
 
-      {/* Input row (only when editable) */}
-      {editable && (
-        <div className="flex items-center gap-2">
+        {editable ? (
           <input
+            ref={inputRef}
             type="text"
             value={inputVal}
             onChange={(e) => setInputVal(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder={placeholder}
-            className="h-9 flex-1 min-w-0 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3.5 text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
+            onPaste={handlePaste}
+            onBlur={() => {
+              if (inputVal.trim()) {
+                processIncomingText(inputVal);
+              }
+            }}
+            placeholder={tags.length === 0 ? placeholder : "Add phrase..."}
+            className="flex-1 min-w-[140px] bg-transparent text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none py-1 px-1"
           />
-          <button
-            type="button"
-            onClick={handleAddClick}
-            disabled={!inputVal.trim()}
-            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-[#242A35] bg-[#141820] px-3.5 text-xs font-semibold text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
-          >
-            <Plus className="h-3.5 w-3.5 shrink-0" />
-            <span>Thêm</span>
-          </button>
-        </div>
-      )}
+        ) : tags.length === 0 ? (
+          <span className="text-xs text-[#8B93A1] italic py-1 px-1">{emptyText}</span>
+        ) : null}
+      </div>
     </div>
   );
 }

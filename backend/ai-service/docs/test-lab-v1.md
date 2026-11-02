@@ -190,3 +190,38 @@ drawer. It presents the initial approval or replacement event, actor, timestamp,
 previous and new run, business reason, and accepted quality-drop change. Opening Test
 Lab does not fetch this ledger; the request is made only when the user opens or
 refreshes it.
+
+## Phase 6D-D: deterministic policy assertions
+
+Sandbox results persist the decisions emitted by the real Policy Engine for each
+evaluated stage: action, stage, and the winning rule code. Golden Drafts may attach an
+optional policy expectation containing the expected stage/action, required and
+forbidden rule codes, answer permission, and handoff requirement. Legacy cases without
+an expectation remain valid and skip this check.
+
+The Golden Suite compares that expectation with persisted policy evidence; it never
+infers policy compliance from answer text. Missing stages, action mismatches, missing
+required rules, forbidden matches, answer-permission mismatches, and handoff mismatches
+are recorded on the case evaluation. A mismatch fails the case, and a critical policy
+assertion failure explicitly blocks the release gate. Policy `BLOCK` maps to a blocked
+Test Lab outcome, while `FORCE_HANDOFF` maps to handoff. `REDACT` remains fail-closed to
+handoff until the runtime policy engine can return transformed text.
+
+## Phase 6D-E: advisory Independent Judge
+
+After deterministic behavior, source, media, and policy checks, the suite may call a
+separately configured Judge route. The Judge receives the approved reference answer,
+candidate answer, retrieved source previews, expected outcome, and deterministic
+policy evidence. Every untrusted block is delimited and explicitly treated as data to
+reduce prompt-injection risk.
+
+The persisted result includes four normalized scores (correctness, groundedness,
+relevance, and policy compliance), reason, provider/model, prompt version, latency,
+token usage, and whether the Judge route differs from the Generator route. Provider
+errors are recorded as Judge `ERROR` and never fail the Golden Case while gate mode is
+`ADVISORY`.
+
+Owner/Admin feedback is stored in `golden_judge_reviews` and mirrored onto the suite
+result for UI display. The calibration endpoint reports reviewed/agreed/disagreed and
+agreement rate. Judge evidence must remain advisory until enough human-labelled cases
+have been collected and an explicit enforcement threshold is approved.

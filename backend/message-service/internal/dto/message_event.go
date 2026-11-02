@@ -20,6 +20,7 @@ type MessageCreateEvent struct {
 	SentAt            time.Time           `json:"sentAt"`
 	Reply             *domain.Reply       `json:"reply,omitempty"`
 	Attachments       []domain.Attachment `json:"attachments,omitempty"`
+	Payload           map[string]interface{} `json:"payload,omitempty"`
 	IsInternal        bool                `json:"isInternal"`
 	MentionedAgentIDs []string            `json:"mentionedAgentIds,omitempty"`
 	ID                string              `json:"id"`

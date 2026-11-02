@@ -4,14 +4,14 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Awaitable, Callable
 
-from app.config.settings import settings
-from app.infrastructure.llm.providers import cohere, gemini, openai
-from app.infrastructure.llm.routing import ModelRoute
-from app.infrastructure.llm.types import EmbeddingTaskType, Provider, Role, StructuredCallResult
+from app.infrastructure.llm.providers import anthropic, cohere, gemini, openai
+from app.infrastructure.llm.types import (
+    EmbeddingTaskType, ModelRoute, Provider, Role, StructuredCallResult,
+)
 
-StructuredCaller = Callable[[str, str, dict], Awaitable[str | StructuredCallResult]]
-Embedder = Callable[[str, str, EmbeddingTaskType], Awaitable[list[float]]]
-Reranker = Callable[[str, str, list[str]], Awaitable[list[float]]]
+StructuredCaller = Callable[[ModelRoute, str, dict], Awaitable[str | StructuredCallResult]]
+Embedder = Callable[[ModelRoute, str, EmbeddingTaskType], Awaitable[list[float]]]
+Reranker = Callable[[ModelRoute, str, list[str]], Awaitable[list[float]]]
 
 
 class Capability(str, Enum):
@@ -37,6 +37,7 @@ class ProviderAdapter:
 PROVIDER_REGISTRY = {
     Provider.GEMINI: ProviderAdapter(structured=gemini.structured_call, embed=gemini.embed),
     Provider.OPENAI: ProviderAdapter(structured=openai.structured_call, embed=openai.embed),
+    Provider.ANTHROPIC: ProviderAdapter(structured=anthropic.structured_call),
     Provider.COHERE: ProviderAdapter(rerank=cohere.rerank),
 }
 
@@ -44,18 +45,10 @@ ROLE_CAPABILITY = {
     Role.GENERATOR: Capability.STRUCTURED,
     Role.ROUTER: Capability.STRUCTURED,
     Role.VERIFIER: Capability.STRUCTURED,
+    Role.JUDGE: Capability.STRUCTURED,
     Role.EMBEDDING: Capability.EMBEDDING,
     Role.RERANKER: Capability.RERANK,
 }
-
-
-def api_key_for(provider: Provider) -> str:
-    return {
-        Provider.GEMINI: settings.gemini_api_key,
-        Provider.OPENAI: settings.openai_api_key,
-        Provider.ANTHROPIC: settings.anthropic_api_key,
-        Provider.COHERE: settings.cohere_api_key,
-    }[provider].strip()
 
 
 def adapter_for(route: ModelRoute, capability: Capability) -> ProviderAdapter:
@@ -74,8 +67,8 @@ def validate_routes(routes: dict[Role, tuple[ModelRoute, ...]], require_keys: bo
         capability = ROLE_CAPABILITY[role]
         for route in candidates:
             adapter_for(route, capability)
-            if require_keys and not api_key_for(route.provider):
-                env_name = f"{route.provider.value.upper()}_API_KEY"
+            if require_keys and not route.api_key:
+                env_name = route.api_key_env or f"{route.provider.value.upper()}_API_KEY"
                 raise ValueError(
                     f"Missing {env_name} for role={role.value}, model={route.model}"
                 )
