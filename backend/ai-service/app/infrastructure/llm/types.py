@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 
 
@@ -13,8 +13,18 @@ class Role(str, Enum):
     GENERATOR = "generator"
     ROUTER = "router"
     VERIFIER = "verifier"
+    JUDGE = "judge"
     EMBEDDING = "embedding"
     RERANKER = "reranker"
+
+
+@dataclass(frozen=True)
+class ModelRoute:
+    provider: Provider
+    model: str
+    base_url: str = ""
+    api_key: str = field(default="", repr=False, compare=False)
+    api_key_env: str = field(default="", compare=False)
 
 
 @dataclass(frozen=True)

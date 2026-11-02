@@ -4,6 +4,7 @@ import iuh.fit.channelservice.dto.request.WidgetMessageRequest;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.dto.response.ChannelStatusResponse;
 import iuh.fit.channelservice.dto.response.WidgetMessageResponse;
+import iuh.fit.channelservice.dto.response.WidgetMediaResponse;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.service.ChannelService;
 import iuh.fit.channelservice.service.TenantStatusGuard;
@@ -11,9 +12,12 @@ import iuh.fit.channelservice.service.WidgetPublicService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping("/api/v1/public/widget")
@@ -76,6 +80,25 @@ public class WidgetPublicController {
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             return ResponseEntity.internalServerError().body("Lỗi thả cảm xúc: " + e.getMessage());
+        }
+    }
+
+    @GetMapping("/messages/{messageId}/media/{assetId}")
+    public ResponseEntity<?> getKnowledgeMedia(
+            @PathVariable String messageId,
+            @PathVariable String assetId,
+            @RequestParam String channelId,
+            @RequestParam String guestId) {
+        try {
+            WidgetMediaResponse media = widgetPublicService.getKnowledgeMedia(channelId, guestId, messageId, assetId);
+            return ResponseEntity.ok()
+                    .contentType(MediaType.parseMediaType(media.contentType()))
+                    .cacheControl(CacheControl.maxAge(5, TimeUnit.MINUTES).cachePrivate())
+                    .body(media.bytes());
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
+        } catch (Exception e) {
+            return ResponseEntity.internalServerError().body("Could not load media");
         }
     }
 

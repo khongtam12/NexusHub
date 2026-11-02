@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 
 import httpx
 
-from app.application import baseline_regression, test_lab
+from app.application import baseline_regression, independent_judge, test_lab
 from app.application.evaluation.retrieval_metrics import mean, ndcg_at_k, recall_at_k, reciprocal_rank
 from app.application.pipeline.context_compiler import CORE_SYSTEM_PROMPT_VERSION
 from app.bot_version import get_active_bot_version
@@ -160,6 +160,7 @@ async def _evaluate_once(
     reciprocal = reciprocal_rank(result.retrieved_source_ids, expected_source_ids, METRIC_K) if expected_source_ids else None
     ndcg = ndcg_at_k(result.retrieved_source_ids, expected_source_ids, METRIC_K) if expected_source_ids else None
     passed = behavior_matches and sources_match and media_matches and policy_matches
+    judge = await independent_judge.evaluate(case, result)
     return GoldenCaseEvaluation(
         golden_case_id=case.id,
         status=GoldenEvaluationStatus.PASSED if passed else GoldenEvaluationStatus.FAILED,
@@ -175,6 +176,7 @@ async def _evaluate_once(
         missing_required_rule_codes=missing_rules,
         forbidden_matched_rule_codes=forbidden_rules,
         policy_violations=policy_violations,
+        judge=judge,
         recall_at_k=recall, reciprocal_rank=reciprocal, ndcg_at_k=ndcg, reason=result.reason,
     )
 

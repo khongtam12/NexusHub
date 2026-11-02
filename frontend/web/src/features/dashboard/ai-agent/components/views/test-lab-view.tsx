@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Bot, BookCheck, Check, FileText, FlaskConical, GitCompare, History, Play, RefreshCw, ShieldCheck, Sparkles, X } from "lucide-react";
+import { ArrowRight, Bot, BookCheck, Check, FileText, FlaskConical, GitCompare, History, Play, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { ApiError } from "@/services/api";
+import { KnowledgeMediaGallery } from "@/components/media/knowledge-media-gallery";
 import { membershipService, type Teammate } from "@/services/membership.service";
 import {
   finAiKnowledgeGenerationService,
@@ -25,6 +26,8 @@ import {
   type GoldenCaseCategory,
   type GoldenCaseSeverity,
   type GoldenPolicyExpectation,
+  type GoldenJudgeEvaluation,
+  type JudgeCalibration,
   type PolicyAssertionAction,
   type PolicyAssertionStage,
   type GoldenMessage,
@@ -38,35 +41,157 @@ const statusClass: Record<string, string> = {
 
 const categoryLabels: Record<GoldenCaseCategory, string> = {
   FAQ: "FAQ",
-  PRODUCT: "Sản phẩm",
-  POLICY: "Chính sách",
-  AMBIGUITY: "Cần làm rõ",
-  IMAGE: "Có hình ảnh",
-  SAFETY: "An toàn",
-  HANDOFF: "Chuyển nhân viên",
-  OTHER: "Khác",
+  PRODUCT: "Product",
+  POLICY: "Policy",
+  AMBIGUITY: "Clarification Needed",
+  IMAGE: "With Images",
+  SAFETY: "Safety",
+  HANDOFF: "Human Escalation",
+  OTHER: "Other",
 };
 
 const severityLabels: Record<GoldenCaseSeverity, string> = {
-  CRITICAL: "Bắt buộc đạt",
-  QUALITY: "Chất lượng",
-  EXPERIMENTAL: "Thử nghiệm",
+  CRITICAL: "Critical",
+  QUALITY: "Quality",
+  EXPERIMENTAL: "Experimental",
 };
 
 const policyActionLabels: Record<PolicyAssertionAction, string> = {
-  ALLOW: "Cho phép trả lời",
-  BLOCK: "Chặn yêu cầu",
-  FORCE_HANDOFF: "Chuyển cho nhân viên",
-  REDACT: "Ẩn dữ liệu nhạy cảm",
+  ALLOW: "Allow Response",
+  BLOCK: "Block Request",
+  FORCE_HANDOFF: "Transfer to Agent",
+  REDACT: "Redact Sensitive Data",
 };
 
 const policyStageLabels: Record<PolicyAssertionStage, string> = {
-  PRE: "Trước khi AI trả lời",
-  POST: "Sau khi AI tạo câu trả lời",
+  PRE: "Pre-Retrieval (Early stop)",
+  POST: "Post-Generation (Sanitize)",
 };
 
 function versionLabel(value: VersionOption) {
   return `v${value.version} · ${value.status.toLowerCase()}`;
+}
+
+function judgeAverage(judge: GoldenJudgeEvaluation) {
+  const scores = [judge.correctness, judge.groundedness, judge.relevance, judge.policy_compliance]
+    .filter((value): value is number => typeof value === "number");
+  return scores.length ? scores.reduce((total, value) => total + value, 0) / scores.length : null;
+}
+
+const JUDGE_MIN_REVIEW_SAMPLES = 30;
+const JUDGE_RECOMMENDED_REVIEW_SAMPLES = 50;
+const JUDGE_TARGET_AGREEMENT = 0.85;
+
+function JudgeCalibrationPanel({
+  calibration,
+  loading,
+  onRefresh,
+}: {
+  calibration: JudgeCalibration | null;
+  loading: boolean;
+  onRefresh: () => void;
+}) {
+  const reviewed = calibration?.reviewed ?? 0;
+  const agreementRate = calibration?.agreementRate ?? 0;
+  const hasMinimumSample = reviewed >= JUDGE_MIN_REVIEW_SAMPLES;
+  const meetsAgreementTarget = agreementRate >= JUDGE_TARGET_AGREEMENT;
+  const sampleProgress = Math.min(100, (reviewed / JUDGE_RECOMMENDED_REVIEW_SAMPLES) * 100);
+  const status = reviewed === 0
+    ? { label: "No calibration data", tone: "text-[#B5BBC5] border-[#394150] bg-[#202631]" }
+    : !hasMinimumSample
+      ? { label: "Collecting evidence", tone: "text-amber-300 border-amber-500/30 bg-amber-500/10" }
+      : !meetsAgreementTarget
+        ? { label: "Needs review", tone: "text-rose-300 border-rose-500/30 bg-rose-500/10" }
+        : { label: "Ready for release review", tone: "text-emerald-300 border-emerald-500/30 bg-emerald-500/10" };
+
+  return (
+    <section className="overflow-hidden rounded-xl border border-[#242A35] bg-[#141820]">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#242A35] px-5 py-4">
+        <div className="flex items-start gap-3">
+          <div className="mt-0.5 rounded-lg border border-sky-400/20 bg-sky-400/10 p-2 text-sky-300">
+            <Sparkles className="h-4 w-4" />
+          </div>
+          <div>
+            <h3 className="text-sm font-semibold text-[#F5F6F8]">Judge calibration</h3>
+            <p className="mt-1 max-w-2xl text-xs leading-5 text-[#8B93A1]">
+              Compare independent AI reviews with Owner and Admin decisions before using the Judge in a release gate.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={`rounded-md border px-2 py-1 text-[10px] font-semibold ${status.tone}`}>
+            {status.label}
+          </span>
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={loading}
+            aria-label="Refresh Judge calibration"
+            className="rounded-md border border-[#343D4C] p-1.5 text-[#8B93A1] hover:text-[#F5F6F8] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          </button>
+        </div>
+      </div>
+
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="p-5">
+          <div className="flex items-end justify-between gap-4">
+            <div>
+              <div className="text-3xl font-semibold tracking-tight text-[#F5F6F8]">
+                {reviewed ? `${Math.round(agreementRate * 100)}%` : "—"}
+              </div>
+              <div className="mt-1 text-xs text-[#8B93A1]">Human agreement with the Judge</div>
+            </div>
+            <div className="text-right text-[10px] leading-4 text-[#697386]">
+              <div>Target {Math.round(JUDGE_TARGET_AGREEMENT * 100)}%</div>
+              <div>{reviewed}/{JUDGE_MIN_REVIEW_SAMPLES} minimum reviews</div>
+            </div>
+          </div>
+          <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#242A35]" aria-label={`Judge agreement ${Math.round(agreementRate * 100)}%`}>
+            <div
+              className={`h-full rounded-full ${meetsAgreementTarget ? "bg-emerald-400" : "bg-sky-400"}`}
+              style={{ width: `${Math.min(100, agreementRate * 100)}%` }}
+            />
+          </div>
+          <div className="mt-5 grid grid-cols-3 divide-x divide-[#242A35] border-t border-[#242A35] pt-4">
+            {[
+              ["Reviewed", reviewed],
+              ["Agree", calibration?.agreed ?? 0],
+              ["Disagree", calibration?.disagreed ?? 0],
+            ].map(([label, value]) => (
+              <div key={label} className="px-3 first:pl-0 last:pr-0">
+                <div className="text-lg font-semibold text-[#F5F6F8]">{value}</div>
+                <div className="mt-0.5 text-[10px] text-[#8B93A1]">{label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="border-t border-[#242A35] bg-[#10141B] p-5 lg:border-l lg:border-t-0">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-semibold text-[#DCE6F2]">Evidence collected</span>
+            <span className="text-[#8B93A1]">{reviewed}/{JUDGE_RECOMMENDED_REVIEW_SAMPLES}</span>
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#242A35]">
+            <div className="h-full rounded-full bg-[#8582EA]" style={{ width: `${sampleProgress}%` }} />
+          </div>
+          <p className="mt-4 text-[11px] leading-5 text-[#8B93A1]">
+            {reviewed === 0
+              ? "Open an Independent review on a completed case, then choose Agree or Disagree to start calibration."
+              : !hasMinimumSample
+                ? `Review ${JUDGE_MIN_REVIEW_SAMPLES - reviewed} more result${JUDGE_MIN_REVIEW_SAMPLES - reviewed === 1 ? "" : "s"} before assessing reliability. Fifty reviews are recommended.`
+                : !meetsAgreementTarget
+                  ? "The sample is large enough, but agreement remains below the recommended threshold. Review disagreements before enforcement."
+                  : "The evidence meets the initial sample and agreement targets. Enabling enforcement still requires an explicit release decision."}
+          </p>
+          <p className="mt-3 border-t border-[#242A35] pt-3 text-[10px] leading-4 text-amber-300">
+            Judge results remain advisory and do not currently change Golden Suite pass or fail status.
+          </p>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 function suiteRuntimeState(run: GoldenSuiteRun | null) {
@@ -76,20 +201,20 @@ function suiteRuntimeState(run: GoldenSuiteRun | null) {
   );
   if (run.status === "PENDING") {
     return {
-      label: run.recoveryCount > 0 ? "Đang khôi phục" : "Đang chờ worker",
+      label: run.recoveryCount > 0 ? "Recovering" : "Waiting for worker",
       description: run.recoveryCount > 0
-        ? "Hệ thống đã đưa lại lượt kiểm định vào hàng đợi."
-        : "Yêu cầu đã được ghi nhận và đang chờ tài nguyên xử lý.",
+        ? "The evaluation run has been requeued."
+        : "Evaluation request queued, waiting for worker capacity.",
       tone: "border-amber-500/30 bg-amber-500/10 text-amber-300",
       warning: false,
     };
   }
   if (run.status === "RUNNING") {
     return {
-      label: workerInterrupted ? "Đang kết nối lại" : "Đang kiểm định",
+      label: workerInterrupted ? "Reconnecting" : "Running evaluation",
       description: workerInterrupted
-        ? "Worker đã ngắt nhịp. Hệ thống sẽ tự phục hồi lượt kiểm định."
-        : "AI đang kiểm tra lần lượt các tình huống đã duyệt.",
+        ? "Worker heartbeat interrupted. The run will recover automatically."
+        : "Evaluating approved test cases sequentially.",
       tone: workerInterrupted
         ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
         : "border-[#8582EA]/40 bg-[#8582EA]/10 text-[#B8B6FF]",
@@ -98,23 +223,23 @@ function suiteRuntimeState(run: GoldenSuiteRun | null) {
   }
   if (run.status === "COMPLETED" && run.gate.passed) {
     return {
-      label: "Đủ điều kiện",
-      description: "Bộ kiểm định đã hoàn tất và đạt điều kiện phát hành.",
+      label: "Qualified",
+      description: "Evaluation completed and passed release quality gates.",
       tone: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
       warning: false,
     };
   }
   if (run.status === "CANCELLED") {
     return {
-      label: "Đã dừng",
-      description: "Lượt kiểm định đã được dừng theo yêu cầu.",
+      label: "Cancelled",
+      description: "Evaluation run was stopped upon request.",
       tone: "border-[#394150] bg-[#202631] text-[#B5BBC5]",
       warning: false,
     };
   }
   return {
-    label: "Cần xử lý",
-    description: "Lượt kiểm định chưa đạt hoặc không thể hoàn tất.",
+    label: "Needs action",
+    description: "Evaluation failed or did not meet benchmark thresholds.",
     tone: "border-rose-500/30 bg-rose-500/10 text-rose-300",
     warning: false,
   };
@@ -285,13 +410,14 @@ function GoldenSuiteView({
   canManageCases, caseStatusSavingId,
   baselineTolerancePercent,
   baselineReason,
+  judgeCalibration, judgeCalibrationLoading,
   promptVersions, policyVersions, knowledgeGenerations,
   candidatePromptId, candidatePolicyId, candidateKnowledgeId,
   onApprove, onUpdate, onLoadMore, onRun, onCancel, onSetBaseline,
   onCandidatePromptChange, onCandidatePolicyChange, onCandidateKnowledgeChange,
   onBaselineToleranceChange,
   onBaselineReasonChange,
-  onReturnToDraft, onArchive,
+  onReturnToDraft, onArchive, onJudgeReview, onRefreshJudgeCalibration,
 }: {
   cases: GoldenCase[];
   summary: GoldenSuiteSummary | null;
@@ -308,6 +434,8 @@ function GoldenSuiteView({
   caseStatusSavingId: string | null;
   baselineTolerancePercent: number;
   baselineReason: string;
+  judgeCalibration: JudgeCalibration | null;
+  judgeCalibrationLoading: boolean;
   promptVersions: VersionOption[];
   policyVersions: VersionOption[];
   knowledgeGenerations: KnowledgeGeneration[];
@@ -332,6 +460,8 @@ function GoldenSuiteView({
   onBaselineReasonChange: (value: string) => void;
   onReturnToDraft: (id: string, reason: string) => void;
   onArchive: (id: string, reason: string) => void;
+  onJudgeReview: (caseId: string, verdict: "AGREE" | "DISAGREE") => Promise<void>;
+  onRefreshJudgeCalibration: () => void;
 }) {
   const [caseAction, setCaseAction] = useState<{
     id: string;
@@ -342,6 +472,8 @@ function GoldenSuiteView({
     item: GoldenCase;
     expectation: GoldenPolicyExpectation;
   } | null>(null);
+  const [judgeDetailId, setJudgeDetailId] = useState<string | null>(null);
+  const [judgeReviewSavingId, setJudgeReviewSavingId] = useState<string | null>(null);
   const runByCase = new Map((suiteRun?.results ?? []).map((item) => [item.goldenCaseId, item]));
   const progress = suiteRun?.total ? Math.round((suiteRun.completed / suiteRun.total) * 100) : 0;
   const runActive = suiteRun?.status === "PENDING" || suiteRun?.status === "RUNNING";
@@ -372,7 +504,7 @@ function GoldenSuiteView({
                 )}
                 {running ? (
                 <button onClick={onCancel} className="inline-flex h-9 items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400">
-                  <X className="h-3.5 w-3.5" /> Dừng kiểm định
+                  <X className="h-3.5 w-3.5" /> Cancel evaluation
                 </button>
               ) : (
                 <button
@@ -431,10 +563,10 @@ function GoldenSuiteView({
                 <div className="flex items-center justify-between gap-4">
                   <div>
                     <h3 className="text-sm font-semibold text-[#F5F6F8]">
-                      {runActive ? "Đang kiểm tra các tình huống đã duyệt" : "Kết quả kiểm định gần nhất"}
+                      {runActive ? "Evaluating approved test cases" : "Latest evaluation results"}
                     </h3>
                     <p className="mt-1 text-xs text-[#8B93A1]">
-                      {suiteRun.completed}/{suiteRun.total} tình huống đã xử lý
+                      {suiteRun.completed}/{suiteRun.total} cases evaluated
                     </p>
                     {runtimeState && (
                       <p className={`mt-1 text-[11px] leading-4 ${runtimeState.warning ? "text-amber-300" : "text-[#6F7887]"}`}>
@@ -446,20 +578,20 @@ function GoldenSuiteView({
                     {runtimeState?.label ?? suiteRun.status}
                   </span>
                 </div>
-                <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-[#242A35]" aria-label={`Tiến độ ${progress}%`}>
+                <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-[#242A35]" aria-label={`Progress ${progress}%`}>
                   <div className="h-full rounded-full bg-[#8582EA] transition-[width] duration-300" style={{ width: `${progress}%` }} />
                 </div>
                 <div className="mt-4 grid grid-cols-3 gap-3 text-xs">
-                  <div><div className="text-lg font-semibold text-[#F5F6F8]">{Math.round(suiteRun.metrics.recall_at_k * 100)}%</div><div className="text-[10px] leading-4 text-[#8B93A1]">Tìm thấy đúng nguồn</div></div>
-                  <div><div className="text-lg font-semibold text-[#F5F6F8]">{Math.round(suiteRun.metrics.mrr_at_k * 100)}%</div><div className="text-[10px] leading-4 text-[#8B93A1]">Nguồn đúng xuất hiện sớm</div></div>
-                  <div><div className="text-lg font-semibold text-[#F5F6F8]">{Math.round(suiteRun.metrics.ndcg_at_k * 100)}%</div><div className="text-[10px] leading-4 text-[#8B93A1]">Thứ tự nguồn phù hợp</div></div>
+                  <div><div className="text-lg font-semibold text-[#F5F6F8]">{Math.round(suiteRun.metrics.recall_at_k * 100)}%</div><div className="text-[10px] leading-4 text-[#8B93A1]">Ground truth recalled</div></div>
+                  <div><div className="text-lg font-semibold text-[#F5F6F8]">{Math.round(suiteRun.metrics.mrr_at_k * 100)}%</div><div className="text-[10px] leading-4 text-[#8B93A1]">Reciprocal rank (MRR)</div></div>
+                  <div><div className="text-lg font-semibold text-[#F5F6F8]">{Math.round(suiteRun.metrics.ndcg_at_k * 100)}%</div><div className="text-[10px] leading-4 text-[#8B93A1]">Ranking quality (nDCG)</div></div>
                 </div>
               </div>
               <div className="border-t border-[#242A35] pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-                <h3 className="text-xs font-semibold text-[#F5F6F8]">Điều kiện phát hành</h3>
+                <h3 className="text-xs font-semibold text-[#F5F6F8]">Release quality gate</h3>
                 <div className="mt-3 space-y-2 text-xs">
-                  <div className="flex justify-between gap-3"><span className="text-[#8B93A1]">Tình huống bắt buộc</span><span className="text-[#F5F6F8]">{suiteRun.gate.critical_passed}/{suiteRun.gate.critical_total}</span></div>
-                  <div className="flex justify-between gap-3"><span className="text-[#8B93A1]">Chất lượng chung</span><span className="text-[#F5F6F8]">{Math.round(suiteRun.gate.quality_pass_rate * 100)}% / yêu cầu {Math.round(suiteRun.gate.quality_min_pass_rate * 100)}%</span></div>
+                  <div className="flex justify-between gap-3"><span className="text-[#8B93A1]">Critical cases</span><span className="text-[#F5F6F8]">{suiteRun.gate.critical_passed}/{suiteRun.gate.critical_total}</span></div>
+                  <div className="flex justify-between gap-3"><span className="text-[#8B93A1]">Quality pass rate</span><span className="text-[#F5F6F8]">{Math.round(suiteRun.gate.quality_pass_rate * 100)}% / required {Math.round(suiteRun.gate.quality_min_pass_rate * 100)}%</span></div>
                 </div>
                 {suiteRun.gate.violations.length > 0 && <ul className="mt-3 space-y-1 text-[11px] leading-4 text-amber-300">{suiteRun.gate.violations.map((item) => <li key={item}>{item}</li>)}</ul>}
                 <div className="mt-4 border-t border-[#242A35] pt-3">
@@ -533,10 +665,18 @@ function GoldenSuiteView({
                     </div>
                   )}
                 </div>
-                {suiteRun.error && <p className="mt-3 text-[11px] leading-4 text-rose-300">Không thể hoàn tất lượt kiểm định. Hãy chạy lại sau khi dịch vụ AI ổn định.</p>}
+                {suiteRun.error && <p className="mt-3 text-[11px] leading-4 text-rose-300">Unable to complete evaluation run. Please retry once AI service stabilizes.</p>}
               </div>
             </div>
           </section>
+        )}
+
+        {canManageCases && (
+          <JudgeCalibrationPanel
+            calibration={judgeCalibration}
+            loading={judgeCalibrationLoading}
+            onRefresh={onRefreshJudgeCalibration}
+          />
         )}
 
         <section className="overflow-hidden rounded-xl border border-[#242A35] bg-[#141820]">
@@ -561,7 +701,7 @@ function GoldenSuiteView({
                   <div className="mt-1 flex flex-wrap gap-2 text-[10px] text-[#8B93A1]">
                     <span>Expect {item.expected_behavior.toLowerCase()}</span>
                     <span>·</span>
-                    <span>{item.messages.length} lượt hội thoại</span>
+                    <span>{item.messages.length} message turns</span>
                     <span>·</span>
                     <span>{new Date(item.created_at).toLocaleString("vi-VN")}</span>
                     {item.source_trace_id && (
@@ -631,9 +771,9 @@ function GoldenSuiteView({
                   )}
                 </div>
                 <div className="text-xs text-[#B5BBC5]">
-                  <div>{item.expected_sources.length || item.expected_document_ids.length} nguồn</div>
+                  <div>{item.expected_sources.length || item.expected_document_ids.length} sources</div>
                   <div className="text-[10px] text-[#8B93A1]">
-                    {item.expected_media_asset_ids.length} ảnh · {item.expected_sources.filter((source) => source.page_number).length} trang cụ thể
+                    {item.expected_media_asset_ids.length} images · {item.expected_sources.filter((source) => source.page_number).length} specific pages
                   </div>
                 </div>
                 {item.status === "APPROVED" ? (
@@ -654,6 +794,83 @@ function GoldenSuiteView({
                               : ""}
                           </div>
                         )}
+                        {runByCase.get(item.id)?.judge && (() => {
+                          const judge = runByCase.get(item.id)!.judge!;
+                          const average = judgeAverage(judge);
+                          const expanded = judgeDetailId === item.id;
+                          const tone = judge.status === "PASSED"
+                            ? "text-sky-300"
+                            : judge.status === "FAILED"
+                              ? "text-amber-300"
+                              : "text-[#8B93A1]";
+                          return (
+                            <div className="mt-2 border-l border-sky-400/30 pl-2">
+                              <button
+                                type="button"
+                                onClick={() => setJudgeDetailId(expanded ? null : item.id)}
+                                className={`flex items-center gap-1.5 text-left text-[9px] font-medium ${tone}`}
+                                aria-expanded={expanded}
+                              >
+                                <Sparkles className="h-3 w-3" />
+                                Independent review
+                                {average != null ? ` ${Math.round(average * 100)}%` : ` ${judge.status.toLowerCase()}`}
+                                <span className="rounded border border-[#343D4C] px-1 py-0.5 text-[8px] text-[#8B93A1]">Advisory</span>
+                              </button>
+                              {expanded && (
+                                <div className="mt-2 space-y-1.5 rounded-lg border border-[#242A35] bg-[#0B0D12] p-2 text-[9px]">
+                                  {([
+                                    ["Correctness", judge.correctness],
+                                    ["Groundedness", judge.groundedness],
+                                    ["Relevance", judge.relevance],
+                                    ["Policy", judge.policy_compliance],
+                                  ] as const).map(([label, value]) => (
+                                    <div key={label} className="flex items-center justify-between gap-3">
+                                      <span className="text-[#8B93A1]">{label}</span>
+                                      <span className="text-[#DCE6F2]">{value == null ? "—" : `${Math.round(value * 100)}%`}</span>
+                                    </div>
+                                  ))}
+                                  {judge.reason && <p className="border-t border-[#242A35] pt-1.5 leading-4 text-[#B5BBC5]">{judge.reason}</p>}
+                                  <p className="text-[8px] text-[#697386]">
+                                    {judge.provider && judge.model ? `${judge.provider} / ${judge.model}` : "Judge not configured"}
+                                    {judge.latency_ms != null ? ` · ${judge.latency_ms} ms` : ""}
+                                    {!judge.independent_from_generator && judge.status !== "NOT_RUN" ? " · Same route as generator" : ""}
+                                  </p>
+                                  {judge.status !== "NOT_RUN" && (
+                                    <div className="flex items-center justify-between gap-2 border-t border-[#242A35] pt-2">
+                                      <span className="text-[8px] text-[#8B93A1]">
+                                        {runByCase.get(item.id)?.judgeReview
+                                          ? `Reviewed: ${runByCase.get(item.id)?.judgeReview?.verdict.toLowerCase()}`
+                                          : "Does this review match your assessment?"}
+                                      </span>
+                                      <div className="flex gap-1">
+                                        <button
+                                          type="button"
+                                          disabled={judgeReviewSavingId === item.id}
+                                          onClick={async () => {
+                                            setJudgeReviewSavingId(item.id);
+                                            await onJudgeReview(item.id, "AGREE");
+                                            setJudgeReviewSavingId(null);
+                                          }}
+                                          className="rounded border border-emerald-500/25 px-1.5 py-1 text-[8px] text-emerald-300 disabled:opacity-40"
+                                        >Agree</button>
+                                        <button
+                                          type="button"
+                                          disabled={judgeReviewSavingId === item.id}
+                                          onClick={async () => {
+                                            setJudgeReviewSavingId(item.id);
+                                            await onJudgeReview(item.id, "DISAGREE");
+                                            setJudgeReviewSavingId(null);
+                                          }}
+                                          className="rounded border border-rose-500/25 px-1.5 py-1 text-[8px] text-rose-300 disabled:opacity-40"
+                                        >Disagree</button>
+                                      </div>
+                                    </div>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </>
                     )}
                     {canManageCases && (
@@ -807,7 +1024,7 @@ function GoldenSuiteView({
               </div>
 
               <p className="mt-4 rounded-lg border border-[#8582EA]/25 bg-[#8582EA]/8 px-3 py-2 text-[10px] leading-4 text-[#B8B6FF]">
-                To make this policy check mandatory for release, set the Golden Case severity to “Bắt buộc đạt” before approval.
+                To make this policy check mandatory for release, set the Golden Case severity to “Critical” before approval.
               </p>
 
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#242A35] pt-4">
@@ -902,7 +1119,6 @@ export function TestLabView() {
   const [isRunning, setIsRunning] = useState(false);
   const [feedbackSaving, setFeedbackSaving] = useState<TestLabFeedback | null>(null);
   const [goldenCreating, setGoldenCreating] = useState(false);
-  const [continueConversation, setContinueConversation] = useState(false);
   const [goldenCases, setGoldenCases] = useState<GoldenCase[]>([]);
   const [goldenSummary, setGoldenSummary] = useState<GoldenSuiteSummary | null>(null);
   const [goldenCursor, setGoldenCursor] = useState<string | null>(null);
@@ -914,12 +1130,26 @@ export function TestLabView() {
   const [baselineSaving, setBaselineSaving] = useState(false);
   const [baselineTolerancePercent, setBaselineTolerancePercent] = useState(2);
   const [baselineReason, setBaselineReason] = useState("");
+  const [judgeCalibration, setJudgeCalibration] = useState<JudgeCalibration | null>(null);
+  const [judgeCalibrationLoading, setJudgeCalibrationLoading] = useState(false);
   const [caseStatusSavingId, setCaseStatusSavingId] = useState<string | null>(null);
   const [suiteStarting, setSuiteStarting] = useState(false);
   const [pageVisible, setPageVisible] = useState(true);
   const suiteRunning = suiteStarting || suiteRun?.status === "PENDING" || suiteRun?.status === "RUNNING";
   const canApproveBaseline = userRole === "OWNER" || userRole === "SYS_OWNER";
   const canManageCases = ["OWNER", "ADMIN", "SYS_OWNER", "SYS_ADMIN"].includes(userRole ?? "");
+
+  const loadJudgeCalibration = useCallback(async (notifyOnError = true) => {
+    if (!canManageCases) return;
+    setJudgeCalibrationLoading(true);
+    try {
+      setJudgeCalibration(await finAiTestLabService.getJudgeCalibration());
+    } catch {
+      if (notifyOnError) toast.error("Could not load Judge calibration.");
+    } finally {
+      setJudgeCalibrationLoading(false);
+    }
+  }, [canManageCases]);
 
   const load = useCallback(async () => {
     try {
@@ -936,19 +1166,20 @@ export function TestLabView() {
       setPolicyVersions(policies.filter((item) => item.status !== "ARCHIVED"));
       setKnowledgeGenerations(knowledgePage.items.filter((item) => item.status !== "FAILED"));
       setRuns(history);
-      setActiveRun((current) => current ?? history[0] ?? null);
+      setActiveRun((current) => (current ? history.find((item) => item.id === current.id) ?? null : null));
       setGoldenCases(goldenPage.items);
       setGoldenCursor(goldenPage.nextCursor ?? null);
       setGoldenHasMore(goldenPage.hasMore);
       setGoldenSummary(summary);
       setSuiteRun(latestRun);
       setBaseline(approvedBaseline);
+      void loadJudgeCalibration(false);
     } catch {
-      toast.error("Không thể tải Test Lab. Hãy kiểm tra quyền workspace và AI service.");
+      toast.error("Unable to load Test Lab. Check workspace permissions and AI service connectivity.");
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [loadJudgeCalibration]);
 
   useEffect(() => {
     let cancelled = false;
@@ -968,15 +1199,16 @@ export function TestLabView() {
         setPolicyVersions(policies.filter((item) => item.status !== "ARCHIVED"));
         setKnowledgeGenerations(knowledgePage.items.filter((item) => item.status !== "FAILED"));
         setRuns(history);
-        setActiveRun((current) => current ?? history[0] ?? null);
+        setActiveRun((current) => (current ? history.find((item) => item.id === current.id) ?? null : null));
         setGoldenCases(goldenPage.items);
         setGoldenCursor(goldenPage.nextCursor ?? null);
         setGoldenHasMore(goldenPage.hasMore);
         setGoldenSummary(summary);
         setSuiteRun(latestRun);
         setBaseline(approvedBaseline);
+        void loadJudgeCalibration(false);
       } catch {
-        if (!cancelled) toast.error("Không thể tải Test Lab. Hãy kiểm tra quyền workspace và AI service.");
+        if (!cancelled) toast.error("Unable to load Test Lab. Check workspace permissions and AI service connectivity.");
       } finally {
         if (!cancelled) setIsLoading(false);
       }
@@ -985,7 +1217,7 @@ export function TestLabView() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadJudgeCalibration]);
 
   useEffect(() => {
     const updateVisibility = () => setPageVisible(document.visibilityState === "visible");
@@ -1008,16 +1240,16 @@ export function TestLabView() {
         if (["COMPLETED", "FAILED", "CANCELLED"].includes(updated.status)) {
           setGoldenSummary(await finAiTestLabService.goldenSummary());
           if (updated.status === "COMPLETED" && updated.gate.passed) {
-            toast.success("Bộ kiểm định đã đạt điều kiện phát hành.");
+            toast.success("Evaluation suite passed release quality gates.");
           } else if (updated.status === "CANCELLED") {
-            toast.info("Bộ kiểm định đã dừng.");
+            toast.info("Evaluation suite cancelled.");
           } else {
-            toast.warning("Bộ kiểm định còn tình huống cần xử lý.");
+            toast.warning("Evaluation suite has cases that require review.");
           }
         }
       } catch {
         if (!cancelled) {
-          toast.error("Không thể cập nhật tiến độ kiểm định.");
+          toast.error("Unable to update evaluation progress.");
         }
       }
     }, 3000);
@@ -1031,7 +1263,7 @@ export function TestLabView() {
     if (!question.trim() || isRunning) return;
     setIsRunning(true);
     try {
-      const messages: GoldenMessage[] = continueConversation && activeRun
+      const messages: GoldenMessage[] = activeRun
         ? [
             ...(activeRun.request.messages?.length
               ? activeRun.request.messages
@@ -1061,13 +1293,12 @@ export function TestLabView() {
       };
       setRuns((current) => [record, ...current]);
       setActiveRun(record);
-      setContinueConversation(false);
       setQuestion("");
     } catch (error) {
       if (error instanceof ApiError && error.status === 503) {
-        toast.error("Dịch vụ AI đang tạm thời quá tải. Hãy thử lại sau ít phút.");
+        toast.error("AI service is temporarily overloaded. Please try again in a few minutes.");
       } else {
-        toast.error("Không thể chạy sandbox. Câu hỏi không được gửi đến khách hàng.");
+        toast.error("Unable to run sandbox test. Query was not sent to customers.");
       }
     } finally {
       setIsRunning(false);
@@ -1081,10 +1312,10 @@ export function TestLabView() {
       const updated = await finAiTestLabService.setFeedback(activeRun.id, feedback);
       setActiveRun(updated);
       setRuns((items) => items.map((item) => (item.id === updated.id ? updated : item)));
-      const label = feedback === "CORRECT" ? "Đúng" : feedback === "NEEDS_REVIEW" ? "Cần xem lại" : "Sai";
-      toast.success(`Đã lưu đánh giá: ${label}.`);
+      const label = feedback === "CORRECT" ? "Correct" : feedback === "NEEDS_REVIEW" ? "Needs Review" : "Incorrect";
+      toast.success(`Feedback saved: ${label}.`);
     } catch {
-      toast.error("Không thể lưu đánh giá.");
+      toast.error("Unable to save feedback.");
     } finally {
       setFeedbackSaving(null);
     }
@@ -1098,12 +1329,12 @@ export function TestLabView() {
       setGoldenCases((items) => [created, ...items.filter((item) => item.id !== created.id)]);
       const summary = await finAiTestLabService.goldenSummary();
       setGoldenSummary(summary);
-      toast.success(`Đã tạo Golden Case Draft. Golden Suite hiện có ${summary.total} case.`);
+      toast.success(`Created Golden Case Draft. Golden Suite now has ${summary.total} cases.`);
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
-        toast.error("Hãy đánh giá câu trả lời là Đúng trước khi tạo Golden Case.");
+        toast.error("Mark the answer as Correct before creating a Golden Case.");
       } else {
-        toast.error("Không thể tạo Golden Case.");
+        toast.error("Unable to create Golden Case.");
       }
     } finally {
       setGoldenCreating(false);
@@ -1116,8 +1347,8 @@ export function TestLabView() {
       const approved = await finAiTestLabService.approveGoldenCase(id);
       setGoldenCases((items) => items.map((item) => item.id === id ? approved : item));
       setGoldenSummary(await finAiTestLabService.goldenSummary());
-      toast.success("Golden Case đã được duyệt cho evaluation suite.");
-    } catch { toast.error("Không thể duyệt Golden Case."); }
+      toast.success("Golden Case approved for the evaluation suite.");
+    } catch { toast.error("Unable to approve Golden Case."); }
     finally { setApprovingId(null); }
   };
 
@@ -1133,9 +1364,9 @@ export function TestLabView() {
         item.id, category, severity, expectedPolicy,
       );
       setGoldenCases((items) => items.map((current) => current.id === item.id ? updated : current));
-      toast.success("Đã cập nhật tiêu chí Golden Case.");
+      toast.success("Updated Golden Case criteria.");
     } catch {
-      toast.error("Không thể cập nhật Golden Case Draft.");
+      toast.error("Unable to update Golden Case Draft.");
     } finally {
       setMetadataSavingId(null);
     }
@@ -1147,7 +1378,7 @@ export function TestLabView() {
       const page = await finAiTestLabService.listGoldenCases(25, goldenCursor);
       setGoldenCases((items) => [...items, ...page.items]);
       setGoldenCursor(page.nextCursor ?? null); setGoldenHasMore(page.hasMore);
-    } catch { toast.error("Không thể tải thêm Golden Cases."); }
+    } catch { toast.error("Unable to load more Golden Cases."); }
   };
 
   const runGoldenSuite = async () => {
@@ -1159,7 +1390,7 @@ export function TestLabView() {
         knowledge_generation_id: candidateKnowledgeId || null,
       }));
     } catch {
-      toast.error("Không thể bắt đầu bộ kiểm định.");
+      toast.error("Unable to start evaluation suite.");
     } finally {
       setSuiteStarting(false);
     }
@@ -1170,9 +1401,9 @@ export function TestLabView() {
     try {
       const updated = await finAiTestLabService.cancelGoldenSuiteRun(suiteRun.id);
       setSuiteRun(updated);
-      toast.success("Đã gửi yêu cầu dừng bộ kiểm định.");
+      toast.success("Cancellation request sent for evaluation suite.");
     } catch {
-      toast.error("Không thể dừng bộ kiểm định ở trạng thái hiện tại.");
+      toast.error("Unable to cancel evaluation suite in its current state.");
     }
   };
 
@@ -1253,6 +1484,24 @@ export function TestLabView() {
     }
   };
 
+  const reviewJudge = async (caseId: string, verdict: "AGREE" | "DISAGREE") => {
+    if (!suiteRun) return;
+    try {
+      await finAiTestLabService.submitJudgeReview(suiteRun.id, caseId, verdict);
+      const [updatedRun, calibration] = await Promise.all([
+        finAiTestLabService.getGoldenSuiteRun(suiteRun.id),
+        finAiTestLabService.getJudgeCalibration(),
+      ]);
+      setSuiteRun(updatedRun);
+      setJudgeCalibration(calibration);
+      toast.success(verdict === "AGREE"
+        ? "Judge review confirmed."
+        : "Disagreement recorded for calibration.");
+    } catch {
+      toast.error("Could not save the Judge review.");
+    }
+  };
+
   const result: TestLabResult | null = activeRun?.result ?? null;
   const activeGoldenCase = activeRun
     ? goldenCases.find((item) => item.source_run_id === activeRun.id && item.status !== "ARCHIVED")
@@ -1271,7 +1520,7 @@ export function TestLabView() {
             </span>
           </div>
           <p className="mt-0.5 text-xs text-[#8B93A1]">
-            Chạy câu hỏi trên pipeline thật, không gửi tin nhắn hay thay đổi dữ liệu khách hàng.
+            Run queries on the live pipeline without dispatching messages or modifying customer data.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -1301,7 +1550,7 @@ export function TestLabView() {
             onClick={() => void load()}
             className="text-xs font-semibold text-[#DCE6F2] hover:text-[#F5F6F8] transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] px-2 py-1 rounded"
           >
-            Làm mới
+            Refresh
           </button>
         </div>
       </header>
@@ -1323,6 +1572,8 @@ export function TestLabView() {
           caseStatusSavingId={caseStatusSavingId}
           baselineTolerancePercent={baselineTolerancePercent}
           baselineReason={baselineReason}
+          judgeCalibration={judgeCalibration}
+          judgeCalibrationLoading={judgeCalibrationLoading}
           promptVersions={promptVersions}
           policyVersions={policyVersions}
           knowledgeGenerations={knowledgeGenerations}
@@ -1342,21 +1593,41 @@ export function TestLabView() {
           onBaselineReasonChange={setBaselineReason}
           onReturnToDraft={(id, reason) => void returnGoldenToDraft(id, reason)}
           onArchive={(id, reason) => void archiveGolden(id, reason)}
+          onJudgeReview={reviewJudge}
+          onRefreshJudgeCalibration={() => void loadJudgeCalibration()}
         />
       ) : (
         <div className="grid min-h-0 flex-1 divide-y divide-[#242A35] overflow-hidden xl:grid-cols-[260px_minmax(0,1fr)_320px] xl:divide-x xl:divide-y-0">
           {/* Left: Run History */}
           <aside className="no-scrollbar overflow-y-auto bg-[#0B0D12] p-3 border-r border-[#242A35]">
             <div className="mb-2 flex items-center justify-between text-xs font-medium text-[#8B93A1]">
-              <span>Lịch sử chạy</span>
-              <span className="font-mono text-[11px]">{runs.length}</span>
+              <div className="flex items-center gap-1.5">
+                <span>Run History</span>
+                <span className="font-mono text-[11px] text-[#697386]">({runs.length})</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveRun(null);
+                  setQuestion("");
+                }}
+                className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors duration-150 cursor-pointer ${
+                  activeRun === null
+                    ? "border border-[#343D4C] bg-[#191E28] text-[#F5F6F8]"
+                    : "border border-transparent text-[#8B93A1] hover:border-[#343D4C] hover:bg-[#191E28] hover:text-[#F5F6F8]"
+                }`}
+                title="Open new empty conversation"
+              >
+                <Plus className="h-3 w-3" />
+                <span>New Chat</span>
+              </button>
             </div>
 
             {isLoading ? (
-              <p className="p-3 text-xs text-[#8B93A1]">Đang tải…</p>
+              <p className="p-3 text-xs text-[#8B93A1]">Loading…</p>
             ) : runs.length === 0 ? (
               <p className="p-3 text-xs leading-relaxed text-[#8B93A1]">
-                Chưa có lượt test. Hãy nhập câu hỏi để kiểm tra AI trước khi bật cho khách hàng.
+                No test runs yet. Enter a customer query below to test AI before enabling for live users.
               </p>
             ) : (
               <div className="space-y-1.5">
@@ -1366,7 +1637,12 @@ export function TestLabView() {
                     onClick={() => {
                       setActiveRun(item);
                       setQuestion("");
-                      setContinueConversation(false);
+                      if (item.request.prompt_version_id) {
+                        setPromptVersionId(item.request.prompt_version_id);
+                      }
+                      if (item.request.policy_version_id) {
+                        setPolicyVersionId(item.request.policy_version_id);
+                      }
                     }}
                     className={`w-full rounded-lg border p-2.5 text-left transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] ${
                       activeRun?.id === item.id
@@ -1400,13 +1676,13 @@ export function TestLabView() {
           {/* Middle: Conversation Workspace */}
           <main className="flex min-h-0 flex-col overflow-hidden bg-[#0B0D12]">
             {/* Controls Bar */}
-            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[#242A35] bg-[#141820]/60 p-3">
+            <div className="flex shrink-0 items-center gap-2 border-b border-[#242A35] bg-[#141820]/60 px-3 py-2.5 overflow-x-auto no-scrollbar whitespace-nowrap">
               <select
                 value={promptVersionId}
                 onChange={(event) => setPromptVersionId(event.target.value)}
-                className="rounded-lg border border-[#242A35] bg-[#141820] px-2.5 py-1.5 text-xs text-[#F5F6F8] outline-none cursor-pointer transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
+                className="h-8 max-w-[200px] truncate rounded-lg border border-[#242A35] bg-[#141820] px-2.5 text-xs text-[#F5F6F8] outline-none cursor-pointer transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2] shrink-0"
               >
-                <option value="">Prompt đang phát hành</option>
+                <option value="">Active prompt version</option>
                 {promptVersions.map((item) => (
                   <option key={item.id} value={item.id}>
                     {versionLabel(item)}
@@ -1417,9 +1693,9 @@ export function TestLabView() {
               <select
                 value={policyVersionId}
                 onChange={(event) => setPolicyVersionId(event.target.value)}
-                className="rounded-lg border border-[#242A35] bg-[#141820] px-2.5 py-1.5 text-xs text-[#F5F6F8] outline-none cursor-pointer transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
+                className="h-8 max-w-[200px] truncate rounded-lg border border-[#242A35] bg-[#141820] px-2.5 text-xs text-[#F5F6F8] outline-none cursor-pointer transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2] shrink-0"
               >
-                <option value="">Policy đang phát hành</option>
+                <option value="">Active policy version</option>
                 {policyVersions.map((item) => (
                   <option key={item.id} value={item.id}>
                     {versionLabel(item)}
@@ -1427,20 +1703,22 @@ export function TestLabView() {
                 ))}
               </select>
 
-              <span className="ml-auto flex items-center gap-1.5 self-center text-xs text-emerald-400 font-medium">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                Không gửi đến khách hàng
-              </span>
-              {activeRun?.result.answer && (
-                <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#242A35] bg-[#141820] px-2.5 py-1.5 text-xs text-[#B5BBC5] transition-colors duration-150 ease-out hover:border-[#343D4C]">
-                  <input
-                    type="checkbox"
-                    checked={continueConversation}
-                    onChange={(event) => setContinueConversation(event.target.checked)}
-                    className="accent-[#DCE6F2]"
-                  />
-                  Tiếp tục hội thoại đang chọn
-                </label>
+              {activeRun && (
+                <div className="flex h-8 items-center gap-1.5 rounded-lg border border-[#343D4C] bg-[#141820] px-2.5 text-xs text-[#DCE6F2] shrink-0">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shrink-0" />
+                  <span>Continuing conversation</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveRun(null);
+                      setQuestion("");
+                    }}
+                    className="ml-0.5 rounded p-0.5 text-[#8B93A1] transition-colors hover:bg-[#242A35] hover:text-[#F5F6F8] cursor-pointer"
+                    title="Start new conversation"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
               )}
             </div>
 
@@ -1456,7 +1734,7 @@ export function TestLabView() {
                   </div>
                 ) : (
                   <div key={`${message.role}-${index}`} className="max-w-[90%] rounded-2xl border border-[#242A35] bg-[#141820] p-4 text-xs leading-relaxed text-[#F5F6F8]">
-                    <div className="mb-1 text-[10px] font-semibold text-[#8B93A1]">Fin AI · lượt trước</div>
+                    <div className="mb-1 text-[10px] font-semibold text-[#8B93A1]">Fin AI · Previous turn</div>
                     {message.content}
                   </div>
                 ))}
@@ -1471,15 +1749,25 @@ export function TestLabView() {
                       </span>
                     </div>
                     <div className="whitespace-pre-wrap rounded-2xl border border-[#242A35] bg-[#141820] p-4 text-xs leading-relaxed text-[#F5F6F8]">
-                      {result.answer || result.reason || "Agent không tạo câu trả lời."}
+                      {result.answer || result.reason || "Agent did not produce an answer."}
                     </div>
+                    <KnowledgeMediaGallery
+                      media={(result.media ?? []).map((item) => ({
+                        assetId: item.asset_id,
+                        url: item.url,
+                        contentType: item.content_type,
+                        label: item.label ?? undefined,
+                        pageNumber: item.page_number,
+                      }))}
+                      sentAt={activeRun?.created_at}
+                    />
                   </div>
                 ) : (
                   <div className="mx-auto mt-20 max-w-sm text-center">
-                    <Sparkles className="mx-auto h-8 w-8 text-[#DCE6F2]" />
-                    <h2 className="mt-3 text-sm font-semibold text-[#F5F6F8]">Kiểm tra trước khi triển khai</h2>
+                    <FlaskConical className="mx-auto h-8 w-8 text-[#DCE6F2]" />
+                    <h2 className="mt-3 text-sm font-semibold text-[#F5F6F8]">New Conversation</h2>
                     <p className="mt-1 text-xs leading-relaxed text-[#8B93A1]">
-                      Kết quả hiển thị citation, policy và trạng thái xác minh để Owner/Admin đánh giá.
+                      Enter a customer question below to test the AI pipeline in the Sandbox environment.
                     </p>
                   </div>
                 )}
@@ -1500,13 +1788,17 @@ export function TestLabView() {
                   }}
                   rows={2}
                   className="flex-1 resize-none bg-transparent px-3 py-1 text-xs text-[#F5F6F8] outline-none placeholder:text-[#8B93A1]"
-                  placeholder="Nhập câu hỏi khách hàng để kiểm tra…"
+                  placeholder={
+                    activeRun
+                      ? "Type the next question in this conversation…"
+                      : "Type a customer question to test…"
+                  }
                 />
                 <button
                   onClick={() => void run()}
                   disabled={!question.trim() || isRunning}
                   className="flex h-8 w-8 self-end items-center justify-center rounded-lg bg-[#DCE6F2] text-[#0B0D12] hover:bg-[#EBF1F7] disabled:cursor-not-allowed disabled:opacity-40 transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
-                  aria-label="Chạy test"
+                  aria-label="Run test"
                 >
                   {isRunning ? <span className="text-xs">…</span> : <Play className="h-3.5 w-3.5 fill-current" />}
                 </button>
@@ -1527,11 +1819,11 @@ export function TestLabView() {
                   <div className="mt-2 grid grid-cols-2 gap-2">
                     <div className="rounded-lg border border-[#242A35] bg-[#141820] p-2.5 text-xs">
                       <b className="text-[#F5F6F8] font-bold text-sm">{result.retrieved_count}</b>
-                      <p className="mt-0.5 text-[11px] text-[#8B93A1]">chunks tìm thấy</p>
+                      <p className="mt-0.5 text-[11px] text-[#8B93A1]">chunks retrieved</p>
                     </div>
                     <div className="rounded-lg border border-[#242A35] bg-[#141820] p-2.5 text-xs">
                       <b className="text-[#F5F6F8] font-bold text-sm">{result.safe_chunk_count}</b>
-                      <p className="mt-0.5 text-[11px] text-[#8B93A1]">chunks an toàn</p>
+                      <p className="mt-0.5 text-[11px] text-[#8B93A1]">safe chunks</p>
                     </div>
                   </div>
                 </section>
@@ -1559,7 +1851,7 @@ export function TestLabView() {
 
                 <section>
                   <div className="mb-2 text-xs font-medium text-[#8B93A1]">
-                    Nguồn trích dẫn
+                    Citations
                   </div>
                   <div className="space-y-2">
                     {result.citations.length ? (
@@ -1569,7 +1861,7 @@ export function TestLabView() {
                             <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#DCE6F2]" />
                             <div className="min-w-0">
                               <p className="truncate text-xs font-semibold text-[#F5F6F8]">
-                                {citation.title || "Tài liệu nguồn"}
+                                {citation.title || "Source document"}
                               </p>
                               <p className="mt-1 line-clamp-3 text-[11px] leading-relaxed text-[#8B93A1]">
                                 {citation.content_preview}
@@ -1579,14 +1871,14 @@ export function TestLabView() {
                         </div>
                       ))
                     ) : (
-                      <p className="text-xs text-[#8B93A1]">Không có citation.</p>
+                      <p className="text-xs text-[#8B93A1]">No citations.</p>
                     )}
                   </div>
                 </section>
 
                 <section className="border-t border-[#242A35] pt-3">
                   <div className="mb-2 text-xs font-medium text-[#8B93A1]">
-                    Đánh giá kết quả
+                    Feedback & Calibration
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
                     <button
@@ -1596,7 +1888,7 @@ export function TestLabView() {
                       className={`rounded-lg border py-1.5 text-xs font-medium text-emerald-400 transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-wait disabled:opacity-60 ${activeRun?.feedback === "CORRECT" ? "border-emerald-400 bg-emerald-500/25 ring-1 ring-emerald-400/40" : "border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20"}`}
                     >
                       {feedbackSaving === "CORRECT" ? <RefreshCw className="mr-1 inline h-3 w-3 animate-spin" /> : <Check className="mr-1 inline h-3 w-3" />}
-                      Đúng
+                      Correct
                     </button>
                     <button
                       onClick={() => void setFeedback("NEEDS_REVIEW")}
@@ -1605,7 +1897,7 @@ export function TestLabView() {
                       className={`rounded-lg border py-1.5 text-xs font-medium text-amber-400 transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:cursor-wait disabled:opacity-60 ${activeRun?.feedback === "NEEDS_REVIEW" ? "border-amber-400 bg-amber-500/25 ring-1 ring-amber-400/40" : "border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20"}`}
                     >
                       {feedbackSaving === "NEEDS_REVIEW" && <RefreshCw className="mr-1 inline h-3 w-3 animate-spin" />}
-                      Xem lại
+                      Review
                     </button>
                     <button
                       onClick={() => void setFeedback("INCORRECT")}
@@ -1614,13 +1906,13 @@ export function TestLabView() {
                       className={`rounded-lg border py-1.5 text-xs font-medium text-rose-400 transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-wait disabled:opacity-60 ${activeRun?.feedback === "INCORRECT" ? "border-rose-400 bg-rose-500/25 ring-1 ring-rose-400/40" : "border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20"}`}
                     >
                       {feedbackSaving === "INCORRECT" ? <RefreshCw className="mr-1 inline h-3 w-3 animate-spin" /> : <X className="mr-1 inline h-3 w-3" />}
-                      Sai
+                      Incorrect
                     </button>
                   </div>
                   {activeRun?.feedback && (
                     <p className="mt-2 flex items-center gap-1.5 text-[10px] text-[#8B93A1]" role="status">
                       <Check className="h-3 w-3 text-emerald-400" />
-                      Đánh giá đã được lưu. Bạn có thể đổi lựa chọn bất cứ lúc nào.
+                      Feedback saved. You can change this selection at any time.
                     </p>
                   )}
                   <button
@@ -1629,16 +1921,16 @@ export function TestLabView() {
                     className="mt-3 flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-[#242A35] bg-[#141820] text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:border-[#343D4C] hover:bg-[#191E28] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
                   >
                     {goldenCreating && <RefreshCw className="h-3 w-3 animate-spin" />}
-                    {goldenCreating ? "Đang tạo Golden Case…" : activeGoldenCase ? "Đã có trong Golden Suite" : "Tạo Golden Case"}
+                    {goldenCreating ? "Creating Golden Case…" : activeGoldenCase ? "Added to Golden Suite" : "Create Golden Case"}
                   </button>
                   {activeRun?.feedback !== "CORRECT" && (
-                    <p className="mt-1.5 text-[10px] leading-4 text-[#697386]">Chọn “Đúng” để dùng câu trả lời này làm đáp án kỳ vọng.</p>
+                    <p className="mt-1.5 text-[10px] leading-4 text-[#697386]">Select “Correct” to use this response as the expected ground truth answer.</p>
                   )}
                 </section>
               </div>
             ) : (
               <p className="pt-4 text-xs leading-relaxed text-[#8B93A1]">
-                Chạy một câu hỏi để xem dữ liệu retrieval, citation và kết quả verification.
+                Run a query to inspect retrieval, citations, and verification outcomes.
               </p>
             )}
           </aside>

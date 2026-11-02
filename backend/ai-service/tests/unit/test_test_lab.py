@@ -62,6 +62,31 @@ async def test_golden_summary_awaits_aggregate_before_reading_cursor(monkeypatch
     }
 
 
+async def test_judge_calibration_awaits_aggregate_before_reading_cursor(monkeypatch):
+    bot_id = uuid4()
+
+    class Cursor:
+        async def to_list(self, *, length):
+            assert length == 1
+            return [{"reviewed": 4, "agreed": 3, "disagreed": 1}]
+
+    class Collection:
+        async def aggregate(self, pipeline):
+            match = pipeline[0]["$match"]
+            assert match["tenant_id"] == str(TENANT)
+            assert match["bot_version_id"] == str(bot_id)
+            return Cursor()
+
+    monkeypatch.setattr(test_lab_store, "_judge_reviews", Collection())
+
+    assert await test_lab_store.judge_calibration(TENANT, bot_id) == {
+        "reviewed": 4,
+        "agreed": 3,
+        "disagreed": 1,
+        "agreement_rate": 0.75,
+    }
+
+
 async def test_reviewer_can_run_sandbox_without_delivery(monkeypatch):
     captured = {}
 

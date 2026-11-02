@@ -1,9 +1,9 @@
 from typing import Any
 
-from app.config.settings import settings
 from app.infrastructure.http.client import client
-from app.infrastructure.llm.providers.shared import require_api_key
-from app.infrastructure.llm.types import EmbeddingTaskType, StructuredCallResult
+from app.config.settings import settings
+from app.infrastructure.llm.providers.shared import endpoint, require_api_key
+from app.infrastructure.llm.types import EmbeddingTaskType, ModelRoute, StructuredCallResult
 
 def to_schema(schema: Any) -> Any:
     if not isinstance(schema, dict):
@@ -23,10 +23,10 @@ def to_schema(schema: Any) -> Any:
     return converted
 
 
-async def structured_call(model: str, prompt: str, schema: dict) -> StructuredCallResult:
-    key = require_api_key(settings.gemini_api_key, "GEMINI_API_KEY", "Gemini")
+async def structured_call(route: ModelRoute, prompt: str, schema: dict) -> StructuredCallResult:
+    key = require_api_key(route.api_key, route.api_key_env, "Gemini-compatible provider")
     response = await client.post(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+        endpoint(route.base_url, f"models/{route.model}:generateContent"),
         headers={"x-goog-api-key": key},
         json={"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {
             "responseMimeType": "application/json", "responseSchema": to_schema(schema)}},
@@ -42,10 +42,10 @@ async def structured_call(model: str, prompt: str, schema: dict) -> StructuredCa
     )
 
 
-async def embed(model: str, text: str, task_type: EmbeddingTaskType) -> list[float]:
-    key = require_api_key(settings.gemini_api_key, "GEMINI_API_KEY", "Gemini")
+async def embed(route: ModelRoute, text: str, task_type: EmbeddingTaskType) -> list[float]:
+    key = require_api_key(route.api_key, route.api_key_env, "Gemini-compatible provider")
     response = await client.post(
-        f"https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent",
+        endpoint(route.base_url, f"models/{route.model}:embedContent"),
         headers={"x-goog-api-key": key},
         json={"content": {"parts": [{"text": text}]}, "taskType": task_type.value,
               "outputDimensionality": settings.embedding_dimension}, timeout=20,

@@ -6,8 +6,13 @@
   const targetId = channelId || appId;
   // Tự động trích xuất Server Host từ thẻ script nhúng (Tự linh hoạt giữa Local và Production)
   const scriptSrc = currentScript ? currentScript.src : '';
-  const scriptUrl = new URL(scriptSrc || 'http://localhost:8080', window.location.href);
-  const API_BASE_URL = `${scriptUrl.origin}/api/v1`;
+  if (!scriptSrc) {
+    console.error('[NexusHub Widget] Cannot determine widget script URL.');
+    return;
+  }
+  const scriptUrl = new URL(scriptSrc, window.location.href);
+  const configuredApiBase = currentScript.getAttribute('data-api-base-url');
+  const API_BASE_URL = (configuredApiBase || `${scriptUrl.origin}/api/v1`).replace(/\/$/, '');
 
   let guestId = localStorage.getItem('nexushub_widget_guest_id');
   if (!guestId) {
@@ -214,6 +219,29 @@
     });
   }
 
+  function knowledgeMediaOf(msgObj) {
+    const payload = msgObj && msgObj.payload;
+    const media = payload && (payload.knowledgeMedia || payload.knowledge_media);
+    return Array.isArray(media) ? media : [];
+  }
+
+  function widgetMediaUrl(messageId, assetId) {
+    const query = new URLSearchParams({ channelId: targetId, guestId: guestId });
+    return `${API_BASE_URL}/public/widget/messages/${encodeURIComponent(messageId)}/media/${encodeURIComponent(assetId)}?${query}`;
+  }
+
+  function openWidgetImage(url) {
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(2,6,23,.92);display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out;';
+    const image = document.createElement('img');
+    image.src = url;
+    image.alt = 'Knowledge source image';
+    image.style.cssText = 'max-width:min(1100px,96vw);max-height:92vh;object-fit:contain;border-radius:12px;box-shadow:0 24px 80px rgba(0,0,0,.45);';
+    overlay.appendChild(image);
+    overlay.addEventListener('click', () => overlay.remove());
+    document.body.appendChild(overlay);
+  }
+
   function appendMessageUI(msgObj, defaultSenderType = 'CUSTOMER', insertAtTop = false) {
     const senderType = msgObj.senderType || msgObj.sender_type || defaultSenderType;
     const isSystem = senderType === 'SYSTEM' || msgObj.messageType === 'SYSTEM' || msgObj.message_type === 'SYSTEM';
@@ -290,6 +318,34 @@
     }
 
     // 5. Container chứa Reaction Pills
+    knowledgeMediaOf(msgObj).slice(0, 6).forEach(media => {
+      const assetId = media.assetId || media.asset_id;
+      const contentType = media.contentType || media.content_type || 'application/octet-stream';
+      if (!assetId) return;
+      const mediaUrl = widgetMediaUrl(msgId, assetId);
+      if (contentType.startsWith('image/')) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.style.cssText = 'display:block;width:100%;margin-top:7px;padding:0;border:0;border-radius:10px;overflow:hidden;background:#0f172a;cursor:zoom-in;';
+        const image = document.createElement('img');
+        image.src = mediaUrl;
+        image.alt = 'Knowledge source image';
+        image.loading = 'lazy';
+        image.style.cssText = 'display:block;width:100%;max-height:260px;object-fit:contain;';
+        button.appendChild(image);
+        button.addEventListener('click', () => openWidgetImage(mediaUrl));
+        msgDiv.appendChild(button);
+      } else {
+        const link = document.createElement('a');
+        link.href = mediaUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = `📎 ${media.label || 'Source attachment'}`;
+        link.style.cssText = 'color:#7dd3fc;text-decoration:underline;font-size:12px;display:block;margin-top:6px;';
+        msgDiv.appendChild(link);
+      }
+    });
+
     const reactionContainer = document.createElement('div');
     reactionContainer.className = 'nh-reactions-container';
     reactionContainer.id = `nh-reactions-${msgId}`;
@@ -712,6 +768,7 @@
                   senderType: msg.sender_type || msg.senderType,
                   reply: msg.reply,
                   attachments: msg.attachments,
+                  payload: msg.payload,
                   reactions: msg.reactions
                 });
               });
@@ -725,6 +782,7 @@
                   senderType: msg.sender_type || msg.senderType,
                   reply: msg.reply,
                   attachments: msg.attachments,
+                  payload: msg.payload,
                   reactions: msg.reactions
                 }, msg.sender_type || msg.senderType, true);
               }

@@ -17,7 +17,7 @@ import { toast } from "@/components/ui/toast";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
 
-import type { AgentServiceMode, AgentTab, ReadinessItem, ReleaseMode } from "./types";
+import type { AgentTab, ReadinessItem, ReleaseMode } from "./types";
 import { AIAgentSubSidebar } from "./components/ai-agent-sub-sidebar";
 import { AIAgentTopBar } from "./components/ai-agent-top-bar";
 import { OverviewView } from "./components/views/overview-view";
@@ -48,7 +48,6 @@ export function AIAgentPageFeature() {
 
   // Navigation & Mode States
   const [activeTab, setActiveTab] = useState<AgentTab>("overview");
-  const [serviceMode, setServiceMode] = useState<AgentServiceMode>("customer-support");
   const [releaseMode, setReleaseMode] = useState<ReleaseMode>("OFF");
   const [channelTypeModes, setChannelTypeModes] = useState<Partial<Record<FinAiChannel, ReleaseMode>>>({});
   const [channelModes, setChannelModes] = useState<Record<string, ReleaseMode>>({});
@@ -227,14 +226,9 @@ export function AIAgentPageFeature() {
       <AIAgentSubSidebar
         activeTab={activeTab}
         onSelectTab={selectTab}
-        serviceMode={serviceMode}
-        onChangeServiceMode={setServiceMode}
         releaseMode={releaseMode}
         isMobileOpen={isMobileOpen}
         onCloseMobile={() => setIsMobileOpen(false)}
-        onOpenStudio={() => selectTab("test")}
-        onContinueSetup={() => selectTab("instructions")}
-        onboardingProgress={{ completed: 3, total: 5 }}
         canManage={canManageAgent}
         canRelease={canReleaseAgent}
         canViewQuality={canViewQuality}

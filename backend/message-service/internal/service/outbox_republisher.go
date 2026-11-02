@@ -115,6 +115,7 @@ func NewMessageCreateEvent(msg *domain.Message) dto.MessageCreateEvent {
 		Direction:         string(msg.Direction),
 		AttachmentCount:   len(msg.Attachments),
 		Attachments:       msg.Attachments,
+		Payload:           msg.Payload,
 	}
 	if msg.Reply.OriginalMessageID != "" {
 		event.Reply = &msg.Reply

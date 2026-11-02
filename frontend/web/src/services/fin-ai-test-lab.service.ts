@@ -21,6 +21,38 @@ export interface GoldenPolicyExpectation {
   handoff_required?: boolean | null;
 }
 
+export interface GoldenJudgeEvaluation {
+  status: "NOT_RUN" | "PASSED" | "FAILED" | "ERROR";
+  correctness?: number | null;
+  groundedness?: number | null;
+  relevance?: number | null;
+  policy_compliance?: number | null;
+  reason?: string | null;
+  provider?: string | null;
+  model?: string | null;
+  prompt_version?: string | null;
+  latency_ms?: number | null;
+  input_tokens?: number | null;
+  output_tokens?: number | null;
+  independent_from_generator: boolean;
+  gate_mode: "ADVISORY" | "ENFORCED";
+  error?: string | null;
+}
+
+export interface GoldenJudgeReview {
+  verdict: "AGREE" | "DISAGREE";
+  note?: string | null;
+  reviewed_by: string;
+  reviewed_at: string;
+}
+
+export interface JudgeCalibration {
+  reviewed: number;
+  agreed: number;
+  disagreed: number;
+  agreementRate: number;
+}
+
 export interface GoldenMessage {
   role: "USER" | "ASSISTANT";
   content: string;
@@ -96,7 +128,16 @@ export interface TestLabResult {
   prompt_version_id?: string | null;
   policy_version_id?: string | null;
   citations: TestLabCitation[];
-  media: { asset_id: string; url: string; content_type: string; source_chunk_id: string; confidence: number }[];
+  media: {
+    asset_id: string;
+    url: string;
+    content_type: string;
+    source_chunk_id: string;
+    confidence: number;
+    page_number?: number | null;
+    source_locator?: string | null;
+    label?: string | null;
+  }[];
   retrieved_count: number;
   safe_chunk_count: number;
   flagged_chunk_ids: string[];
@@ -127,6 +168,7 @@ export interface GoldenCase {
   expected_document_ids: string[];
   expected_chunk_ids: string[];
   expected_policy?: GoldenPolicyExpectation | null;
+  reference_answer?: string | null;
   status: "DRAFT" | "APPROVED" | "ARCHIVED";
   created_by: string;
   created_at: string;
@@ -279,6 +321,8 @@ export interface GoldenSuiteRun {
     missingRequiredRuleCodes: string[];
     forbiddenMatchedRuleCodes: string[];
     policyViolations: string[];
+    judge?: GoldenJudgeEvaluation | null;
+    judgeReview?: GoldenJudgeReview | null;
     recallAtK?: number | null;
     reciprocalRank?: number | null;
     ndcgAtK?: number | null;
@@ -441,6 +485,24 @@ export const finAiTestLabService = {
 
   async getGoldenSuiteRun(runId: string): Promise<GoldenSuiteRun> {
     return (await apiClient.get<GoldenSuiteRun>(`/fin-ai/test-lab/golden-cases/runs/by-id/${runId}`)).data;
+  },
+
+  async submitJudgeReview(
+    runId: string,
+    goldenCaseId: string,
+    verdict: "AGREE" | "DISAGREE",
+    note?: string,
+  ): Promise<GoldenJudgeReview> {
+    return (await apiClient.post<GoldenJudgeReview>(
+      `/fin-ai/test-lab/golden-cases/runs/by-id/${runId}/results/${goldenCaseId}/judge-review`,
+      { verdict, note: note || null },
+    )).data;
+  },
+
+  async getJudgeCalibration(): Promise<JudgeCalibration> {
+    return (await apiClient.get<JudgeCalibration>(
+      "/fin-ai/test-lab/golden-cases/judge-calibration",
+    )).data;
   },
 
   async cancelGoldenSuiteRun(runId: string): Promise<GoldenSuiteRun> {

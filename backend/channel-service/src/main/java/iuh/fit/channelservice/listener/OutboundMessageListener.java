@@ -19,6 +19,7 @@ import iuh.fit.channelservice.outbound.ReactionSyncService;
 import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.service.ChannelDeliveryTracker;
+import iuh.fit.channelservice.service.ChannelKnowledgeMediaService;
 import iuh.fit.channelservice.service.FacebookService;
 import iuh.fit.channelservice.util.ChannelMessageIds;
 import iuh.fit.channelservice.util.FailureClassifier;
@@ -52,6 +53,7 @@ public class OutboundMessageListener {
     private final MessageClient messageClient;
     private final FacebookService facebookService;
     private final ReactionSyncService reactionSyncService;
+    private final ChannelKnowledgeMediaService knowledgeMediaService;
 
     @RabbitListener(queues = RabbitMQConfig.TELEGRAM_OUTBOUND_QUEUE)
     public void onMessage(String payload) {
@@ -156,15 +158,22 @@ public class OutboundMessageListener {
     }
 
     private void dispatch(MessageCreatedEvent event) {
-        if (!"AGENT".equals(event.getSenderType())) {
+        if (!"AGENT".equals(event.getSenderType()) && !"BOT".equals(event.getSenderType())) {
             return;
         }
         if (Boolean.TRUE.equals(event.getIsInternal())) {
             return;
         }
 
+        List<iuh.fit.channelservice.dto.event.MessageAttachmentEvent> attachments = new java.util.ArrayList<>();
+        if (event.getAttachments() != null) attachments.addAll(event.getAttachments());
+        attachments.addAll(knowledgeMediaService.outboundAttachments(event));
+        event.setAttachments(attachments);
+        int declaredAttachmentCount = event.getAttachmentCount() != null ? event.getAttachmentCount() : 0;
+        event.setAttachmentCount(Math.max(declaredAttachmentCount, attachments.size()));
+
         boolean hasText = event.getContent() != null && !event.getContent().isBlank();
-        boolean hasAttachments = event.getAttachmentCount() != null && event.getAttachmentCount() > 0;
+        boolean hasAttachments = event.getAttachmentCount() > 0;
         if (!hasText && !hasAttachments) {
             return;
         }

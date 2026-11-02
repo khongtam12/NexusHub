@@ -270,6 +270,15 @@ Phạm vi:
 | Chi phí | Cost/test run, cost/answer và phần trăm tiết kiệm từ cache |
 | Vận hành | Shadow disagreement rate, takeover collision count, rollback time |
 
+## Phase 6D-E update — Independent Judge
+
+Phase 6D-E now has a separately configured Judge route, versioned evaluation prompt,
+correctness/groundedness/relevance/policy-compliance scores, and model/latency/token
+evidence. An answer explicitly accepted by a reviewer becomes the Golden Case reference
+answer. Owner/Admin agreement or disagreement is stored as calibration evidence. Judge
+results remain advisory and do not affect the release gate until human calibration is
+large enough and enforcement is explicitly approved.
+
 ## 7. Definition of Done chung
 
 - Có unit test, integration test và Golden regression tương ứng.

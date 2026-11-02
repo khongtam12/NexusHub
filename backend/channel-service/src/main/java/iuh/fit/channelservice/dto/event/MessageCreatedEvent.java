@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 
 import java.util.List;
+import java.util.Map;
 
 @Getter
 @Setter
@@ -45,6 +46,9 @@ public class MessageCreatedEvent {
 
     @JsonProperty("attachments")
     private List<MessageAttachmentEvent> attachments;
+
+    @JsonProperty("payload")
+    private Map<String, Object> payload;
 
     @JsonProperty("reply")
     private MessageReplyEvent reply;

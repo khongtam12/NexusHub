@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import { Code, X, Check, Copy, UserCheck, Globe, FileCode } from "lucide-react";
 import { toast } from "@/components/ui/toast";
-import { useAuthStore } from "@/stores/auth-store";
 
 interface CodeSnippetModalProps {
   snippet: string | null;
@@ -13,20 +12,12 @@ interface CodeSnippetModalProps {
 export function CodeSnippetModal({ snippet, onClose }: CodeSnippetModalProps) {
   const [activeTab, setActiveTab] = useState<"basic" | "sdk" | "nocode">("basic");
   const [copied, setCopied] = useState(false);
-  const user = useAuthStore((state) => state.user);
 
-  const appId = user?.appId || "YOUR_APP_ID";
   if (!snippet) return null;
 
-  // Trích xuất channelId và appId từ snippet hoặc fallback
-  const channelIdMatch = snippet.match(/data-channel-id="([^"]+)"/);
-  const snippetAppIdMatch = snippet.match(/data-app-id="([^"]+)"/);
-  const channelId = channelIdMatch ? channelIdMatch[1] : "";
-  const effectiveAppId = snippetAppIdMatch ? snippetAppIdMatch[1] : appId;
-
-  const defaultAppIdSnippet = snippet.includes("data-app-id=") && snippet.includes("data-channel-id=")
-    ? snippet
-    : `<script src="http://localhost:8080/widget.js" data-app-id="${effectiveAppId}" data-channel-id="${channelId}"></script>`;
+  // The backend owns the environment-specific script and API URLs. Reuse the
+  // generated snippet instead of compiling a localhost fallback into the UI.
+  const defaultAppIdSnippet = snippet;
 
   const sdkCode = `// Gọi hàm này sau khi người dùng Đăng nhập thành công trên website của bạn:\nif (window.NexusHub) {\n  window.NexusHub('identify', {\n    name: currentUser.fullName,  // Ví dụ: "Nguyễn Văn A"\n    email: currentUser.email     // Ví dụ: "nguyenvana@gmail.com"\n  });\n}`;
 

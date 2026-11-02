@@ -8,6 +8,7 @@ from time import perf_counter
 
 import httpx
 
+from app.config.settings import settings
 from app.infrastructure.llm.prompts import VERIFY_RESPONSE_SCHEMA, VERIFY_SYSTEM_PROMPT
 from app.infrastructure.llm.errors import LLMProviderUnavailable
 from app.infrastructure.llm.providers import gemini
@@ -64,7 +65,11 @@ def get_last_call_metadata() -> LLMCallMetadata | None:
 
 
 def validate_configuration(require_keys: bool = True) -> None:
-    validate_routes(ROLE_ROUTES, require_keys=require_keys)
+    routes = {
+        role: candidates for role, candidates in ROLE_ROUTES.items()
+        if role is not Role.JUDGE or settings.judge_enabled
+    }
+    validate_routes(routes, require_keys=require_keys)
     generator = ROLE_ROUTES[Role.GENERATOR][0]
     verifier = ROLE_ROUTES[Role.VERIFIER][0]
     if generator.provider == verifier.provider:
@@ -72,11 +77,18 @@ def validate_configuration(require_keys: bool = True) -> None:
             "generator and verifier share provider=%s; independent verification is reduced",
             generator.provider.value,
         )
+    judge = ROLE_ROUTES[Role.JUDGE][0]
+    if settings.judge_enabled and judge == generator:
+        logger.warning(
+            "judge and generator share provider/model=%s/%s; judge remains advisory",
+            judge.provider.value,
+            judge.model,
+        )
     for role, routes in ROLE_ROUTES.items():
         logger.info(
             "llm route configured role=%s routes=%s",
             role.value,
-            [f"{route.provider.value}/{route.model}" for route in routes],
+            [f"{route.provider.value}/{route.model}@{route.base_url}" for route in routes],
         )
     logger.info(
         "embedding profile configured id=%s provider=%s model=%s dimension=%s collection=%s",
@@ -97,7 +109,7 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) 
         for attempt in range(1, _MAX_RETRIES_PER_PROVIDER + 1):
             started_at = perf_counter()
             try:
-                raw_result = await caller(route.model, prompt, schema)
+                raw_result = await caller(route, prompt, schema)
                 result = (
                     raw_result
                     if isinstance(raw_result, StructuredCallResult)
@@ -166,6 +178,10 @@ async def route_call(prompt: str, response_schema: dict) -> str:
     return await _structured_call_with_fallback(Role.ROUTER, prompt, response_schema)
 
 
+async def judge_call(prompt: str, response_schema: dict) -> str:
+    return await _structured_call_with_fallback(Role.JUDGE, prompt, response_schema)
+
+
 async def verify_claim(claim: str, source_text: str) -> str:
     prompt = f"{VERIFY_SYSTEM_PROMPT}\n\nCLAIM: {claim}\nNGUỒN: {source_text}"
     return await _structured_call_with_fallback(Role.VERIFIER, prompt, VERIFY_RESPONSE_SCHEMA)
@@ -176,7 +192,7 @@ async def embed_text(text: str, task_type: EmbeddingTaskType) -> list[float]:
     adapter_for(route, Capability.EMBEDDING)
     embedder = _EMBEDDERS[route.provider]
     started_at = perf_counter()
-    vector = await embedder(route.model, text, task_type)
+    vector = await embedder(route, text, task_type)
     if len(vector) != EMBEDDING_PROFILE.dimension:
         raise ValueError(
             f"Embedding dimension mismatch for profile={EMBEDDING_PROFILE.profile_id}: "
@@ -202,7 +218,7 @@ async def score_pairs(query: str, documents: list[str]) -> list[float]:
     for attempt in range(1, _MAX_RETRIES_PER_PROVIDER + 1):
         started_at = perf_counter()
         try:
-            scores = await reranker(route.model, query, documents)
+            scores = await reranker(route, query, documents)
             logger.info(
                 "rerank call succeeded provider=%s model=%s documents=%s attempt=%s latency_ms=%s",
                 route.provider.value, route.model, len(documents), attempt,

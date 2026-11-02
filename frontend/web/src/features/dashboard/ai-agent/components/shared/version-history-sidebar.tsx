@@ -56,7 +56,7 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
           <h2 className="text-sm font-bold text-[#F5F6F8] tracking-tight">{title}</h2>
         </div>
         <span className="rounded-md border border-[#242A35] bg-[#0B0D12] px-2 py-0.5 text-[11px] font-medium text-[#8B93A1]">
-          {versions.length} bản
+          {versions.length} versions
         </span>
       </div>
 
@@ -67,7 +67,7 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Tìm theo v1, note..."
+          placeholder="Search v1, note..."
           className="w-full rounded-lg border border-[#242A35] bg-[#0B0D12] pl-8.5 pr-3 py-1.5 text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none focus:border-[#343D4C] focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12] transition-colors duration-150 ease-out"
         />
       </div>
@@ -85,7 +85,7 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
                 : "text-[#8B93A1] hover:text-[#F5F6F8] hover:bg-[#191E28]/40 border border-transparent"
             }`}
           >
-            {vf === "ALL" ? "Tất cả" : vf === "PUBLISHED" ? "Live" : "Draft"}
+            {vf === "ALL" ? "All" : vf === "PUBLISHED" ? "Live" : "Draft"}
           </button>
         ))}
       </div>
@@ -93,9 +93,9 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
       {/* Versions List */}
       <div className="mt-3.5 space-y-2 max-h-150 overflow-y-auto no-scrollbar">
         {loading ? (
-          <p className="py-8 text-center text-xs text-[#8B93A1]">Đang tải lịch sử phiên bản…</p>
+          <p className="py-8 text-center text-xs text-[#8B93A1]">Loading version history…</p>
         ) : filteredVersions.length === 0 ? (
-          <p className="py-8 text-center text-xs text-[#8B93A1]">Chưa có phiên bản phù hợp.</p>
+          <p className="py-8 text-center text-xs text-[#8B93A1]">No matching versions found.</p>
         ) : (
           filteredVersions.map((version) => {
             const isSelected = selectedId === version.id;
@@ -139,7 +139,11 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
 
                   <span className="text-[10px] text-[#8B93A1]">
                     {version.created_at
-                      ? new Date(version.created_at).toLocaleDateString("vi-VN")
+                      ? new Date(version.created_at).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                        })
                       : ""}
                   </span>
                 </div>
@@ -148,12 +152,12 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
                   renderSubtitle(version)
                 ) : (
                   <p className="mt-1.5 line-clamp-2 text-xs text-[#B5BBC5] leading-relaxed">
-                    {version.note || "Không có ghi chú"}
+                    {version.note || "No audit note"}
                   </p>
                 )}
 
                 <div className="mt-2.5 flex items-center justify-between border-t border-[#242A35] pt-2 text-[11px] text-[#8B93A1]">
-                  {renderExtraMeta ? renderExtraMeta(version) : <span>Chi tiết</span>}
+                  {renderExtraMeta ? renderExtraMeta(version) : <span>Details</span>}
 
                   {/* Rollback button */}
                   {!isDraft && onRollback && (
@@ -165,10 +169,10 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
                         onRollback(version);
                       }}
                       className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-[#B5BBC5] hover:text-[#F5F6F8] font-medium transition-colors duration-150 ease-out cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
-                      title="Tạo bản nháp mới từ phiên bản này"
+                      title="Create a new draft inherited from this version"
                     >
                       <RotateCcw className="h-3 w-3" />
-                      <span>{rollingBackId === version.id ? "Đang xử lý…" : "Rollback"}</span>
+                      <span>{rollingBackId === version.id ? "Processing…" : "Rollback"}</span>
                     </button>
                   )}
                 </div>

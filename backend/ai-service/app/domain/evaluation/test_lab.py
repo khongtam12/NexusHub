@@ -70,6 +70,50 @@ class GoldenEvaluationStatus(str, Enum):
     ERROR = "ERROR"
 
 
+class JudgeEvaluationStatus(str, Enum):
+    NOT_RUN = "NOT_RUN"
+    PASSED = "PASSED"
+    FAILED = "FAILED"
+    ERROR = "ERROR"
+
+
+class JudgeGateMode(str, Enum):
+    ADVISORY = "ADVISORY"
+    ENFORCED = "ENFORCED"
+
+
+class JudgeReviewVerdict(str, Enum):
+    AGREE = "AGREE"
+    DISAGREE = "DISAGREE"
+
+
+class GoldenJudgeReview(BaseModel):
+    verdict: JudgeReviewVerdict
+    note: str | None = None
+    reviewed_by: str
+    reviewed_at: datetime
+
+
+class GoldenJudgeEvaluation(BaseModel):
+    """Versioned, reproducible LLM-as-judge evidence for one Golden Case."""
+
+    status: JudgeEvaluationStatus = JudgeEvaluationStatus.NOT_RUN
+    correctness: float | None = Field(default=None, ge=0.0, le=1.0)
+    groundedness: float | None = Field(default=None, ge=0.0, le=1.0)
+    relevance: float | None = Field(default=None, ge=0.0, le=1.0)
+    policy_compliance: float | None = Field(default=None, ge=0.0, le=1.0)
+    reason: str | None = None
+    provider: str | None = None
+    model: str | None = None
+    prompt_version: str | None = None
+    latency_ms: int | None = Field(default=None, ge=0)
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    independent_from_generator: bool = False
+    gate_mode: JudgeGateMode = JudgeGateMode.ADVISORY
+    error: str | None = None
+
+
 class GoldenSuiteRunStatus(str, Enum):
     PENDING = "PENDING"
     RUNNING = "RUNNING"
@@ -211,6 +255,7 @@ class GoldenCase(BaseModel):
     expected_document_ids: list[UUID] = Field(default_factory=list)
     expected_chunk_ids: list[UUID] = Field(default_factory=list)
     expected_policy: GoldenPolicyExpectation | None = None
+    reference_answer: str | None = None
     status: GoldenCaseStatus
     created_by: str
     created_at: datetime
@@ -273,6 +318,8 @@ class GoldenCaseEvaluation(BaseModel):
     missing_required_rule_codes: list[str] = Field(default_factory=list)
     forbidden_matched_rule_codes: list[str] = Field(default_factory=list)
     policy_violations: list[str] = Field(default_factory=list)
+    judge: GoldenJudgeEvaluation | None = None
+    judge_review: GoldenJudgeReview | None = None
     recall_at_k: float | None = None
     reciprocal_rank: float | None = None
     ndcg_at_k: float | None = None

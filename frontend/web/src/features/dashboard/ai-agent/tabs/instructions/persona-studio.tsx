@@ -26,22 +26,22 @@ export function PersonaStudio({
           </span>
           <div>
             <h2 className="text-[15px] font-bold text-[#F5F6F8] tracking-tight">
-              1. Danh xưng & Tính cách đại diện (Persona)
+              1. Identity & Tone of Voice (Persona)
             </h2>
             <p className="mt-0.5 text-xs text-[#8B93A1] leading-relaxed">
-              Định hình giọng điệu (Tone & Voice), danh xưng xưng hô và thái độ ứng xử của trợ lý
+              Define the identity, conversational tone, greeting style, and behavioral attitude of the agent
             </p>
           </div>
         </div>
 
-        <span className="text-xs text-[#8B93A1]">{persona.length} / 250 ký tự</span>
+        <span className="text-xs text-[#8B93A1]">{persona.length} / 250 characters</span>
       </div>
 
       {/* Quick Persona Presets */}
       {editable && (
         <div>
           <label className="block text-xs font-semibold text-[#8B93A1] mb-2">
-            Mẫu tính cách gợi ý (Nhấn để áp dụng nhanh):
+            Suggested Persona Presets (Click to apply):
           </label>
           <div className="flex flex-wrap gap-2">
             {PERSONA_PRESETS.map((preset, idx) => (
@@ -50,7 +50,7 @@ export function PersonaStudio({
                 type="button"
                 onClick={() => {
                   onChangePersona(preset.persona);
-                  toast.success(`Đã chọn: ${preset.label}`);
+                  toast.success(`Selected: ${preset.label}`);
                 }}
                 className={`rounded-lg border px-3 py-1.5 text-xs text-left transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2] ${
                   persona === preset.persona
@@ -74,7 +74,7 @@ export function PersonaStudio({
           onChange={(e) => onChangePersona(e.target.value)}
           rows={2}
           maxLength={250}
-          placeholder="Ví dụ: Trợ lý chăm sóc khách hàng thân thiện, nói tiếng Việt lịch sự, luôn giải thích rõ ràng và đồng cảm..."
+          placeholder="e.g. Dedicated customer support assistant, friendly, professional, empathetic, and clear..."
           className="w-full rounded-lg border border-[#242A35] bg-[#0B0D12] p-3.5 text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2] disabled:opacity-60 resize-none leading-relaxed"
         />
       </div>
