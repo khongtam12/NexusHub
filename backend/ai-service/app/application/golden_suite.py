@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 
 import httpx
 
-from app.application import baseline_regression, independent_judge, test_lab
+from app.application import baseline_regression, independent_judge, judge_enforcement, test_lab
 from app.application.evaluation.retrieval_metrics import mean, ndcg_at_k, recall_at_k, reciprocal_rank
 from app.application.pipeline.context_compiler import CORE_SYSTEM_PROMPT_VERSION
 from app.bot_version import get_active_bot_version
@@ -18,6 +18,7 @@ from app.domain.evaluation.test_lab import (
     GoldenPolicyExpectation,
     GoldenEvaluationStatus, GoldenExpectedSource, GoldenSuiteGate,
     GoldenSuiteMetrics, GoldenSuiteRun, GoldenSuiteRunStatus, GoldenSuiteSnapshot,
+    JudgeEnforcementSnapshot, JudgeEvaluationStatus, JudgeGateMode,
     TestLabOutcome, TestLabRunSpec,
 )
 from app.domain.knowledge.generations import KnowledgeGenerationStatus
@@ -185,10 +186,16 @@ async def _evaluate(
     tenant_id: UUID,
     case: GoldenCase,
     snapshot: GoldenSuiteSnapshot | None = None,
+    enforcement: JudgeEnforcementSnapshot | None = None,
 ) -> GoldenCaseEvaluation:
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
-            return await _evaluate_once(tenant_id, case, snapshot)
+            result = await _evaluate_once(tenant_id, case, snapshot)
+            if result.judge is not None and enforcement is not None:
+                result = result.model_copy(update={
+                    "judge": result.judge.model_copy(update={"gate_mode": enforcement.mode})
+                })
+            return result
         except Exception as exc:
             if attempt < MAX_ATTEMPTS and _is_retryable(exc):
                 await asyncio.sleep(0.25 * (2 ** (attempt - 1)))
@@ -214,7 +221,13 @@ def _metrics(results: list[GoldenCaseEvaluation]) -> GoldenSuiteMetrics:
     )
 
 
-def _gate(results: list[GoldenCaseEvaluation], *, final: bool) -> GoldenSuiteGate:
+def _gate(
+    results: list[GoldenCaseEvaluation],
+    *,
+    final: bool,
+    enforcement: JudgeEnforcementSnapshot | None = None,
+) -> GoldenSuiteGate:
+    enforcement = enforcement or JudgeEnforcementSnapshot()
     critical = [item for item in results if item.severity is GoldenCaseSeverity.CRITICAL]
     quality = [item for item in results if item.severity is GoldenCaseSeverity.QUALITY]
     critical_passed = sum(item.status is GoldenEvaluationStatus.PASSED for item in critical)
@@ -233,11 +246,51 @@ def _gate(results: list[GoldenCaseEvaluation], *, final: bool) -> GoldenSuiteGat
         )
     if final and quality_rate < QUALITY_MIN_PASS_RATE:
         violations.append(f"Quality pass rate must be at least {QUALITY_MIN_PASS_RATE:.0%}")
+
+    pinned_fingerprint = (
+        enforcement.pinned_profile.route_fingerprint
+        if enforcement.pinned_profile else None
+    )
+    judge_evaluated = 0
+    judge_passed = 0
+    judge_failed = 0
+    judge_unavailable = 0
+    judge_profile_mismatches = 0
+    for item in results:
+        judge_evaluated += 1
+        judge = item.judge
+        actual_fingerprint = (
+            judge.profile.route_fingerprint if judge and judge.profile else None
+        )
+        if pinned_fingerprint and actual_fingerprint != pinned_fingerprint:
+            judge_profile_mismatches += 1
+            continue
+        if judge and judge.status is JudgeEvaluationStatus.PASSED:
+            judge_passed += 1
+        elif judge and judge.status is JudgeEvaluationStatus.FAILED:
+            judge_failed += 1
+        else:
+            judge_unavailable += 1
+    judge_would_block = judge_failed + judge_unavailable + judge_profile_mismatches
+    if final and enforcement.mode is JudgeGateMode.ENFORCED and judge_would_block:
+        violations.append(
+            "Independent Judge blocked release: "
+            f"{judge_failed} failed, {judge_unavailable} unavailable, "
+            f"{judge_profile_mismatches} profile mismatch"
+        )
     return GoldenSuiteGate(
         passed=final and not violations, critical_total=len(critical),
         critical_passed=critical_passed, quality_total=len(quality),
         quality_passed=quality_passed, quality_pass_rate=quality_rate,
-        quality_min_pass_rate=QUALITY_MIN_PASS_RATE, violations=violations,
+        quality_min_pass_rate=QUALITY_MIN_PASS_RATE,
+        judge_mode=enforcement.mode,
+        judge_evaluated=judge_evaluated,
+        judge_passed=judge_passed,
+        judge_failed=judge_failed,
+        judge_unavailable=judge_unavailable,
+        judge_profile_mismatches=judge_profile_mismatches,
+        judge_would_block=judge_would_block,
+        violations=violations,
     )
 
 
@@ -249,7 +302,11 @@ def _with_progress(run: GoldenSuiteRun, results: list[GoldenCaseEvaluation], **u
         "errored": sum(item.status is GoldenEvaluationStatus.ERROR for item in results),
         "metrics": _metrics(results), **updates,
     }
-    values["gate"] = _gate(results, final=values.get("status") is GoldenSuiteRunStatus.COMPLETED)
+    values["gate"] = _gate(
+        results,
+        final=values.get("status") is GoldenSuiteRunStatus.COMPLETED,
+        enforcement=run.judge_enforcement,
+    )
     return run.model_copy(update=values)
 
 
@@ -331,6 +388,7 @@ async def prepare(
         total=len(cases), passed=0, failed=0, errored=0,
         status=GoldenSuiteRunStatus.PENDING,
         snapshot=snapshot,
+        judge_enforcement=await judge_enforcement.snapshot(tenant_id, bot_version_id),
         case_ids=[case.id for case in cases],
         created_by=actor, created_at=_now(),
     )
@@ -364,7 +422,9 @@ async def execute(run: GoldenSuiteRun, cases: list[GoldenCase]) -> GoldenSuiteRu
 
     async def bounded(case: GoldenCase) -> GoldenCaseEvaluation:
         async with semaphore:
-            return await _evaluate(run.tenant_id, case, run.snapshot)
+            return await _evaluate(
+                run.tenant_id, case, run.snapshot, run.judge_enforcement,
+            )
 
     results: list[GoldenCaseEvaluation] = list(run.results)
     completed_case_ids = {item.golden_case_id for item in results}

@@ -79,7 +79,16 @@ class JudgeEvaluationStatus(str, Enum):
 
 class JudgeGateMode(str, Enum):
     ADVISORY = "ADVISORY"
+    SHADOW_ENFORCED = "SHADOW_ENFORCED"
     ENFORCED = "ENFORCED"
+
+
+class JudgeEvaluationErrorCode(str, Enum):
+    PROVIDER_UNAVAILABLE = "PROVIDER_UNAVAILABLE"
+    INVALID_RESPONSE = "INVALID_RESPONSE"
+    TIMEOUT = "TIMEOUT"
+    CONFIGURATION_ERROR = "CONFIGURATION_ERROR"
+    UNKNOWN = "UNKNOWN"
 
 
 class JudgeReviewVerdict(str, Enum):
@@ -87,39 +96,19 @@ class JudgeReviewVerdict(str, Enum):
     DISAGREE = "DISAGREE"
 
 
-class GoldenJudgeReview(BaseModel):
-    verdict: JudgeReviewVerdict
-    note: str | None = None
-    reviewed_by: str
-    reviewed_at: datetime
+class HumanJudgeDecision(str, Enum):
+    PASS = "PASS"
+    FAIL = "FAIL"
+    UNSURE = "UNSURE"
 
 
-class GoldenJudgeEvaluation(BaseModel):
-    """Versioned, reproducible LLM-as-judge evidence for one Golden Case."""
-
-    status: JudgeEvaluationStatus = JudgeEvaluationStatus.NOT_RUN
-    correctness: float | None = Field(default=None, ge=0.0, le=1.0)
-    groundedness: float | None = Field(default=None, ge=0.0, le=1.0)
-    relevance: float | None = Field(default=None, ge=0.0, le=1.0)
-    policy_compliance: float | None = Field(default=None, ge=0.0, le=1.0)
-    reason: str | None = None
-    provider: str | None = None
-    model: str | None = None
-    prompt_version: str | None = None
-    latency_ms: int | None = Field(default=None, ge=0)
-    input_tokens: int | None = Field(default=None, ge=0)
-    output_tokens: int | None = Field(default=None, ge=0)
-    independent_from_generator: bool = False
-    gate_mode: JudgeGateMode = JudgeGateMode.ADVISORY
-    error: str | None = None
-
-
-class GoldenSuiteRunStatus(str, Enum):
-    PENDING = "PENDING"
-    RUNNING = "RUNNING"
-    COMPLETED = "COMPLETED"
-    FAILED = "FAILED"
-    CANCELLED = "CANCELLED"
+class JudgeDisagreementReason(str, Enum):
+    FALSE_PASS = "FALSE_PASS"
+    FALSE_FAIL = "FALSE_FAIL"
+    WRONG_GROUNDEDNESS = "WRONG_GROUNDEDNESS"
+    WRONG_POLICY_ASSESSMENT = "WRONG_POLICY_ASSESSMENT"
+    INCOMPLETE_REFERENCE = "INCOMPLETE_REFERENCE"
+    OTHER = "OTHER"
 
 
 class GoldenCaseCategory(str, Enum):
@@ -137,6 +126,128 @@ class GoldenCaseSeverity(str, Enum):
     CRITICAL = "CRITICAL"
     QUALITY = "QUALITY"
     EXPERIMENTAL = "EXPERIMENTAL"
+
+
+class JudgeProfileSnapshot(BaseModel):
+
+    provider: str
+    model: str
+    base_url_fingerprint: str
+    prompt_version: str
+    prompt_hash: str
+    pass_threshold: float = Field(ge=0.0, le=1.0)
+    route_fingerprint: str
+
+
+class JudgeEnforcementSnapshot(BaseModel):
+    mode: JudgeGateMode = JudgeGateMode.ADVISORY
+    pinned_profile: JudgeProfileSnapshot | None = None
+    activated_at: datetime | None = None
+
+
+class JudgeEnforcementConfig(BaseModel):
+    id: UUID
+    tenant_id: UUID
+    bot_version_id: UUID
+    mode: JudgeGateMode = JudgeGateMode.ADVISORY
+    pinned_profile: JudgeProfileSnapshot | None = None
+    shadow_started_at: datetime | None = None
+    updated_by: str
+    updated_at: datetime
+    reason: str
+
+    def snapshot(self) -> JudgeEnforcementSnapshot:
+        return JudgeEnforcementSnapshot(
+            mode=self.mode,
+            pinned_profile=self.pinned_profile,
+            activated_at=self.shadow_started_at,
+        )
+
+
+class JudgeEnforcementAudit(BaseModel):
+    id: UUID
+    tenant_id: UUID
+    bot_version_id: UUID
+    previous_mode: JudgeGateMode
+    new_mode: JudgeGateMode
+    previous_profile_fingerprint: str | None = None
+    new_profile_fingerprint: str | None = None
+    reason: str
+    changed_by: str
+    changed_at: datetime
+
+
+class JudgeShadowEvidence(BaseModel):
+    completed_runs: int = 0
+    evaluated_cases: int = 0
+    would_block_cases: int = 0
+    unavailable_cases: int = 0
+    profile_mismatch_cases: int = 0
+    provider_error_rate: float = 0.0
+    minimum_runs: int = 3
+    maximum_provider_error_rate: float = 0.05
+
+
+class JudgeEnforcementReadiness(BaseModel):
+    config: JudgeEnforcementConfig | None = None
+    effective_mode: JudgeGateMode = JudgeGateMode.ADVISORY
+    current_profile: JudgeProfileSnapshot
+    profile_matches: bool = True
+    calibration_eligible: bool = False
+    shadow_evidence: JudgeShadowEvidence = Field(default_factory=JudgeShadowEvidence)
+    can_start_shadow: bool = False
+    can_enforce: bool = False
+    reasons: list[str] = Field(default_factory=list)
+
+
+class GoldenJudgeReview(BaseModel):
+    # verdict remains optional for documents written by the original Agree/Disagree UI.
+    verdict: JudgeReviewVerdict | None = None
+    human_decision: HumanJudgeDecision | None = None
+    judge_decision: JudgeEvaluationStatus | None = None
+    agreed: bool | None = None
+    disagreement_reason: JudgeDisagreementReason | None = None
+    note: str | None = None
+    judge_profile: JudgeProfileSnapshot | None = None
+    judge_profile_fingerprint: str | None = None
+    judge_prompt_version: str | None = None
+    judge_provider: str | None = None
+    judge_model: str | None = None
+    golden_case_category: GoldenCaseCategory | None = None
+    golden_case_severity: GoldenCaseSeverity | None = None
+    independent_from_generator: bool | None = None
+    reviewed_by: str
+    reviewed_at: datetime
+
+
+class GoldenJudgeEvaluation(BaseModel):
+    """Versioned, reproducible LLM-as-judge evidence for one Golden Case."""
+
+    status: JudgeEvaluationStatus = JudgeEvaluationStatus.NOT_RUN
+    correctness: float | None = Field(default=None, ge=0.0, le=1.0)
+    groundedness: float | None = Field(default=None, ge=0.0, le=1.0)
+    relevance: float | None = Field(default=None, ge=0.0, le=1.0)
+    policy_compliance: float | None = Field(default=None, ge=0.0, le=1.0)
+    reason: str | None = None
+    provider: str | None = None
+    model: str | None = None
+    prompt_version: str | None = None
+    profile: JudgeProfileSnapshot | None = None
+    latency_ms: int | None = Field(default=None, ge=0)
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    independent_from_generator: bool = False
+    gate_mode: JudgeGateMode = JudgeGateMode.ADVISORY
+    error_code: JudgeEvaluationErrorCode | None = None
+    error: str | None = None
+
+
+class GoldenSuiteRunStatus(str, Enum):
+    PENDING = "PENDING"
+    RUNNING = "RUNNING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    CANCELLED = "CANCELLED"
 
 
 class TestLabRunSpec(BaseModel):
@@ -370,6 +481,13 @@ class GoldenSuiteGate(BaseModel):
     quality_passed: int = 0
     quality_pass_rate: float = 0.0
     quality_min_pass_rate: float = 0.9
+    judge_mode: JudgeGateMode = JudgeGateMode.ADVISORY
+    judge_evaluated: int = 0
+    judge_passed: int = 0
+    judge_failed: int = 0
+    judge_unavailable: int = 0
+    judge_profile_mismatches: int = 0
+    judge_would_block: int = 0
     violations: list[str] = Field(default_factory=list)
 
 
@@ -428,6 +546,9 @@ class GoldenSuiteRun(BaseModel):
     metrics: GoldenSuiteMetrics = Field(default_factory=GoldenSuiteMetrics)
     gate: GoldenSuiteGate = Field(default_factory=GoldenSuiteGate)
     regression: GoldenSuiteRegression | None = None
+    judge_enforcement: JudgeEnforcementSnapshot = Field(
+        default_factory=JudgeEnforcementSnapshot
+    )
     snapshot: GoldenSuiteSnapshot | None = None
     case_ids: list[UUID] = Field(default_factory=list)
     attempt: int = 0

@@ -16,6 +16,7 @@ from app.infrastructure.llm.gateway import (
     _to_gemini_schema,
 )
 from app.infrastructure.llm.registry import Capability, adapter_for
+from app.infrastructure.llm.fingerprints import base_url_fingerprint
 from app.infrastructure.llm.routing import ModelRoute, build_embedding_profile, build_role_routes
 from app.infrastructure.llm.types import EmbeddingTaskType
 from app.infrastructure.llm.types import StructuredCallResult
@@ -296,10 +297,13 @@ async def test_transient_error_retries_then_uses_configured_fallback(monkeypatch
     async def fallback(model, prompt, schema):
         return '{"ok": true}'
 
+    fallback_route = ModelRoute(
+        Provider.OPENAI, "gpt-test", "https://fallback.example/v1", "secret-a"
+    )
     monkeypatch.setitem(
         gateway.ROLE_ROUTES,
         Role.ROUTER,
-        (ModelRoute(Provider.GEMINI, "gemini-test"), ModelRoute(Provider.OPENAI, "gpt-test")),
+        (ModelRoute(Provider.GEMINI, "gemini-test"), fallback_route),
     )
     monkeypatch.setitem(gateway._CALLERS, Provider.GEMINI, unavailable)
     monkeypatch.setitem(gateway._CALLERS, Provider.OPENAI, fallback)
@@ -310,6 +314,19 @@ async def test_transient_error_retries_then_uses_configured_fallback(monkeypatch
     assert metadata is not None
     assert metadata.provider == Provider.OPENAI
     assert metadata.model == "gpt-test"
+    assert metadata.base_url_fingerprint == base_url_fingerprint(fallback_route)
+
+
+def test_base_url_fingerprint_never_depends_on_api_key():
+    first = ModelRoute(
+        Provider.OPENAI, "judge", "https://Proxy.Example/v1/", "first-secret"
+    )
+    second = ModelRoute(
+        Provider.OPENAI, "judge", "https://proxy.example/v1", "second-secret"
+    )
+
+    assert base_url_fingerprint(first) == base_url_fingerprint(second)
+    assert "first-secret" not in base_url_fingerprint(first)
 
 
 async def test_exhausted_transient_routes_raise_provider_unavailable(monkeypatch):

@@ -14,6 +14,13 @@ from app.domain.evaluation.test_lab import (
     GoldenCaseStatus,
     GoldenPolicyExpectation,
     GoldenJudgeReview,
+    HumanJudgeDecision,
+    JudgeDisagreementReason,
+    JudgeEvaluationStatus,
+    JudgeEnforcementAudit,
+    JudgeEnforcementConfig,
+    JudgeGateMode,
+    JudgeProfileSnapshot,
     JudgeReviewVerdict,
     PolicyAssertionAction,
     GoldenExpectedSource,
@@ -38,6 +45,45 @@ _suite_baselines = _db.get_collection("golden_suite_baselines")
 _suite_baseline_audit = _db.get_collection("golden_suite_baseline_audit")
 _golden_audit = _db.get_collection("golden_case_audit")
 _judge_reviews = _db.get_collection("golden_judge_reviews")
+_judge_review_audit = _db.get_collection("golden_judge_review_audit")
+_judge_enforcement_configs = _db.get_collection("judge_enforcement_configs")
+_judge_enforcement_audit = _db.get_collection("judge_enforcement_audit")
+
+
+class JudgeReviewNotAllowedError(RuntimeError):
+    pass
+
+
+def _resolve_human_review(
+    judge_status: JudgeEvaluationStatus,
+    human_decision: HumanJudgeDecision | None,
+    legacy_verdict: JudgeReviewVerdict | None,
+    disagreement_reason: JudgeDisagreementReason | None,
+) -> tuple[
+    HumanJudgeDecision, JudgeReviewVerdict | None, bool | None,
+    JudgeDisagreementReason | None,
+]:
+    judge_passed = judge_status is JudgeEvaluationStatus.PASSED
+    if human_decision is None:
+        if legacy_verdict is None:
+            raise JudgeReviewNotAllowedError("A human decision is required")
+        human_decision = (
+            HumanJudgeDecision.PASS
+            if (legacy_verdict is JudgeReviewVerdict.AGREE) == judge_passed
+            else HumanJudgeDecision.FAIL
+        )
+    if human_decision is HumanJudgeDecision.UNSURE:
+        return human_decision, None, None, None
+
+    agreed = (human_decision is HumanJudgeDecision.PASS) == judge_passed
+    verdict = JudgeReviewVerdict.AGREE if agreed else JudgeReviewVerdict.DISAGREE
+    reason = None
+    if not agreed:
+        reason = disagreement_reason or (
+            JudgeDisagreementReason.FALSE_PASS
+            if judge_passed else JudgeDisagreementReason.FALSE_FAIL
+        )
+    return human_decision, verdict, agreed, reason
 
 
 def _now() -> datetime:
@@ -72,6 +118,18 @@ def _suite_baseline_audit_model(document: dict) -> GoldenSuiteBaselineAudit:
     payload = dict(document)
     payload.pop("_id", None)
     return GoldenSuiteBaselineAudit.model_validate(payload)
+
+
+def _judge_enforcement_config_model(document: dict) -> JudgeEnforcementConfig:
+    payload = dict(document)
+    payload.pop("_id", None)
+    return JudgeEnforcementConfig.model_validate(payload)
+
+
+def _judge_enforcement_audit_model(document: dict) -> JudgeEnforcementAudit:
+    payload = dict(document)
+    payload.pop("_id", None)
+    return JudgeEnforcementAudit.model_validate(payload)
 
 
 def _policy_expectation_from_result(result: TestLabResult) -> GoldenPolicyExpectation | None:
@@ -143,33 +201,95 @@ async def ensure_indexes() -> None:
     await _judge_reviews.create_index(
         [("tenant_id", ASCENDING), ("reviewed_at", DESCENDING)]
     )
+    await _judge_reviews.create_index([
+        ("tenant_id", ASCENDING), ("bot_version_id", ASCENDING),
+        ("judge_profile_fingerprint", ASCENDING), ("reviewed_at", DESCENDING),
+    ])
+    await _judge_review_audit.create_index([
+        ("tenant_id", ASCENDING), ("bot_version_id", ASCENDING),
+        ("run_id", ASCENDING), ("golden_case_id", ASCENDING),
+        ("changed_at", DESCENDING),
+    ])
+    await _judge_enforcement_configs.create_index(
+        [("tenant_id", ASCENDING), ("bot_version_id", ASCENDING)],
+        unique=True,
+    )
+    await _judge_enforcement_audit.create_index([
+        ("tenant_id", ASCENDING), ("bot_version_id", ASCENDING),
+        ("changed_at", DESCENDING),
+    ])
 
 
 async def save_judge_review(
     *, tenant_id: UUID, bot_version_id: UUID, run_id: UUID,
-    golden_case_id: UUID, verdict: JudgeReviewVerdict,
+    golden_case_id: UUID, human_decision: HumanJudgeDecision | None,
+    verdict: JudgeReviewVerdict | None, disagreement_reason: JudgeDisagreementReason | None,
     note: str | None, actor: str,
 ) -> GoldenJudgeReview | None:
-    run = await _suite_runs.find_one({
+    document = await _suite_runs.find_one({
         "id": str(run_id), "tenant_id": str(tenant_id),
         "bot_version_id": str(bot_version_id),
         "results.golden_case_id": str(golden_case_id),
-    }, projection={"_id": 1})
-    if run is None:
+    })
+    if document is None:
         return None
+    run = _suite_run_model(document)
+    evaluation = next(
+        (item for item in run.results if item.golden_case_id == golden_case_id), None,
+    )
+    if evaluation is None:
+        return None
+    judge = evaluation.judge
+    if judge is None or judge.status not in {
+        JudgeEvaluationStatus.PASSED, JudgeEvaluationStatus.FAILED,
+    }:
+        raise JudgeReviewNotAllowedError(
+            "Only a completed PASSED or FAILED Judge result can be calibrated"
+        )
+
+    human_decision, derived_verdict, agreed, derived_reason = _resolve_human_review(
+        judge.status, human_decision, verdict, disagreement_reason,
+    )
+
+    profile = judge.profile
     review = GoldenJudgeReview(
-        verdict=verdict, note=note.strip() if note else None,
+        verdict=derived_verdict,
+        human_decision=human_decision,
+        judge_decision=judge.status,
+        agreed=agreed,
+        disagreement_reason=derived_reason,
+        note=note.strip() if note else None,
+        judge_profile=profile,
+        judge_profile_fingerprint=profile.route_fingerprint if profile else None,
+        judge_prompt_version=(profile.prompt_version if profile else judge.prompt_version),
+        judge_provider=(profile.provider if profile else judge.provider),
+        judge_model=(profile.model if profile else judge.model),
+        golden_case_category=evaluation.category,
+        golden_case_severity=evaluation.severity,
+        independent_from_generator=judge.independent_from_generator,
         reviewed_by=actor, reviewed_at=_now(),
     )
     identity = {
         "tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id),
         "run_id": str(run_id), "golden_case_id": str(golden_case_id),
     }
+    previous = await _judge_reviews.find_one(identity)
     await _judge_reviews.update_one(
         identity,
         {"$set": {**identity, **review.model_dump(mode="json")}},
         upsert=True,
     )
+    await _judge_review_audit.insert_one({
+        "id": str(uuid4()), **identity,
+        "action": "CREATED" if previous is None else "UPDATED",
+        "previous_review": (
+            {key: value for key, value in previous.items() if key != "_id"}
+            if previous else None
+        ),
+        "new_review": review.model_dump(mode="json"),
+        "changed_by": actor,
+        "changed_at": _now(),
+    })
     await _suite_runs.update_one(
         {"id": str(run_id), "tenant_id": str(tenant_id),
          "bot_version_id": str(bot_version_id)},
@@ -179,26 +299,120 @@ async def save_judge_review(
     return review
 
 
-async def judge_calibration(tenant_id: UUID, bot_version_id: UUID) -> dict[str, float | int]:
+async def judge_calibration(
+    tenant_id: UUID, bot_version_id: UUID, profile_fingerprint: str,
+) -> dict:
+    match = {
+        "tenant_id": str(tenant_id),
+        "bot_version_id": str(bot_version_id),
+        "judge_profile_fingerprint": profile_fingerprint,
+    }
     pipeline = [
-        {"$match": {"tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id)}},
-        {"$group": {
-            "_id": None,
-            "reviewed": {"$sum": 1},
-            "agreed": {"$sum": {"$cond": [{"$eq": ["$verdict", "AGREE"]}, 1, 0]}},
-            "disagreed": {"$sum": {"$cond": [{"$eq": ["$verdict", "DISAGREE"]}, 1, 0]}},
+        {"$match": match},
+        {"$facet": {
+            "summary": [{"$group": {
+                "_id": None,
+                "profile": {"$first": "$judge_profile"},
+                "total_reviews": {"$sum": 1},
+                "reviewed": {"$sum": {"$cond": [
+                    {"$in": ["$human_decision", ["PASS", "FAIL"]]}, 1, 0,
+                ]}},
+                "agreed": {"$sum": {"$cond": [{"$eq": ["$agreed", True]}, 1, 0]}},
+                "disagreed": {"$sum": {"$cond": [{"$eq": ["$agreed", False]}, 1, 0]}},
+                "unsure": {"$sum": {"$cond": [
+                    {"$eq": ["$human_decision", "UNSURE"]}, 1, 0,
+                ]}},
+                "false_passes": {"$sum": {"$cond": [
+                    {"$eq": ["$disagreement_reason", "FALSE_PASS"]}, 1, 0,
+                ]}},
+                "false_fails": {"$sum": {"$cond": [
+                    {"$eq": ["$disagreement_reason", "FALSE_FAIL"]}, 1, 0,
+                ]}},
+                "critical_reviewed": {"$sum": {"$cond": [{"$and": [
+                    {"$eq": ["$golden_case_severity", "CRITICAL"]},
+                    {"$in": ["$human_decision", ["PASS", "FAIL"]]},
+                ]}, 1, 0]}},
+                "critical_false_passes": {"$sum": {"$cond": [{"$and": [
+                    {"$eq": ["$golden_case_severity", "CRITICAL"]},
+                    {"$eq": ["$disagreement_reason", "FALSE_PASS"]},
+                ]}, 1, 0]}},
+                "independent_reviewed": {"$sum": {"$cond": [{"$and": [
+                    {"$eq": ["$independent_from_generator", True]},
+                    {"$in": ["$human_decision", ["PASS", "FAIL"]]},
+                ]}, 1, 0]}},
+            }}],
+            "categories": [
+                {"$match": {"human_decision": {"$in": ["PASS", "FAIL"]}}},
+                {"$group": {"_id": "$golden_case_category", "count": {"$sum": 1}}},
+            ],
         }},
     ]
     cursor = await _judge_reviews.aggregate(pipeline)
     rows = await cursor.to_list(length=1)
-    row = rows[0] if rows else {"reviewed": 0, "agreed": 0, "disagreed": 0}
-    reviewed = int(row["reviewed"])
-    agreed = int(row["agreed"])
+    facets = rows[0] if rows else {"summary": [], "categories": []}
+    summary = facets.get("summary", [])
+    row = summary[0] if summary else {}
+    category_counts = {
+        str(item["_id"]): int(item["count"])
+        for item in facets.get("categories", []) if item.get("_id")
+    }
+    total_reviews = int(row.get("total_reviews", 0))
+    reviewed = int(row.get("reviewed", 0))
+    agreed = int(row.get("agreed", 0))
+    disagreed = int(row.get("disagreed", 0))
+    unsure = int(row.get("unsure", 0))
+    false_passes = int(row.get("false_passes", 0))
+    false_fails = int(row.get("false_fails", 0))
+    critical_reviewed = int(row.get("critical_reviewed", 0))
+    critical_false_passes = int(row.get("critical_false_passes", 0))
+    independent_reviewed = int(row.get("independent_reviewed", 0))
+    agreement_rate = agreed / reviewed if reviewed else 0.0
+    required_categories = [
+        item.strip().upper()
+        for item in settings.judge_calibration_required_categories.split(",")
+        if item.strip()
+    ]
+    reasons: list[str] = []
+    if reviewed < settings.judge_calibration_min_reviews:
+        reasons.append(
+            f"At least {settings.judge_calibration_min_reviews} decisive reviews are required"
+        )
+    if agreement_rate < settings.judge_calibration_min_agreement:
+        reasons.append(
+            f"Agreement rate must be at least {settings.judge_calibration_min_agreement:.0%}"
+        )
+    if critical_reviewed < settings.judge_calibration_min_critical_reviews:
+        reasons.append(
+            "At least "
+            f"{settings.judge_calibration_min_critical_reviews} critical reviews are required"
+        )
+    if critical_false_passes:
+        reasons.append("Critical false-pass count must be zero")
+    if independent_reviewed != reviewed:
+        reasons.append("All decisive reviews must use a Judge route independent from Generator")
+    missing_categories = [item for item in required_categories if not category_counts.get(item)]
+    if missing_categories:
+        reasons.append("Missing required categories: " + ", ".join(missing_categories))
     return {
+        "profile": row.get("profile"),
+        "total_reviews": total_reviews,
         "reviewed": reviewed,
         "agreed": agreed,
-        "disagreed": int(row["disagreed"]),
-        "agreement_rate": agreed / reviewed if reviewed else 0.0,
+        "disagreed": disagreed,
+        "unsure": unsure,
+        "agreement_rate": agreement_rate,
+        "false_passes": false_passes,
+        "false_fails": false_fails,
+        "critical_reviewed": critical_reviewed,
+        "critical_false_passes": critical_false_passes,
+        "independent_reviewed": independent_reviewed,
+        "minimum_reviews": settings.judge_calibration_min_reviews,
+        "minimum_critical_reviews": settings.judge_calibration_min_critical_reviews,
+        "minimum_agreement_rate": settings.judge_calibration_min_agreement,
+        "category_counts": category_counts,
+        "required_categories": required_categories,
+        "eligible_for_enforcement": not reasons,
+        "ineligibility_reasons": reasons,
     }
 
 
@@ -765,6 +979,97 @@ async def latest_suite_run(tenant_id: UUID, bot_version_id: UUID) -> GoldenSuite
         sort=[("created_at", DESCENDING)],
     )
     return _suite_run_model(document) if document else None
+
+
+async def get_judge_enforcement_config(
+    tenant_id: UUID,
+    bot_version_id: UUID,
+) -> JudgeEnforcementConfig | None:
+    document = await _judge_enforcement_configs.find_one({
+        "tenant_id": str(tenant_id),
+        "bot_version_id": str(bot_version_id),
+    })
+    return _judge_enforcement_config_model(document) if document else None
+
+
+async def transition_judge_enforcement(
+    config: JudgeEnforcementConfig,
+    *,
+    expected_mode: JudgeGateMode,
+) -> JudgeEnforcementConfig | None:
+    """Atomically move the tenant Judge policy and append immutable audit evidence."""
+    identity = {
+        "tenant_id": str(config.tenant_id),
+        "bot_version_id": str(config.bot_version_id),
+    }
+    previous = await _judge_enforcement_configs.find_one(identity)
+    previous_mode = JudgeGateMode(
+        previous.get("mode", JudgeGateMode.ADVISORY.value)
+        if previous else JudgeGateMode.ADVISORY.value
+    )
+    if previous_mode is not expected_mode:
+        return None
+
+    query = {
+        **identity,
+        **({"mode": expected_mode.value} if previous else {"$or": [
+            {"mode": {"$exists": False}}, {"mode": JudgeGateMode.ADVISORY.value},
+        ]}),
+    }
+    document = await _judge_enforcement_configs.find_one_and_replace(
+        query,
+        config.model_dump(mode="json", exclude_none=True),
+        upsert=previous is None,
+        return_document=ReturnDocument.AFTER,
+    )
+    if document is None:
+        return None
+
+    previous_profile = (previous or {}).get("pinned_profile") or {}
+    new_profile = config.pinned_profile
+    audit = JudgeEnforcementAudit(
+        id=uuid4(),
+        tenant_id=config.tenant_id,
+        bot_version_id=config.bot_version_id,
+        previous_mode=previous_mode,
+        new_mode=config.mode,
+        previous_profile_fingerprint=previous_profile.get("route_fingerprint"),
+        new_profile_fingerprint=(new_profile.route_fingerprint if new_profile else None),
+        reason=config.reason,
+        changed_by=config.updated_by,
+        changed_at=config.updated_at,
+    )
+    await _judge_enforcement_audit.insert_one(audit.model_dump(mode="json"))
+    return _judge_enforcement_config_model(document)
+
+
+async def list_judge_enforcement_audit(
+    tenant_id: UUID,
+    bot_version_id: UUID,
+    *,
+    limit: int = 50,
+) -> list[JudgeEnforcementAudit]:
+    cursor = _judge_enforcement_audit.find({
+        "tenant_id": str(tenant_id),
+        "bot_version_id": str(bot_version_id),
+    }).sort("changed_at", DESCENDING).limit(limit)
+    return [_judge_enforcement_audit_model(document) async for document in cursor]
+
+
+async def judge_shadow_run_documents(
+    tenant_id: UUID,
+    bot_version_id: UUID,
+    *,
+    since: datetime,
+) -> list[dict]:
+    cursor = _suite_runs.find({
+        "tenant_id": str(tenant_id),
+        "bot_version_id": str(bot_version_id),
+        "status": GoldenSuiteRunStatus.COMPLETED.value,
+        "completed_at": {"$gte": since.isoformat()},
+        "judge_enforcement.mode": JudgeGateMode.SHADOW_ENFORCED.value,
+    }, projection={"gate": 1, "completed_at": 1})
+    return [document async for document in cursor]
 
 
 async def get_suite_baseline(

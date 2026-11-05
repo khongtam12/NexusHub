@@ -225,3 +225,59 @@ Owner/Admin feedback is stored in `golden_judge_reviews` and mirrored onto the s
 result for UI display. The calibration endpoint reports reviewed/agreed/disagreed and
 agreement rate. Judge evidence must remain advisory until enough human-labelled cases
 have been collected and an explicit enforcement threshold is approved.
+
+### Phase 6D-E1: versioned Judge evidence
+
+Judge evidence now snapshots a non-secret profile containing the provider, model,
+base-URL fingerprint, prompt version/hash, pass threshold, and a stable route
+fingerprint. The fingerprint deliberately excludes API keys. The successful primary
+or fallback route is taken from per-task LLM call metadata, so an evaluation remains
+attributable even when failover occurs.
+
+The Judge prompt lives in a versioned module. Its immutable instructions have a stable
+SHA-256 hash, while per-case conversation, candidate answer, retrieved sources, and
+policy decisions remain dynamic untrusted blocks. Provider failures and invalid model
+responses are classified with stable error codes (`PROVIDER_UNAVAILABLE`, `TIMEOUT`,
+`INVALID_RESPONSE`, `CONFIGURATION_ERROR`, or `UNKNOWN`) instead of requiring consumers
+to parse exception text. Existing MongoDB runs remain readable because the new profile
+and error-code fields are optional.
+
+### Phase 6D-E2: profile-scoped human calibration
+
+Human calibration now records an independent `PASS`, `FAIL`, or `UNSURE` decision
+instead of asking whether the reviewer agrees with a visible Judge result. Test Lab
+hides the Judge verdict, scores, explanation, route, and profile until the human
+decision is saved. This blind-review flow avoids anchoring the reviewer to the model.
+
+Each decisive review snapshots the Judge decision and profile fingerprint, Golden
+Case category/severity, route independence, reviewer, and timestamp. A disagreement
+is classified as a false pass, false fail, wrong grounding assessment, wrong policy
+assessment, incomplete reference, or another explicit reason. Every replacement is
+also appended to `golden_judge_review_audit`; the current review remains queryable in
+`golden_judge_reviews`.
+
+Calibration is computed for one exact Judge profile fingerprint. It requires the
+configured minimum total and critical reviews, agreement threshold, required category
+coverage, no false pass/fail on critical cases, and an independent Judge route. Old
+reviews without a matching fingerprint are intentionally excluded. Meeting these
+conditions only marks the profile eligible for a later enforcement decision; Judge
+results remain advisory in Phase 6D-E2.
+
+### Phase 6D-E3: audited Judge promotion
+
+Judge release behavior is tenant-scoped and can only move through the sequence
+`ADVISORY` -> `SHADOW_ENFORCED` -> `ENFORCED`. Shadow records the number of cases the
+Judge would block, provider errors, and pinned-profile mismatches without changing the
+deterministic gate. Enforced mode fails closed when a Judge result fails, is unavailable,
+or no longer matches the calibrated profile.
+
+Only the workspace Owner can promote or roll back. Starting Shadow requires an eligible
+calibration for the exact current profile. Enforcement additionally requires enough
+completed Shadow runs and a provider error rate below the configured limit. Every
+transition requires a reason and is appended to `judge_enforcement_audit`. Rollback to
+Advisory is immediate.
+
+Each Golden Suite snapshots the selected mode and pinned profile in
+`judge_enforcement`, so a control-plane change cannot alter a queued or running job.
+The operational thresholds are `JUDGE_SHADOW_MIN_RUNS` (default `3`) and
+`JUDGE_SHADOW_MAX_PROVIDER_ERROR_RATE` (default `0.05`).

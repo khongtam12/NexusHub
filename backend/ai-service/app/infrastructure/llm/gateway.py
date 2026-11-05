@@ -11,6 +11,7 @@ import httpx
 from app.config.settings import settings
 from app.infrastructure.llm.prompts import VERIFY_RESPONSE_SCHEMA, VERIFY_SYSTEM_PROMPT
 from app.infrastructure.llm.errors import LLMProviderUnavailable
+from app.infrastructure.llm.fingerprints import base_url_fingerprint
 from app.infrastructure.llm.providers import gemini
 from app.infrastructure.llm.registry import (
     ROLE_CAPABILITY,
@@ -32,6 +33,7 @@ class LLMCallMetadata:
     role: Role
     provider: Provider
     model: str
+    base_url_fingerprint: str | None = None
     input_tokens: int | None = None
     output_tokens: int | None = None
 
@@ -108,6 +110,16 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) 
         caller = _CALLERS[route.provider]
         for attempt in range(1, _MAX_RETRIES_PER_PROVIDER + 1):
             started_at = perf_counter()
+            # Record the attempted route before I/O so callers can persist which
+            # primary/fallback route actually failed, without exposing its API key.
+            _LAST_CALL.set(
+                LLMCallMetadata(
+                    role=role,
+                    provider=route.provider,
+                    model=route.model,
+                    base_url_fingerprint=base_url_fingerprint(route),
+                )
+            )
             try:
                 raw_result = await caller(route, prompt, schema)
                 result = (
@@ -120,6 +132,7 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) 
                         role=role,
                         provider=route.provider,
                         model=route.model,
+                        base_url_fingerprint=base_url_fingerprint(route),
                         input_tokens=result.input_tokens,
                         output_tokens=result.output_tokens,
                     )
