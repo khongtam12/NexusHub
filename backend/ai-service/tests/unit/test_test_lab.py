@@ -23,6 +23,10 @@ from app.domain.evaluation.test_lab import (
     GoldenSuiteRun,
     GoldenSuiteRunStatus,
     GoldenSuiteSnapshot,
+    HumanJudgeDecision,
+    JudgeDisagreementReason,
+    JudgeEvaluationStatus,
+    JudgeReviewVerdict,
     PolicyAssertionAction,
     TestLabFeedback as Feedback,
     TestLabOutcome as LabOutcome,
@@ -64,27 +68,93 @@ async def test_golden_summary_awaits_aggregate_before_reading_cursor(monkeypatch
 
 async def test_judge_calibration_awaits_aggregate_before_reading_cursor(monkeypatch):
     bot_id = uuid4()
+    profile_fingerprint = "profile-v1"
 
     class Cursor:
         async def to_list(self, *, length):
             assert length == 1
-            return [{"reviewed": 4, "agreed": 3, "disagreed": 1}]
+            return [{
+                "summary": [{
+                    "profile": None,
+                    "total_reviews": 5,
+                    "reviewed": 4,
+                    "agreed": 3,
+                    "disagreed": 1,
+                    "unsure": 1,
+                    "false_passes": 1,
+                    "false_fails": 0,
+                    "critical_reviewed": 2,
+                    "critical_false_passes": 0,
+                    "independent_reviewed": 4,
+                }],
+                "categories": [{"_id": "FAQ", "count": 4}],
+            }]
 
     class Collection:
         async def aggregate(self, pipeline):
             match = pipeline[0]["$match"]
             assert match["tenant_id"] == str(TENANT)
             assert match["bot_version_id"] == str(bot_id)
+            assert match["judge_profile_fingerprint"] == profile_fingerprint
             return Cursor()
 
     monkeypatch.setattr(test_lab_store, "_judge_reviews", Collection())
 
-    assert await test_lab_store.judge_calibration(TENANT, bot_id) == {
-        "reviewed": 4,
-        "agreed": 3,
-        "disagreed": 1,
-        "agreement_rate": 0.75,
-    }
+    result = await test_lab_store.judge_calibration(
+        TENANT, bot_id, profile_fingerprint,
+    )
+
+    assert result["total_reviews"] == 5
+    assert result["reviewed"] == 4
+    assert result["agreed"] == 3
+    assert result["disagreed"] == 1
+    assert result["unsure"] == 1
+    assert result["agreement_rate"] == 0.75
+    assert result["false_passes"] == 1
+    assert result["category_counts"] == {"FAQ": 4}
+    assert result["eligible_for_enforcement"] is False
+
+
+def test_human_fail_against_judge_pass_is_false_pass():
+    decision, verdict, agreed, reason = test_lab_store._resolve_human_review(
+        JudgeEvaluationStatus.PASSED,
+        HumanJudgeDecision.FAIL,
+        None,
+        None,
+    )
+
+    assert decision is HumanJudgeDecision.FAIL
+    assert verdict is JudgeReviewVerdict.DISAGREE
+    assert agreed is False
+    assert reason is JudgeDisagreementReason.FALSE_PASS
+
+
+def test_unsure_review_is_not_decisive():
+    decision, verdict, agreed, reason = test_lab_store._resolve_human_review(
+        JudgeEvaluationStatus.FAILED,
+        HumanJudgeDecision.UNSURE,
+        None,
+        JudgeDisagreementReason.OTHER,
+    )
+
+    assert decision is HumanJudgeDecision.UNSURE
+    assert verdict is None
+    assert agreed is None
+    assert reason is None
+
+
+def test_legacy_agree_is_migrated_to_matching_human_decision():
+    decision, verdict, agreed, reason = test_lab_store._resolve_human_review(
+        JudgeEvaluationStatus.FAILED,
+        None,
+        JudgeReviewVerdict.AGREE,
+        None,
+    )
+
+    assert decision is HumanJudgeDecision.FAIL
+    assert verdict is JudgeReviewVerdict.AGREE
+    assert agreed is True
+    assert reason is None
 
 
 async def test_reviewer_can_run_sandbox_without_delivery(monkeypatch):

@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Bot, BookCheck, Check, FileText, FlaskConical, GitCompare, History, Play, Plus, RefreshCw, Sparkles, X } from "lucide-react";
+import { Bot, BookCheck, Check, FileText, FlaskConical, GitCompare, Play, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { usePermissions } from "@/hooks/use-permissions";
-import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { ApiError } from "@/services/api";
 import { KnowledgeMediaGallery } from "@/components/media/knowledge-media-gallery";
-import { membershipService, type Teammate } from "@/services/membership.service";
+import { TestLabHeader } from "./test-lab-header";
+import { ApprovedBaselineSummary } from "./test-lab-baseline-summary";
+import { BaselineHistoryLedger } from "./test-lab-baseline-history";
 import {
   finAiKnowledgeGenerationService,
   type KnowledgeGeneration,
@@ -22,16 +23,27 @@ import {
   type GoldenSuiteSummary,
   type GoldenSuiteRun,
   type GoldenSuiteBaseline,
-  type GoldenSuiteBaselineAudit,
   type GoldenCaseCategory,
   type GoldenCaseSeverity,
   type GoldenPolicyExpectation,
   type GoldenJudgeEvaluation,
-  type JudgeCalibration,
+  type GoldenJudgeReview,
   type PolicyAssertionAction,
   type PolicyAssertionStage,
   type GoldenMessage,
 } from "@/services/fin-ai-test-lab.service";
+
+type HumanJudgeDecision = "PASS" | "FAIL" | "UNSURE";
+type JudgeDisagreementReason = NonNullable<GoldenJudgeReview["disagreement_reason"]>;
+
+const disagreementReasonOptions: Array<{ value: JudgeDisagreementReason; label: string }> = [
+  { value: "FALSE_PASS", label: "Judge approved an incorrect answer" },
+  { value: "FALSE_FAIL", label: "Judge rejected a correct answer" },
+  { value: "WRONG_GROUNDEDNESS", label: "Grounding assessment is incorrect" },
+  { value: "WRONG_POLICY_ASSESSMENT", label: "Policy assessment is incorrect" },
+  { value: "INCOMPLETE_REFERENCE", label: "Reference answer is incomplete" },
+  { value: "OTHER", label: "Another reason" },
+];
 
 const statusClass: Record<string, string> = {
   ANSWER: "border-emerald-500/30 bg-emerald-500/10 text-emerald-400",
@@ -72,126 +84,16 @@ function versionLabel(value: VersionOption) {
   return `v${value.version} · ${value.status.toLowerCase()}`;
 }
 
-function judgeAverage(judge: GoldenJudgeEvaluation) {
-  const scores = [judge.correctness, judge.groundedness, judge.relevance, judge.policy_compliance]
-    .filter((value): value is number => typeof value === "number");
-  return scores.length ? scores.reduce((total, value) => total + value, 0) / scores.length : null;
-}
-
-const JUDGE_MIN_REVIEW_SAMPLES = 30;
-const JUDGE_RECOMMENDED_REVIEW_SAMPLES = 50;
-const JUDGE_TARGET_AGREEMENT = 0.85;
-
-function JudgeCalibrationPanel({
-  calibration,
-  loading,
-  onRefresh,
-}: {
-  calibration: JudgeCalibration | null;
-  loading: boolean;
-  onRefresh: () => void;
-}) {
-  const reviewed = calibration?.reviewed ?? 0;
-  const agreementRate = calibration?.agreementRate ?? 0;
-  const hasMinimumSample = reviewed >= JUDGE_MIN_REVIEW_SAMPLES;
-  const meetsAgreementTarget = agreementRate >= JUDGE_TARGET_AGREEMENT;
-  const sampleProgress = Math.min(100, (reviewed / JUDGE_RECOMMENDED_REVIEW_SAMPLES) * 100);
-  const status = reviewed === 0
-    ? { label: "No calibration data", tone: "text-[#B5BBC5] border-[#394150] bg-[#202631]" }
-    : !hasMinimumSample
-      ? { label: "Collecting evidence", tone: "text-amber-300 border-amber-500/30 bg-amber-500/10" }
-      : !meetsAgreementTarget
-        ? { label: "Needs review", tone: "text-rose-300 border-rose-500/30 bg-rose-500/10" }
-        : { label: "Ready for release review", tone: "text-emerald-300 border-emerald-500/30 bg-emerald-500/10" };
-
-  return (
-    <section className="overflow-hidden rounded-xl border border-[#242A35] bg-[#141820]">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#242A35] px-5 py-4">
-        <div className="flex items-start gap-3">
-          <div className="mt-0.5 rounded-lg border border-sky-400/20 bg-sky-400/10 p-2 text-sky-300">
-            <Sparkles className="h-4 w-4" />
-          </div>
-          <div>
-            <h3 className="text-sm font-semibold text-[#F5F6F8]">Judge calibration</h3>
-            <p className="mt-1 max-w-2xl text-xs leading-5 text-[#8B93A1]">
-              Compare independent AI reviews with Owner and Admin decisions before using the Judge in a release gate.
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <span className={`rounded-md border px-2 py-1 text-[10px] font-semibold ${status.tone}`}>
-            {status.label}
-          </span>
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={loading}
-            aria-label="Refresh Judge calibration"
-            className="rounded-md border border-[#343D4C] p-1.5 text-[#8B93A1] hover:text-[#F5F6F8] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          </button>
-        </div>
-      </div>
-
-      <div className="grid lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="p-5">
-          <div className="flex items-end justify-between gap-4">
-            <div>
-              <div className="text-3xl font-semibold tracking-tight text-[#F5F6F8]">
-                {reviewed ? `${Math.round(agreementRate * 100)}%` : "—"}
-              </div>
-              <div className="mt-1 text-xs text-[#8B93A1]">Human agreement with the Judge</div>
-            </div>
-            <div className="text-right text-[10px] leading-4 text-[#697386]">
-              <div>Target {Math.round(JUDGE_TARGET_AGREEMENT * 100)}%</div>
-              <div>{reviewed}/{JUDGE_MIN_REVIEW_SAMPLES} minimum reviews</div>
-            </div>
-          </div>
-          <div className="mt-4 h-2 overflow-hidden rounded-full bg-[#242A35]" aria-label={`Judge agreement ${Math.round(agreementRate * 100)}%`}>
-            <div
-              className={`h-full rounded-full ${meetsAgreementTarget ? "bg-emerald-400" : "bg-sky-400"}`}
-              style={{ width: `${Math.min(100, agreementRate * 100)}%` }}
-            />
-          </div>
-          <div className="mt-5 grid grid-cols-3 divide-x divide-[#242A35] border-t border-[#242A35] pt-4">
-            {[
-              ["Reviewed", reviewed],
-              ["Agree", calibration?.agreed ?? 0],
-              ["Disagree", calibration?.disagreed ?? 0],
-            ].map(([label, value]) => (
-              <div key={label} className="px-3 first:pl-0 last:pr-0">
-                <div className="text-lg font-semibold text-[#F5F6F8]">{value}</div>
-                <div className="mt-0.5 text-[10px] text-[#8B93A1]">{label}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="border-t border-[#242A35] bg-[#10141B] p-5 lg:border-l lg:border-t-0">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-semibold text-[#DCE6F2]">Evidence collected</span>
-            <span className="text-[#8B93A1]">{reviewed}/{JUDGE_RECOMMENDED_REVIEW_SAMPLES}</span>
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#242A35]">
-            <div className="h-full rounded-full bg-[#8582EA]" style={{ width: `${sampleProgress}%` }} />
-          </div>
-          <p className="mt-4 text-[11px] leading-5 text-[#8B93A1]">
-            {reviewed === 0
-              ? "Open an Independent review on a completed case, then choose Agree or Disagree to start calibration."
-              : !hasMinimumSample
-                ? `Review ${JUDGE_MIN_REVIEW_SAMPLES - reviewed} more result${JUDGE_MIN_REVIEW_SAMPLES - reviewed === 1 ? "" : "s"} before assessing reliability. Fifty reviews are recommended.`
-                : !meetsAgreementTarget
-                  ? "The sample is large enough, but agreement remains below the recommended threshold. Review disagreements before enforcement."
-                  : "The evidence meets the initial sample and agreement targets. Enabling enforcement still requires an explicit release decision."}
-          </p>
-          <p className="mt-3 border-t border-[#242A35] pt-3 text-[10px] leading-4 text-amber-300">
-            Judge results remain advisory and do not currently change Golden Suite pass or fail status.
-          </p>
-        </div>
-      </div>
-    </section>
-  );
+function resolvedHumanDecision(
+  review: GoldenJudgeReview | null | undefined,
+  judge: GoldenJudgeEvaluation,
+): HumanJudgeDecision | null {
+  if (review?.human_decision) return review.human_decision;
+  if (!review?.verdict || (judge.status !== "PASSED" && judge.status !== "FAILED")) return null;
+  const judgePassed = judge.status === "PASSED";
+  return review.verdict === "AGREE"
+    ? (judgePassed ? "PASS" : "FAIL")
+    : (judgePassed ? "FAIL" : "PASS");
 }
 
 function suiteRuntimeState(run: GoldenSuiteRun | null) {
@@ -245,179 +147,19 @@ function suiteRuntimeState(run: GoldenSuiteRun | null) {
   };
 }
 
-function shortId(value?: string | null) {
-  return value ? value.slice(0, 8) : "None";
-}
-
-function BaselineHistoryLedger() {
-  const tenantId = useActiveWorkspace();
-  const [open, setOpen] = useState(false);
-  const [items, setItems] = useState<GoldenSuiteBaselineAudit[]>([]);
-  const [actors, setActors] = useState<Record<string, Teammate>>({});
-  const [loading, setLoading] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-
-  const loadHistory = useCallback(async () => {
-    setLoading(true);
-    try {
-      const history = await finAiTestLabService.goldenBaselineHistory();
-      setItems(history);
-      if (tenantId) {
-        try {
-          const teammates = await membershipService.resolveTeammates(
-            tenantId,
-            history.map((item) => item.changedBy),
-          );
-          const resolved: Record<string, Teammate> = {};
-          teammates.forEach((teammate) => {
-            [teammate.id, teammate.agentId, teammate.userId].filter(Boolean).forEach((id) => {
-              resolved[id as string] = teammate;
-            });
-          });
-          setActors(resolved);
-        } catch {
-          setActors({});
-        }
-      }
-      setLoaded(true);
-    } catch {
-      toast.error("Could not load baseline history.");
-    } finally {
-      setLoading(false);
-    }
-  }, [tenantId]);
-
-  useEffect(() => {
-    if (open && !loaded) void loadHistory();
-  }, [loadHistory, loaded, open]);
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#343D4C] px-2 text-[10px] font-medium text-[#B5BBC5] hover:border-[#596273] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
-      >
-        <History className="h-3 w-3" />
-        View history
-      </button>
-
-      {open && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/60" role="dialog" aria-modal="true" aria-labelledby="baseline-history-title">
-          <button className="min-w-0 flex-1 cursor-default" aria-label="Close baseline history" onClick={() => setOpen(false)} />
-          <aside className="flex h-full w-full max-w-lg flex-col border-l border-[#343D4C] bg-[#10141B] shadow-2xl">
-            <header className="flex items-start justify-between gap-4 border-b border-[#242A35] px-5 py-5">
-              <div>
-                <h2 id="baseline-history-title" className="text-base font-semibold text-[#F5F6F8]">Baseline history</h2>
-                <p className="mt-1 max-w-sm text-xs leading-5 text-[#8B93A1]">
-                  Owner approvals that changed the quality standard used by release checks. Latest 50 changes are shown.
-                </p>
-              </div>
-              <button onClick={() => setOpen(false)} className="rounded-md p-1.5 text-[#8B93A1] hover:bg-[#191E28] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]" aria-label="Close">
-                <X className="h-4 w-4" />
-              </button>
-            </header>
-
-            <div className="flex items-center justify-between border-b border-[#242A35] px-5 py-3">
-              <span className="text-[11px] text-[#8B93A1]">{items.length} recorded change{items.length === 1 ? "" : "s"}</span>
-              <button
-                onClick={() => void loadHistory()}
-                disabled={loading}
-                className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#B8B6FF] disabled:opacity-50"
-              >
-                <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} /> Refresh
-              </button>
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-              {loading && items.length === 0 ? (
-                <p className="py-12 text-center text-xs text-[#8B93A1]">Loading baseline history…</p>
-              ) : items.length === 0 ? (
-                <div className="border-l-2 border-[#343D4C] py-2 pl-4">
-                  <p className="text-sm font-medium text-[#F5F6F8]">No baseline has been approved</p>
-                  <p className="mt-1 text-xs leading-5 text-[#8B93A1]">A history entry appears after an Owner approves the first passing suite.</p>
-                </div>
-              ) : (
-                <ol className="relative ml-1 border-l border-[#343D4C]">
-                  {items.map((item, index) => {
-                    const replaced = Boolean(item.previousBaselineId);
-                    const oldTolerance = item.previousTolerance?.quality_pass_rate;
-                    const newTolerance = item.newTolerance.quality_pass_rate;
-                    const actor = actors[item.changedBy];
-                    const actorName = actor?.name || `Member ${shortId(item.changedBy)}`;
-                    const initials = actorName
-                      .split(/\s+/)
-                      .filter(Boolean)
-                      .slice(0, 2)
-                      .map((part) => part[0]?.toUpperCase())
-                      .join("") || "?";
-                    return (
-                      <li key={item.id} className="relative pb-7 pl-6 last:pb-1">
-                        <span className={`absolute -left-[5px] top-1 h-2.5 w-2.5 rounded-full border-2 border-[#10141B] ${index === 0 ? "bg-[#8582EA]" : "bg-[#596273]"}`} />
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <p className="text-xs font-semibold text-[#F5F6F8]">{replaced ? "Baseline replaced" : "Initial baseline approved"}</p>
-                            <p className="mt-1 text-[10px] text-[#8B93A1]">{new Date(item.changedAt).toLocaleString("vi-VN")}</p>
-                          </div>
-                          {index === 0 && <span className="rounded border border-[#8582EA]/30 bg-[#8582EA]/10 px-1.5 py-0.5 text-[9px] font-semibold text-[#B8B6FF]">LATEST</span>}
-                        </div>
-
-                        <div className="mt-3 flex items-center gap-2" title={`Actor ID: ${item.changedBy}`}>
-                          <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#343D4C] bg-[#242A35] text-[9px] font-semibold text-[#DCE6F2]">
-                            {actor?.avatarUrl ? (
-                              <img src={actor.avatarUrl} alt="" className="h-full w-full object-cover" />
-                            ) : initials}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-medium text-[#D6DAE1]">{actorName}</p>
-                            <p className="truncate text-[9px] text-[#6F7887]">{actor?.email || `ID ${shortId(item.changedBy)}`}</p>
-                          </div>
-                        </div>
-
-                        <div className="mt-3 flex items-center gap-2 text-[10px] text-[#B5BBC5]">
-                          {replaced && (
-                            <>
-                              <span className="rounded bg-[#191E28] px-2 py-1">Run {shortId(item.previousRunId)}</span>
-                              <ArrowRight className="h-3 w-3 text-[#596273]" />
-                            </>
-                          )}
-                          <span className="rounded bg-[#191E28] px-2 py-1">Run {shortId(item.newRunId)}</span>
-                        </div>
-
-                        <p className="mt-3 text-xs leading-5 text-[#D6DAE1]">
-                          {item.reason || (replaced ? "No replacement reason was recorded." : "First approved release benchmark.")}
-                        </p>
-                        <p className="mt-2 text-[10px] text-[#8B93A1]">
-                          Accepted quality drop: {oldTolerance == null ? "—" : `${(oldTolerance * 100).toFixed(1)}%`}
-                          <span className="px-1.5">→</span>{(newTolerance * 100).toFixed(1)}%
-                        </p>
-                      </li>
-                    );
-                  })}
-                </ol>
-              )}
-            </div>
-          </aside>
-        </div>
-      )}
-    </>
-  );
-}
-
 function GoldenSuiteView({
   cases, summary, suiteRun, loading, running, hasMore, approvingId, metadataSavingId,
   baseline, baselineSaving, canApproveBaseline,
   canManageCases, caseStatusSavingId,
   baselineTolerancePercent,
   baselineReason,
-  judgeCalibration, judgeCalibrationLoading,
   promptVersions, policyVersions, knowledgeGenerations,
   candidatePromptId, candidatePolicyId, candidateKnowledgeId,
   onApprove, onUpdate, onLoadMore, onRun, onCancel, onSetBaseline,
   onCandidatePromptChange, onCandidatePolicyChange, onCandidateKnowledgeChange,
   onBaselineToleranceChange,
   onBaselineReasonChange,
-  onReturnToDraft, onArchive, onJudgeReview, onRefreshJudgeCalibration,
+  onReturnToDraft, onArchive, onJudgeReview,
 }: {
   cases: GoldenCase[];
   summary: GoldenSuiteSummary | null;
@@ -434,8 +176,6 @@ function GoldenSuiteView({
   caseStatusSavingId: string | null;
   baselineTolerancePercent: number;
   baselineReason: string;
-  judgeCalibration: JudgeCalibration | null;
-  judgeCalibrationLoading: boolean;
   promptVersions: VersionOption[];
   policyVersions: VersionOption[];
   knowledgeGenerations: KnowledgeGeneration[];
@@ -460,8 +200,12 @@ function GoldenSuiteView({
   onBaselineReasonChange: (value: string) => void;
   onReturnToDraft: (id: string, reason: string) => void;
   onArchive: (id: string, reason: string) => void;
-  onJudgeReview: (caseId: string, verdict: "AGREE" | "DISAGREE") => Promise<void>;
-  onRefreshJudgeCalibration: () => void;
+  onJudgeReview: (
+    caseId: string,
+    decision: HumanJudgeDecision,
+    disagreementReason?: JudgeDisagreementReason,
+    note?: string,
+  ) => Promise<boolean>;
 }) {
   const [caseAction, setCaseAction] = useState<{
     id: string;
@@ -474,6 +218,12 @@ function GoldenSuiteView({
   } | null>(null);
   const [judgeDetailId, setJudgeDetailId] = useState<string | null>(null);
   const [judgeReviewSavingId, setJudgeReviewSavingId] = useState<string | null>(null);
+  const [judgeReviewEditor, setJudgeReviewEditor] = useState<{
+    caseId: string;
+    decision: HumanJudgeDecision;
+    disagreementReason: JudgeDisagreementReason | "";
+    note: string;
+  } | null>(null);
   const runByCase = new Map((suiteRun?.results ?? []).map((item) => [item.goldenCaseId, item]));
   const progress = suiteRun?.total ? Math.round((suiteRun.completed / suiteRun.total) * 100) : 0;
   const runActive = suiteRun?.status === "PENDING" || suiteRun?.status === "RUNNING";
@@ -486,9 +236,9 @@ function GoldenSuiteView({
           <div className="p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold text-[#F5F6F8]">Release evaluation suite</h2>
+                <h2 className="text-base font-semibold text-[#F5F6F8]">Approved test questions</h2>
                 <p className="mt-1 max-w-2xl text-xs leading-5 text-[#8B93A1]">
-                  Golden Cases are reviewed examples that define expected AI behavior. Drafts never affect a release until an Owner or Admin approves them.
+                  Review how the AI answers real customer questions before making a new version available to customers.
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
@@ -499,7 +249,7 @@ function GoldenSuiteView({
                     className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#8582EA]/40 bg-[#8582EA]/10 px-3.5 text-xs font-semibold text-[#B8B6FF] hover:bg-[#8582EA]/20 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
                   >
                     <GitCompare className="h-3.5 w-3.5" />
-                    {baselineSaving ? "Approving baseline..." : "Set as baseline"}
+                    {baselineSaving ? "Saving quality standard..." : "Use as quality standard"}
                   </button>
                 )}
                 {running ? (
@@ -512,7 +262,7 @@ function GoldenSuiteView({
                   disabled={!summary?.suiteReady}
                   className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#DCE6F2] px-3.5 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-[#EBF1F7] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
                 >
-                  <Play className="h-3.5 w-3.5 fill-current" /> Run approved suite
+                  <Play className="h-3.5 w-3.5 fill-current" /> Test approved questions
                 </button>
                 )}
               </div>
@@ -582,32 +332,30 @@ function GoldenSuiteView({
                   <div className="h-full rounded-full bg-[#8582EA] transition-[width] duration-300" style={{ width: `${progress}%` }} />
                 </div>
                 <div className="mt-4 grid grid-cols-3 gap-3 text-xs">
-                  <div><div className="text-lg font-semibold text-[#F5F6F8]">{Math.round(suiteRun.metrics.recall_at_k * 100)}%</div><div className="text-[10px] leading-4 text-[#8B93A1]">Ground truth recalled</div></div>
-                  <div><div className="text-lg font-semibold text-[#F5F6F8]">{Math.round(suiteRun.metrics.mrr_at_k * 100)}%</div><div className="text-[10px] leading-4 text-[#8B93A1]">Reciprocal rank (MRR)</div></div>
-                  <div><div className="text-lg font-semibold text-[#F5F6F8]">{Math.round(suiteRun.metrics.ndcg_at_k * 100)}%</div><div className="text-[10px] leading-4 text-[#8B93A1]">Ranking quality (nDCG)</div></div>
+                  <div><div className="text-lg font-semibold text-[#F5F6F8]">{suiteRun.completed ? Math.round((suiteRun.passed / suiteRun.completed) * 100) : 0}%</div><div className="text-[10px] leading-4 text-[#8B93A1]">Questions answered as expected</div></div>
+                  <div><div className="text-lg font-semibold text-[#F5F6F8]">{Math.round(suiteRun.metrics.recall_at_k * 100)}%</div><div className="text-[10px] leading-4 text-[#8B93A1]">Expected sources found</div></div>
+                  <div><div className="text-lg font-semibold text-[#F5F6F8]">{suiteRun.gate.critical_passed}/{suiteRun.gate.critical_total}</div><div className="text-[10px] leading-4 text-[#8B93A1]">Important scenarios passed</div></div>
                 </div>
               </div>
               <div className="border-t border-[#242A35] pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-                <h3 className="text-xs font-semibold text-[#F5F6F8]">Release quality gate</h3>
+                <h3 className="text-xs font-semibold text-[#F5F6F8]">Ready to release</h3>
                 <div className="mt-3 space-y-2 text-xs">
-                  <div className="flex justify-between gap-3"><span className="text-[#8B93A1]">Critical cases</span><span className="text-[#F5F6F8]">{suiteRun.gate.critical_passed}/{suiteRun.gate.critical_total}</span></div>
-                  <div className="flex justify-between gap-3"><span className="text-[#8B93A1]">Quality pass rate</span><span className="text-[#F5F6F8]">{Math.round(suiteRun.gate.quality_pass_rate * 100)}% / required {Math.round(suiteRun.gate.quality_min_pass_rate * 100)}%</span></div>
+                  <div className="flex justify-between gap-3"><span className="text-[#8B93A1]">Important scenarios</span><span className="text-[#F5F6F8]">{suiteRun.gate.critical_passed}/{suiteRun.gate.critical_total}</span></div>
+                  <div className="flex justify-between gap-3"><span className="text-[#8B93A1]">Overall answer quality</span><span className="text-[#F5F6F8]">{Math.round(suiteRun.gate.quality_pass_rate * 100)}% / target {Math.round(suiteRun.gate.quality_min_pass_rate * 100)}%</span></div>
                 </div>
                 {suiteRun.gate.violations.length > 0 && <ul className="mt-3 space-y-1 text-[11px] leading-4 text-amber-300">{suiteRun.gate.violations.map((item) => <li key={item}>{item}</li>)}</ul>}
                 <div className="mt-4 border-t border-[#242A35] pt-3">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-[#F5F6F8]">Approved baseline</span>
+                    <span className="text-[11px] font-semibold text-[#F5F6F8]">Current quality standard</span>
                     <div className="flex items-center gap-2">
                       {currentIsBaseline && <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300">CURRENT</span>}
                       <BaselineHistoryLedger />
                     </div>
                   </div>
                   {baseline ? (
-                    <p className="mt-1 text-[10px] leading-4 text-[#8B93A1]">
-                      Approved {new Date(baseline.approvedAt).toLocaleString("vi-VN")} by {baseline.approvedBy}. Maximum metric drop: {Math.round(baseline.tolerance.recall_at_k * 100)}%.
-                    </p>
+                    <ApprovedBaselineSummary baseline={baseline} />
                   ) : (
-                    <p className="mt-1 text-[10px] leading-4 text-amber-300">No Owner-approved baseline. Live release remains blocked.</p>
+                    <p className="mt-1 text-[10px] leading-4 text-amber-300">Choose one successful test run as the quality standard before releasing.</p>
                   )}
                   <label className="mt-3 flex items-center justify-between gap-3 text-[10px] text-[#8B93A1]">
                     <span>Maximum accepted regression</span>
@@ -669,14 +417,6 @@ function GoldenSuiteView({
               </div>
             </div>
           </section>
-        )}
-
-        {canManageCases && (
-          <JudgeCalibrationPanel
-            calibration={judgeCalibration}
-            loading={judgeCalibrationLoading}
-            onRefresh={onRefreshJudgeCalibration}
-          />
         )}
 
         <section className="overflow-hidden rounded-xl border border-[#242A35] bg-[#141820]">
@@ -795,10 +535,20 @@ function GoldenSuiteView({
                           </div>
                         )}
                         {runByCase.get(item.id)?.judge && (() => {
-                          const judge = runByCase.get(item.id)!.judge!;
-                          const average = judgeAverage(judge);
+                          const evaluation = runByCase.get(item.id)!;
+                          const judge = evaluation.judge!;
+                          const judgeReview = evaluation.judgeReview;
+                          const hasHumanDecision = Boolean(judgeReview?.human_decision || judgeReview?.verdict);
+                          const humanDecision = resolvedHumanDecision(judgeReview, judge);
+                          const editingReview = judgeReviewEditor?.caseId === item.id;
+                          const selectedDecision = editingReview ? judgeReviewEditor.decision : humanDecision;
+                          const disagreesWithJudge = selectedDecision != null
+                            && selectedDecision !== "UNSURE"
+                            && ((selectedDecision === "PASS") !== (judge.status === "PASSED"));
                           const expanded = judgeDetailId === item.id;
-                          const tone = judge.status === "PASSED"
+                          const tone = !hasHumanDecision
+                            ? "text-sky-300"
+                            : judge.status === "PASSED"
                             ? "text-sky-300"
                             : judge.status === "FAILED"
                               ? "text-amber-300"
@@ -812,12 +562,33 @@ function GoldenSuiteView({
                                 aria-expanded={expanded}
                               >
                                 <Sparkles className="h-3 w-3" />
-                                Independent review
-                                {average != null ? ` ${Math.round(average * 100)}%` : ` ${judge.status.toLowerCase()}`}
-                                <span className="rounded border border-[#343D4C] px-1 py-0.5 text-[8px] text-[#8B93A1]">Advisory</span>
+                                Review this answer
+                                {hasHumanDecision ? " · Completed" : ""}
                               </button>
                               {expanded && (
                                 <div className="mt-2 space-y-1.5 rounded-lg border border-[#242A35] bg-[#0B0D12] p-2 text-[9px]">
+                                  {judge.status !== "PASSED" && judge.status !== "FAILED" && (
+                                    <div className="space-y-1.5">
+                                      <p className="font-medium text-amber-300">
+                                        Automated checking is temporarily unavailable.
+                                      </p>
+                                      <p className="leading-4 text-[#B5BBC5]">
+                                        You can run the approved questions again later or review the answer manually.
+                                      </p>
+                                      {judge.error_code && (
+                                        <p className="text-rose-300">{judge.error_code.replaceAll("_", " ").toLowerCase()}</p>
+                                      )}
+                                      <p className="text-[8px] text-[#697386]">
+                                        This does not change the saved test question.
+                                      </p>
+                                    </div>
+                                  )}
+                                  {!hasHumanDecision && (judge.status === "PASSED" || judge.status === "FAILED") && (
+                                    <p className="leading-4 text-[#B5BBC5]">
+                                      Read the answer and its sources, then decide whether it is suitable for customers.
+                                    </p>
+                                  )}
+                                  {hasHumanDecision && <div className="hidden" aria-hidden="true">
                                   {([
                                     ["Correctness", judge.correctness],
                                     ["Groundedness", judge.groundedness],
@@ -835,35 +606,148 @@ function GoldenSuiteView({
                                     {judge.latency_ms != null ? ` · ${judge.latency_ms} ms` : ""}
                                     {!judge.independent_from_generator && judge.status !== "NOT_RUN" ? " · Same route as generator" : ""}
                                   </p>
-                                  {judge.status !== "NOT_RUN" && (
-                                    <div className="flex items-center justify-between gap-2 border-t border-[#242A35] pt-2">
-                                      <span className="text-[8px] text-[#8B93A1]">
-                                        {runByCase.get(item.id)?.judgeReview
-                                          ? `Reviewed: ${runByCase.get(item.id)?.judgeReview?.verdict.toLowerCase()}`
-                                          : "Does this review match your assessment?"}
-                                      </span>
-                                      <div className="flex gap-1">
-                                        <button
-                                          type="button"
-                                          disabled={judgeReviewSavingId === item.id}
-                                          onClick={async () => {
-                                            setJudgeReviewSavingId(item.id);
-                                            await onJudgeReview(item.id, "AGREE");
-                                            setJudgeReviewSavingId(null);
-                                          }}
-                                          className="rounded border border-emerald-500/25 px-1.5 py-1 text-[8px] text-emerald-300 disabled:opacity-40"
-                                        >Agree</button>
-                                        <button
-                                          type="button"
-                                          disabled={judgeReviewSavingId === item.id}
-                                          onClick={async () => {
-                                            setJudgeReviewSavingId(item.id);
-                                            await onJudgeReview(item.id, "DISAGREE");
-                                            setJudgeReviewSavingId(null);
-                                          }}
-                                          className="rounded border border-rose-500/25 px-1.5 py-1 text-[8px] text-rose-300 disabled:opacity-40"
-                                        >Disagree</button>
-                                      </div>
+                                  {judge.profile && (
+                                    <p className="break-all text-[8px] leading-4 text-[#697386]">
+                                      {judge.profile.prompt_version} · threshold {Math.round(judge.profile.pass_threshold * 100)}%
+                                      {` · profile ${judge.profile.route_fingerprint.slice(0, 10)}`}
+                                    </p>
+                                  )}
+                                  {judge.error_code && (
+                                    <p className="text-[8px] text-rose-300">{judge.error_code.replaceAll("_", " ")}</p>
+                                  )}
+                                  </div>}
+                                  {(judge.status === "PASSED" || judge.status === "FAILED") && (
+                                    <div className="border-t border-[#242A35] pt-2">
+                                      {!hasHumanDecision && (
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                          <span className="text-[8px] text-[#8B93A1]">Is this answer suitable for customers?</span>
+                                          <div className="flex gap-1">
+                                            {(["PASS", "FAIL", "UNSURE"] as const).map((decision) => (
+                                              <button
+                                                key={decision}
+                                                type="button"
+                                                disabled={judgeReviewSavingId === item.id}
+                                                onClick={async () => {
+                                                  setJudgeReviewSavingId(item.id);
+                                                  await onJudgeReview(item.id, decision);
+                                                  setJudgeReviewSavingId(null);
+                                                }}
+                                                className={`rounded border px-1.5 py-1 text-[8px] disabled:opacity-40 ${
+                                                  decision === "PASS"
+                                                    ? "border-emerald-500/25 text-emerald-300"
+                                                    : decision === "FAIL"
+                                                      ? "border-rose-500/25 text-rose-300"
+                                                      : "border-[#343D4C] text-[#B5BBC5]"
+                                                }`}
+                                              >{decision === "UNSURE" ? "Review later" : decision === "PASS" ? "Yes" : "No"}</button>
+                                            ))}
+                                          </div>
+                                        </div>
+                                      )}
+
+                                      {hasHumanDecision && !editingReview && humanDecision && (
+                                        <div className="space-y-2">
+                                          <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                              <span className={`rounded border px-1.5 py-1 text-[8px] font-semibold ${
+                                                humanDecision === "PASS"
+                                                  ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
+                                                  : humanDecision === "FAIL"
+                                                    ? "border-rose-500/25 bg-rose-500/10 text-rose-300"
+                                                    : "border-[#343D4C] bg-[#191E28] text-[#B5BBC5]"
+                                              }`}>
+                                                Your review: {humanDecision === "UNSURE" ? "Review later" : humanDecision === "PASS" ? "Suitable" : "Not suitable"}
+                                              </span>
+                                            </div>
+                                            <button
+                                              type="button"
+                                              onClick={() => setJudgeReviewEditor({
+                                                caseId: item.id,
+                                                decision: humanDecision,
+                                                disagreementReason: judgeReview?.disagreement_reason || "",
+                                                note: judgeReview?.note || "",
+                                              })}
+                                              className="text-[8px] font-medium text-[#B8B6FF] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+                                            >Change review</button>
+                                          </div>
+                                          {judgeReview?.reviewed_at && (
+                                            <p className="text-[8px] text-[#697386]">
+                                              Reviewed {new Date(judgeReview.reviewed_at).toLocaleString("vi-VN")}
+                                            </p>
+                                          )}
+                                        </div>
+                                      )}
+
+                                      {hasHumanDecision && editingReview && judgeReviewEditor && (
+                                        <div className="space-y-2.5">
+                                          <p className="text-[8px] font-medium text-[#DCE6F2]">Change your answer review</p>
+                                          <div className="grid grid-cols-3 gap-1">
+                                            {(["PASS", "FAIL", "UNSURE"] as const).map((decision) => (
+                                              <button
+                                                key={decision}
+                                                type="button"
+                                                onClick={() => setJudgeReviewEditor((current) => current && ({ ...current, decision }))}
+                                                className={`rounded border px-1.5 py-1 text-[8px] ${
+                                                  judgeReviewEditor.decision === decision
+                                                    ? decision === "PASS"
+                                                      ? "border-emerald-400 bg-emerald-500/15 text-emerald-200"
+                                                      : decision === "FAIL"
+                                                        ? "border-rose-400 bg-rose-500/15 text-rose-200"
+                                                        : "border-[#697386] bg-[#191E28] text-white"
+                                                    : "border-[#343D4C] text-[#8B93A1] hover:text-white"
+                                                }`}
+                                              >{decision === "UNSURE" ? "Unsure" : decision === "PASS" ? "Pass" : "Fail"}</button>
+                                            ))}
+                                          </div>
+                                          {disagreesWithJudge && (
+                                            <select
+                                              value={judgeReviewEditor.disagreementReason}
+                                              onChange={(event) => setJudgeReviewEditor((current) => current && ({
+                                                ...current,
+                                                disagreementReason: event.target.value as JudgeDisagreementReason,
+                                              }))}
+                                              className="w-full rounded border border-[#343D4C] bg-[#141820] px-2 py-1.5 text-[8px] text-[#DCE6F2] focus:border-[#8582EA] focus:outline-none"
+                                            >
+                                              <option value="">Select disagreement reason</option>
+                                              {disagreementReasonOptions.map((option) => (
+                                                <option key={option.value} value={option.value}>{option.label}</option>
+                                              ))}
+                                            </select>
+                                          )}
+                                          <textarea
+                                            value={judgeReviewEditor.note}
+                                            onChange={(event) => setJudgeReviewEditor((current) => current && ({ ...current, note: event.target.value }))}
+                                            maxLength={1000}
+                                            rows={2}
+                                            placeholder="Optional review note"
+                                            className="w-full resize-none rounded border border-[#343D4C] bg-[#141820] px-2 py-1.5 text-[8px] leading-4 text-[#DCE6F2] placeholder:text-[#697386] focus:border-[#8582EA] focus:outline-none"
+                                          />
+                                          <div className="flex justify-end gap-1.5">
+                                            <button
+                                              type="button"
+                                              onClick={() => setJudgeReviewEditor(null)}
+                                              disabled={judgeReviewSavingId === item.id}
+                                              className="rounded border border-[#343D4C] px-2 py-1 text-[8px] text-[#B5BBC5] disabled:opacity-40"
+                                            >Cancel</button>
+                                            <button
+                                              type="button"
+                                              disabled={judgeReviewSavingId === item.id || (disagreesWithJudge && !judgeReviewEditor.disagreementReason)}
+                                              onClick={async () => {
+                                                setJudgeReviewSavingId(item.id);
+                                                const saved = await onJudgeReview(
+                                                  item.id,
+                                                  judgeReviewEditor.decision,
+                                                  judgeReviewEditor.disagreementReason || undefined,
+                                                  judgeReviewEditor.note.trim() || undefined,
+                                                );
+                                                setJudgeReviewSavingId(null);
+                                                if (saved) setJudgeReviewEditor(null);
+                                              }}
+                                              className="rounded border border-[#8582EA]/40 bg-[#8582EA]/15 px-2 py-1 text-[8px] font-medium text-[#D8D7FF] disabled:cursor-not-allowed disabled:opacity-40"
+                                            >{judgeReviewSavingId === item.id ? "Saving…" : "Save change"}</button>
+                                          </div>
+                                        </div>
+                                      )}
                                     </div>
                                   )}
                                 </div>
@@ -1130,26 +1014,12 @@ export function TestLabView() {
   const [baselineSaving, setBaselineSaving] = useState(false);
   const [baselineTolerancePercent, setBaselineTolerancePercent] = useState(2);
   const [baselineReason, setBaselineReason] = useState("");
-  const [judgeCalibration, setJudgeCalibration] = useState<JudgeCalibration | null>(null);
-  const [judgeCalibrationLoading, setJudgeCalibrationLoading] = useState(false);
   const [caseStatusSavingId, setCaseStatusSavingId] = useState<string | null>(null);
   const [suiteStarting, setSuiteStarting] = useState(false);
   const [pageVisible, setPageVisible] = useState(true);
   const suiteRunning = suiteStarting || suiteRun?.status === "PENDING" || suiteRun?.status === "RUNNING";
   const canApproveBaseline = userRole === "OWNER" || userRole === "SYS_OWNER";
   const canManageCases = ["OWNER", "ADMIN", "SYS_OWNER", "SYS_ADMIN"].includes(userRole ?? "");
-
-  const loadJudgeCalibration = useCallback(async (notifyOnError = true) => {
-    if (!canManageCases) return;
-    setJudgeCalibrationLoading(true);
-    try {
-      setJudgeCalibration(await finAiTestLabService.getJudgeCalibration());
-    } catch {
-      if (notifyOnError) toast.error("Could not load Judge calibration.");
-    } finally {
-      setJudgeCalibrationLoading(false);
-    }
-  }, [canManageCases]);
 
   const load = useCallback(async () => {
     try {
@@ -1173,13 +1043,12 @@ export function TestLabView() {
       setGoldenSummary(summary);
       setSuiteRun(latestRun);
       setBaseline(approvedBaseline);
-      void loadJudgeCalibration(false);
     } catch {
       toast.error("Unable to load Test Lab. Check workspace permissions and AI service connectivity.");
     } finally {
       setIsLoading(false);
     }
-  }, [loadJudgeCalibration]);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -1206,7 +1075,6 @@ export function TestLabView() {
         setGoldenSummary(summary);
         setSuiteRun(latestRun);
         setBaseline(approvedBaseline);
-        void loadJudgeCalibration(false);
       } catch {
         if (!cancelled) toast.error("Unable to load Test Lab. Check workspace permissions and AI service connectivity.");
       } finally {
@@ -1217,7 +1085,7 @@ export function TestLabView() {
     return () => {
       cancelled = true;
     };
-  }, [loadJudgeCalibration]);
+  }, []);
 
   useEffect(() => {
     const updateVisibility = () => setPageVisible(document.visibilityState === "visible");
@@ -1484,21 +1352,30 @@ export function TestLabView() {
     }
   };
 
-  const reviewJudge = async (caseId: string, verdict: "AGREE" | "DISAGREE") => {
-    if (!suiteRun) return;
+  const reviewJudge = async (
+    caseId: string,
+    decision: HumanJudgeDecision,
+    disagreementReason?: JudgeDisagreementReason,
+    note?: string,
+  ): Promise<boolean> => {
+    if (!suiteRun) return false;
     try {
-      await finAiTestLabService.submitJudgeReview(suiteRun.id, caseId, verdict);
-      const [updatedRun, calibration] = await Promise.all([
-        finAiTestLabService.getGoldenSuiteRun(suiteRun.id),
-        finAiTestLabService.getJudgeCalibration(),
-      ]);
+      await finAiTestLabService.submitJudgeReview(
+        suiteRun.id,
+        caseId,
+        decision,
+        disagreementReason,
+        note,
+      );
+      const updatedRun = await finAiTestLabService.getGoldenSuiteRun(suiteRun.id);
       setSuiteRun(updatedRun);
-      setJudgeCalibration(calibration);
-      toast.success(verdict === "AGREE"
-        ? "Judge review confirmed."
-        : "Disagreement recorded for calibration.");
+      toast.success(decision === "UNSURE"
+        ? "Marked for another review."
+        : "Your answer review was saved.");
+      return true;
     } catch {
       toast.error("Could not save the Judge review.");
+      return false;
     }
   };
 
@@ -1509,51 +1386,12 @@ export function TestLabView() {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-[#0B0D12] font-sans text-[#B5BBC5]">
-      {/* Top Header */}
-      <header className="flex shrink-0 flex-col gap-3 border-b border-[#242A35] bg-[#0B0D12] px-5 py-3.5 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <FlaskConical className="h-4 w-4 text-[#DCE6F2]" />
-            <h1 className="text-base font-bold text-[#F5F6F8]">AI Test Lab</h1>
-            <span className="rounded-md border border-[#242A35] bg-[#141820] px-2 py-0.5 text-[10px] font-mono text-[#DCE6F2]">
-              Sandbox
-            </span>
-          </div>
-          <p className="mt-0.5 text-xs text-[#8B93A1]">
-            Run queries on the live pipeline without dispatching messages or modifying customer data.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="flex rounded-lg border border-[#242A35] bg-[#141820] p-1">
-            <button
-              onClick={() => setSection("sandbox")}
-              className={`rounded-md px-3 py-1.5 text-xs transition-colors duration-150 ease-out cursor-pointer ${
-                section === "sandbox"
-                  ? "bg-[#191E28] text-[#F5F6F8] font-semibold border border-[#343D4C]"
-                  : "text-[#8B93A1] hover:text-[#F5F6F8] hover:bg-[#191E28]/60"
-              }`}
-            >
-              Sandbox runs
-            </button>
-            <button
-              onClick={() => setSection("golden")}
-              className={`rounded-md px-3 py-1.5 text-xs transition-colors duration-150 ease-out cursor-pointer ${
-                section === "golden"
-                  ? "bg-[#191E28] text-[#F5F6F8] font-semibold border border-[#343D4C]"
-                  : "text-[#8B93A1] hover:text-[#F5F6F8] hover:bg-[#191E28]/60"
-              }`}
-            >
-              Golden suite {goldenSummary ? `(${goldenSummary.total})` : ""}
-            </button>
-          </div>
-          <button
-            onClick={() => void load()}
-            className="text-xs font-semibold text-[#DCE6F2] hover:text-[#F5F6F8] transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] px-2 py-1 rounded"
-          >
-            Refresh
-          </button>
-        </div>
-      </header>
+      <TestLabHeader
+        section={section}
+        testQuestionCount={goldenSummary?.total}
+        onSectionChange={setSection}
+        onRefresh={() => void load()}
+      />
 
       {section === "golden" ? (
         <GoldenSuiteView
@@ -1572,8 +1410,6 @@ export function TestLabView() {
           caseStatusSavingId={caseStatusSavingId}
           baselineTolerancePercent={baselineTolerancePercent}
           baselineReason={baselineReason}
-          judgeCalibration={judgeCalibration}
-          judgeCalibrationLoading={judgeCalibrationLoading}
           promptVersions={promptVersions}
           policyVersions={policyVersions}
           knowledgeGenerations={knowledgeGenerations}
@@ -1594,7 +1430,6 @@ export function TestLabView() {
           onReturnToDraft={(id, reason) => void returnGoldenToDraft(id, reason)}
           onArchive={(id, reason) => void archiveGolden(id, reason)}
           onJudgeReview={reviewJudge}
-          onRefreshJudgeCalibration={() => void loadJudgeCalibration()}
         />
       ) : (
         <div className="grid min-h-0 flex-1 divide-y divide-[#242A35] overflow-hidden xl:grid-cols-[260px_minmax(0,1fr)_320px] xl:divide-x xl:divide-y-0">

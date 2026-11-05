@@ -193,6 +193,27 @@ class Settings(BaseSettings):
     judge_pass_threshold: float = Field(
         default=0.8, ge=0.0, le=1.0, validation_alias="JUDGE_PASS_THRESHOLD"
     )
+    judge_calibration_min_reviews: int = Field(
+        default=50, ge=1, validation_alias="JUDGE_CALIBRATION_MIN_REVIEWS"
+    )
+    judge_calibration_min_critical_reviews: int = Field(
+        default=10, ge=0, validation_alias="JUDGE_CALIBRATION_MIN_CRITICAL_REVIEWS"
+    )
+    judge_calibration_min_agreement: float = Field(
+        default=0.85, ge=0.0, le=1.0,
+        validation_alias="JUDGE_CALIBRATION_MIN_AGREEMENT",
+    )
+    judge_calibration_required_categories: str = Field(
+        default="FAQ,POLICY,SAFETY,HANDOFF,IMAGE",
+        validation_alias="JUDGE_CALIBRATION_REQUIRED_CATEGORIES",
+    )
+    judge_shadow_min_runs: int = Field(
+        default=3, ge=1, validation_alias="JUDGE_SHADOW_MIN_RUNS"
+    )
+    judge_shadow_max_provider_error_rate: float = Field(
+        default=0.05, ge=0.0, le=1.0,
+        validation_alias="JUDGE_SHADOW_MAX_PROVIDER_ERROR_RATE",
+    )
 
     embedding_provider: str = Field(default="gemini", validation_alias="EMBEDDING_PROVIDER")
     embedding_model: str = Field(default="gemini-embedding-001", validation_alias="EMBEDDING_MODEL")

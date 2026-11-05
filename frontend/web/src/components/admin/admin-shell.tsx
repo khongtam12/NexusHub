@@ -9,6 +9,7 @@ import {
   FileSearchOutlined,
   LogoutOutlined,
   DashboardOutlined,
+  ExperimentOutlined,
   KeyOutlined,
 } from "@ant-design/icons";
 import { ChangePasswordModal } from "@/components/admin/change-password-modal";
@@ -32,6 +33,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
       ? "tenants"
       : pathname?.startsWith("/admin/audit-logs")
         ? "audit"
+        : pathname?.startsWith("/admin/ai-evaluation")
+          ? "ai-evaluation"
         : "home";
 
   const handleLogout = async () => {
@@ -73,6 +76,12 @@ export function AdminShell({ children }: { children: ReactNode }) {
               icon: <ApartmentOutlined />,
               label: "Tenant",
               onClick: () => router.push("/admin/tenants"),
+            },
+            {
+              key: "ai-evaluation",
+              icon: <ExperimentOutlined />,
+              label: "AI Evaluation",
+              onClick: () => router.push("/admin/ai-evaluation"),
             },
             {
               key: "audit",

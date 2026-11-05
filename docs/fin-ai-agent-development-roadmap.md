@@ -279,6 +279,29 @@ answer. Owner/Admin agreement or disagreement is stored as calibration evidence.
 results remain advisory and do not affect the release gate until human calibration is
 large enough and enforcement is explicitly approved.
 
+### Phase 6D-E1 update â€” versioned Judge evidence
+
+Judge runs now persist the exact non-secret provider/model/endpoint fingerprint,
+versioned prompt hash, threshold, and actual primary/fallback route used. Stable error
+codes distinguish provider, timeout, invalid-response, and configuration failures.
+### Phase 6D-E2 update — profile-scoped human calibration
+
+Human reviewers now submit a blind `PASS`, `FAIL`, or `UNSURE` decision before the UI
+reveals the Judge verdict or scores. Reviews snapshot the exact Judge profile and are
+aggregated only within that profile fingerprint. Calibration reports agreement,
+false-pass/false-fail counts, critical-case coverage, category coverage, Judge-route
+independence, and explicit reasons when the profile is not eligible for enforcement.
+Review changes are retained in an append-only audit collection.
+
+### Phase 6D-E3 update — Judge promotion and enforcement
+
+The promotion workflow is now explicit and tenant-scoped: `ADVISORY` ->
+`SHADOW_ENFORCED` -> `ENFORCED`. The calibrated Judge profile is pinned when Shadow
+starts. Shadow captures would-block and provider reliability evidence without changing
+the release result. Enforced mode fails closed for Judge failure, provider unavailability,
+or a profile mismatch. Only the Owner can promote or immediately roll back, every change
+requires a reason, and all transitions are retained in an audit collection.
+
 ## 7. Definition of Done chung
 
 - Có unit test, integration test và Golden regression tương ứng.

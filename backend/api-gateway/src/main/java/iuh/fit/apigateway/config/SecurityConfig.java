@@ -139,11 +139,20 @@ public class SecurityConfig {
                 String sessionId = principal instanceof JwtAuthenticationToken jwtAuthentication
                                 ? jwtAuthentication.getToken().getClaimAsString("sid")
                                 : null;
+                String systemRole = principal instanceof JwtAuthenticationToken jwtAuthentication
+                                ? jwtAuthentication.getToken().getClaimAsString("scope")
+                                : null;
                 ServerHttpRequest request = exchange.getRequest()
                                 .mutate()
                                 .headers(headers -> {
+                                        // Never trust identity or system-role headers supplied by a browser.
+                                        headers.remove("X-User-Id");
+                                        headers.remove("X-System-Role");
                                         if (principal != null) {
                                                 headers.set("X-User-Id", principal.getName());
+                                        }
+                                        if (systemRole != null && !systemRole.isBlank()) {
+                                                headers.set("X-System-Role", systemRole);
                                         }
                                         headers.remove("X-Session-Id");
                                         if (sessionId != null && !sessionId.isBlank()) {

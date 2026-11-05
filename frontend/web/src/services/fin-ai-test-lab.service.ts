@@ -31,26 +31,104 @@ export interface GoldenJudgeEvaluation {
   provider?: string | null;
   model?: string | null;
   prompt_version?: string | null;
+  profile?: {
+    provider: string;
+    model: string;
+    base_url_fingerprint: string;
+    prompt_version: string;
+    prompt_hash: string;
+    pass_threshold: number;
+    route_fingerprint: string;
+  } | null;
   latency_ms?: number | null;
   input_tokens?: number | null;
   output_tokens?: number | null;
   independent_from_generator: boolean;
-  gate_mode: "ADVISORY" | "ENFORCED";
+  gate_mode: JudgeGateMode;
+  error_code?: "PROVIDER_UNAVAILABLE" | "INVALID_RESPONSE" | "TIMEOUT" | "CONFIGURATION_ERROR" | "UNKNOWN" | null;
   error?: string | null;
 }
 
 export interface GoldenJudgeReview {
-  verdict: "AGREE" | "DISAGREE";
+  verdict?: "AGREE" | "DISAGREE" | null;
+  human_decision?: "PASS" | "FAIL" | "UNSURE" | null;
+  judge_decision?: "PASSED" | "FAILED" | null;
+  agreed?: boolean | null;
+  disagreement_reason?: "FALSE_PASS" | "FALSE_FAIL" | "WRONG_GROUNDEDNESS" | "WRONG_POLICY_ASSESSMENT" | "INCOMPLETE_REFERENCE" | "OTHER" | null;
   note?: string | null;
+  judge_profile_fingerprint?: string | null;
+  judge_prompt_version?: string | null;
+  judge_provider?: string | null;
+  judge_model?: string | null;
+  golden_case_category?: GoldenCaseCategory | null;
+  golden_case_severity?: GoldenCaseSeverity | null;
+  independent_from_generator?: boolean | null;
   reviewed_by: string;
   reviewed_at: string;
 }
 
 export interface JudgeCalibration {
+  profile?: GoldenJudgeEvaluation["profile"];
+  totalReviews: number;
   reviewed: number;
   agreed: number;
   disagreed: number;
+  unsure: number;
   agreementRate: number;
+  falsePasses: number;
+  falseFails: number;
+  criticalReviewed: number;
+  criticalFalsePasses: number;
+  independentReviewed: number;
+  minimumReviews: number;
+  minimumCriticalReviews: number;
+  minimumAgreementRate: number;
+  categoryCounts: Record<string, number>;
+  requiredCategories: string[];
+  eligibleForEnforcement: boolean;
+  ineligibilityReasons: string[];
+}
+
+export type JudgeGateMode = "ADVISORY" | "SHADOW_ENFORCED" | "ENFORCED";
+
+export interface JudgeEnforcementReadiness {
+  config?: {
+    id: string;
+    mode: JudgeGateMode;
+    pinned_profile?: GoldenJudgeEvaluation["profile"] | null;
+    shadow_started_at?: string | null;
+    updated_by: string;
+    updated_at: string;
+    reason: string;
+  } | null;
+  effectiveMode: JudgeGateMode;
+  currentProfile: NonNullable<GoldenJudgeEvaluation["profile"]>;
+  profileMatches: boolean;
+  calibrationEligible: boolean;
+  shadowEvidence: {
+    completed_runs: number;
+    evaluated_cases: number;
+    would_block_cases: number;
+    unavailable_cases: number;
+    profile_mismatch_cases: number;
+    provider_error_rate: number;
+    minimum_runs: number;
+    maximum_provider_error_rate: number;
+  };
+  canStartShadow: boolean;
+  canEnforce: boolean;
+  reasons: string[];
+}
+
+export interface JudgeEnforcementAudit {
+  id: string;
+  previousMode: JudgeGateMode;
+  newMode: JudgeGateMode;
+  previousProfileFingerprint?: string | null;
+  newProfileFingerprint?: string | null;
+  reason: string;
+  changedBy: string;
+  changedAt: string;
 }
 
 export interface GoldenMessage {
@@ -286,6 +364,13 @@ export interface GoldenSuiteRun {
     quality_passed: number;
     quality_pass_rate: number;
     quality_min_pass_rate: number;
+    judge_mode: JudgeGateMode;
+    judge_evaluated: number;
+    judge_passed: number;
+    judge_failed: number;
+    judge_unavailable: number;
+    judge_profile_mismatches: number;
+    judge_would_block: number;
     violations: string[];
   };
   regression?: GoldenSuiteRegression | null;
@@ -490,18 +575,17 @@ export const finAiTestLabService = {
   async submitJudgeReview(
     runId: string,
     goldenCaseId: string,
-    verdict: "AGREE" | "DISAGREE",
+    humanDecision: "PASS" | "FAIL" | "UNSURE",
+    disagreementReason?: GoldenJudgeReview["disagreement_reason"],
     note?: string,
   ): Promise<GoldenJudgeReview> {
     return (await apiClient.post<GoldenJudgeReview>(
       `/fin-ai/test-lab/golden-cases/runs/by-id/${runId}/results/${goldenCaseId}/judge-review`,
-      { verdict, note: note || null },
-    )).data;
-  },
-
-  async getJudgeCalibration(): Promise<JudgeCalibration> {
-    return (await apiClient.get<JudgeCalibration>(
-      "/fin-ai/test-lab/golden-cases/judge-calibration",
+      {
+        humanDecision,
+        disagreementReason: disagreementReason || null,
+        note: note || null,
+      },
     )).data;
   },
 

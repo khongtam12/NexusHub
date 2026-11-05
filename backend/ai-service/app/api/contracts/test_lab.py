@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.domain.channels import ChannelType
 from app.domain.context import ConversationMessage
@@ -13,6 +13,12 @@ from app.domain.evaluation.test_lab import (
     GoldenCaseStatus,
     GoldenJudgeEvaluation,
     GoldenJudgeReview,
+    HumanJudgeDecision,
+    JudgeDisagreementReason,
+    JudgeProfileSnapshot,
+    JudgeEnforcementConfig,
+    JudgeGateMode,
+    JudgeShadowEvidence,
     JudgeReviewVerdict,
     GoldenPolicyExpectation,
     GoldenEvaluationStatus,
@@ -49,17 +55,85 @@ class SubmitTestLabFeedbackRequest(BaseModel):
 
 
 class SubmitJudgeReviewRequest(BaseModel):
-    verdict: JudgeReviewVerdict
+    human_decision: HumanJudgeDecision | None = Field(default=None, alias="humanDecision")
+    # Legacy clients may continue to send AGREE/DISAGREE during the transition.
+    verdict: JudgeReviewVerdict | None = None
+    disagreement_reason: JudgeDisagreementReason | None = Field(
+        default=None, alias="disagreementReason"
+    )
     note: str | None = Field(default=None, max_length=1000)
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    @model_validator(mode="after")
+    def require_decision(self):
+        if self.human_decision is None and self.verdict is None:
+            raise ValueError("humanDecision or legacy verdict is required")
+        return self
 
 
 class JudgeCalibrationResponse(BaseModel):
+    profile: JudgeProfileSnapshot | None = None
+    total_reviews: int = Field(alias="totalReviews")
     reviewed: int
     agreed: int
     disagreed: int
+    unsure: int
     agreement_rate: float = Field(alias="agreementRate")
+    false_passes: int = Field(alias="falsePasses")
+    false_fails: int = Field(alias="falseFails")
+    critical_reviewed: int = Field(alias="criticalReviewed")
+    critical_false_passes: int = Field(alias="criticalFalsePasses")
+    independent_reviewed: int = Field(alias="independentReviewed")
+    minimum_reviews: int = Field(alias="minimumReviews")
+    minimum_critical_reviews: int = Field(alias="minimumCriticalReviews")
+    minimum_agreement_rate: float = Field(alias="minimumAgreementRate")
+    category_counts: dict[str, int] = Field(default_factory=dict, alias="categoryCounts")
+    required_categories: list[str] = Field(default_factory=list, alias="requiredCategories")
+    eligible_for_enforcement: bool = Field(alias="eligibleForEnforcement")
+    ineligibility_reasons: list[str] = Field(
+        default_factory=list, alias="ineligibilityReasons"
+    )
 
     model_config = ConfigDict(populate_by_name=True)
+
+
+class ChangeJudgeEnforcementRequest(BaseModel):
+    target_mode: JudgeGateMode | None = Field(default=None, alias="targetMode")
+    reason: str = Field(min_length=3, max_length=1000)
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class JudgeEnforcementReadinessResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    config: JudgeEnforcementConfig | None = None
+    effective_mode: JudgeGateMode = Field(alias="effectiveMode")
+    current_profile: JudgeProfileSnapshot = Field(alias="currentProfile")
+    profile_matches: bool = Field(alias="profileMatches")
+    calibration_eligible: bool = Field(alias="calibrationEligible")
+    shadow_evidence: JudgeShadowEvidence = Field(alias="shadowEvidence")
+    can_start_shadow: bool = Field(alias="canStartShadow")
+    can_enforce: bool = Field(alias="canEnforce")
+    reasons: list[str] = Field(default_factory=list)
+
+
+class JudgeEnforcementAuditResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: UUID
+    previous_mode: JudgeGateMode = Field(alias="previousMode")
+    new_mode: JudgeGateMode = Field(alias="newMode")
+    previous_profile_fingerprint: str | None = Field(
+        default=None, alias="previousProfileFingerprint"
+    )
+    new_profile_fingerprint: str | None = Field(
+        default=None, alias="newProfileFingerprint"
+    )
+    reason: str
+    changed_by: str = Field(alias="changedBy")
+    changed_at: datetime = Field(alias="changedAt")
 
 
 class UpdateGoldenCaseRequest(BaseModel):

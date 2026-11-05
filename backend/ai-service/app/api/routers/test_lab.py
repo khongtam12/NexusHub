@@ -4,7 +4,7 @@ import base64
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Query
 
 from app.api.contracts.test_lab import (
     ApproveGoldenSuiteBaselineRequest,
@@ -18,17 +18,21 @@ from app.api.contracts.test_lab import (
     RunGoldenSuiteRequest,
     SubmitTestLabFeedbackRequest,
     SubmitJudgeReviewRequest,
-    JudgeCalibrationResponse,
     TestLabRunCreatedResponse,
     TestLabRunRecordResponse,
     TestLabRunRequest,
     UpdateGoldenCaseRequest,
 )
 from app.api.dependencies import require_tenant_id
-from app.application import baseline_regression, golden_suite, test_lab
+from app.application import (
+    baseline_regression,
+    golden_suite,
+    test_lab,
+)
 from app.application import evaluation_release_gate
 from app.bot_version import get_active_bot_version
 from app.infrastructure.persistence import test_lab_store
+from app.infrastructure.persistence.test_lab_store import JudgeReviewNotAllowedError
 from app.infrastructure.persistence.versioning import GoldenCaseLifecycleConflictError
 from app.domain.evaluation.test_lab import (
     GoldenCaseStatus,
@@ -431,26 +435,20 @@ async def submit_judge_review(
 ):
     _require_approver(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
-    review = await test_lab_store.save_judge_review(
-        tenant_id=tenant_id,
-        bot_version_id=await _bot_id(tenant_id),
-        run_id=run_id,
-        golden_case_id=golden_case_id,
-        verdict=request.verdict,
-        note=request.note,
-        actor=_actor(x_user_id),
-    )
+    try:
+        review = await test_lab_store.save_judge_review(
+            tenant_id=tenant_id,
+            bot_version_id=await _bot_id(tenant_id),
+            run_id=run_id,
+            golden_case_id=golden_case_id,
+            human_decision=request.human_decision,
+            verdict=request.verdict,
+            disagreement_reason=request.disagreement_reason,
+            note=request.note,
+            actor=_actor(x_user_id),
+        )
+    except JudgeReviewNotAllowedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if review is None:
         raise HTTPException(status_code=404, detail="Golden Suite result not found")
     return review
-
-
-@router.get("/golden-cases/judge-calibration", response_model=JudgeCalibrationResponse)
-async def get_judge_calibration(
-    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
-    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
-):
-    _require_approver(x_user_role)
-    tenant_id = require_tenant_id(x_tenant_id)
-    result = await test_lab_store.judge_calibration(tenant_id, await _bot_id(tenant_id))
-    return JudgeCalibrationResponse.model_validate(result)

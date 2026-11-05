@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 from pymongo.errors import PyMongoError
 from app.infrastructure.llm.errors import LLMProviderUnavailable
 
-from app.api.routers import context_reconstruction, deployment, handoff, health, internal_jobs, knowledge_ai, knowledge_generations, policy_versions, prompt_versions, quality, release, test_lab
+from app.api.routers import admin_ai_evaluation, context_reconstruction, deployment, handoff, health, internal_jobs, knowledge_ai, knowledge_generations, policy_versions, prompt_versions, quality, release, test_lab
 from app.bootstrap.lifespan import lifespan
 
 app = FastAPI(title="ai-service", version="0.1.0", lifespan=lifespan)
@@ -58,6 +58,7 @@ async def handle_llm_provider_unavailable(
 
 app.include_router(health.router)
 app.include_router(internal_jobs.router)
+app.include_router(admin_ai_evaluation.router)
 app.include_router(knowledge_ai.router)
 app.include_router(knowledge_generations.router)
 app.include_router(context_reconstruction.router)
