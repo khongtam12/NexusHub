@@ -103,6 +103,7 @@ class StorageRouteAccessTest {
         return HttpStatus.valueOf(webTestClient.method(method)
                 .uri(path)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token())
+                .header("X-Tenant-Id", "tenant-1")
                 .exchange()
                 .returnResult(Void.class)
                 .getStatus()

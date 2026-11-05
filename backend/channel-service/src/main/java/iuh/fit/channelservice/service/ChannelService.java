@@ -1,5 +1,6 @@
 package iuh.fit.channelservice.service;
 
+import iuh.fit.channelservice.util.WidgetOriginPolicy;
 import iuh.fit.channelservice.dto.facebook.OAuthState;
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
 import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
@@ -324,6 +325,7 @@ public class ChannelService {
                             .status(status)
                             .canSend(canSend)
                             .reason(canSend ? null : resolveChannelBlockedReason(status))
+                            .brandId(channel.getBrandId())
                             .build();
                 })
                 .orElse(ChannelStatusResponse.builder()
@@ -353,6 +355,12 @@ public class ChannelService {
         }
         return "Channel is missing";
     }
+    public ChannelResponse assignBrand(String id, String brandId, String callerTenantId) {
+        TenantChannel channel = requireOwnedChannel(id, callerTenantId);
+        channel.setBrandId(brandId == null || brandId.isBlank() ? null : brandId);
+        return channelMapper.toChannelResponse(saveChannel(channel));
+    }
+
     public ChannelResponse updateChannel(String id, UpdateChannelRequest request, String callerTenantId){
         TenantChannel channel = requireOwnedChannel(id, callerTenantId);
         if(request.getDisplayName() != null){
@@ -403,6 +411,11 @@ public class ChannelService {
                     log.warn("Could not map channel {} to inbox {}: {}", channel.getId(), request.getTargetInboxId(), e.getMessage());
                 }
             }
+        }
+
+        if (channel.getChannelType() == ChannelType.WEB_WIDGET
+                && WidgetOriginPolicy.isEnforced(config) && !WidgetOriginPolicy.hasDomains(config)) {
+            throw new IllegalArgumentException("Cần khai báo ít nhất một tên miền trước khi bật giới hạn");
         }
 
         boolean nextActive = request.getIsActive() != null ? request.getIsActive() : channel.isActive();
@@ -688,6 +701,7 @@ public class ChannelService {
                             .status(status)
                             .canSend(canSend)
                             .reason(canSend ? null : resolveEmailChannelBlockedReason(status))
+                            .brandId(channel.getBrandId())
                             .build();
                 })
                 .orElseThrow();

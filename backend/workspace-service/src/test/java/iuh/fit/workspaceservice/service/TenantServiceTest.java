@@ -1,5 +1,6 @@
 package iuh.fit.workspaceservice.service;
 
+import iuh.fit.workspaceservice.dto.internal.MemberRoleResponse;
 import iuh.fit.workspaceservice.client.MembershipClient;
 import iuh.fit.workspaceservice.dto.request.CreateTenantMemberRequest;
 import iuh.fit.workspaceservice.dto.response.AdminTenantMemberResponse;
@@ -32,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * không được lọc theo status ở bất kỳ vòng đời nào.
  */
 @DataJpaTest
-@Import({TenantService.class, TenantCacheEvictor.class, TenantMapperImpl.class, RedisTestConfig.class, JacksonTestConfig.class})
+@Import({TenantService.class, BrandService.class, TenantCacheEvictor.class, TenantMapperImpl.class, RedisTestConfig.class, JacksonTestConfig.class})
 @ActiveProfiles("test")
 class TenantServiceTest {
 
@@ -121,6 +122,11 @@ class TenantServiceTest {
     }
 
     static class FakeMembershipClient implements MembershipClient {
+        @Override
+        public MemberRoleResponse getMemberRole(String tenantId, String userId) {
+            throw new UnsupportedOperationException();
+        }
+
         volatile List<TenantMemberResponse> memberships = List.of();
 
         @Override

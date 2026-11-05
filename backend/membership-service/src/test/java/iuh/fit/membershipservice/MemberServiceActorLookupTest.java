@@ -9,6 +9,8 @@ import iuh.fit.membershipservice.model.MembershipStatus;
 import iuh.fit.membershipservice.model.SeatType;
 import iuh.fit.membershipservice.model.TenantMember;
 import iuh.fit.membershipservice.repository.MemberRepository;
+import iuh.fit.membershipservice.service.MemberAccessService;
+import iuh.fit.membershipservice.service.MemberCacheEvictor;
 import iuh.fit.membershipservice.service.MemberService;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -28,7 +30,8 @@ class MemberServiceActorLookupTest {
         StringRedisTemplate redis = mock(StringRedisTemplate.class);
         IdentityClient identity = mock(IdentityClient.class);
         RoleDefaults roleDefaults = mock(RoleDefaults.class);
-        MemberService service = new MemberService(repository, redis, identity, roleDefaults);
+        MemberService service = new MemberService(repository, redis, identity, roleDefaults, mock(MemberAccessService.class),
+                mock(MemberCacheEvictor.class));
 
         TenantMember requested = member("agent-1", "user-1");
         TenantMember unrelated = member("agent-2", "user-2");

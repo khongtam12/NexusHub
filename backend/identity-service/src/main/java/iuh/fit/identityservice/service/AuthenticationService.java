@@ -43,6 +43,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.text.ParseException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -65,12 +66,15 @@ public class AuthenticationService {
     private final GoogleIdTokenVerifier googleIdTokenVerifier;
     private final TokenRevocationService tokenRevocationService;
     private final SessionRevocationService sessionRevocationService;
+    private final AuthAttemptLimiter attemptLimiter;
+    private volatile String dummyPasswordHash;
     @NonFinal
     @Value("${jwt.signer-key}")
     protected String JWT_SIGNER_KEY;
 
     private static final long ACCESS_TOKEN_MINUTES = 15;
     private static final long REFRESH_TOKEN_DAYS = 7;
+    private static final Duration OTP_RESEND_COOLDOWN = Duration.ofSeconds(60);
 
 
     public AuthenticationResponse authenticate(AuthenticationRequest request) {
@@ -78,12 +82,21 @@ public class AuthenticationService {
     }
 
     public AuthenticationResponse authenticate(AuthenticationRequest request, ClientInfo client) {
-        User user = userRepository.findUserByEmail(request.getEmail())
-                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+        if (attemptLimiter.isLoginBlocked(request.getEmail(), client.ipAddress())) {
+            throw new AppException(ErrorCode.TOO_MANY_ATTEMPTS);
+        }
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+        Optional<User> found = userRepository.findUserByEmail(request.getEmail());
+        String storedHash = found.map(User::getPassword).orElse(null);
+        String rawPassword = request.getPassword() != null ? request.getPassword() : "";
+        boolean matches = passwordEncoder.matches(rawPassword, storedHash != null ? storedHash : dummyPasswordHash());
+        if (storedHash == null || !matches) {
+            attemptLimiter.recordLoginFailure(request.getEmail(), client.ipAddress());
             throw new AppException(ErrorCode.UNAUTHENTICATED);
         }
+
+        User user = found.get();
+        attemptLimiter.clearLoginFailures(request.getEmail());
 
         if (user.getStatus() == UserStatus.SUSPENDED) {
             throw new AppException(ErrorCode.ACCOUNT_SUSPENDED);
@@ -101,10 +114,18 @@ public class AuthenticationService {
                 .build();
     }
 
+    private String dummyPasswordHash() {
+        if (dummyPasswordHash == null) {
+            dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
+        }
+        return dummyPasswordHash;
+    }
+
     @Transactional
     public UserDTO register(RegisterRequest request) {
-        if (userRepository.findUserByEmail(request.getEmail()).isPresent()) {
-            throw new AppException(ErrorCode.USER_EMAIL_EXISTED);
+        Optional<User> existing = userRepository.findUserByEmail(request.getEmail());
+        if (existing.isPresent()) {
+            return respondToDuplicateRegistration(existing.get(), request);
         }
 
         User user = User.builder()
@@ -256,13 +277,18 @@ public class AuthenticationService {
 
     @Transactional
     public AuthenticationResponse verifyOtp(VerifyOtpRequest request, ClientInfo client) {
+        if (attemptLimiter.isOtpBlocked(request.getEmail())) {
+            throw new AppException(ErrorCode.TOO_MANY_ATTEMPTS);
+        }
         OtpVerification otp = otpVerificationRepository
                 .findByEmailAndOtpCodeAndIsUsedFalse(request.getEmail(), request.getOtpCode(),
                         OtpPurpose.EMAIL_VERIFICATION)
-                .orElseThrow(() -> new AppException(ErrorCode.INVALID_OTP));
-        if (otp.getExpiryTime().isBefore(LocalDateTime.now(ZoneOffset.UTC))) {
+                .orElse(null);
+        if (otp == null || otp.getExpiryTime().isBefore(LocalDateTime.now(ZoneOffset.UTC))) {
+            attemptLimiter.recordOtpFailure(request.getEmail());
             throw new AppException(ErrorCode.INVALID_OTP);
         }
+        attemptLimiter.clearOtpFailures(request.getEmail());
         otp.setUsed(true);
         otpVerificationRepository.save(otp);
 
@@ -315,16 +341,38 @@ public class AuthenticationService {
     }
 
     public void resendOtp(ResendOtpRequest request) {
-        User user = userRepository.findUserByEmail(request.getEmail())
-                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
-        // Không phát OTP mới cho tài khoản bị khoá: đó là bước đầu của đường tự gỡ khoá.
-        if (user.getStatus() == UserStatus.SUSPENDED) {
-            throw new AppException(ErrorCode.UNAUTHENTICATED);
+        userRepository.findUserByEmail(request.getEmail())
+                .filter(user -> user.getStatus() == UserStatus.PENDING_VERIFICATION)
+                .ifPresent(this::sendVerificationOtpUnlessRecentlySent);
+    }
+
+    private void sendVerificationOtpUnlessRecentlySent(User user) {
+        LocalDateTime threshold = LocalDateTime.now(ZoneOffset.UTC).minus(OTP_RESEND_COOLDOWN);
+        boolean sentRecently = otpVerificationRepository
+                .findUnusedByPurposeNewestFirst(EmailNormalizer.normalize(user.getEmail()), OtpPurpose.EMAIL_VERIFICATION)
+                .stream()
+                .findFirst()
+                .map(OtpVerification::getCreatedAt)
+                .filter(createdAt -> createdAt.isAfter(threshold))
+                .isPresent();
+        if (!sentRecently) {
+            generateAndSendOtp(user.getEmail(), user.getFirstName());
         }
-        if (user.getStatus() == UserStatus.ACTIVE) {
-            throw new IllegalStateException("Tài khoản đã xác thực trước đó");
+    }
+
+    private UserDTO respondToDuplicateRegistration(User existing, RegisterRequest request) {
+        passwordEncoder.encode(request.getPassword());
+        if (existing.getStatus() == UserStatus.PENDING_VERIFICATION) {
+            sendVerificationOtpUnlessRecentlySent(existing);
         }
-        generateAndSendOtp(user.getEmail(), user.getFirstName());
+        return UserMapper.toUserDTO(User.builder()
+                .id(UUID.randomUUID().toString())
+                .email(existing.getEmail())
+                .firstName(request.getFirstName())
+                .lastName(request.getLastName())
+                .status(UserStatus.PENDING_VERIFICATION)
+                .lastActiveTenantId(UUID.randomUUID().toString())
+                .build());
     }
 
     public UserDTO getCurrentUser(String token) throws JOSEException, ParseException {

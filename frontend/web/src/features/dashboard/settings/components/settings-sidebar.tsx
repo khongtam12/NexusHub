@@ -10,7 +10,6 @@ interface SidebarItem {
   name: string;
   tabKey: string;
   icon?: string;
-  badge?: string;
 }
 
 interface SidebarGroup {
@@ -69,7 +68,7 @@ export function SettingsSidebar() {
         { id: "owners", name: "Workspace owners", tabKey: "owners", icon: "owners" },
         { id: "hours", name: "Office hours", tabKey: "hours", icon: "hours" },
         { id: "brands", name: "Brands", tabKey: "brands", icon: "brands" },
-        { id: "security", name: "Security", tabKey: "security", icon: "security", badge: "⚠️" },
+        { id: "security", name: "Security", tabKey: "security", icon: "security" },
         { id: "multilingual", name: "Multilingual", tabKey: "multilingual", icon: "multilingual" },
 
       ],
@@ -187,9 +186,6 @@ export function SettingsSidebar() {
                           </span>
                         )}
                         <span>{item.name}</span>
-                        {item.badge && (
-                          <span className="ml-auto text-xs">{item.badge}</span>
-                        )}
                       </Link>
                     );
                   })}

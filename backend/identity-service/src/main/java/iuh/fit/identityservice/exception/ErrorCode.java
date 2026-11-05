@@ -36,6 +36,8 @@ public enum ErrorCode {
     SESSION_NOT_FOUND(1028, "Không tìm thấy phiên đăng nhập"),
     SESSION_IS_CURRENT(1029, "Không thể thu hồi phiên đang dùng. Hãy đăng xuất thay vì thu hồi"),
     SESSION_CURRENT_UNKNOWN(1030, "Không xác định được phiên hiện tại. Hãy đăng nhập lại rồi thử lại"),
+    WORKSPACE_ACTION_FORBIDDEN(1032, "Bạn không có quyền thực hiện thao tác này."),
+    TOO_MANY_ATTEMPTS(1031, "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau 15 phút."),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

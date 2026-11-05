@@ -1,5 +1,8 @@
 package iuh.fit.channelservice.controller;
 
+import java.util.Map;
+import iuh.fit.channelservice.dto.request.WidgetPresignedUrlRequest;
+import iuh.fit.channelservice.dto.request.WidgetMessageRequest;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.dto.response.ChannelStatusResponse;
 import iuh.fit.channelservice.model.ChannelType;
@@ -64,7 +67,7 @@ class WidgetPublicControllerTest {
         when(channelService.getChannelById(CHANNEL_ID)).thenReturn(widgetChannel());
         when(tenantStatusGuard.isTenantActive(TENANT_ID)).thenReturn(false);
 
-        ResponseEntity<?> response = controller().getWidgetConfig(CHANNEL_ID);
+        ResponseEntity<?> response = controller().getWidgetConfig(CHANNEL_ID, null);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody()).isEqualTo("Kênh kết nối web Widget không tồn tại");
@@ -77,7 +80,7 @@ class WidgetPublicControllerTest {
         when(channelService.getChannelById(CHANNEL_ID)).thenReturn(channel);
         when(tenantStatusGuard.isTenantActive(TENANT_ID)).thenReturn(true);
 
-        ResponseEntity<?> response = controller().getWidgetConfig(CHANNEL_ID);
+        ResponseEntity<?> response = controller().getWidgetConfig(CHANNEL_ID, null);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isSameAs(channel);
@@ -92,10 +95,73 @@ class WidgetPublicControllerTest {
                 .reason("Channel is paused")
                 .build());
 
-        ResponseEntity<?> response = controller().getWidgetConfig(CHANNEL_ID);
+        ResponseEntity<?> response = controller().getWidgetConfig(CHANNEL_ID, null);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(response.getBody()).isEqualTo("Channel is paused");
         verify(tenantStatusGuard, never()).isTenantActive(any());
+    }
+
+    private void activeWidget(Map<String, Object> config) {
+        when(channelService.getChannelStatus(CHANNEL_ID)).thenReturn(sendableStatus());
+        when(channelService.getChannelById(CHANNEL_ID)).thenReturn(ChannelResponse.builder()
+                .id(CHANNEL_ID)
+                .tenantId(TENANT_ID)
+                .channelType(ChannelType.WEB_WIDGET)
+                .config(config)
+                .build());
+        when(tenantStatusGuard.isTenantActive(TENANT_ID)).thenReturn(true);
+    }
+
+    @Test
+    void configIsForbiddenOnADomainThatIsNotListed() {
+        activeWidget(Map.of("enforceDomain", true, "domain", "shop.example.com"));
+
+        ResponseEntity<?> response = controller().getWidgetConfig(CHANNEL_ID, "https://evil.test");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
+    @Test
+    void configIsServedOnAListedDomain() {
+        activeWidget(Map.of("enforceDomain", true, "domain", "shop.example.com"));
+
+        ResponseEntity<?> response = controller().getWidgetConfig(CHANNEL_ID, "https://shop.example.com");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    void messagesAreNotProcessedFromABlockedOrigin() {
+        WidgetMessageRequest request = new WidgetMessageRequest();
+        request.setChannelId(CHANNEL_ID);
+        when(widgetPublicService.isOriginAllowed(CHANNEL_ID, "https://evil.test")).thenReturn(false);
+
+        ResponseEntity<?> response = controller().receiveWidgetMessage(request, "https://evil.test");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        verify(widgetPublicService, never()).processWidgetMessage(request);
+    }
+
+    @Test
+    void historyIsNotReadFromABlockedOrigin() {
+        when(widgetPublicService.isOriginAllowed(CHANNEL_ID, "https://evil.test")).thenReturn(false);
+
+        ResponseEntity<?> response = controller().getWidgetMessages(CHANNEL_ID, "guest-1", null, null, "https://evil.test");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        verify(widgetPublicService, never()).getWidgetMessages(CHANNEL_ID, "guest-1", null, null);
+    }
+
+    @Test
+    void uploadUrlIsNotIssuedToABlockedOrigin() {
+        WidgetPresignedUrlRequest request = new WidgetPresignedUrlRequest();
+        request.setChannelId(CHANNEL_ID);
+        when(widgetPublicService.isOriginAllowed(CHANNEL_ID, "https://evil.test")).thenReturn(false);
+
+        ResponseEntity<?> response = controller().getWidgetPresignedUrl(request, "https://evil.test");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        verify(widgetPublicService, never()).generateWidgetPresignedUrl(request);
     }
 }

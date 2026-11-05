@@ -62,7 +62,6 @@ export function InviteTeammatePage() {
   };
 
   // Kiểm tra quyền của người dùng hiện tại trong Workspace: Chỉ OWNER và ADMIN mới được truy cập trang mời
-  const currentUserRole = useAuthStore((state) => state.user?.tenantRole) || "";
   const { can, isLoading: permissionsLoading } = usePermissions();
   const canInvite = can(PERMISSIONS.settings.teammates);
 
@@ -645,7 +644,7 @@ export function InviteTeammatePage() {
                           <optgroup label="System Roles">
                             {customRoles
                               .filter((r) => r.isSystem)
-                              .filter((r) => r.name !== "Owner" || currentUserRole === "OWNER")
+                              .filter((r) => r.name !== "Owner")
                               .map((sRole) => (
                                 <option key={sRole.id} value={sRole.id}>
                                   {sRole.name}

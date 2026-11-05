@@ -1,5 +1,7 @@
 package iuh.fit.membershipservice.service;
 
+import iuh.fit.membershipservice.exception.ErrorCode;
+import iuh.fit.membershipservice.exception.AppException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.membershipservice.config.RoleDefaults;
 import iuh.fit.membershipservice.client.IdentityClient;
@@ -34,16 +36,22 @@ public class MemberService {
     private final IdentityClient identityClient;
     private final RoleDefaults roleDefaults;
     private final ObjectMapper objectMapper;
+    private final MemberAccessService memberAccessService;
+    private final MemberCacheEvictor memberCacheEvictor;
 
     public MemberService(MemberRepository memberRepository,
             StringRedisTemplate redisTemplate,
             IdentityClient identityClient,
-            RoleDefaults roleDefaults) {
+            RoleDefaults roleDefaults,
+            MemberAccessService memberAccessService,
+            MemberCacheEvictor memberCacheEvictor) {
         this.memberRepository = memberRepository;
         this.redisTemplate = redisTemplate;
         this.identityClient = identityClient;
         this.roleDefaults = roleDefaults;
         this.objectMapper = new ObjectMapper();
+        this.memberAccessService = memberAccessService;
+        this.memberCacheEvictor = memberCacheEvictor;
     }
 
     @Transactional
@@ -220,9 +228,18 @@ public class MemberService {
     }
 
     @Transactional
-    public TenantMember updateMemberPermissions(String memberId, UpdateMemberPermissionsRequest request) {
+    public TenantMember updateMemberPermissions(String memberId, String callerId,
+            UpdateMemberPermissionsRequest request) {
         TenantMember member = memberRepository.findById(memberId)
-                .orElseThrow(() -> new RuntimeException("Member not found"));
+                .orElseThrow(() -> new AppException(ErrorCode.MEMBER_NOT_EXISTED));
+        TenantMember caller = memberAccessService.requireTeamManager(member.getTenantId(), callerId);
+        if (caller.getId().equals(member.getId()) || member.getRole() == MembershipRole.OWNER) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        if (member.getRole() == MembershipRole.ADMIN && !memberAccessService.isAdmin(caller)) {
+            throw new AppException(ErrorCode.UNAUTHORIZED);
+        }
+        memberAccessService.requireAssignableRole(caller, request.getRole());
 
         if (request.getRole() != null) {
             boolean roleChanged = request.getRole() != member.getRole();
@@ -244,11 +261,7 @@ public class MemberService {
 
         memberRepository.save(member);
 
-        // Xóa Cache Redis khi Admin cập nhật quyền / role
-        String cacheKey = "perm:" + member.getTenantId() + ":" + member.getUserId();
-        redisTemplate.delete(cacheKey);
-        redisTemplate.delete("member-role:" + member.getTenantId() + ":" + member.getUserId());
-        log.info("Evicted Redis permission and role cache for key={}", cacheKey);
+        memberCacheEvictor.evictAfterCommit(member.getTenantId(), member.getUserId());
 
         return member;
     }

@@ -18,7 +18,7 @@ public class ContactResponse {
     private String email;
     private String phone;
     private String avatarUrl;
-    private String company;
+    private String companyName;
     private String notes;
     private String type;
     private String status;

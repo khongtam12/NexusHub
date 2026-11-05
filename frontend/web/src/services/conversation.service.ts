@@ -18,6 +18,11 @@ export interface TeamInboxDetail {
   ignoreAwayStatus: boolean;
   maxAssignmentLimit: number;
   isDefault: boolean;
+  officeHoursEnabled?: boolean;
+  workingDays?: string | null;
+  startTime?: string | null;
+  endTime?: string | null;
+  timezone?: string | null;
   members?: TeamInboxMemberResponse[];
 }
 
@@ -73,6 +78,8 @@ export interface CreateTeamInboxRequest {
 export interface ConversationDetailItem extends ConversationListItem {
   contactEmail?: string;
   emailFrom?: string;
+  emailSubject?: string;
+  brandId?: string | null;
   contactPhone?: string;
   contactCompany?: string;
   contactType?: string;
@@ -404,6 +411,13 @@ export class ConversationService {
       : `/conversations/sidebar-summary/members/${memberId}`;
     const response = await apiClient.get(url);
     return response.data;
+  }
+
+  async getRecentConversations(conversationId: string, page = 0, size = 5): Promise<ConversationPageResult> {
+    const res = await apiClient.get<{ data: ConversationPageResult }>(
+      `/conversations/${conversationId}/recent?page=${page}&size=${size}`
+    );
+    return res.data.data;
   }
 
   async getConversationsByInboxPaged(

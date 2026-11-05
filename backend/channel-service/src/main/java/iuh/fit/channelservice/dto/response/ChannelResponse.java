@@ -18,5 +18,6 @@ public class ChannelResponse {
     private String displayName;
     private Map<String, Object> config;
     private Boolean isActive;
+    private String brandId;
     private String embedScriptSnippet;
 }

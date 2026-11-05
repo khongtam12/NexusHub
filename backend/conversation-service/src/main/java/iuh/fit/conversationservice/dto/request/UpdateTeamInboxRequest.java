@@ -17,4 +17,9 @@ public class UpdateTeamInboxRequest {
     private Boolean isDefault;
     private String name;
     private String description;
+    private Boolean officeHoursEnabled;
+    private String workingDays;
+    private String startTime;
+    private String endTime;
+    private String timezone;
 }

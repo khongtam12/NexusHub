@@ -16,7 +16,9 @@ public enum EmailTemplateType {
     WELCOME("welcome"),
 
     PASSWORD_RESET("password-reset"),
-    OTP_VERIFICATION("otp-verification");
+    OTP_VERIFICATION("otp-verification"),
+
+    OWNER_CHANGED("owner-changed");
 
     private final String templateName;
 

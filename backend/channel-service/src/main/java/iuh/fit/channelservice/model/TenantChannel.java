@@ -42,6 +42,9 @@ public class TenantChannel {
     @Column(name = "is_active", nullable = false)
     private boolean isActive;
 
+    @Column(name = "brand_id", length = 36)
+    private String brandId;
+
     @Version
     @Column(name = "version", nullable = false, columnDefinition = "bigint default 0")
     private Long version;

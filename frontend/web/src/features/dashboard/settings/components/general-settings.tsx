@@ -4,9 +4,12 @@ import React, { useState, useEffect } from "react";
 import { useToast } from "./status-toast";
 import { workspaceService, WorkspaceSettings } from "@/services/workspace.service";
 import { ApiError } from "@/services/api";
+import { usePermissions } from "@/hooks/use-permissions";
 
 export function GeneralSettings() {
   const { showToast, ToastComponent } = useToast();
+  const { userRole } = usePermissions();
+  const canDeleteWorkspace = userRole === "OWNER";
 
   const [activeTenantId, setActiveTenantId] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -331,6 +334,7 @@ export function GeneralSettings() {
         </div>
 
         {/* Card 4: Delete workspace (Danger Zone) */}
+        {canDeleteWorkspace && (
         <div className="grid grid-cols-1 gap-6 rounded-2xl border border-red-500/20 bg-[#12131a] p-6 lg:grid-cols-12">
           <div className="lg:col-span-4 space-y-2">
             <h3 className="text-[15px] font-bold text-red-400 tracking-tight">Delete workspace</h3>
@@ -367,6 +371,7 @@ export function GeneralSettings() {
             </div>
           </div>
         </div>
+        )}
 
         {/* Card 5: Attribution Message */}
         <div className="grid grid-cols-1 gap-6 rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 lg:grid-cols-12">

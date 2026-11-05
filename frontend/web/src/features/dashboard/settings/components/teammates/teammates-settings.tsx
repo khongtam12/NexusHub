@@ -18,7 +18,6 @@ const TABLE_COLUMNS = [
   { key: "copilot", label: "Copilot access", hint: true, sortable: false },
   { key: "permission", label: "Permission", hint: false, sortable: false },
   { key: "teams", label: "Teams", hint: false, sortable: false },
-  { key: "twofa", label: "2fa", hint: true, sortable: false },
   { key: "alias", label: "Alias", hint: true, sortable: false },
 ] as const;
 
@@ -72,12 +71,6 @@ function TeammateRow({ tm }: { tm: Teammate }) {
 
       <td className="px-4 py-3.5">
         <span className="text-sm text-slate-500">{tm.teams && tm.teams.length > 0 ? tm.teams.join(", ") : "-"}</span>
-      </td>
-
-      <td className="px-4 py-3.5">
-        <span className={["text-sm font-medium", tm.twoFactorEnabled ? "text-emerald-400" : "text-slate-500"].join(" ")}>
-          {tm.twoFactorEnabled ? "Enabled" : "Disabled"}
-        </span>
       </td>
 
       <td className="px-4 py-3.5">
@@ -523,7 +516,7 @@ export function TeammatesSettings() {
                   <tbody className="divide-y divide-white/4">
                     {isLoading ? (
                       <tr>
-                        <td colSpan={8} className="px-4 py-12 text-center text-sm text-slate-400">
+                        <td colSpan={7} className="px-4 py-12 text-center text-sm text-slate-400">
                           <div className="flex items-center justify-center gap-2">
                             <div className="h-4 w-4 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
                             <span>Loading teammates from workspace...</span>
@@ -532,7 +525,7 @@ export function TeammatesSettings() {
                       </tr>
                     ) : teammates.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="px-4 py-12 text-center text-sm text-slate-500">
+                        <td colSpan={7} className="px-4 py-12 text-center text-sm text-slate-500">
                           No teammates found
                         </td>
                       </tr>

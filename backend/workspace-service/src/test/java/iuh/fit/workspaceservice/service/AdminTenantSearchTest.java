@@ -1,5 +1,6 @@
 package iuh.fit.workspaceservice.service;
 
+import iuh.fit.workspaceservice.dto.internal.MemberRoleResponse;
 import iuh.fit.workspaceservice.client.AdminAuditClient;
 import iuh.fit.workspaceservice.client.MembershipClient;
 import iuh.fit.workspaceservice.dto.request.CreateTenantMemberRequest;
@@ -43,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * một cái) nên @Import bình thường được, miễn AdminAuditClient nó cần đã được thay thế trước.
  */
 @DataJpaTest
-@Import({AdminTenantService.class, TenantService.class, AdminAuditRecorder.class,
+@Import({AdminTenantService.class, BrandService.class, TenantService.class, AdminAuditRecorder.class,
         TenantCacheEvictor.class, TenantMapperImpl.class, RedisTestConfig.class, JacksonTestConfig.class})
 @ActiveProfiles("test")
 class AdminTenantSearchTest {
@@ -170,6 +171,11 @@ class AdminTenantSearchTest {
     }
 
     static class FakeMembershipClient implements MembershipClient {
+        @Override
+        public MemberRoleResponse getMemberRole(String tenantId, String userId) {
+            throw new UnsupportedOperationException();
+        }
+
         volatile boolean throwOnCall = false;
         volatile List<AdminTenantMemberResponse> teammates = List.of();
 

@@ -5,6 +5,7 @@ export type ChannelType = "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER" | "EMAIL";
 export interface ChannelConfig {
   title?: string;
   domain?: string;
+  enforceDomain?: boolean;
   targetInboxId?: string;
   primaryColor?: string;
   logoUrl?: string;
@@ -66,6 +67,7 @@ export interface ChannelResponse {
   displayName: string;
   config: ChannelConfig | Record<string, unknown>;
   isActive: boolean;
+  brandId?: string | null;
   embedScriptSnippet: string;
 }
 
@@ -170,6 +172,11 @@ export class ChannelService {
 
   async updateChannel(id: string, payload: { displayName?: string; domain?: string; targetInboxId?: string; config?: ChannelConfig; isActive?: boolean }): Promise<ChannelResponse> {
     const response = await apiClient.put<ChannelResponse>(`/channels/${id}`, payload);
+    return response.data;
+  }
+
+  async assignBrand(id: string, brandId: string): Promise<ChannelResponse> {
+    const response = await apiClient.put<ChannelResponse>(`/channels/${id}/brand`, { brandId });
     return response.data;
   }
 

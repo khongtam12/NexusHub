@@ -1,5 +1,6 @@
 package iuh.fit.channelservice.service;
 
+import iuh.fit.channelservice.util.WidgetOriginPolicy;
 import iuh.fit.channelservice.client.ContactClient;
 import iuh.fit.channelservice.client.ConversationClient;
 import iuh.fit.channelservice.client.MessageClient;
@@ -64,6 +65,15 @@ public class WidgetPublicService {
                 if (!tenantStatusGuard.isTenantActive(channel.getTenantId())) {
                         throw new IllegalStateException("Workspace này hiện không khả dụng.");
                 }
+        }
+
+        public boolean isOriginAllowed(String channelId, String origin) {
+                if (channelId == null || channelId.isBlank()) {
+                        return true;
+                }
+                return tenantChannelRepository.findById(channelId)
+                                .map(channel -> WidgetOriginPolicy.isAllowed(channel.getConfig(), origin))
+                                .orElse(true);
         }
 
         public WidgetMessageResponse processWidgetMessage(WidgetMessageRequest request) {

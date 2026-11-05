@@ -1,5 +1,6 @@
 package iuh.fit.workspaceservice.client;
 
+import iuh.fit.workspaceservice.dto.internal.MemberRoleResponse;
 import iuh.fit.workspaceservice.dto.request.CreateTenantMemberRequest;
 import iuh.fit.workspaceservice.dto.response.AdminTenantMemberResponse;
 import iuh.fit.workspaceservice.dto.response.TenantMemberResponse;
@@ -22,4 +23,7 @@ public interface MembershipClient {
 
     @GetMapping("/api/v1/member/tenant/{tenantId}")
     List<AdminTenantMemberResponse> getTeammatesByTenant(@PathVariable("tenantId") String tenantId);
+
+    @GetMapping("/api/v1/member/tenant/{tenantId}/user/{userId}/detail")
+    MemberRoleResponse getMemberRole(@PathVariable("tenantId") String tenantId, @PathVariable("userId") String userId);
 }

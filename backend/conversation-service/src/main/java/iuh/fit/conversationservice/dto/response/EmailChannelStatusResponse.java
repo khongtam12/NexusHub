@@ -19,4 +19,5 @@ public class EmailChannelStatusResponse {
     private String status;
     private Boolean canSend;
     private String reason;
+    private String brandId;
 }

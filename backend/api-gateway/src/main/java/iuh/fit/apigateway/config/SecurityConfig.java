@@ -80,6 +80,14 @@ public class SecurityConfig {
                                 .csrf(csrf -> csrf.disable())
                                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                                 .authorizeExchange(ex -> ex
+                                                .pathMatchers(HttpMethod.POST, "/api/v1/member")
+                                                .denyAll()
+                                                .pathMatchers(
+                                                                "/api/v1/storage/presigned-url",
+                                                                "/api/v1/storage/upload",
+                                                                "/api/v1/storage/delete",
+                                                                "/api/v1/storage/download")
+                                                .denyAll()
                                                 // Authenticated auth endpoints (me, change-password and
                                                 // user lookup) are shared by workspace and system admins.
                                                 .pathMatchers("/api/v1/auth/**")

@@ -7,6 +7,7 @@ import iuh.fit.conversationservice.dto.response.AgentStatusResponse;
 import iuh.fit.conversationservice.dto.response.ApiResponse;
 import iuh.fit.conversationservice.dto.response.ConversationChannelSendabilityResponse;
 import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
+import iuh.fit.conversationservice.dto.response.ConversationPageResponse;
 import iuh.fit.conversationservice.dto.response.InboxSidebarSummaryResponse;
 import iuh.fit.conversationservice.service.AgentStatusService;
 import iuh.fit.conversationservice.service.ConversationService;
@@ -47,6 +48,15 @@ public class ConversationController {
     @GetMapping("/{id}/channel-sendability")
     public ApiResponse<ConversationChannelSendabilityResponse> getChannelSendability(@PathVariable String id) {
         return ApiResponse.success(conversationService.getConversationChannelSendability(id));
+    }
+
+    @GetMapping("/{id}/recent")
+    public ApiResponse<ConversationPageResponse> getRecentConversations(
+            @PathVariable String id,
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "5") int size) {
+        return ApiResponse.success(conversationService.getRecentConversations(id, tenantId, page, size));
     }
 
     @GetMapping

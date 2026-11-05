@@ -1283,4 +1283,66 @@ class ChannelServiceTest {
                 new EmailChannelHandler(tenantChannelRepository, rabbitTemplate))))
                 .isInstanceOf(IllegalStateException.class);
     }
+
+    @Test
+    void assignBrand_chiDoiBrandKhongDungToiConfigCuaKenh() {
+        TenantChannel telegram = channel("telegram-1", ChannelType.TELEGRAM);
+        Map<String, Object> config = new HashMap<>(Map.of("botToken", "secret"));
+        telegram.setConfig(config);
+        when(tenantChannelRepository.findById("telegram-1")).thenReturn(Optional.of(telegram));
+        when(tenantChannelRepository.save(telegram)).thenReturn(telegram);
+
+        channelService.assignBrand("telegram-1", "brand-1", TENANT_ID);
+
+        assertThat(telegram.getBrandId()).isEqualTo("brand-1");
+        assertThat(telegram.getConfig()).isEqualTo(Map.of("botToken", "secret"));
+        verify(tenantChannelRepository).save(telegram);
+    }
+
+    @Test
+    void assignBrand_giaTriRongNghiaLaVeBrandMacDinh() {
+        TenantChannel telegram = channel("telegram-1", ChannelType.TELEGRAM);
+        telegram.setBrandId("brand-1");
+        when(tenantChannelRepository.findById("telegram-1")).thenReturn(Optional.of(telegram));
+        when(tenantChannelRepository.save(telegram)).thenReturn(telegram);
+
+        channelService.assignBrand("telegram-1", " ", TENANT_ID);
+
+        assertThat(telegram.getBrandId()).isNull();
+    }
+
+    @Test
+    void assignBrand_chanKenhCuaTenantKhac() {
+        TenantChannel telegram = channel("telegram-1", ChannelType.TELEGRAM);
+        when(tenantChannelRepository.findById("telegram-1")).thenReturn(Optional.of(telegram));
+
+        assertThatThrownBy(() -> channelService.assignBrand("telegram-1", "brand-1", "tenant-khac"))
+                .isInstanceOf(ChannelNotFoundException.class);
+        verify(tenantChannelRepository, never()).save(telegram);
+    }
+
+    @Test
+    void updateChannel_khongChoBatGioiHanDomainKhiChuaKhaiBao() {
+        TenantChannel widget = channel("widget-1", ChannelType.WEB_WIDGET);
+        when(tenantChannelRepository.findById("widget-1")).thenReturn(Optional.of(widget));
+        UpdateChannelRequest request = new UpdateChannelRequest();
+        request.setConfig(Map.of("enforceDomain", true));
+
+        assertThatThrownBy(() -> channelService.updateChannel("widget-1", request, TENANT_ID))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(tenantChannelRepository, never()).save(widget);
+    }
+
+    @Test
+    void updateChannel_khongChoXoaHetDomainKhiDangBatGioiHan() {
+        TenantChannel widget = channel("widget-1", ChannelType.WEB_WIDGET);
+        widget.getConfig().put("enforceDomain", true);
+        widget.getConfig().put("domain", "shop.example.com");
+        when(tenantChannelRepository.findById("widget-1")).thenReturn(Optional.of(widget));
+        UpdateChannelRequest request = new UpdateChannelRequest();
+        request.setDomain("");
+
+        assertThatThrownBy(() -> channelService.updateChannel("widget-1", request, TENANT_ID))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

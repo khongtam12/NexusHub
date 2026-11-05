@@ -69,7 +69,7 @@ public class AuthorizationFilter implements WebFilter {
             "/api/v1/tags", "/api/v1/attribute-definitions",
             "/api/v1/companies", "/api/v1/segments",
             "/api/v1/channels", "/api/v1/fin-ai",
-            "/api/v1/knowledge", "/api/v1/member",
+            "/api/v1/knowledge", "/api/v1/brands", "/api/v1/member",
             "/api/v1/reports", "/api/v1/outbound",
             "/api/v1/automation", "/api/v1/operator",
             "/api/v1/apps", "/api/v1/data",
@@ -85,6 +85,7 @@ public class AuthorizationFilter implements WebFilter {
             "/api/v1/tenant/{tenantId}/status",
             "/api/v1/tenant/{tenantId}",
             "/api/v1/member/tenant/{tenantId}/**",
+            "/api/v1/member/invitation/tenant/{tenantId}/**",
             "/api/v1/member/roles/tenant/{tenantId}/**",
             "/api/v1/team-inboxes/tenant/{tenantId}/**",
             "/api/v1/team-inboxes/{tenantId}/members/{memberId}",
@@ -174,7 +175,7 @@ public class AuthorizationFilter implements WebFilter {
         String urlTenantId = resolveUrlTenantId(path);
 
         String tenantId = urlTenantId != null ? urlTenantId : headerTenantId;
-        boolean tenantScoped = isTenantScopedPath(path) || urlTenantId != null;
+        boolean tenantScoped = (isTenantScopedPath(path) && !isTenantContextOptionalPath(path)) || urlTenantId != null;
 
         if (urlTenantId != null && headerTenantId != null && !urlTenantId.equals(headerTenantId)) {
             log.warn("Tenant mismatch giữa URL và header: url={}, header={}, path={}",
@@ -203,7 +204,14 @@ public class AuthorizationFilter implements WebFilter {
             String tenantId, boolean tenantScoped, AuthContext authCtx) {
         String userId = authCtx.userId();
 
-        if (tenantScoped && userId != null && tenantId == null && !isTenantContextOptionalPath(path)) {
+        String pathUserId = resolvePathUserId(path);
+        if (pathUserId != null && userId != null && !pathUserId.equals(userId)) {
+            log.warn("Rejecting lookup of another user's data: path={}, userId={}", path, userId);
+            exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
+            return exchange.getResponse().setComplete();
+        }
+
+        if (tenantScoped && userId != null && tenantId == null) {
             log.warn("Rejecting tenant-scoped request without X-Tenant-Id: path={}, userId={}", path, userId);
             exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
             return exchange.getResponse().setComplete();

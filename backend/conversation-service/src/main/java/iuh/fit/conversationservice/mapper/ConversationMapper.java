@@ -50,6 +50,7 @@ public class ConversationMapper {
                 .tenantId(conversation.getTenantId())
                 .contactId(conversation.getContactId())
                 .emailFrom(conversation.getEmailFrom())
+                .emailSubject(conversation.getEmailSubject())
                 .channelType(conversation.getChannelType())
                 .channelId(conversation.getChannelId())
                 .status(conversation.getStatus())

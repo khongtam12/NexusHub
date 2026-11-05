@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useState, useRef, useMemo, useCallback } from "react";
-import { ConversationDetailItem, conversationService, TeamInboxItem, TeamInboxMemberItem } from "@/services/conversation.service"; import { membershipService, Teammate } from "@/services/membership.service";
+import { ConversationDetailItem, ConversationListItem, conversationService, TeamInboxItem, TeamInboxMemberItem } from "@/services/conversation.service"; import { membershipService, Teammate } from "@/services/membership.service";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
 import { Check, UserX, Search } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
+import { brandService, BrandResponse } from "@/services/brand.service";
 import { AssigneePopover } from "./assignee-popover";
+import { InboxConversationTopics } from "./details/inbox-conversation-topics";
+import { InboxRecentConversations } from "./details/inbox-recent-conversations";
+import { InboxUserNotes } from "./details/inbox-user-notes";
 
 interface InboxDetailsSidebarProps {
   detailsTab: "details" | "copilot";
@@ -20,6 +24,7 @@ interface InboxDetailsSidebarProps {
   className?: string;
   onMouseDownResize?: (e: React.MouseEvent) => void;
   onChangeTeamInbox?: (inboxId: string) => void | Promise<void>;
+  onSelectConversation?: (conversation: ConversationListItem) => void;
 }
 
 export function InboxDetailsSidebar({
@@ -34,6 +39,7 @@ export function InboxDetailsSidebar({
   className = "",
   onMouseDownResize,
   onChangeTeamInbox,
+  onSelectConversation,
 }: InboxDetailsSidebarProps) {
   const { can } = usePermissions();
   const canReassignOwnership = can(PERMISSIONS.inbox.reassignOwnership);
@@ -46,7 +52,6 @@ export function InboxDetailsSidebar({
   const [isChangingInbox, setIsChangingInbox] = useState(false);
   // Section Accordion State
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
-    links: true,
     attributes: true,
     userData: true,
     recentConversations: false,
@@ -59,12 +64,25 @@ export function InboxDetailsSidebar({
   useEffect(() => {
     if (tenantId) {
       membershipService
-        .getTeammates(tenantId)
+        .getTeammates(tenantId, { limit: 100 })
         .then((res) => {
           setTeammates(res || []);
         })
         .catch((err) => {
           console.error("Error fetching teammates:", err);
+        });
+    }
+  }, [tenantId]);
+
+  const [brands, setBrands] = useState<BrandResponse[]>([]);
+
+  useEffect(() => {
+    if (tenantId) {
+      brandService
+        .listBrands(true)
+        .then(setBrands)
+        .catch((err) => {
+          console.error("Error fetching brands:", err);
         });
     }
   }, [tenantId]);
@@ -119,7 +137,7 @@ export function InboxDetailsSidebar({
   const [inboxMembers, setInboxMembers] = useState<TeamInboxMemberItem[]>([]);
 
   const currentInboxId = selectedConversation?.inboxId;
-  const currentInboxName = selectedConversation?.inboxName || "Current Inbox";
+  const currentInboxName = selectedConversation?.inboxName || "No team inbox";
   const activeMemberId = user?.agentId || currentUserId || user?.id;
   const handleSelectTeamInbox = useCallback(async (inboxId: string) => {
     if (!onChangeTeamInbox || !inboxId || inboxId === currentInboxId) return;
@@ -157,6 +175,11 @@ export function InboxDetailsSidebar({
 
   // CHỈ Owner/Admin Workspace HOẶC Manager của Team Inbox này mới có quyền gán ca cho đồng nghiệp khác
   const isManagerOrAdmin = canReassignAcrossWorkspace || isInboxManager;
+
+  const isDetailLoaded = Boolean(selectedConversation?.channelStatus || selectedConversation?.emailChannelStatus);
+  const conversationBrand = isDetailLoaded
+    ? brands.find((brand) => brand.id === selectedConversation?.brandId) || brands.find((brand) => brand.isDefault)
+    : undefined;
 
   const currentAssignedId = selectedConversation?.assignedAgentId;
   const currentAssignedTeammate = teammates.find(
@@ -231,7 +254,7 @@ export function InboxDetailsSidebar({
   return (
     <section
       style={style}
-      className={`flex flex-col bg-[#121319] text-slate-200 text-xs overflow-y-auto border-l border-white/[0.08] select-none relative ${className}`}
+      className={`flex flex-col bg-[#121319] text-slate-200 text-xs overflow-y-auto border-l border-white/[0.08] relative ${className}`}
     >
       {/* Absolute Drag Handle on Left Edge với Trợ năng ARIA */}
       {onMouseDownResize && (
@@ -263,27 +286,6 @@ export function InboxDetailsSidebar({
             ].join(" ")}
           >
             Details
-          </button>
-          <button
-            onClick={() => onSelectTab("copilot")}
-            className={[
-              "pb-1 border-b-2 transition",
-              detailsTab === "copilot"
-                ? "border-sky-400 text-slate-100 font-bold"
-                : "border-transparent text-slate-400 hover:text-slate-200",
-            ].join(" ")}
-          >
-            Copilot
-          </button>
-        </div>
-
-        {/* Top-Right Action Icons */}
-        <div className="flex items-center gap-2 text-slate-400">
-          <button className="hover:text-slate-100 transition p-1 text-[11px]" title="Pop out">
-            ↗
-          </button>
-          <button className="hover:text-slate-100 transition p-1 text-[11px]" title="Dock">
-            ⏹
           </button>
         </div>
       </div>
@@ -326,7 +328,7 @@ export function InboxDetailsSidebar({
                     className="flex items-center gap-1.5 px-2.5 py-1 bg-white/[0.04] hover:bg-white/[0.08] active:scale-[0.98] rounded-lg border border-white/10 transition text-slate-200 font-medium text-[11px] max-w-[180px] truncate disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                   >
                     <span>🏢</span>
-                    <span className="truncate">{currentInboxName || "No team inbox"}</span>
+                    <span className="truncate">{currentInboxName}</span>
                     <span className="text-[9px] text-slate-400 ml-0.5">▼</span>
                   </button>
 
@@ -339,24 +341,6 @@ export function InboxDetailsSidebar({
                         Select Team Inbox
                       </div>
                       <div className="py-1 max-h-48 overflow-y-auto no-scrollbar space-y-0.5 px-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            handleSelectTeamInbox("");
-                            setIsTeamInboxMenuOpen(false);
-                          }}
-                          className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-left text-[11px] transition cursor-pointer ${!currentInboxId
-                            ? "bg-sky-500/20 text-sky-300 font-bold"
-                            : "text-slate-300 hover:bg-white/5 hover:text-white"
-                            }`}
-                        >
-                          <div className="flex items-center gap-2 truncate">
-                            <span>⚪</span>
-                            <span className="truncate">No team inbox</span>
-                          </div>
-                          {!currentInboxId && <Check className="w-3.5 h-3.5 text-sky-400 shrink-0" />}
-                        </button>
-
                         {teamInboxes.map((inbox) => {
                           const isSelected = currentInboxId === inbox.id;
                           return (
@@ -416,43 +400,6 @@ export function InboxDetailsSidebar({
             )}
           </div>
 
-          {/* Section 1: 💳 Links */}
-          <div className="p-3.5 space-y-2">
-            <button
-              onClick={() => toggleSection("links")}
-              className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition"
-            >
-              <div className="flex items-center gap-2">
-                <span>💳</span>
-                <span>Links</span>
-              </div>
-              <span className="text-[10px] text-slate-500">{openSections.links ? "⌵" : "⌃"}</span>
-            </button>
-
-            {openSections.links && (
-              <div className="space-y-2 pt-1">
-                <div className="flex items-center justify-between text-slate-400">
-                  <span>Tracker ticket</span>
-                  <button className="h-5 w-5 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-xs text-slate-300 transition">
-                    +
-                  </button>
-                </div>
-                <div className="flex items-center justify-between text-slate-400">
-                  <span>Back-office tickets</span>
-                  <button className="h-5 w-5 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-xs text-slate-300 transition">
-                    +
-                  </button>
-                </div>
-                <div className="flex items-center justify-between text-slate-400">
-                  <span>Side conversations</span>
-                  <button className="h-5 w-5 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-xs text-slate-300 transition">
-                    +
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
           {/* Section 2: 💬 Conversation Attributes */}
           <div className="p-3.5 space-y-2">
             <button
@@ -463,56 +410,47 @@ export function InboxDetailsSidebar({
                 <span>💬</span>
                 <span>Conversation attributes</span>
               </div>
-              <span className="text-[10px] text-slate-500">{openSections.attributes ? "LB" : "⌃"}</span>
+              <span className="text-[10px] text-slate-500">{openSections.attributes ? "⌵" : "⌃"}</span>
             </button>
 
             {openSections.attributes && (
               <div className="space-y-2.5 pt-1 text-[11px]">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">AI Title</span>
-                  <button className="text-sky-400 hover:underline">+ Add</button>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">ID</span>
-                  <span className="font-mono text-slate-300 text-[10px]">
-                    {selectedConversation?.id?.substring(0, 15) || "215475377480214"}
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-400 shrink-0">ID</span>
+                  <span
+                    className="min-w-0 truncate select-all font-mono text-slate-300 text-[10px]"
+                    title={selectedConversation?.id}
+                  >
+                    {selectedConversation?.id || "—"}
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Company</span>
-                  <span className="text-slate-300 flex items-center gap-1">
-                    <span>🏢</span> [Demo]
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-400 shrink-0">Company</span>
+                  <span className="min-w-0 truncate text-slate-300">
+                    {selectedConversation?.contactCompany || "—"}
                   </span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Brand</span>
-                  <span className="text-slate-300 font-semibold">QQQ</span>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-400 shrink-0">Brand</span>
+                  <span className="min-w-0 truncate text-slate-300" title={conversationBrand?.name}>
+                    {conversationBrand?.name || "—"}
+                  </span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">Subject</span>
-                  <button className="text-sky-400 hover:underline">+ Add</button>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">CX Score rating</span>
-                  <span className="text-slate-500">—</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-400">CX Score explanation</span>
-                  <span className="text-slate-500">—</span>
-                </div>
+                {selectedConversation?.emailSubject && (
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-slate-400 shrink-0">Subject</span>
+                    <span className="min-w-0 truncate text-slate-300" title={selectedConversation.emailSubject}>
+                      {selectedConversation.emailSubject}
+                    </span>
+                  </div>
+                )}
 
-                <div className="pt-1">
-                  <button className="text-sky-400 hover:underline text-[11px] font-semibold">
-                    See all
-                  </button>
-                </div>
-
-                <div className="pt-2 border-t border-white/[0.04] space-y-1">
-                  <div className="text-slate-400">Topics</div>
-                  <button className="h-6 w-6 rounded bg-white/5 hover:bg-white/10 flex items-center justify-center text-xs text-slate-300 transition">
-                    +
-                  </button>
-                </div>
+                {selectedConversation?.id && (
+                  <div className="pt-2 border-t border-white/[0.04] space-y-1.5">
+                    <div className="text-slate-400">Topics</div>
+                    <InboxConversationTopics key={selectedConversation.id} conversationId={selectedConversation.id} />
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -554,33 +492,51 @@ export function InboxDetailsSidebar({
             )}
           </div>
 
-          {/* Section 4: 💬 Recent Conversations */}
-          <div className="p-3.5">
-            <button
-              onClick={() => toggleSection("recentConversations")}
-              className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition"
-            >
-              <div className="flex items-center gap-2">
-                <span>💬</span>
-                <span>Recent conversations</span>
-              </div>
-              <span className="text-[10px] text-slate-500">{openSections.recentConversations ? "⌵" : "⌃"}</span>
-            </button>
-          </div>
+          {selectedConversation?.id && selectedConversation.contactId && (
+            <div className="p-3.5 space-y-2">
+              <button
+                onClick={() => toggleSection("recentConversations")}
+                className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition"
+              >
+                <div className="flex items-center gap-2">
+                  <span>💬</span>
+                  <span>Recent conversations</span>
+                </div>
+                <span className="text-[10px] text-slate-500">{openSections.recentConversations ? "⌵" : "⌃"}</span>
+              </button>
 
-          {/* Section 5: 📝 User Notes */}
-          <div className="p-3.5">
-            <button
-              onClick={() => toggleSection("userNotes")}
-              className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition"
-            >
-              <div className="flex items-center gap-2">
-                <span>📝</span>
-                <span>User notes</span>
-              </div>
-              <span className="text-[10px] text-slate-500">{openSections.userNotes ? "⌵" : "⌃"}</span>
-            </button>
-          </div>
+              {openSections.recentConversations && (
+                <InboxRecentConversations
+                  key={selectedConversation.id}
+                  conversationId={selectedConversation.id}
+                  onSelectConversation={onSelectConversation}
+                />
+              )}
+            </div>
+          )}
+
+          {selectedConversation?.contactId && (
+            <div className="p-3.5 space-y-2">
+              <button
+                onClick={() => toggleSection("userNotes")}
+                className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition"
+              >
+                <div className="flex items-center gap-2">
+                  <span>📝</span>
+                  <span>User notes</span>
+                </div>
+                <span className="text-[10px] text-slate-500">{openSections.userNotes ? "⌵" : "⌃"}</span>
+              </button>
+
+              {openSections.userNotes && (
+                <InboxUserNotes
+                  key={selectedConversation.contactId}
+                  contactId={selectedConversation.contactId}
+                  teammates={teammates}
+                />
+              )}
+            </div>
+          )}
         </div>
       ) : (
         /* Copilot Tab Content */

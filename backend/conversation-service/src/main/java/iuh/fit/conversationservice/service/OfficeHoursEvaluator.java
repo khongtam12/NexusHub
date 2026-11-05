@@ -19,6 +19,8 @@ public class OfficeHoursEvaluator {
 
     private static final DateTimeFormatter TIME_24H_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
 
+    private static final Set<String> VALID_DAYS = Set.of("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN");
+
     public boolean isOutsideOfficeHours(TeamInbox inbox, Instant receivedAt) {
         if (inbox == null) {
             return false;
@@ -40,13 +42,11 @@ public class OfficeHoursEvaluator {
 
         ZoneId zoneId = parseZoneId(inbox.getTimezone(), inbox.getId());
 
-        System.out.println("receivedAt:"+receivedAt);
         ZonedDateTime currentTime = receivedAt != null
                 ? receivedAt.atZone(zoneId)
                 : ZonedDateTime.now(zoneId);
 
         String currentDay = currentTime.getDayOfWeek().name().substring(0, 3);
-        System.out.println("currentDay:"+currentDay);
         Set<String> workingDays = parseWorkingDays(inbox.getWorkingDays());
 
         if (!workingDays.contains(currentDay)) {
@@ -77,6 +77,30 @@ public class OfficeHoursEvaluator {
         }
 
         return now.isBefore(startTime) && !now.isBefore(endTime);
+    }
+
+    public boolean isValidSchedule(String workingDays, String startTime, String endTime, String timezone) {
+        if (isBlank(workingDays) || isBlank(timezone)) {
+            return false;
+        }
+
+        Set<String> days = parseWorkingDays(workingDays);
+        if (days.isEmpty() || !VALID_DAYS.containsAll(days)) {
+            return false;
+        }
+
+        LocalTime start = parseTime(startTime);
+        LocalTime end = parseTime(endTime);
+        if (start == null || end == null || start.equals(end)) {
+            return false;
+        }
+
+        try {
+            ZoneId.of(timezone);
+            return true;
+        } catch (DateTimeException ex) {
+            return false;
+        }
     }
 
     private Set<String> parseWorkingDays(String workingDays) {

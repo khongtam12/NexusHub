@@ -82,8 +82,9 @@ public class MemberController {
     @PatchMapping("/{memberId}/permissions")
     public ResponseEntity<TenantMember> updatePermissions(
             @PathVariable String memberId,
+            @RequestHeader(value = "X-User-Id", required = false) String callerId,
             @RequestBody UpdateMemberPermissionsRequest request) {
-        TenantMember updatedMember = memberService.updateMemberPermissions(memberId, request);
+        TenantMember updatedMember = memberService.updateMemberPermissions(memberId, callerId, request);
         return ResponseEntity.ok(updatedMember);
     }
 

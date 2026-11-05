@@ -107,7 +107,7 @@ class EmailCaseInsensitivityTest {
     }
 
     @Test
-    void registrationIsRejectedWhenTheEmailDiffersOnlyByCase() {
+    void registrationCreatesNothingWhenTheEmailDiffersOnlyByCase() {
         User existing = save("bob@nexushub.test", UserStatus.ACTIVE);
 
         RegisterRequest request = new RegisterRequest();
@@ -116,10 +116,7 @@ class EmailCaseInsensitivityTest {
         request.setFirstName("B");
         request.setLastName("B");
 
-        assertThatThrownBy(() -> authenticationService.register(request))
-                .isInstanceOf(AppException.class)
-                .extracting(e -> ((AppException) e).getErrorCode())
-                .isEqualTo(ErrorCode.USER_EMAIL_EXISTED);
+        assertThatCode(() -> authenticationService.register(request)).doesNotThrowAnyException();
 
         assertThat(userRepository.count()).isEqualTo(1);
         assertThat(userRepository.findById(existing.getId())).isPresent();

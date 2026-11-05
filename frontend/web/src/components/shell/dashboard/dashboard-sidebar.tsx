@@ -556,7 +556,7 @@ export function DashboardSidebar() {
             <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">
               Workspace
             </div>
-            {primaryNav.filter((item) => canSee(item.href)).map((item) => (
+            {primaryNav.filter((item) => isNavVisible(item.href) && canSee(item.href)).map((item) => (
               <SidebarRow
                 key={item.href}
                 href={item.href}

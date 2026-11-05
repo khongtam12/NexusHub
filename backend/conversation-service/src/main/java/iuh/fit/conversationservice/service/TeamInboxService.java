@@ -1,5 +1,7 @@
 package iuh.fit.conversationservice.service;
 
+import iuh.fit.conversationservice.exception.ErrorCode;
+import iuh.fit.conversationservice.exception.AppException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.conversationservice.client.MembershipClient;
 import iuh.fit.conversationservice.dto.request.AssignMemberInboxesRequest;
@@ -32,6 +34,7 @@ public class TeamInboxService {
     private final TeamInboxChannelMappingRepository mappingRepository;
     private final MembershipClient membershipClient;
     private final ConversationOutboxRepository conversationOutboxRepository;
+    private final OfficeHoursEvaluator officeHoursEvaluator;
 
     @Transactional
     public void mapChannelToInbox(String tenantId, String inboxId, String channelId) {
@@ -111,13 +114,13 @@ public class TeamInboxService {
                 .isDefault(teamInbox.isDefault())
                 .updatedAt(LocalDateTime.now())
                 .maxAssignmentLimit(teamInbox.getMaxAssignmentLimit())
-                .officeHoursEnabled(teamInbox.isOfficeHoursEnabled())
+                .officeHoursEnabled(Boolean.TRUE.equals(teamInbox.getOfficeHoursEnabled()))
                 .workingDays(teamInbox.getWorkingDays())
                 .startTime(teamInbox.getStartTime())
                 .endTime(teamInbox.getEndTime())
                 .timezone(teamInbox.getTimezone())
                 .outOfOfficeMessage(teamInbox.getOutOfOfficeMessage())
-                .replyTimeEnabled(teamInbox.isReplyTimeEnabled())
+                .replyTimeEnabled(Boolean.TRUE.equals(teamInbox.getReplyTimeEnabled()))
                 .expectedReplyTime(teamInbox.getExpectedReplyTime())
                 .tenantId(teamInbox.getTenantId())
                 .members(new ArrayList<>())
@@ -328,9 +331,10 @@ public class TeamInboxService {
     }
 
     @Transactional
-    public TeamInboxDetailResponse updateInbox(String inboxId, UpdateTeamInboxRequest req) {
+    public TeamInboxDetailResponse updateInbox(String inboxId, String tenantId, UpdateTeamInboxRequest req) {
         TeamInbox inbox = teamInboxRepository.findById(inboxId)
-                .orElseThrow(() -> new IllegalArgumentException("Team Inbox không tồn tại với ID: " + inboxId));
+                .filter(found -> tenantId != null && tenantId.equals(found.getTenantId()))
+                .orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST));
 
         if (req.getAssignmentMethod() != null) {
             inbox.setAssignmentMethod(req.getAssignmentMethod());
@@ -365,8 +369,34 @@ public class TeamInboxService {
             inbox.setDefault(false);
         }
 
+        applyOfficeHours(inbox, req);
+
         TeamInbox saved = teamInboxRepository.save(inbox);
         return mapToDetailResponse(saved);
+    }
+
+    private void applyOfficeHours(TeamInbox inbox, UpdateTeamInboxRequest req) {
+        boolean touched = req.getOfficeHoursEnabled() != null || req.getWorkingDays() != null
+                || req.getStartTime() != null || req.getEndTime() != null || req.getTimezone() != null;
+        if (!touched) {
+            return;
+        }
+
+        boolean enabled = req.getOfficeHoursEnabled() != null ? req.getOfficeHoursEnabled() : inbox.isOfficeHoursEnabled();
+        String workingDays = req.getWorkingDays() != null ? req.getWorkingDays() : inbox.getWorkingDays();
+        String startTime = req.getStartTime() != null ? req.getStartTime() : inbox.getStartTime();
+        String endTime = req.getEndTime() != null ? req.getEndTime() : inbox.getEndTime();
+        String timezone = req.getTimezone() != null ? req.getTimezone() : inbox.getTimezone();
+
+        if (enabled && !officeHoursEvaluator.isValidSchedule(workingDays, startTime, endTime, timezone)) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
+        }
+
+        inbox.setOfficeHoursEnabled(enabled);
+        inbox.setWorkingDays(workingDays);
+        inbox.setStartTime(startTime);
+        inbox.setEndTime(endTime);
+        inbox.setTimezone(timezone);
     }
 
     @Transactional(readOnly = true)

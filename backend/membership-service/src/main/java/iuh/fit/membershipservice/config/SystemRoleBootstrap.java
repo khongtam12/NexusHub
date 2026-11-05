@@ -31,11 +31,8 @@ public class SystemRoleBootstrap implements ApplicationRunner {
     }
 
     private void upsert(String id, String name, String description, Map<String, Object> permissions) {
-        TenantCustomRole role = repository.findById(id).orElseGet(() -> TenantCustomRole.builder()
-                .id(id)
-                .tenantId(null)
-                .isSystem(true)
-                .build());
+        repository.insertSystemRoleIfMissing(id, name);
+        TenantCustomRole role = repository.findById(id).orElseThrow();
         role.setName(name);
         role.setDescription(description);
         role.setPermissions(permissions);

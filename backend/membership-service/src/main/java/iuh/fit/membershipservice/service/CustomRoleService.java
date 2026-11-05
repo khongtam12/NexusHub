@@ -9,7 +9,6 @@ import iuh.fit.membershipservice.model.TenantMember;
 import iuh.fit.membershipservice.repository.MemberRepository;
 import iuh.fit.membershipservice.repository.TenantCustomRoleRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,8 +21,9 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class CustomRoleService {
     private final TenantCustomRoleRepository customRoleRepository;
+    private final MemberAccessService memberAccessService;
     private final MemberRepository memberRepository;
-    private final StringRedisTemplate redisTemplate;
+    private final MemberCacheEvictor memberCacheEvictor;
 
     public List<CustomRoleResponse> getCustomRolesByTenantId(String tenantId) {
         Map<String, CustomRoleResponse> uniqueRoles = new LinkedHashMap<>();
@@ -63,7 +63,8 @@ public class CustomRoleService {
     }
 
     @Transactional
-    public CustomRoleResponse createCustomRole(String tenantId, CreateCustomRoleRequest request) {
+    public CustomRoleResponse createCustomRole(String tenantId, String callerId, CreateCustomRoleRequest request) {
+        memberAccessService.requireTeamManager(tenantId, callerId);
         if (customRoleRepository.existsByTenantIdAndNameAndDeletedFalse(tenantId, request.getName())) {
             throw new AppException(ErrorCode.ROLE_ALREADY_EXISTS);
         }
@@ -90,12 +91,13 @@ public class CustomRoleService {
     }
 
     @Transactional
-    public void deleteCustomRole(String roleId) {
+    public void deleteCustomRole(String roleId, String callerId) {
         TenantCustomRole role = customRoleRepository.findById(roleId)
                 .orElseThrow(() -> new AppException(ErrorCode.ROLE_NOT_FOUND));
         if (role.isSystem()) {
             throw new AppException(ErrorCode.CANNOT_DELETE_SYSTEM_ROLE);
         }
+        memberAccessService.requireTeamManager(role.getTenantId(), callerId);
         role.setDeleted(true);
         role.setDeletedAt(LocalDateTime.now());
         customRoleRepository.save(role);
@@ -126,8 +128,7 @@ public class CustomRoleService {
 
     private void evictRoleMemberCaches(String roleId) {
         for (TenantMember member : memberRepository.findByCustomRole_Id(roleId)) {
-            redisTemplate.delete("perm:" + member.getTenantId() + ":" + member.getUserId());
-            redisTemplate.delete("member-role:" + member.getTenantId() + ":" + member.getUserId());
+            memberCacheEvictor.evictAfterCommit(member.getTenantId(), member.getUserId());
         }
     }
 }

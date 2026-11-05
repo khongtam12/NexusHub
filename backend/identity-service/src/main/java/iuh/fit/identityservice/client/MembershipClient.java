@@ -1,5 +1,6 @@
 package iuh.fit.identityservice.client;
 
+import iuh.fit.identityservice.dto.response.WorkspaceMemberResponse;
 import iuh.fit.identityservice.dto.request.CreateTenantMemberRequest;
 import iuh.fit.identityservice.dto.response.TenantMembershipResponse;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -23,6 +24,10 @@ public interface MembershipClient {
 
     @PostMapping("/api/v1/member")
     Optional<?> create(@RequestBody CreateTenantMemberRequest request);
+
+    @GetMapping("/api/v1/member/tenant/{tenantId}")
+    List<WorkspaceMemberResponse> getWorkspaceMembers(@PathVariable("tenantId") String tenantId,
+            @RequestParam("limit") int limit);
 
     @GetMapping("/api/v1/member/user/{userId}")
     List<TenantMembershipResponse> getMembershipsByUserId(@PathVariable("userId") String userId);

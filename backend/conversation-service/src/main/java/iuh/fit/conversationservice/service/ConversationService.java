@@ -40,6 +40,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class ConversationService {
 
+        private static final int MAX_RECENT_CONVERSATIONS_PAGE_SIZE = 20;
 
         private static final Map<ConversationStatus, Set<ConversationStatus>> ALLOWED_STATUS_TRANSITIONS = Map.of(
                         ConversationStatus.BOT_HANDLED,
@@ -383,7 +384,7 @@ public class ConversationService {
                         response.setContactEmail(contact.getEmail());
                         response.setContactPhone(contact.getPhone());
                         response.setContactAvatarUrl(contact.getAvatarUrl());
-                        response.setContactCompany(contact.getCompany());
+                        response.setContactCompany(contact.getCompanyName());
                         response.setContactType(contact.getType());
                         response.setContactStatus(contact.getStatus());
                         response.setContactLastActivityAt(contact.getLastActivityAt());
@@ -434,6 +435,7 @@ public class ConversationService {
                         }
 
                         response.setEmailChannelId(status.getChannelId());
+                        response.setBrandId(status.getBrandId());
                         response.setEmailChannelStatus(status.getStatus());
                         response.setEmailChannelCanSend(Boolean.TRUE.equals(status.getCanSend()));
                         response.setEmailChannelUnavailableReason(status.getReason());
@@ -467,6 +469,7 @@ public class ConversationService {
                                 return;
                         }
 
+                        response.setBrandId(status.getBrandId());
                         response.setChannelStatus(status.getStatus());
                         response.setChannelCanSend(Boolean.TRUE.equals(status.getCanSend()));
                         response.setChannelUnavailableReason(status.getReason());
@@ -937,6 +940,39 @@ public class ConversationService {
         }
 
         @Transactional(readOnly = true)
+        public ConversationPageResponse getRecentConversations(String conversationId, String tenantId, int page,
+                        int size) {
+                Conversation conversation = conversationRepository.findByIdAndTenantId(conversationId, tenantId)
+                                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+
+                String contactId = conversation.getContactId();
+                int pageSize = Math.min(size, MAX_RECENT_CONVERSATIONS_PAGE_SIZE);
+                if (contactId == null || contactId.isBlank()) {
+                        return ConversationPageResponse.builder()
+                                        .conversations(List.of())
+                                        .page(page)
+                                        .size(pageSize)
+                                        .build();
+                }
+
+                Page<Conversation> conversationPage = conversationRepository.findRecentByContact(tenantId, contactId,
+                                conversationId, PageRequest.of(page, pageSize));
+                final Map<String, ContactResponse> contactMap = fetchContactMap(Set.of(contactId));
+
+                List<ConversationListResponse> content = conversationPage.getContent().stream()
+                                .map(recent -> enrichConversationListResponse(recent, contactMap))
+                                .collect(Collectors.toList());
+
+                return ConversationPageResponse.builder()
+                                .conversations(content)
+                                .hasMore(conversationPage.hasNext())
+                                .page(conversationPage.getNumber())
+                                .size(conversationPage.getSize())
+                                .totalElements(conversationPage.getTotalElements())
+                                .totalPages(conversationPage.getTotalPages())
+                                .build();
+        }
+
         public ConversationPageResponse getConvesationResolved(String tenantId, int page, int size) {
                 Pageable pageable = PageRequest.of(page, size);
                 Page<Conversation> conversationPage = conversationRepository.findByTenantIdAndStatus_Resolved(tenantId,

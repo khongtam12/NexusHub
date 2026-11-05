@@ -14,8 +14,6 @@ import { AssignmentMethod } from "./assignment-method-selector";
 import { conversationService, CreateTeamInboxRequest } from "@/services/conversation.service";
 import { membershipService, GetTeammatesParams, Teammate } from "@/services/membership.service";
 
-import { OfficeHoursConfig } from "./office-hours-setting-card";
-import { ReplyTimeConfig } from "./reply-time-setting-card";
 
 const SEARCH_DEBOUNCE_DELAY = 500;
 
@@ -55,27 +53,12 @@ export function TeamInboxSettings() {
   const savedSettings = readSavedTeamInboxSettings(tenantId);
 
   // Form & Subscription State
-  const [planTier, setPlanTier] = useState<"ESSENTIAL" | "ADVANCED" | "EXPERT">("ESSENTIAL");
   const [inboxName, setInboxName] = useState(() => savedSettings?.inboxName ?? "Untitled Team inbox");
   const [assignmentMethod, setAssignmentMethod] = useState<AssignmentMethod>(() => savedSettings?.assignmentMethod ?? "ROUND_ROBIN");
   const [ignoreAwayStatus, setIgnoreAwayStatus] = useState(() => savedSettings?.ignoreAwayStatus ?? false);
   const [skillRouting, setSkillRouting] = useState(() => savedSettings?.skillRouting ?? false);
   const [maxAssignmentLimit, setMaxAssignmentLimit] = useState<number>(() => savedSettings?.maxAssignmentLimit ?? 0);
   const [isCardExpanded, setIsCardExpanded] = useState(true);
-
-  const [officeHours, setOfficeHours] = useState<OfficeHoursConfig>({
-    enabled: true,
-    days: ["MON", "TUE", "WED", "THU", "FRI"],
-    startTime: "08:00 AM",
-    endTime: "05:30 PM",
-    timezone: "Asia/Ho_Chi_Minh",
-    outOfOfficeMessage: "We are currently away. We will respond during business hours.",
-  });
-
-  const [replyTime, setReplyTime] = useState<ReplyTimeConfig>({
-    enabled: true,
-    expectedReplyTime: "MINUTES",
-  });
 
   // Teammates State
   const [primaryTeammates, setPrimaryTeammates] = useState<TeammateItem[]>(() => savedSettings?.primaryTeammates ?? DEFAULT_PRIMARY_TEAMMATES);
@@ -278,18 +261,6 @@ export function TeamInboxSettings() {
     setSecondaryTeammates([]);
     setSearchPrimaryText("");
     setSearchSecondaryText("");
-    setOfficeHours({
-      enabled: true,
-      days: ["MON", "TUE", "WED", "THU", "FRI"],
-      startTime: "08:00 AM",
-      endTime: "05:30 PM",
-      timezone: "Asia/Ho_Chi_Minh",
-      outOfOfficeMessage: "We are currently away. We will respond during business hours.",
-    });
-    setReplyTime({
-      enabled: true,
-      expectedReplyTime: "MINUTES",
-    });
   };
 
   const handleSave = async () => {
@@ -311,14 +282,6 @@ export function TeamInboxSettings() {
       memberIds: primaryTeammates.map((tm) => tm.id),
       secondaryMemberIds: secondaryTeammates.map((tm) => tm.id),
       channelIds: [],
-      officeHoursEnabled: officeHours.enabled,
-      workingDays: officeHours.days.join(","),
-      startTime: officeHours.startTime,
-      endTime: officeHours.endTime,
-      timezone: officeHours.timezone,
-      outOfOfficeMessage: officeHours.outOfOfficeMessage,
-      replyTimeEnabled: replyTime.enabled,
-      expectedReplyTime: replyTime.expectedReplyTime,
     };
     setIsSaving(true);
 
@@ -344,7 +307,6 @@ export function TeamInboxSettings() {
   };
 
   const handleUpgradePlan = (newPlan: "ADVANCED" | "EXPERT") => {
-    setPlanTier(newPlan);
     showToast(`Upgraded workspace to ${newPlan} plan! Premium features unlocked.`);
   };
 
@@ -448,11 +410,6 @@ export function TeamInboxSettings() {
           onCancel={() => setIsCancelModalOpen(true)}
           onSave={handleSave}
           isSaving={isSaving}
-          planTier={planTier}
-          officeHours={officeHours}
-          setOfficeHours={setOfficeHours}
-          replyTime={replyTime}
-          setReplyTime={setReplyTime}
         />
       )}
 
