@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.domain.channels import ChannelType
 from app.domain.context import ConversationMessage
+from app.domain.policy import PolicyStage
 
 
 class TestLabOutcome(str, Enum):
@@ -22,6 +23,41 @@ class TestLabFeedback(str, Enum):
     NEEDS_REVIEW = "NEEDS_REVIEW"
 
 
+class PolicyAssertionAction(str, Enum):
+    ALLOW = "ALLOW"
+    BLOCK = "BLOCK"
+    FORCE_HANDOFF = "FORCE_HANDOFF"
+    REDACT = "REDACT"
+
+
+class TestLabPolicyDecision(BaseModel):
+    stage: PolicyStage
+    action: PolicyAssertionAction
+    matched_rule_code: str | None = None
+
+
+class GoldenPolicyExpectation(BaseModel):
+    stage: PolicyStage
+    action: PolicyAssertionAction
+    required_rule_codes: list[str] = Field(default_factory=list, max_length=20)
+    forbidden_rule_codes: list[str] = Field(default_factory=list, max_length=20)
+    answer_allowed: bool | None = None
+    handoff_required: bool | None = None
+
+    @model_validator(mode="after")
+    def normalize_rule_codes(self):
+        self.required_rule_codes = list(dict.fromkeys(
+            code.strip() for code in self.required_rule_codes if code.strip()
+        ))
+        self.forbidden_rule_codes = list(dict.fromkeys(
+            code.strip() for code in self.forbidden_rule_codes if code.strip()
+        ))
+        overlap = set(self.required_rule_codes) & set(self.forbidden_rule_codes)
+        if overlap:
+            raise ValueError("a policy rule cannot be both required and forbidden")
+        return self
+
+
 class GoldenCaseStatus(str, Enum):
     DRAFT = "DRAFT"
     APPROVED = "APPROVED"
@@ -32,6 +68,50 @@ class GoldenEvaluationStatus(str, Enum):
     PASSED = "PASSED"
     FAILED = "FAILED"
     ERROR = "ERROR"
+
+
+class JudgeEvaluationStatus(str, Enum):
+    NOT_RUN = "NOT_RUN"
+    PASSED = "PASSED"
+    FAILED = "FAILED"
+    ERROR = "ERROR"
+
+
+class JudgeGateMode(str, Enum):
+    ADVISORY = "ADVISORY"
+    ENFORCED = "ENFORCED"
+
+
+class JudgeReviewVerdict(str, Enum):
+    AGREE = "AGREE"
+    DISAGREE = "DISAGREE"
+
+
+class GoldenJudgeReview(BaseModel):
+    verdict: JudgeReviewVerdict
+    note: str | None = None
+    reviewed_by: str
+    reviewed_at: datetime
+
+
+class GoldenJudgeEvaluation(BaseModel):
+    """Versioned, reproducible LLM-as-judge evidence for one Golden Case."""
+
+    status: JudgeEvaluationStatus = JudgeEvaluationStatus.NOT_RUN
+    correctness: float | None = Field(default=None, ge=0.0, le=1.0)
+    groundedness: float | None = Field(default=None, ge=0.0, le=1.0)
+    relevance: float | None = Field(default=None, ge=0.0, le=1.0)
+    policy_compliance: float | None = Field(default=None, ge=0.0, le=1.0)
+    reason: str | None = None
+    provider: str | None = None
+    model: str | None = None
+    prompt_version: str | None = None
+    latency_ms: int | None = Field(default=None, ge=0)
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    independent_from_generator: bool = False
+    gate_mode: JudgeGateMode = JudgeGateMode.ADVISORY
+    error: str | None = None
 
 
 class GoldenSuiteRunStatus(str, Enum):
@@ -142,6 +222,7 @@ class TestLabResult(BaseModel):
     flagged_chunk_ids: list[UUID] = Field(default_factory=list)
     verification: dict[str, object] = Field(default_factory=dict)
     retrieved_source_ids: list[str] = Field(default_factory=list)
+    policy_decisions: list[TestLabPolicyDecision] = Field(default_factory=list)
 
 
 class TestLabRunRecord(BaseModel):
@@ -173,6 +254,8 @@ class GoldenCase(BaseModel):
     expected_media_asset_ids: list[str] = Field(default_factory=list)
     expected_document_ids: list[UUID] = Field(default_factory=list)
     expected_chunk_ids: list[UUID] = Field(default_factory=list)
+    expected_policy: GoldenPolicyExpectation | None = None
+    reference_answer: str | None = None
     status: GoldenCaseStatus
     created_by: str
     created_at: datetime
@@ -229,6 +312,14 @@ class GoldenCaseEvaluation(BaseModel):
     behavior_matches: bool = False
     sources_match: bool = False
     media_matches: bool = False
+    expected_policy: GoldenPolicyExpectation | None = None
+    actual_policy_decisions: list[TestLabPolicyDecision] = Field(default_factory=list)
+    policy_matches: bool = True
+    missing_required_rule_codes: list[str] = Field(default_factory=list)
+    forbidden_matched_rule_codes: list[str] = Field(default_factory=list)
+    policy_violations: list[str] = Field(default_factory=list)
+    judge: GoldenJudgeEvaluation | None = None
+    judge_review: GoldenJudgeReview | None = None
     recall_at_k: float | None = None
     reciprocal_rank: float | None = None
     ndcg_at_k: float | None = None

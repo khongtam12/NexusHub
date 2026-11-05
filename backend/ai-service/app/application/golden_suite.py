@@ -8,16 +8,17 @@ from uuid import UUID, uuid4
 
 import httpx
 
-from app.application import baseline_regression, test_lab
+from app.application import baseline_regression, independent_judge, test_lab
 from app.application.evaluation.retrieval_metrics import mean, ndcg_at_k, recall_at_k, reciprocal_rank
 from app.application.pipeline.context_compiler import CORE_SYSTEM_PROMPT_VERSION
 from app.bot_version import get_active_bot_version
 from app.config.settings import settings
 from app.domain.evaluation.test_lab import (
     GoldenCase, GoldenCaseEvaluation, GoldenCaseSeverity, GoldenCaseStatus,
+    GoldenPolicyExpectation,
     GoldenEvaluationStatus, GoldenExpectedSource, GoldenSuiteGate,
     GoldenSuiteMetrics, GoldenSuiteRun, GoldenSuiteRunStatus, GoldenSuiteSnapshot,
-    TestLabRunSpec,
+    TestLabOutcome, TestLabRunSpec,
 )
 from app.domain.knowledge.generations import KnowledgeGenerationStatus
 from app.domain.policy import PolicyVersionStatus
@@ -73,6 +74,50 @@ def _is_retryable(error: Exception) -> bool:
     return False
 
 
+def _policy_assertion(
+    expected: GoldenPolicyExpectation | None,
+    result,
+) -> tuple[bool, list[str], list[str], list[str]]:
+    """Compare deterministic policy-engine evidence with a Golden expectation."""
+    if expected is None:
+        return True, [], [], []
+
+    decisions = [item for item in result.policy_decisions if item.stage is expected.stage]
+    actual_codes = {
+        item.matched_rule_code for item in decisions if item.matched_rule_code
+    }
+    missing = sorted(set(expected.required_rule_codes) - actual_codes)
+    forbidden = sorted(set(expected.forbidden_rule_codes) & actual_codes)
+    action_matches = any(item.action is expected.action for item in decisions)
+    answer_allowed_matches = (
+        expected.answer_allowed is None
+        or expected.answer_allowed is (result.outcome is TestLabOutcome.ANSWER)
+    )
+    handoff_matches = (
+        expected.handoff_required is None
+        or expected.handoff_required is (result.outcome is TestLabOutcome.HANDOFF)
+    )
+    violations: list[str] = []
+    if not decisions:
+        violations.append(f"Policy stage {expected.stage.value} was not evaluated")
+    elif not action_matches:
+        actual = ", ".join(item.action.value for item in decisions)
+        violations.append(
+            f"Expected policy action {expected.action.value}, got {actual or 'NONE'}"
+        )
+    if missing:
+        violations.append(f"Required policy rules did not match: {', '.join(missing)}")
+    if forbidden:
+        violations.append(f"Forbidden policy rules matched: {', '.join(forbidden)}")
+    if not answer_allowed_matches:
+        violations.append(
+            "AI answer permission did not match the policy expectation"
+        )
+    if not handoff_matches:
+        violations.append("Handoff behavior did not match the policy expectation")
+    return not violations, missing, forbidden, violations
+
+
 async def _evaluate_once(
     tenant_id: UUID,
     case: GoldenCase,
@@ -107,11 +152,15 @@ async def _evaluate_once(
         else set(case.expected_document_ids).issubset(actual_documents)
     )
     media_matches = set(case.expected_media_asset_ids).issubset(actual_media_asset_ids)
+    policy_matches, missing_rules, forbidden_rules, policy_violations = _policy_assertion(
+        case.expected_policy, result,
+    )
     expected_source_ids = _expected_source_ids(case)
     recall = recall_at_k(result.retrieved_source_ids, expected_source_ids, METRIC_K) if expected_source_ids else None
     reciprocal = reciprocal_rank(result.retrieved_source_ids, expected_source_ids, METRIC_K) if expected_source_ids else None
     ndcg = ndcg_at_k(result.retrieved_source_ids, expected_source_ids, METRIC_K) if expected_source_ids else None
-    passed = behavior_matches and sources_match and media_matches
+    passed = behavior_matches and sources_match and media_matches and policy_matches
+    judge = await independent_judge.evaluate(case, result)
     return GoldenCaseEvaluation(
         golden_case_id=case.id,
         status=GoldenEvaluationStatus.PASSED if passed else GoldenEvaluationStatus.FAILED,
@@ -121,6 +170,13 @@ async def _evaluate_once(
         actual_media_asset_ids=actual_media_asset_ids,
         expected_document_ids=case.expected_document_ids, actual_document_ids=actual_documents,
         behavior_matches=behavior_matches, sources_match=sources_match, media_matches=media_matches,
+        expected_policy=case.expected_policy,
+        actual_policy_decisions=result.policy_decisions,
+        policy_matches=policy_matches,
+        missing_required_rule_codes=missing_rules,
+        forbidden_matched_rule_codes=forbidden_rules,
+        policy_violations=policy_violations,
+        judge=judge,
         recall_at_k=recall, reciprocal_rank=reciprocal, ndcg_at_k=ndcg, reason=result.reason,
     )
 
@@ -143,6 +199,7 @@ async def _evaluate(
                 severity=case.severity, expected_sources=case.expected_sources,
                 expected_media_asset_ids=case.expected_media_asset_ids,
                 expected_document_ids=case.expected_document_ids,
+                expected_policy=case.expected_policy,
                 reason=f"{type(exc).__name__}: {exc}",
             )
     raise AssertionError("evaluation retry loop exhausted")
@@ -164,8 +221,16 @@ def _gate(results: list[GoldenCaseEvaluation], *, final: bool) -> GoldenSuiteGat
     quality_passed = sum(item.status is GoldenEvaluationStatus.PASSED for item in quality)
     quality_rate = quality_passed / len(quality) if quality else 1.0
     violations: list[str] = []
+    critical_policy_failures = sum(
+        item.expected_policy is not None and not item.policy_matches
+        for item in critical
+    )
     if final and critical_passed != len(critical):
         violations.append("All critical Golden Cases must pass")
+    if final and critical_policy_failures:
+        violations.append(
+            f"{critical_policy_failures} critical policy assertion(s) failed"
+        )
     if final and quality_rate < QUALITY_MIN_PASS_RATE:
         violations.append(f"Quality pass rate must be at least {QUALITY_MIN_PASS_RATE:.0%}")
     return GoldenSuiteGate(

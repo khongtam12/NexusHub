@@ -60,7 +60,7 @@ export function InstructionsView({ onOpenTestLab }: InstructionsViewProps) {
           selectVersion(first);
         }
       } catch {
-        if (!cancelled) toast.error("Không thể tải danh sách Prompt versions.");
+        if (!cancelled) toast.error("Unable to load prompt versions. Check AI service connectivity.");
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -76,7 +76,7 @@ export function InstructionsView({ onOpenTestLab }: InstructionsViewProps) {
     setPersona(DEFAULT_PERSONA);
     setInstructions(instructions || STARTER_PROMPT_TEMPLATE);
     setNote("");
-    toast.info("Đã tạo bản nháp Prompt mới.");
+    toast.info("Created new prompt draft.");
   };
 
   const createDraftFromCurrent = () => {
@@ -84,17 +84,17 @@ export function InstructionsView({ onOpenTestLab }: InstructionsViewProps) {
     setSelectedId(null);
     setPersona(selected.persona);
     setInstructions(selected.instructions);
-    setNote(`Bản nháp kế thừa từ v${selected.version}`);
-    toast.success(`Đã sao chép cấu hình từ Prompt v${selected.version} sang bản nháp mới.`);
+    setNote(`Draft inherited from v${selected.version}`);
+    toast.success(`Copied configuration from Prompt v${selected.version} to new draft.`);
   };
 
   const save = async () => {
     if (persona.trim().length < 3) {
-      toast.error("Persona cần có độ dài tối thiểu 3 ký tự.");
+      toast.error("Persona must be at least 3 characters.");
       return;
     }
     if (!instructions.trim()) {
-      toast.error("Nội dung hướng dẫn doanh nghiệp không được để trống.");
+      toast.error("Instructions cannot be empty.");
       return;
     }
 
@@ -118,11 +118,11 @@ export function InstructionsView({ onOpenTestLab }: InstructionsViewProps) {
       selectVersion(version);
       toast.success(
         selectedId
-          ? `Đã tạo Prompt revision v${version.version}; revision trước được lưu trong lịch sử.`
-          : "Đã lưu Prompt bản nháp thành công."
+          ? `Created Prompt revision v${version.version}; previous revision saved to history.`
+          : "Saved draft prompt successfully."
       );
     } catch {
-      toast.error("Không thể lưu Prompt. Yêu cầu quyền Owner hoặc Admin workspace.");
+      toast.error("Unable to save Prompt. Workspace Owner or Admin permission required.");
     } finally {
       setSaving(false);
     }
@@ -130,7 +130,7 @@ export function InstructionsView({ onOpenTestLab }: InstructionsViewProps) {
 
   const publish = async () => {
     if (!selectedId || selected?.status !== "DRAFT") {
-      toast.error("Chỉ có thể phát hành bản nháp đã lưu.");
+      toast.error("Only saved drafts can be published.");
       return;
     }
     setPublishing(true);
@@ -138,9 +138,9 @@ export function InstructionsView({ onOpenTestLab }: InstructionsViewProps) {
       const version = await finAiTestLabService.publishPrompt(selectedId);
       setVersions((items) => [version, ...items.filter((item) => item.id !== version.id)]);
       selectVersion(version);
-      toast.success(`Đã phát hành Prompt v${version.version}! Phiên bản này đang có hiệu lực.`);
+      toast.success(`Published Prompt v${version.version}! This version is now live.`);
     } catch {
-      toast.error("Không thể phát hành Prompt. Hãy kiểm tra lại kết nối.");
+      toast.error("Unable to publish Prompt. Please check connectivity.");
     } finally {
       setPublishing(false);
     }
@@ -152,9 +152,9 @@ export function InstructionsView({ onOpenTestLab }: InstructionsViewProps) {
       const draft = await finAiTestLabService.rollbackPrompt(version.id);
       setVersions((items) => [draft, ...items.filter((it) => it.id !== draft.id)]);
       selectVersion(draft);
-      toast.success(`Đã tạo bản nháp Rollback từ v${version.version}.`);
+      toast.success(`Created rollback draft from v${version.version}.`);
     } catch {
-      toast.error("Không thể tạo bản rollback.");
+      toast.error("Unable to rollback this version.");
     } finally {
       setRollingBackId(null);
     }
@@ -173,12 +173,12 @@ export function InstructionsView({ onOpenTestLab }: InstructionsViewProps) {
       <AgentTabHeader
         badgeText="Prompt & System Persona"
         tagText="Model Steering"
-        title="Chỉ Dẫn & Tính Cách Fin AI (Instructions)"
-        description="Định hình danh xưng, phong cách hội thoại, logic trích dẫn từ tri thức và các ranh giới ứng xử cho Fin AI khi trả lời khách hàng. Phiên bản xuất bản sẽ áp dụng cho toàn bộ kênh giao tiếp."
+        title="Agent Instructions & Persona"
+        description="Define identity, conversational tone, grounding citation logic, and behavioral boundaries for Fin AI. Published versions apply across all connected channels."
         icon={<Bot className="h-4.5 w-4.5" />}
         onOpenTestLab={onOpenTestLab}
         primaryAction={{
-          label: "Tạo bản nháp mới",
+          label: "Create New Draft",
           onClick: newDraft,
         }}
       />
@@ -186,7 +186,7 @@ export function InstructionsView({ onOpenTestLab }: InstructionsViewProps) {
       {/* 2. Top Stats Overview Bar */}
       <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-4">
         <StatMetricCard
-          title="Phiên bản hiện tại"
+          title="Current Version"
           value={selected ? `v${selected.version}` : "Draft"}
           badge={{
             label: selected?.status ?? "DRAFT",
@@ -196,14 +196,14 @@ export function InstructionsView({ onOpenTestLab }: InstructionsViewProps) {
         />
 
         <StatMetricCard
-          title="Độ dài văn bản"
+          title="Prompt Length"
           value={wordCount}
-          unit={`từ (${instructions.length} ký tự)`}
+          unit={`words (${instructions.length} chars)`}
           icon={<FileText className="h-4 w-4 text-[#B5BBC5]" />}
         />
 
         <StatMetricCard
-          title="Ước lượng Tokens"
+          title="Token Estimate"
           value={`~${tokenEstimate}`}
           unit="tokens / turn"
           icon={<Zap className="h-4 w-4 text-amber-400" />}
@@ -211,7 +211,7 @@ export function InstructionsView({ onOpenTestLab }: InstructionsViewProps) {
 
         <StatMetricCard
           title="Grounding Enforcement"
-          value="Bắt buộc"
+          value="Required"
           unit="Zero-hallucination"
           valueClassName="text-base font-bold text-emerald-400"
           icon={<Shield className="h-4 w-4 text-emerald-400" />}
@@ -253,7 +253,7 @@ export function InstructionsView({ onOpenTestLab }: InstructionsViewProps) {
 
         {/* Right Column: Version History Sidebar */}
         <VersionHistorySidebar
-          title="Lịch sử Prompt"
+          title="Prompt History"
           versions={versions}
           selectedId={selectedId}
           loading={loading}

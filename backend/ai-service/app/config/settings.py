@@ -111,6 +111,19 @@ class Settings(BaseSettings):
     openai_api_key: str = Field(default="", validation_alias="OPENAI_API_KEY")
     anthropic_api_key: str = Field(default="", validation_alias="ANTHROPIC_API_KEY")
     cohere_api_key: str = Field(default="", validation_alias="COHERE_API_KEY")
+    gemini_base_url: str = Field(
+        default="https://generativelanguage.googleapis.com/v1beta",
+        validation_alias="GEMINI_BASE_URL",
+    )
+    openai_base_url: str = Field(
+        default="https://api.openai.com/v1", validation_alias="OPENAI_BASE_URL"
+    )
+    anthropic_base_url: str = Field(
+        default="https://api.anthropic.com/v1", validation_alias="ANTHROPIC_BASE_URL"
+    )
+    cohere_base_url: str = Field(
+        default="https://api.cohere.com/v2", validation_alias="COHERE_BASE_URL"
+    )
 
     generator_provider: str = Field(default="openai", validation_alias="GENERATOR_PROVIDER")
     generator_model: str = Field(default="gpt-5-mini", validation_alias="GENERATOR_MODEL")
@@ -119,6 +132,14 @@ class Settings(BaseSettings):
     )
     generator_fallback_model: str = Field(
         default="gemini-2.5-flash", validation_alias="GENERATOR_FALLBACK_MODEL"
+    )
+    generator_base_url: str = Field(default="", validation_alias="GENERATOR_BASE_URL")
+    generator_api_key: str = Field(default="", validation_alias="GENERATOR_API_KEY")
+    generator_fallback_base_url: str = Field(
+        default="", validation_alias="GENERATOR_FALLBACK_BASE_URL"
+    )
+    generator_fallback_api_key: str = Field(
+        default="", validation_alias="GENERATOR_FALLBACK_API_KEY"
     )
 
     router_provider: str = Field(default="openai", validation_alias="ROUTER_PROVIDER")
@@ -129,6 +150,14 @@ class Settings(BaseSettings):
     router_fallback_model: str = Field(
         default="gemini-2.5-flash", validation_alias="ROUTER_FALLBACK_MODEL"
     )
+    router_base_url: str = Field(default="", validation_alias="ROUTER_BASE_URL")
+    router_api_key: str = Field(default="", validation_alias="ROUTER_API_KEY")
+    router_fallback_base_url: str = Field(
+        default="", validation_alias="ROUTER_FALLBACK_BASE_URL"
+    )
+    router_fallback_api_key: str = Field(
+        default="", validation_alias="ROUTER_FALLBACK_API_KEY"
+    )
 
     verifier_provider: str = Field(default="gemini", validation_alias="VERIFIER_PROVIDER")
     verifier_model: str = Field(default="gemini-2.5-flash", validation_alias="VERIFIER_MODEL")
@@ -138,9 +167,37 @@ class Settings(BaseSettings):
     verifier_fallback_model: str = Field(
         default="gpt-5-mini", validation_alias="VERIFIER_FALLBACK_MODEL"
     )
+    verifier_base_url: str = Field(default="", validation_alias="VERIFIER_BASE_URL")
+    verifier_api_key: str = Field(default="", validation_alias="VERIFIER_API_KEY")
+    verifier_fallback_base_url: str = Field(
+        default="", validation_alias="VERIFIER_FALLBACK_BASE_URL"
+    )
+    verifier_fallback_api_key: str = Field(
+        default="", validation_alias="VERIFIER_FALLBACK_API_KEY"
+    )
+
+    judge_enabled: bool = Field(default=False, validation_alias="JUDGE_ENABLED")
+    judge_gate_mode: str = Field(default="ADVISORY", validation_alias="JUDGE_GATE_MODE")
+    judge_provider: str = Field(default="gemini", validation_alias="JUDGE_PROVIDER")
+    judge_model: str = Field(default="gemini-2.5-flash", validation_alias="JUDGE_MODEL")
+    judge_fallback_provider: str = Field(default="", validation_alias="JUDGE_FALLBACK_PROVIDER")
+    judge_fallback_model: str = Field(default="", validation_alias="JUDGE_FALLBACK_MODEL")
+    judge_base_url: str = Field(default="", validation_alias="JUDGE_BASE_URL")
+    judge_api_key: str = Field(default="", validation_alias="JUDGE_API_KEY")
+    judge_fallback_base_url: str = Field(
+        default="", validation_alias="JUDGE_FALLBACK_BASE_URL"
+    )
+    judge_fallback_api_key: str = Field(
+        default="", validation_alias="JUDGE_FALLBACK_API_KEY"
+    )
+    judge_pass_threshold: float = Field(
+        default=0.8, ge=0.0, le=1.0, validation_alias="JUDGE_PASS_THRESHOLD"
+    )
 
     embedding_provider: str = Field(default="gemini", validation_alias="EMBEDDING_PROVIDER")
     embedding_model: str = Field(default="gemini-embedding-001", validation_alias="EMBEDDING_MODEL")
+    embedding_base_url: str = Field(default="", validation_alias="EMBEDDING_BASE_URL")
+    embedding_api_key: str = Field(default="", validation_alias="EMBEDDING_API_KEY")
     embedding_dimension: int = Field(default=768, validation_alias="EMBEDDING_DIMENSION")
     embedding_profile_id: str = Field(
         default="gemini-embedding-001-768-v1", validation_alias="EMBEDDING_PROFILE_ID"
@@ -148,6 +205,8 @@ class Settings(BaseSettings):
 
     reranker_provider: str = Field(default="cohere", validation_alias="RERANKER_PROVIDER")
     reranker_model: str = Field(default="rerank-v4.0-pro", validation_alias="RERANKER_MODEL")
+    reranker_base_url: str = Field(default="", validation_alias="RERANKER_BASE_URL")
+    reranker_api_key: str = Field(default="", validation_alias="RERANKER_API_KEY")
 
     knowledge_vector_collection: str = Field(
         default="kb_chunks_gemini_v1", validation_alias="KNOWLEDGE_VECTOR_COLLECTION"

@@ -17,6 +17,8 @@ from app.api.contracts.test_lab import (
     GoldenSuiteBaselineAuditResponse,
     RunGoldenSuiteRequest,
     SubmitTestLabFeedbackRequest,
+    SubmitJudgeReviewRequest,
+    JudgeCalibrationResponse,
     TestLabRunCreatedResponse,
     TestLabRunRecordResponse,
     TestLabRunRequest,
@@ -32,6 +34,7 @@ from app.domain.evaluation.test_lab import (
     GoldenCaseStatus,
     GoldenSuiteRunStatus,
     TestLabFeedback,
+    GoldenJudgeReview,
 )
 from app.workers import golden_suite_worker
 
@@ -211,6 +214,7 @@ async def update_golden_case(
         golden_id,
         request.category,
         request.severity,
+        request.expected_policy,
         _actor(x_user_id),
     )
     if golden is None:
@@ -411,3 +415,42 @@ async def get_latest_golden_suite_run(
         raise HTTPException(status_code=404, detail="No Golden suite run exists")
     result = await _with_current_regression(result)
     return GoldenSuiteRunResponse.model_validate(result.model_dump())
+
+
+@router.post(
+    "/golden-cases/runs/by-id/{run_id}/results/{golden_case_id}/judge-review",
+    response_model=GoldenJudgeReview,
+)
+async def submit_judge_review(
+    run_id: UUID,
+    golden_case_id: UUID,
+    request: SubmitJudgeReviewRequest,
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
+):
+    _require_approver(x_user_role)
+    tenant_id = require_tenant_id(x_tenant_id)
+    review = await test_lab_store.save_judge_review(
+        tenant_id=tenant_id,
+        bot_version_id=await _bot_id(tenant_id),
+        run_id=run_id,
+        golden_case_id=golden_case_id,
+        verdict=request.verdict,
+        note=request.note,
+        actor=_actor(x_user_id),
+    )
+    if review is None:
+        raise HTTPException(status_code=404, detail="Golden Suite result not found")
+    return review
+
+
+@router.get("/golden-cases/judge-calibration", response_model=JudgeCalibrationResponse)
+async def get_judge_calibration(
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
+):
+    _require_approver(x_user_role)
+    tenant_id = require_tenant_id(x_tenant_id)
+    result = await test_lab_store.judge_calibration(tenant_id, await _bot_id(tenant_id))
+    return JudgeCalibrationResponse.model_validate(result)

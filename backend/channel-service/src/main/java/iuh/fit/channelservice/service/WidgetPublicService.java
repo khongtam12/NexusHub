@@ -4,12 +4,14 @@ import iuh.fit.channelservice.util.WidgetOriginPolicy;
 import iuh.fit.channelservice.client.ContactClient;
 import iuh.fit.channelservice.client.ConversationClient;
 import iuh.fit.channelservice.client.MessageClient;
+import iuh.fit.channelservice.client.KnowledgeClient;
 import iuh.fit.channelservice.client.StorageClient;
 import iuh.fit.channelservice.dto.request.CreateGuestContactRequest;
 import iuh.fit.channelservice.dto.request.SaveMessageRequest;
 import iuh.fit.channelservice.dto.request.WidgetMessageRequest;
 import iuh.fit.channelservice.dto.request.WidgetPresignedUrlRequest;
 import iuh.fit.channelservice.dto.response.WidgetMessageResponse;
+import iuh.fit.channelservice.dto.response.WidgetMediaResponse;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.client.WorkspaceClient;
@@ -19,7 +21,10 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 
 import static java.util.UUID.randomUUID;
 
@@ -36,6 +41,7 @@ public class WidgetPublicService {
         private final InboundOutboxFeatureFlags inboundOutboxFeatureFlags;
         private final WorkspaceClient workspaceClient;
         private final StorageClient storageClient;
+        private final KnowledgeClient knowledgeClient;
         private final TenantStatusGuard tenantStatusGuard;
 
         private TenantChannel findChannelByIdentifier(String identifier) {
@@ -157,6 +163,58 @@ public class WidgetPublicService {
                 }
                 responseMap.put("conversationId", conversationId);
                 return responseMap;
+        }
+
+        public WidgetMediaResponse getKnowledgeMedia(String channelId, String guestId, String messageId, String assetId) {
+                TenantChannel channel = findChannelByIdentifier(channelId);
+                assertChannelAvailable(channel);
+                String conversationId = resolveWidgetConversation(channel, guestId);
+
+                Map<String, Object> message = unwrapData(messageClient.getMessageById(messageId));
+                if (!conversationId.equals(stringValue(message.get("conversation_id")))
+                                && !conversationId.equals(stringValue(message.get("conversationId")))) {
+                        throw new IllegalArgumentException("Media does not belong to this widget conversation");
+                }
+                if (!containsKnowledgeAsset(message.get("payload"), assetId)) {
+                        throw new IllegalArgumentException("Media is not attached to this message");
+                }
+
+                ResponseEntity<byte[]> response = knowledgeClient.downloadMedia(channel.getTenantId(), assetId);
+                byte[] bytes = response.getBody();
+                if (bytes == null || bytes.length == 0) {
+                        throw new IllegalArgumentException("Media is no longer available");
+                }
+                MediaType contentType = response.getHeaders().getContentType();
+                return new WidgetMediaResponse(bytes,
+                                contentType != null ? contentType.toString() : MediaType.APPLICATION_OCTET_STREAM_VALUE);
+        }
+
+        private String resolveWidgetConversation(TenantChannel channel, String guestId) {
+                CreateGuestContactRequest request = CreateGuestContactRequest.builder()
+                                .tenantId(channel.getTenantId()).guestId(guestId).name("Khách vãng lai")
+                                .channelType(channel.getChannelType().name()).build();
+                String contactId = contactClient.getOrCreateGuestContact(request);
+                return conversationClient.getOrCreateActiveConversation(contactId, channel.getChannelType().name(),
+                                channel.getTenantId(), channel.getId());
+        }
+
+        @SuppressWarnings("unchecked")
+        private static Map<String, Object> unwrapData(Map<String, Object> response) {
+                if (response == null) return Map.of();
+                Object data = response.get("data");
+                return data instanceof Map<?, ?> map ? (Map<String, Object>) map : response;
+        }
+
+        private static boolean containsKnowledgeAsset(Object rawPayload, String assetId) {
+                if (!(rawPayload instanceof Map<?, ?> payload)) return false;
+                Object rawMedia = payload.get("knowledgeMedia");
+                if (!(rawMedia instanceof List<?> media)) return false;
+                return media.stream().anyMatch(item -> item instanceof Map<?, ?> map
+                                && assetId.equals(stringValue(map.get("assetId"))));
+        }
+
+        private static String stringValue(Object value) {
+                return value == null ? null : String.valueOf(value);
         }
 
         public Map<String, Object> generateWidgetPresignedUrl(WidgetPresignedUrlRequest req) {

@@ -5,7 +5,7 @@ import pytest
 
 from app.infrastructure.llm import gateway
 from app.infrastructure.llm.errors import LLMProviderUnavailable
-from app.infrastructure.llm.providers import gemini
+from app.infrastructure.llm.providers import anthropic, gemini, openai
 from app.infrastructure.llm.gateway import (
     _CALLERS,
     _EMBEDDERS,
@@ -35,6 +35,10 @@ def _config(**overrides):
         "verifier_model": "gemini-verifier",
         "verifier_fallback_provider": "",
         "verifier_fallback_model": "",
+        "judge_provider": "gemini",
+        "judge_model": "gemini-judge",
+        "judge_fallback_provider": "",
+        "judge_fallback_model": "",
         "embedding_provider": "gemini",
         "embedding_model": "gemini-embedding",
         "embedding_dimension": 768,
@@ -115,24 +119,115 @@ async def test_gemini_sends_api_key_in_header_instead_of_url(monkeypatch):
         captured.update(kwargs)
         return Response()
 
-    monkeypatch.setattr(gemini.settings, "gemini_api_key", "secret-test-key")
     monkeypatch.setattr(gemini.client, "post", post)
 
-    await gemini.structured_call("gemini-test", "prompt", {"type": "object"})
+    await gemini.structured_call(
+        ModelRoute(
+            Provider.GEMINI,
+            "gemini-test",
+            "https://gemini-proxy.example/v1beta",
+            "secret-test-key",
+            "GEMINI_API_KEY",
+        ),
+        "prompt",
+        {"type": "object"},
+    )
 
     assert captured["headers"] == {"x-goog-api-key": "secret-test-key"}
     assert "params" not in captured
     assert "secret-test-key" not in captured["url"]
+    assert captured["url"] == (
+        "https://gemini-proxy.example/v1beta/models/gemini-test:generateContent"
+    )
+
+
+async def test_anthropic_uses_configured_native_messages_endpoint(monkeypatch):
+    captured: dict = {}
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "content": [{"type": "tool_use", "input": {"ok": True}}],
+                "usage": {"input_tokens": 20, "output_tokens": 4},
+            }
+
+    async def post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return Response()
+
+    monkeypatch.setattr(anthropic.client, "post", post)
+    result = await anthropic.structured_call(
+        ModelRoute(
+            Provider.ANTHROPIC,
+            "claude-test",
+            "https://anthropic-proxy.example/v1",
+            "anthropic-secret",
+            "ANTHROPIC_API_KEY",
+        ),
+        "prompt",
+        {"type": "object", "properties": {"ok": {"type": "boolean"}}},
+    )
+
+    assert captured["url"] == "https://anthropic-proxy.example/v1/messages"
+    assert captured["headers"]["x-api-key"] == "anthropic-secret"
+    assert result.text == '{"ok": true}'
+    assert result.input_tokens == 20
+
+
+async def test_openai_uses_configured_compatible_chat_endpoint(monkeypatch):
+    captured: dict = {}
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {
+                "choices": [{"message": {"content": '{"ok":true}'}}],
+                "usage": {"prompt_tokens": 12, "completion_tokens": 3},
+            }
+
+    async def post(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return Response()
+
+    monkeypatch.setattr(openai.client, "post", post)
+    result = await openai.structured_call(
+        ModelRoute(
+            Provider.OPENAI,
+            "proxy-model",
+            "https://openai-proxy.example/v1",
+            "proxy-secret",
+            "JUDGE_API_KEY",
+        ),
+        "prompt",
+        {"type": "object", "properties": {"ok": {"type": "boolean"}}},
+    )
+
+    assert captured["url"] == "https://openai-proxy.example/v1/chat/completions"
+    assert captured["headers"] == {"Authorization": "Bearer proxy-secret"}
+    assert captured["json"]["model"] == "proxy-model"
+    assert result.output_tokens == 3
 
 
 def test_role_config_covers_every_role_and_dispatch_table():
     assert set(ROLE_CONFIG) == set(Role)
-    for role in (Role.GENERATOR, Role.ROUTER, Role.VERIFIER):
+    for role in (Role.GENERATOR, Role.ROUTER, Role.VERIFIER, Role.JUDGE):
         provider, model = ROLE_CONFIG[role]
         assert provider in _CALLERS
         assert model
     assert ROLE_CONFIG[Role.EMBEDDING][0] in _EMBEDDERS
     assert ROLE_CONFIG[Role.RERANKER][0] in _RERANKERS
+
+
+def test_configuration_validation_skips_disabled_judge(monkeypatch):
+    monkeypatch.setattr(gateway.settings, "judge_enabled", False)
+    gateway.validate_configuration(require_keys=False)
 
 
 def test_provider_and_model_can_be_switched_without_changing_gateway():
@@ -145,10 +240,35 @@ def test_provider_and_model_can_be_switched_without_changing_gateway():
         )
     )
 
-    assert routes[Role.GENERATOR] == (
-        ModelRoute(Provider.OPENAI, "gpt-test"),
-        ModelRoute(Provider.GEMINI, "gemini-test"),
+    assert [(route.provider, route.model) for route in routes[Role.GENERATOR]] == [
+        (Provider.OPENAI, "gpt-test"),
+        (Provider.GEMINI, "gemini-test"),
+    ]
+    assert routes[Role.GENERATOR][0].base_url == "https://api.openai.com/v1"
+    assert routes[Role.GENERATOR][1].base_url == (
+        "https://generativelanguage.googleapis.com/v1beta"
     )
+
+
+def test_role_endpoint_and_key_override_provider_defaults():
+    routes = build_role_routes(_config(
+        judge_provider="openai",
+        judge_model="proxy-judge",
+        judge_base_url="https://proxy.example/v1/",
+        judge_api_key="role-secret",
+    ))
+
+    route = routes[Role.JUDGE][0]
+    assert route.base_url == "https://proxy.example/v1"
+    assert route.api_key == "role-secret"
+    assert "role-secret" not in repr(route)
+
+
+def test_route_rejects_base_url_with_embedded_credentials():
+    with pytest.raises(ValueError, match="must not contain credentials"):
+        build_role_routes(_config(
+            judge_base_url="https://user:password@proxy.example/v1",
+        ))
 
 
 def test_partial_fallback_configuration_is_rejected():

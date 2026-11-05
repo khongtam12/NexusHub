@@ -16,7 +16,10 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @SpringBootTest
-@TestPropertySource(properties = "channel.secret.encryption-key=dGVzdC1vbmx5LWtleS0zMi1ieXRlcy0hIS0xMjM0NTY=")
+@TestPropertySource(properties = {
+		"channel.secret.encryption-key=dGVzdC1vbmx5LWtleS0zMi1ieXRlcy0hIS0xMjM0NTY=",
+		"channel.media.signing-secret=test-only-channel-media-signing-secret-123456"
+})
 class ChannelServiceApplicationTests {
 
 	@Autowired

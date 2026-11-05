@@ -22,8 +22,11 @@ public class ChannelMapper {
 
     public static final String MASK = "****";
 
-    @Value("${SCRIPT_EMBEDING:http://192.168.100.187:8080/widget.js}")
+    @Value("${widget.script-url}")
     private String script;
+
+    @Value("${widget.api-base-url:}")
+    private String widgetApiBaseUrl;
 
     private final WorkspaceClient workspaceClient;
     private final StringRedisTemplate redisTemplate;
@@ -82,8 +85,12 @@ public class ChannelMapper {
             }
         }
 
-        String snippet = String.format("<script src=\"%s\" data-app-id=\"%s\" data-channel-id=\"%s\"></script>", script,
-                appId, tenantChannel.getId());
+        String apiBaseAttribute = widgetApiBaseUrl == null || widgetApiBaseUrl.isBlank()
+                ? ""
+                : String.format(" data-api-base-url=\"%s\"", widgetApiBaseUrl);
+        String snippet = String.format(
+                "<script src=\"%s\" data-app-id=\"%s\" data-channel-id=\"%s\"%s></script>",
+                script, appId, tenantChannel.getId(), apiBaseAttribute);
         return ChannelResponse.builder()
                 .id(tenantChannel.getId())
                 .tenantId(tenantChannel.getTenantId())

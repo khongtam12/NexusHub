@@ -19,6 +19,7 @@ import iuh.fit.channelservice.outbound.TelegramChatSender;
 import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.service.ChannelDeliveryTracker;
+import iuh.fit.channelservice.service.ChannelKnowledgeMediaService;
 import iuh.fit.channelservice.service.FacebookService;
 import iuh.fit.channelservice.service.TelegramService;
 import org.junit.jupiter.api.Test;
@@ -77,6 +78,8 @@ class OutboundMessageListenerTest {
     private MessageClient messageClient;
     @Mock
     private FacebookService facebookService;
+    @Mock
+    private ChannelKnowledgeMediaService knowledgeMediaService;
 
     private OutboundMessageListener listener() {
         when(deliveryTracker.claimOutbound(anyString(), any())).thenReturn(true);
@@ -84,17 +87,19 @@ class OutboundMessageListenerTest {
     }
 
     private OutboundMessageListener newListener() {
+        when(knowledgeMediaService.outboundAttachments(any())).thenReturn(List.of());
         // Sender thật bọc TelegramService giả: các verify trên telegramService bên dưới vẫn
         // kiểm tra đúng những gì thực sự được gửi ra Telegram.
         ChatChannelSenders senders = new ChatChannelSenders(List.of(
                 new TelegramChatSender(telegramService), new FacebookChatSender(facebookService)));
         return new OutboundMessageListener(objectMapper, conversationClient, contactClient,
                 tenantChannelRepository, bindingRepository, senders, deliveryTracker, statusNotifier, messageClient,
-                facebookService, new ReactionSyncService(messageClient));
+                facebookService, new ReactionSyncService(messageClient), knowledgeMediaService);
     }
 
     private OutboundMessageListener listenerWithTextOnlyTelegram() {
         when(deliveryTracker.claimOutbound(anyString(), any())).thenReturn(true);
+        when(knowledgeMediaService.outboundAttachments(any())).thenReturn(List.of());
         ChatChannelSender textOnly = new ChatChannelSender() {
             @Override
             public ChannelType type() {
@@ -115,7 +120,8 @@ class OutboundMessageListenerTest {
         };
         return new OutboundMessageListener(objectMapper, conversationClient, contactClient,
                 tenantChannelRepository, bindingRepository, new ChatChannelSenders(List.of(textOnly)),
-                deliveryTracker, statusNotifier, messageClient, facebookService, new ReactionSyncService(messageClient));
+                deliveryTracker, statusNotifier, messageClient, facebookService, new ReactionSyncService(messageClient),
+                knowledgeMediaService);
     }
 
     private String eventWithAttachmentList(String content) {
@@ -186,6 +192,18 @@ class OutboundMessageListenerTest {
         listener().onMessage(event("AGENT", false, "Chào bạn"));
 
         verify(telegramService).sendOutboundText(any(TenantChannel.class), eq("555"), eq("Chào bạn"), anyInt(), any(), any());
+    }
+
+    @Test
+    void guiTinNhanCuaAiRaTelegram() {
+        stubTelegramConversation();
+
+        listener().onMessage(event("BOT", false, "Câu trả lời của AI"));
+
+        verify(telegramService).sendOutboundText(
+                any(TenantChannel.class), eq("555"), eq("Câu trả lời của AI"), anyInt(), any(), any());
+        verify(deliveryTracker).markSent(eq("m1"), kenhDich(), eq("555"));
+        verify(statusNotifier).delivered("m1");
     }
 
     @Test

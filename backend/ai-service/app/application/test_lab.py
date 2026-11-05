@@ -21,12 +21,15 @@ from app.domain.pipeline.contracts import (
     RoutedTask, SafeChunk, VerifyAInput, VerifyBInput,
 )
 from app.domain.evaluation.test_lab import (
+    PolicyAssertionAction,
     TestLabCitation,
     TestLabMedia,
     TestLabOutcome,
+    TestLabPolicyDecision,
     TestLabResult,
     TestLabRunSpec,
 )
+from app.domain.policy import PolicyStage
 
 
 def _now() -> str:
@@ -57,6 +60,13 @@ def _response(outcome: TestLabOutcome, *, reason: str | None = None, **values) -
     return TestLabResult(outcome=outcome, reason=reason, **values)
 
 
+def _policy_outcome(action: PolicyAction) -> TestLabOutcome:
+    if action is PolicyAction.BLOCK:
+        return TestLabOutcome.BLOCKED
+    # REDACT remains fail-closed until the policy engine emits transformed text.
+    return TestLabOutcome.HANDOFF
+
+
 async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
     policy_rules, policy_version_id, persona, instructions, prompt_version_id = await _selected_configuration(tenant_id, request)
     pre = await guardrail_pre.run(GuardrailPreInput(
@@ -68,8 +78,14 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
 
     task = RoutedTask(id="test-lab", query=pre.redacted_text, track=Track.INFO, confidence=1.0)
     policy_pre = await policy.check_pre(PolicyCheckPreInput(task=task, policy_rules=policy_rules))
+    policy_decisions = [TestLabPolicyDecision(
+        stage=PolicyStage.PRE,
+        action=PolicyAssertionAction(policy_pre.action.value),
+        matched_rule_code=policy_pre.matched_rule_code,
+    )]
+    base["policy_decisions"] = policy_decisions
     if policy_pre.action is not PolicyAction.ALLOW:
-        return _response(TestLabOutcome.HANDOFF, reason=f"policy_pre_{policy_pre.action.value}:{policy_pre.matched_rule_code}", **base)
+        return _response(_policy_outcome(policy_pre.action), reason=f"policy_pre_{policy_pre.action.value}:{policy_pre.matched_rule_code}", **base)
 
     found = await retrieval.run(RetrievalInput(
         query=task.query or pre.redacted_text, tenant_id=tenant_id, visibility_allowed=["PUBLIC", "INTERNAL"],
@@ -141,8 +157,14 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
 
     answer = " ".join(sentence.text for sentence in supported)
     policy_post = await policy.check_post(PolicyCheckPostInput(draft_segment=answer, policy_rules=policy_rules))
+    policy_decisions.append(TestLabPolicyDecision(
+        stage=PolicyStage.POST,
+        action=PolicyAssertionAction(policy_post.action.value),
+        matched_rule_code=policy_post.matched_rule_code,
+    ))
+    common["policy_decisions"] = policy_decisions
     if policy_post.action is not PolicyAction.ALLOW:
-        return _response(TestLabOutcome.HANDOFF, reason=f"policy_post_{policy_post.action.value}:{policy_post.matched_rule_code}", verification={"verifyA": verify_a.model_dump(), "verifyB": verifier_results}, **common)
+        return _response(_policy_outcome(policy_post.action), reason=f"policy_post_{policy_post.action.value}:{policy_post.matched_rule_code}", verification={"verifyA": verify_a.model_dump(), "verifyB": verifier_results}, **common)
 
     cited_ids = {chunk_id for sentence in supported for chunk_id in sentence.cited_chunk_ids}
     citations = []

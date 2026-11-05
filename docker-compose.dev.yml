@@ -129,12 +129,27 @@ services:
   web:
     build:
       target: dev
-    command: npm run dev -- --webpack
-    mem_limit: ${WEB_DEV_MEMORY_LIMIT:-2g}
+    # The source bind mount and the isolated node_modules volume have different
+    # lifecycles. Reinstall only when package-lock.json changes so a newly added
+    # dependency is available without manually deleting the Docker volume.
+    command: >-
+      sh -c 'lock_hash=$$(sha256sum package-lock.json | cut -d " " -f1);
+      if [ ! -f node_modules/.package-lock.hash ] ||
+      [ "$$(cat node_modules/.package-lock.hash)" != "$$lock_hash" ]; then
+      npm ci && echo "$$lock_hash" > node_modules/.package-lock.hash;
+      fi;
+      exec npm run dev -- --webpack'
+    mem_limit: ${WEB_DEV_MEMORY_LIMIT:-2560m}
     environment:
       WATCHPACK_POLLING: "true"
-      NODE_OPTIONS: ${WEB_DEV_NODE_OPTIONS:---max-old-space-size=1536}
+      NODE_OPTIONS: ${WEB_DEV_NODE_OPTIONS:---max-old-space-size=2048}
     volumes:
       - ./frontend/web:/app
       - /app/node_modules
       - /app/.next
+    develop:
+      watch:
+        - action: rebuild
+          path: ./frontend/web/package.json
+        - action: rebuild
+          path: ./frontend/web/package-lock.json
