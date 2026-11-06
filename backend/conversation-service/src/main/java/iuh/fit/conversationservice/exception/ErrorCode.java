@@ -25,6 +25,15 @@ public enum ErrorCode {
     INVALID_REPORT_FILTER(1017, "Bộ lọc báo cáo không hợp lệ"),
     AGENT_STATUS_FORBIDDEN(1018, "Bạn chỉ có thể đổi trạng thái của chính mình trong workspace này", HttpStatus.FORBIDDEN),
     INVALID_AGENT_STATUS(1019, "Trạng thái phải là ONLINE hoặc AWAY"),
+    MACRO_NOT_FOUND(1020, "Macro không tồn tại", HttpStatus.NOT_FOUND),
+    MACRO_NAME_REQUIRED(1021, "Tên macro không được để trống"),
+    MACRO_NAME_TOO_LONG(1022, "Tên macro tối đa 100 ký tự"),
+    MACRO_NAME_DUPLICATED(1023, "Tên macro đã tồn tại", HttpStatus.CONFLICT),
+    MACRO_EMPTY(1024, "Macro phải có nội dung hoặc ít nhất một action"),
+    MACRO_BODY_TOO_LONG(1025, "Nội dung macro tối đa 5000 ký tự"),
+    MACRO_INVALID_VARIABLE(1026, "Nội dung macro chứa biến không hợp lệ"),
+    MACRO_INVALID_ACTION(1027, "Action của macro không hợp lệ"),
+    MACRO_INVALID_INBOX(1028, "Team inbox không tồn tại trong workspace"),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

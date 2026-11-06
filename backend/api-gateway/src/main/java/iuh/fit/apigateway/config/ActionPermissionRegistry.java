@@ -81,6 +81,16 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/team-inboxes/map-channel", "settings:teams"),
             rule(HttpMethod.PATCH, "/api/v1/team-inboxes/{inboxId}", "settings:teams"),
 
+            // Macros: shared cần quyền con tương ứng (membership-service đảm bảo quyền con
+            // luôn đi kèm quyền cha inbox:manage_shared_macros), personal cần inbox:personal_macros.
+            // GET và POST /{id}/usage dùng module-level fallback (module inbox).
+            rule(HttpMethod.POST, "/api/v1/macros/shared", "inbox:create_macros"),
+            rule(HttpMethod.PUT, "/api/v1/macros/shared/{id}", "inbox:edit_macros"),
+            rule(HttpMethod.DELETE, "/api/v1/macros/shared/{id}", "inbox:delete_macros"),
+            rule(HttpMethod.POST, "/api/v1/macros/personal", "inbox:personal_macros"),
+            rule(HttpMethod.PUT, "/api/v1/macros/personal/{id}", "inbox:personal_macros"),
+            rule(HttpMethod.DELETE, "/api/v1/macros/personal/{id}", "inbox:personal_macros"),
+
             // Channels, mailboxes and email automation
             rule(HttpMethod.GET, "/api/v1/channels/**", "settings:messenger"),
             rule(HttpMethod.POST, "/api/v1/channels/**", "settings:messenger"),

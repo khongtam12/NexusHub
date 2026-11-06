@@ -46,6 +46,29 @@ class ActionPermissionRegistryTest {
     }
 
     @Test
+    void protectsSharedMacrosWithChildPermissionsAndPersonalMacrosSeparately() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/macros/shared"))
+                .contains("inbox:create_macros");
+        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/macros/shared/m-1"))
+                .contains("inbox:edit_macros");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/macros/shared/m-1"))
+                .contains("inbox:delete_macros");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/macros/personal"))
+                .contains("inbox:personal_macros");
+        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/macros/personal/m-1"))
+                .contains("inbox:personal_macros");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/macros/personal/m-1"))
+                .contains("inbox:personal_macros");
+    }
+
+    @Test
+    void leavesMacroReadsAndUsageToInboxModuleFallback() {
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/macros")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/macros/m-1")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/macros/m-1/usage")).isEmpty();
+    }
+
+    @Test
     void protectsWorkspaceAndTeamAdministration() {
         assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/tenant/t-1"))
                 .contains("settings:delete_workspace");
