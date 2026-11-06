@@ -91,6 +91,13 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.PUT, "/api/v1/macros/personal/{id}", "inbox:personal_macros"),
             rule(HttpMethod.DELETE, "/api/v1/macros/personal/{id}", "inbox:personal_macros"),
 
+            // SLA: quản lý policy là cài đặt workspace (Owner/Admin); gỡ SLA khỏi hội thoại cần quyền riêng.
+            // GET policy dùng module-level fallback (module settings).
+            rule(HttpMethod.POST, "/api/v1/sla-policies", "settings:general"),
+            rule(HttpMethod.PUT, "/api/v1/sla-policies/{id}", "settings:general"),
+            rule(HttpMethod.DELETE, "/api/v1/sla-policies/{id}", "settings:general"),
+            rule(HttpMethod.DELETE, "/api/v1/conversations/{id}/sla", "inbox:remove_sla"),
+
             // Channels, mailboxes and email automation
             rule(HttpMethod.GET, "/api/v1/channels/**", "settings:messenger"),
             rule(HttpMethod.POST, "/api/v1/channels/**", "settings:messenger"),

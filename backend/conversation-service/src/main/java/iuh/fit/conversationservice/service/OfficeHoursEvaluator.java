@@ -103,7 +103,8 @@ public class OfficeHoursEvaluator {
         }
     }
 
-    private Set<String> parseWorkingDays(String workingDays) {
+    // package-private: dùng chung với BusinessHoursCalculator
+    Set<String> parseWorkingDays(String workingDays) {
         return Arrays.stream(workingDays.split(","))
                 .map(String::trim)
                 .filter(day -> !day.isBlank())
@@ -111,7 +112,7 @@ public class OfficeHoursEvaluator {
                 .collect(Collectors.toSet());
     }
 
-    private ZoneId parseZoneId(String timezone, String inboxId) {
+    ZoneId parseZoneId(String timezone, String inboxId) {
         try {
             if (!isBlank(timezone)) {
                 return ZoneId.of(timezone);
@@ -127,7 +128,7 @@ public class OfficeHoursEvaluator {
         return ZoneId.of("UTC");
     }
 
-    private LocalTime parseTime(String value) {
+    LocalTime parseTime(String value) {
         if (isBlank(value)) {
             return null;
         }

@@ -61,6 +61,7 @@ public class AuthorizationFilter implements WebFilter {
             Map.entry("/api/v1/notifications", "inbox"),
             Map.entry("/api/v1/email", "inbox"),
             Map.entry("/api/v1/macros", "inbox"),
+            Map.entry("/api/v1/sla-policies", "settings"),
             Map.entry("/api/v1/channels", "settings"),
             Map.entry("/api/v1/channel-settings", "settings"),
             Map.entry("/api/v1/mailboxes", "settings"));
@@ -77,7 +78,8 @@ public class AuthorizationFilter implements WebFilter {
             "/api/v1/team-inboxes", "/api/v1/inboxes",
             "/api/v1/messages", "/api/v1/notifications",
             "/api/v1/storage", "/api/v1/mailboxes",
-            "/api/v1/email", "/api/v1/channel-settings", "/api/v1/macros");
+            "/api/v1/email", "/api/v1/channel-settings", "/api/v1/macros",
+            "/api/v1/sla-policies");
 
     private static final PathPatternParser PATH_PARSER = new PathPatternParser();
 

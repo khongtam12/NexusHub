@@ -34,6 +34,16 @@ public enum ErrorCode {
     MACRO_INVALID_VARIABLE(1026, "Nội dung macro chứa biến không hợp lệ"),
     MACRO_INVALID_ACTION(1027, "Action của macro không hợp lệ"),
     MACRO_INVALID_INBOX(1028, "Team inbox không tồn tại trong workspace"),
+    SLA_POLICY_NOT_FOUND(1030, "SLA policy không tồn tại", HttpStatus.NOT_FOUND),
+    SLA_POLICY_NAME_REQUIRED(1031, "Tên SLA policy không được để trống"),
+    SLA_POLICY_NAME_TOO_LONG(1032, "Tên SLA policy tối đa 100 ký tự"),
+    SLA_POLICY_NAME_DUPLICATED(1033, "Tên SLA policy đã tồn tại", HttpStatus.CONFLICT),
+    SLA_POLICY_EMPTY(1034, "SLA policy phải có ít nhất một mục tiêu"),
+    SLA_POLICY_INVALID_TARGET(1035, "Mục tiêu SLA phải từ 1 phút đến 365 ngày"),
+    SLA_POLICY_INVALID_INBOX(1036, "Team inbox không tồn tại trong workspace"),
+    SLA_POLICY_INBOX_TAKEN(1037, "Team inbox đã thuộc một SLA policy khác", HttpStatus.CONFLICT),
+    SLA_POLICY_SCOPE_REQUIRED(1038, "SLA policy phải là mặc định hoặc gắn với ít nhất một team inbox"),
+    CONVERSATION_SLA_NOT_FOUND(1039, "Hội thoại không có SLA", HttpStatus.NOT_FOUND),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

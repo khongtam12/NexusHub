@@ -69,6 +69,16 @@ class ActionPermissionRegistryTest {
     }
 
     @Test
+    void protectsSlaPolicyManagementAndSlaRemoval() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/sla-policies")).contains("settings:general");
+        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/sla-policies/p-1")).contains("settings:general");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/sla-policies/p-1")).contains("settings:general");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/conversations/c-1/sla")).contains("inbox:remove_sla");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/sla-policies")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/c-1/sla")).isEmpty();
+    }
+
+    @Test
     void protectsWorkspaceAndTeamAdministration() {
         assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/tenant/t-1"))
                 .contains("settings:delete_workspace");

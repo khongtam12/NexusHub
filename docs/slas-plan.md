@@ -15,6 +15,8 @@
 | 7 | Ai quản lý SLA policy | **Người có `settings:general`** (Owner/Admin mặc định; custom role được cấp quyền này cũng quản lý được) |
 | 8 | Thông báo khi trễ hạn | **Không làm trong MVP**, để giai đoạn mở rộng |
 
+**Tiến độ:** Giai đoạn 1 (backend lõi) đã xong trên nhánh `feat/inbox-macros`.
+
 ## 1. SLA là gì
 
 SLA (Service Level Agreement) là **cam kết thời gian phản hồi và xử lý** của đội hỗ trợ với khách hàng, ví dụ "phản hồi lần đầu trong 1 giờ, xử lý xong trong 1 ngày làm việc".
@@ -97,12 +99,14 @@ Trường hợp biên:
 
 **`sla_policy_team_inboxes`**: `policy_id`, `inbox_id`. Một team inbox chỉ thuộc tối đa một policy.
 
-**`conversation_sla_targets`**: `id`, `tenant_id`, `conversation_id`, `policy_id`, `policy_name` (snapshot), `metric` (`FIRST_RESPONSE` / `NEXT_RESPONSE` / `RESOLUTION`), `target_minutes`, `business_hours_only`, `started_at`, `warn_at`, `due_at`, `completed_at`, `status`. Index theo `(tenant_id, status, due_at)` và `(tenant_id, status, warn_at)` để phục vụ job quét và view SLA Warning.
+**`conversation_slas`** (thêm khi code, chi tiết hiện thực của quyết định "snapshot"): `conversation_id` (PK), `tenant_id`, `policy_id`, `policy_name`, 3 mục tiêu (phút), `business_hours_only`, `attached_at`, `removed`, `removed_at`, `removed_by`. Lưu policy đã gắn cho hội thoại để NRT và TTR mở lại dùng đúng mục tiêu lúc gắn. Bảng `conversation_sla_targets` vì thế không cần lưu `policy_id`/`policy_name`.
+
+**`conversation_sla_targets`**: `id`, `tenant_id`, `conversation_id`, `metric` (`FIRST_RESPONSE` / `NEXT_RESPONSE` / `RESOLUTION`), `target_minutes`, `business_hours_only`, `started_at`, `warn_at`, `due_at`, `completed_at`, `status`. Index theo `(tenant_id, status, due_at)` và `(tenant_id, status, warn_at)` để phục vụ job quét và view SLA Warning.
 
 ### 4.2 Thành phần
 
 - `SlaPolicyService` / `SlaPolicyController`: CRUD policy, đảm bảo mỗi workspace có tối đa một policy mặc định và mỗi inbox thuộc tối đa một policy.
-- `SlaClockService`: được gọi từ `ConversationMetricsService.onTransition` và `onMessage` (hai nơi đã nhận đủ sự kiện) để bắt đầu, đạt hoặc huỷ mục tiêu theo bảng 3.2.
+- `SlaClockService`: bắt đầu, đạt hoặc huỷ mục tiêu theo bảng 3.2. Được gọi từ `ConversationTransitionRecorder` (`record` và `trackCascaded`, nơi mọi lần đổi trạng thái đều đi qua, kể cả job tự đóng) và từ `RedisMessageSubscriber` ngay sau phần metrics. Cả hai chỗ bọc try/catch để lỗi SLA không làm hỏng luồng chính.
 - `BusinessHoursCalculator`: tính hạn theo giờ làm việc.
 - `SlaBreachJob` (`@Scheduled`, mỗi phút): đánh dấu trễ hạn và phát sự kiện realtime.
 - Sửa `getSidebarSummary`: thay số 2 hardcode bằng số hội thoại đang mở có mục tiêu sắp trễ hoặc đã trễ.
@@ -118,6 +122,16 @@ Trường hợp biên:
 | GET | `/api/v1/conversations/sla-warning` | Danh sách cho view SLA Warning | `inbox:view_management` |
 | DELETE | `/api/v1/conversations/{id}/sla` | Gỡ SLA khỏi một hội thoại | `inbox:remove_sla` |
 
+### 4.4 Ghi chú khi hiện thực giai đoạn 1
+
+- Mọi mốc thời gian SLA là `Instant` (UTC), lấy từ bean `Clock` (`ClockConfig`) để test được; thời điểm gửi tin lấy từ `sentAt` của sự kiện. Lý do: code hiện có dùng lẫn `LocalDateTime.now()` (múi giờ máy) và UTC.
+- Đã xác nhận email agent gửi đi cũng qua `messageService.SendMessage` với `senderType = AGENT` nên tới `onMessage`; **không cần** móc thêm vào luồng email.
+- `ConversationService.markAsResolved` đổi trạng thái mà không qua recorder (metrics và SLA đều không biết), nhưng hiện **không được gọi ở đâu**. Nếu sau này dùng lại phải gọi `transitionRecorder`.
+- Agent trả lời sau hạn mà job chưa kịp chạy vẫn được tính `BREACHED` (so `completedAt` với `dueAt`).
+- `GET /api/v1/conversations/{id}/sla` trả `data = null` nếu hội thoại chưa từng được gắn SLA.
+- API danh sách cho view SLA Warning, bộ đếm thật ở sidebar và dữ liệu SLA trong danh sách hội thoại làm ở giai đoạn 3.
+- Test: `BusinessHoursCalculatorTest` (20), `SlaClockServiceTest` (26), `SlaPolicyServiceTest` (9), `SlaBreachJobTest` (2), `SlaControllersTest` (4), `SlaRepositoryTest` (3, Postgres embedded), thêm 2 case trong `RedisMessageSubscriberTransitionTest`, và rule quyền trong `ActionPermissionRegistryTest`.
+
 ## 5. Frontend
 
 - **Settings › SLAs** (bỏ "Coming soon"): danh sách policy, modal tạo/sửa gồm tên, 3 mục tiêu (nhập số phút, giờ hoặc ngày), tuỳ chọn giờ làm việc, chọn team inbox hoặc đặt làm mặc định. Tab cần `settings:general`, đúng với quy tắc mặc định trong `settings-nav.ts` nên không phải khai báo thêm.
@@ -128,7 +142,7 @@ Trường hợp biên:
 
 ## 6. Các giai đoạn
 
-1. **Backend lõi**: model, CRUD policy, `BusinessHoursCalculator` (có test), `SlaClockService` móc vào metrics, job trễ hạn, gateway.
+1. **Backend lõi** ✅: model, CRUD policy, `BusinessHoursCalculator` (có test), `SlaClockService` móc vào luồng đổi trạng thái và tin nhắn, job trễ hạn, gateway.
 2. **Settings › SLAs**: quản lý policy.
 3. **Inbox**: badge trong danh sách, mục SLA ở sidebar, gỡ SLA, view SLA Warning và bộ đếm thật, realtime.
 4. **Mở rộng (sau)**: thông báo khi sắp trễ hoặc trễ (notification-service), báo cáo tỉ lệ đạt SLA trong Reports, SLA theo priority khi hệ thống có priority, điều kiện áp dụng theo kênh hoặc tag.
