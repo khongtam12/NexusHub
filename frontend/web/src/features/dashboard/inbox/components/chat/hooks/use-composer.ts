@@ -35,7 +35,6 @@ export function useComposer({
 }: UseComposerOptions) {
   const [internalFiles, setInternalFiles] = useState<File[]>([]);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [showQuickReplies, setShowQuickReplies] = useState(false);
   const [showMentionPicker, setShowMentionPicker] = useState(false);
   const [mentionRange, setMentionRange] = useState<MentionRange | null>(null);
   const [mentionActiveIndex, setMentionActiveIndex] = useState(0);
@@ -224,16 +223,11 @@ export function useComposer({
     });
   }, [selectedMentionIds, replyText, mentionableAgents]);
 
-  // ── Emoji & Quick Replies ────────────────────────────────────────────────────
+  // ── Emoji ────────────────────────────────────────────────────────────────────
 
   const handleSelectEmoji = (emoji: string) => {
     onChangeReplyText(replyText + emoji);
     setShowEmojiPicker(false);
-  };
-
-  const handleSelectQuickReply = (text: string) => {
-    onChangeReplyText(text);
-    setShowQuickReplies(false);
   };
 
   // ── Send ─────────────────────────────────────────────────────────────────────
@@ -252,7 +246,6 @@ export function useComposer({
 
     setCurrentFiles([]);
     setShowEmojiPicker(false);
-    setShowQuickReplies(false);
     setShowMentionPicker(false);
     setMentionRange(null);
     setMentionActiveIndex(0);
@@ -264,8 +257,6 @@ export function useComposer({
     // state
     showEmojiPicker,
     setShowEmojiPicker,
-    showQuickReplies,
-    setShowQuickReplies,
     showMentionPicker,
     setShowMentionPicker,
     mentionRange,
@@ -288,7 +279,6 @@ export function useComposer({
     updateMentionState,
     handleMentionSelect,
     handleSelectEmoji,
-    handleSelectQuickReply,
     handleSend,
     handleLocalTyping,
   };

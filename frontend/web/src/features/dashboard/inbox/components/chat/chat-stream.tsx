@@ -1,6 +1,6 @@
 "use client";
 
-import { RefObject } from "react";
+import { RefObject, useMemo } from "react";
 import { Message } from "@/services/message.service";
 import { ConversationDetailItem } from "@/services/conversation.service";
 import { ChatHeader } from "./ChatHeader";
@@ -9,6 +9,8 @@ import { ResolvedBanner } from "./ResolvedBanner";
 import { MessageComposer } from "./MessageComposer";
 import { ConversationComposerRouter } from "./ConversationComposerRouter";
 import { useComposer } from "./hooks/use-composer";
+import { useComposerMacros } from "@/features/dashboard/macros/hooks/use-composer-macros";
+import { useMacroValues } from "@/features/dashboard/macros/hooks/use-macro-values";
 import type { EmailReplyTarget } from "../../utils/email-reply-target";
 
 interface ChatStreamProps {
@@ -158,6 +160,20 @@ export function ChatStream({
     sendCommand,
     presenceEnabled,
   });
+  // Macros: danh sách theo team inbox của conversation và giá trị biến để chèn vào ô soạn tin.
+  const composerMacros = useComposerMacros(selectedConversation?.inboxId);
+  const macroValues = useMacroValues(selectedConversation);
+  const macroProps = useMemo(
+    () => ({
+      // Giai đoạn này chỉ chèn nội dung: macro chỉ có action chưa dùng được trong picker.
+      macros: composerMacros.macros.filter((m) => m.body?.trim()),
+      loading: composerMacros.loading,
+      values: macroValues,
+      onOpen: composerMacros.ensureFresh,
+    }),
+    [composerMacros.macros, composerMacros.loading, composerMacros.ensureFresh, macroValues],
+  );
+
   const handleReplyMessage = (message: Message) => {
     if (selectedConversation?.channelType?.toUpperCase() === "EMAIL") {
       onReplyEmailMessage?.(message);
@@ -259,14 +275,13 @@ export function ChatStream({
           emailReplyTarget={emailReplyTarget}
           onCancelEmailReply={onCancelEmailReply}
           onEmailSent={onEmailSent}
+          macro={macroProps}
         >
           <MessageComposer
             replyText={replyText}
             onChangeReplyText={onChangeReplyText}
             showEmojiPicker={composer.showEmojiPicker}
             setShowEmojiPicker={composer.setShowEmojiPicker}
-            showQuickReplies={composer.showQuickReplies}
-            setShowQuickReplies={composer.setShowQuickReplies}
             showMentionPicker={composer.showMentionPicker}
             setShowMentionPicker={composer.setShowMentionPicker}
             setMentionRange={composer.setMentionRange}
@@ -284,13 +299,13 @@ export function ChatStream({
             updateMentionState={composer.updateMentionState}
             handleMentionSelect={composer.handleMentionSelect}
             handleSelectEmoji={composer.handleSelectEmoji}
-            handleSelectQuickReply={composer.handleSelectQuickReply}
             handleSend={composer.handleSend}
             handleLocalTyping={composer.handleLocalTyping}
             replyingToMessage={replyingToMessage}
             onCancelReply={onCancelReply}
             typerAgents={typerAgents}
             presenceEnabled={presenceEnabled}
+            macro={macroProps}
           />
         </ConversationComposerRouter>
       )}

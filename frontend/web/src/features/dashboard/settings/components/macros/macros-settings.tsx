@@ -13,6 +13,7 @@ import { conversationService, type TeamInboxItem } from "@/services/conversation
 import { macroService, type Macro, type MacroVisibility } from "@/services/macro.service";
 import { previewBody } from "@/features/dashboard/macros/utils/macro-tokens";
 import { useMacroVariables } from "@/features/dashboard/macros/hooks/use-macro-variables";
+import { invalidateComposerMacros } from "@/features/dashboard/macros/hooks/use-composer-macros";
 import { MacroEditorModal } from "./macro-editor-modal";
 
 const ALL_INBOXES = "__all__";
@@ -96,6 +97,7 @@ export function MacrosSettings() {
     try {
       await macroService.remove(macro.visibility, macro.id);
       toast.success("Đã xoá macro");
+      invalidateComposerMacros();
       setMacros((prev) => prev.filter((m) => m.id !== macro.id));
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 403)) {
@@ -110,6 +112,7 @@ export function MacrosSettings() {
       const next = exists ? prev.map((m) => (m.id === saved.id ? saved : m)) : [...prev, saved];
       return next.sort((a, b) => a.name.localeCompare(b.name, "vi", { sensitivity: "base" }));
     });
+    invalidateComposerMacros();
     setEditor({ open: false, macro: null });
   };
 

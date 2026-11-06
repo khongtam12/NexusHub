@@ -12,7 +12,7 @@
 | 4 | Định dạng nội dung | **Plain text, biến hiển thị dạng chip.** Không có định dạng (đậm, nghiêng, danh sách). Link để nguyên URL. Rich text cho email để giai đoạn sau (xem 3.3) |
 | 5 | Quyền cha `manage_shared_macros` | **Phải có cả quyền cha và quyền con.** Quan hệ này được đảm bảo khi tính quyền hiệu lực, nên gateway chỉ cần kiểm tra quyền con (xem 3.5) |
 
-**Tiến độ:** Giai đoạn 1 (backend) và giai đoạn 2 (Settings UI) đã xong trên nhánh `feat/inbox-macros`.
+**Tiến độ:** Giai đoạn 1 (backend), 2 (Settings UI) và 3 (composer) đã xong trên nhánh `feat/inbox-macros`.
 
 ## 1. Macros là gì
 
@@ -210,18 +210,33 @@ src/constants/permission-keys.ts              # ✅ thêm các key macro
 src/constants/permission-dependencies.ts      # ✅ quan hệ cha/con, dùng cho role editor
 src/features/dashboard/macros/                # dùng chung cho settings và inbox
   ├─ hooks/use-macro-variables.ts             # ✅ tải danh sách biến (cache cả phiên)
-  ├─ hooks/use-macros.ts                      # (giai đoạn 3) danh sách cho composer theo inbox
+  ├─ hooks/use-composer-macros.ts             # ✅ danh sách cho composer theo inbox (cache 60s, có invalidate)
+  ├─ hooks/use-macro-values.ts                # ✅ giá trị biến từ conversation, user, workspace
+  ├─ hooks/use-slash-picker.ts                # ✅ trạng thái picker dùng chung (lọc, phím, Esc)
+  ├─ hooks/use-editor-macro-slash.tsx         # ✅ gắn picker vào editor tiptap (email)
+  ├─ components/macro-picker.tsx              # ✅ danh sách gợi ý, xem trước nội dung, link "Quản lý macro"
   ├─ editor/macro-variable-node.tsx           # ✅ tiptap node: chip biến, bấm để sửa fallback
   ├─ editor/macro-body-editor.tsx             # ✅ editor nội dung có chip (không có định dạng)
-  └─ utils/macro-tokens.ts                    # ✅ parse token, body <-> tiptap doc, thay biến, preview
+  ├─ editor/macro-slash-extension.ts          # ✅ extension tiptap dựa trên @tiptap/suggestion, nhận diện "/" bằng findSlashQuery
+  ├─ utils/macro-slash.ts                     # ✅ nhận diện "/từ-khoá", xếp hạng tìm kiếm (bỏ dấu)
+  ├─ utils/macro-tokens.ts                    # ✅ parse token, body <-> tiptap doc, thay biến, preview
+  └─ types.ts                                 # ✅ ComposerMacroProps dùng chung cho chat và email
 src/features/dashboard/settings/components/macros/
   ├─ macros-settings.tsx                      # ✅ danh sách, tab Dùng chung/Cá nhân, search, lọc theo inbox
   ├─ macro-editor-modal.tsx                   # ✅ form: tên, nội dung, phạm vi inbox (giữ nguyên actions)
   └─ macro-action-row.tsx                     # (giai đoạn 4) chọn 1 action và params
 src/features/dashboard/inbox/components/chat/
-  ├─ macro-picker.tsx                         # (giai đoạn 3) danh sách gợi ý, dùng chung cho nút và "/"
-  └─ extensions/MacroSlashSuggestion.ts       # (giai đoạn 3) bắt "/" trong EmailRichEditor (tiptap)
+  ├─ MessageComposer.tsx                      # ✅ gõ "/" hoặc nút "/ Macro", bỏ Quick replies hardcode
+  ├─ EmailComposer.tsx, EmailRichEditor.tsx   # ✅ gõ "/" trong email, nút "/ Macro"
+  └─ chat-stream.tsx, ConversationComposerRouter.tsx  # ✅ truyền dữ liệu macro xuống composer
 ```
+
+Ghi chú giai đoạn 3:
+- Email dùng `@tiptap/suggestion` (thư viện lo bật/tắt, Esc, ghi nhớ đã đóng, trạng thái IME); `findSuggestionMatch` gọi `findSlashQuery` nên chat và email nhận diện "/" giống hệt nhau. Picker do React hiển thị, không dùng popup của thư viện.
+- Hành vi của thư viện: sau khi Esc, nếu con trỏ rời đi rồi quay lại ngay sau dấu "/" thì picker mở lại.
+- Picker chỉ chặn Enter khi có macro khớp; không khớp thì Enter gửi tin như bình thường. Từ khoá có khoảng trắng mà không khớp thì picker tự ẩn.
+- Macro chỉ có action (không có nội dung) chưa hiện trong picker; nút "Apply" và ghi nhận lượt dùng làm ở giai đoạn 4 cùng luồng chạy action sau khi gửi.
+- Đã thử trên trình duyệt (Playwright, trang thử với dữ liệu giả, không commit): 20 tình huống ở chat, email và editor Settings, gồm Esc, rời editor và mô phỏng gõ bằng IME qua CDP; chạy lặp 5 lần đều pass. Mô phỏng IME không thay thế được việc gõ thử bằng bộ gõ tiếng Việt thật.
 
 Sửa thêm:
 - `package.json`: thêm `@tiptap/suggestion` (cùng phiên bản với các gói tiptap đang dùng)
@@ -286,7 +301,7 @@ Vì sao điều phối ở frontend thay vì làm một endpoint `apply` ở bac
 
 1. **Backend** ✅: model, phạm vi inbox, validate biến, API, rule ở gateway, phụ thuộc quyền ở membership-service.
 2. **Settings UI** ✅: danh sách, editor có chip biến, chọn phạm vi inbox (lúc đầu chưa có action). Sửa role editor để xử lý quyền cha/con.
-3. **Composer**: picker, bắt `/` ở cả chat và email, thay biến, bỏ Quick replies hardcode.
+3. **Composer** ✅: picker, bắt `/` ở cả chat và email, thay biến, bỏ Quick replies hardcode.
 4. **Actions**: editor action trong settings, `pendingMacroActions` và chạy action sau khi gửi.
 5. **Mở rộng (sau)**:
    - Rich text cho email: thêm `body_html`, sanitize ở server (jsoup), sinh bản text cho kênh chat.
