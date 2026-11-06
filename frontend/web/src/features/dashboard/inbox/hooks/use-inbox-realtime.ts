@@ -8,6 +8,9 @@ import { conversationService, ConversationListItem } from "@/services/conversati
 import { Attachment, Message } from "@/services/message.service";
 import { CardChannel, InboxCategoryInfo } from "../types/inbox.types";
 import { toCardChannel, reconcileConversationInVisibleList, conversationMatchesInboxView } from "../utils/inbox-helpers";
+import type { ConversationSla } from "@/services/sla.service";
+import { SLA_UPDATED_EVENT, type SlaUpdatedDetail } from "@/features/dashboard/slas/events";
+import { pickUrgentTarget } from "@/features/dashboard/slas/utils/sla-state";
 
 interface UseInboxRealtimeOptions {
   userId: string;
@@ -260,6 +263,22 @@ export function useInboxRealtime({
 
         if (targetConvId) {
           setRealtimeRefreshKey((prev) => prev + 1);
+
+          // SLA đổi (gắn, đạt, trễ hạn, gỡ): chỉ cập nhật badge và báo cho sidebar, không động tới thứ tự danh sách.
+          if (updatedData.eventName === "sla.updated") {
+            const sla = (updatedData.sla ?? null) as ConversationSla | null;
+            const urgent = sla && !sla.removed ? pickUrgentTarget(sla.targets ?? []) : null;
+            const summary = urgent
+              ? { metric: urgent.metric, status: urgent.status, startedAt: urgent.startedAt, warnAt: urgent.warnAt, dueAt: urgent.dueAt }
+              : null;
+            setRealConversations((prev) =>
+              prev.map((conversation) => (conversation.id === targetConvId ? { ...conversation, sla: summary } : conversation))
+            );
+            window.dispatchEvent(
+              new CustomEvent<SlaUpdatedDetail>(SLA_UPDATED_EVENT, { detail: { conversationId: targetConvId, sla } })
+            );
+            return;
+          }
 
           setRealConversations((prev) => {
             const current = prev.find((conversation) => conversation.id === targetConvId);

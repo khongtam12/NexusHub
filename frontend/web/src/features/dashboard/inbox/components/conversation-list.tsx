@@ -5,6 +5,8 @@ import { ConversationListItem } from "@/services/conversation.service";
 import { getChannelMeta } from "../utils/channel-meta";
 import { formatLastMessagePreview } from "../utils/inbox-helpers";
 import { Avatar } from "@/components/ui/avatar";
+import { SlaBadge } from "@/features/dashboard/slas/components/sla-badge";
+import { useNow } from "@/features/dashboard/slas/hooks/use-now";
 
 export type CardChannel = "messenger" | "email" | "whatsapp" | "phone";
 
@@ -46,6 +48,8 @@ export function ConversationList({
   formatTimestamp,
 }: ConversationListProps) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  // Một đồng hồ chung cho badge SLA của cả danh sách.
+  const now = useNow();
 
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
@@ -224,6 +228,7 @@ export function ConversationList({
                     >
                       {formatLastMessagePreview(conv.lastMessageContent)}
                     </p>
+                    <SlaBadge sla={conv.sla} now={now} />
                   </div>
                 </div>
               </button>

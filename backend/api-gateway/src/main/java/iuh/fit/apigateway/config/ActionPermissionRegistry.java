@@ -97,6 +97,7 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.PUT, "/api/v1/sla-policies/{id}", "settings:general"),
             rule(HttpMethod.DELETE, "/api/v1/sla-policies/{id}", "settings:general"),
             rule(HttpMethod.DELETE, "/api/v1/conversations/{id}/sla", "inbox:remove_sla"),
+            rule(HttpMethod.GET, "/api/v1/conversations/tenant/{tenantId}/sla-warning", "inbox:view_management"),
 
             // Channels, mailboxes and email automation
             rule(HttpMethod.GET, "/api/v1/channels/**", "settings:messenger"),

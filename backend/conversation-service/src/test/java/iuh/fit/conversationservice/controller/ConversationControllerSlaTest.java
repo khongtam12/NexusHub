@@ -1,0 +1,86 @@
+package iuh.fit.conversationservice.controller;
+
+import iuh.fit.conversationservice.dto.response.ConversationPageResponse;
+import iuh.fit.conversationservice.dto.response.InboxSidebarSummaryResponse;
+import iuh.fit.conversationservice.exception.ErrorCode;
+import iuh.fit.conversationservice.service.*;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(ConversationController.class)
+class ConversationControllerSlaTest {
+
+    @Autowired
+    private MockMvc mvc;
+    @MockitoBean
+    private ConversationService conversationService;
+    @MockitoBean
+    private EmailReplyService emailReplyService;
+    @MockitoBean
+    private AgentStatusService agentStatusService;
+    @MockitoBean
+    private SlaSummaryService slaSummaryService;
+
+    @Test
+    void slaWarningListUsesOrderedIdsAndAttachesSla() throws Exception {
+        Page<String> ids = new PageImpl<>(List.of("c2", "c1"));
+        ConversationPageResponse page = ConversationPageResponse.builder().conversations(new ArrayList<>()).build();
+        when(slaSummaryService.warningConversationIds("t-1", 0, 15)).thenReturn(ids);
+        when(conversationService.buildConversationPage(ids)).thenReturn(page);
+        when(slaSummaryService.attach(page)).thenReturn(page);
+
+        mvc.perform(get("/api/v1/conversations/tenant/t-1/sla-warning").header("X-Tenant-Id", "t-1"))
+                .andExpect(status().isOk());
+
+        verify(slaSummaryService).attach(page);
+    }
+
+    @Test
+    void slaWarningRejectsOtherTenantInPath() throws Exception {
+        mvc.perform(get("/api/v1/conversations/tenant/t-2/sla-warning").header("X-Tenant-Id", "t-1"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(ErrorCode.TENANT_ACCESS_DENIED.getCode()));
+
+        verifyNoInteractions(slaSummaryService);
+    }
+
+    @Test
+    void sidebarCountsSlaWarningByHeaderTenant() throws Exception {
+        when(conversationService.getSidebarSummary("m-1", "spoofed")).thenReturn(new InboxSidebarSummaryResponse());
+        when(slaSummaryService.countWarning("t-1")).thenReturn(4);
+
+        mvc.perform(get("/api/v1/conversations/sidebar-summary/members/m-1")
+                        .param("tenantId", "spoofed").header("X-Tenant-Id", "t-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.counts.slaWarning").value(4));
+
+        verify(slaSummaryService).countWarning(eq("t-1"));
+    }
+
+    @Test
+    void activeListAttachesSla() throws Exception {
+        ConversationPageResponse page = ConversationPageResponse.builder().conversations(new ArrayList<>()).build();
+        when(conversationService.getAllConvesationActive("t-1", 0, 15)).thenReturn(page);
+        when(slaSummaryService.attach(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        mvc.perform(get("/api/v1/conversations/tenant/t-1/active").header("X-Tenant-Id", "t-1"))
+                .andExpect(status().isOk());
+
+        verify(slaSummaryService).attach(page);
+    }
+}

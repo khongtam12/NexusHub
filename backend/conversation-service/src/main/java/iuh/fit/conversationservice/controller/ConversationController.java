@@ -12,6 +12,9 @@ import iuh.fit.conversationservice.dto.response.InboxSidebarSummaryResponse;
 import iuh.fit.conversationservice.service.AgentStatusService;
 import iuh.fit.conversationservice.service.ConversationService;
 import iuh.fit.conversationservice.service.EmailReplyService;
+import iuh.fit.conversationservice.service.SlaSummaryService;
+import iuh.fit.conversationservice.exception.AppException;
+import iuh.fit.conversationservice.exception.ErrorCode;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -24,12 +27,14 @@ public class ConversationController {
     private final ConversationService conversationService;
     private final EmailReplyService emailReplyService;
     private final AgentStatusService agentStatusService;
+    private final SlaSummaryService slaSummaryService;
 
     public ConversationController(ConversationService conversationService, EmailReplyService emailReplyService,
-            AgentStatusService agentStatusService) {
+            AgentStatusService agentStatusService, SlaSummaryService slaSummaryService) {
         this.conversationService = conversationService;
         this.emailReplyService = emailReplyService;
         this.agentStatusService = agentStatusService;
+        this.slaSummaryService = slaSummaryService;
     }
 
     @PostMapping
@@ -42,7 +47,8 @@ public class ConversationController {
     @GetMapping("/{id}")
     public ApiResponse<ConversationDetailResponse> getConversationById(@PathVariable String id,
             @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId) {
-        return ApiResponse.success(conversationService.getConversationById(id, tenantId));
+        return ApiResponse.success((ConversationDetailResponse) slaSummaryService.attach(
+                conversationService.getConversationById(id, tenantId)));
     }
 
     @GetMapping("/{id}/channel-sendability")
@@ -65,9 +71,9 @@ public class ConversationController {
             @RequestParam(required = false) Integer page,
             @RequestParam(defaultValue = "15") int size) {
         if (page != null) {
-            return ApiResponse.success(conversationService.getConversationsByAgentIdPaged(agentId, page, size));
+            return ApiResponse.success(slaSummaryService.attach(conversationService.getConversationsByAgentIdPaged(agentId, page, size)));
         }
-        return ApiResponse.success(conversationService.getAllConversationsByAgentId(agentId));
+        return ApiResponse.success(slaSummaryService.attach(conversationService.getAllConversationsByAgentId(agentId)));
     }
 
     @PatchMapping("/{id}/status")
@@ -103,8 +109,11 @@ public class ConversationController {
     @GetMapping("/sidebar-summary/members/{memberId}")
     public ResponseEntity<InboxSidebarSummaryResponse> getSidebarSummary(
             @PathVariable("memberId") String memberId,
-            @RequestParam(required = false) String tenantId) {
+            @RequestParam(required = false) String tenantId,
+            @RequestHeader(value = "X-Tenant-Id", required = false) String headerTenantId) {
         InboxSidebarSummaryResponse summary = conversationService.getSidebarSummary(memberId, tenantId);
+        // Đếm theo tenant gateway đã xác thực (header), không tin tenantId trên query.
+        summary.addCount("slaWarning", slaSummaryService.countWarning(headerTenantId != null ? headerTenantId : tenantId));
         return ResponseEntity.ok(summary);
     }
 
@@ -116,9 +125,9 @@ public class ConversationController {
             @RequestParam(defaultValue = "15") int size) {
         if (page != null) {
             return ApiResponse
-                    .success(conversationService.getUnassignedConversationsPaged(tenantId, memberId, page, size));
+                    .success(slaSummaryService.attach(conversationService.getUnassignedConversationsPaged(tenantId, memberId, page, size)));
         }
-        return ApiResponse.success(conversationService.getUnassignedConversations(tenantId));
+        return ApiResponse.success(slaSummaryService.attach(conversationService.getUnassignedConversations(tenantId)));
     }
 
     @GetMapping("/tenant/{tenantId}/unassigned")
@@ -129,7 +138,7 @@ public class ConversationController {
             @RequestParam(defaultValue = "15") int size) {
         int pageNum = page != null ? page : 0;
         return ApiResponse
-                .success(conversationService.getSecureUnassignedConversationsPaged(tenantId, userId, pageNum, size));
+                .success(slaSummaryService.attach(conversationService.getSecureUnassignedConversationsPaged(tenantId, userId, pageNum, size)));
     }
 
     @GetMapping("/inbox/{inboxId}")
@@ -138,7 +147,7 @@ public class ConversationController {
             @RequestParam String tenantId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
-        return ApiResponse.success(conversationService.getConversationsByInbox(tenantId, inboxId, page, size));
+        return ApiResponse.success(slaSummaryService.attach(conversationService.getConversationsByInbox(tenantId, inboxId, page, size)));
     }
 
     @GetMapping("/tenant/{tenantId}/resolved")
@@ -162,7 +171,21 @@ public class ConversationController {
             @PathVariable String tenantId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
-        return ApiResponse.success(conversationService.getAllConvesationActive(tenantId, page, size));
+        return ApiResponse.success(slaSummaryService.attach(conversationService.getAllConvesationActive(tenantId, page, size)));
+    }
+
+    /** View SLA Warning: hội thoại có mục tiêu sắp trễ hoặc đã trễ, hạn sớm nhất trước (gateway: inbox:view_management). */
+    @GetMapping("/tenant/{tenantId}/sla-warning")
+    public ApiResponse<?> getSlaWarningConversations(
+            @PathVariable String tenantId,
+            @RequestHeader("X-Tenant-Id") String headerTenantId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size) {
+        if (!tenantId.equals(headerTenantId)) {
+            throw new AppException(ErrorCode.TENANT_ACCESS_DENIED);
+        }
+        return ApiResponse.success(slaSummaryService.attach(
+                conversationService.buildConversationPage(slaSummaryService.warningConversationIds(tenantId, page, size))));
     }
 
     @PutMapping("/{id}/assign")

@@ -75,6 +75,8 @@ class ActionPermissionRegistryTest {
         assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/sla-policies/p-1")).contains("settings:general");
         assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/conversations/c-1/sla")).contains("inbox:remove_sla");
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/sla-policies")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/tenant/t-1/sla-warning"))
+                .contains("inbox:view_management");
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/c-1/sla")).isEmpty();
     }
 

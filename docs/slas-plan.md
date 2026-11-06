@@ -15,7 +15,7 @@
 | 7 | Ai quản lý SLA policy | **Người có `settings:general`** (Owner/Admin mặc định; custom role được cấp quyền này cũng quản lý được) |
 | 8 | Thông báo khi trễ hạn | **Không làm trong MVP**, để giai đoạn mở rộng |
 
-**Tiến độ:** Giai đoạn 1 (backend lõi) và 2 (Settings › SLAs) đã xong trên nhánh `feat/inbox-macros`.
+**Tiến độ:** Giai đoạn 1 (backend lõi), 2 (Settings › SLAs) và 3 (inbox) đã xong trên nhánh `feat/inbox-macros`. Còn giai đoạn 4 (mở rộng).
 
 ## 1. SLA là gì
 
@@ -148,11 +148,20 @@ Trường hợp biên:
 - Tạo mới mặc định bật FRT 1 giờ và TTR 1 ngày; nếu workspace chưa có policy mặc định thì modal chọn sẵn "Mặc định của workspace".
 - Đã thử trên trình duyệt bằng component thật, API giả lập qua Playwright (`page.route`): 8 tình huống, chạy 3 lần đều pass; kiểm tra cả payload gửi lên và header `X-Tenant-Id`.
 
+### 5.2 Ghi chú khi hiện thực giai đoạn 3
+
+- **Backend:** `SlaSummary` (mục tiêu gấp nhất đang mở: đã trễ trước, rồi hạn sớm nhất) thêm vào `ConversationListResponse` và `ConversationDetailResponse` (field `sla`). `SlaSummaryService` gắn theo lô (một query cho cả trang) ở **tầng controller** cho các endpoint đọc của inbox: assigned to me, unassigned, theo team inbox, all conversations, SLA Warning và chi tiết hội thoại. Không gắn trong `ConversationService` để không đổi dependency của service và test cũ. Resolved/spam không cần.
+- **View SLA Warning:** `GET /api/v1/conversations/tenant/{tenantId}/sla-warning` (gateway: `inbox:view_management`), lấy hội thoại chưa Resolved có mục tiêu đã qua `warn_at` hoặc đã trễ mà chưa hoàn thành, hạn sớm nhất trước. Endpoint **bắt buộc tenant trên URL khớp header `X-Tenant-Id`**.
+- **Bộ đếm sidebar** `slaWarning` thay số 2 hardcode bằng số thật, đếm theo tenant trong header `X-Tenant-Id` (không tin `tenantId` trên query).
+- **Frontend:** view SLA Warning trước đây không có nhánh tải riêng nên hiện nhầm danh sách "Assigned to me"; đã thêm nhánh gọi API mới (cả tải lần đầu và tải thêm). Badge `SlaBadge` trong danh sách (đồng hồ chung 30 giây, màu theo `warnAt`/`dueAt`, coi như trễ khi đã quá hạn dù job chưa chạy). Mục "SLA" trong sidebar chi tiết (`InboxConversationSla`): policy, từng mục tiêu, nút "Gỡ SLA" nếu có `inbox:remove_sla`. Realtime: sự kiện `sla.updated` cập nhật badge và phát sự kiện trình duyệt `sla:updated` cho sidebar, không đổi thứ tự danh sách.
+- **Vấn đề có sẵn phát hiện khi làm (chưa sửa, ngoài phạm vi):** các endpoint cũ dạng `/api/v1/conversations/tenant/{tenantId}/...` (active, resolved, spam, unassigned) không so tenant trên URL với header và gateway cũng không kiểm tra cặp này cho nhánh `/conversations`; `getSidebarSummary` dùng `tenantId` trên query cho các bộ đếm khác.
+- Đã thử trên trình duyệt bằng component thật (danh sách và sidebar), API giả lập qua Playwright: 6 tình huống, chạy 3 lần đều pass.
+
 ## 6. Các giai đoạn
 
 1. **Backend lõi** ✅: model, CRUD policy, `BusinessHoursCalculator` (có test), `SlaClockService` móc vào luồng đổi trạng thái và tin nhắn, job trễ hạn, gateway.
 2. **Settings › SLAs** ✅: quản lý policy.
-3. **Inbox**: badge trong danh sách, mục SLA ở sidebar, gỡ SLA, view SLA Warning và bộ đếm thật, realtime.
+3. **Inbox** ✅: badge trong danh sách, mục SLA ở sidebar, gỡ SLA, view SLA Warning và bộ đếm thật, realtime.
 4. **Mở rộng (sau)**: thông báo khi sắp trễ hoặc trễ (notification-service), báo cáo tỉ lệ đạt SLA trong Reports, SLA theo priority khi hệ thống có priority, điều kiện áp dụng theo kênh hoặc tag.
 
 ## 7. Ước lượng phạm vi

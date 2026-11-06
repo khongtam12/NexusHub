@@ -28,15 +28,16 @@ Lý do làm trước: tăng năng suất agent ngay lập tức, độc lập v�
 - [x] Settings › Macros: trang quản lý
 - [x] Inbox composer: chèn hoặc áp dụng macro khi trả lời
 
-## P2: SLAs
+## P2: SLAs ✅ (MVP)
 
 Kế hoạch chi tiết: [slas-plan.md](./slas-plan.md)
 
 Lý do: UI inbox đã có sẵn view "SLA Warning" nhưng chưa có logic phía sau. Office hours đã có, dùng được để tính giờ làm việc.
 
-- [ ] Backend: định nghĩa SLA policy, gắn SLA vào conversation, tính hạn và trạng thái vi phạm
-- [ ] Settings › SLAs: trang quản lý policy
-- [ ] Inbox: hiển thị SLA trên conversation, làm cho view "SLA Warning" chạy thật, cho phép gỡ SLA (`inbox:remove_sla`)
+- [x] Backend: định nghĩa SLA policy, gắn SLA vào conversation, tính hạn và trạng thái vi phạm
+- [x] Settings › SLAs: trang quản lý policy
+- [x] Inbox: hiển thị SLA trên conversation, làm cho view "SLA Warning" chạy thật, cho phép gỡ SLA (`inbox:remove_sla`)
+- [ ] Mở rộng (sau): thông báo khi trễ hạn, báo cáo tỉ lệ đạt SLA, SLA theo priority
 
 ## P3: Tickets
 

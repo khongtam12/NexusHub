@@ -44,6 +44,7 @@ public enum ErrorCode {
     SLA_POLICY_INBOX_TAKEN(1037, "Team inbox đã thuộc một SLA policy khác", HttpStatus.CONFLICT),
     SLA_POLICY_SCOPE_REQUIRED(1038, "SLA policy phải là mặc định hoặc gắn với ít nhất một team inbox"),
     CONVERSATION_SLA_NOT_FOUND(1039, "Hội thoại không có SLA", HttpStatus.NOT_FOUND),
+    TENANT_ACCESS_DENIED(1040, "Không có quyền truy cập dữ liệu của workspace này", HttpStatus.FORBIDDEN),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

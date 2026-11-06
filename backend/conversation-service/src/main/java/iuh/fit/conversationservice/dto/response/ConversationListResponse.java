@@ -36,4 +36,6 @@ public class ConversationListResponse {
     private String inboxId;
     private String inboxName;
     private Integer version;
+    /** Mục tiêu SLA gấp nhất đang mở; null nếu không có (chỉ có ở các endpoint đọc của inbox). */
+    private SlaSummary sla;
 }

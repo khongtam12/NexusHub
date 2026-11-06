@@ -57,6 +57,8 @@ export function useInboxConversations({
       fetchPromise = conversationService.getSpamConversationsPaged(tenantId, 0, 15);
     } else if (inboxCategory.id === "all_conversations" && tenantId) {
       fetchPromise = conversationService.getActiveConversationsPaged(tenantId, 0, 15);
+    } else if (inboxCategory.id === "sla_warning" && tenantId) {
+      fetchPromise = conversationService.getSlaWarningConversationsPaged(tenantId, 0, 15);
     } else {
       fetchPromise = conversationService.getConversationsPaged(currentAgentId, 0, 15);
     }
@@ -205,6 +207,8 @@ export function useInboxConversations({
         res = await conversationService.getSpamConversationsPaged(tenantId, nextPage, 15);
       } else if (inboxCategory.id === "all_conversations" && tenantId) {
         res = await conversationService.getActiveConversationsPaged(tenantId, nextPage, 15);
+      } else if (inboxCategory.id === "sla_warning" && tenantId) {
+        res = await conversationService.getSlaWarningConversationsPaged(tenantId, nextPage, 15);
       } else {
         res = await conversationService.getConversationsPaged(currentAgentId, nextPage, 15);
       }

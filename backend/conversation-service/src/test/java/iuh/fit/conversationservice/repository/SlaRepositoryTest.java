@@ -10,6 +10,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.TestPropertySource;
 
 import javax.sql.DataSource;
@@ -115,6 +116,51 @@ class SlaRepositoryTest {
                 .containsExactly(now.minusSeconds(600), now.minusSeconds(60));
         assertThat(slaRepository.findById("conv-1")).get().extracting(ConversationSla::getAttachedAt).isEqualTo(now);
         assertThat(targetRepository.findByConversationIdOrderByStartedAtAsc("conv-1")).hasSize(2);
+    }
+
+    @Autowired
+    private ConversationRepository conversationRepository;
+
+    private String conversation(String tenant, ConversationStatus status) {
+        return conversationRepository.save(Conversation.builder().tenantId(tenant).status(status).unreadCount(0).build()).getId();
+    }
+
+    private void target(String conversationId, String tenant, SlaTargetStatus status, Instant warnAt, Instant dueAt, Instant completedAt) {
+        targetRepository.save(ConversationSlaTarget.builder().tenantId(tenant).conversationId(conversationId)
+                .metric(SlaMetric.FIRST_RESPONSE).targetMinutes(60).startedAt(dueAt.minusSeconds(3600))
+                .warnAt(warnAt).dueAt(dueAt).completedAt(completedAt).status(status).build());
+    }
+
+    @Test
+    void warningViewListsOpenConversationsWithWarnedOrBreachedTargetsOrderedByDueDate() {
+        Instant now = Instant.parse("2026-11-02T03:00:00Z");
+        String breached = conversation(TENANT, ConversationStatus.AGENT_HANDLED);
+        target(breached, TENANT, SlaTargetStatus.BREACHED, now.minusSeconds(1200), now.minusSeconds(600), null);
+        String warned = conversation(TENANT, ConversationStatus.PENDING_AGENT);
+        target(warned, TENANT, SlaTargetStatus.ACTIVE, now.minusSeconds(60), now.plusSeconds(1800), null);
+        String notYet = conversation(TENANT, ConversationStatus.PENDING_AGENT);
+        target(notYet, TENANT, SlaTargetStatus.ACTIVE, now.plusSeconds(60), now.plusSeconds(900), null);
+        String resolved = conversation(TENANT, ConversationStatus.RESOLVED);
+        target(resolved, TENANT, SlaTargetStatus.BREACHED, now.minusSeconds(1200), now.minusSeconds(600), null);
+        String completed = conversation(TENANT, ConversationStatus.AGENT_HANDLED);
+        target(completed, TENANT, SlaTargetStatus.BREACHED, now.minusSeconds(1200), now.minusSeconds(600), now.minusSeconds(60));
+        String otherTenant = conversation("tenant-2", ConversationStatus.AGENT_HANDLED);
+        target(otherTenant, "tenant-2", SlaTargetStatus.BREACHED, now.minusSeconds(1200), now.minusSeconds(600), null);
+        String twoTargets = conversation(TENANT, ConversationStatus.AGENT_HANDLED);
+        target(twoTargets, TENANT, SlaTargetStatus.ACTIVE, now.minusSeconds(30), now.plusSeconds(300), null);
+        target(twoTargets, TENANT, SlaTargetStatus.BREACHED, now.minusSeconds(4000), now.minusSeconds(3600), null);
+        flushAndClear();
+
+        var firstPage = targetRepository.findWarningConversationIds(TENANT, now, PageRequest.of(0, 2));
+        assertThat(firstPage.getContent()).containsExactly(twoTargets, breached);
+        assertThat(firstPage.getTotalElements()).isEqualTo(3);
+        assertThat(firstPage.hasNext()).isTrue();
+        assertThat(targetRepository.findWarningConversationIds(TENANT, now, PageRequest.of(1, 2)).getContent())
+                .containsExactly(warned);
+
+        assertThat(targetRepository.findOpenByConversationIds(List.of(twoTargets, completed, notYet)))
+                .extracting(ConversationSlaTarget::getConversationId)
+                .containsExactlyInAnyOrder(twoTargets, twoTargets, notYet);
     }
 
     private static ConversationSlaTarget target(String conversationId, Instant dueAt, SlaTargetStatus status) {

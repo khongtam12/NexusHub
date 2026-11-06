@@ -1,4 +1,5 @@
 import { apiClient, ApiResponse } from "./api";
+import type { SlaSummary } from "./sla.service";
 
 export interface TeamInboxMemberResponse {
   memberId: string;
@@ -28,6 +29,8 @@ export interface TeamInboxDetail {
 
 export interface ConversationListItem {
   id: string;
+  /** Mục tiêu SLA gấp nhất đang mở; null/undefined nếu không có. */
+  sla?: SlaSummary | null;
   inboxId?: string;
   inboxName?: string;
   contactId?: string;
@@ -401,6 +404,31 @@ export class ConversationService {
       }
     } catch (err) {
       console.error("Error fetching active conversations:", err);
+    }
+    return { conversations: [], hasMore: false, page: 0 };
+  }
+
+  /** View SLA Warning: hội thoại có mục tiêu sắp trễ hoặc đã trễ, hạn sớm nhất trước. */
+  async getSlaWarningConversationsPaged(
+    tenantId: string,
+    page = 0,
+    size = 15
+  ): Promise<ConversationPageResult> {
+    try {
+      const res = await apiClient.get<ConversationPageApiResponse>(
+        `/conversations/tenant/${tenantId}/sla-warning?page=${page}&size=${size}`
+      );
+      const payload = res.data?.data;
+      if (payload && !Array.isArray(payload)) {
+        return {
+          conversations: payload.conversations || [],
+          hasMore: payload.hasMore ?? false,
+          page: payload.page ?? page,
+          totalElements: payload.totalElements,
+        };
+      }
+    } catch (err) {
+      console.error("Error fetching SLA warning conversations:", err);
     }
     return { conversations: [], hasMore: false, page: 0 };
   }

@@ -826,7 +826,7 @@ public class ConversationService {
                                 tenantId != null ? conversationRepository.countUnassignedByTenantId(tenantId) : 0);
                 summary.addCount("allConversations", conversationRepository.countAllActive(tenantId));
                 summary.addCount("needsInput", conversationRepository.countNeedsTeammateInput());
-                summary.addCount("slaWarning", 2);
+                // slaWarning do ConversationController bổ sung (SlaSummaryService.countWarning).
                 summary.addCount("mentions", conversationMentionRepository
                                 .countByTenantIdAndMentionedAgentIdAndIsReadFalse(tenantId, memberId));
 
@@ -1050,6 +1050,35 @@ public class ConversationService {
                                 .size(conversationPage.getSize())
                                 .totalElements(conversationPage.getTotalElements())
                                 .totalPages(conversationPage.getTotalPages())
+                                .build();
+        }
+
+        /**
+         * Dựng trang hội thoại từ danh sách id đã sắp sẵn (ví dụ view SLA Warning sắp theo hạn SLA),
+         * giữ nguyên thứ tự của danh sách id.
+         */
+        @Transactional(readOnly = true)
+        public ConversationPageResponse buildConversationPage(org.springframework.data.domain.Page<String> idPage) {
+                List<String> orderedIds = idPage.getContent();
+                Map<String, Conversation> byId = conversationRepository.findAllById(orderedIds).stream()
+                                .collect(Collectors.toMap(Conversation::getId, c -> c));
+                List<Conversation> ordered = orderedIds.stream().map(byId::get).filter(Objects::nonNull).toList();
+
+                Set<String> contactIds = ordered.stream()
+                                .map(Conversation::getContactId)
+                                .filter(id -> id != null && !id.isBlank())
+                                .collect(Collectors.toSet());
+                final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+                return ConversationPageResponse.builder()
+                                .conversations(ordered.stream()
+                                                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                                                .collect(Collectors.toList()))
+                                .hasMore(idPage.hasNext())
+                                .page(idPage.getNumber())
+                                .size(idPage.getSize())
+                                .totalElements(idPage.getTotalElements())
+                                .totalPages(idPage.getTotalPages())
                                 .build();
         }
 

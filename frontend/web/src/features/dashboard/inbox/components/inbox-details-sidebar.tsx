@@ -11,6 +11,7 @@ import { AssigneePopover } from "./assignee-popover";
 import { InboxConversationTopics } from "./details/inbox-conversation-topics";
 import { InboxRecentConversations } from "./details/inbox-recent-conversations";
 import { InboxUserNotes } from "./details/inbox-user-notes";
+import { InboxConversationSla } from "./details/inbox-conversation-sla";
 
 interface InboxDetailsSidebarProps {
   detailsTab: "details" | "copilot";
@@ -51,6 +52,7 @@ export function InboxDetailsSidebar({
   // Section Accordion State
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     attributes: true,
+    sla: true,
     userData: true,
     recentConversations: false,
     userNotes: false,
@@ -452,6 +454,28 @@ export function InboxDetailsSidebar({
               </div>
             )}
           </div>
+
+          {/* Section: ⏱ SLA */}
+          {selectedConversation?.id && (
+            <div className="p-3.5 space-y-2">
+              <button
+                onClick={() => toggleSection("sla")}
+                className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition"
+              >
+                <div className="flex items-center gap-2">
+                  <span>⏱</span>
+                  <span>SLA</span>
+                </div>
+                <span className="text-[10px] text-slate-500">{openSections.sla ? "⌵" : "⌃"}</span>
+              </button>
+
+              {openSections.sla && (
+                <div className="pt-1">
+                  <InboxConversationSla key={selectedConversation.id} conversationId={selectedConversation.id} />
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Section 3: 👤 User Data */}
           <div className="p-3.5 space-y-2">
