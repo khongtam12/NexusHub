@@ -12,6 +12,8 @@ import { SettingRow, LinkAction } from "./SettingRow";
 import { ToggleSwitch } from "./ToggleSwitch";
 import { AutoReplyDrawer } from "./auto-reply";
 import { channelSettingsService } from "@/services/channel-settings.service";
+import { ticketService, type TicketType } from "@/services/ticket.service";
+import Link from "next/link";
 
 export function EmailSettingsTab() {
   const user = useAuthStore((s) => s.user);
@@ -30,6 +32,7 @@ export function EmailSettingsTab() {
   const [emailSettings, setEmailSettings] = useState<Record<string, unknown>>({});
   const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
   const [loadingAutoReplySetting, setLoadingAutoReplySetting] = useState(false);
+  const [ticketTypes, setTicketTypes] = useState<TicketType[]>([]);
 
   const loadEmailSettings = useCallback(async () => {
     if (!tenantId) {
@@ -39,10 +42,13 @@ export function EmailSettingsTab() {
 
     setIsLoading(true);
     try {
-      const [channels, settingsData] = await Promise.all([
+      const [channels, settingsData, types] = await Promise.all([
         channelService.getEmailChannelsByTenant(tenantId),
         channelSettingsService.getSettings(tenantId, "EMAIL"),
+        // Không tải được loại ticket thì chỉ ô chọn loại trống, các cài đặt khác vẫn dùng được.
+        ticketService.listTypes(true).catch(() => [] as TicketType[]),
       ]);
+      setTicketTypes(types);
 
       const firstChannel = channels[0] as unknown as ChannelResponse | undefined;
       setEmailChannel(firstChannel ?? null);
@@ -231,18 +237,12 @@ export function EmailSettingsTab() {
                 onChange={(v) => saveSetting("convertToTickets", v)}
               />
               {config.convertToTickets && (
-                <div className="flex items-center gap-2 pt-1">
-                  <span className="text-xs text-[#B8BBC4]">Choose default ticket type</span>
-                  <select
-                    value={config.defaultTicketType || "Tickets"}
-                    onChange={(e) => saveSetting("defaultTicketType", e.target.value)}
-                    className="bg-[#2A2D37] border border-[#3E4250] text-white text-xs rounded-lg px-3 py-1.5 focus:outline-none cursor-pointer"
-                  >
-                    <option value="Tickets">🎟 Tickets</option>
-                    <option value="Bug">🐛 Bug Report</option>
-                    <option value="Billing">💳 Billing Issue</option>
-                  </select>
-                </div>
+                <DefaultTicketTypePicker
+                  types={ticketTypes}
+                  value={config.defaultTicketType}
+                  saving={savingKey === "defaultTicketType"}
+                  onChange={(id) => saveSetting("defaultTicketType", id)}
+                />
               )}
             </div>
           }
@@ -378,6 +378,60 @@ export function EmailSettingsTab() {
         tenantId={tenantId}
         autoReplyEnabled={autoReplyEnabled}
       />
+    </div>
+  );
+}
+
+/**
+ * Loại ticket cho email tự thành ticket. Lưu id loại ticket (giá trị cũ dạng chữ như "Tickets"
+ * không khớp loại nào nên được coi như chưa chọn).
+ */
+function DefaultTicketTypePicker({
+  types,
+  value,
+  saving,
+  onChange,
+}: {
+  types: TicketType[];
+  value?: string;
+  saving: boolean;
+  onChange: (id: string) => void;
+}) {
+  if (types.length === 0) {
+    return (
+      <p className="max-w-xs pt-1 text-xs text-amber-300 md:text-right">
+        Chưa có loại ticket nào đang bật, email sẽ chưa tự thành ticket.{" "}
+        <Link href="/dashboard/settings?tab=tickets" className="text-sky-400 underline">
+          Tạo loại ticket
+        </Link>
+      </p>
+    );
+  }
+  const selected = types.some((type) => type.id === value) ? value : "";
+  return (
+    <div className="flex flex-col items-start gap-1 pt-1 md:items-end">
+      <div className="flex items-center gap-2">
+        <label htmlFor="default-ticket-type" className="text-xs text-[#B8BBC4]">
+          Choose default ticket type
+        </label>
+        <select
+          id="default-ticket-type"
+          value={selected}
+          disabled={saving}
+          onChange={(e) => e.target.value && onChange(e.target.value)}
+          className="bg-[#2A2D37] border border-[#3E4250] text-white text-xs rounded-lg px-3 py-1.5 focus:outline-none cursor-pointer disabled:opacity-60"
+        >
+          {!selected && <option value="">Chọn loại ticket</option>}
+          {types.map((type) => (
+            <option key={type.id} value={type.id}>
+              {`${type.icon || "🎟️"} ${type.name}`}
+            </option>
+          ))}
+        </select>
+      </div>
+      {!selected && (
+        <span className="text-xs text-amber-300">Chưa chọn loại ticket (hoặc loại cũ đã bị tắt/xoá), email sẽ chưa tự thành ticket.</span>
+      )}
     </div>
   );
 }

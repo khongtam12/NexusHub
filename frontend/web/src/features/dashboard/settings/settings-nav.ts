@@ -79,7 +79,7 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       { id: "team-inbox", name: "Team Inboxes", tabKey: "team-inbox" },
       { id: "assignments", name: "Assignments", tabKey: "assignments" },
       { id: "macros", name: "Macros", tabKey: "macros" },
-      { id: "tickets", name: "Tickets", tabKey: "tickets", comingSoon: true },
+      { id: "tickets", name: "Tickets", tabKey: "tickets" },
       { id: "slas", name: "SLAs", tabKey: "slas" },
     ],
   },
