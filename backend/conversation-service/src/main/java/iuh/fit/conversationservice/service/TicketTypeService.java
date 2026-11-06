@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * CRUD loại ticket. Thao tác ghi cần settings:general (api-gateway kiểm tra).
@@ -66,6 +67,10 @@ public class TicketTypeService {
             throw new AppException(ErrorCode.TICKET_TYPE_IN_USE);
         }
         typeRepository.delete(type);
+    }
+
+    Optional<TicketType> findOptional(String tenantId, String id) {
+        return id == null ? Optional.empty() : typeRepository.findByIdAndTenantId(id, tenantId);
     }
 
     TicketType find(String tenantId, String id) {

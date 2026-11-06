@@ -172,6 +172,31 @@ class TicketServiceTest {
     }
 
     @Test
+    void inboundEmailFollowsChannelConfig() {
+        assertThat(service.createFromInboundEmail(conversation, null, "x")).isNull();
+        assertThat(service.createFromInboundEmail(conversation, Map.of("convertToTickets", false, "defaultTicketType", "tt-refund"), "x")).isNull();
+        // giá trị cũ dạng chữ ("Tickets") không phải id loại nào: bỏ qua, không ném lỗi
+        assertThat(service.createFromInboundEmail(conversation, Map.of("convertToTickets", true, "defaultTicketType", "Tickets"), "x")).isNull();
+        assertThat(service.createFromInboundEmail(conversation, Map.of("convertToTickets", true), "x")).isNull();
+        refund.setActive(false);
+        assertThat(service.createFromInboundEmail(conversation, Map.of("convertToTickets", true, "defaultTicketType", "tt-refund"), "x")).isNull();
+        verify(ticketRepository, never()).save(any());
+
+        refund.setActive(true);
+        TicketResponse response = service.createFromInboundEmail(conversation,
+                Map.of("convertToTickets", "true", "defaultTicketType", " tt-refund "), "  Hoàn tiền A123 ");
+        assertThat(response.getTitle()).isEqualTo("Hoàn tiền A123");
+        assertThat(response.getSource()).isEqualTo(TicketSource.EMAIL_AUTO);
+        assertThat(response.getStatus()).isEqualTo(TicketStatus.SUBMITTED);
+        assertThat(response.getMissingRequiredFields()).containsExactly("f_order");
+    }
+
+    @Test
+    void automaticTicketWithoutSubjectGetsFallbackTitle() {
+        assertThat(service.createAutomatically(conversation, "tt-refund", null).getTitle()).isEqualTo("Ticket mới");
+    }
+
+    @Test
     void resolvingTicketClosesConversationAndReopeningReopensIt() {
         Ticket ticket = existing(TicketStatus.IN_PROGRESS);
         UpdateTicketRequest resolve = new UpdateTicketRequest();

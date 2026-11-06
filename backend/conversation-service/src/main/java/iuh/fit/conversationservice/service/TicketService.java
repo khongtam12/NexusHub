@@ -12,6 +12,7 @@ import iuh.fit.conversationservice.repository.ConversationRepository;
 import iuh.fit.conversationservice.repository.TicketCounterRepository;
 import iuh.fit.conversationservice.repository.TicketRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +25,7 @@ import java.util.Map;
  * Tenant luôn lấy từ header do gateway xác thực. Trạng thái ticket "Đã xử lý" luôn đồng bộ với
  * hội thoại RESOLVED (qua ConversationService.updateStatus, nên SLA và metrics cũng được cập nhật).
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TicketService {
@@ -72,16 +74,37 @@ public class TicketService {
     }
 
     /**
-     * Tạo ticket tự động (ví dụ email khi kênh bật convertToTickets): trường bắt buộc được để trống,
-     * sidebar sẽ đánh dấu thiếu thông tin. Trả null nếu hội thoại đã là ticket hoặc loại không dùng được.
+     * Email mở hội thoại mới trên kênh email bật {@code convertToTickets}: tạo ticket loại
+     * {@code defaultTicketType} (id loại ticket, lưu trong config của kênh ở channel-service).
+     * Trả null nếu kênh không bật, chưa chọn loại, hoặc loại không dùng được.
+     */
+    @Transactional
+    public TicketResponse createFromInboundEmail(Conversation conversation, Map<String, Object> channelConfig, String subject) {
+        if (channelConfig == null || !isTrue(channelConfig.get("convertToTickets"))) {
+            return null;
+        }
+        Object typeId = channelConfig.get("defaultTicketType");
+        if (!(typeId instanceof String id) || id.isBlank()) {
+            log.warn("convertToTickets is on but no default ticket type is set tenantId={}", conversation.getTenantId());
+            return null;
+        }
+        return createAutomatically(conversation, id.trim(), subject);
+    }
+
+    /**
+     * Tạo ticket tự động: trường bắt buộc được để trống, sidebar sẽ đánh dấu thiếu thông tin.
+     * Trả null (không ném lỗi, vì người gọi thường đang ở trong transaction xử lý email) nếu hội thoại
+     * đã là ticket, hoặc loại không tồn tại/đã tắt (ví dụ loại mặc định của kênh email bị xoá).
      */
     @Transactional
     public TicketResponse createAutomatically(Conversation conversation, String typeId, String title) {
         if (ticketRepository.findByConversationId(conversation.getId()).isPresent()) {
             return null;
         }
-        TicketType type = typeService.find(conversation.getTenantId(), typeId);
-        if (!type.isActive()) {
+        TicketType type = typeService.findOptional(conversation.getTenantId(), typeId).orElse(null);
+        if (type == null || !type.isActive()) {
+            log.warn("Skip automatic ticket: ticket type {} missing or inactive tenantId={} conversationId={}",
+                    typeId, conversation.getTenantId(), conversation.getId());
             return null;
         }
         String safeTitle = title == null || title.isBlank() ? "Ticket mới" : title.trim();
@@ -220,6 +243,10 @@ public class TicketService {
     private Conversation requireConversation(String tenantId, String conversationId) {
         return conversationRepository.findByIdAndTenantId(conversationId, tenantId)
                 .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+    }
+
+    private static boolean isTrue(Object value) {
+        return Boolean.TRUE.equals(value) || (value instanceof String s && Boolean.parseBoolean(s.trim()));
     }
 
     private static String normalizeTitle(String raw) {

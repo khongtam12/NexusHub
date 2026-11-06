@@ -50,10 +50,10 @@ Kế hoạch chi tiết: [tickets-plan.md](./tickets-plan.md)
 
 Lý do để sau: module lớn nhất, nên làm sau khi có SLA để áp SLA cho ticket luôn. Đã có sẵn cờ `convertToTickets` / `defaultTicketType` trong cấu hình kênh email.
 
-- [ ] Backend: ticket type, ticket (hoặc chuyển conversation thành ticket), trạng thái ticket
-- [ ] Settings › Tickets: quản lý ticket type
-- [ ] Inbox: đổi ticket type (`inbox:change_ticket_type`), hiển thị thông tin ticket trên sidebar
-- [ ] Nối với cấu hình `convertToTickets` của kênh Email
+- [x] Backend: ticket type kèm trường tuỳ chỉnh, ticket gắn hội thoại, mã tăng dần, trạng thái và luật tự động, mức ưu tiên
+- [x] Settings › Tickets: quản lý ticket type
+- [ ] Inbox: chuyển thành ticket, sidebar ticket (trạng thái, ưu tiên, trường, đổi loại cần `inbox:change_ticket_type`), danh sách và view Tickets (giai đoạn 3)
+- [x] Nối với cấu hình `convertToTickets` của kênh Email (email mở hội thoại mới tự thành ticket; chọn loại mặc định ở Settings › Email)
 
 ## P4: Checklist "Get set up"
 

@@ -159,9 +159,9 @@ Mỗi loại ticket có bộ thông tin riêng cần thu thập:
 
 ## 9. Các giai đoạn (dự kiến)
 
-1. **Backend**: ticket type (kèm định nghĩa trường), ticket, mã tăng dần, trạng thái và luật tự động, mức ưu tiên, validate trường, gateway.
-2. **Settings › Tickets**: quản lý ticket type và trường tuỳ chỉnh; sửa ô "default ticket type" ở Settings › Email.
+1. ✅ **Backend**: ticket type (kèm định nghĩa trường), ticket, mã tăng dần, trạng thái và luật tự động, mức ưu tiên, validate trường, gateway.
+2. ✅ **Settings › Tickets**: quản lý ticket type và trường tuỳ chỉnh; sửa ô "default ticket type" ở Settings › Email.
 3. **Inbox**: chuyển thành ticket, sidebar ticket (trạng thái, ưu tiên, trường), danh sách và view Tickets.
-4. **Email tự thành ticket**: đọc `convertToTickets` khi email mở hội thoại mới.
+4. ✅ **Email tự thành ticket**: đọc `convertToTickets` khi email mở hội thoại mới. Config kênh đến sẵn qua `verifyEmailChannel` nên không gọi thêm API; loại mặc định bị xoá/tắt hoặc chưa chọn thì bỏ qua (ghi log), không làm hỏng việc nhận email.
 
 Phạm vi lớn hơn SLA; phần nặng nhất là trường tuỳ chỉnh (cả màn hình cấu hình lẫn nhập liệu) và các luật tự động chuyển trạng thái.
