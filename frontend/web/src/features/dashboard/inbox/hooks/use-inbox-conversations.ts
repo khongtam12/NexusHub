@@ -8,6 +8,8 @@ import {
 import { CardChannel, InboxCategory, InboxCategoryInfo } from "../types/inbox.types";
 import { toCardChannel, reconcileConversationInVisibleList } from "../utils/inbox-helpers";
 import { toast } from "@/components/ui/toast";
+import { DEFAULT_TICKET_FILTERS, toTicketSummary, type TicketListFilters } from "@/services/ticket.service";
+import { TICKET_UPDATED_EVENT, type TicketUpdatedDetail } from "@/features/dashboard/tickets/events";
 interface UseInboxConversationsOptions {
   inboxCategory: InboxCategory;
   inboxView: InboxCategoryInfo;
@@ -15,6 +17,8 @@ interface UseInboxConversationsOptions {
   tenantId: string;
   deepLinkConversationId?: string | null;
   onDeepLinkApplied?: () => void;
+  /** Bộ lọc của view Tickets. */
+  ticketFilters?: TicketListFilters;
 }
 
 export function useInboxConversations({
@@ -24,6 +28,7 @@ export function useInboxConversations({
   tenantId,
   deepLinkConversationId,
   onDeepLinkApplied,
+  ticketFilters = DEFAULT_TICKET_FILTERS,
 }: UseInboxConversationsOptions) {
   const [selectedCard, setSelectedCard] = useState<CardChannel>("messenger");
   const [selectedConvId, setSelectedConvId] = useState<string>("");
@@ -59,6 +64,8 @@ export function useInboxConversations({
       fetchPromise = conversationService.getActiveConversationsPaged(tenantId, 0, 15);
     } else if (inboxCategory.id === "sla_warning" && tenantId) {
       fetchPromise = conversationService.getSlaWarningConversationsPaged(tenantId, 0, 15);
+    } else if (inboxCategory.id === "tickets") {
+      fetchPromise = conversationService.getTicketConversationsPaged(ticketFilters, 0, 15);
     } else {
       fetchPromise = conversationService.getConversationsPaged(currentAgentId, 0, 15);
     }
@@ -89,7 +96,22 @@ export function useInboxConversations({
     return () => {
       isMounted = false;
     };
-  }, [currentAgentId, tenantId, inboxCategory]);
+  }, [currentAgentId, tenantId, inboxCategory, ticketFilters]);
+
+  // Ticket của một hội thoại đổi (realtime hoặc agent vừa sửa ở sidebar): cập nhật badge và header.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<TicketUpdatedDetail>).detail;
+      if (!detail?.ticket) return;
+      const summary = toTicketSummary(detail.ticket);
+      setRealConversations((prev) =>
+        prev.map((conversation) => (conversation.id === detail.conversationId ? { ...conversation, ticket: summary } : conversation))
+      );
+      setSelectedConversation((prev) => (prev && prev.id === detail.conversationId ? { ...prev, ticket: summary } : prev));
+    };
+    window.addEventListener(TICKET_UPDATED_EVENT, handler);
+    return () => window.removeEventListener(TICKET_UPDATED_EVENT, handler);
+  }, []);
 
   // Apply an incoming deep link (?conversationId=... from the Conversations notification feed).
   // Runs independently of the category/list effect above so it also works when this page is
@@ -209,6 +231,8 @@ export function useInboxConversations({
         res = await conversationService.getActiveConversationsPaged(tenantId, nextPage, 15);
       } else if (inboxCategory.id === "sla_warning" && tenantId) {
         res = await conversationService.getSlaWarningConversationsPaged(tenantId, nextPage, 15);
+      } else if (inboxCategory.id === "tickets") {
+        res = await conversationService.getTicketConversationsPaged(ticketFilters, nextPage, 15);
       } else {
         res = await conversationService.getConversationsPaged(currentAgentId, nextPage, 15);
       }
@@ -225,7 +249,7 @@ export function useInboxConversations({
     } finally {
       setIsLoadingMoreConvs(false);
     }
-  }, [isLoadingMoreConvs, convHasMore, convPage, currentAgentId, tenantId, inboxCategory]);
+  }, [isLoadingMoreConvs, convHasMore, convPage, currentAgentId, tenantId, inboxCategory, ticketFilters]);
 
   /** Trả true nếu assign thành công. */
   const handleAssignAgent = useCallback(async (targetAgentId: string | null): Promise<boolean> => {

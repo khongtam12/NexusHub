@@ -11,6 +11,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.test.context.TestPropertySource;
 
 import javax.sql.DataSource;
@@ -116,6 +117,49 @@ class TicketRepositoryTest {
 
         assertThatThrownBy(() -> ticketRepository.saveAndFlush(ticket("t-1", "c-1", 2, type.getId())))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void ticketViewOrdersByPriorityThenRecentAndFilters() {
+        TicketType refund = type("t-1", "Hoàn tiền");
+        TicketType bug = type("t-1", "Báo lỗi");
+        Instant base = Instant.parse("2026-11-02T03:00:00Z");
+        Object[][] rows = {
+                // conversation, priority, status, type, phút cập nhật
+                {"c-low", TicketPriority.LOW, TicketStatus.SUBMITTED, refund, 50},
+                {"c-normal-old", TicketPriority.NORMAL, TicketStatus.IN_PROGRESS, refund, 10},
+                {"c-normal-new", TicketPriority.NORMAL, TicketStatus.WAITING_ON_CUSTOMER, bug, 40},
+                {"c-urgent", TicketPriority.URGENT, TicketStatus.SUBMITTED, bug, 0},
+                {"c-high", TicketPriority.HIGH, TicketStatus.IN_PROGRESS, refund, 5},
+                {"c-done", TicketPriority.URGENT, TicketStatus.RESOLVED, refund, 60},
+        };
+        long number = 1;
+        for (Object[] row : rows) {
+            Ticket t = ticket("t-1", (String) row[0], number++, ((TicketType) row[3]).getId());
+            t.setPriority((TicketPriority) row[1]);
+            t.setStatus((TicketStatus) row[2]);
+            t.setUpdatedAt(base.plusSeconds(60L * (Integer) row[4]));
+            ticketRepository.save(t);
+        }
+        ticketRepository.save(ticket("t-2", "c-other-tenant", 1, refund.getId()));
+        entityManager.flush();
+
+        List<TicketStatus> open = List.of(TicketStatus.SUBMITTED, TicketStatus.IN_PROGRESS, TicketStatus.WAITING_ON_CUSTOMER);
+        var page = ticketRepository.findConversationIds("t-1", open, null, null, PageRequest.of(0, 3));
+        assertThat(page.getContent()).containsExactly("c-urgent", "c-high", "c-normal-new");
+        assertThat(page.getTotalElements()).isEqualTo(5);
+        assertThat(ticketRepository.findConversationIds("t-1", open, null, null, PageRequest.of(1, 3)).getContent())
+                .containsExactly("c-normal-old", "c-low");
+
+        assertThat(ticketRepository.findConversationIds("t-1", open, refund.getId(), null, PageRequest.of(0, 10)).getContent())
+                .containsExactly("c-high", "c-normal-old", "c-low");
+        assertThat(ticketRepository.findConversationIds("t-1", open, null, TicketPriority.NORMAL, PageRequest.of(0, 10)).getContent())
+                .containsExactly("c-normal-new", "c-normal-old");
+        assertThat(ticketRepository.findConversationIds("t-1", List.of(TicketStatus.RESOLVED), null, null, PageRequest.of(0, 10)).getContent())
+                .containsExactly("c-done");
+        assertThat(ticketRepository.countByTenantIdAndStatusIn("t-1", open)).isEqualTo(5);
+        assertThat(ticketRepository.findByConversationIdIn(List.of("c-low", "c-done", "c-missing")))
+                .extracting(Ticket::getConversationId).containsExactlyInAnyOrder("c-low", "c-done");
     }
 
     @Test

@@ -12,6 +12,7 @@ export const PERMISSIONS = {
     deleteMacros: "inbox:delete_macros",
     personalMacros: "inbox:personal_macros",
     removeSla: "inbox:remove_sla",
+    changeTicketType: "inbox:change_ticket_type",
   },
   knowledge: {
     manageContent: "knowledge:manage_content",

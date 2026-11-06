@@ -35,6 +35,8 @@ class ConversationControllerSlaTest {
     private AgentStatusService agentStatusService;
     @MockitoBean
     private SlaSummaryService slaSummaryService;
+    @MockitoBean
+    private iuh.fit.conversationservice.service.TicketSummaryService ticketSummaryService;
 
     @Test
     void slaWarningListUsesOrderedIdsAndAttachesSla() throws Exception {
@@ -48,6 +50,7 @@ class ConversationControllerSlaTest {
                 .andExpect(status().isOk());
 
         verify(slaSummaryService).attach(page);
+        verify(ticketSummaryService).attach(page);
     }
 
     @Test

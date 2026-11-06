@@ -75,6 +75,14 @@ export const SIDEBAR_SECTIONS: SidebarSectionConfig[] = [
                 permission: "inbox:view_service_queue",
             },
             {
+                id: "Tickets",
+                label: "Tickets",
+                category: { kind: "preset", id: "tickets" },
+                countKey: "tickets",
+                permission: "inbox:view_service_queue",
+                icon: "🎟️",
+            },
+            {
                 id: "Pending",
                 label: "Pending & Snoozed",
                 category: { kind: "preset", id: "pending_snoozed" },

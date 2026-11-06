@@ -107,6 +107,8 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/conversations/{id}/ticket", "inbox:reply_conversations"),
             rule(HttpMethod.PUT, "/api/v1/tickets/{id}/type", "inbox:change_ticket_type"),
             rule(HttpMethod.PATCH, "/api/v1/tickets/{id}", "inbox:reply_conversations"),
+            // View Tickets liệt kê ticket của cả workspace: cùng quyền với hàng đợi xử lý.
+            rule(HttpMethod.GET, "/api/v1/tickets", "inbox:view_service_queue"),
 
             // Channels, mailboxes and email automation
             rule(HttpMethod.GET, "/api/v1/channels/**", "settings:messenger"),

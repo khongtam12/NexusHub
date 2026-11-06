@@ -135,7 +135,19 @@ public class TicketService {
             ticket.setPriority(request.getPriority());
         }
         if (request.getFieldValues() != null) {
-            ticket.setFieldValues(fieldValidator.normalizeValues(type.getFields(), request.getFieldValues(), true));
+            Map<String, Object> values = new java.util.LinkedHashMap<>(
+                    fieldValidator.normalizeValues(type.getFields(), request.getFieldValues(), true));
+            // Giữ giá trị của trường đã bị xoá khỏi loại ticket (không hiện nhưng không mất, docs/tickets-plan.md mục 5).
+            java.util.Set<String> definedKeys = new java.util.HashSet<>();
+            type.getFields().forEach(field -> definedKeys.add(field.getKey()));
+            if (ticket.getFieldValues() != null) {
+                ticket.getFieldValues().forEach((key, value) -> {
+                    if (!definedKeys.contains(key)) {
+                        values.put(key, value);
+                    }
+                });
+            }
+            ticket.setFieldValues(values);
         }
         if (request.getStatus() != null && request.getStatus() != ticket.getStatus()) {
             setStatus(ticket, request.getStatus());

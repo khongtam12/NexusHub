@@ -18,6 +18,7 @@ export type InboxPresetCategoryId =
   | "phone"
   | "all_conversations"
   | "sla_warning"
+  | "tickets"
   | "resolved"
   | "spam";
 
@@ -42,4 +43,5 @@ export type InboxCategoryInfo = {
   isResolved: boolean;
   isSpam: boolean;
   isAll: boolean;
+  isTickets: boolean;
 };

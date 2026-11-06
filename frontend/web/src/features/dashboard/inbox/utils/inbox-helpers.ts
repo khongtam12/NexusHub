@@ -109,6 +109,7 @@ const PRESET_LABEL_TO_ID: Record<string, InboxPresetCategoryId> = {
   "all": "all_conversations",
   "all conversations": "all_conversations",
   "sla warning": "sla_warning",
+  tickets: "tickets",
   resolved: "resolved",
   "resolved & archived": "resolved",
   spam: "spam",
@@ -198,6 +199,7 @@ export function getInboxCategoryInfo(category: InboxCategory): InboxCategoryInfo
     isResolved: category.kind === "preset" && category.id === "resolved",
     isSpam: category.kind === "preset" && category.id === "spam",
     isAll: category.kind === "preset" && category.id === "all_conversations",
+    isTickets: category.kind === "preset" && category.id === "tickets",
   };
 }
 
@@ -210,6 +212,10 @@ export function conversationMatchesInboxView(
   const assignedAgentId = conversation.assignedAgentId || "";
   const inboxId = conversation.inboxId || "";
   const isSpam = Boolean(conversation.isSpam) || status === "SPAM";
+  // View Tickets chỉ chứa hội thoại là ticket; ticket vừa xử lý xong vẫn giữ tới lần tải lại.
+  if (view.isTickets) {
+    return Boolean(conversation.ticket);
+  }
   if (view.isResolved) {
     return status === "RESOLVED";
   }

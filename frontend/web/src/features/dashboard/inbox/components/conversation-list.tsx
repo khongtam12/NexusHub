@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ConversationListItem } from "@/services/conversation.service";
 import { getChannelMeta } from "../utils/channel-meta";
 import { formatLastMessagePreview } from "../utils/inbox-helpers";
 import { Avatar } from "@/components/ui/avatar";
 import { SlaBadge } from "@/features/dashboard/slas/components/sla-badge";
 import { useNow } from "@/features/dashboard/slas/hooks/use-now";
+import { TicketBadge } from "@/features/dashboard/tickets/components/ticket-badge";
 
 export type CardChannel = "messenger" | "email" | "whatsapp" | "phone";
 
@@ -23,6 +24,8 @@ interface ConversationListProps {
   onMarkAsRead?: (convId: string) => void;
   onMarkAsUnread?: (convId: string) => void;
   formatTimestamp: (isoString?: string) => string;
+  /** Nội dung riêng của view hiện tại dưới thanh tiêu đề (ví dụ bộ lọc của view Tickets). */
+  headerSlot?: ReactNode;
 }
 
 function toCardChannel(channelType?: string): CardChannel {
@@ -46,6 +49,7 @@ export function ConversationList({
   onMarkAsRead,
   onMarkAsUnread,
   formatTimestamp,
+  headerSlot,
 }: ConversationListProps) {
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   // Một đồng hồ chung cho badge SLA của cả danh sách.
@@ -73,6 +77,8 @@ export function ConversationList({
           <button className="text-slate-400 hover:text-white text-xs">Last activity ▾</button>
         </div>
       </div>
+
+      {headerSlot}
 
       <div className="flex-1 divide-y divide-white/5">
         {isLoading ? (
@@ -228,6 +234,7 @@ export function ConversationList({
                     >
                       {formatLastMessagePreview(conv.lastMessageContent)}
                     </p>
+                    <TicketBadge ticket={conv.ticket} />
                     <SlaBadge sla={conv.sla} now={now} />
                   </div>
                 </div>

@@ -233,6 +233,13 @@ class TicketServiceTest {
         assertThat(ticket.getFieldValues()).containsEntry("f_order", "A123");
         verifyNoInteractions(conversationService);
 
+        // giá trị của trường đã bị xoá khỏi loại ticket được giữ khi sửa các trường còn lại
+        ticket.getFieldValues().put("f_removed", "giá trị cũ");
+        UpdateTicketRequest values = new UpdateTicketRequest();
+        values.setFieldValues(Map.of("f_order", "B456"));
+        service.update("t-1", "u-1", "k-1", values);
+        assertThat(ticket.getFieldValues()).containsOnly(Map.entry("f_order", "B456"), Map.entry("f_removed", "giá trị cũ"));
+
         UpdateTicketRequest bad = new UpdateTicketRequest();
         bad.setFieldValues(Map.of("f_order", "A", "f_amount", "nhiều"));
         assertError(() -> service.update("t-1", "u-1", "k-1", bad), ErrorCode.TICKET_FIELD_VALUE_INVALID);

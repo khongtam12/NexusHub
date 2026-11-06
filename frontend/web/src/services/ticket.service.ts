@@ -57,6 +57,40 @@ export interface Ticket {
   resolvedAt?: string | null;
 }
 
+/** Tóm tắt ticket gắn trong danh sách/chi tiết hội thoại. */
+export interface TicketSummary {
+  id: string;
+  number: number;
+  status: TicketStatus;
+  priority: TicketPriority;
+  typeId: string;
+  typeName?: string | null;
+  typeIcon?: string | null;
+  title: string;
+}
+
+/** Bộ lọc của view Tickets. status: OPEN (mặc định, các trạng thái chưa xử lý xong), ALL, hoặc một trạng thái. */
+export interface TicketListFilters {
+  status: "OPEN" | "ALL" | TicketStatus;
+  typeId?: string | null;
+  priority?: TicketPriority | null;
+}
+
+export const DEFAULT_TICKET_FILTERS: TicketListFilters = { status: "OPEN", typeId: null, priority: null };
+
+export function toTicketSummary(ticket: Ticket): TicketSummary {
+  return {
+    id: ticket.id,
+    number: ticket.number,
+    status: ticket.status,
+    priority: ticket.priority,
+    typeId: ticket.typeId,
+    typeName: ticket.typeName,
+    typeIcon: ticket.typeIcon,
+    title: ticket.title,
+  };
+}
+
 export interface CreateTicketPayload {
   typeId: string;
   title: string;

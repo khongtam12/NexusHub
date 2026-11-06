@@ -33,6 +33,30 @@ class TicketControllersTest {
     private TicketTypeService typeService;
     @MockitoBean
     private TicketService ticketService;
+    @MockitoBean
+    private iuh.fit.conversationservice.service.TicketSummaryService ticketSummaryService;
+    @MockitoBean
+    private iuh.fit.conversationservice.service.SlaSummaryService slaSummaryService;
+    @MockitoBean
+    private iuh.fit.conversationservice.service.ConversationService conversationService;
+
+    @Test
+    void ticketViewListsConversationsWithFiltersFromHeaderTenant() throws Exception {
+        org.springframework.data.domain.Page<String> ids = new org.springframework.data.domain.PageImpl<>(List.of("c-2", "c-1"));
+        iuh.fit.conversationservice.dto.response.ConversationPageResponse page =
+                iuh.fit.conversationservice.dto.response.ConversationPageResponse.builder().conversations(new java.util.ArrayList<>()).build();
+        when(ticketSummaryService.ticketConversationIds("t-1", "WAITING_ON_CUSTOMER", "tt-1", TicketPriority.URGENT, 1, 15)).thenReturn(ids);
+        when(conversationService.buildConversationPage(ids)).thenReturn(page);
+        when(slaSummaryService.attach(page)).thenReturn(page);
+        when(ticketSummaryService.attach(page)).thenReturn(page);
+
+        mvc.perform(get("/api/v1/tickets").header("X-Tenant-Id", "t-1")
+                        .param("status", "WAITING_ON_CUSTOMER").param("typeId", "tt-1")
+                        .param("priority", "URGENT").param("page", "1"))
+                .andExpect(status().isOk());
+
+        verify(ticketSummaryService).attach(page);
+    }
 
     @Test
     void listTypesUsesHeaderTenantAndActiveFilter() throws Exception {

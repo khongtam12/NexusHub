@@ -11,6 +11,8 @@ import { toCardChannel, reconcileConversationInVisibleList, conversationMatchesI
 import type { ConversationSla } from "@/services/sla.service";
 import { SLA_UPDATED_EVENT, type SlaUpdatedDetail } from "@/features/dashboard/slas/events";
 import { pickUrgentTarget } from "@/features/dashboard/slas/utils/sla-state";
+import type { Ticket } from "@/services/ticket.service";
+import { dispatchTicketUpdated } from "@/features/dashboard/tickets/events";
 
 interface UseInboxRealtimeOptions {
   userId: string;
@@ -263,6 +265,13 @@ export function useInboxRealtime({
 
         if (targetConvId) {
           setRealtimeRefreshKey((prev) => prev + 1);
+
+          // Ticket đổi: danh sách, header và sidebar cùng nghe sự kiện này; không động tới thứ tự danh sách.
+          if (updatedData.eventName === "ticket.updated") {
+            const ticket = updatedData.ticket as Ticket | undefined;
+            if (ticket) dispatchTicketUpdated({ ...ticket, conversationId: ticket.conversationId || targetConvId });
+            return;
+          }
 
           // SLA đổi (gắn, đạt, trễ hạn, gỡ): chỉ cập nhật badge và báo cho sidebar, không động tới thứ tự danh sách.
           if (updatedData.eventName === "sla.updated") {

@@ -12,6 +12,7 @@ import iuh.fit.conversationservice.dto.response.InboxSidebarSummaryResponse;
 import iuh.fit.conversationservice.service.AgentStatusService;
 import iuh.fit.conversationservice.service.ConversationService;
 import iuh.fit.conversationservice.service.EmailReplyService;
+import iuh.fit.conversationservice.service.TicketSummaryService;
 import iuh.fit.conversationservice.service.SlaSummaryService;
 import iuh.fit.conversationservice.exception.AppException;
 import iuh.fit.conversationservice.exception.ErrorCode;
@@ -28,13 +29,16 @@ public class ConversationController {
     private final EmailReplyService emailReplyService;
     private final AgentStatusService agentStatusService;
     private final SlaSummaryService slaSummaryService;
+    private final TicketSummaryService ticketSummaryService;
 
     public ConversationController(ConversationService conversationService, EmailReplyService emailReplyService,
-            AgentStatusService agentStatusService, SlaSummaryService slaSummaryService) {
+            AgentStatusService agentStatusService, SlaSummaryService slaSummaryService,
+            TicketSummaryService ticketSummaryService) {
         this.conversationService = conversationService;
         this.emailReplyService = emailReplyService;
         this.agentStatusService = agentStatusService;
         this.slaSummaryService = slaSummaryService;
+        this.ticketSummaryService = ticketSummaryService;
     }
 
     @PostMapping
@@ -47,7 +51,7 @@ public class ConversationController {
     @GetMapping("/{id}")
     public ApiResponse<ConversationDetailResponse> getConversationById(@PathVariable String id,
             @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId) {
-        return ApiResponse.success((ConversationDetailResponse) slaSummaryService.attach(
+        return ApiResponse.success((ConversationDetailResponse) enrich(
                 conversationService.getConversationById(id, tenantId)));
     }
 
@@ -71,9 +75,9 @@ public class ConversationController {
             @RequestParam(required = false) Integer page,
             @RequestParam(defaultValue = "15") int size) {
         if (page != null) {
-            return ApiResponse.success(slaSummaryService.attach(conversationService.getConversationsByAgentIdPaged(agentId, page, size)));
+            return ApiResponse.success(enrich(conversationService.getConversationsByAgentIdPaged(agentId, page, size)));
         }
-        return ApiResponse.success(slaSummaryService.attach(conversationService.getAllConversationsByAgentId(agentId)));
+        return ApiResponse.success(enrich(conversationService.getAllConversationsByAgentId(agentId)));
     }
 
     @PatchMapping("/{id}/status")
@@ -114,6 +118,7 @@ public class ConversationController {
         InboxSidebarSummaryResponse summary = conversationService.getSidebarSummary(memberId, tenantId);
         // Đếm theo tenant gateway đã xác thực (header), không tin tenantId trên query.
         summary.addCount("slaWarning", slaSummaryService.countWarning(headerTenantId != null ? headerTenantId : tenantId));
+        summary.addCount("tickets", ticketSummaryService.countOpen(headerTenantId));
         return ResponseEntity.ok(summary);
     }
 
@@ -125,9 +130,9 @@ public class ConversationController {
             @RequestParam(defaultValue = "15") int size) {
         if (page != null) {
             return ApiResponse
-                    .success(slaSummaryService.attach(conversationService.getUnassignedConversationsPaged(tenantId, memberId, page, size)));
+                    .success(enrich(conversationService.getUnassignedConversationsPaged(tenantId, memberId, page, size)));
         }
-        return ApiResponse.success(slaSummaryService.attach(conversationService.getUnassignedConversations(tenantId)));
+        return ApiResponse.success(enrich(conversationService.getUnassignedConversations(tenantId)));
     }
 
     @GetMapping("/tenant/{tenantId}/unassigned")
@@ -138,7 +143,7 @@ public class ConversationController {
             @RequestParam(defaultValue = "15") int size) {
         int pageNum = page != null ? page : 0;
         return ApiResponse
-                .success(slaSummaryService.attach(conversationService.getSecureUnassignedConversationsPaged(tenantId, userId, pageNum, size)));
+                .success(enrich(conversationService.getSecureUnassignedConversationsPaged(tenantId, userId, pageNum, size)));
     }
 
     @GetMapping("/inbox/{inboxId}")
@@ -147,7 +152,7 @@ public class ConversationController {
             @RequestParam String tenantId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
-        return ApiResponse.success(slaSummaryService.attach(conversationService.getConversationsByInbox(tenantId, inboxId, page, size)));
+        return ApiResponse.success(enrich(conversationService.getConversationsByInbox(tenantId, inboxId, page, size)));
     }
 
     @GetMapping("/tenant/{tenantId}/resolved")
@@ -171,7 +176,7 @@ public class ConversationController {
             @PathVariable String tenantId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
-        return ApiResponse.success(slaSummaryService.attach(conversationService.getAllConvesationActive(tenantId, page, size)));
+        return ApiResponse.success(enrich(conversationService.getAllConvesationActive(tenantId, page, size)));
     }
 
     /** View SLA Warning: hội thoại có mục tiêu sắp trễ hoặc đã trễ, hạn sớm nhất trước (gateway: inbox:view_management). */
@@ -184,7 +189,7 @@ public class ConversationController {
         if (!tenantId.equals(headerTenantId)) {
             throw new AppException(ErrorCode.TENANT_ACCESS_DENIED);
         }
-        return ApiResponse.success(slaSummaryService.attach(
+        return ApiResponse.success(enrich(
                 conversationService.buildConversationPage(slaSummaryService.warningConversationIds(tenantId, page, size))));
     }
 
@@ -267,4 +272,9 @@ public class ConversationController {
         );
     }
 
+
+    /** Gắn SLA và ticket vào kết quả của các endpoint đọc hội thoại. */
+    private Object enrich(Object result) {
+        return ticketSummaryService.attach(slaSummaryService.attach(result));
+    }
 }
