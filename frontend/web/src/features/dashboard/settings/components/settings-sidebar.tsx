@@ -3,24 +3,15 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
+import {
+  DEFAULT_SETTINGS_TAB,
+  SETTINGS_NAV_GROUPS,
+  visibleSettingsNav,
+  type SettingsNavGroup,
+} from "../settings-nav";
 import { SettingsIcon } from "./ui/settings-icon";
-
-interface SidebarItem {
-  id: string;
-  name: string;
-  tabKey: string;
-  icon?: string;
-  /** Chưa có trang cấu hình — hiển thị badge "Coming soon" */
-  comingSoon?: boolean;
-}
-
-interface SidebarGroup {
-  name: string;
-  iconName?: string;
-  items?: SidebarItem[];
-  /** Cả nhóm chưa có tính năng — hiển thị badge "Coming soon" */
-  comingSoon?: boolean;
-}
 
 function ComingSoonBadge() {
   return (
@@ -32,17 +23,17 @@ function ComingSoonBadge() {
 
 export function SettingsSidebar() {
   const searchParams = useSearchParams();
-  const activeTab = searchParams.get("tab") || "general";
+  const activeTab = searchParams.get("tab") || DEFAULT_SETTINGS_TAB;
+  const { canAny, hasPermission, isLoading } = usePermissions();
 
-  // Accordion open/close states
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-    Workspace: true,
-    Subscription: false,
-    Channels: false,
-    Inbox: false,
-    "AI & Automation": false,
-    Integrations: false,
-    Data: false,
+  // Chỉ hiện tab người dùng mở được (chờ auth khởi tạo thì hiện đủ, giống dashboard sidebar).
+  const groups: SettingsNavGroup[] = isLoading ? SETTINGS_NAV_GROUPS : visibleSettingsNav(canAny);
+  const isWorkspaceAdmin = isLoading || hasPermission(PERMISSIONS.settings.general);
+
+  // Accordion: mở sẵn nhóm Workspace và nhóm chứa tab đang chọn.
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+    const activeGroup = SETTINGS_NAV_GROUPS.find((g) => g.items?.some((item) => item.tabKey === activeTab));
+    return { Workspace: true, ...(activeGroup ? { [activeGroup.name]: true } : {}) };
   });
 
   const toggleGroup = (groupName: string) => {
@@ -70,56 +61,6 @@ export function SettingsSidebar() {
 
   const completedCount = setupSteps.filter((s) => s.completed).length;
   const progressPercent = Math.round((completedCount / setupSteps.length) * 100);
-
-  const groups: SidebarGroup[] = [
-    {
-      name: "Workspace",
-      items: [
-        { id: "general", name: "General", tabKey: "general", icon: "general" },
-        { id: "teammates", name: "Teammates", tabKey: "teammates", icon: "teammates" },
-        { id: "owners", name: "Workspace owners", tabKey: "owners", icon: "owners" },
-        { id: "hours", name: "Office hours", tabKey: "hours", icon: "hours" },
-        { id: "brands", name: "Brands", tabKey: "brands", icon: "brands" },
-        { id: "security", name: "Security", tabKey: "security", icon: "security" },
-        { id: "multilingual", name: "Multilingual", tabKey: "multilingual", icon: "multilingual", comingSoon: true },
-
-      ],
-    },
-    { name: "Subscription", comingSoon: true },
-    {
-      name: "Channels", items: [
-        { id: "web-widget", name: "Web Widget", tabKey: "web-widget" },
-        { id: "email", name: "Email", tabKey: "email" },
-        { id: "whatsapp", name: "WhatsApp", tabKey: "whatsapp", comingSoon: true },
-        { id: "facebook", name: "Facebook", tabKey: "facebook" },
-        { id: "instagram", name: "Instagram", tabKey: "instagram", comingSoon: true },
-        { id: "telegram", name: "Telegram", tabKey: "telegram" },
-        { id: "viber", name: "Viber", tabKey: "viber", comingSoon: true },
-        { id: "tiktok", name: "TikTok", tabKey: "tiktok", comingSoon: true },
-        { id: "line", name: "Line", tabKey: "line", comingSoon: true },
-        { id: "wechat", name: "WeChat", tabKey: "wechat", comingSoon: true },
-      ]
-    },
-
-    {
-      name: "Inbox", items: [
-        { id: "team-inbox", name: "Team Inboxes", tabKey: "team-inbox" },
-        { id: "assignments", name: "Assignments", tabKey: "assignments" },
-        { id: "macros", name: "Macros", tabKey: "macros", comingSoon: true },
-        { id: "tickets", name: "Tickets", tabKey: "tickets", comingSoon: true },
-        { id: "slas", name: "SLAs", tabKey: "slas", comingSoon: true }
-      ]
-    },
-    { name: "AI & Automation", comingSoon: true },
-    { name: "Integrations", comingSoon: true },
-    {
-      name: "Data", items: [
-        { id: "tags", name: "Tags", tabKey: "tags" },
-        { id: "attributes", name: "Attributes", tabKey: "attributes" },
-      ]
-    },
-
-  ];
 
   return (
     <div className="flex h-full w-[260px] shrink-0 flex-col border-r border-[#1e202c]/80 bg-[#0d0e12] select-none">
@@ -212,7 +153,8 @@ export function SettingsSidebar() {
         })}
       </div>
 
-      {/* Get Set Up Widget Footer */}
+      {/* Get Set Up Widget Footer (checklist thiết lập workspace, chỉ dành cho người quản trị) */}
+      {isWorkspaceAdmin && (
       <div className="p-4 border-t border-[#1e202c]/50 bg-[#0d0e12]">
         <div
           onClick={() => setSetupExpanded((e) => !e)}
@@ -317,6 +259,7 @@ export function SettingsSidebar() {
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

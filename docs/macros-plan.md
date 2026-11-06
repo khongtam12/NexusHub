@@ -12,7 +12,7 @@
 | 4 | Định dạng nội dung | **Plain text, biến hiển thị dạng chip.** Không có định dạng (đậm, nghiêng, danh sách). Link để nguyên URL. Rich text cho email để giai đoạn sau (xem 3.3) |
 | 5 | Quyền cha `manage_shared_macros` | **Phải có cả quyền cha và quyền con.** Quan hệ này được đảm bảo khi tính quyền hiệu lực, nên gateway chỉ cần kiểm tra quyền con (xem 3.5) |
 
-**Tiến độ:** Giai đoạn 1 (backend) đã xong trên nhánh `feat/inbox-macros`.
+**Tiến độ:** Giai đoạn 1 (backend) và giai đoạn 2 (Settings UI) đã xong trên nhánh `feat/inbox-macros`.
 
 ## 1. Macros là gì
 
@@ -144,9 +144,21 @@ Cách làm:
   - Bỏ tick quyền cha thì các quyền con tự bỏ theo.
   - Tick quyền con thì quyền cha tự được tick.
 - Nhờ hai bước trên, ở **gateway chỉ cần kiểm tra quyền con** (bảng 3.6).
-- **Trang Settings › Macros** mở được nếu có `manage_shared_macros` hoặc `personal_macros`.
-  - Ai cũng xem được danh sách shared ở chế độ chỉ đọc.
+- **Trang Settings › Macros** mở được nếu có `manage_shared_macros` hoặc `personal_macros` (đã làm).
+  - Ai vào được trang thì cũng xem được danh sách shared ở chế độ chỉ đọc.
   - Các nút tạo, sửa, xoá chỉ hiện khi có quyền con tương ứng.
+
+**Ai quản lý macro:**
+- **Macro cá nhân** là công cụ riêng của từng agent: tự tạo, tự quản lý, không ai khác thấy (kể cả admin).
+- **Macro dùng chung** là câu trả lời chính thức của đội: Owner/Admin mặc định có toàn quyền; trưởng nhóm được cấp qua custom role; agent chỉ dùng.
+- Sau này: cho quản lý của team inbox (`InboxRole.MANAGER`) tự quản lý macro của team mình.
+
+**Phân quyền theo tab của trang Settings** (đã làm, vì route guard chỉ phân biệt theo đường dẫn còn tab nằm ở query `?tab=`):
+- `features/dashboard/settings/settings-nav.ts`: danh sách tab dùng chung và quyền theo tab. Tab không khai báo thì vẫn cần `settings:general` như trước, nên hành vi các tab khác không đổi.
+- `route-access.ts`: `/dashboard/settings` cho vào nếu có quyền của ít nhất một tab.
+- `SettingsTabGuard`: chặn tab không có quyền (kể cả gõ thẳng URL). Vào `/dashboard/settings` không kèm tab thì chuyển sang tab đầu tiên được phép.
+- Sidebar settings chỉ hiện tab được phép. Widget "Get set up" chỉ hiện cho người có `settings:general`. Nút Settings ở dashboard sidebar ẩn với người không mở được tab nào.
+- Nền này dùng lại được cho Tickets, SLAs và các tab dành cho trưởng nhóm sau này.
 
 ### 3.6 Endpoints
 
@@ -193,21 +205,22 @@ Service luôn kiểm tra thêm: `tenant_id` khớp với header, và với macro
 ### 4.1 Cấu trúc
 
 ```
-src/services/macro.service.ts                 # gọi API
-src/constants/permission-keys.ts              # thêm các key macro
+src/services/macro.service.ts                 # ✅ gọi API, kèm type Macro / MacroAction / MacroVariable
+src/constants/permission-keys.ts              # ✅ thêm các key macro
+src/constants/permission-dependencies.ts      # ✅ quan hệ cha/con, dùng cho role editor
 src/features/dashboard/macros/                # dùng chung cho settings và inbox
-  ├─ types.ts
-  ├─ hooks/use-macros.ts                      # fetch, cache danh sách theo tenant và inbox
-  ├─ editor/macro-variable-node.ts            # tiptap node: chip biến
-  ├─ editor/macro-body-editor.tsx             # editor nội dung có chip (không có định dạng)
-  └─ utils/render-macro.ts                    # parse token, thay biến bằng giá trị thật
+  ├─ hooks/use-macro-variables.ts             # ✅ tải danh sách biến (cache cả phiên)
+  ├─ hooks/use-macros.ts                      # (giai đoạn 3) danh sách cho composer theo inbox
+  ├─ editor/macro-variable-node.tsx           # ✅ tiptap node: chip biến, bấm để sửa fallback
+  ├─ editor/macro-body-editor.tsx             # ✅ editor nội dung có chip (không có định dạng)
+  └─ utils/macro-tokens.ts                    # ✅ parse token, body <-> tiptap doc, thay biến, preview
 src/features/dashboard/settings/components/macros/
-  ├─ macros-settings.tsx                      # danh sách, tab Shared/Personal, search, lọc theo inbox
-  ├─ macro-editor.tsx                         # form: tên, nội dung, phạm vi inbox, actions
-  └─ macro-action-row.tsx                     # chọn 1 action và params
+  ├─ macros-settings.tsx                      # ✅ danh sách, tab Dùng chung/Cá nhân, search, lọc theo inbox
+  ├─ macro-editor-modal.tsx                   # ✅ form: tên, nội dung, phạm vi inbox (giữ nguyên actions)
+  └─ macro-action-row.tsx                     # (giai đoạn 4) chọn 1 action và params
 src/features/dashboard/inbox/components/chat/
-  ├─ macro-picker.tsx                         # danh sách gợi ý, dùng chung cho nút và "/"
-  └─ extensions/MacroSlashSuggestion.ts       # bắt "/" trong EmailRichEditor (tiptap)
+  ├─ macro-picker.tsx                         # (giai đoạn 3) danh sách gợi ý, dùng chung cho nút và "/"
+  └─ extensions/MacroSlashSuggestion.ts       # (giai đoạn 3) bắt "/" trong EmailRichEditor (tiptap)
 ```
 
 Sửa thêm:
@@ -272,7 +285,7 @@ Vì sao điều phối ở frontend thay vì làm một endpoint `apply` ở bac
 ## 6. Các giai đoạn
 
 1. **Backend** ✅: model, phạm vi inbox, validate biến, API, rule ở gateway, phụ thuộc quyền ở membership-service.
-2. **Settings UI**: danh sách, editor có chip biến, chọn phạm vi inbox (lúc đầu chưa có action). Sửa role editor để xử lý quyền cha/con.
+2. **Settings UI** ✅: danh sách, editor có chip biến, chọn phạm vi inbox (lúc đầu chưa có action). Sửa role editor để xử lý quyền cha/con.
 3. **Composer**: picker, bắt `/` ở cả chat và email, thay biến, bỏ Quick replies hardcode.
 4. **Actions**: editor action trong settings, `pendingMacroActions` và chạy action sau khi gửi.
 5. **Mở rộng (sau)**:
