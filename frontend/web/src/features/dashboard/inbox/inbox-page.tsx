@@ -184,6 +184,8 @@ function InboxPageContent() {
         />
 
         <ChatStream
+          onAssignAgent={handleAssignAgent}
+          onChangeTeamInbox={handleChangeTeamInbox}
           selectedCard={selectedCard}
           selectedConvId={selectedConvId}
           selectedConversation={activeConversation}

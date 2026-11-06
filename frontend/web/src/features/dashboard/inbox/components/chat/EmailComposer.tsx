@@ -9,6 +9,8 @@ import { useEmailAttachments } from "@/features/dashboard/shared/email/use-email
 import { EmailAttachmentList } from "@/features/dashboard/shared/email/EmailAttachmentList";
 import { getPlainTextFromHtml } from "@/features/dashboard/shared/email/email-html-utils";
 import { useEditorMacroSlash } from "@/features/dashboard/macros/hooks/use-editor-macro-slash";
+import { useComposerMacroSession } from "@/features/dashboard/macros/hooks/use-composer-macro-session";
+import { MacroActionChips } from "@/features/dashboard/macros/components/macro-action-chips";
 import type { ComposerMacroProps } from "@/features/dashboard/macros/types";
 
 
@@ -110,7 +112,8 @@ export function EmailComposer({
     onSent,
     macro,
 }: EmailComposerProps) {
-    const macroSlash = useEditorMacroSlash(macro);
+    const macroSession = useComposerMacroSession(macro);
+    const macroSlash = useEditorMacroSlash(macro, macroSession.onMacroUsed);
     const {
         attachments,
         uploading,
@@ -226,6 +229,8 @@ export function EmailComposer({
             toast.success("Email sent successfully! ✉️");
             onCancelReply?.();
             onSent?.();
+            // Chỉ chạy action của macro khi email đã gửi thành công.
+            await macroSession.flushAfterSend();
         } catch (error) {
             console.error("[EmailComposer] send failed", error);
             toast.error(error instanceof Error ? error.message : "Failed to send email.");
@@ -320,6 +325,14 @@ export function EmailComposer({
                     onEditorReady={macroSlash.onEditorReady}
                 />
                 {macroSlash.picker}
+                {macro && (
+                    <MacroActionChips
+                        className="mt-2"
+                        actions={macroSession.pendingActions}
+                        describe={macro.describeAction}
+                        onRemove={macroSession.removeAction}
+                    />
+                )}
             </div>
 
             {/* Paste image hint */}

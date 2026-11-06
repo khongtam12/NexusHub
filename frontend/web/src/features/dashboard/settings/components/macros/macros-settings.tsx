@@ -187,7 +187,14 @@ export function MacrosSettings() {
             key: "name",
             render: (_, macro) => (
               <div className="min-w-0 max-w-[420px]">
-                <div className="font-medium text-slate-100">{macro.name}</div>
+                <div className="flex items-center gap-2 font-medium text-slate-100">
+                  {macro.name}
+                  {macro.actions.length > 0 && (
+                    <span className="rounded border border-violet-500/30 px-1 text-[10px] font-normal text-violet-300">
+                      +{macro.actions.length} action
+                    </span>
+                  )}
+                </div>
                 <div className="truncate text-xs text-slate-500">
                   {macro.body ? previewBody(macro.body, labels) : <em>Chỉ có action</em>}
                 </div>

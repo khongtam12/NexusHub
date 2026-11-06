@@ -5,9 +5,10 @@ import { Alert, Form, Input, Modal, Select, Spin } from "antd";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import type { TeamInboxItem } from "@/services/conversation.service";
-import { macroService, type Macro, type MacroVisibility } from "@/services/macro.service";
+import { macroService, type Macro, type MacroAction, type MacroVisibility } from "@/services/macro.service";
 import { MacroBodyEditor } from "@/features/dashboard/macros/editor/macro-body-editor";
 import { useMacroVariables } from "@/features/dashboard/macros/hooks/use-macro-variables";
+import { MacroActionEditor, isIncompleteAction } from "./macro-action-editor";
 
 /** Khớp với giới hạn ở MacroService (conversation-service). */
 const MAX_NAME_LENGTH = 100;
@@ -42,10 +43,11 @@ function MacroEditorDialog({ visibility, macro, teamInboxes, onClose, onSaved }:
   const { variables, loaded: variablesLoaded, error: variablesError } = useMacroVariables();
 
   const isShared = visibility === "SHARED";
-  const actions = macro?.actions ?? [];
+  const [actions, setActions] = useState<MacroAction[]>(macro?.actions ?? []);
+  const [showActionErrors, setShowActionErrors] = useState(false);
 
-  const validateBody = (value: string): string | null => {
-    if (!value.trim() && actions.length === 0) return "Nhập nội dung trả lời";
+  const validateBody = (value: string, currentActions: MacroAction[] = actions): string | null => {
+    if (!value.trim() && currentActions.length === 0) return "Nhập nội dung trả lời hoặc thêm ít nhất một action";
     if (value.length > MAX_BODY_LENGTH) return `Nội dung tối đa ${MAX_BODY_LENGTH} ký tự`;
     return null;
   };
@@ -53,12 +55,13 @@ function MacroEditorDialog({ visibility, macro, teamInboxes, onClose, onSaved }:
   const handleSubmit = async (values: FormValues) => {
     const error = validateBody(body);
     setBodyError(error);
-    if (error) return;
+    const incomplete = actions.some(isIncompleteAction);
+    setShowActionErrors(incomplete);
+    if (error || incomplete) return;
 
     const payload = {
       name: values.name.trim(),
       body: body.trim() ? body : null,
-      // Giai đoạn này chưa có editor action: giữ nguyên action đang có khi sửa.
       actions,
       inboxIds: isShared ? values.inboxIds ?? [] : [],
     };
@@ -117,7 +120,7 @@ function MacroEditorDialog({ visibility, macro, teamInboxes, onClose, onSaved }:
 
         <Form.Item
           label="Nội dung"
-          required
+          required={actions.length === 0}
           validateStatus={bodyError ? "error" : undefined}
           help={bodyError ?? undefined}
         >
@@ -155,13 +158,22 @@ function MacroEditorDialog({ visibility, macro, teamInboxes, onClose, onSaved }:
           </Form.Item>
         )}
 
-        {actions.length > 0 && (
-          <Alert
-            type="info"
-            showIcon
-            message={`Macro này có ${actions.length} action. Các action được giữ nguyên khi lưu.`}
+        <Form.Item
+          label="Action sau khi gửi"
+          extra="Chạy sau khi agent gửi tin có dùng macro. Macro không có nội dung thì action chạy ngay khi chọn."
+          validateStatus={showActionErrors ? "error" : undefined}
+          help={showActionErrors ? "Chọn giá trị cho các action còn trống" : undefined}
+        >
+          <MacroActionEditor
+            value={actions}
+            showErrors={showActionErrors}
+            onChange={(next) => {
+              setActions(next);
+              if (showActionErrors) setShowActionErrors(next.some(isIncompleteAction));
+              if (bodyError) setBodyError(validateBody(body, next));
+            }}
           />
-        )}
+        </Form.Item>
       </Form>
     </Modal>
   );

@@ -11,6 +11,8 @@ import { ConversationComposerRouter } from "./ConversationComposerRouter";
 import { useComposer } from "./hooks/use-composer";
 import { useComposerMacros } from "@/features/dashboard/macros/hooks/use-composer-macros";
 import { useMacroValues } from "@/features/dashboard/macros/hooks/use-macro-values";
+import { useMacroLookups } from "@/features/dashboard/macros/hooks/use-macro-lookups";
+import { useMacroRunner } from "@/features/dashboard/macros/hooks/use-macro-runner";
 import type { EmailReplyTarget } from "../../utils/email-reply-target";
 
 interface ChatStreamProps {
@@ -48,6 +50,9 @@ interface ChatStreamProps {
   emailReplyTarget?: EmailReplyTarget | null;
   onReplyEmailMessage?: (message: Message) => void;
   onCancelEmailReply?: () => void;
+  /** Handler có sẵn của inbox, dùng để chạy action "assign" / "chuyển team inbox" của macro. */
+  onAssignAgent?: (agentId: string | null) => Promise<boolean> | boolean | void;
+  onChangeTeamInbox?: (inboxId: string) => Promise<boolean> | boolean | void;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -138,6 +143,8 @@ export function ChatStream({
   emailReplyTarget,
   onReplyEmailMessage,
   onCancelEmailReply,
+  onAssignAgent,
+  onChangeTeamInbox,
 }: ChatStreamProps) {
   const isEmailConversation =
     selectedConversation?.channelType?.toUpperCase() === "EMAIL";
@@ -163,15 +170,24 @@ export function ChatStream({
   // Macros: danh sách theo team inbox của conversation và giá trị biến để chèn vào ô soạn tin.
   const composerMacros = useComposerMacros(selectedConversation?.inboxId);
   const macroValues = useMacroValues(selectedConversation);
+  const { describeAction } = useMacroLookups();
+  const runMacro = useMacroRunner({
+    conversationId: selectedConvId || null,
+    conversationStatus: selectedConversation?.status,
+    assignAgent: onAssignAgent,
+    changeInbox: onChangeTeamInbox,
+  });
   const macroProps = useMemo(
     () => ({
-      // Giai đoạn này chỉ chèn nội dung: macro chỉ có action chưa dùng được trong picker.
-      macros: composerMacros.macros.filter((m) => m.body?.trim()),
+      conversationId: selectedConvId || null,
+      macros: composerMacros.macros,
       loading: composerMacros.loading,
       values: macroValues,
       onOpen: composerMacros.ensureFresh,
+      run: runMacro,
+      describeAction,
     }),
-    [composerMacros.macros, composerMacros.loading, composerMacros.ensureFresh, macroValues],
+    [selectedConvId, composerMacros.macros, composerMacros.loading, composerMacros.ensureFresh, macroValues, runMacro, describeAction],
   );
 
   const handleReplyMessage = (message: Message) => {

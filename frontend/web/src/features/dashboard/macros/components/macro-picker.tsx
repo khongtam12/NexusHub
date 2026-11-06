@@ -1,7 +1,7 @@
 "use client";
 
 import type { CSSProperties } from "react";
-import type { Macro } from "@/services/macro.service";
+import type { Macro, MacroAction } from "@/services/macro.service";
 import { renderBody } from "../utils/macro-tokens";
 
 export const MANAGE_MACROS_HREF = "/dashboard/settings?tab=macros";
@@ -15,6 +15,8 @@ interface MacroPickerProps {
   values: Record<string, string>;
   onSelect: (macro: Macro) => void;
   onActiveChange: (index: number) => void;
+  /** Mô tả action, dùng cho macro chỉ có action. */
+  describeAction?: (action: MacroAction) => string;
   className?: string;
   style?: CSSProperties;
 }
@@ -28,6 +30,7 @@ export function MacroPicker({
   values,
   onSelect,
   onActiveChange,
+  describeAction,
   className = "",
   style,
 }: MacroPickerProps) {
@@ -61,7 +64,11 @@ export function MacroPicker({
           </div>
         ) : (
           items.map((macro, index) => {
-            const preview = renderBody(macro.body, values).replace(/\s+/g, " ").trim();
+            const actionCount = macro.actions?.length ?? 0;
+            const actionOnly = !macro.body?.trim();
+            const preview = actionOnly
+              ? (macro.actions ?? []).map((a) => describeAction?.(a) ?? a.type).join(" · ")
+              : renderBody(macro.body, values).replace(/\s+/g, " ").trim();
             return (
               <button
                 key={macro.id}
@@ -81,6 +88,17 @@ export function MacroPicker({
                     <span className="shrink-0 rounded border border-white/10 px-1 text-[10px] text-slate-400">
                       Cá nhân
                     </span>
+                  )}
+                  {actionOnly ? (
+                    <span className="ml-auto shrink-0 rounded border border-violet-500/30 bg-violet-500/10 px-1 text-[10px] text-violet-200">
+                      Áp dụng ngay
+                    </span>
+                  ) : (
+                    actionCount > 0 && (
+                      <span className="ml-auto shrink-0 rounded border border-violet-500/30 px-1 text-[10px] text-violet-300">
+                        +{actionCount} action
+                      </span>
+                    )
                   )}
                 </span>
                 <span className="truncate text-[11px] text-slate-400">{preview}</span>

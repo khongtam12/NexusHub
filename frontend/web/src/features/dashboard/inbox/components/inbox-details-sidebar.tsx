@@ -22,7 +22,7 @@ interface InboxDetailsSidebarProps {
   style?: React.CSSProperties;
   className?: string;
   onMouseDownResize?: (e: React.MouseEvent) => void;
-  onChangeTeamInbox?: (inboxId: string) => void | Promise<void>;
+  onChangeTeamInbox?: (inboxId: string) => void | Promise<unknown>;
   onSelectConversation?: (conversation: ConversationListItem) => void;
 }
 

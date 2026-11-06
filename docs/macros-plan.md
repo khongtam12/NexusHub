@@ -12,7 +12,7 @@
 | 4 | Định dạng nội dung | **Plain text, biến hiển thị dạng chip.** Không có định dạng (đậm, nghiêng, danh sách). Link để nguyên URL. Rich text cho email để giai đoạn sau (xem 3.3) |
 | 5 | Quyền cha `manage_shared_macros` | **Phải có cả quyền cha và quyền con.** Quan hệ này được đảm bảo khi tính quyền hiệu lực, nên gateway chỉ cần kiểm tra quyền con (xem 3.5) |
 
-**Tiến độ:** Giai đoạn 1 (backend), 2 (Settings UI) và 3 (composer) đã xong trên nhánh `feat/inbox-macros`.
+**Tiến độ:** Giai đoạn 1 (backend), 2 (Settings UI), 3 (composer) và 4 (actions) đã xong trên nhánh `feat/inbox-macros`.
 
 ## 1. Macros là gì
 
@@ -224,12 +224,22 @@ src/features/dashboard/macros/                # dùng chung cho settings và inb
 src/features/dashboard/settings/components/macros/
   ├─ macros-settings.tsx                      # ✅ danh sách, tab Dùng chung/Cá nhân, search, lọc theo inbox
   ├─ macro-editor-modal.tsx                   # ✅ form: tên, nội dung, phạm vi inbox (giữ nguyên actions)
-  └─ macro-action-row.tsx                     # (giai đoạn 4) chọn 1 action và params
+  └─ macro-action-editor.tsx                  # ✅ danh sách action: loại + giá trị, thêm/xoá
 src/features/dashboard/inbox/components/chat/
   ├─ MessageComposer.tsx                      # ✅ gõ "/" hoặc nút "/ Macro", bỏ Quick replies hardcode
   ├─ EmailComposer.tsx, EmailRichEditor.tsx   # ✅ gõ "/" trong email, nút "/ Macro"
   └─ chat-stream.tsx, ConversationComposerRouter.tsx  # ✅ truyền dữ liệu macro xuống composer
 ```
+
+Ghi chú giai đoạn 4:
+- File mới: `macros/utils/macro-actions.ts` (gộp, thứ tự chạy), `macros/hooks/use-macro-lookups.ts` (teammate, team inbox, tag và mô tả action), `macros/hooks/use-macro-runner.ts` (chạy action, ghi lượt dùng), `macros/hooks/use-composer-macro-session.ts` (action chờ gửi theo hội thoại), `macros/components/macro-action-chips.tsx`, `inbox/utils/resolve-conversation.ts` (dùng chung với nút Resolve).
+- Thứ tự chạy cố định: gắn tag, chuyển team inbox, assign, đóng hội thoại. Chèn nhiều macro thì action được gộp: assign / chuyển inbox / đóng hội thoại lấy theo macro chèn sau, tag cộng dồn không trùng.
+- Action chạy qua handler có sẵn của inbox (`handleAssignAgent`, `handleChangeTeamInbox` giờ trả về thành công/thất bại) nên danh sách hội thoại tự cập nhật; action lỗi báo riêng, không chặn action khác.
+- `handleSendMessage` trả `true`/`false`; gửi thất bại thì action vẫn được giữ. Email chạy action sau khi gửi thành công.
+- Đổi hội thoại thì bỏ hẳn action đang chờ (quay lại cũng không khôi phục). Lưu ý có sẵn từ trước: nội dung đang soạn (`replyText`) không lưu theo từng hội thoại.
+- Panel Topics ở sidebar tự tải lại khi macro gắn tag.
+- Lượt dùng được ghi khi gửi tin có macro (kể cả macro không có action) và khi áp dụng macro chỉ có action.
+- Đã thử trên trình duyệt với runner giả (không gọi API thật): 11 tình huống, chạy 3 lần đều pass.
 
 Ghi chú giai đoạn 3:
 - Email dùng `@tiptap/suggestion` (thư viện lo bật/tắt, Esc, ghi nhớ đã đóng, trạng thái IME); `findSuggestionMatch` gọi `findSlashQuery` nên chat và email nhận diện "/" giống hệt nhau. Picker do React hiển thị, không dùng popup của thư viện.
@@ -302,7 +312,7 @@ Vì sao điều phối ở frontend thay vì làm một endpoint `apply` ở bac
 1. **Backend** ✅: model, phạm vi inbox, validate biến, API, rule ở gateway, phụ thuộc quyền ở membership-service.
 2. **Settings UI** ✅: danh sách, editor có chip biến, chọn phạm vi inbox (lúc đầu chưa có action). Sửa role editor để xử lý quyền cha/con.
 3. **Composer** ✅: picker, bắt `/` ở cả chat và email, thay biến, bỏ Quick replies hardcode.
-4. **Actions**: editor action trong settings, `pendingMacroActions` và chạy action sau khi gửi.
+4. **Actions** ✅: editor action trong settings, action chờ gửi (chip), chạy action sau khi gửi, macro chỉ có action chạy ngay, ghi nhận lượt dùng.
 5. **Mở rộng (sau)**:
    - Rich text cho email: thêm `body_html`, sanitize ở server (jsoup), sinh bản text cho kênh chat.
    - Định dạng riêng theo kênh, ví dụ Telegram hỗ trợ `parse_mode=HTML` với `b, i, u, s, a` (làm trong channel-service).

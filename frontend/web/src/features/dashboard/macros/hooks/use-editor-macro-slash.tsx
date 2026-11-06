@@ -10,7 +10,15 @@ import type { ComposerMacroProps } from "../types";
 import { renderBody } from "../utils/macro-tokens";
 import { useSlashPicker } from "./use-slash-picker";
 
-const EMPTY_MACROS: ComposerMacroProps = { macros: [], loading: false, values: {}, onOpen: () => {} };
+const EMPTY_MACROS: ComposerMacroProps = {
+  conversationId: null,
+  macros: [],
+  loading: false,
+  values: {},
+  onOpen: () => {},
+  run: async () => {},
+  describeAction: (action) => action.type,
+};
 
 interface SlashHandlers {
   change: (state: MacroSlashState | null) => void;
@@ -38,7 +46,11 @@ class SlashBridge {
  * Gõ "/" để chèn macro trong editor tiptap (email composer).
  * Trả về extension cần thêm vào editor, callback nhận editor, picker để render và hàm mở picker từ nút.
  */
-export function useEditorMacroSlash(macro: ComposerMacroProps | undefined) {
+export function useEditorMacroSlash(
+  macro: ComposerMacroProps | undefined,
+  /** Gọi sau khi một macro được chọn (để giữ action chờ gửi, hoặc chạy ngay nếu chỉ có action). */
+  onMacroUsed?: (macro: Macro) => void,
+) {
   const config = macro ?? EMPTY_MACROS;
   const slash = useSlashPicker(config.macros);
   const [coords, setCoords] = useState<{ left: number; top: number } | null>(null);
@@ -59,8 +71,9 @@ export function useEditorMacroSlash(macro: ComposerMacroProps | undefined) {
           : lines.map((line) => (line ? { type: "paragraph", content: [{ type: "text", text: line }] } : { type: "paragraph" }));
       editor.chain().focus().insertContentAt({ from: range.from, to: range.to }, content).run();
       slash.close();
+      onMacroUsed?.(selected);
     },
-    [slash, config.values],
+    [slash, config.values, onMacroUsed],
   );
 
   // Extension được tạo một lần cùng editor; bridge chuyển sự kiện tới handler mới nhất của React.
@@ -128,6 +141,7 @@ export function useEditorMacroSlash(macro: ComposerMacroProps | undefined) {
             values={config.values}
             onSelect={insertMacro}
             onActiveChange={slash.setActiveIndex}
+            describeAction={config.describeAction}
           />,
           document.body,
         )

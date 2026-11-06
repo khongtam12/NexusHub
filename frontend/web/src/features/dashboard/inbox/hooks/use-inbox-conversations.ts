@@ -223,8 +223,9 @@ export function useInboxConversations({
     }
   }, [isLoadingMoreConvs, convHasMore, convPage, currentAgentId, tenantId, inboxCategory]);
 
-  const handleAssignAgent = useCallback(async (targetAgentId: string | null) => {
-    if (!selectedConvId) return;
+  /** Trả true nếu assign thành công. */
+  const handleAssignAgent = useCallback(async (targetAgentId: string | null): Promise<boolean> => {
+    if (!selectedConvId) return false;
     const currentConv = realConversations.find(c => c.id === selectedConvId);
     const version = currentConv?.version;
 
@@ -245,17 +246,21 @@ export function useInboxConversations({
         );
         setRealtimeRefreshKey((prev) => prev + 1);
         toast.success("Conversation assignment updated successfully!");
+        return true;
       }
+      return false;
     } catch (err: any) {
       const errMsg = err?.data?.message || err?.message || "This conversation has already been taken by another teammate.";
       toast.error(errMsg);
       // Buộc refresh lại danh sách để đồng bộ trạng thái mới nhất từ server
       setRealtimeRefreshKey((prev) => prev + 1);
+      return false;
     }
   }, [selectedConvId, inboxView, currentAgentId, realConversations]);
 
-  const handleChangeTeamInbox = useCallback(async (targetInboxId: string) => {
-    if (!selectedConvId) return;
+  /** Trả true nếu đổi team inbox thành công. */
+  const handleChangeTeamInbox = useCallback(async (targetInboxId: string): Promise<boolean> => {
+    if (!selectedConvId) return false;
     const updated = await conversationService.changeConversationInbox(selectedConvId, targetInboxId);
     if (updated) {
       setRealConversations((prev) => {
@@ -275,6 +280,7 @@ export function useInboxConversations({
       setSelectedConversation(updated);
       setRealtimeRefreshKey((prev) => prev + 1);
     }
+    return !!updated;
   }, [selectedConvId, inboxView, currentAgentId]);
 
   return {

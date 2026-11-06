@@ -217,10 +217,11 @@ export function useInboxMessages({
     return list;
   }, [messages]);
 
-  const handleSendMessage = useCallback(async (filesToSend?: File[], options?: SendMessageOptions) => {
+  /** Trả true khi gửi thành công, false nếu dừng giữa chừng (lỗi upload, lỗi tự assign...). */
+  const handleSendMessage = useCallback(async (filesToSend?: File[], options?: SendMessageOptions): Promise<boolean> => {
     const hasFiles = filesToSend && filesToSend.length > 0;
-    if (!replyText.trim() && !hasFiles) return;
-    if (!selectedConvId) return;
+    if (!replyText.trim() && !hasFiles) return false;
+    if (!selectedConvId) return false;
 
     const textToSend = replyText.trim();
     setReplyText("");
@@ -278,7 +279,7 @@ export function useInboxMessages({
           console.error("Failed to sync conversation status:", syncErr);
         }
 
-        return;
+        return false;
       }
 
 
@@ -305,7 +306,7 @@ export function useInboxMessages({
       } catch (err) {
         console.error("Failed to upload files to S3:", err);
         alert("File upload failed! One or more files could not be uploaded to S3. Please check the Storage Service.");
-        return;
+        return false;
       }
     }
 
@@ -398,6 +399,7 @@ export function useInboxMessages({
         ...prevList,
       ];
     });
+    return true;
   }, [replyText, selectedConvId, user, replyingToMessage, selectedConversation, setRealConversations]);
 
   const handleToggleReaction = useCallback(async (messageId: string, emoji: string) => {

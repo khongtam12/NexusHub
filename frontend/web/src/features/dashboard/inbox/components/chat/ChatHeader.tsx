@@ -1,7 +1,7 @@
 "use client";
 
-import { ConversationDetailItem, conversationService } from "@/services/conversation.service";
-import { messageService } from "@/services/message.service";
+import { ConversationDetailItem } from "@/services/conversation.service";
+import { resolveConversation } from "../../utils/resolve-conversation";
 import { Button } from "antd";
 import { Avatar } from "@/components/ui/avatar";
 
@@ -97,20 +97,7 @@ export function ChatHeader({
               className="bg-emerald-600 hover:bg-emerald-500 border-none text-xs font-semibold rounded-lg h-8 px-3.5 m-auto"
               onClick={async () => {
                 try {
-                  await conversationService.updateConversationStatus(
-                    selectedConvId,
-                    "RESOLVED"
-                  );
-                  await messageService.sendMessage({
-                    conversation_id: selectedConvId,
-                    direction: "INTERNAL",
-                    sender_type: "SYSTEM",
-                    sender_id: "system",
-                    content: "Conversation was closed by an agent",
-                    message_type: "SYSTEM",
-                    delivery_status: "SENT",
-                    is_internal: true,
-                  });
+                  await resolveConversation(selectedConvId);
                 } catch (err) {
                   console.error("Failed to resolve conversation:", err);
                 }

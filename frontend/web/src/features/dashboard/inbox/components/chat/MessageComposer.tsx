@@ -6,6 +6,8 @@ import { Theme, EmojiStyle, EmojiClickData } from "emoji-picker-react";
 import { Message } from "@/services/message.service";
 import type { Macro } from "@/services/macro.service";
 import { MacroPicker } from "@/features/dashboard/macros/components/macro-picker";
+import { MacroActionChips } from "@/features/dashboard/macros/components/macro-action-chips";
+import { useComposerMacroSession } from "@/features/dashboard/macros/hooks/use-composer-macro-session";
 import type { ComposerMacroProps } from "@/features/dashboard/macros/types";
 import { useSlashPicker } from "@/features/dashboard/macros/hooks/use-slash-picker";
 import { findSlashQuery } from "@/features/dashboard/macros/utils/macro-slash";
@@ -46,7 +48,8 @@ interface MessageComposerProps {
   updateMentionState: (text: string, cursorPos: number) => void;
   handleMentionSelect: (agent: MentionableAgent) => void;
   handleSelectEmoji: (emoji: string) => void;
-  handleSend: () => void;
+  /** Trả false nếu gửi thất bại (khi đó action của macro chưa chạy). */
+  handleSend: () => Promise<boolean | void> | void;
   handleLocalTyping: () => void;
   // Reply
   replyingToMessage?: Message | null;
@@ -90,6 +93,20 @@ export function MessageComposer({
 }: MessageComposerProps) {
   const slash = useSlashPicker(macro.macros);
   const { onOpen: onMacroPickerOpen } = macro;
+  const macroSession = useComposerMacroSession(macro);
+
+  /** Gửi tin; thành công thì chạy action của macro đã chèn và ghi nhận lượt dùng. */
+  const sendMessage = async () => {
+    let sent: boolean | void;
+    try {
+      sent = await handleSend();
+    } catch (err) {
+      console.error("Failed to send message", err);
+      return;
+    }
+    if (sent === false) return;
+    await macroSession.flushAfterSend();
+  };
 
   useEffect(() => {
     if (slash.visible) onMacroPickerOpen();
@@ -114,7 +131,10 @@ export function MessageComposer({
     slash.update(match ? { from: match.start, to: cursor, query: match.query } : null);
   };
 
-  /** Thay đoạn "/từ-khoá" bằng nội dung macro đã thay biến. Tin nhắn chưa được gửi. */
+  /**
+   * Thay đoạn "/từ-khoá" bằng nội dung macro đã thay biến (tin nhắn chưa được gửi).
+   * Macro chỉ có action thì chỉ xoá "/từ-khoá" và chạy action ngay.
+   */
   const insertMacro = (selected: Macro) => {
     const range = slash.range;
     if (!range) return;
@@ -125,6 +145,7 @@ export function MessageComposer({
     slash.close();
     setShowMentionPicker(false);
     setMentionRange(null);
+    macroSession.onMacroUsed(selected);
   };
 
   /** Nút macro trên toolbar: chèn "/" tại con trỏ để mở picker (dùng chung luồng với gõ tay). */
@@ -227,6 +248,14 @@ export function MessageComposer({
             </span>
           </div>
         )}
+
+        {/* Action của macro sẽ chạy sau khi gửi */}
+        <MacroActionChips
+          className="mb-2"
+          actions={macroSession.pendingActions}
+          describe={macro.describeAction}
+          onRemove={macroSession.removeAction}
+        />
 
         {/* Selected Files Preview Badges */}
         {currentFiles.length > 0 && (
@@ -335,7 +364,7 @@ export function MessageComposer({
 
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                handleSend();
+                void sendMessage();
               }
             }}
             onPaste={handlePaste}
@@ -365,6 +394,7 @@ export function MessageComposer({
               values={macro.values}
               onSelect={insertMacro}
               onActiveChange={slash.setActiveIndex}
+              describeAction={macro.describeAction}
             />
           )}
         </div>
@@ -406,7 +436,7 @@ export function MessageComposer({
           </div>
 
           <button
-            onClick={handleSend}
+            onClick={() => void sendMessage()}
             disabled={!replyText.trim() && currentFiles.length === 0}
             className={[
               "h-7 px-3.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer active:scale-95 shadow-sm",

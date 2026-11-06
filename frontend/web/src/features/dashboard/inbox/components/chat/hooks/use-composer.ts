@@ -7,10 +7,11 @@ interface UseComposerOptions {
   selectedConvId: string;
   replyText: string;
   onChangeReplyText: (text: string) => void;
+  /** Trả false nếu gửi thất bại. */
   onSendMessage: (
     files?: File[],
     options?: { isInternal?: boolean; mentionedAgentIds?: string[] }
-  ) => void;
+  ) => void | Promise<boolean | void>;
   externalSelectedFiles?: File[];
   externalOnSelectFiles?: (files: File[]) => void;
   tenantId?: string;
@@ -239,7 +240,7 @@ export function useComposer({
       return agent && replyText.includes(`@${agent.name}`);
     });
 
-    onSendMessage(currentFiles, {
+    const result = onSendMessage(currentFiles, {
       isInternal: activeMentionIds.length > 0,
       mentionedAgentIds: activeMentionIds,
     });
@@ -251,6 +252,7 @@ export function useComposer({
     setMentionActiveIndex(0);
     setSelectedMentionIds([]);
     if (fileInputRef.current) fileInputRef.current.value = "";
+    return result;
   };
 
   return {
