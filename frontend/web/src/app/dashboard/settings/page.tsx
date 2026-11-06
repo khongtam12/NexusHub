@@ -14,6 +14,7 @@ import { OfficeHoursSettings } from "@/features/dashboard/settings/components/in
 import { SecuritySettings } from "@/features/dashboard/settings/components/security/security-settings";
 import { WorkspaceOwnersSettings } from "@/features/dashboard/settings/components/workspace-owners/workspace-owners-settings";
 import { MacrosSettings } from "@/features/dashboard/settings/components/macros/macros-settings";
+import { SlasSettings } from "@/features/dashboard/settings/components/slas/slas-settings";
 import { SettingsTabGuard } from "@/features/dashboard/settings/components/settings-tab-guard";
 
 
@@ -77,6 +78,9 @@ function renderSettingsTab(tab: string) {
   }
   if (tab === "macros") {
     return <MacrosSettings />;
+  }
+  if (tab === "slas") {
+    return <SlasSettings />;
   }
 
   if (tab === "tags") {

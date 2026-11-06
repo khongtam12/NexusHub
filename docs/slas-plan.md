@@ -15,7 +15,7 @@
 | 7 | Ai quản lý SLA policy | **Người có `settings:general`** (Owner/Admin mặc định; custom role được cấp quyền này cũng quản lý được) |
 | 8 | Thông báo khi trễ hạn | **Không làm trong MVP**, để giai đoạn mở rộng |
 
-**Tiến độ:** Giai đoạn 1 (backend lõi) đã xong trên nhánh `feat/inbox-macros`.
+**Tiến độ:** Giai đoạn 1 (backend lõi) và 2 (Settings › SLAs) đã xong trên nhánh `feat/inbox-macros`.
 
 ## 1. SLA là gì
 
@@ -140,10 +140,18 @@ Trường hợp biên:
 - **View SLA Warning**: gọi API thật thay cho dữ liệu hiện tại.
 - Realtime: cập nhật SLA từ sự kiện `conversation.updated`.
 
+### 5.1 Ghi chú khi hiện thực giai đoạn 2
+
+- File: `services/sla.service.ts`, `features/dashboard/slas/utils/sla-duration.ts` (đổi phút sang giá trị + đơn vị và ngược lại, hiển thị "1 giờ 30 phút"), `settings/components/slas/` (`slas-settings.tsx`, `sla-policy-modal.tsx`, `sla-target-field.tsx`).
+- Danh sách: policy mặc định lên đầu, nhãn "Mặc định" / "Giờ làm việc", phạm vi team inbox, mục tiêu, công tắc bật/tắt ngay trên bảng, sửa, xoá. Cảnh báo khi chưa có policy mặc định đang bật.
+- Modal: chọn "Mặc định của workspace" hoặc "Team inbox cụ thể"; team inbox đã thuộc policy khác hiện nhưng bị khoá; mỗi mục tiêu bật/tắt riêng với giá trị + đơn vị (phút/giờ/ngày, 1 phút tới 365 ngày); lỗi ở các trường hiện cùng lúc khi bấm lưu; khi sửa có cảnh báo thay đổi chỉ áp dụng cho hội thoại gắn SLA từ bây giờ.
+- Tạo mới mặc định bật FRT 1 giờ và TTR 1 ngày; nếu workspace chưa có policy mặc định thì modal chọn sẵn "Mặc định của workspace".
+- Đã thử trên trình duyệt bằng component thật, API giả lập qua Playwright (`page.route`): 8 tình huống, chạy 3 lần đều pass; kiểm tra cả payload gửi lên và header `X-Tenant-Id`.
+
 ## 6. Các giai đoạn
 
 1. **Backend lõi** ✅: model, CRUD policy, `BusinessHoursCalculator` (có test), `SlaClockService` móc vào luồng đổi trạng thái và tin nhắn, job trễ hạn, gateway.
-2. **Settings › SLAs**: quản lý policy.
+2. **Settings › SLAs** ✅: quản lý policy.
 3. **Inbox**: badge trong danh sách, mục SLA ở sidebar, gỡ SLA, view SLA Warning và bộ đếm thật, realtime.
 4. **Mở rộng (sau)**: thông báo khi sắp trễ hoặc trễ (notification-service), báo cáo tỉ lệ đạt SLA trong Reports, SLA theo priority khi hệ thống có priority, điều kiện áp dụng theo kênh hoặc tag.
 
