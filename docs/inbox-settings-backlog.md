@@ -17,6 +17,11 @@
 - [x] Tab Copilot: giữ nguyên (tính năng do thành viên khác làm), chỉ thêm comment đánh dấu WIP
 - [x] Xoá prop `selectedCard` không dùng trong `InboxDetailsSidebar`
 - [x] Gắn badge "Coming soon" cho các mục settings chưa có: Multilingual, 6 channel chưa hỗ trợ, Macros, Tickets, SLAs, và các group Subscription / AI & Automation / Integrations
+- [ ] **Bảo mật tenant (đã hoãn, quyết định ngày 2026-11-06 vì sửa sẽ đụng nhiều phần cốt lõi):** gateway chỉ xác thực membership theo header `X-Tenant-Id`; tenant trên URL chỉ được đối chiếu với header khi path nằm trong `URL_TENANT_PATTERNS` (không có `/conversations/...`), còn tenant trên query/body không bao giờ được đối chiếu. Nhiều endpoint của conversation-service lại dùng tenant do client gửi:
+  - Đọc: `/conversations/tenant/{tenantId}/active|resolved|spam|unassigned`, `/conversations/unassigned?tenantId=`, `/conversations/inbox/{inboxId}?tenantId=`, `/conversations/mentions?tenantId=`, `/email/templates?tenantId=`, `/email/auto-reply-rules?tenantId=`, `/team-inboxes/{inboxId}/members`.
+  - **Ghi:** tạo/sửa email template và auto-reply rule dùng `tenantId` trong body để kiểm tra quyền sở hữu, nên người của workspace khác có thể tạo/sửa mẫu email tự động trả lời của workspace nạn nhân.
+  - Điều kiện khai thác: có tài khoản và workspace riêng (tự đăng ký được) và biết tenant id nạn nhân (lộ qua URL công khai `/help/{tenantId}`). Code mới (SLA Warning, Macros, SLA, Tickets) đã lấy tenant từ header.
+  - Hướng sửa: gateway thêm pattern `/api/v1/conversations/tenant/{tenantId}/**` và chặn query `tenantId` khác header; service dùng tenant từ header thay vì body/query. Ngoài ra `rbac.enforcement.mode` mặc định là `shadow` (chỉ ghi log) ở dev và `docker-compose.yml`, chỉ `docker-compose.prod.yml` bật `enforce`.
 
 ## P1: Macros ✅
 
@@ -40,6 +45,8 @@ Lý do: UI inbox đã có sẵn view "SLA Warning" nhưng chưa có logic phía 
 - [ ] Mở rộng (sau): thông báo khi trễ hạn, báo cáo tỉ lệ đạt SLA, SLA theo priority
 
 ## P3: Tickets
+
+Kế hoạch chi tiết: [tickets-plan.md](./tickets-plan.md)
 
 Lý do để sau: module lớn nhất, nên làm sau khi có SLA để áp SLA cho ticket luôn. Đã có sẵn cờ `convertToTickets` / `defaultTicketType` trong cấu hình kênh email.
 
