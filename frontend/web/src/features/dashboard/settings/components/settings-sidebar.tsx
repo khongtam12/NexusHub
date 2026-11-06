@@ -10,12 +10,24 @@ interface SidebarItem {
   name: string;
   tabKey: string;
   icon?: string;
+  /** Chưa có trang cấu hình — hiển thị badge "Coming soon" */
+  comingSoon?: boolean;
 }
 
 interface SidebarGroup {
   name: string;
   iconName?: string;
   items?: SidebarItem[];
+  /** Cả nhóm chưa có tính năng — hiển thị badge "Coming soon" */
+  comingSoon?: boolean;
+}
+
+function ComingSoonBadge() {
+  return (
+    <span className="ml-auto shrink-0 rounded-md border border-orange-500/20 bg-orange-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-orange-400">
+      Coming soon
+    </span>
+  );
 }
 
 export function SettingsSidebar() {
@@ -69,37 +81,37 @@ export function SettingsSidebar() {
         { id: "hours", name: "Office hours", tabKey: "hours", icon: "hours" },
         { id: "brands", name: "Brands", tabKey: "brands", icon: "brands" },
         { id: "security", name: "Security", tabKey: "security", icon: "security" },
-        { id: "multilingual", name: "Multilingual", tabKey: "multilingual", icon: "multilingual" },
+        { id: "multilingual", name: "Multilingual", tabKey: "multilingual", icon: "multilingual", comingSoon: true },
 
       ],
     },
-    { name: "Subscription" },
+    { name: "Subscription", comingSoon: true },
     {
       name: "Channels", items: [
         { id: "web-widget", name: "Web Widget", tabKey: "web-widget" },
         { id: "email", name: "Email", tabKey: "email" },
-        { id: "whatsapp", name: "WhatsApp", tabKey: "whatsapp" },
+        { id: "whatsapp", name: "WhatsApp", tabKey: "whatsapp", comingSoon: true },
         { id: "facebook", name: "Facebook", tabKey: "facebook" },
-        { id: "instagram", name: "Instagram", tabKey: "instagram" },
+        { id: "instagram", name: "Instagram", tabKey: "instagram", comingSoon: true },
         { id: "telegram", name: "Telegram", tabKey: "telegram" },
-        { id: "viber", name: "Viber", tabKey: "viber" },
-        { id: "tiktok", name: "TikTok", tabKey: "tiktok" },
-        { id: "line", name: "Line", tabKey: "line" },
-        { id: "wechat", name: "WeChat", tabKey: "wechat" },
+        { id: "viber", name: "Viber", tabKey: "viber", comingSoon: true },
+        { id: "tiktok", name: "TikTok", tabKey: "tiktok", comingSoon: true },
+        { id: "line", name: "Line", tabKey: "line", comingSoon: true },
+        { id: "wechat", name: "WeChat", tabKey: "wechat", comingSoon: true },
       ]
     },
 
     {
       name: "Inbox", items: [
         { id: "team-inbox", name: "Team Inboxes", tabKey: "team-inbox" },
-        { id: "assignments", name: "Assignmets", tabKey: "assignments" },
-        { id: "macros", name: "Macros", tabKey: "macros" },
-        { id: "tickets", name: "Tickets", tabKey: "tickets" },
-        { id: "slas", name: "SLAs", tabKey: "slas" }
+        { id: "assignments", name: "Assignments", tabKey: "assignments" },
+        { id: "macros", name: "Macros", tabKey: "macros", comingSoon: true },
+        { id: "tickets", name: "Tickets", tabKey: "tickets", comingSoon: true },
+        { id: "slas", name: "SLAs", tabKey: "slas", comingSoon: true }
       ]
     },
-    { name: "AI & Automation" },
-    { name: "Integrations" },
+    { name: "AI & Automation", comingSoon: true },
+    { name: "Integrations", comingSoon: true },
     {
       name: "Data", items: [
         { id: "tags", name: "Tags", tabKey: "tags" },
@@ -141,7 +153,9 @@ export function SettingsSidebar() {
                 className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-[14px] font-semibold  hover:bg-white/5 hover:text-white transition"
               >
                 <span>{group.name}</span>
-                <span className="">
+                {group.comingSoon && <ComingSoonBadge />}
+                {hasItems && (
+                <span className="ml-2">
                   <svg
                     viewBox="0 0 24 24"
                     fill="none"
@@ -157,6 +171,7 @@ export function SettingsSidebar() {
                     <polyline points="9 18 15 12 9 6" />
                   </svg>
                 </span>
+                )}
               </button>
 
               {/* Group Items Accordion */}
@@ -186,6 +201,7 @@ export function SettingsSidebar() {
                           </span>
                         )}
                         <span>{item.name}</span>
+                        {item.comingSoon && <ComingSoonBadge />}
                       </Link>
                     );
                   })}

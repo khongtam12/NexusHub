@@ -15,7 +15,6 @@ import { InboxUserNotes } from "./details/inbox-user-notes";
 interface InboxDetailsSidebarProps {
   detailsTab: "details" | "copilot";
   onSelectTab: (tab: "details" | "copilot") => void;
-  selectedCard: string;
   selectedConversation: ConversationDetailItem | null;
   currentUserId?: string;
   tenantId?: string;
@@ -30,7 +29,6 @@ interface InboxDetailsSidebarProps {
 export function InboxDetailsSidebar({
   detailsTab,
   onSelectTab,
-  selectedCard,
   selectedConversation,
   currentUserId,
   tenantId,
@@ -539,7 +537,11 @@ export function InboxDetailsSidebar({
           )}
         </div>
       ) : (
-        /* Copilot Tab Content */
+        /*
+         * Copilot Tab Content — WIP, tính năng do thành viên khác phụ trách.
+         * Hiện chưa nối backend (ai-service) và header chưa có nút chuyển sang tab "copilot".
+         * Không xoá / chỉnh sửa phần này khi chưa trao đổi với người phụ trách.
+         */
         <div className="p-3.5 text-xs space-y-3">
           <div className="rounded-xl bg-gradient-to-r from-sky-500/10 to-indigo-500/10 border border-sky-500/20 p-3 leading-normal">
             <span className="font-bold text-sky-400 block mb-1">AI Copilot Active</span>

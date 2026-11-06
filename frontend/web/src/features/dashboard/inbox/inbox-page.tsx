@@ -221,7 +221,6 @@ function InboxPageContent() {
         <InboxDetailsSidebar
           detailsTab={detailsTab}
           onSelectTab={setDetailsTab}
-          selectedCard={selectedCard}
           selectedConversation={activeConversation}
           currentUserId={user?.id || currentAgentId}
           tenantId={tenantId}
