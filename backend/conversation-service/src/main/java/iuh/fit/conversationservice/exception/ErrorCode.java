@@ -45,6 +45,22 @@ public enum ErrorCode {
     SLA_POLICY_SCOPE_REQUIRED(1038, "SLA policy phải là mặc định hoặc gắn với ít nhất một team inbox"),
     CONVERSATION_SLA_NOT_FOUND(1039, "Hội thoại không có SLA", HttpStatus.NOT_FOUND),
     TENANT_ACCESS_DENIED(1040, "Không có quyền truy cập dữ liệu của workspace này", HttpStatus.FORBIDDEN),
+    TICKET_TYPE_NOT_FOUND(1041, "Loại ticket không tồn tại", HttpStatus.NOT_FOUND),
+    TICKET_TYPE_NAME_REQUIRED(1042, "Tên loại ticket không được để trống"),
+    TICKET_TYPE_NAME_TOO_LONG(1043, "Tên loại ticket tối đa 100 ký tự"),
+    TICKET_TYPE_NAME_DUPLICATED(1044, "Tên loại ticket đã tồn tại", HttpStatus.CONFLICT),
+    TICKET_TYPE_INVALID(1045, "Icon tối đa 16 ký tự, mô tả tối đa 500 ký tự"),
+    TICKET_FIELD_INVALID(1046, "Trường tuỳ chỉnh không hợp lệ (tên 1-100 ký tự, không trùng; trường chọn cần 1-50 lựa chọn; tối đa 30 trường)"),
+    TICKET_FIELD_TYPE_CHANGED(1047, "Không đổi được kiểu của trường đã có; hãy xoá trường và thêm trường mới"),
+    TICKET_TYPE_IN_USE(1048, "Loại ticket đang được dùng; hãy tắt loại này thay vì xoá", HttpStatus.CONFLICT),
+    TICKET_TYPE_INACTIVE(1049, "Loại ticket đã bị tắt"),
+    TICKET_NOT_FOUND(1050, "Ticket không tồn tại", HttpStatus.NOT_FOUND),
+    TICKET_ALREADY_EXISTS(1051, "Hội thoại này đã là ticket", HttpStatus.CONFLICT),
+    TICKET_TITLE_REQUIRED(1052, "Tiêu đề ticket không được để trống"),
+    TICKET_TITLE_TOO_LONG(1053, "Tiêu đề ticket tối đa 200 ký tự"),
+    TICKET_DESCRIPTION_TOO_LONG(1054, "Mô tả ticket tối đa 5000 ký tự"),
+    TICKET_FIELD_VALUE_INVALID(1055, "Giá trị trường tuỳ chỉnh không hợp lệ"),
+    TICKET_REQUIRED_FIELDS_MISSING(1056, "Chưa điền đủ các trường bắt buộc của loại ticket"),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

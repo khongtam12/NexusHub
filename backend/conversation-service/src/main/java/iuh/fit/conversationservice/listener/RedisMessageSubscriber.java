@@ -11,6 +11,7 @@ import iuh.fit.conversationservice.repository.ConversationRepository;
 import iuh.fit.conversationservice.service.ConversationMetricsService;
 import iuh.fit.conversationservice.service.ConversationTransitionRecorder;
 import iuh.fit.conversationservice.service.SlaClockService;
+import iuh.fit.conversationservice.service.TicketAutomationService;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
@@ -32,6 +33,7 @@ public class RedisMessageSubscriber implements MessageListener {
     private final ConversationTransitionRecorder transitionRecorder;
     private final ConversationMetricsService metricsService;
     private final SlaClockService slaClockService;
+    private final TicketAutomationService ticketAutomationService;
 
     // @Value("${app.timezone:Asia/Ho_Chi_Minh}")
     // private String appTimezone;
@@ -40,12 +42,14 @@ public class RedisMessageSubscriber implements MessageListener {
             ConversationMentionRepository conversationMentionRepository,
             ConversationTransitionRecorder transitionRecorder,
             ConversationMetricsService metricsService,
-            SlaClockService slaClockService) {
+            SlaClockService slaClockService,
+            TicketAutomationService ticketAutomationService) {
         this.conversationRepository = conversationRepository;
         this.conversationMentionRepository = conversationMentionRepository;
         this.transitionRecorder = transitionRecorder;
         this.metricsService = metricsService;
         this.slaClockService = slaClockService;
+        this.ticketAutomationService = ticketAutomationService;
     }
 
     @Override
@@ -115,6 +119,11 @@ public class RedisMessageSubscriber implements MessageListener {
                                 event.getSentAt());
                     } catch (Exception e) {
                         log.error("Failed to update SLA for conversationId={}", event.getConversationId(), e);
+                    }
+                    try {
+                        ticketAutomationService.onMessage(saved, event.getSenderType(), event.getSenderId());
+                    } catch (Exception e) {
+                        log.error("Failed to update ticket for conversationId={}", event.getConversationId(), e);
                     }
                     log.info("Successfully updated lastMessage for conversationId={}", event.getConversationId());
                 }

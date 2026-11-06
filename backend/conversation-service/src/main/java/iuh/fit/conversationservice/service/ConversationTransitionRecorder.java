@@ -20,6 +20,7 @@ public class ConversationTransitionRecorder {
     private final ConversationStateTransitionRepository transitionRepository;
     private final ConversationMetricsService metricsService;
     private final SlaClockService slaClockService;
+    private final TicketAutomationService ticketAutomationService;
 
     public void record(Conversation saved, ConversationStatus fromStatus, String fromAssignee,
             StateTrigger trigger, String reason) {
@@ -48,12 +49,17 @@ public class ConversationTransitionRecorder {
         updateSla(saved, transition.getFromStatus());
     }
 
-    /** Lỗi SLA không được làm hỏng việc đổi trạng thái hội thoại. */
+    /** Lỗi SLA/ticket không được làm hỏng việc đổi trạng thái hội thoại. */
     private void updateSla(Conversation saved, ConversationStatus fromStatus) {
         try {
             slaClockService.onTransition(saved, fromStatus);
         } catch (Exception e) {
             log.error("Failed to update SLA on transition conversationId={}", saved.getId(), e);
+        }
+        try {
+            ticketAutomationService.onTransition(saved, fromStatus);
+        } catch (Exception e) {
+            log.error("Failed to update ticket on transition conversationId={}", saved.getId(), e);
         }
     }
 

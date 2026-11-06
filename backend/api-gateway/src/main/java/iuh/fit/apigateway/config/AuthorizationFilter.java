@@ -62,6 +62,9 @@ public class AuthorizationFilter implements WebFilter {
             Map.entry("/api/v1/email", "inbox"),
             Map.entry("/api/v1/macros", "inbox"),
             Map.entry("/api/v1/sla-policies", "settings"),
+            // Agent cần đọc loại ticket khi tạo ticket; thao tác ghi có rule settings:general riêng.
+            Map.entry("/api/v1/ticket-types", "inbox"),
+            Map.entry("/api/v1/tickets", "inbox"),
             Map.entry("/api/v1/channels", "settings"),
             Map.entry("/api/v1/channel-settings", "settings"),
             Map.entry("/api/v1/mailboxes", "settings"));
@@ -79,7 +82,7 @@ public class AuthorizationFilter implements WebFilter {
             "/api/v1/messages", "/api/v1/notifications",
             "/api/v1/storage", "/api/v1/mailboxes",
             "/api/v1/email", "/api/v1/channel-settings", "/api/v1/macros",
-            "/api/v1/sla-policies");
+            "/api/v1/sla-policies", "/api/v1/ticket-types", "/api/v1/tickets");
 
     private static final PathPatternParser PATH_PARSER = new PathPatternParser();
 

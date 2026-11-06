@@ -81,6 +81,18 @@ class ActionPermissionRegistryTest {
     }
 
     @Test
+    void protectsTicketTypesAndTickets() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/ticket-types")).contains("settings:general");
+        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/ticket-types/tt-1")).contains("settings:general");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/ticket-types/tt-1")).contains("settings:general");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/ticket-types")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/conversations/c-1/ticket")).contains("inbox:reply_conversations");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/c-1/ticket")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.PATCH, "/api/v1/tickets/k-1")).contains("inbox:reply_conversations");
+        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/tickets/k-1/type")).contains("inbox:change_ticket_type");
+    }
+
+    @Test
     void protectsWorkspaceAndTeamAdministration() {
         assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/tenant/t-1"))
                 .contains("settings:delete_workspace");

@@ -47,13 +47,15 @@ class RedisMessageSubscriberTransitionTest {
     private ConversationMetricsService metricsService;
     @Mock
     private SlaClockService slaClockService;
+    @Mock
+    private iuh.fit.conversationservice.service.TicketAutomationService ticketAutomationService;
 
     private RedisMessageSubscriber subscriber;
 
     @BeforeEach
     void setUp() {
         subscriber = new RedisMessageSubscriber(conversationRepository, conversationMentionRepository,
-                transitionRecorder, metricsService, slaClockService);
+                transitionRecorder, metricsService, slaClockService, ticketAutomationService);
         when(conversationRepository.save(any(Conversation.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 

@@ -99,6 +99,15 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.DELETE, "/api/v1/conversations/{id}/sla", "inbox:remove_sla"),
             rule(HttpMethod.GET, "/api/v1/conversations/tenant/{tenantId}/sla-warning", "inbox:view_management"),
 
+            // Tickets: quản lý loại ticket là cài đặt workspace; chuyển hội thoại thành ticket và sửa ticket
+            // cần quyền trả lời; đổi loại ticket cần quyền riêng. GET dùng module-level fallback (module inbox).
+            rule(HttpMethod.POST, "/api/v1/ticket-types", "settings:general"),
+            rule(HttpMethod.PUT, "/api/v1/ticket-types/{id}", "settings:general"),
+            rule(HttpMethod.DELETE, "/api/v1/ticket-types/{id}", "settings:general"),
+            rule(HttpMethod.POST, "/api/v1/conversations/{id}/ticket", "inbox:reply_conversations"),
+            rule(HttpMethod.PUT, "/api/v1/tickets/{id}/type", "inbox:change_ticket_type"),
+            rule(HttpMethod.PATCH, "/api/v1/tickets/{id}", "inbox:reply_conversations"),
+
             // Channels, mailboxes and email automation
             rule(HttpMethod.GET, "/api/v1/channels/**", "settings:messenger"),
             rule(HttpMethod.POST, "/api/v1/channels/**", "settings:messenger"),
