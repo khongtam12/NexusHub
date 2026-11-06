@@ -18,17 +18,19 @@
 - [x] Xoá prop `selectedCard` không dùng trong `InboxDetailsSidebar`
 - [x] Gắn badge "Coming soon" cho các mục settings chưa có: Multilingual, 6 channel chưa hỗ trợ, Macros, Tickets, SLAs, và các group Subscription / AI & Automation / Integrations
 
-## P1: Macros
+## P1: Macros ✅
 
 Kế hoạch chi tiết: [macros-plan.md](./macros-plan.md)
 
 Lý do làm trước: tăng năng suất agent ngay lập tức, độc lập với các module khác, permission đã có sẵn (`inbox:manage_shared_macros`, `create/edit/delete_macros`, `personal_macros`).
 
-- [ ] Backend: CRUD macro (shared và personal)
-- [ ] Settings › Macros: trang quản lý
-- [ ] Inbox composer: chèn hoặc áp dụng macro khi trả lời
+- [x] Backend: CRUD macro (shared và personal)
+- [x] Settings › Macros: trang quản lý
+- [x] Inbox composer: chèn hoặc áp dụng macro khi trả lời
 
 ## P2: SLAs
+
+Kế hoạch chi tiết: [slas-plan.md](./slas-plan.md)
 
 Lý do: UI inbox đã có sẵn view "SLA Warning" nhưng chưa có logic phía sau. Office hours đã có, dùng được để tính giờ làm việc.
 
