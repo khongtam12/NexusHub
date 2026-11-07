@@ -3,26 +3,23 @@ package iuh.fit.conversationservice.service.report;
 import iuh.fit.conversationservice.dto.response.report.ReportAgentPerformance;
 import iuh.fit.conversationservice.dto.response.report.ReportVolumeDay;
 import iuh.fit.conversationservice.dto.response.report.ReportVolumeResponse;
+import iuh.fit.conversationservice.util.CsvRows;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
 
 public final class ReportCsvWriter {
 
-    private static final String BOM = "﻿";
-    private static final String LINE_END = "\r\n";
-
     private ReportCsvWriter() {
     }
 
     public static byte[] agents(List<ReportAgentPerformance> rows) {
-        StringBuilder csv = new StringBuilder(BOM);
-        line(csv, List.of("agent_id", "name", "email", "assigned", "resolved", "transferred_away",
+        CsvRows csv = new CsvRows();
+        csv.line(List.of("agent_id", "name", "email", "assigned", "resolved", "transferred_away",
                 "median_first_response_seconds", "first_response_sample_size"));
         for (ReportAgentPerformance row : rows) {
-            line(csv, List.of(
+            csv.line(List.of(
                     text(row.getAgentId()),
                     text(row.getName()),
                     text(row.getEmail()),
@@ -32,7 +29,7 @@ public final class ReportCsvWriter {
                     seconds(row.getMedianFirstResponseSeconds()),
                     String.valueOf(row.getFirstResponseSampleSize())));
         }
-        return csv.toString().getBytes(StandardCharsets.UTF_8);
+        return csv.toBytes();
     }
 
     public static byte[] volume(ReportVolumeResponse volume) {
@@ -50,8 +47,8 @@ public final class ReportCsvWriter {
             header.add("resolved_" + channel);
         }
 
-        StringBuilder csv = new StringBuilder(BOM);
-        line(csv, header);
+        CsvRows csv = new CsvRows();
+        csv.line(header);
         for (ReportVolumeDay day : volume.getDays()) {
             List<String> cells = new ArrayList<>(List.of(
                     day.getDate().toString(),
@@ -63,30 +60,16 @@ public final class ReportCsvWriter {
             for (String channel : channels) {
                 cells.add(String.valueOf(day.getResolvedByChannel().getOrDefault(channel, 0L)));
             }
-            line(csv, cells);
+            csv.line(cells);
         }
-        return csv.toString().getBytes(StandardCharsets.UTF_8);
+        return csv.toBytes();
     }
 
     static String text(String value) {
-        if (value == null) {
-            return "";
-        }
-        String safe = value;
-        if (!safe.isEmpty() && "=+-@\t\r".indexOf(safe.charAt(0)) >= 0) {
-            safe = "'" + safe;
-        }
-        if (safe.contains(",") || safe.contains("\"") || safe.contains("\n") || safe.contains("\r")) {
-            return "\"" + safe.replace("\"", "\"\"") + "\"";
-        }
-        return safe;
+        return CsvRows.text(value);
     }
 
     private static String seconds(Double value) {
         return value == null ? "" : String.valueOf(Math.round(value));
-    }
-
-    private static void line(StringBuilder csv, List<String> cells) {
-        csv.append(String.join(",", cells)).append(LINE_END);
     }
 }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.conversationservice.client.MembershipClient;
 import iuh.fit.conversationservice.exception.AppException;
 import iuh.fit.conversationservice.exception.ErrorCode;
+import iuh.fit.conversationservice.service.access.MemberPermissionResolver;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -27,7 +28,7 @@ class ReportAccessServiceTest {
     @BeforeEach
     void setUp() {
         membershipClient = mock(MembershipClient.class);
-        service = new ReportAccessService(membershipClient, new ObjectMapper());
+        service = new ReportAccessService(new MemberPermissionResolver(membershipClient, new ObjectMapper()));
     }
 
     private void member(String role, String permissionsJson) {
