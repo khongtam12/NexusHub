@@ -24,7 +24,6 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** Chạy trên Postgres thật (embedded): bộ đếm mã ticket, ràng buộc unique, cột jsonb. */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @TestPropertySource(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
@@ -125,7 +124,6 @@ class TicketRepositoryTest {
         TicketType bug = type("t-1", "Báo lỗi");
         Instant base = Instant.parse("2026-11-02T03:00:00Z");
         Object[][] rows = {
-                // conversation, priority, status, type, phút cập nhật
                 {"c-low", TicketPriority.LOW, TicketStatus.SUBMITTED, refund, 50},
                 {"c-normal-old", TicketPriority.NORMAL, TicketStatus.IN_PROGRESS, refund, 10},
                 {"c-normal-new", TicketPriority.NORMAL, TicketStatus.WAITING_ON_CUSTOMER, bug, 40},

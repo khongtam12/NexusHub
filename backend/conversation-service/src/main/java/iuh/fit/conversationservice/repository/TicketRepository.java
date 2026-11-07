@@ -23,10 +23,6 @@ public interface TicketRepository extends JpaRepository<Ticket, String> {
 
     List<Ticket> findByConversationIdIn(Collection<String> conversationIds);
 
-    /**
-     * Một trang id hội thoại cho view Tickets. {@code statuses} rỗng thì không lọc trạng thái.
-     * Ticket gấp lên trước (Khẩn cấp → Thấp), cùng mức thì ticket mới cập nhật lên trước.
-     */
     @Query(value = """
             select t.conversationId from Ticket t
             where t.tenantId = :tenantId

@@ -28,7 +28,6 @@ public class TicketResponse {
     private TicketStatus status;
     private TicketPriority priority;
     private Map<String, Object> fieldValues;
-    /** Key các trường bắt buộc chưa có giá trị (ví dụ ticket tạo tự động từ email). */
     private List<String> missingRequiredFields;
     private TicketSource source;
     private String createdBy;

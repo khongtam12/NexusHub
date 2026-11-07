@@ -9,10 +9,6 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * Ticket gắn với đúng một hội thoại (hướng A trong docs/tickets-plan.md). Lưu bảng riêng để sau này
- * có thể mở rộng sang ticket nội bộ hoặc liên kết nhiều hội thoại mà không phải chuyển dữ liệu.
- */
 @Getter
 @Setter
 @Builder
@@ -38,7 +34,6 @@ public class Ticket {
     @Column(name = "conversation_id", nullable = false, length = 36)
     private String conversationId;
 
-    /** Mã ticket tăng dần theo workspace, hiển thị dạng #number. */
     @Column(nullable = false)
     private long number;
 
@@ -60,7 +55,6 @@ public class Ticket {
     @Builder.Default
     private TicketPriority priority = TicketPriority.NORMAL;
 
-    /** Giá trị trường tuỳ chỉnh theo key của TicketFieldDefinition. */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "field_values", columnDefinition = "jsonb")
     @Builder.Default

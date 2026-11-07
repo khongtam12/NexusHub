@@ -14,10 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * CRUD loại ticket. Thao tác ghi cần settings:general (api-gateway kiểm tra).
- * Loại đang được ticket dùng thì không xoá được, chỉ tắt.
- */
 @Service
 @RequiredArgsConstructor
 public class TicketTypeService {

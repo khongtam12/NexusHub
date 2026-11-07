@@ -3,7 +3,6 @@ package iuh.fit.conversationservice.model;
 import jakarta.persistence.*;
 import lombok.*;
 
-/** Bộ đếm mã ticket theo workspace; tăng nguyên tử qua TicketCounterRepository.nextNumber. */
 @Getter
 @Setter
 @NoArgsConstructor

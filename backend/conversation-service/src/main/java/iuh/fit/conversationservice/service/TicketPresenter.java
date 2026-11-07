@@ -13,7 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Dựng response cho ticket/loại ticket và phát realtime "ticket.updated". */
 @Component
 @RequiredArgsConstructor
 public class TicketPresenter {
@@ -63,7 +62,6 @@ public class TicketPresenter {
                 .build();
     }
 
-    /** Báo cho frontend ticket của hội thoại vừa thay đổi. */
     public void publish(Ticket ticket) {
         realtimeOutbox.publishConversationUpdated(ticket.getTenantId(), ticket.getConversationId(), EVENT_NAME,
                 Map.of("ticket", toResponse(ticket)));

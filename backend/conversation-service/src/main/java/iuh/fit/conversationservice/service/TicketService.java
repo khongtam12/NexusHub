@@ -18,13 +18,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 
-/**
- * Ticket gắn với hội thoại: chuyển hội thoại thành ticket, sửa, đổi loại.
- * Tenant luôn lấy từ header do gateway xác thực. Trạng thái ticket "Đã xử lý" luôn đồng bộ với
- * hội thoại RESOLVED (qua ConversationService.updateStatus, nên SLA và metrics cũng được cập nhật).
- */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -42,14 +40,12 @@ public class TicketService {
     private final TicketPresenter presenter;
     private final Clock clock;
 
-    /** Ticket của hội thoại, hoặc null nếu hội thoại chưa là ticket. */
     @Transactional(readOnly = true)
     public TicketResponse getByConversation(String tenantId, String conversationId) {
         requireConversation(tenantId, conversationId);
         return ticketRepository.findByConversationId(conversationId).map(presenter::toResponse).orElse(null);
     }
 
-    /** Agent chuyển hội thoại thành ticket (quyền inbox:reply_conversations do gateway kiểm tra). */
     @Transactional
     public TicketResponse create(String tenantId, String userId, String conversationId, CreateTicketRequest request) {
         Conversation conversation = requireConversation(tenantId, conversationId);
@@ -73,12 +69,6 @@ public class TicketService {
         return presenter.toResponse(ticket, type);
     }
 
-    /**
-     * Email mở hội thoại mới trên kênh email bật {@code convertToTickets}: tạo ticket loại
-     * {@code defaultTicketType} (id loại ticket, lưu trong config của kênh ở channel-service).
-     * Trả null nếu kênh không bật, chưa chọn loại, hoặc loại không dùng được.
-     */
-    @Transactional
     public TicketResponse createFromInboundEmail(Conversation conversation, Map<String, Object> channelConfig, String subject) {
         if (channelConfig == null || !isTrue(channelConfig.get("convertToTickets"))) {
             return null;
@@ -91,12 +81,6 @@ public class TicketService {
         return createAutomatically(conversation, id.trim(), subject);
     }
 
-    /**
-     * Tạo ticket tự động: trường bắt buộc được để trống, sidebar sẽ đánh dấu thiếu thông tin.
-     * Trả null (không ném lỗi, vì người gọi thường đang ở trong transaction xử lý email) nếu hội thoại
-     * đã là ticket, hoặc loại không tồn tại/đã tắt (ví dụ loại mặc định của kênh email bị xoá).
-     */
-    @Transactional
     public TicketResponse createAutomatically(Conversation conversation, String typeId, String title) {
         if (ticketRepository.findByConversationId(conversation.getId()).isPresent()) {
             return null;
@@ -117,7 +101,6 @@ public class TicketService {
         return presenter.toResponse(ticket, type);
     }
 
-    /** Sửa ticket; trường nào null thì giữ nguyên. */
     @Transactional
     public TicketResponse update(String tenantId, String userId, String ticketId, UpdateTicketRequest request) {
         Ticket ticket = find(tenantId, ticketId);
@@ -135,10 +118,9 @@ public class TicketService {
             ticket.setPriority(request.getPriority());
         }
         if (request.getFieldValues() != null) {
-            Map<String, Object> values = new java.util.LinkedHashMap<>(
+            Map<String, Object> values = new LinkedHashMap<>(
                     fieldValidator.normalizeValues(type.getFields(), request.getFieldValues(), true));
-            // Giữ giá trị của trường đã bị xoá khỏi loại ticket (không hiện nhưng không mất, docs/tickets-plan.md mục 5).
-            java.util.Set<String> definedKeys = new java.util.HashSet<>();
+            Set<String> definedKeys = new HashSet<>();
             type.getFields().forEach(field -> definedKeys.add(field.getKey()));
             if (ticket.getFieldValues() != null) {
                 ticket.getFieldValues().forEach((key, value) -> {
@@ -159,10 +141,6 @@ public class TicketService {
         return presenter.toResponse(ticket, type);
     }
 
-    /**
-     * Đổi loại ticket (quyền inbox:change_ticket_type do gateway kiểm tra). Giá trị của trường cùng tên
-     * và cùng kiểu được giữ; trường bắt buộc của loại mới có thể còn thiếu (hiện trong missingRequiredFields).
-     */
     @Transactional
     public TicketResponse changeType(String tenantId, String userId, String ticketId, ChangeTicketTypeRequest request) {
         Ticket ticket = find(tenantId, ticketId);
@@ -182,7 +160,6 @@ public class TicketService {
         return presenter.toResponse(ticket, target);
     }
 
-    // ------------------------------------------------------------------ internals
 
     private Ticket insert(Conversation conversation, TicketType type, String title, String description,
                           TicketPriority priority, TicketStatus status, Map<String, Object> values,
@@ -200,7 +177,7 @@ public class TicketService {
                 .description(description)
                 .priority(priority)
                 .status(status)
-                .fieldValues(new java.util.LinkedHashMap<>(values))
+                .fieldValues(new LinkedHashMap<>(values))
                 .source(source)
                 .createdBy(userId)
                 .createdAt(now)
@@ -215,11 +192,6 @@ public class TicketService {
         ticket.setResolvedAt(status == TicketStatus.RESOLVED ? clock.instant() : null);
     }
 
-    /**
-     * Ticket đã xử lý thì đóng hội thoại; ticket mở lại thì mở lại hội thoại. Đi qua
-     * ConversationService.updateStatus để metrics, SLA, realtime của hội thoại chạy như bình thường;
-     * hook TicketAutomationService sau đó thấy ticket đã đúng trạng thái nên không làm gì thêm.
-     */
     private void syncConversation(Ticket ticket, Conversation conversation) {
         boolean conversationResolved = conversation.getStatus() == ConversationStatus.RESOLVED;
         if (ticket.getStatus() == TicketStatus.RESOLVED && !conversationResolved) {
@@ -238,7 +210,6 @@ public class TicketService {
         }
     }
 
-    /** Hội thoại đã đóng thì ticket mặc định là đã xử lý; có người phụ trách thì đang xử lý; còn lại là mới. */
     private static TicketStatus defaultStatus(Conversation conversation) {
         if (conversation.getStatus() == ConversationStatus.RESOLVED) {
             return TicketStatus.RESOLVED;

@@ -7,7 +7,6 @@ import lombok.Data;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** Chuyển hội thoại thành ticket. status bỏ trống thì tự chọn theo hội thoại (xem TicketService). */
 @Data
 public class CreateTicketRequest {
     private String typeId;

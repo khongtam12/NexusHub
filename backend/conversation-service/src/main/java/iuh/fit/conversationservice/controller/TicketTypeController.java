@@ -9,7 +9,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/** Loại ticket. Thao tác ghi cần settings:general (api-gateway). Tenant lấy từ header do gateway gắn. */
 @RestController
 @RequestMapping("/api/v1/ticket-types")
 @RequiredArgsConstructor
@@ -20,7 +19,6 @@ public class TicketTypeController {
 
     private final TicketTypeService typeService;
 
-    /** activeOnly=true khi agent chọn loại để tạo ticket. */
     @GetMapping
     public ApiResponse<List<TicketTypeResponse>> list(
             @RequestHeader(TENANT_HEADER) String tenantId,

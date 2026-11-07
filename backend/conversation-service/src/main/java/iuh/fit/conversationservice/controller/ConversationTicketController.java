@@ -7,7 +7,6 @@ import iuh.fit.conversationservice.service.TicketService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
-/** Ticket của một hội thoại. Chuyển thành ticket cần inbox:reply_conversations (api-gateway). */
 @RestController
 @RequestMapping("/api/v1/conversations/{conversationId}/ticket")
 @RequiredArgsConstructor
@@ -18,7 +17,6 @@ public class ConversationTicketController {
 
     private final TicketService ticketService;
 
-    /** data = null nếu hội thoại chưa là ticket. */
     @GetMapping
     public ApiResponse<TicketResponse> get(@RequestHeader(TENANT_HEADER) String tenantId, @PathVariable String conversationId) {
         return ApiResponse.success(ticketService.getByConversation(tenantId, conversationId));

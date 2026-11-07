@@ -7,7 +7,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/** Tóm tắt ticket gắn vào danh sách và chi tiết hội thoại (mã, trạng thái, ưu tiên, loại). */
 @Data
 @Builder
 @NoArgsConstructor

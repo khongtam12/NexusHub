@@ -10,7 +10,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Loại ticket (ví dụ "Hoàn tiền", "Báo lỗi") kèm các trường tuỳ chỉnh. Quản lý ở Settings › Tickets. */
 @Getter
 @Setter
 @Builder
@@ -31,14 +30,12 @@ public class TicketType {
     @Column(nullable = false, length = 100)
     private String name;
 
-    /** Emoji hiển thị cạnh tên. */
     @Column(length = 16)
     private String icon;
 
     @Column(length = 500)
     private String description;
 
-    /** Loại bị tắt không chọn được khi tạo ticket mới; ticket cũ vẫn giữ. */
     @Column(nullable = false)
     @Builder.Default
     private boolean active = true;

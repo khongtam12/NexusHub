@@ -38,6 +38,5 @@ public class ConversationListResponse {
     private Integer version;
     /** Mục tiêu SLA gấp nhất đang mở; null nếu không có (chỉ có ở các endpoint đọc của inbox). */
     private SlaSummary sla;
-    /** Ticket của hội thoại (null nếu chưa là ticket). */
     private TicketSummary ticket;
 }

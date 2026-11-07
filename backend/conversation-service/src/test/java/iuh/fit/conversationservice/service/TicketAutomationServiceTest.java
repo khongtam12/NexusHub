@@ -34,8 +34,12 @@ class TicketAutomationServiceTest {
     }
 
     private void transition(ConversationStatus from, ConversationStatus to) {
+        transition(from, to, conversation.getAssignedAgentId());
+    }
+
+    private void transition(ConversationStatus from, ConversationStatus to, String fromAssignee) {
         conversation.setStatus(to);
-        service.onTransition(conversation, from);
+        service.onTransition(conversation, from, fromAssignee);
     }
 
     @Test
@@ -62,9 +66,28 @@ class TicketAutomationServiceTest {
     void assigningSubmittedTicketMovesItToInProgress() {
         conversation.setAssignedAgentId("agent-1");
 
-        transition(ConversationStatus.PENDING_AGENT, ConversationStatus.AGENT_HANDLED);
+        transition(ConversationStatus.PENDING_AGENT, ConversationStatus.AGENT_HANDLED, null);
 
         assertThat(ticket.getStatus()).isEqualTo(TicketStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void reassigningToAnotherAgentStartsSubmittedTicket() {
+        conversation.setAssignedAgentId("agent-2");
+
+        transition(ConversationStatus.AGENT_HANDLED, ConversationStatus.AGENT_HANDLED, "agent-1");
+
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void submittedTicketChosenByAgentIsKeptWhenAssigneeDoesNotChange() {
+        conversation.setAssignedAgentId("agent-1");
+
+        transition(ConversationStatus.RESOLVED, ConversationStatus.AGENT_HANDLED, "agent-1");
+
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.SUBMITTED);
+        verify(ticketRepository, never()).save(any());
     }
 
     @Test
@@ -72,7 +95,7 @@ class TicketAutomationServiceTest {
         ticket.setStatus(TicketStatus.WAITING_ON_CUSTOMER);
         conversation.setAssignedAgentId("agent-1");
 
-        transition(ConversationStatus.PENDING_AGENT, ConversationStatus.AGENT_HANDLED);
+        transition(ConversationStatus.PENDING_AGENT, ConversationStatus.AGENT_HANDLED, null);
 
         assertThat(ticket.getStatus()).isEqualTo(TicketStatus.WAITING_ON_CUSTOMER);
         verifyNoInteractions(presenter);
@@ -104,7 +127,6 @@ class TicketAutomationServiceTest {
         service.onMessage(conversation, "CUSTOMER", "contact-1");
         assertThat(ticket.getStatus()).isEqualTo(TicketStatus.IN_PROGRESS);
 
-        // khách nhắn khi ticket đang xử lý thì không đổi gì
         service.onMessage(conversation, "CUSTOMER", "contact-1");
         verify(presenter, times(1)).publish(ticket);
     }
@@ -114,7 +136,7 @@ class TicketAutomationServiceTest {
         when(ticketRepository.findByConversationId("c2")).thenReturn(Optional.empty());
         Conversation other = Conversation.builder().id("c2").status(ConversationStatus.RESOLVED).build();
 
-        service.onTransition(other, ConversationStatus.AGENT_HANDLED);
+        service.onTransition(other, ConversationStatus.AGENT_HANDLED, null);
         service.onMessage(other, "AGENT", "agent-1");
 
         verify(ticketRepository, never()).save(any());

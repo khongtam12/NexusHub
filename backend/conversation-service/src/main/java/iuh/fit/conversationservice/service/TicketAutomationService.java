@@ -7,22 +7,11 @@ import iuh.fit.conversationservice.model.TicketStatus;
 import iuh.fit.conversationservice.repository.TicketRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.Objects;
 import java.util.Optional;
 
-/**
- * Tự động chuyển trạng thái ticket theo sự kiện của hội thoại (docs/tickets-plan.md mục 4):
- * <ul>
- *   <li>Hội thoại RESOLVED (từ bất kỳ đâu) → ticket Đã xử lý.</li>
- *   <li>Hội thoại mở lại → ticket Đang xử lý.</li>
- *   <li>Ticket Mới và hội thoại có người phụ trách, hoặc agent gửi tin → Đang xử lý.</li>
- *   <li>Ticket Chờ khách và khách nhắn lại → Đang xử lý.</li>
- * </ul>
- * Được gọi cùng chỗ với SLA (ConversationTransitionRecorder, RedisMessageSubscriber).
- * Không phụ thuộc ConversationService để tránh phụ thuộc vòng.
- */
 @Service
 @RequiredArgsConstructor
 public class TicketAutomationService {
@@ -33,8 +22,7 @@ public class TicketAutomationService {
     private final TicketPresenter presenter;
     private final Clock clock;
 
-    @Transactional
-    public void onTransition(Conversation conversation, ConversationStatus fromStatus) {
+    public void onTransition(Conversation conversation, ConversationStatus fromStatus, String fromAssignee) {
         Optional<Ticket> found = ticketRepository.findByConversationId(conversation.getId());
         if (found.isEmpty()) {
             return;
@@ -49,13 +37,12 @@ public class TicketAutomationService {
             }
         } else if (fromStatus == ConversationStatus.RESOLVED && ticket.getStatus() == TicketStatus.RESOLVED) {
             next = TicketStatus.IN_PROGRESS;
-        } else if (ticket.getStatus() == TicketStatus.SUBMITTED && hasAssignee(conversation)) {
+        } else if (ticket.getStatus() == TicketStatus.SUBMITTED && newlyAssigned(conversation, fromAssignee)) {
             next = TicketStatus.IN_PROGRESS;
         }
         apply(ticket, next);
     }
 
-    @Transactional
     public void onMessage(Conversation conversation, String senderType, String senderId) {
         if (senderType == null) {
             return;
@@ -86,8 +73,13 @@ public class TicketAutomationService {
         presenter.publish(ticket);
     }
 
-    private static boolean hasAssignee(Conversation conversation) {
-        return conversation.getAssignedAgentId() != null && !conversation.getAssignedAgentId().isBlank();
+    private static boolean newlyAssigned(Conversation conversation, String fromAssignee) {
+        String toAssignee = normalize(conversation.getAssignedAgentId());
+        return toAssignee != null && !Objects.equals(toAssignee, normalize(fromAssignee));
+    }
+
+    private static String normalize(String agentId) {
+        return agentId == null || agentId.isBlank() ? null : agentId;
     }
 
     private static boolean isAutomated(String senderId) {

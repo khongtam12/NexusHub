@@ -12,10 +12,6 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 
-/**
- * Ghi sự kiện realtime "conversation.updated" vào outbox (frontend nhận qua message-service),
- * theo cùng cách ConversationAutoResolveJob và SlaRealtimePublisher đang làm.
- */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -24,7 +20,6 @@ public class ConversationRealtimeOutbox {
     private final ConversationOutboxRepository outboxRepository;
     private final ObjectMapper objectMapper;
 
-    /** {@code data} được gửi nguyên trong trường data của sự kiện, kèm eventName và conversationId. */
     public void publishConversationUpdated(String tenantId, String conversationId, String eventName, Map<String, Object> data) {
         try {
             Map<String, Object> payload = new HashMap<>(data);

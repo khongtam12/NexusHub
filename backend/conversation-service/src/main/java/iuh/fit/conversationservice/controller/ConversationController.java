@@ -273,7 +273,6 @@ public class ConversationController {
     }
 
 
-    /** Gắn SLA và ticket vào kết quả của các endpoint đọc hội thoại. */
     private Object enrich(Object result) {
         return ticketSummaryService.attach(slaSummaryService.attach(result));
     }

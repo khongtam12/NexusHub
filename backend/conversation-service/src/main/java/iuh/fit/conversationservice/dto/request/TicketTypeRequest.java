@@ -6,7 +6,6 @@ import lombok.Data;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Payload tạo/sửa loại ticket. Trường cũ giữ nguyên key; trường mới để key trống, server sẽ sinh. */
 @Data
 public class TicketTypeRequest {
     private String name;

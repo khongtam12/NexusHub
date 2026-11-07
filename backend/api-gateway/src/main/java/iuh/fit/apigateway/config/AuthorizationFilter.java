@@ -62,7 +62,6 @@ public class AuthorizationFilter implements WebFilter {
             Map.entry("/api/v1/email", "inbox"),
             Map.entry("/api/v1/macros", "inbox"),
             Map.entry("/api/v1/sla-policies", "settings"),
-            // Agent cần đọc loại ticket khi tạo ticket; thao tác ghi có rule settings:general riêng.
             Map.entry("/api/v1/ticket-types", "inbox"),
             Map.entry("/api/v1/tickets", "inbox"),
             Map.entry("/api/v1/channels", "settings"),

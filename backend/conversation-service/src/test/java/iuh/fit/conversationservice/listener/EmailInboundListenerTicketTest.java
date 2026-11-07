@@ -24,7 +24,6 @@ import java.util.Map;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-/** Email tự thành ticket (docs/tickets-plan.md, giai đoạn 4): chỉ email mở hội thoại mới mới tạo ticket. */
 class EmailInboundListenerTicketTest {
 
     private static final Map<String, Object> CONFIG = Map.of("convertToTickets", true, "defaultTicketType", "tt-1");

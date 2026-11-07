@@ -349,7 +349,6 @@ public class EmailInboundListener {
     private record ConversationResolution(Conversation conversation, boolean created) {
     }
 
-    /** Kênh email bật convertToTickets: email mở hội thoại mới thành ticket. Lỗi không làm hỏng việc nhận email. */
     private void createTicketIfEnabled(Conversation conv, EmailChannelVerificationResponse channelInfo, EmailInboundEvent event) {
         try {
             if (ticketService.createFromInboundEmail(conv, channelInfo.getConfig(), event.getSubject()) != null) {

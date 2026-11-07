@@ -40,24 +40,23 @@ public class ConversationTransitionRecorder {
                 .timestamp(now)
                 .build());
         metricsService.onTransition(saved, fromStatus, fromAssignee, trigger, now);
-        updateSla(saved, fromStatus);
+        updateSla(saved, fromStatus, fromAssignee);
     }
 
     public void trackCascaded(Conversation saved, ConversationStateTransition transition, String fromAssignee) {
         metricsService.onTransition(saved, transition.getFromStatus(), fromAssignee, transition.getTrigger(),
                 transition.getTimestamp());
-        updateSla(saved, transition.getFromStatus());
+        updateSla(saved, transition.getFromStatus(), fromAssignee);
     }
 
-    /** Lỗi SLA/ticket không được làm hỏng việc đổi trạng thái hội thoại. */
-    private void updateSla(Conversation saved, ConversationStatus fromStatus) {
+    private void updateSla(Conversation saved, ConversationStatus fromStatus, String fromAssignee) {
         try {
             slaClockService.onTransition(saved, fromStatus);
         } catch (Exception e) {
             log.error("Failed to update SLA on transition conversationId={}", saved.getId(), e);
         }
         try {
-            ticketAutomationService.onTransition(saved, fromStatus);
+            ticketAutomationService.onTransition(saved, fromStatus, fromAssignee);
         } catch (Exception e) {
             log.error("Failed to update ticket on transition conversationId={}", saved.getId(), e);
         }

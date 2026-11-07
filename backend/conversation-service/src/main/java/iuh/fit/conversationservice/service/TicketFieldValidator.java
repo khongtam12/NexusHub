@@ -10,10 +10,6 @@ import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.*;
 
-/**
- * Quy tắc của trường tuỳ chỉnh theo loại ticket: định nghĩa trường (key cố định, không đổi kiểu)
- * và giá trị (đúng kiểu, trường bắt buộc, chuyển giá trị khi đổi loại ticket).
- */
 @Component
 public class TicketFieldValidator {
 
@@ -23,12 +19,6 @@ public class TicketFieldValidator {
     static final int MAX_OPTION_LENGTH = 100;
     static final int MAX_TEXT_LENGTH = 1000;
 
-    // ------------------------------------------------------------------ định nghĩa trường
-
-    /**
-     * Chuẩn hoá danh sách trường khi tạo/sửa loại ticket. Trường có key trùng với trường cũ được giữ key
-     * và không được đổi kiểu; trường mới (key trống hoặc không có trong danh sách cũ) được sinh key mới.
-     */
     public List<TicketFieldDefinition> normalizeDefinitions(List<TicketFieldDefinition> incoming,
                                                             List<TicketFieldDefinition> existing) {
         if (incoming == null || incoming.isEmpty()) {
@@ -97,14 +87,6 @@ public class TicketFieldValidator {
         return "f_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     }
 
-    // ------------------------------------------------------------------ giá trị
-
-    /**
-     * Kiểm tra và chuẩn hoá giá trị theo định nghĩa trường: bỏ key không còn trong định nghĩa,
-     * bỏ giá trị rỗng, sai kiểu thì báo lỗi.
-     *
-     * @param requireAll true thì mọi trường bắt buộc phải có giá trị (agent tạo/sửa); false khi tạo tự động.
-     */
     public Map<String, Object> normalizeValues(List<TicketFieldDefinition> definitions, Map<String, Object> raw,
                                                boolean requireAll) {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -121,7 +103,6 @@ public class TicketFieldValidator {
         return result;
     }
 
-    /** Key các trường bắt buộc chưa có giá trị. */
     public List<String> missingRequired(List<TicketFieldDefinition> definitions, Map<String, Object> values) {
         if (definitions == null) {
             return List.of();
@@ -134,10 +115,6 @@ public class TicketFieldValidator {
                 .toList();
     }
 
-    /**
-     * Chuyển giá trị sang loại ticket mới: giữ giá trị của trường cùng tên (không phân biệt hoa thường)
-     * và cùng kiểu, và còn hợp lệ với định nghĩa mới; các trường khác để trống.
-     */
     public Map<String, Object> mapValues(List<TicketFieldDefinition> from, Map<String, Object> values,
                                          List<TicketFieldDefinition> to) {
         Map<String, Object> result = new LinkedHashMap<>();
@@ -157,7 +134,6 @@ public class TicketFieldValidator {
                     result.put(target.getKey(), value);
                 }
             } catch (AppException ignored) {
-                // Ví dụ lựa chọn cũ không còn trong trường chọn của loại mới: để trống.
             }
         }
         return result;

@@ -12,10 +12,6 @@ import iuh.fit.conversationservice.service.TicketSummaryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
-/**
- * View Tickets (inbox:view_service_queue), sửa ticket (inbox:reply_conversations) và đổi loại ticket
- * (inbox:change_ticket_type). Permission do api-gateway kiểm tra; tenant lấy từ header.
- */
 @RestController
 @RequestMapping("/api/v1/tickets")
 @RequiredArgsConstructor
@@ -29,10 +25,6 @@ public class TicketController {
     private final SlaSummaryService slaSummaryService;
     private final ConversationService conversationService;
 
-    /**
-     * Trang hội thoại là ticket, ticket gấp lên trước. status: OPEN (mặc định), ALL, hoặc một trạng thái.
-     * Trả cùng dạng với các view hội thoại khác (kèm SLA và ticket).
-     */
     @GetMapping
     public ApiResponse<?> list(
             @RequestHeader(TENANT_HEADER) String tenantId,

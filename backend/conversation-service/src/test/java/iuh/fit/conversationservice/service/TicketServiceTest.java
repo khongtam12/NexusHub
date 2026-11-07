@@ -175,7 +175,6 @@ class TicketServiceTest {
     void inboundEmailFollowsChannelConfig() {
         assertThat(service.createFromInboundEmail(conversation, null, "x")).isNull();
         assertThat(service.createFromInboundEmail(conversation, Map.of("convertToTickets", false, "defaultTicketType", "tt-refund"), "x")).isNull();
-        // giá trị cũ dạng chữ ("Tickets") không phải id loại nào: bỏ qua, không ném lỗi
         assertThat(service.createFromInboundEmail(conversation, Map.of("convertToTickets", true, "defaultTicketType", "Tickets"), "x")).isNull();
         assertThat(service.createFromInboundEmail(conversation, Map.of("convertToTickets", true), "x")).isNull();
         refund.setActive(false);
@@ -233,7 +232,6 @@ class TicketServiceTest {
         assertThat(ticket.getFieldValues()).containsEntry("f_order", "A123");
         verifyNoInteractions(conversationService);
 
-        // giá trị của trường đã bị xoá khỏi loại ticket được giữ khi sửa các trường còn lại
         ticket.getFieldValues().put("f_removed", "giá trị cũ");
         UpdateTicketRequest values = new UpdateTicketRequest();
         values.setFieldValues(Map.of("f_order", "B456"));
@@ -259,7 +257,6 @@ class TicketServiceTest {
         assertThat(response.getTypeName()).isEqualTo("Báo lỗi");
         assertThat(response.getMissingRequiredFields()).containsExactly("f_b_device");
 
-        // đổi ngược về loại đã bị tắt thì bị chặn
         refund.setActive(false);
         request.setTypeId("tt-refund");
         assertError(() -> service.changeType("t-1", "u-1", "k-1", request), ErrorCode.TICKET_TYPE_INACTIVE);

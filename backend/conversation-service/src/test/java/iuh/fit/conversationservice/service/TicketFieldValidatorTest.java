@@ -44,7 +44,7 @@ class TicketFieldValidatorTest {
             assertThat(result.get(0).getLabel()).isEqualTo("Mã đơn hàng");
             assertThat(result.get(1).getKey()).startsWith("f_").isNotEqualTo("f_old");
             assertThat(result.get(1).getOptions()).containsExactly("Hàng lỗi", "Giao sai");
-            assertThat(result.get(2).getKey()).isNotEqualTo("f_fake"); // key lạ coi như trường mới
+            assertThat(result.get(2).getKey()).isNotEqualTo("f_fake");
             assertThat(result.get(0).getOptions()).isEmpty();
         }
 
@@ -123,8 +123,8 @@ class TicketFieldValidatorTest {
         void mapValuesKeepsSameLabelAndTypeOnly() {
             List<TicketFieldDefinition> target = List.of(
                     field("t_order", "MÃ ĐƠN", TicketFieldType.TEXT, true),
-                    field("t_amount", "Số tiền", TicketFieldType.TEXT, false),           // khác kiểu
-                    field("t_reason", "Lý do", TicketFieldType.SELECT, false, "Hàng lỗi"), // lựa chọn cũ không còn
+                    field("t_amount", "Số tiền", TicketFieldType.TEXT, false),
+                    field("t_reason", "Lý do", TicketFieldType.SELECT, false, "Hàng lỗi"),
                     field("t_new", "Ghi chú", TicketFieldType.TEXT, false));
             Map<String, Object> values = Map.of("order", "A123", "amount", 5, "reason", "Giao sai");
 

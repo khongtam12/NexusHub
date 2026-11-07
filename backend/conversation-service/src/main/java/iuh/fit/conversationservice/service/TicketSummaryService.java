@@ -20,22 +20,16 @@ import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * Thông tin ticket cho các màn hình inbox: tóm tắt ticket trên danh sách/chi tiết hội thoại
- * (gắn theo lô), danh sách và bộ đếm của view Tickets.
- */
 @Service
 @RequiredArgsConstructor
 public class TicketSummaryService {
 
-    /** Bộ lọc trạng thái "đang mở" (mặc định của view Tickets). */
     static final List<TicketStatus> OPEN_STATUSES =
             List.of(TicketStatus.SUBMITTED, TicketStatus.IN_PROGRESS, TicketStatus.WAITING_ON_CUSTOMER);
 
     private final TicketRepository ticketRepository;
     private final TicketTypeRepository typeRepository;
 
-    /** Gắn ticket vào kết quả của endpoint đọc (trang hội thoại, danh sách, hoặc chi tiết). Kiểu khác thì trả nguyên. */
     @Transactional(readOnly = true)
     public Object attach(Object result) {
         if (result instanceof ConversationPageResponse page && page.getConversations() != null) {
@@ -51,7 +45,6 @@ public class TicketSummaryService {
         return result;
     }
 
-    /** Tóm tắt ticket theo id hội thoại; hội thoại chưa là ticket thì không có trong map. */
     @Transactional(readOnly = true)
     public Map<String, TicketSummary> summarize(Collection<String> conversationIds) {
         if (conversationIds.isEmpty()) {
@@ -68,12 +61,6 @@ public class TicketSummaryService {
                 ticket -> toSummary(ticket, types.get(ticket.getTypeId()))));
     }
 
-    /**
-     * Một trang id hội thoại cho view Tickets.
-     *
-     * @param status null hoặc "OPEN" là các trạng thái chưa xử lý xong, "ALL" là mọi trạng thái,
-     *               còn lại là tên một TicketStatus.
-     */
     @Transactional(readOnly = true)
     public Page<String> ticketConversationIds(String tenantId, String status, String typeId, TicketPriority priority,
                                               int page, int size) {
@@ -81,7 +68,6 @@ public class TicketSummaryService {
                 PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100)));
     }
 
-    /** Số ticket đang mở của workspace (badge của view Tickets). */
     @Transactional(readOnly = true)
     public int countOpen(String tenantId) {
         if (tenantId == null || tenantId.isBlank()) {
