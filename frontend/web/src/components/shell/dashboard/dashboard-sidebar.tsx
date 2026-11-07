@@ -13,6 +13,7 @@ import { useAgentAvailabilityStore } from "@/stores/agent-availability-store";
 import { useAgentAvailabilitySync } from "@/hooks/use-agent-availability-sync";
 import { workspaceService } from "@/services/workspace.service";
 import { useReportAccess } from "@/features/dashboard/reports/use-report-access";
+import { useSetupChecklist } from "@/features/dashboard/home/use-setup-checklist";
 
 type SidebarIcon = "inbox" | "grid" | "book" | "chart" | "send" | "users" | "gear" | "user";
 
@@ -180,6 +181,7 @@ export function DashboardSidebar() {
   // Ẩn mục điều hướng mà role hiện tại không được vào (chờ auth khởi tạo thì hiện đủ)
   const authInitialized = useAuthStore((state) => state.initialized);
   const { canAccessRoute } = usePermissions();
+  const setup = useSetupChecklist();
   const canSee = (href: string) => !authInitialized || canAccessRoute(href);
 
   // Clean timeouts on unmount
@@ -533,7 +535,7 @@ export function DashboardSidebar() {
             </div>
           </div>
 
-          {/* Setup CTA */}
+          {setup.visible && setup.ready && !setup.allDone && (
           <button
             type="button"
             onClick={() => router.push("/dashboard")}
@@ -545,13 +547,13 @@ export function DashboardSidebar() {
               </span>
               <span>
                 <span className="block font-semibold text-white">Get set up</span>
-                <span className="mt-0.5 block text-xs text-slate-400">0 / 4 steps complete</span>
+                <span className="mt-0.5 block text-xs text-slate-400">
+                  {setup.completedCount} / {setup.total} steps complete
+                </span>
               </span>
             </span>
-            <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs text-slate-400">
-              8d
-            </span>
           </button>
+          )}
 
           {/* Workspace Links group */}
           <div className="mt-4 flex-1 space-y-1 overflow-y-auto no-scrollbar pr-1">

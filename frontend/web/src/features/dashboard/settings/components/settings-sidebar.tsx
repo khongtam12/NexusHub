@@ -4,7 +4,6 @@ import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { usePermissions } from "@/hooks/use-permissions";
-import { PERMISSIONS } from "@/constants/permission-keys";
 import {
   DEFAULT_SETTINGS_TAB,
   SETTINGS_NAV_GROUPS,
@@ -12,6 +11,7 @@ import {
   type SettingsNavGroup,
 } from "../settings-nav";
 import { SettingsIcon } from "./ui/settings-icon";
+import { useSetupChecklist } from "../../home/use-setup-checklist";
 
 function ComingSoonBadge() {
   return (
@@ -24,11 +24,10 @@ function ComingSoonBadge() {
 export function SettingsSidebar() {
   const searchParams = useSearchParams();
   const activeTab = searchParams.get("tab") || DEFAULT_SETTINGS_TAB;
-  const { canAny, hasPermission, isLoading } = usePermissions();
+  const { canAny, isLoading } = usePermissions();
 
   // Chỉ hiện tab người dùng mở được (chờ auth khởi tạo thì hiện đủ, giống dashboard sidebar).
   const groups: SettingsNavGroup[] = isLoading ? SETTINGS_NAV_GROUPS : visibleSettingsNav(canAny);
-  const isWorkspaceAdmin = isLoading || hasPermission(PERMISSIONS.settings.general);
 
   // Accordion: mở sẵn nhóm Workspace và nhóm chứa tab đang chọn.
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
@@ -43,24 +42,9 @@ export function SettingsSidebar() {
     }));
   };
 
-  // State for setup checklist card at the bottom
   const [setupExpanded, setSetupExpanded] = useState(false);
-  const [setupSteps, setSetupSteps] = useState([
-    { id: "step1", text: "Create your workspace", completed: true },
-    { id: "step2", text: "Invite teammate members", completed: false },
-    { id: "step3", text: "Connect inbox channel", completed: false },
-    { id: "step4", text: "Add brand details", completed: false },
-  ]);
-
-  const toggleStep = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation(); // Avoid expanding/collapsing card on checkbox click
-    setSetupSteps((prev) =>
-      prev.map((step) => (step.id === id ? { ...step, completed: !step.completed } : step))
-    );
-  };
-
-  const completedCount = setupSteps.filter((s) => s.completed).length;
-  const progressPercent = Math.round((completedCount / setupSteps.length) * 100);
+  const setup = useSetupChecklist();
+  const progressPercent = Math.round((setup.completedCount / setup.total) * 100);
 
   return (
     <div className="flex h-full w-[260px] shrink-0 flex-col border-r border-[#1e202c]/80 bg-[#0d0e12] select-none">
@@ -153,8 +137,7 @@ export function SettingsSidebar() {
         })}
       </div>
 
-      {/* Get Set Up Widget Footer (checklist thiết lập workspace, chỉ dành cho người quản trị) */}
-      {isWorkspaceAdmin && (
+      {setup.visible && setup.ready && !setup.allDone && (
       <div className="p-4 border-t border-[#1e202c]/50 bg-[#0d0e12]">
         <div
           onClick={() => setSetupExpanded((e) => !e)}
@@ -188,7 +171,7 @@ export function SettingsSidebar() {
                 />
               </svg>
               <span className="text-[10px] font-bold text-slate-300">
-                {completedCount}/{setupSteps.length}
+                {setup.completedCount}/{setup.total}
               </span>
             </div>
 
@@ -213,7 +196,7 @@ export function SettingsSidebar() {
                 </span>
               </div>
               <span className="mt-1 block truncate text-xs text-slate-400">
-                Set up channels to connect with users
+                {setup.steps.find((step) => !step.completed)?.title}
               </span>
             </div>
           </div>
@@ -226,10 +209,11 @@ export function SettingsSidebar() {
             ].join(" ")}
           >
             <div className="h-px bg-white/5 my-2" />
-            {setupSteps.map((step) => (
-              <div
+            {setup.steps.map((step) => (
+              <Link
                 key={step.id}
-                onClick={(e) => toggleStep(step.id, e)}
+                href={step.href}
+                onClick={(e) => e.stopPropagation()}
                 className="flex items-center gap-3 px-1 py-0.5 rounded hover:bg-white/5 transition"
               >
                 <div
@@ -252,9 +236,9 @@ export function SettingsSidebar() {
                     step.completed ? "text-slate-500 line-through" : "text-slate-300",
                   ].join(" ")}
                 >
-                  {step.text}
+                  {step.title}
                 </span>
-              </div>
+              </Link>
             ))}
           </div>
         </div>
