@@ -49,6 +49,8 @@ public interface OutboundCampaignRecipientRepository extends JpaRepository<Outbo
 
     Page<OutboundCampaignRecipient> findByCampaign_IdOrderByContactNameAsc(String campaignId, Pageable pageable);
 
+    List<OutboundCampaignRecipient> findByCampaign_IdOrderByContactNameAscIdAsc(String campaignId);
+
     Page<OutboundCampaignRecipient> findByCampaign_IdAndStatusOrderByContactNameAsc(String campaignId,
             RecipientStatus status, Pageable pageable);
 

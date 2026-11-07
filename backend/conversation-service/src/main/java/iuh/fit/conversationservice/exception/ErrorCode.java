@@ -77,6 +77,7 @@ public enum ErrorCode {
     CAMPAIGN_INVALID_SCHEDULE(1072, "Thời gian gửi phải ở tương lai"),
     CAMPAIGN_TEST_NOT_SUPPORTED(1073, "Gửi thử chỉ áp dụng cho chiến dịch email, cần địa chỉ email hợp lệ"),
     CAMPAIGN_UNSUBSCRIBE_NOT_FOUND(1074, "Link huỷ đăng ký không hợp lệ", HttpStatus.NOT_FOUND),
+    OUTBOUND_ACCESS_DENIED(1075, "Bạn không có quyền thực hiện thao tác này với Outbound", HttpStatus.FORBIDDEN),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

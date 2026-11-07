@@ -9,6 +9,7 @@ import iuh.fit.conversationservice.outbound.dto.CampaignResponse;
 import iuh.fit.conversationservice.outbound.dto.UnsubscribeInfoResponse;
 import iuh.fit.conversationservice.outbound.model.CampaignStatus;
 import iuh.fit.conversationservice.outbound.service.CampaignUnsubscribeService;
+import iuh.fit.conversationservice.outbound.service.OutboundAccessService;
 import iuh.fit.conversationservice.outbound.service.OutboundCampaignService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,12 +18,21 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.nio.charset.StandardCharsets;
+import java.time.ZoneId;
+
+import static org.hamcrest.Matchers.startsWith;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -35,6 +45,45 @@ class OutboundControllerTest {
     private OutboundCampaignService campaignService;
     @MockitoBean
     private CampaignUnsubscribeService unsubscribeService;
+    @MockitoBean
+    private OutboundAccessService accessService;
+
+    @Test
+    void recipientExportChecksPermissionAndUsesZone() throws Exception {
+        when(campaignService.exportRecipientsCsv("t-1", "camp-1", ZoneId.of("Asia/Ho_Chi_Minh")))
+                .thenReturn("csv".getBytes(StandardCharsets.UTF_8));
+
+        mvc.perform(get("/api/v1/outbound/campaigns/camp-1/recipients.csv").param("tz", "Asia/Ho_Chi_Minh")
+                        .header("X-Tenant-Id", "t-1").header("X-User-Id", "u-1"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "text/csv;charset=UTF-8"))
+                .andExpect(header().string("Content-Disposition",
+                        startsWith("attachment; filename=\"campaign-camp-1-recipients-")))
+                .andExpect(content().string("csv"));
+
+        verify(accessService).requireExport("t-1", "u-1");
+    }
+
+    @Test
+    void recipientExportWithoutPermissionIsForbiddenAndReadsNothing() throws Exception {
+        doThrow(new AppException(ErrorCode.OUTBOUND_ACCESS_DENIED)).when(accessService).requireExport("t-1", "u-2");
+
+        mvc.perform(get("/api/v1/outbound/campaigns/camp-1/recipients.csv")
+                        .header("X-Tenant-Id", "t-1").header("X-User-Id", "u-2"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(ErrorCode.OUTBOUND_ACCESS_DENIED.getCode()));
+
+        verify(campaignService, never()).exportRecipientsCsv(anyString(), anyString(), any());
+    }
+
+    @Test
+    void recipientExportRejectsUnknownZone() throws Exception {
+        mvc.perform(get("/api/v1/outbound/campaigns/camp-1/recipients.csv").param("tz", "Mars/Base")
+                        .header("X-Tenant-Id", "t-1").header("X-User-Id", "u-1"))
+                .andExpect(status().isBadRequest());
+
+        verify(campaignService, never()).exportRecipientsCsv(anyString(), anyString(), any());
+    }
 
     @Test
     void createUsesTenantAndUserFromHeaders() throws Exception {

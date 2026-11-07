@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -98,6 +99,12 @@ public class OutboundCampaignService {
                 .hasNext(result.hasNext())
                 .hasPrevious(result.hasPrevious())
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportRecipientsCsv(String tenantId, String id, ZoneId zone) {
+        require(tenantId, id);
+        return CampaignRecipientCsvWriter.write(recipientRepository.findByCampaign_IdOrderByContactNameAscIdAsc(id), zone);
     }
 
     @Transactional

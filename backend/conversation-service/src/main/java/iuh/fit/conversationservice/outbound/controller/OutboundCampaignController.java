@@ -2,6 +2,8 @@ package iuh.fit.conversationservice.outbound.controller;
 
 import iuh.fit.conversationservice.dto.response.ApiResponse;
 import iuh.fit.conversationservice.dto.response.PageResponse;
+import iuh.fit.conversationservice.exception.AppException;
+import iuh.fit.conversationservice.exception.ErrorCode;
 import iuh.fit.conversationservice.outbound.dto.AudiencePreviewRequest;
 import iuh.fit.conversationservice.outbound.dto.AudiencePreviewResponse;
 import iuh.fit.conversationservice.outbound.dto.CampaignRecipientResponse;
@@ -11,9 +13,19 @@ import iuh.fit.conversationservice.outbound.dto.ScheduleCampaignRequest;
 import iuh.fit.conversationservice.outbound.dto.TestSendRequest;
 import iuh.fit.conversationservice.outbound.model.CampaignStatus;
 import iuh.fit.conversationservice.outbound.model.RecipientStatus;
+import iuh.fit.conversationservice.outbound.service.OutboundAccessService;
 import iuh.fit.conversationservice.outbound.service.OutboundCampaignService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.ZoneId;
 
 @RestController
 @RequestMapping("/api/v1/outbound/campaigns")
@@ -24,6 +36,7 @@ public class OutboundCampaignController {
     private static final String USER_HEADER = "X-User-Id";
 
     private final OutboundCampaignService campaignService;
+    private final OutboundAccessService accessService;
 
     @GetMapping
     public ApiResponse<PageResponse<CampaignResponse>> list(
@@ -47,6 +60,23 @@ public class OutboundCampaignController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
         return ApiResponse.success(campaignService.recipients(tenantId, id, status, page, size));
+    }
+
+    @GetMapping("/{id}/recipients.csv")
+    public ResponseEntity<byte[]> exportRecipients(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String userId,
+            @PathVariable String id,
+            @RequestParam(required = false) String tz) {
+        accessService.requireExport(tenantId, userId);
+        ZoneId zone = zone(tz);
+        byte[] body = campaignService.exportRecipientsCsv(tenantId, id, zone);
+        String fileName = "campaign-" + id + "-recipients-" + LocalDate.now(zone) + ".csv";
+        return ResponseEntity.ok()
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(fileName).build().toString())
+                .body(body);
     }
 
     @PostMapping
@@ -98,5 +128,16 @@ public class OutboundCampaignController {
     @PostMapping("/{id}/cancel")
     public ApiResponse<CampaignResponse> cancel(@RequestHeader(TENANT_HEADER) String tenantId, @PathVariable String id) {
         return ApiResponse.success(campaignService.cancel(tenantId, id));
+    }
+
+    private static ZoneId zone(String tz) {
+        if (tz == null || tz.isBlank()) {
+            return ZoneId.of("UTC");
+        }
+        try {
+            return ZoneId.of(tz.trim());
+        } catch (DateTimeException e) {
+            throw new AppException(ErrorCode.INVALID_REQUEST);
+        }
     }
 }

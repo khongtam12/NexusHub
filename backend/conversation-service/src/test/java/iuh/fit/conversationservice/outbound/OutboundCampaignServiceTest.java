@@ -11,6 +11,8 @@ import iuh.fit.conversationservice.outbound.dto.TestSendRequest;
 import iuh.fit.conversationservice.outbound.model.CampaignChannel;
 import iuh.fit.conversationservice.outbound.model.CampaignStatus;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaign;
+import iuh.fit.conversationservice.outbound.model.OutboundCampaignRecipient;
+import iuh.fit.conversationservice.outbound.model.RecipientStatus;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRecipientRepository;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRepository;
 import iuh.fit.conversationservice.outbound.service.CampaignAudienceResolver;
@@ -24,9 +26,12 @@ import iuh.fit.conversationservice.service.EmailTemplateRenderer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -173,5 +178,22 @@ class OutboundCampaignServiceTest {
 
         assertThatThrownBy(() -> service.get("t2", "camp-1"))
                 .extracting(e -> ((AppException) e).getErrorCode()).isEqualTo(ErrorCode.CAMPAIGN_NOT_FOUND);
+    }
+
+    @Test
+    void recipientExportIsScopedToTenant() {
+        OutboundCampaign campaign = stored(CampaignStatus.SENT, CampaignChannel.EMAIL);
+        when(recipientRepository.findByCampaign_IdOrderByContactNameAscIdAsc("camp-1")).thenReturn(List.of(
+                OutboundCampaignRecipient.builder().campaign(campaign).contactId("c-1").contactName("An")
+                        .address("an@mail.test").status(RecipientStatus.SENT).build()));
+
+        String csv = new String(service.exportRecipientsCsv("t1", "camp-1", ZoneId.of("UTC")),
+                StandardCharsets.UTF_8);
+        assertThat(csv).contains("c-1,An,an@mail.test,SENT");
+
+        assertThatThrownBy(() -> service.exportRecipientsCsv("t2", "camp-1", ZoneId.of("UTC")))
+                .isInstanceOfSatisfying(AppException.class,
+                        e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CAMPAIGN_NOT_FOUND));
+        verify(recipientRepository, times(1)).findByCampaign_IdOrderByContactNameAscIdAsc("camp-1");
     }
 }
