@@ -171,6 +171,13 @@ class KnowledgeContentService {
     return response.data;
   }
 
+  async getOriginalFile(id: string): Promise<Blob> {
+    const response = await apiClient.get<Blob>(`/knowledge/contents/${id}/original-file`, {
+      responseType: "blob",
+    });
+    return response.data;
+  }
+
   async updateContent(id: string, payload: UpdateContentRequest): Promise<ContentResponse> {
     const response = await apiClient.patch<ContentResponse>(`/knowledge/contents/${id}`, payload);
     return response.data;

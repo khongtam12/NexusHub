@@ -1,0 +1,26 @@
+# Local Go caches and Air build output are mounted separately in development
+# and must never be copied into an image build context.
+.gocache
+tmp
+
+# Local binaries and test artifacts
+message-service
+*.exe
+*.out
+coverage*
+
+# Developer and VCS metadata
+.git
+.gitignore
+.idea
+.vscode
+*.iml
+
+# Local secrets are provided by Compose at runtime.
+.env
+.env.*
+!.env.example
+
+# OS metadata
+.DS_Store
+Thumbs.db

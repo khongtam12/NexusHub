@@ -1,12 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Bot, BookCheck, Check, FileText, FlaskConical, GitCompare, Play, Plus, RefreshCw, Sparkles, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { Tooltip } from "antd";
+import { Bot, BookCheck, Check, ExternalLink, FileText, FlaskConical, GitCompare, Play, Plus, RefreshCw, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
 import { usePermissions } from "@/hooks/use-permissions";
 import { ApiError } from "@/services/api";
 import { KnowledgeMediaGallery } from "@/components/media/knowledge-media-gallery";
 import { TestLabHeader } from "./test-lab-header";
+import { buildKnowledgeContentHref } from "@/lib/knowledge-navigation";
 import { ApprovedBaselineSummary } from "./test-lab-baseline-summary";
 import { BaselineHistoryLedger } from "./test-lab-baseline-history";
 import {
@@ -16,6 +19,7 @@ import {
 import {
   finAiTestLabService,
   type TestLabFeedback,
+  type TestLabCitation,
   type TestLabResult,
   type TestLabRunRecord,
   type VersionOption,
@@ -79,6 +83,95 @@ const policyStageLabels: Record<PolicyAssertionStage, string> = {
   PRE: "Pre-Retrieval (Early stop)",
   POST: "Post-Generation (Sanitize)",
 };
+
+const customerPolicyActionLabels: Record<PolicyAssertionAction, string> = {
+  ALLOW: "AI can answer",
+  BLOCK: "AI must not answer",
+  FORCE_HANDOFF: "Transfer to a teammate",
+  REDACT: "Protect sensitive information",
+};
+
+interface CitationGroup {
+  key: string;
+  title: string;
+  logicalContentId: string | null;
+  pages: number[];
+  sectionTitles: string[];
+  citations: TestLabCitation[];
+}
+
+function groupCitations(citations: TestLabCitation[]): CitationGroup[] {
+  const groups = new Map<string, CitationGroup>();
+
+  for (const citation of citations) {
+    const key = citation.logical_content_id || citation.document_id;
+    const existing = groups.get(key);
+    const group: CitationGroup = existing ?? {
+      key,
+      title: citation.title?.trim() || "Knowledge document",
+      logicalContentId: citation.logical_content_id ?? null,
+      pages: [],
+      sectionTitles: [],
+      citations: [],
+    };
+
+    if (group.title === "Knowledge document" && citation.title?.trim()) {
+      group.title = citation.title.trim();
+    }
+    if (citation.page_number != null && !group.pages.includes(citation.page_number)) {
+      group.pages.push(citation.page_number);
+    }
+    if (citation.section_title && !group.sectionTitles.includes(citation.section_title)) {
+      group.sectionTitles.push(citation.section_title);
+    }
+    group.citations.push(citation);
+    groups.set(key, group);
+  }
+
+  return Array.from(groups.values()).map((group) => ({
+    ...group,
+    pages: group.pages.sort((left, right) => left - right),
+  }));
+}
+
+function KnowledgeDocumentLinks({
+  contentId,
+  returnTo,
+  title,
+}: {
+  contentId: string;
+  returnTo: string;
+  title: string;
+}) {
+  const href = buildKnowledgeContentHref(contentId, {
+    returnTo,
+    returnContext: "test-lab",
+  });
+
+  return (
+    <div className="mt-2 inline-flex items-center gap-1.5">
+      <Tooltip title="Opens here. Use Ctrl/⌘ + click to open in a new tab.">
+        <Link
+          href={href}
+          className="inline-flex items-center rounded-sm text-[10px] font-medium text-[#AAA8FF] hover:text-[#C5C3FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+        >
+          View document
+        </Link>
+      </Tooltip>
+      <Tooltip title="Open in new tab">
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Open ${title} in a new tab`}
+          className="inline-flex size-6 items-center justify-center rounded-md border border-[#343D4C] text-[#8B93A1] transition-colors hover:border-[#8582EA]/60 hover:bg-[#8582EA]/10 hover:text-[#C5C3FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
+        >
+          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+        </a>
+      </Tooltip>
+    </div>
+  );
+}
 
 function versionLabel(value: VersionOption) {
   return `v${value.version} · ${value.status.toLowerCase()}`;
@@ -985,7 +1078,12 @@ function GoldenSuiteView({
   );
 }
 
-export function TestLabView() {
+interface TestLabViewProps {
+  onOpenPolicies?: () => void;
+  initialRunId?: string;
+}
+
+export function TestLabView({ onOpenPolicies, initialRunId }: TestLabViewProps) {
   const { userRole } = usePermissions();
   const [section, setSection] = useState<"sandbox" | "golden">("sandbox");
   const [question, setQuestion] = useState("");
@@ -999,6 +1097,7 @@ export function TestLabView() {
   const [candidateKnowledgeId, setCandidateKnowledgeId] = useState("");
   const [runs, setRuns] = useState<TestLabRunRecord[]>([]);
   const [activeRun, setActiveRun] = useState<TestLabRunRecord | null>(null);
+  const [pendingQuestion, setPendingQuestion] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRunning, setIsRunning] = useState(false);
   const [feedbackSaving, setFeedbackSaving] = useState<TestLabFeedback | null>(null);
@@ -1017,6 +1116,7 @@ export function TestLabView() {
   const [caseStatusSavingId, setCaseStatusSavingId] = useState<string | null>(null);
   const [suiteStarting, setSuiteStarting] = useState(false);
   const [pageVisible, setPageVisible] = useState(true);
+  const restoredInitialRun = useRef(false);
   const suiteRunning = suiteStarting || suiteRun?.status === "PENDING" || suiteRun?.status === "RUNNING";
   const canApproveBaseline = userRole === "OWNER" || userRole === "SYS_OWNER";
   const canManageCases = ["OWNER", "ADMIN", "SYS_OWNER", "SYS_ADMIN"].includes(userRole ?? "");
@@ -1068,7 +1168,22 @@ export function TestLabView() {
         setPolicyVersions(policies.filter((item) => item.status !== "ARCHIVED"));
         setKnowledgeGenerations(knowledgePage.items.filter((item) => item.status !== "FAILED"));
         setRuns(history);
-        setActiveRun((current) => (current ? history.find((item) => item.id === current.id) ?? null : null));
+        const runToRestore = !restoredInitialRun.current && initialRunId
+          ? history.find((item) => item.id === initialRunId)
+          : undefined;
+        if (runToRestore) {
+          restoredInitialRun.current = true;
+          setSection("sandbox");
+          setQuestion("");
+          if (runToRestore.request.prompt_version_id) {
+            setPromptVersionId(runToRestore.request.prompt_version_id);
+          }
+          if (runToRestore.request.policy_version_id) {
+            setPolicyVersionId(runToRestore.request.policy_version_id);
+          }
+        }
+        setActiveRun((current) => runToRestore
+          ?? (current ? history.find((item) => item.id === current.id) ?? null : null));
         setGoldenCases(goldenPage.items);
         setGoldenCursor(goldenPage.nextCursor ?? null);
         setGoldenHasMore(goldenPage.hasMore);
@@ -1085,7 +1200,7 @@ export function TestLabView() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialRunId]);
 
   useEffect(() => {
     const updateVisibility = () => setPageVisible(document.visibilityState === "visible");
@@ -1129,21 +1244,26 @@ export function TestLabView() {
 
   const run = async () => {
     if (!question.trim() || isRunning) return;
+    const submittedQuestion = question.trim();
+    const previousRun = activeRun;
+    const messages: GoldenMessage[] = previousRun
+      ? [
+          ...(previousRun.request.messages?.length
+            ? previousRun.request.messages
+            : [{ role: "USER" as const, content: previousRun.request.question }]),
+          ...(previousRun.result.answer
+            ? [{ role: "ASSISTANT" as const, content: previousRun.result.answer }]
+            : []),
+          { role: "USER", content: submittedQuestion },
+        ]
+      : [{ role: "USER", content: submittedQuestion }];
+
+    setQuestion("");
+    setPendingQuestion(submittedQuestion);
     setIsRunning(true);
     try {
-      const messages: GoldenMessage[] = activeRun
-        ? [
-            ...(activeRun.request.messages?.length
-              ? activeRun.request.messages
-              : [{ role: "USER" as const, content: activeRun.request.question }]),
-            ...(activeRun.result.answer
-              ? [{ role: "ASSISTANT" as const, content: activeRun.result.answer }]
-              : []),
-            { role: "USER", content: question.trim() },
-          ]
-        : [{ role: "USER", content: question.trim() }];
       const response = await finAiTestLabService.run(
-        question.trim(),
+        submittedQuestion,
         messages,
         promptVersionId || undefined,
         policyVersionId || undefined
@@ -1152,7 +1272,7 @@ export function TestLabView() {
         id: response.runId,
         created_at: new Date().toISOString(),
         request: {
-          question: question.trim(),
+          question: submittedQuestion,
           messages,
           prompt_version_id: promptVersionId || null,
           policy_version_id: policyVersionId || null,
@@ -1161,14 +1281,15 @@ export function TestLabView() {
       };
       setRuns((current) => [record, ...current]);
       setActiveRun(record);
-      setQuestion("");
     } catch (error) {
+      setQuestion(submittedQuestion);
       if (error instanceof ApiError && error.status === 503) {
         toast.error("AI service is temporarily overloaded. Please try again in a few minutes.");
       } else {
         toast.error("Unable to run sandbox test. Query was not sent to customers.");
       }
     } finally {
+      setPendingQuestion(null);
       setIsRunning(false);
     }
   };
@@ -1380,6 +1501,10 @@ export function TestLabView() {
   };
 
   const result: TestLabResult | null = activeRun?.result ?? null;
+  const citationGroups = groupCitations(result?.citations ?? []);
+  const appliedPolicyDecisions = (result?.policy_decisions ?? []).filter(
+    (decision) => Boolean(decision.matched_rule_code) || decision.action !== "ALLOW",
+  );
   const activeGoldenCase = activeRun
     ? goldenCases.find((item) => item.source_run_id === activeRun.id && item.status !== "ARCHIVED")
     : undefined;
@@ -1434,19 +1559,20 @@ export function TestLabView() {
       ) : (
         <div className="grid min-h-0 flex-1 divide-y divide-[#242A35] overflow-hidden xl:grid-cols-[260px_minmax(0,1fr)_320px] xl:divide-x xl:divide-y-0">
           {/* Left: Run History */}
-          <aside className="no-scrollbar overflow-y-auto bg-[#0B0D12] p-3 border-r border-[#242A35]">
-            <div className="mb-2 flex items-center justify-between text-xs font-medium text-[#8B93A1]">
+          <aside className="no-scrollbar overflow-y-auto border-r border-[#242A35] bg-[#0B0D12]">
+            <div className="sticky top-0 z-20 flex items-center justify-between border-b border-[#242A35] bg-[#0B0D12] px-3 py-3 text-xs font-medium text-[#8B93A1]">
               <div className="flex items-center gap-1.5">
                 <span>Run History</span>
                 <span className="font-mono text-[11px] text-[#697386]">({runs.length})</span>
               </div>
               <button
                 type="button"
+                disabled={isRunning}
                 onClick={() => {
                   setActiveRun(null);
                   setQuestion("");
                 }}
-                className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors duration-150 cursor-pointer ${
+                className={`flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
                   activeRun === null
                     ? "border border-[#343D4C] bg-[#191E28] text-[#F5F6F8]"
                     : "border border-transparent text-[#8B93A1] hover:border-[#343D4C] hover:bg-[#191E28] hover:text-[#F5F6F8]"
@@ -1458,10 +1584,11 @@ export function TestLabView() {
               </button>
             </div>
 
+            <div className="p-3">
             {isLoading ? (
-              <p className="p-3 text-xs text-[#8B93A1]">Loading…</p>
+              <p className="text-xs text-[#8B93A1]">Loading…</p>
             ) : runs.length === 0 ? (
-              <p className="p-3 text-xs leading-relaxed text-[#8B93A1]">
+              <p className="text-xs leading-relaxed text-[#8B93A1]">
                 No test runs yet. Enter a customer query below to test AI before enabling for live users.
               </p>
             ) : (
@@ -1469,6 +1596,7 @@ export function TestLabView() {
                 {runs.map((item) => (
                   <button
                     key={item.id}
+                    disabled={isRunning}
                     onClick={() => {
                       setActiveRun(item);
                       setQuestion("");
@@ -1479,7 +1607,7 @@ export function TestLabView() {
                         setPolicyVersionId(item.request.policy_version_id);
                       }
                     }}
-                    className={`w-full rounded-lg border p-2.5 text-left transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] ${
+                    className={`w-full rounded-lg border p-2.5 text-left transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] disabled:cursor-not-allowed disabled:opacity-60 ${
                       activeRun?.id === item.id
                         ? "border-[#DCE6F2]/40 bg-[#191E28] text-[#F5F6F8] ring-1 ring-[#DCE6F2]/30 font-medium"
                         : "border-transparent text-[#B5BBC5] hover:border-[#343D4C] hover:bg-[#191E28]/60 hover:text-[#F5F6F8]"
@@ -1506,6 +1634,7 @@ export function TestLabView() {
                 ))}
               </div>
             )}
+            </div>
           </aside>
 
           {/* Middle: Conversation Workspace */}
@@ -1597,7 +1726,31 @@ export function TestLabView() {
                       sentAt={activeRun?.created_at}
                     />
                   </div>
-                ) : (
+                ) : null}
+
+                {pendingQuestion ? (
+                  <>
+                    <div className="ml-auto max-w-[85%] rounded-2xl bg-[#DCE6F2] px-4 py-2.5 text-xs font-medium text-[#0B0D12]">
+                      {pendingQuestion}
+                    </div>
+                    <div className="max-w-[90%]" role="status" aria-live="polite">
+                      <div className="mb-2 flex items-center gap-2 text-[11px] text-[#8B93A1]">
+                        <Bot className="h-4 w-4 text-[#DCE6F2]" />
+                        <span className="font-semibold text-[#F5F6F8]">Fin AI Agent</span>
+                        <span>Processing test...</span>
+                      </div>
+                      <div className="flex w-fit items-center gap-1.5 rounded-2xl border border-[#242A35] bg-[#141820] px-4 py-3">
+                        {[0, 1, 2].map((dot) => (
+                          <span
+                            key={dot}
+                            className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#8B93A1] motion-reduce:animate-none"
+                            style={{ animationDelay: `${dot * 160}ms` }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                ) : !result ? (
                   <div className="mx-auto mt-20 max-w-sm text-center">
                     <FlaskConical className="mx-auto h-8 w-8 text-[#DCE6F2]" />
                     <h2 className="mt-3 text-sm font-semibold text-[#F5F6F8]">New Conversation</h2>
@@ -1605,7 +1758,7 @@ export function TestLabView() {
                       Enter a customer question below to test the AI pipeline in the Sandbox environment.
                     </p>
                   </div>
-                )}
+                ) : null}
               </div>
             </div>
 
@@ -1641,79 +1794,133 @@ export function TestLabView() {
             </div>
           </main>
 
-          {/* Right: Evaluation Inspector */}
+          {/* Right: business-friendly answer checks */}
           <aside className="no-scrollbar overflow-y-auto bg-[#0B0D12] p-4 border-l border-[#242A35]">
             <h2 className="border-b border-[#242A35] pb-3 text-xs font-semibold text-[#F5F6F8]">
-              Evaluation Inspector
+              Why the AI answered this way
             </h2>
 
             {result ? (
               <div className="space-y-4 pt-4">
                 <section>
-                  <div className="text-xs font-medium text-[#8B93A1]">Retrieval</div>
-                  <div className="mt-2 grid grid-cols-2 gap-2">
-                    <div className="rounded-lg border border-[#242A35] bg-[#141820] p-2.5 text-xs">
-                      <b className="text-[#F5F6F8] font-bold text-sm">{result.retrieved_count}</b>
-                      <p className="mt-0.5 text-[11px] text-[#8B93A1]">chunks retrieved</p>
-                    </div>
-                    <div className="rounded-lg border border-[#242A35] bg-[#141820] p-2.5 text-xs">
-                      <b className="text-[#F5F6F8] font-bold text-sm">{result.safe_chunk_count}</b>
-                      <p className="mt-0.5 text-[11px] text-[#8B93A1]">safe chunks</p>
+                  <div className="text-xs font-medium text-[#8B93A1]">Knowledge check</div>
+                  <div className={`mt-2 rounded-lg border p-3 ${result.safe_chunk_count ? "border-emerald-500/20 bg-emerald-500/[0.06]" : "border-amber-500/20 bg-amber-500/[0.06]"}`}>
+                    <div className="flex items-start gap-2">
+                      {result.safe_chunk_count
+                        ? <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                        : <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />}
+                      <div>
+                        <p className="text-xs font-medium text-[#F5F6F8]">
+                          {result.safe_chunk_count
+                            ? `${result.safe_chunk_count} relevant section${result.safe_chunk_count === 1 ? "" : "s"} supported this answer`
+                            : "No approved knowledge supported this answer"}
+                        </p>
+                        <p className="mt-1 text-[10px] leading-4 text-[#8B93A1]">
+                          Checked {result.retrieved_count} section{result.retrieved_count === 1 ? "" : "s"} across {citationGroups.length} source{citationGroups.length === 1 ? "" : "s"}.
+                        </p>
+                      </div>
                     </div>
                   </div>
                 </section>
 
                 <section>
-                  <div className="mb-2 text-xs font-medium text-[#8B93A1]">Policy decisions</div>
-                  {(result.policy_decisions ?? []).length ? (
+                  <div className="mb-2 text-xs font-medium text-[#8B93A1]">Business rules</div>
+                  {appliedPolicyDecisions.length ? (
                     <div className="space-y-2">
-                      {result.policy_decisions.map((decision) => (
-                        <div key={`${decision.stage}-${decision.matched_rule_code ?? decision.action}`} className="flex items-center justify-between gap-3 rounded-lg border border-[#242A35] bg-[#141820] px-3 py-2">
-                          <div>
-                            <p className="text-[11px] font-medium text-[#F5F6F8]">{policyStageLabels[decision.stage]}</p>
-                            <p className="mt-0.5 text-[9px] text-[#697386]">{decision.matched_rule_code ? `Rule: ${decision.matched_rule_code}` : "No policy rule matched"}</p>
+                      {appliedPolicyDecisions.map((decision) => (
+                        <div key={`${decision.stage}-${decision.matched_rule_code ?? decision.action}`} className="rounded-lg border border-amber-500/20 bg-amber-500/[0.06] p-3">
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-medium text-[#F5F6F8]">
+                                {decision.matched_rule_name || decision.matched_rule_code || "Business policy"}
+                              </p>
+                              <p className="mt-1 text-[10px] text-[#AEB6C4]">{customerPolicyActionLabels[decision.action]}</p>
+                              {decision.matched_phrase && (
+                                <p className="mt-1 text-[10px] leading-4 text-[#8B93A1]">Matched phrase: &ldquo;{decision.matched_phrase}&rdquo;</p>
+                              )}
+                            </div>
+                            {onOpenPolicies && (
+                              <button type="button" onClick={onOpenPolicies} className="shrink-0 text-[10px] font-medium text-[#AAA8FF] hover:text-[#C5C3FF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]">
+                                View policies
+                              </button>
+                            )}
                           </div>
-                          <span className={`rounded border px-2 py-1 text-[9px] font-semibold ${decision.action === "ALLOW" ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300" : "border-amber-500/30 bg-amber-500/10 text-amber-300"}`}>
-                            {policyActionLabels[decision.action]}
-                          </span>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <p className="text-[10px] leading-4 text-[#697386]">The request stopped before the Policy Engine produced a decision.</p>
+                    <div className="flex items-start gap-2 rounded-lg border border-[#242A35] bg-[#141820] p-3">
+                      <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                      <div>
+                        <p className="text-xs font-medium text-[#F5F6F8]">No policy changed this answer</p>
+                        <p className="mt-1 text-[10px] leading-4 text-[#8B93A1]">The AI was allowed to continue normally.</p>
+                      </div>
+                    </div>
                   )}
                 </section>
 
                 <section>
-                  <div className="mb-2 text-xs font-medium text-[#8B93A1]">
-                    Citations
-                  </div>
+                  <div className="mb-2 text-xs font-medium text-[#8B93A1]">Sources used</div>
                   <div className="space-y-2">
-                    {result.citations.length ? (
-                      result.citations.map((citation) => (
-                        <div key={citation.chunk_id} className="rounded-lg border border-[#242A35] bg-[#141820] p-3">
+                    {citationGroups.length ? (
+                      citationGroups.map((group) => (
+                        <div key={group.key} className="rounded-lg border border-[#242A35] bg-[#141820] p-3">
                           <div className="flex gap-2">
                             <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#DCE6F2]" />
                             <div className="min-w-0">
-                              <p className="truncate text-xs font-semibold text-[#F5F6F8]">
-                                {citation.title || "Source document"}
+                              <p className="truncate text-xs font-semibold text-[#F5F6F8]">{group.title}</p>
+                              <p className="mt-1 text-[10px] leading-4 text-[#8B93A1]">
+                                {group.pages.length ? `Page${group.pages.length === 1 ? "" : "s"} ${group.pages.join(", ")}` : "Document source"}
+                                {` · ${group.citations.length} supporting section${group.citations.length === 1 ? "" : "s"}`}
                               </p>
-                              <p className="mt-1 line-clamp-3 text-[11px] leading-relaxed text-[#8B93A1]">
-                                {citation.content_preview}
-                              </p>
+                              {group.logicalContentId && activeRun && (
+                                <KnowledgeDocumentLinks
+                                  contentId={group.logicalContentId}
+                                  returnTo={`/dashboard/ai-agent?tab=test&runId=${encodeURIComponent(activeRun.id)}`}
+                                  title={group.title}
+                                />
+                              )}
                             </div>
                           </div>
+                          <details className="mt-2 border-t border-[#242A35] pt-2 text-[10px] text-[#8B93A1]">
+                            <summary className="cursor-pointer select-none font-medium text-[#AEB6C4]">Show supporting excerpts</summary>
+                            <div className="mt-2 space-y-2">
+                              {group.citations.map((citation) => (
+                                <div key={citation.chunk_id} className="rounded-md bg-[#0B0D12] p-2">
+                                  {(citation.section_title || citation.page_number != null) && (
+                                    <p className="mb-1 text-[9px] font-medium text-[#697386]">
+                                      {[citation.section_title, citation.page_number != null ? `Page ${citation.page_number}` : null].filter(Boolean).join(" · ")}
+                                    </p>
+                                  )}
+                                  <p className="line-clamp-4 leading-4">{citation.content_preview}</p>
+                                </div>
+                              ))}
+                            </div>
+                          </details>
                         </div>
                       ))
                     ) : (
-                      <p className="text-xs text-[#8B93A1]">No citations.</p>
+                      <p className="rounded-lg border border-[#242A35] bg-[#141820] p-3 text-xs text-[#8B93A1]">No source document was cited.</p>
                     )}
                   </div>
                 </section>
 
+                <details className="rounded-lg border border-[#242A35] bg-[#10131A] p-3 text-[10px] text-[#8B93A1]">
+                  <summary className="cursor-pointer select-none font-medium text-[#AEB6C4]">Technical details</summary>
+                  <div className="mt-3 space-y-2">
+                    <p>{result.retrieved_count} chunks retrieved · {result.safe_chunk_count} safe chunks</p>
+                    {(result.policy_decisions ?? []).map((decision) => (
+                      <div key={`technical-${decision.stage}-${decision.matched_rule_code ?? decision.action}`} className="flex items-start justify-between gap-2">
+                        <span>{policyStageLabels[decision.stage]}</span>
+                        <span className="text-right text-[#DCE6F2]">{policyActionLabels[decision.action]}</span>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+
                 <section className="border-t border-[#242A35] pt-3">
                   <div className="mb-2 text-xs font-medium text-[#8B93A1]">
-                    Feedback & Calibration
+                    Was this answer correct?
                   </div>
                   <div className="grid grid-cols-3 gap-1.5">
                     <button
@@ -1723,7 +1930,7 @@ export function TestLabView() {
                       className={`rounded-lg border py-1.5 text-xs font-medium text-emerald-400 transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:cursor-wait disabled:opacity-60 ${activeRun?.feedback === "CORRECT" ? "border-emerald-400 bg-emerald-500/25 ring-1 ring-emerald-400/40" : "border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20"}`}
                     >
                       {feedbackSaving === "CORRECT" ? <RefreshCw className="mr-1 inline h-3 w-3 animate-spin" /> : <Check className="mr-1 inline h-3 w-3" />}
-                      Correct
+                      Yes
                     </button>
                     <button
                       onClick={() => void setFeedback("NEEDS_REVIEW")}
@@ -1732,7 +1939,7 @@ export function TestLabView() {
                       className={`rounded-lg border py-1.5 text-xs font-medium text-amber-400 transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 disabled:cursor-wait disabled:opacity-60 ${activeRun?.feedback === "NEEDS_REVIEW" ? "border-amber-400 bg-amber-500/25 ring-1 ring-amber-400/40" : "border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20"}`}
                     >
                       {feedbackSaving === "NEEDS_REVIEW" && <RefreshCw className="mr-1 inline h-3 w-3 animate-spin" />}
-                      Review
+                      Needs review
                     </button>
                     <button
                       onClick={() => void setFeedback("INCORRECT")}
@@ -1741,13 +1948,13 @@ export function TestLabView() {
                       className={`rounded-lg border py-1.5 text-xs font-medium text-rose-400 transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:cursor-wait disabled:opacity-60 ${activeRun?.feedback === "INCORRECT" ? "border-rose-400 bg-rose-500/25 ring-1 ring-rose-400/40" : "border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20"}`}
                     >
                       {feedbackSaving === "INCORRECT" ? <RefreshCw className="mr-1 inline h-3 w-3 animate-spin" /> : <X className="mr-1 inline h-3 w-3" />}
-                      Incorrect
+                      No
                     </button>
                   </div>
                   {activeRun?.feedback && (
                     <p className="mt-2 flex items-center gap-1.5 text-[10px] text-[#8B93A1]" role="status">
                       <Check className="h-3 w-3 text-emerald-400" />
-                      Feedback saved. You can change this selection at any time.
+                      Review saved. You can change it at any time.
                     </p>
                   )}
                   <button
@@ -1756,16 +1963,16 @@ export function TestLabView() {
                     className="mt-3 flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-[#242A35] bg-[#141820] text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:border-[#343D4C] hover:bg-[#191E28] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
                   >
                     {goldenCreating && <RefreshCw className="h-3 w-3 animate-spin" />}
-                    {goldenCreating ? "Creating Golden Case…" : activeGoldenCase ? "Added to Golden Suite" : "Create Golden Case"}
+                    {goldenCreating ? "Saving test case…" : activeGoldenCase ? "Saved as a test case" : "Save as test case"}
                   </button>
                   {activeRun?.feedback !== "CORRECT" && (
-                    <p className="mt-1.5 text-[10px] leading-4 text-[#697386]">Select “Correct” to use this response as the expected ground truth answer.</p>
+                    <p className="mt-1.5 text-[10px] leading-4 text-[#697386]">Select &ldquo;Yes&rdquo; to save this response as an expected test answer.</p>
                   )}
                 </section>
               </div>
             ) : (
               <p className="pt-4 text-xs leading-relaxed text-[#8B93A1]">
-                Run a query to inspect retrieval, citations, and verification outcomes.
+                Ask a question to see which business rules and knowledge sources shaped the answer.
               </p>
             )}
           </aside>

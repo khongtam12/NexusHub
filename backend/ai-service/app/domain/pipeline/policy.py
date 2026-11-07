@@ -24,20 +24,25 @@ def _normalise(value: str) -> str:
 
 def _matching_rule(
     stage: PolicyStage, text: str, rules: list[PolicyRule]
-) -> tuple[PolicyAction, str] | None:
+) -> tuple[PolicyAction, str, str] | None:
 
-    candidates: list[tuple[int, int, PolicyAction, str, list[str]]] = []
+    candidates: list[tuple[int, int, PolicyAction, str, list[tuple[str, str]]]] = []
     for position, rule in enumerate(rules):
         if not rule.enabled or rule.stage != stage:
             continue
         action = PolicyAction(rule.action.value)
-        phrases = [_normalise(phrase) for phrase in rule.phrases]
-        candidates.append((-rule.priority, position, action, rule.code, phrases))
+        phrase_pairs = [
+            (phrase, normalised_phrase)
+            for phrase in rule.phrases
+            if (normalised_phrase := _normalise(phrase))
+        ]
+        candidates.append((-rule.priority, position, action, rule.code, phrase_pairs))
 
     normalised_text = _normalise(text)
-    for _, _, action, code, phrases in sorted(candidates):
-        if any(phrase in normalised_text for phrase in phrases):
-            return action, code
+    for _, _, action, code, phrase_pairs in sorted(candidates):
+        for original_phrase, normalised_phrase in phrase_pairs:
+            if normalised_phrase in normalised_text:
+                return action, code, original_phrase
     return None
 
 
@@ -80,14 +85,14 @@ def _pre_policy_text(task: RoutedTask) -> str:
 async def check_pre(data: PolicyCheckPreInput) -> PolicyCheckOutput:
     matched = _matching_rule(PolicyStage.PRE, _pre_policy_text(data.task), data.policy_rules)
     if matched is not None:
-        action, code = matched
-        return PolicyCheckOutput(action=action, matched_rule_code=code)
+        action, code, phrase = matched
+        return PolicyCheckOutput(action=action, matched_rule_code=code, matched_phrase=phrase)
     return PolicyCheckOutput(action=PolicyAction.ALLOW)
 
 
 async def check_post(data: PolicyCheckPostInput) -> PolicyCheckOutput:
     matched = _matching_rule(PolicyStage.POST, data.draft_segment, data.policy_rules)
     if matched is not None:
-        action, code = matched
-        return PolicyCheckOutput(action=action, matched_rule_code=code)
+        action, code, phrase = matched
+        return PolicyCheckOutput(action=action, matched_rule_code=code, matched_phrase=phrase)
     return PolicyCheckOutput(action=PolicyAction.ALLOW)

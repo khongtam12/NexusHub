@@ -129,6 +129,7 @@ class RetrievedChunk(BaseModel):
     document_id: UUID
     source_content_id: str | None = None
     source_version: str | None = None
+    title: str | None = None
     content: str
     rerank_score: float
     authority_level: str
@@ -278,6 +279,7 @@ class PolicyCheckPostInput(BaseModel):
 class PolicyCheckOutput(BaseModel):
     action: PolicyAction
     matched_rule_code: str | None = None
+    matched_phrase: str | None = None
 
 
 

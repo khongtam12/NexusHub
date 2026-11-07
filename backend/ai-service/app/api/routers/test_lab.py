@@ -1,4 +1,3 @@
-"""Sandbox endpoint used by the future Fin AI Agent Admin Test Lab UI."""
 
 import base64
 from datetime import datetime, timezone
@@ -98,8 +97,10 @@ async def run_test_lab(request: TestLabRunRequest, x_tenant_id: str | None = Hea
     try:
         spec = request.to_spec()
         result = await test_lab.run(tenant_id, spec)
-    except ValueError as exc:
+    except test_lab.TestLabConfigurationNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from None
+    except test_lab.TestLabConfigurationConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
     run = await test_lab_store.create_run(tenant_id, await _bot_id(tenant_id), _actor(x_user_id), spec, result)
     return TestLabRunCreatedResponse(run_id=run.id, result=result)
 
