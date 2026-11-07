@@ -25,6 +25,12 @@ async def _active_snapshot(tenant_id: UUID) -> GoldenSuiteSnapshot:
         knowledge_generation_store.get_active(tenant_id, EMBEDDING_PROFILE.profile_id),
     )
     generator_route = ROLE_ROUTES[Role.GENERATOR][0]
+    knowledge_sources: dict[str, str] = {}
+    if generation is not None:
+        for document_id, source in generation.source_snapshots.items():
+            knowledge_sources[str(document_id)] = source.title
+            if source.source_content_id:
+                knowledge_sources[source.source_content_id] = source.title
     return GoldenSuiteSnapshot(
         prompt_version_id=bot.prompt_version_id,
         policy_version_id=bot.policy_version_id,
@@ -32,6 +38,7 @@ async def _active_snapshot(tenant_id: UUID) -> GoldenSuiteSnapshot:
         embedding_profile_id=EMBEDDING_PROFILE.profile_id,
         model_profile_id=f"{generator_route.provider.value}:{generator_route.model}",
         system_prompt_version=CORE_SYSTEM_PROMPT_VERSION,
+        knowledge_sources=knowledge_sources,
     )
 
 
@@ -55,6 +62,24 @@ async def status(tenant_id: UUID, bot_version_id: UUID) -> dict[str, object]:
         quality_passed = latest.passed
     else:
         quality_total = len(quality)
+    if latest and latest.results:
+        release_results = [
+            item for item in latest.results
+            if item.severity is not GoldenCaseSeverity.EXPERIMENTAL
+        ]
+        last_run_total = len(release_results)
+        last_run_passed = sum(
+            item.status is GoldenEvaluationStatus.PASSED for item in release_results
+        )
+        last_run_failed = sum(
+            item.status in {GoldenEvaluationStatus.FAILED, GoldenEvaluationStatus.ERROR}
+            for item in release_results
+        )
+    else:
+        # Compatibility with runs saved before per-case results were persisted.
+        last_run_total = latest.total if latest else 0
+        last_run_passed = latest.passed if latest else 0
+        last_run_failed = (latest.failed + latest.errored) if latest else 0
     quality_rate = quality_passed / quality_total if quality_total else 1.0
     violations: list[str] = []
     regression = (
@@ -63,8 +88,16 @@ async def status(tenant_id: UUID, bot_version_id: UUID) -> dict[str, object]:
         else None
     )
     snapshot_matches_active = bool(latest and latest.snapshot == active_snapshot)
+    latest_release_case_ids = (
+        {
+            item.golden_case_id for item in latest.results
+            if item.severity is not GoldenCaseSeverity.EXPERIMENTAL
+        }
+        if latest and latest.results
+        else set(latest.case_ids) if latest else set()
+    )
     case_set_matches_current = bool(
-        latest and set(latest.case_ids) == approved_case_ids
+        latest and latest_release_case_ids == approved_case_ids
     )
     if latest and latest.status is GoldenSuiteRunStatus.COMPLETED:
         if critical_passed != len(critical):
@@ -98,9 +131,9 @@ async def status(tenant_id: UUID, bot_version_id: UUID) -> dict[str, object]:
         "approved": counts["approved"],
         "suite_ready": suite_ready,
         "release_ready": release_ready,
-        "last_run_total": latest.total if latest else 0,
-        "last_run_passed": latest.passed if latest else 0,
-        "last_run_failed": (latest.failed + latest.errored) if latest else 0,
+        "last_run_total": last_run_total,
+        "last_run_passed": last_run_passed,
+        "last_run_failed": last_run_failed,
         "last_run_at": latest.created_at if latest else None,
         "critical_total": len(critical),
         "critical_passed": critical_passed,

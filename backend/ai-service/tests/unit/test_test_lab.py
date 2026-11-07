@@ -19,6 +19,9 @@ from app.domain.evaluation.test_lab import (
     GoldenCaseStatus,
     GoldenEvaluationStatus,
     GoldenExpectedSource,
+    GoldenSourceFailureCode,
+    GoldenSourceRequirement,
+    GoldenSourceVersionMode,
     GoldenPolicyExpectation,
     GoldenSuiteRun,
     GoldenSuiteRunStatus,
@@ -350,6 +353,65 @@ def test_legacy_golden_case_migrates_document_ids_to_stable_sources():
     assert case.severity is GoldenCaseSeverity.QUALITY
 
 
+def test_source_requirement_must_retrieve_does_not_require_final_citation():
+    document_id = uuid4()
+    expected = GoldenExpectedSource(
+        logical_content_id="redis-source",
+        document_id=document_id,
+        requirement=GoldenSourceRequirement.MUST_RETRIEVE,
+        version_mode=GoldenSourceVersionMode.LATEST_PUBLISHED,
+    )
+
+    diagnostics = golden_suite._source_diagnostics(
+        [expected], [], [str(document_id)], {str(document_id): "Redis guide"},
+    )
+
+    assert diagnostics[0].passed is True
+    assert diagnostics[0].retrieved is True
+    assert diagnostics[0].cited is False
+    assert diagnostics[0].failure_code is None
+
+
+def test_source_requirement_must_cite_reports_missing_final_citation():
+    document_id = uuid4()
+    expected = GoldenExpectedSource(
+        logical_content_id="redis-source",
+        document_id=document_id,
+        requirement=GoldenSourceRequirement.MUST_CITE,
+        version_mode=GoldenSourceVersionMode.EXACT,
+    )
+
+    diagnostics = golden_suite._source_diagnostics(
+        [expected], [], [str(document_id)], {str(document_id): "Redis guide"},
+    )
+
+    assert diagnostics[0].passed is False
+    assert diagnostics[0].failure_code is GoldenSourceFailureCode.SOURCE_NOT_CITED
+
+
+def test_latest_published_source_accepts_a_newer_content_version():
+    document_id = uuid4()
+    expected = GoldenExpectedSource(
+        logical_content_id="redis-source",
+        content_version_id="v1",
+        document_id=document_id,
+        requirement=GoldenSourceRequirement.MUST_CITE,
+        version_mode=GoldenSourceVersionMode.LATEST_PUBLISHED,
+    )
+    actual = GoldenExpectedSource(
+        logical_content_id="redis-source",
+        content_version_id="v2",
+        document_id=document_id,
+    )
+
+    diagnostics = golden_suite._source_diagnostics(
+        [expected], [actual], [str(document_id)], {str(document_id): "Redis guide"},
+    )
+
+    assert diagnostics[0].passed is True
+    assert diagnostics[0].version_matches is True
+
+
 def test_policy_assertion_matches_real_policy_engine_evidence():
     expected = GoldenPolicyExpectation(
         stage=PolicyStage.PRE,
@@ -568,6 +630,30 @@ def test_suite_retrieval_metrics_ignore_cases_without_expected_sources():
     assert metrics.recall_at_k == 1.0
     assert metrics.mrr_at_k == 0.5
     assert metrics.ndcg_at_k == 0.75
+
+
+def test_trial_cases_do_not_change_release_metrics_or_judge_counts():
+    standard = GoldenCaseEvaluation(
+        golden_case_id=uuid4(), status=GoldenEvaluationStatus.PASSED,
+        expected_behavior=LabOutcome.ANSWER,
+        severity=GoldenCaseSeverity.QUALITY,
+        recall_at_k=1.0, reciprocal_rank=1.0, ndcg_at_k=1.0,
+    )
+    trial = GoldenCaseEvaluation(
+        golden_case_id=uuid4(), status=GoldenEvaluationStatus.FAILED,
+        expected_behavior=LabOutcome.ANSWER,
+        severity=GoldenCaseSeverity.EXPERIMENTAL,
+        recall_at_k=0.0, reciprocal_rank=0.0, ndcg_at_k=0.0,
+    )
+
+    metrics = golden_suite._metrics([standard, trial])
+    gate = golden_suite._gate([standard, trial], final=True)
+
+    assert metrics.recall_at_k == 1.0
+    assert metrics.mrr_at_k == 1.0
+    assert metrics.ndcg_at_k == 1.0
+    assert gate.passed is True
+    assert gate.judge_evaluated == 1
 
 
 def _suite_run(*, total=1, case_ids=None, snapshot=True, status=GoldenSuiteRunStatus.RUNNING):

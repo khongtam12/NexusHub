@@ -21,7 +21,12 @@ from app.infrastructure.persistence import conversation_state_store
 from app.infrastructure.persistence import quality_review_store, test_lab_store
 from app.infrastructure.vector_store import qdrant
 from app.application.knowledge.indexer import VECTOR_COLLECTION_NAME
-from app.domain.evaluation.test_lab import GoldenExpectedSource, TestLabOutcome
+from app.domain.evaluation.test_lab import (
+    GoldenExpectedSource,
+    GoldenSourceRequirement,
+    GoldenSourceVersionMode,
+    TestLabOutcome,
+)
 from app.domain.observability.quality import QualityReviewVerdict
 
 
@@ -180,6 +185,9 @@ async def create_golden_draft(tenant_id: UUID, trace_id: UUID, actor: str):
             document_id=UUID(str(point["document_id"])),
             page_number=first_reference.get("page_number"),
             source_locator=first_reference.get("source_locator"),
+            title=(str(point["title"]) if point.get("title") else None),
+            requirement=GoldenSourceRequirement.MUST_RETRIEVE,
+            version_mode=GoldenSourceVersionMode.LATEST_PUBLISHED,
         )
         key = (
             source.logical_content_id, source.content_version_id, source.document_id,

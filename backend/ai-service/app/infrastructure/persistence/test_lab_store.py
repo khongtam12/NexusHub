@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from typing import Any
 from uuid import UUID, uuid4
 
 from pymongo import ASCENDING, AsyncMongoClient, DESCENDING, ReturnDocument
@@ -24,6 +25,8 @@ from app.domain.evaluation.test_lab import (
     JudgeReviewVerdict,
     PolicyAssertionAction,
     GoldenExpectedSource,
+    GoldenSourceRequirement,
+    GoldenSourceVersionMode,
     GoldenSuiteBaseline,
     GoldenSuiteBaselineAudit,
     TestLabFeedback,
@@ -467,6 +470,9 @@ async def create_golden_from_run(run: TestLabRunRecord, actor: str) -> GoldenCas
             document_id=item.document_id,
             page_number=item.page_number,
             source_locator=item.source_locator,
+            title=item.title,
+            requirement=GoldenSourceRequirement.MUST_RETRIEVE,
+            version_mode=GoldenSourceVersionMode.LATEST_PUBLISHED,
         )
         for item in citations
     }.values())
@@ -540,7 +546,27 @@ async def update_golden_draft(
     severity: GoldenCaseSeverity,
     expected_policy: GoldenPolicyExpectation | None,
     actor: str,
+    expected_sources: list[GoldenExpectedSource] | None = None,
 ) -> GoldenCase | None:
+    updates: dict[str, Any] = {
+        "category": category.value,
+        "severity": severity.value,
+        "expected_policy": (
+            expected_policy.model_dump(mode="json") if expected_policy else None
+        ),
+        "updated_by": actor,
+        "updated_at": _now(),
+    }
+    if expected_sources is not None:
+        updates["expected_sources"] = [
+            source.model_dump(mode="json", exclude_none=True)
+            for source in expected_sources
+        ]
+        updates["expected_document_ids"] = list(dict.fromkeys(
+            str(source.document_id)
+            for source in expected_sources
+            if source.document_id is not None
+        ))
     document = await _goldens.find_one_and_update(
         {
             "id": str(golden_id),
@@ -548,15 +574,7 @@ async def update_golden_draft(
             "bot_version_id": str(bot_version_id),
             "status": GoldenCaseStatus.DRAFT.value,
         },
-        {"$set": {
-            "category": category.value,
-            "severity": severity.value,
-            "expected_policy": (
-                expected_policy.model_dump(mode="json") if expected_policy else None
-            ),
-            "updated_by": actor,
-            "updated_at": _now(),
-        }},
+        {"$set": updates},
         return_document=ReturnDocument.AFTER,
     )
     return _golden_model(document) if document else None
@@ -713,12 +731,13 @@ async def list_approved_golden_ids(
     tenant_id: UUID,
     bot_version_id: UUID,
 ) -> set[UUID]:
-    """Return the complete approved suite identity without loading case payloads."""
+    """Return release-affecting approved IDs; Trial cases remain advisory."""
     cursor = _goldens.find(
         {
             "tenant_id": str(tenant_id),
             "bot_version_id": str(bot_version_id),
             "status": GoldenCaseStatus.APPROVED.value,
+            "severity": {"$ne": GoldenCaseSeverity.EXPERIMENTAL.value},
         },
         projection={"id": 1, "_id": 0},
     )
@@ -979,6 +998,23 @@ async def latest_suite_run(tenant_id: UUID, bot_version_id: UUID) -> GoldenSuite
         sort=[("created_at", DESCENDING)],
     )
     return _suite_run_model(document) if document else None
+
+
+async def list_suite_runs(
+    tenant_id: UUID,
+    bot_version_id: UUID,
+    *,
+    limit: int = 20,
+) -> list[GoldenSuiteRun]:
+    cursor = (
+        _suite_runs.find({
+            "tenant_id": str(tenant_id),
+            "bot_version_id": str(bot_version_id),
+        })
+        .sort("created_at", DESCENDING)
+        .limit(max(1, min(limit, 50)))
+    )
+    return [_suite_run_model(document) async for document in cursor]
 
 
 async def get_judge_enforcement_config(
