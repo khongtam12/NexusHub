@@ -311,6 +311,8 @@ services:
       MEMBERSHIP_SERVICE_BASE_URL: http://membership-service:8083
       CHANNEL_SERVICE_BASE_URL: http://channel-service:8084
       NOTIFICATION_SERVICE_BASE_URL: http://notification-service:8085
+      MESSAGE_SERVICE_BASE_URL: http://message-service:8087
+      WEB_BASE_URL: ${WEB_BASE_URL}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       RABBITMQ_HOST: rabbitmq

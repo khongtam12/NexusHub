@@ -62,6 +62,21 @@ public enum ErrorCode {
     TICKET_FIELD_VALUE_INVALID(1055, "Giá trị trường tuỳ chỉnh không hợp lệ"),
     TICKET_REQUIRED_FIELDS_MISSING(1056, "Chưa điền đủ các trường bắt buộc của loại ticket"),
     INBOX_VIEW_INVALID(1057, "View hội thoại không hợp lệ"),
+    CAMPAIGN_NOT_FOUND(1060, "Chiến dịch không tồn tại", HttpStatus.NOT_FOUND),
+    CAMPAIGN_NAME_REQUIRED(1061, "Tên chiến dịch không được để trống"),
+    CAMPAIGN_NAME_TOO_LONG(1062, "Tên chiến dịch tối đa 150 ký tự"),
+    CAMPAIGN_NAME_DUPLICATED(1063, "Tên chiến dịch đã tồn tại", HttpStatus.CONFLICT),
+    CAMPAIGN_NOT_EDITABLE(1064, "Chỉ sửa, xoá hoặc lên lịch được chiến dịch ở trạng thái nháp", HttpStatus.CONFLICT),
+    CAMPAIGN_INVALID_CHANNEL(1065, "Kênh gửi không hợp lệ hoặc không thuộc workspace"),
+    CAMPAIGN_INVALID_SEGMENT(1066, "Segment không tồn tại hoặc không phải segment contact"),
+    CAMPAIGN_INVALID_INBOX(1067, "Team inbox không tồn tại trong workspace"),
+    CAMPAIGN_CONTENT_REQUIRED(1068, "Chiến dịch cần nội dung (email cần thêm tiêu đề)"),
+    CAMPAIGN_SENDER_NOT_SENDABLE(1069, "Kênh gửi đang tắt hoặc mailbox chưa gửi được email (chỉ hỗ trợ mailbox IMAP/SMTP)"),
+    CAMPAIGN_TOO_MANY_RECIPIENTS(1070, "Segment có quá nhiều người nhận cho một chiến dịch"),
+    CAMPAIGN_NOT_CANCELLABLE(1071, "Chỉ huỷ được chiến dịch đã lên lịch hoặc đang gửi", HttpStatus.CONFLICT),
+    CAMPAIGN_INVALID_SCHEDULE(1072, "Thời gian gửi phải ở tương lai"),
+    CAMPAIGN_TEST_NOT_SUPPORTED(1073, "Gửi thử chỉ áp dụng cho chiến dịch email, cần địa chỉ email hợp lệ"),
+    CAMPAIGN_UNSUBSCRIBE_NOT_FOUND(1074, "Link huỷ đăng ký không hợp lệ", HttpStatus.NOT_FOUND),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

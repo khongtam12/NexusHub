@@ -1,0 +1,102 @@
+package iuh.fit.conversationservice.outbound.controller;
+
+import iuh.fit.conversationservice.dto.response.ApiResponse;
+import iuh.fit.conversationservice.dto.response.PageResponse;
+import iuh.fit.conversationservice.outbound.dto.AudiencePreviewRequest;
+import iuh.fit.conversationservice.outbound.dto.AudiencePreviewResponse;
+import iuh.fit.conversationservice.outbound.dto.CampaignRecipientResponse;
+import iuh.fit.conversationservice.outbound.dto.CampaignRequest;
+import iuh.fit.conversationservice.outbound.dto.CampaignResponse;
+import iuh.fit.conversationservice.outbound.dto.ScheduleCampaignRequest;
+import iuh.fit.conversationservice.outbound.dto.TestSendRequest;
+import iuh.fit.conversationservice.outbound.model.CampaignStatus;
+import iuh.fit.conversationservice.outbound.model.RecipientStatus;
+import iuh.fit.conversationservice.outbound.service.OutboundCampaignService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/v1/outbound/campaigns")
+@RequiredArgsConstructor
+public class OutboundCampaignController {
+
+    private static final String TENANT_HEADER = "X-Tenant-Id";
+    private static final String USER_HEADER = "X-User-Id";
+
+    private final OutboundCampaignService campaignService;
+
+    @GetMapping
+    public ApiResponse<PageResponse<CampaignResponse>> list(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestParam(required = false) CampaignStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ApiResponse.success(campaignService.list(tenantId, status, page, size));
+    }
+
+    @GetMapping("/{id}")
+    public ApiResponse<CampaignResponse> get(@RequestHeader(TENANT_HEADER) String tenantId, @PathVariable String id) {
+        return ApiResponse.success(campaignService.get(tenantId, id));
+    }
+
+    @GetMapping("/{id}/recipients")
+    public ApiResponse<PageResponse<CampaignRecipientResponse>> recipients(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id,
+            @RequestParam(required = false) RecipientStatus status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return ApiResponse.success(campaignService.recipients(tenantId, id, status, page, size));
+    }
+
+    @PostMapping
+    public ApiResponse<CampaignResponse> create(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(value = USER_HEADER, required = false) String userId,
+            @RequestBody CampaignRequest request) {
+        return ApiResponse.created(campaignService.create(tenantId, userId, request));
+    }
+
+    @PutMapping("/{id}")
+    public ApiResponse<CampaignResponse> update(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id,
+            @RequestBody CampaignRequest request) {
+        return ApiResponse.success(campaignService.update(tenantId, id, request));
+    }
+
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@RequestHeader(TENANT_HEADER) String tenantId, @PathVariable String id) {
+        campaignService.delete(tenantId, id);
+        return ApiResponse.noContent();
+    }
+
+    @PostMapping("/audience-preview")
+    public ApiResponse<AudiencePreviewResponse> preview(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestBody AudiencePreviewRequest request) {
+        return ApiResponse.success(campaignService.preview(tenantId, request));
+    }
+
+    @PostMapping("/{id}/test")
+    public ApiResponse<Void> sendTest(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id,
+            @RequestBody TestSendRequest request) {
+        campaignService.sendTest(tenantId, id, request);
+        return ApiResponse.noContent();
+    }
+
+    @PostMapping("/{id}/schedule")
+    public ApiResponse<CampaignResponse> schedule(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id,
+            @RequestBody(required = false) ScheduleCampaignRequest request) {
+        return ApiResponse.success(campaignService.schedule(tenantId, id, request));
+    }
+
+    @PostMapping("/{id}/cancel")
+    public ApiResponse<CampaignResponse> cancel(@RequestHeader(TENANT_HEADER) String tenantId, @PathVariable String id) {
+        return ApiResponse.success(campaignService.cancel(tenantId, id));
+    }
+}

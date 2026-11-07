@@ -12,6 +12,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -181,6 +182,11 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
                         @Param("contactId") String contactId,
                         @Param("channelType") String channelType,
                         @Param("mailboxConnectionId") String mailboxConnectionId);
+
+        @Query("SELECT DISTINCT c.contactId FROM Conversation c WHERE c.tenantId = :tenantId AND c.channelId = :channelId AND c.contactId IN :contactIds")
+        List<String> findContactIdsWithConversationOnChannel(@Param("tenantId") String tenantId,
+                        @Param("channelId") String channelId,
+                        @Param("contactIds") Collection<String> contactIds);
 
         @Query("SELECT c FROM Conversation c WHERE c.contactId = :contactId AND c.channelType = :channelType AND c.status != 'RESOLVED' ORDER BY c.createdAt DESC")
         List<Conversation> findActiveConversationsByContactIdAndChannelType(

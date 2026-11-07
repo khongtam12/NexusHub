@@ -90,6 +90,9 @@ public class Conversation {
     @Column(name = "mailbox_connection_id", length = 64)
     private String mailboxConnectionId;
 
+    @Column(name = "outbound_campaign_id", length = 36)
+    private String outboundCampaignId;
+
     @Column(name = "unread_count", nullable = false)
     @Builder.Default
     private Integer unreadCount = 0;
