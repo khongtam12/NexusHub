@@ -1,5 +1,10 @@
 import { useState, useCallback, useEffect } from "react";
-import { DEFAULT_INBOX_CATEGORY, getInboxCategoryStorageValue, parseInboxCategory } from "../utils/inbox-helpers";
+import {
+  DEFAULT_INBOX_CATEGORY,
+  getInboxCategoryStorageValue,
+  isComingSoonCategory,
+  parseInboxCategory,
+} from "../utils/inbox-helpers";
 import { InboxCategory } from "../types/inbox.types";
 
 export function useInboxCategory() {
@@ -14,9 +19,9 @@ export function useInboxCategory() {
         const primary = localStorage.getItem(`nexushub:active-inbox-category:${workspaceId}`);
         const legacy = localStorage.getItem("nexushub:inbox-category");
         const parsedPrimary = parseInboxCategory(primary);
-        if (parsedPrimary) return parsedPrimary;
+        if (parsedPrimary) return isComingSoonCategory(parsedPrimary) ? DEFAULT_INBOX_CATEGORY : parsedPrimary;
         const parsedLegacy = parseInboxCategory(legacy);
-        if (parsedLegacy) return parsedLegacy;
+        if (parsedLegacy) return isComingSoonCategory(parsedLegacy) ? DEFAULT_INBOX_CATEGORY : parsedLegacy;
       } catch {
         // Fallback to default
       }

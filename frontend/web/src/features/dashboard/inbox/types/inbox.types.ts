@@ -1,4 +1,5 @@
 import { CardChannel } from "../components/conversation-list";
+import type { ChannelViewKey } from "@/services/conversation.service";
 
 export type { CardChannel };
 
@@ -44,4 +45,6 @@ export type InboxCategoryInfo = {
   isSpam: boolean;
   isAll: boolean;
   isTickets: boolean;
+  channelView: ChannelViewKey | null;
+  isComingSoon: boolean;
 };

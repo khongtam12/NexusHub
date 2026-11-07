@@ -126,6 +126,8 @@ export interface TeamInboxMemberItem {
   avatarUrl?: string;
 }
 
+export type ChannelViewKey = "messenger" | "email" | "whatsapp";
+
 export interface SidebarSummaryResponse {
   counts: Record<string, number>;
   teamInboxes: TeamInboxItem[];
@@ -457,6 +459,31 @@ export class ConversationService {
       }
     } catch (err) {
       console.error("Error fetching SLA warning conversations:", err);
+    }
+    return { conversations: [], hasMore: false, page: 0 };
+  }
+
+  async getChannelViewConversationsPaged(
+    view: ChannelViewKey,
+    agentId: string,
+    page = 0,
+    size = 15
+  ): Promise<ConversationPageResult> {
+    try {
+      const res = await apiClient.get<ConversationPageApiResponse>(`/conversations/channel-view/${view}`, {
+        params: { agentId, page, size },
+      });
+      const payload = res.data?.data;
+      if (payload && !Array.isArray(payload)) {
+        return {
+          conversations: payload.conversations || [],
+          hasMore: payload.hasMore ?? false,
+          page: payload.page ?? page,
+          totalElements: payload.totalElements,
+        };
+      }
+    } catch (err) {
+      console.error("Error fetching channel view conversations:", err);
     }
     return { conversations: [], hasMore: false, page: 0 };
   }
