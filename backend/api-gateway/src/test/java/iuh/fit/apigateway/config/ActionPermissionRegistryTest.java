@@ -104,6 +104,8 @@ class ActionPermissionRegistryTest {
                 .contains("outbound:bulk_message");
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/outbound/campaigns")).isEmpty();
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/outbound/campaigns/c-1/recipients")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/outbound/campaigns/c-1/recipients.csv"))
+                .contains("outbound:export_data");
     }
 
     @Test
