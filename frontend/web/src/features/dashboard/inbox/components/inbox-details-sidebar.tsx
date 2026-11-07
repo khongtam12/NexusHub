@@ -12,6 +12,7 @@ import { InboxConversationTopics } from "./details/inbox-conversation-topics";
 import { InboxRecentConversations } from "./details/inbox-recent-conversations";
 import { InboxUserNotes } from "./details/inbox-user-notes";
 import { InboxConversationSla } from "./details/inbox-conversation-sla";
+import { InboxConversationTicket } from "./details/inbox-conversation-ticket";
 
 interface InboxDetailsSidebarProps {
   detailsTab: "details" | "copilot";
@@ -53,6 +54,7 @@ export function InboxDetailsSidebar({
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     attributes: true,
     sla: true,
+    ticket: true,
     userData: true,
     recentConversations: false,
     userNotes: false,
@@ -472,6 +474,31 @@ export function InboxDetailsSidebar({
               {openSections.sla && (
                 <div className="pt-1">
                   <InboxConversationSla key={selectedConversation.id} conversationId={selectedConversation.id} />
+                </div>
+              )}
+            </div>
+          )}
+
+          {selectedConversation?.id && (
+            <div className="p-3.5 space-y-2">
+              <button
+                onClick={() => toggleSection("ticket")}
+                className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition"
+              >
+                <div className="flex items-center gap-2">
+                  <span>🎟️</span>
+                  <span>Ticket</span>
+                </div>
+                <span className="text-[10px] text-slate-500">{openSections.ticket ? "⌵" : "⌃"}</span>
+              </button>
+
+              {openSections.ticket && (
+                <div className="pt-1">
+                  <InboxConversationTicket
+                    key={selectedConversation.id}
+                    conversationId={selectedConversation.id}
+                    suggestedTitle={selectedConversation.emailSubject || selectedConversation.lastMessageContent}
+                  />
                 </div>
               )}
             </div>

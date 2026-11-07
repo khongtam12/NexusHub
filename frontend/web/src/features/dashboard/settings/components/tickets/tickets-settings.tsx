@@ -12,7 +12,6 @@ import { TICKET_FIELD_TYPE_LABELS } from "@/features/dashboard/tickets/utils/tic
 import { TicketTypeModal } from "./ticket-type-modal";
 
 function showError(err: unknown, fallback: string) {
-  // 403 đã được api client hiện thông báo.
   if (err instanceof ApiError && err.status === 403) return;
   toast.error(err instanceof ApiError && err.message ? err.message : fallback);
 }

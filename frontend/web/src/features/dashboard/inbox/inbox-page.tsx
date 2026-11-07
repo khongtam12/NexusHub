@@ -18,6 +18,8 @@ import { useInboxMessages } from "./hooks/use-inbox-messages";
 import { useInboxRealtime } from "./hooks/use-inbox-realtime";
 
 import { getInboxCategoryInfo, formatTimestamp, toCardChannel } from "./utils/inbox-helpers";
+import { TicketFilters } from "@/features/dashboard/tickets/components/ticket-filters";
+import { DEFAULT_TICKET_FILTERS, type TicketListFilters } from "@/services/ticket.service";
 
 function InboxPageContent() {
   const { user } = useAuthStore();
@@ -49,6 +51,7 @@ function InboxPageContent() {
   // 1. Category & View State
   const { inboxCategory, setInboxCategory } = useInboxCategory();
   const inboxView = useMemo(() => getInboxCategoryInfo(inboxCategory), [inboxCategory]);
+  const [ticketFilters, setTicketFilters] = useState<TicketListFilters>(DEFAULT_TICKET_FILTERS);
 
   // 2. Conversations State & Logic
   const {
@@ -79,6 +82,7 @@ function InboxPageContent() {
     tenantId,
     deepLinkConversationId,
     onDeepLinkApplied: handleDeepLinkApplied,
+    ticketFilters,
   });
 
   // 3. Messages State & Logic
@@ -181,6 +185,9 @@ function InboxPageContent() {
           onMarkAsRead={handleMarkAsRead}
           onMarkAsUnread={handleMarkAsUnread}
           formatTimestamp={formatTimestamp}
+          headerSlot={
+            inboxView.isTickets ? <TicketFilters value={ticketFilters} onChange={setTicketFilters} /> : undefined
+          }
         />
 
         <ChatStream

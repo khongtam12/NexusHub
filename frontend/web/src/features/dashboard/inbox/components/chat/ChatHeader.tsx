@@ -4,6 +4,7 @@ import { ConversationDetailItem } from "@/services/conversation.service";
 import { resolveConversation } from "../../utils/resolve-conversation";
 import { Button } from "antd";
 import { Avatar } from "@/components/ui/avatar";
+import { TicketBadge } from "@/features/dashboard/tickets/components/ticket-badge";
 
 interface ChannelBadge {
   icon: string;
@@ -64,6 +65,8 @@ export function ChatHeader({
             </span>
           )}
         </span>
+
+        <TicketBadge ticket={selectedConversation?.ticket} />
       </div>
 
       <div className="flex items-center gap-2">

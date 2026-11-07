@@ -24,7 +24,6 @@ interface ConversationListProps {
   onMarkAsRead?: (convId: string) => void;
   onMarkAsUnread?: (convId: string) => void;
   formatTimestamp: (isoString?: string) => string;
-  /** Nội dung riêng của view hiện tại dưới thanh tiêu đề (ví dụ bộ lọc của view Tickets). */
   headerSlot?: ReactNode;
 }
 

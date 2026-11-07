@@ -32,7 +32,6 @@ export interface ConversationListItem {
   id: string;
   /** Mục tiêu SLA gấp nhất đang mở; null/undefined nếu không có. */
   sla?: SlaSummary | null;
-  /** Ticket của hội thoại; null/undefined nếu chưa là ticket. */
   ticket?: TicketSummary | null;
   inboxId?: string;
   inboxName?: string;
@@ -411,7 +410,6 @@ export class ConversationService {
     return { conversations: [], hasMore: false, page: 0 };
   }
 
-  /** View Tickets: hội thoại là ticket theo bộ lọc, ticket gấp lên trước. */
   async getTicketConversationsPaged(filters: TicketListFilters, page = 0, size = 15): Promise<ConversationPageResult> {
     try {
       const res = await apiClient.get<ConversationPageApiResponse>("/tickets", {

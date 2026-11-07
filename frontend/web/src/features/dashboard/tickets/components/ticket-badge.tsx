@@ -2,7 +2,6 @@ import type { TicketSummary } from "@/services/ticket.service";
 import { TICKET_PRIORITY_LABELS, TICKET_STATUS_LABELS } from "../utils/ticket-labels";
 import { TICKET_PRIORITY_DOT, TICKET_STATUS_CLASS } from "../utils/ticket-styles";
 
-/** Badge ticket trên thẻ hội thoại: mức ưu tiên (chấm màu), mã và trạng thái. */
 export function TicketBadge({ ticket }: { ticket?: TicketSummary | null }) {
   if (!ticket) return null;
   const dot = TICKET_PRIORITY_DOT[ticket.priority];

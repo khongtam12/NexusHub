@@ -24,13 +24,11 @@ const PRIORITY_OPTIONS = (["LOW", "NORMAL", "HIGH", "URGENT"] as TicketPriority[
 interface CreateTicketModalProps {
   open: boolean;
   conversationId: string;
-  /** Tiêu đề gợi ý: tiêu đề email hoặc tin nhắn gần nhất. */
   suggestedTitle?: string | null;
   onClose: () => void;
   onCreated: (ticket: Ticket) => void;
 }
 
-/** Mount lại form mỗi lần mở để giá trị mặc định luôn theo hội thoại hiện tại. */
 export function CreateTicketModal(props: CreateTicketModalProps) {
   if (!props.open) return null;
   return <CreateTicketDialog key={props.conversationId} {...props} />;

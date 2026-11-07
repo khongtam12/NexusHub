@@ -45,7 +45,6 @@ export function EmailSettingsTab() {
       const [channels, settingsData, types] = await Promise.all([
         channelService.getEmailChannelsByTenant(tenantId),
         channelSettingsService.getSettings(tenantId, "EMAIL"),
-        // Không tải được loại ticket thì chỉ ô chọn loại trống, các cài đặt khác vẫn dùng được.
         ticketService.listTypes(true).catch(() => [] as TicketType[]),
       ]);
       setTicketTypes(types);
@@ -382,10 +381,6 @@ export function EmailSettingsTab() {
   );
 }
 
-/**
- * Loại ticket cho email tự thành ticket. Lưu id loại ticket (giá trị cũ dạng chữ như "Tickets"
- * không khớp loại nào nên được coi như chưa chọn).
- */
 function DefaultTicketTypePicker({
   types,
   value,

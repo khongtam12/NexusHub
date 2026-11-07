@@ -19,13 +19,11 @@ import { TicketFieldsEditor } from "./ticket-fields-editor";
 
 interface TicketTypeModalProps {
   open: boolean;
-  /** Có giá trị khi sửa, null khi tạo mới. */
   ticketType: TicketType | null;
   onClose: () => void;
   onSaved: (type: TicketType) => void;
 }
 
-/** Mount lại form mỗi lần mở để state luôn lấy từ loại đang sửa. */
 export function TicketTypeModal(props: TicketTypeModalProps) {
   if (!props.open) return null;
   return <TicketTypeDialog key={props.ticketType?.id ?? "new"} {...props} />;

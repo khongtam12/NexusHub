@@ -212,7 +212,6 @@ export function conversationMatchesInboxView(
   const assignedAgentId = conversation.assignedAgentId || "";
   const inboxId = conversation.inboxId || "";
   const isSpam = Boolean(conversation.isSpam) || status === "SPAM";
-  // View Tickets chỉ chứa hội thoại là ticket; ticket vừa xử lý xong vẫn giữ tới lần tải lại.
   if (view.isTickets) {
     return Boolean(conversation.ticket);
   }

@@ -266,7 +266,6 @@ export function useInboxRealtime({
         if (targetConvId) {
           setRealtimeRefreshKey((prev) => prev + 1);
 
-          // Ticket đổi: danh sách, header và sidebar cùng nghe sự kiện này; không động tới thứ tự danh sách.
           if (updatedData.eventName === "ticket.updated") {
             const ticket = updatedData.ticket as Ticket | undefined;
             if (ticket) dispatchTicketUpdated({ ...ticket, conversationId: ticket.conversationId || targetConvId });

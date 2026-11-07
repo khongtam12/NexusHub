@@ -36,7 +36,6 @@ const PRIORITY_OPTIONS = (["LOW", "NORMAL", "HIGH", "URGENT"] as TicketPriority[
 }));
 
 function showError(err: unknown, fallback: string) {
-  // 403 đã được api client hiện thông báo.
   if (err instanceof ApiError && err.status === 403) return;
   toast.error(err instanceof ApiError && err.message ? err.message : fallback);
 }
@@ -54,11 +53,9 @@ function formatValue(field: TicketFieldDefinition, value: TicketFieldValue | und
 
 interface InboxConversationTicketProps {
   conversationId: string;
-  /** Tiêu đề gợi ý khi chuyển thành ticket (tiêu đề email hoặc tin nhắn gần nhất). */
   suggestedTitle?: string | null;
 }
 
-/** Mục Ticket trong sidebar chi tiết hội thoại: chuyển thành ticket, hoặc xem/sửa ticket đã có. */
 export function InboxConversationTicket({ conversationId, suggestedTitle }: InboxConversationTicketProps) {
   const { can } = usePermissions();
   const canEdit = can(PERMISSIONS.inbox.replyConversations);
@@ -73,7 +70,6 @@ export function InboxConversationTicket({ conversationId, suggestedTitle }: Inbo
 
   useEffect(() => {
     let cancelled = false;
-    // Lấy cả loại đã tắt: ticket cũ vẫn có thể thuộc loại đó.
     Promise.all([ticketService.getConversationTicket(conversationId), ticketService.listTypes().catch(() => [])])
       .then(([current, list]) => {
         if (cancelled) return;
@@ -277,7 +273,6 @@ function TicketDetailsForm({
       onFinish={(values) =>
         onSave({
           title: values.title.trim(),
-          // Chuỗi rỗng để xoá mô tả.
           description: values.description?.trim() ?? "",
           fieldValues: cleanFieldValues(values.fieldValues ?? {}),
         })

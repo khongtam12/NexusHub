@@ -5,13 +5,11 @@ export type TicketStatus = "SUBMITTED" | "IN_PROGRESS" | "WAITING_ON_CUSTOMER" |
 export type TicketPriority = "LOW" | "NORMAL" | "HIGH" | "URGENT";
 export type TicketSource = "AGENT" | "EMAIL_AUTO";
 
-/** Trường tuỳ chỉnh của loại ticket. key do server sinh; trường mới gửi key rỗng. */
 export interface TicketFieldDefinition {
   key: string;
   label: string;
   type: TicketFieldType;
   required: boolean;
-  /** Chỉ dùng cho SELECT. */
   options: string[];
 }
 
@@ -48,7 +46,6 @@ export interface Ticket {
   status: TicketStatus;
   priority: TicketPriority;
   fieldValues: Record<string, TicketFieldValue>;
-  /** Key các trường bắt buộc chưa có giá trị (ví dụ ticket tạo tự động từ email). */
   missingRequiredFields: string[];
   source: TicketSource;
   createdBy?: string | null;
@@ -57,7 +54,6 @@ export interface Ticket {
   resolvedAt?: string | null;
 }
 
-/** Tóm tắt ticket gắn trong danh sách/chi tiết hội thoại. */
 export interface TicketSummary {
   id: string;
   number: number;
@@ -69,7 +65,6 @@ export interface TicketSummary {
   title: string;
 }
 
-/** Bộ lọc của view Tickets. status: OPEN (mặc định, các trạng thái chưa xử lý xong), ALL, hoặc một trạng thái. */
 export interface TicketListFilters {
   status: "OPEN" | "ALL" | TicketStatus;
   typeId?: string | null;
@@ -100,7 +95,6 @@ export interface CreateTicketPayload {
   fieldValues: Record<string, TicketFieldValue>;
 }
 
-/** Trường nào bỏ trống thì giữ nguyên. fieldValues (nếu gửi) thay toàn bộ giá trị trường tuỳ chỉnh. */
 export interface UpdateTicketPayload {
   title?: string;
   description?: string;
@@ -119,7 +113,6 @@ function unwrap<T>(responseData: unknown): T {
 const typesBase = "/ticket-types";
 
 class TicketService {
-  /** activeOnly=true khi agent chọn loại để tạo ticket. */
   async listTypes(activeOnly = false): Promise<TicketType[]> {
     const response = await apiClient.get(typesBase, { params: activeOnly ? { activeOnly: true } : undefined });
     return unwrap<TicketType[]>(response.data) ?? [];
@@ -139,13 +132,11 @@ class TicketService {
     await apiClient.delete(`${typesBase}/${encodeURIComponent(id)}`);
   }
 
-  /** null nếu hội thoại chưa là ticket. */
   async getConversationTicket(conversationId: string): Promise<Ticket | null> {
     const response = await apiClient.get(`/conversations/${encodeURIComponent(conversationId)}/ticket`);
     return unwrap<Ticket | null>(response.data) ?? null;
   }
 
-  /** Chuyển hội thoại thành ticket (quyền inbox:reply_conversations). */
   async createTicket(conversationId: string, payload: CreateTicketPayload): Promise<Ticket> {
     const response = await apiClient.post(`/conversations/${encodeURIComponent(conversationId)}/ticket`, payload);
     return unwrap<Ticket>(response.data);
@@ -156,14 +147,12 @@ class TicketService {
     return unwrap<Ticket>(response.data);
   }
 
-  /** Đổi loại ticket (quyền inbox:change_ticket_type). */
   async changeTicketType(ticketId: string, typeId: string): Promise<Ticket> {
     const response = await apiClient.put(`/tickets/${encodeURIComponent(ticketId)}/type`, { typeId });
     return unwrap<Ticket>(response.data);
   }
 }
 
-/** Payload đầy đủ từ một loại ticket (API sửa cần gửi đủ trường). */
 export function toTicketTypePayload(type: TicketType, overrides: Partial<TicketTypePayload> = {}): TicketTypePayload {
   return {
     name: type.name,

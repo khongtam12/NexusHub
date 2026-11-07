@@ -11,7 +11,6 @@ interface TicketFieldInputProps {
   size?: "small" | "middle";
 }
 
-/** Ô nhập giá trị cho một trường tuỳ chỉnh, theo kiểu của trường (dùng trong Form.Item). */
 export function TicketFieldInput({ field, value, onChange, size = "middle" }: TicketFieldInputProps) {
   const label = field.label;
   switch (field.type) {
@@ -75,7 +74,6 @@ export function TicketFieldInput({ field, value, onChange, size = "middle" }: Ti
   }
 }
 
-/** Bỏ giá trị rỗng trước khi gửi (backend coi rỗng là chưa điền). */
 export function cleanFieldValues(values: Record<string, TicketFieldValue | null | undefined>): Record<string, TicketFieldValue> {
   const result: Record<string, TicketFieldValue> = {};
   for (const [key, value] of Object.entries(values ?? {})) {

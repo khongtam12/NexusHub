@@ -23,7 +23,6 @@ const PRIORITY_OPTIONS = (["URGENT", "HIGH", "NORMAL", "LOW"] as TicketPriority[
   label: TICKET_PRIORITY_LABELS[value],
 }));
 
-/** Bộ lọc của view Tickets (trạng thái, loại, mức ưu tiên), hiện trên đầu danh sách hội thoại. */
 export function TicketFilters({ value, onChange }: { value: TicketListFilters; onChange: (next: TicketListFilters) => void }) {
   const [types, setTypes] = useState<TicketType[]>([]);
 

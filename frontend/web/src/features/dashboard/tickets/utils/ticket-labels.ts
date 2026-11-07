@@ -1,6 +1,5 @@
 import type { TicketFieldType, TicketPriority, TicketStatus } from "@/services/ticket.service";
 
-/** Khớp với TicketFieldValidator / TicketTypeService (conversation-service). */
 export const TICKET_LIMITS = {
   typeName: 100,
   typeIcon: 16,
@@ -36,7 +35,6 @@ export const TICKET_PRIORITY_LABELS: Record<TicketPriority, string> = {
   URGENT: "Khẩn cấp",
 };
 
-/** Icon gợi ý khi tạo loại ticket; người dùng vẫn gõ được emoji khác. */
 export const TICKET_ICON_PRESETS = ["🎟️", "💸", "🐛", "📦", "💳", "🔧", "❓", "⚠️", "📝", "🚚"];
 
 export const DEFAULT_TICKET_ICON = "🎟️";

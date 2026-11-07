@@ -10,10 +10,6 @@ const TYPE_OPTIONS = (Object.keys(TICKET_FIELD_TYPE_LABELS) as TicketFieldType[]
   label: TICKET_FIELD_TYPE_LABELS[value],
 }));
 
-/**
- * Danh sách trường tuỳ chỉnh trong form loại ticket (Form.List "fields").
- * Trường đã lưu (có key) không đổi được kiểu, đúng như backend kiểm tra.
- */
 export function TicketFieldsEditor() {
   const form = Form.useFormInstance();
 
@@ -42,7 +38,6 @@ export function TicketFieldsEditor() {
             const saved = Boolean(form.getFieldValue(["fields", item.name, "key"]));
             return (
               <div key={item.key} className="rounded-lg border border-slate-700 p-3">
-                {/* Đăng ký key để onFinish trả về: thiếu key thì backend coi là trường mới và giá trị cũ không hiện nữa. */}
                 <Form.Item name={[item.name, "key"]} hidden>
                   <Input />
                 </Form.Item>
@@ -50,7 +45,6 @@ export function TicketFieldsEditor() {
                   <Form.Item
                     name={[item.name, "label"]}
                     className="mb-0 min-w-[180px] flex-1"
-                    // Đổi tên một trường thì kiểm tra trùng lại ở các trường khác (lỗi "trùng" không bị treo).
                     dependencies={items.filter((other) => other.name !== item.name).map((other) => ["fields", other.name, "label"])}
                     rules={[
                       { required: true, whitespace: true, message: "Nhập tên trường" },

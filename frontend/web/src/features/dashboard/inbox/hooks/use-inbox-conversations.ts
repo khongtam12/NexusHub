@@ -17,7 +17,6 @@ interface UseInboxConversationsOptions {
   tenantId: string;
   deepLinkConversationId?: string | null;
   onDeepLinkApplied?: () => void;
-  /** Bộ lọc của view Tickets. */
   ticketFilters?: TicketListFilters;
 }
 
@@ -98,7 +97,6 @@ export function useInboxConversations({
     };
   }, [currentAgentId, tenantId, inboxCategory, ticketFilters]);
 
-  // Ticket của một hội thoại đổi (realtime hoặc agent vừa sửa ở sidebar): cập nhật badge và header.
   useEffect(() => {
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<TicketUpdatedDetail>).detail;
@@ -158,6 +156,7 @@ export function useInboxConversations({
       ...found,
       selfAssignOnReply: selectedConversation.selfAssignOnReply,
       presenceEnabled: selectedConversation.presenceEnabled,
+      ticket: found.ticket ?? selectedConversation.ticket,
     } as ConversationDetailItem;
   }, [realConversations, selectedConvId, selectedConversation]);
 
