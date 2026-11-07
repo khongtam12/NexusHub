@@ -463,6 +463,30 @@ export class ConversationService {
     return { conversations: [], hasMore: false, page: 0 };
   }
 
+  async getServiceQueueViewConversationsPaged(
+    view: "needs-input" | "escalated",
+    page = 0,
+    size = 15
+  ): Promise<ConversationPageResult> {
+    try {
+      const res = await apiClient.get<ConversationPageApiResponse>(`/conversations/${view}`, {
+        params: { page, size },
+      });
+      const payload = res.data?.data;
+      if (payload && !Array.isArray(payload)) {
+        return {
+          conversations: payload.conversations || [],
+          hasMore: payload.hasMore ?? false,
+          page: payload.page ?? page,
+          totalElements: payload.totalElements,
+        };
+      }
+    } catch (err) {
+      console.error("Error fetching service queue view conversations:", err);
+    }
+    return { conversations: [], hasMore: false, page: 0 };
+  }
+
   async getChannelViewConversationsPaged(
     view: ChannelViewKey,
     agentId: string,

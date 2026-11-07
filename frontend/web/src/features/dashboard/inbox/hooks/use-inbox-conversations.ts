@@ -47,6 +47,12 @@ function fetchConversationPage(
   if (category.id === "tickets") {
     return conversationService.getTicketConversationsPaged(ticketFilters, page, PAGE_SIZE);
   }
+  if (category.id === "needs_teammate_input") {
+    return conversationService.getServiceQueueViewConversationsPaged("needs-input", page, PAGE_SIZE);
+  }
+  if (category.id === "escalated_handoff") {
+    return conversationService.getServiceQueueViewConversationsPaged("escalated", page, PAGE_SIZE);
+  }
   if (tenantId) {
     switch (category.id) {
       case "mentions":

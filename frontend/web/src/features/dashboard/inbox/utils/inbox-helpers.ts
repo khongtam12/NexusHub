@@ -223,6 +223,8 @@ export function getInboxCategoryInfo(category: InboxCategory): InboxCategoryInfo
     isAll: category.kind === "preset" && category.id === "all_conversations",
     isTickets: category.kind === "preset" && category.id === "tickets",
     channelView: toChannelView(category),
+    isNeedsInput: category.kind === "preset" && category.id === "needs_teammate_input",
+    isEscalated: category.kind === "preset" && category.id === "escalated_handoff",
     isComingSoon: isComingSoonCategory(category),
   };
 }
@@ -254,6 +256,12 @@ export function conversationMatchesInboxView(
   }
   if (status === "RESOLVED") {
     return false;
+  }
+  if (view.isNeedsInput) {
+    return status === "BOT_HANDLED" && !isSpam;
+  }
+  if (view.isEscalated) {
+    return Boolean(conversation.lastHandoffAt) && !isSpam;
   }
   if (view.isTeamInbox) {
     return Boolean(view.teamInboxId) && inboxId === view.teamInboxId;

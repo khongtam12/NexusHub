@@ -46,5 +46,7 @@ export type InboxCategoryInfo = {
   isAll: boolean;
   isTickets: boolean;
   channelView: ChannelViewKey | null;
+  isNeedsInput: boolean;
+  isEscalated: boolean;
   isComingSoon: boolean;
 };
