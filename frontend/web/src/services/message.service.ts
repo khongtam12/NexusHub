@@ -113,7 +113,6 @@ export class MessageService {
         const res = response.data as {
           data?: { data?: Message[]; has_more?: boolean; next_cursor?: string };
         };
-        // console.log("tin nhán:", res.data?.data)
         if (res.data && Array.isArray(res.data.data)) {
           return {
             messages: res.data.data,
@@ -161,7 +160,6 @@ export class MessageService {
         is_internal: payload.is_internal,
         mentioned_agent_ids: payload.mentioned_agent_ids,
       });
-      console.log("mentionId:", payload.mentioned_agent_ids)
 
       if ((response.status === 200 || response.status === 201) && response.data) {
         const resData = response.data as { data?: Message };

@@ -60,7 +60,6 @@ class WorkspaceService {
     }
     async getSettings(tenantId: string): Promise<WorkspaceSettings> {
         const response = await apiClient.get<WorkspaceSettings>(`/tenant/${tenantId}/settings`);
-        console.log("workspace:", response.data)
         return response.data;
     }
     async updateSettings(tenantId: string, payload: UpdateWorkspaceSettingsPayload): Promise<WorkspaceSettings> {

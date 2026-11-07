@@ -63,7 +63,6 @@ export function useWebSocket({ userId, selectedConvId, onEvent }: UseWebSocketOp
 
             socket.onopen = () => {
                 retryCount = 0;
-                console.log("[useWebSocket] Connected to Realtime Gateway:", wsUrl);
 
                 const initialTopics = [`workspace:${tenantId}:conversations`, `mentions:${userId}`];
                 const currentConvId = selectedConvIdRef.current;

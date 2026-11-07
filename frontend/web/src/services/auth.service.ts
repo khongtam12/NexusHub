@@ -192,7 +192,6 @@ class AuthService {
 
       const dto = response.data?.data;
       if (!dto) return null;
-      console.log("user", dto)
 
       const user: User = {
         id: dto.id,

@@ -157,11 +157,18 @@ export function InboxDetailsSidebar({
 
 
     if (currentInboxId) {
-      conversationService.getMembersByInboxId(currentInboxId, activeMemberId).then((members) => {
-        setInboxMembers(members || []);
-        const ids = new Set((members || []).map((m) => m.memberId));
-        setInboxMemberIds(ids);
-      });
+      conversationService
+        .getMembersByInboxId(currentInboxId, activeMemberId)
+        .then((members) => {
+          setInboxMembers(members || []);
+          const ids = new Set((members || []).map((m) => m.memberId));
+          setInboxMemberIds(ids);
+        })
+        .catch((err) => {
+          console.error("Error fetching team inbox members:", err);
+          setInboxMembers([]);
+          setInboxMemberIds(new Set());
+        });
     } else {
       setInboxMembers([]);
       setInboxMemberIds(new Set());

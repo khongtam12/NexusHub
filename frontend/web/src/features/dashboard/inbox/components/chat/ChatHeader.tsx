@@ -110,13 +110,20 @@ export function ChatHeader({
             </Button>
           )}
 
-        <button className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/5 text-slate-400 hover:text-white">
+        <button
+          type="button"
+          disabled
+          title="More actions are coming soon"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 cursor-not-allowed"
+        >
           ⋮
         </button>
 
         <button
-          onClick={() => alert("Closing session")}
-          className="ml-2 rounded-lg bg-white px-3.5 py-1 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-slate-200"
+          type="button"
+          disabled
+          title="Close chat is coming soon"
+          className="ml-2 rounded-lg bg-white/40 px-3.5 py-1 text-xs font-bold text-slate-900 shadow-sm cursor-not-allowed"
         >
           Close Chat
         </button>

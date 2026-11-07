@@ -207,7 +207,6 @@ export class ConversationService {
     try {
       const res = await apiClient.get<{ data: ConversationListItem[] }>(`/conversations?agentId=${agentId}`);
       if (res.data && Array.isArray(res.data.data)) {
-        console.log("Data:", res.data.data);
         return res.data.data;
       }
     } catch {
@@ -282,7 +281,6 @@ export class ConversationService {
   async getUnassignedConversations(tenantId: string): Promise<ConversationListItem[]> {
     try {
       const res = await apiClient.get<{ data: ConversationListItem[] }>(`/conversations/tenant/${tenantId}/unassigned`);
-      console.log("unssigne:", res.data)
       if (res.data && Array.isArray(res.data.data)) {
         return res.data.data;
       }
@@ -539,7 +537,6 @@ export class ConversationService {
       );
 
       const payload = res.data?.data;
-      console.log("Con:", payload)
       if (payload) {
         const isArray = Array.isArray(payload);
         const list = isArray ? payload : (payload.conversations || []);

@@ -60,7 +60,6 @@ export function useInboxRealtime({
     userId,
     selectedConvId,
     onEvent: (payload) => {
-      console.log("⚡ [InboxPage] Realtime Event Received:", payload);
 
       if (payload.type === "presence.updated") {
         if (!presenceEnabled) return;

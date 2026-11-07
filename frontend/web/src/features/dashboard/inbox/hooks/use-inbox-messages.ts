@@ -305,7 +305,7 @@ export function useInboxMessages({
         attachments = await Promise.all(uploadPromises);
       } catch (err) {
         console.error("Failed to upload files to S3:", err);
-        alert("File upload failed! One or more files could not be uploaded to S3. Please check the Storage Service.");
+        toast.error("File upload failed. Please try again.");
         return false;
       }
     }
