@@ -17,7 +17,7 @@ export function SettingsView() {
   const [isSaved, setIsSaved] = useState(false);
 
   const avatars = [
-    { id: 0, label: "Intercom Light", bg: "bg-[#DCE6F2]/15 border-[#DCE6F2]/40 text-[#DCE6F2]" },
+    { id: 0, label: "NexusHub Light", bg: "bg-[#DCE6F2]/15 border-[#DCE6F2]/40 text-[#DCE6F2]" },
     { id: 1, label: "Dark Surface", bg: "bg-[#181a24] border-[#1f212e] text-[#F5F6F8]" },
     { id: 2, label: "Sidebar Tone", bg: "bg-[#0d0e12] border-[#1f212e] text-[#B5BBC5]" },
     { id: 3, label: "Clean Minimal", bg: "bg-[#090a0d] border-[#1f212e] text-[#8B93A1]" },

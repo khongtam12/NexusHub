@@ -278,19 +278,8 @@ export default function CreateWorkspacePage() {
             {/* Legal text */}
             <p className="mt-5 text-center text-[12px] leading-relaxed text-slate-600">
               By creating a workspace, you agree to NexusHub&apos;s{" "}
-              <Link
-                href="#"
-                className="text-slate-400 underline underline-offset-2 hover:text-slate-300 transition"
-              >
-                Terms of Service
-              </Link>{" "}
-              and{" "}
-              <Link
-                href="#"
-                className="text-slate-400 underline underline-offset-2 hover:text-slate-300 transition"
-              >
-                Privacy Policy
-              </Link>
+              <span className="text-slate-400">Terms of Service</span> and{" "}
+              <span className="text-slate-400">Privacy Policy</span>
               .
             </p>
 

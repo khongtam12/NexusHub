@@ -294,7 +294,7 @@ export function TeammatesSettings() {
         <div className="relative mx-6 mt-6 overflow-hidden rounded-2xl border border-white/5 bg-[#12131a]">
           <div className="flex flex-col gap-4 p-7 lg:max-w-[56%]">
             <div>
-              <h2 className="text-lg font-bold text-white">Invite your teammates to Intercom</h2>
+              <h2 className="text-lg font-bold text-white">Invite your teammates to NexusHub</h2>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
                 You can add them one by one or upload many with a CSV file. You&apos;ll also be able to set up their permissions and roles.
               </p>
