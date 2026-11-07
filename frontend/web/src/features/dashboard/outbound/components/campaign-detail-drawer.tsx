@@ -5,7 +5,10 @@ import Link from "next/link";
 import DOMPurify from "dompurify";
 import dayjs, { type Dayjs } from "dayjs";
 import { Alert, Button, DatePicker, Drawer, Input, Modal, Popconfirm, Radio, Select, Table, Tag } from "antd";
+import { DownloadOutlined } from "@ant-design/icons";
 import { toast } from "@/components/ui/toast";
+import { downloadBlob } from "@/lib/download";
+import { getActiveTenantTimezone } from "@/utils/timezone";
 import { ApiError } from "@/services/api";
 import { useAuthStore } from "@/stores/auth-store";
 import {
@@ -31,12 +34,20 @@ const RECIPIENT_STATUSES: RecipientStatus[] = ["PENDING", "DISPATCHED", "SENT", 
 interface CampaignDetailDrawerProps {
   campaignId: string | null;
   canManage: boolean;
+  canExport: boolean;
   onClose: () => void;
   onEdit: (campaign: Campaign) => void;
   onChanged: (campaign: Campaign | null, removedId?: string) => void;
 }
 
-export function CampaignDetailDrawer({ campaignId, canManage, onClose, onEdit, onChanged }: CampaignDetailDrawerProps) {
+export function CampaignDetailDrawer({
+  campaignId,
+  canManage,
+  canExport,
+  onClose,
+  onEdit,
+  onChanged,
+}: CampaignDetailDrawerProps) {
   const userEmail = useAuthStore((state) => state.user?.email ?? "");
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [recipients, setRecipients] = useState<PageResult<CampaignRecipient> | null>(null);
@@ -44,6 +55,7 @@ export function CampaignDetailDrawer({ campaignId, canManage, onClose, onEdit, o
   const [page, setPage] = useState(0);
   const [sendOpen, setSendOpen] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const load = useCallback(async (id: string, filter: RecipientStatus | undefined, pageIndex: number) => {
     try {
@@ -110,6 +122,22 @@ export function CampaignDetailDrawer({ campaignId, canManage, onClose, onEdit, o
     if (ok) {
       onChanged(null, campaign.id);
       handleClose();
+    }
+  };
+
+  const handleExport = async () => {
+    if (!campaign) return;
+    setExporting(true);
+    try {
+      const blob = await outboundService.downloadRecipientsCsv(campaign.id, getActiveTenantTimezone());
+      downloadBlob(blob, `campaign-${campaign.id}-recipients.csv`);
+    } catch (err) {
+      console.error("Failed to export recipients", err);
+      if (!(err instanceof ApiError && err.status === 403)) {
+        toast.error("Không xuất được danh sách người nhận");
+      }
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -199,17 +227,24 @@ export function CampaignDetailDrawer({ campaignId, canManage, onClose, onEdit, o
           <div>
             <div className="mb-2 flex items-center justify-between">
               <div className="font-medium text-white">Người nhận</div>
-              <Select
-                allowClear
-                placeholder="Mọi trạng thái"
-                className="w-44"
-                value={statusFilter}
-                onChange={(value) => {
-                  setStatusFilter(value);
-                  setPage(0);
-                }}
-                options={RECIPIENT_STATUSES.map((status) => ({ value: status, label: RECIPIENT_STATUS_LABELS[status] }))}
-              />
+              <div className="flex items-center gap-2">
+                {canExport && !isDraft && (
+                  <Button icon={<DownloadOutlined />} loading={exporting} onClick={handleExport}>
+                    Xuất CSV
+                  </Button>
+                )}
+                <Select
+                  allowClear
+                  placeholder="Mọi trạng thái"
+                  className="w-44"
+                  value={statusFilter}
+                  onChange={(value) => {
+                    setStatusFilter(value);
+                    setPage(0);
+                  }}
+                  options={RECIPIENT_STATUSES.map((status) => ({ value: status, label: RECIPIENT_STATUS_LABELS[status] }))}
+                />
+              </div>
             </div>
             <Table<CampaignRecipient>
               rowKey="id"

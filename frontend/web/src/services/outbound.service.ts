@@ -105,6 +105,14 @@ class OutboundService {
     return unwrap<PageResult<CampaignRecipient>>(response.data);
   }
 
+  async downloadRecipientsCsv(id: string, tz: string): Promise<Blob> {
+    const response = await apiClient.get(`${base}/${encodeURIComponent(id)}/recipients.csv`, {
+      params: { tz },
+      responseType: "blob",
+    });
+    return response.data;
+  }
+
   async create(payload: CampaignPayload): Promise<Campaign> {
     const response = await apiClient.post(base, payload);
     return unwrap<Campaign>(response.data);

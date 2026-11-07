@@ -1,13 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button, Empty, Select, Table, Tag } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+import { BarChartOutlined, PlusOutlined } from "@ant-design/icons";
 import { CrmAntdProvider } from "@/components/providers/antd-provider";
 import { toast } from "@/components/ui/toast";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
+import { useReportAccess } from "@/features/dashboard/reports/use-report-access";
 import { outboundService, type Campaign, type CampaignStatus, type PageResult } from "@/services/outbound.service";
 import { CampaignEditorDrawer } from "./components/campaign-editor-drawer";
 import { CampaignDetailDrawer } from "./components/campaign-detail-drawer";
@@ -21,13 +24,18 @@ export function OutboundPage() {
   const tenantId = useActiveWorkspace();
   const { can } = usePermissions();
   const canManage = can(PERMISSIONS.outbound.bulkMessage);
+  const canExport = can(PERMISSIONS.outbound.exportData);
+  const { canViewReports } = useReportAccess();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
 
   const [data, setData] = useState<PageResult<Campaign> | null>(null);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<CampaignStatus | undefined>();
   const [page, setPage] = useState(0);
   const [editor, setEditor] = useState<{ open: boolean; campaign: Campaign | null }>({ open: false, campaign: null });
-  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailId, setDetailId] = useState<string | null>(() => searchParams.get("campaignId"));
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -51,6 +59,16 @@ export function OutboundPage() {
   }, [tenantId, status, page, reloadKey]);
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
+
+  const closeDetail = () => {
+    setDetailId(null);
+    if (searchParams.has("campaignId")) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("campaignId");
+      const search = params.toString();
+      router.replace(search ? `${pathname}?${search}` : pathname, { scroll: false });
+    }
+  };
 
   const handleSaved = (saved: Campaign) => {
     setEditor({ open: false, campaign: null });
@@ -82,11 +100,18 @@ export function OutboundPage() {
                 Gửi tin chủ động tới một segment qua Email hoặc Telegram. Khách trả lời sẽ vào Inbox.
               </p>
             </div>
-            {canManage && (
-              <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditor({ open: true, campaign: null })}>
-                Tạo chiến dịch
-              </Button>
-            )}
+            <div className="flex items-center gap-2">
+              {canViewReports && (
+                <Link href="/dashboard/reports?tab=outbound">
+                  <Button icon={<BarChartOutlined />}>Xem báo cáo</Button>
+                </Link>
+              )}
+              {canManage && (
+                <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditor({ open: true, campaign: null })}>
+                  Tạo chiến dịch
+                </Button>
+              )}
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-2 text-sm">
@@ -172,9 +197,10 @@ export function OutboundPage() {
         <CampaignDetailDrawer
           campaignId={detailId}
           canManage={canManage}
-          onClose={() => setDetailId(null)}
+          canExport={canExport}
+          onClose={closeDetail}
           onEdit={(campaign) => {
-            setDetailId(null);
+            closeDetail();
             setEditor({ open: true, campaign });
           }}
           onChanged={() => reload()}
