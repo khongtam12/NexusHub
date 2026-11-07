@@ -376,6 +376,7 @@ func (c *EmailConsumer) handleOutboundMessage(
 		Direction:   domain.DirectionOutbound,
 		SenderType:  domain.SenderAgent,
 		SenderID:    event.SenderID,
+		SenderName:  event.SenderName,
 		MessageType: domain.MessageTypeEmail,
 
 		Content:     event.TextBody,
