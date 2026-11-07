@@ -1,5 +1,6 @@
 package iuh.fit.notificationservice.listener;
 
+import iuh.fit.notificationservice.config.RabbitMQConfig;
 import iuh.fit.notificationservice.dto.event.EmailOutboundEvent;
 import iuh.fit.notificationservice.email.dto.OutboundEmailRequest;
 import iuh.fit.notificationservice.email.dto.SendEmailResult;
@@ -26,7 +27,7 @@ public class EmailOutboundListener {
     private final EmailSentEventPublisher emailSentEventPublisher;
     private final List<EmailOutboundAdapter> adapters;
 
-    @RabbitListener(queues = "email.outbound")
+    @RabbitListener(queues = "email.outbound", containerFactory = RabbitMQConfig.EMAIL_OUTBOUND_LISTENER_FACTORY)
     public void handle(EmailOutboundEvent event) {
 
         MailboxConnection connection =
