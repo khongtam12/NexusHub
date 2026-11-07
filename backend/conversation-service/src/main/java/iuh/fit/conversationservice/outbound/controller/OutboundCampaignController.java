@@ -82,21 +82,28 @@ public class OutboundCampaignController {
     @PostMapping
     public ApiResponse<CampaignResponse> create(
             @RequestHeader(TENANT_HEADER) String tenantId,
-            @RequestHeader(value = USER_HEADER, required = false) String userId,
+            @RequestHeader(USER_HEADER) String userId,
             @RequestBody CampaignRequest request) {
+        accessService.requireManage(tenantId, userId);
         return ApiResponse.created(campaignService.create(tenantId, userId, request));
     }
 
     @PutMapping("/{id}")
     public ApiResponse<CampaignResponse> update(
             @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String userId,
             @PathVariable String id,
             @RequestBody CampaignRequest request) {
+        accessService.requireManage(tenantId, userId);
         return ApiResponse.success(campaignService.update(tenantId, id, request));
     }
 
     @DeleteMapping("/{id}")
-    public ApiResponse<Void> delete(@RequestHeader(TENANT_HEADER) String tenantId, @PathVariable String id) {
+    public ApiResponse<Void> delete(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String userId,
+            @PathVariable String id) {
+        accessService.requireManage(tenantId, userId);
         campaignService.delete(tenantId, id);
         return ApiResponse.noContent();
     }
@@ -104,15 +111,19 @@ public class OutboundCampaignController {
     @PostMapping("/audience-preview")
     public ApiResponse<AudiencePreviewResponse> preview(
             @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String userId,
             @RequestBody AudiencePreviewRequest request) {
+        accessService.requireManage(tenantId, userId);
         return ApiResponse.success(campaignService.preview(tenantId, request));
     }
 
     @PostMapping("/{id}/test")
     public ApiResponse<Void> sendTest(
             @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String userId,
             @PathVariable String id,
             @RequestBody TestSendRequest request) {
+        accessService.requireManage(tenantId, userId);
         campaignService.sendTest(tenantId, id, request);
         return ApiResponse.noContent();
     }
@@ -120,13 +131,19 @@ public class OutboundCampaignController {
     @PostMapping("/{id}/schedule")
     public ApiResponse<CampaignResponse> schedule(
             @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String userId,
             @PathVariable String id,
             @RequestBody(required = false) ScheduleCampaignRequest request) {
+        accessService.requireManage(tenantId, userId);
         return ApiResponse.success(campaignService.schedule(tenantId, id, request));
     }
 
     @PostMapping("/{id}/cancel")
-    public ApiResponse<CampaignResponse> cancel(@RequestHeader(TENANT_HEADER) String tenantId, @PathVariable String id) {
+    public ApiResponse<CampaignResponse> cancel(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String userId,
+            @PathVariable String id) {
+        accessService.requireManage(tenantId, userId);
         return ApiResponse.success(campaignService.cancel(tenantId, id));
     }
 
