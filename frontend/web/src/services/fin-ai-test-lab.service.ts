@@ -10,6 +10,8 @@ export interface TestLabPolicyDecision {
   stage: PolicyAssertionStage;
   action: PolicyAssertionAction;
   matched_rule_code?: string | null;
+  matched_rule_name?: string | null;
+  matched_phrase?: string | null;
 }
 
 export interface GoldenPolicyExpectation {
@@ -162,6 +164,8 @@ export interface PromptVersion extends VersionOption {
 
 export interface PolicyRule {
   code: string;
+  name?: string | null;
+  description?: string | null;
   stage: "PRE" | "POST";
   action: "BLOCK" | "FORCE_HANDOFF" | "REDACT";
   phrases: string[];

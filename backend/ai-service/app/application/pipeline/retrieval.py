@@ -209,6 +209,7 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
             document_id=item["document_id"],
             source_content_id=item.get("source_content_id"),
             source_version=item.get("source_version"),
+            title=item.get("title"),
             content=item["content"],
             rerank_score=score,
             authority_level=item["authority_level"],

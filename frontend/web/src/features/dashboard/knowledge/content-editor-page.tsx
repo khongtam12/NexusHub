@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { getCommands } from "@uiw/react-md-editor/commands";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { App, Button, Input, Segmented, Skeleton, Spin, Tabs, Tag } from "antd";
 import { ArrowLeftOutlined, CheckOutlined, FilePdfOutlined, InboxOutlined } from "@ant-design/icons";
 import { toast } from "@/components/ui/toast";
@@ -14,15 +14,16 @@ import {
   type ContentResponse,
   type UpdateContentRequest,
 } from "@/services/knowledge-content.service";
-import { knowledgeSourceService } from "@/services/knowledge-source.service";
 import { videoAwareMarkdownComponents } from "@/components/knowledge/video-embed-block";
 import { rehypeExtractVideoFence } from "@/lib/rehype-video-fence";
 import { ContentMetadataPanel } from "./components/content-metadata-panel";
 import { ContentTagsPanel } from "./components/content-tags-panel";
 import { ContentTranslationsPanel } from "./components/content-translations-panel";
 import { ContentVersionsPanel } from "./components/content-versions-panel";
+import { PdfOriginalPreview } from "./components/pdf-original-preview";
 import { createAttachmentCommand, createImageCommand, createVideoUploadCommand, videoLinkCommand } from "./components/editor-commands";
 import { PendingUploadRegistry, type UploadProgress } from "./lib/pending-uploads";
+import { getKnowledgeReturnLabel, getSafeDashboardReturnPath } from "@/lib/knowledge-navigation";
 
 const MDEditor = dynamic(() => import("@uiw/react-md-editor"), { ssr: false });
 
@@ -94,6 +95,7 @@ function EditorFields({
 export function ContentEditorPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { hasPermission } = usePermissions();
   const { modal } = App.useApp();
   const canDraft = hasPermission("knowledge:draft_articles");
@@ -105,7 +107,6 @@ export function ContentEditorPage() {
   const [body, setBody] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [isTransitioning, setIsTransitioning] = useState(false);
-  const [pdfFileUrl, setPdfFileUrl] = useState<string | null>(null);
   const [pdfViewTab, setPdfViewTab] = useState<"original" | "extracted">("original");
   const [uploadRegistry] = useState(() => new PendingUploadRegistry());
   const [uploadProgress, setUploadProgress] = useState<UploadProgress | null>(null);
@@ -127,6 +128,8 @@ export function ContentEditorPage() {
   }, [params.id, router, uploadRegistry]);
 
   useEffect(() => {
+    // Route changes are the external event that refreshes the editor state.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 
@@ -142,31 +145,6 @@ export function ContentEditorPage() {
     return () => window.removeEventListener("beforeunload", handler);
   }, [content, title, body]);
 
-  useEffect(() => {
-    if (!content || content.source !== "IMPORT" || !content.sourceId) {
-      setPdfFileUrl(null);
-      return;
-    }
-    let cancelled = false;
-    knowledgeSourceService
-      .listSources()
-      .then((sources) => {
-        if (cancelled) return;
-        const source = sources.find((s) => s.id === content.sourceId);
-        if (!source || source.connectorKind !== "PDF_UPLOAD") return;
-        try {
-          const config = JSON.parse(source.config) as { fileUrl?: string };
-          if (config.fileUrl) setPdfFileUrl(config.fileUrl);
-        } catch {
-        }
-      })
-      .catch(() => {
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [content?.id, content?.source, content?.sourceId]);
-
   if (isLoading || !content) {
     return (
       <div className="p-6">
@@ -178,6 +156,12 @@ export function ContentEditorPage() {
   const isArchived = content.status === "ARCHIVED";
   const editableFields = canDraft && !isArchived;
   const isDirty = title !== content.title || body !== content.body;
+  const isPdfImport = content.source === "IMPORT" && content.connectorKind === "PDF_UPLOAD";
+  const returnTo = getSafeDashboardReturnPath(searchParams.get("returnTo"));
+  const backDestination = returnTo ?? "/dashboard/knowledge/contents";
+  const backLabel = returnTo
+    ? getKnowledgeReturnLabel(searchParams.get("returnContext"))
+    : "Back to knowledge";
 
   const patch = async (update: UpdateContentRequest, successMessage?: string) => {
     try {
@@ -244,7 +228,7 @@ export function ContentEditorPage() {
 
   const goBack = () => {
     if (!isDirty) {
-      router.push("/dashboard/knowledge/contents");
+      router.push(backDestination);
       return;
     }
     modal.confirm({
@@ -252,7 +236,7 @@ export function ContentEditorPage() {
       content: "You have unsaved edits (including any newly picked images/videos) that will be lost.",
       okText: "Discard",
       okButtonProps: { danger: true },
-      onOk: () => router.push("/dashboard/knowledge/contents"),
+      onOk: () => router.push(backDestination),
     });
   };
 
@@ -281,7 +265,9 @@ export function ContentEditorPage() {
     <div className="flex h-full w-full flex-col">
       <div className="flex items-center justify-between border-b border-white/8 px-6 py-3">
         <div className="flex items-center gap-3">
-          <Button type="text" icon={<ArrowLeftOutlined />} onClick={goBack} />
+          <Button type="text" icon={<ArrowLeftOutlined />} onClick={goBack} aria-label={backLabel}>
+            <span className="hidden sm:inline">{backLabel}</span>
+          </Button>
           <Tag color={STATUS_COLORS[content.status]}>{content.status}</Tag>
           <span className="text-xs text-slate-500">{content.type}</span>
         </div>
@@ -322,7 +308,7 @@ export function ContentEditorPage() {
 
       <div className="flex flex-1 overflow-hidden">
         <div className="flex h-full min-w-0 flex-1 flex-col p-6">
-          {pdfFileUrl ? (
+          {isPdfImport ? (
             <>
               <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2 text-lg font-semibold text-white">
@@ -340,7 +326,12 @@ export function ContentEditorPage() {
               </div>
               {pdfViewTab === "original" ? (
                 <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-white/8 bg-white/[0.02]">
-                  <iframe src={pdfFileUrl} title={content.title} className="h-full w-full" />
+                  <PdfOriginalPreview
+                    key={content.id}
+                    contentId={content.id}
+                    title={content.title}
+                    onShowExtracted={() => setPdfViewTab("extracted")}
+                  />
                 </div>
               ) : (
                 <EditorFields

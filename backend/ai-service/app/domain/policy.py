@@ -1,4 +1,3 @@
-"""Typed tenant policy rules shared by API, storage, and runtime."""
 
 from datetime import datetime
 from enum import Enum
@@ -26,6 +25,8 @@ class PolicyVersionStatus(str, Enum):
 
 class PolicyRule(BaseModel):
     code: str = Field(min_length=1, max_length=100, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    name: str | None = Field(default=None, max_length=120)
+    description: str | None = Field(default=None, max_length=500)
     stage: PolicyStage
     action: PolicyRuleAction
     phrases: list[str] = Field(min_length=1, max_length=50)

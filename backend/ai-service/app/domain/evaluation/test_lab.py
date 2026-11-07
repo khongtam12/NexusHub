@@ -34,6 +34,8 @@ class TestLabPolicyDecision(BaseModel):
     stage: PolicyStage
     action: PolicyAssertionAction
     matched_rule_code: str | None = None
+    matched_rule_name: str | None = None
+    matched_phrase: str | None = None
 
 
 class GoldenPolicyExpectation(BaseModel):
