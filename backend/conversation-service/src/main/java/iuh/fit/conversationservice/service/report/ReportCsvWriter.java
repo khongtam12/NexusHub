@@ -1,15 +1,22 @@
 package iuh.fit.conversationservice.service.report;
 
+import iuh.fit.conversationservice.dto.response.report.OutboundReportCampaign;
 import iuh.fit.conversationservice.dto.response.report.ReportAgentPerformance;
 import iuh.fit.conversationservice.dto.response.report.ReportVolumeDay;
 import iuh.fit.conversationservice.dto.response.report.ReportVolumeResponse;
 import iuh.fit.conversationservice.util.CsvRows;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.TreeSet;
 
 public final class ReportCsvWriter {
+
+    private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
     private ReportCsvWriter() {
     }
@@ -65,11 +72,48 @@ public final class ReportCsvWriter {
         return csv.toBytes();
     }
 
+    public static byte[] outbound(List<OutboundReportCampaign> campaigns, ZoneId zone) {
+        CsvRows csv = new CsvRows();
+        csv.line(List.of("campaign_id", "name", "channel", "status", "started_at", "finished_at", "reply_inbox",
+                "recipients", "sent", "unconfirmed", "failed", "skipped", "not_sent", "replied", "reply_rate",
+                "median_reply_seconds", "unsubscribed", "unsubscribe_rate"));
+        for (OutboundReportCampaign row : campaigns) {
+            csv.line(List.of(
+                    text(row.getId()),
+                    text(row.getName()),
+                    text(row.getChannel()),
+                    text(row.getStatus()),
+                    dateTime(row.getStartedAt(), zone),
+                    dateTime(row.getFinishedAt(), zone),
+                    text(row.getReplyInboxName()),
+                    String.valueOf(row.getRecipients()),
+                    String.valueOf(row.getSent()),
+                    String.valueOf(row.getDispatched()),
+                    String.valueOf(row.getFailed()),
+                    String.valueOf(row.getSkipped()),
+                    String.valueOf(row.getPending()),
+                    String.valueOf(row.getReplied()),
+                    rate(row.getReplyRate()),
+                    seconds(row.getMedianReplySeconds()),
+                    String.valueOf(row.getUnsubscribed()),
+                    rate(row.getUnsubscribeRate())));
+        }
+        return csv.toBytes();
+    }
+
     static String text(String value) {
         return CsvRows.text(value);
     }
 
     private static String seconds(Double value) {
         return value == null ? "" : String.valueOf(Math.round(value));
+    }
+
+    private static String rate(Double value) {
+        return value == null ? "" : String.format(Locale.ROOT, "%.4f", value);
+    }
+
+    private static String dateTime(Instant value, ZoneId zone) {
+        return value == null ? "" : DATE_TIME.format(value.atZone(zone));
     }
 }
