@@ -123,7 +123,24 @@ public class ConversationController {
         for (InboxChannelView view : InboxChannelView.values()) {
             summary.addCount(view.getKey(), conversationService.countAssignedByChannelView(headerTenantId, memberId, view));
         }
+        summary.addCount("escalated", conversationService.countEscalated(headerTenantId));
         return ResponseEntity.ok(summary);
+    }
+
+    @GetMapping("/needs-input")
+    public ApiResponse<?> getNeedsTeammateInputConversations(
+            @RequestHeader("X-Tenant-Id") String headerTenantId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size) {
+        return ApiResponse.success(enrich(conversationService.getNeedsTeammateInputConversations(headerTenantId, page, size)));
+    }
+
+    @GetMapping("/escalated")
+    public ApiResponse<?> getEscalatedConversations(
+            @RequestHeader("X-Tenant-Id") String headerTenantId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size) {
+        return ApiResponse.success(enrich(conversationService.getEscalatedConversations(headerTenantId, page, size)));
     }
 
     @GetMapping("/channel-view/{view}")

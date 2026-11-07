@@ -51,8 +51,17 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
         @Query("SELECT COUNT(c) FROM Conversation c WHERE c.status != 'RESOLVED' and c.tenantId = :tenantId")
         int countAllActive(@Param("tenantId") String tenantId);
 
-        @Query("SELECT COUNT(c) FROM Conversation c WHERE c.tenantId = :tenantId AND c.status = 'BOT_HANDLED'")
+        @Query("SELECT COUNT(c) FROM Conversation c WHERE c.tenantId = :tenantId AND c.status = 'BOT_HANDLED' AND (c.isSpam IS NULL OR c.isSpam = false)")
         int countNeedsTeammateInput(@Param("tenantId") String tenantId);
+
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.status = 'BOT_HANDLED' AND (c.isSpam IS NULL OR c.isSpam = false) ORDER BY COALESCE(c.lastMessageSentAt, c.createdAt) DESC")
+        Page<Conversation> findNeedsTeammateInput(@Param("tenantId") String tenantId, Pageable pageable);
+
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.status <> 'RESOLVED' AND c.lastHandoffAt IS NOT NULL AND (c.isSpam IS NULL OR c.isSpam = false) ORDER BY c.lastHandoffAt DESC")
+        Page<Conversation> findEscalated(@Param("tenantId") String tenantId, Pageable pageable);
+
+        @Query("SELECT COUNT(c) FROM Conversation c WHERE c.tenantId = :tenantId AND c.status <> 'RESOLVED' AND c.lastHandoffAt IS NOT NULL AND (c.isSpam IS NULL OR c.isSpam = false)")
+        int countEscalated(@Param("tenantId") String tenantId);
 
         @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId = :agentId AND c.status = 'AGENT_HANDLED' AND c.channelType IN :channelTypes ORDER BY c.lastMessageSentAt DESC")
         Page<Conversation> findAssignedByChannelTypes(@Param("tenantId") String tenantId,

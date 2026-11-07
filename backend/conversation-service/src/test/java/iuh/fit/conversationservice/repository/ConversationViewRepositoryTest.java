@@ -74,6 +74,45 @@ class ConversationViewRepositoryTest {
     }
 
     @Test
+    void needsTeammateInputListsBotHandledOfTenantWithoutSpamNewestFirst() {
+        Conversation newer = save("t1", "WEB_WIDGET", ConversationStatus.BOT_HANDLED, null, 1);
+        Conversation older = save("t1", "WEB_WIDGET", ConversationStatus.BOT_HANDLED, null, 5);
+        Conversation spam = save("t1", "WEB_WIDGET", ConversationStatus.BOT_HANDLED, null, 2);
+        spam.setIsSpam(true);
+        conversationRepository.save(spam);
+        save("t2", "WEB_WIDGET", ConversationStatus.BOT_HANDLED, null, 3);
+        save("t1", "WEB_WIDGET", ConversationStatus.PENDING_AGENT, null, 4);
+
+        List<Conversation> page = conversationRepository.findNeedsTeammateInput("t1", PageRequest.of(0, 10)).getContent();
+
+        assertThat(page).extracting(Conversation::getId).containsExactly(newer.getId(), older.getId());
+        assertThat(conversationRepository.countNeedsTeammateInput("t1")).isEqualTo(2);
+    }
+
+    @Test
+    void escalatedListsHandedOffUnresolvedConversationsByLatestHandoff() {
+        LocalDateTime base = LocalDateTime.of(2026, 11, 7, 9, 0);
+        Conversation pending = save("t1", "WEB_WIDGET", ConversationStatus.PENDING_AGENT, null, 1);
+        pending.setLastHandoffAt(base.plusMinutes(10));
+        Conversation claimed = save("t1", "TELEGRAM", ConversationStatus.AGENT_HANDLED, "a1", 2);
+        claimed.setLastHandoffAt(base.plusMinutes(30));
+        Conversation resolved = save("t1", "WEB_WIDGET", ConversationStatus.RESOLVED, "a1", 3);
+        resolved.setLastHandoffAt(base.plusMinutes(40));
+        Conversation spam = save("t1", "WEB_WIDGET", ConversationStatus.PENDING_AGENT, null, 4);
+        spam.setLastHandoffAt(base.plusMinutes(50));
+        spam.setIsSpam(true);
+        Conversation otherTenant = save("t2", "WEB_WIDGET", ConversationStatus.PENDING_AGENT, null, 5);
+        otherTenant.setLastHandoffAt(base.plusMinutes(60));
+        conversationRepository.saveAll(List.of(pending, claimed, resolved, spam, otherTenant));
+        save("t1", "EMAIL", ConversationStatus.PENDING_AGENT, null, 6);
+
+        List<Conversation> page = conversationRepository.findEscalated("t1", PageRequest.of(0, 10)).getContent();
+
+        assertThat(page).extracting(Conversation::getId).containsExactly(claimed.getId(), pending.getId());
+        assertThat(conversationRepository.countEscalated("t1")).isEqualTo(2);
+    }
+
+    @Test
     void channelViewListsOnlyOwnHandledConversationsOfThatChannelGroup() {
         Conversation newer = save("t1", "TELEGRAM", ConversationStatus.AGENT_HANDLED, "a1", 1);
         Conversation older = save("t1", "FB_MESSENGER", ConversationStatus.AGENT_HANDLED, "a1", 5);

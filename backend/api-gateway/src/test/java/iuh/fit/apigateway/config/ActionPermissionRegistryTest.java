@@ -94,6 +94,16 @@ class ActionPermissionRegistryTest {
     }
 
     @Test
+    void protectsWorkspaceWideServiceQueueViews() {
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/needs-input"))
+                .contains("inbox:view_service_queue");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/escalated"))
+                .contains("inbox:view_service_queue");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/channel-view/email")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/c-1")).isEmpty();
+    }
+
+    @Test
     void protectsWorkspaceAndTeamAdministration() {
         assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/tenant/t-1"))
                 .contains("settings:delete_workspace");

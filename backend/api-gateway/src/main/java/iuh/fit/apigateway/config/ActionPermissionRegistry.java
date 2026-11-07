@@ -98,6 +98,8 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.DELETE, "/api/v1/sla-policies/{id}", "settings:general"),
             rule(HttpMethod.DELETE, "/api/v1/conversations/{id}/sla", "inbox:remove_sla"),
             rule(HttpMethod.GET, "/api/v1/conversations/tenant/{tenantId}/sla-warning", "inbox:view_management"),
+            rule(HttpMethod.GET, "/api/v1/conversations/needs-input", "inbox:view_service_queue"),
+            rule(HttpMethod.GET, "/api/v1/conversations/escalated", "inbox:view_service_queue"),
 
             rule(HttpMethod.POST, "/api/v1/ticket-types", "settings:general"),
             rule(HttpMethod.PUT, "/api/v1/ticket-types/{id}", "settings:general"),

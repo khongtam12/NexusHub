@@ -342,6 +342,18 @@ public class ConversationService {
                                 .findAssignedByChannelTypes(tenantId, agentId, view.getChannelTypes(), pageable));
         }
 
+        public ConversationPageResponse getNeedsTeammateInputConversations(String tenantId, int page, int size) {
+                return toConversationPage(conversationRepository.findNeedsTeammateInput(tenantId, PageRequest.of(page, size)));
+        }
+
+        public ConversationPageResponse getEscalatedConversations(String tenantId, int page, int size) {
+                return toConversationPage(conversationRepository.findEscalated(tenantId, PageRequest.of(page, size)));
+        }
+
+        public int countEscalated(String tenantId) {
+                return tenantId == null ? 0 : conversationRepository.countEscalated(tenantId);
+        }
+
         public int countAssignedByChannelView(String tenantId, String agentId, InboxChannelView view) {
                 if (tenantId == null || agentId == null) {
                         return 0;

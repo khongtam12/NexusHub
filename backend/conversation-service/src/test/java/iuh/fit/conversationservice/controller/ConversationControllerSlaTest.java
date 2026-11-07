@@ -105,6 +105,33 @@ class ConversationControllerSlaTest {
     }
 
     @Test
+    void serviceQueueViewsUseHeaderTenant() throws Exception {
+        ConversationPageResponse page = ConversationPageResponse.builder().conversations(new ArrayList<>()).build();
+        when(conversationService.getNeedsTeammateInputConversations("t-1", 0, 15)).thenReturn(page);
+        when(conversationService.getEscalatedConversations("t-1", 1, 15)).thenReturn(page);
+        when(slaSummaryService.attach(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        mvc.perform(get("/api/v1/conversations/needs-input").header("X-Tenant-Id", "t-1"))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/conversations/escalated").param("page", "1").header("X-Tenant-Id", "t-1"))
+                .andExpect(status().isOk());
+
+        verify(conversationService).getNeedsTeammateInputConversations("t-1", 0, 15);
+        verify(conversationService).getEscalatedConversations("t-1", 1, 15);
+    }
+
+    @Test
+    void sidebarCountsEscalatedByHeaderTenant() throws Exception {
+        when(conversationService.getSidebarSummary("m-1", "spoofed")).thenReturn(new InboxSidebarSummaryResponse());
+        when(conversationService.countEscalated("t-1")).thenReturn(5);
+
+        mvc.perform(get("/api/v1/conversations/sidebar-summary/members/m-1")
+                        .param("tenantId", "spoofed").header("X-Tenant-Id", "t-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.counts.escalated").value(5));
+    }
+
+    @Test
     void channelViewRejectsUnknownView() throws Exception {
         mvc.perform(get("/api/v1/conversations/channel-view/phone")
                         .param("agentId", "a-1").header("X-Tenant-Id", "t-1"))
