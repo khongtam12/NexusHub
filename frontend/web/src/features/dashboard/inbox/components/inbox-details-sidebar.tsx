@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef, useMemo, useCallback } from "react";
+import Link from "next/link";
 import { ConversationDetailItem, ConversationListItem, conversationService, TeamInboxItem, TeamInboxMemberItem } from "@/services/conversation.service"; import { membershipService, Teammate } from "@/services/membership.service";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
@@ -41,8 +42,9 @@ export function InboxDetailsSidebar({
   onChangeTeamInbox,
   onSelectConversation,
 }: InboxDetailsSidebarProps) {
-  const { can } = usePermissions();
+  const { can, canAccessRoute } = usePermissions();
   const canReassignOwnership = can(PERMISSIONS.inbox.reassignOwnership);
+  const canViewContacts = canAccessRoute("/dashboard/contacts");
   const [teammates, setTeammates] = useState<Teammate[]>([]);
   const [isAssigning, setIsAssigning] = useState(false);
   const [isAssignMenuOpen, setIsAssignMenuOpen] = useState(false);
@@ -536,6 +538,15 @@ export function InboxDetailsSidebar({
                     <span className="text-slate-400">Phone</span>
                     <span className="text-slate-300">{selectedConversation.contactPhone}</span>
                   </div>
+                )}
+                {selectedConversation?.contactId && canViewContacts && (
+                  <Link
+                    href={`/dashboard/contacts?contactId=${encodeURIComponent(selectedConversation.contactId)}`}
+                    className="inline-flex items-center gap-1 pt-1 text-sky-400 hover:text-sky-300 transition"
+                  >
+                    View contact profile
+                    <span aria-hidden>›</span>
+                  </Link>
                 )}
               </div>
             )}
