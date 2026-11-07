@@ -67,6 +67,15 @@ export function ChatHeader({
         </span>
 
         <TicketBadge ticket={selectedConversation?.ticket} />
+
+        {selectedConversation?.outboundCampaignName && (
+          <span
+            title="Hội thoại bắt đầu từ chiến dịch Outbound"
+            className="text-[11px] px-2.5 py-0.5 rounded-full font-medium border border-violet-500/30 bg-violet-500/10 text-violet-300"
+          >
+            Campaign: {selectedConversation.outboundCampaignName}
+          </span>
+        )}
       </div>
 
       <div className="flex items-center gap-2">

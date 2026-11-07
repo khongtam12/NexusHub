@@ -49,6 +49,7 @@ export interface ConversationListItem {
   unreadCount?: number;
   lastReadMessageId?: string;
   lastHandoffAt?: string;
+  outboundCampaignId?: string | null;
   lastMessageContent?: string;
   lastMessageSentAt?: string;
   lastMessageSenderType?: string;
@@ -81,6 +82,7 @@ export interface CreateTeamInboxRequest {
 
 
 export interface ConversationDetailItem extends ConversationListItem {
+  outboundCampaignName?: string | null;
   contactEmail?: string;
   emailFrom?: string;
   emailSubject?: string;
