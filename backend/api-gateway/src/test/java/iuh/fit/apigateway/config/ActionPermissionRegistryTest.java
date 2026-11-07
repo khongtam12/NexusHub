@@ -94,6 +94,19 @@ class ActionPermissionRegistryTest {
     }
 
     @Test
+    void protectsOutboundCampaignWritesAndLeavesReadsToModule() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/outbound/campaigns")).contains("outbound:bulk_message");
+        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/outbound/campaigns/c-1")).contains("outbound:bulk_message");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/outbound/campaigns/c-1")).contains("outbound:bulk_message");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/outbound/campaigns/c-1/schedule"))
+                .contains("outbound:bulk_message");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/outbound/campaigns/audience-preview"))
+                .contains("outbound:bulk_message");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/outbound/campaigns")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/outbound/campaigns/c-1/recipients")).isEmpty();
+    }
+
+    @Test
     void protectsWorkspaceWideServiceQueueViews() {
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/needs-input"))
                 .contains("inbox:view_service_queue");

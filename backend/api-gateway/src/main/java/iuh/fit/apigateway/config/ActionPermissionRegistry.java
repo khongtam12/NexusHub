@@ -109,6 +109,11 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.PATCH, "/api/v1/tickets/{id}", "inbox:reply_conversations"),
             rule(HttpMethod.GET, "/api/v1/tickets", "inbox:view_service_queue"),
 
+            rule(HttpMethod.POST, "/api/v1/outbound/campaigns", "outbound:bulk_message"),
+            rule(HttpMethod.POST, "/api/v1/outbound/campaigns/**", "outbound:bulk_message"),
+            rule(HttpMethod.PUT, "/api/v1/outbound/campaigns/{id}", "outbound:bulk_message"),
+            rule(HttpMethod.DELETE, "/api/v1/outbound/campaigns/{id}", "outbound:bulk_message"),
+
             // Channels, mailboxes and email automation
             rule(HttpMethod.GET, "/api/v1/channels/**", "settings:messenger"),
             rule(HttpMethod.POST, "/api/v1/channels/**", "settings:messenger"),
