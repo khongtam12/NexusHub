@@ -61,6 +61,7 @@ public enum ErrorCode {
     TICKET_DESCRIPTION_TOO_LONG(1054, "Mô tả ticket tối đa 5000 ký tự"),
     TICKET_FIELD_VALUE_INVALID(1055, "Giá trị trường tuỳ chỉnh không hợp lệ"),
     TICKET_REQUIRED_FIELDS_MISSING(1056, "Chưa điền đủ các trường bắt buộc của loại ticket"),
+    INBOX_VIEW_INVALID(1057, "View hội thoại không hợp lệ"),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

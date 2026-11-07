@@ -331,8 +331,25 @@ public class ConversationService {
 
         public ConversationPageResponse getConversationsByAgentIdPaged(String agentId, int page, int size) {
                 Pageable pageable = PageRequest.of(page, size);
-                Page<Conversation> conversationPage = conversationRepository
-                                .findByAssignedAgentIdOrderByLastMessageSentAtDesc(agentId, pageable);
+                return toConversationPage(conversationRepository
+                                .findByAssignedAgentIdOrderByLastMessageSentAtDesc(agentId, pageable));
+        }
+
+        public ConversationPageResponse getAssignedConversationsByChannelView(String tenantId, String agentId,
+                        InboxChannelView view, int page, int size) {
+                Pageable pageable = PageRequest.of(page, size);
+                return toConversationPage(conversationRepository
+                                .findAssignedByChannelTypes(tenantId, agentId, view.getChannelTypes(), pageable));
+        }
+
+        public int countAssignedByChannelView(String tenantId, String agentId, InboxChannelView view) {
+                if (tenantId == null || agentId == null) {
+                        return 0;
+                }
+                return conversationRepository.countAssignedByChannelTypes(tenantId, agentId, view.getChannelTypes());
+        }
+
+        private ConversationPageResponse toConversationPage(Page<Conversation> conversationPage) {
 
                 Set<String> contactIds = conversationPage.getContent().stream()
                                 .map(Conversation::getContactId)
@@ -825,7 +842,8 @@ public class ConversationService {
                 summary.addCount("unassigned",
                                 tenantId != null ? conversationRepository.countUnassignedByTenantId(tenantId) : 0);
                 summary.addCount("allConversations", conversationRepository.countAllActive(tenantId));
-                summary.addCount("needsInput", conversationRepository.countNeedsTeammateInput());
+                summary.addCount("needsInput",
+                                tenantId != null ? conversationRepository.countNeedsTeammateInput(tenantId) : 0);
                 // slaWarning do ConversationController bổ sung (SlaSummaryService.countWarning).
                 summary.addCount("mentions", conversationMentionRepository
                                 .countByTenantIdAndMentionedAgentIdAndIsReadFalse(tenantId, memberId));

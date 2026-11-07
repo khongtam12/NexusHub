@@ -3,6 +3,7 @@ package iuh.fit.conversationservice.controller;
 import iuh.fit.conversationservice.dto.response.ConversationPageResponse;
 import iuh.fit.conversationservice.dto.response.InboxSidebarSummaryResponse;
 import iuh.fit.conversationservice.exception.ErrorCode;
+import iuh.fit.conversationservice.model.InboxChannelView;
 import iuh.fit.conversationservice.service.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,6 +74,42 @@ class ConversationControllerSlaTest {
                 .andExpect(jsonPath("$.counts.slaWarning").value(4));
 
         verify(slaSummaryService).countWarning(eq("t-1"));
+    }
+
+    @Test
+    void sidebarCountsChannelViewsByHeaderTenant() throws Exception {
+        when(conversationService.getSidebarSummary("m-1", "spoofed")).thenReturn(new InboxSidebarSummaryResponse());
+        when(conversationService.countAssignedByChannelView("t-1", "m-1", InboxChannelView.SOCIAL)).thenReturn(3);
+
+        mvc.perform(get("/api/v1/conversations/sidebar-summary/members/m-1")
+                        .param("tenantId", "spoofed").header("X-Tenant-Id", "t-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.counts.whatsapp").value(3))
+                .andExpect(jsonPath("$.counts.email").value(0))
+                .andExpect(jsonPath("$.counts.messenger").value(0));
+    }
+
+    @Test
+    void channelViewListUsesHeaderTenant() throws Exception {
+        ConversationPageResponse page = ConversationPageResponse.builder().conversations(new ArrayList<>()).build();
+        when(conversationService.getAssignedConversationsByChannelView("t-1", "a-1", InboxChannelView.EMAIL, 0, 15))
+                .thenReturn(page);
+        when(slaSummaryService.attach(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        mvc.perform(get("/api/v1/conversations/channel-view/email")
+                        .param("agentId", "a-1").header("X-Tenant-Id", "t-1"))
+                .andExpect(status().isOk());
+
+        verify(conversationService).getAssignedConversationsByChannelView("t-1", "a-1", InboxChannelView.EMAIL, 0, 15);
+        verify(ticketSummaryService).attach(page);
+    }
+
+    @Test
+    void channelViewRejectsUnknownView() throws Exception {
+        mvc.perform(get("/api/v1/conversations/channel-view/phone")
+                        .param("agentId", "a-1").header("X-Tenant-Id", "t-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(ErrorCode.INBOX_VIEW_INVALID.getCode()));
     }
 
     @Test

@@ -9,6 +9,7 @@ import iuh.fit.conversationservice.dto.response.ConversationChannelSendabilityRe
 import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
 import iuh.fit.conversationservice.dto.response.ConversationPageResponse;
 import iuh.fit.conversationservice.dto.response.InboxSidebarSummaryResponse;
+import iuh.fit.conversationservice.model.InboxChannelView;
 import iuh.fit.conversationservice.service.AgentStatusService;
 import iuh.fit.conversationservice.service.ConversationService;
 import iuh.fit.conversationservice.service.EmailReplyService;
@@ -119,7 +120,21 @@ public class ConversationController {
         // Đếm theo tenant gateway đã xác thực (header), không tin tenantId trên query.
         summary.addCount("slaWarning", slaSummaryService.countWarning(headerTenantId != null ? headerTenantId : tenantId));
         summary.addCount("tickets", ticketSummaryService.countOpen(headerTenantId));
+        for (InboxChannelView view : InboxChannelView.values()) {
+            summary.addCount(view.getKey(), conversationService.countAssignedByChannelView(headerTenantId, memberId, view));
+        }
         return ResponseEntity.ok(summary);
+    }
+
+    @GetMapping("/channel-view/{view}")
+    public ApiResponse<?> getChannelViewConversations(
+            @PathVariable String view,
+            @RequestHeader("X-Tenant-Id") String headerTenantId,
+            @RequestParam String agentId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "15") int size) {
+        return ApiResponse.success(enrich(conversationService.getAssignedConversationsByChannelView(
+                headerTenantId, agentId, InboxChannelView.fromKey(view), page, size)));
     }
 
     @GetMapping("/unassigned")

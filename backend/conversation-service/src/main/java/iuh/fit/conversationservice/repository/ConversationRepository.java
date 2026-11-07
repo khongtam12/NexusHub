@@ -51,8 +51,19 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
         @Query("SELECT COUNT(c) FROM Conversation c WHERE c.status != 'RESOLVED' and c.tenantId = :tenantId")
         int countAllActive(@Param("tenantId") String tenantId);
 
-        @Query("SELECT COUNT(c) FROM Conversation c WHERE c.status = 'BOT_HANDLED'")
-        int countNeedsTeammateInput();
+        @Query("SELECT COUNT(c) FROM Conversation c WHERE c.tenantId = :tenantId AND c.status = 'BOT_HANDLED'")
+        int countNeedsTeammateInput(@Param("tenantId") String tenantId);
+
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId = :agentId AND c.status = 'AGENT_HANDLED' AND c.channelType IN :channelTypes ORDER BY c.lastMessageSentAt DESC")
+        Page<Conversation> findAssignedByChannelTypes(@Param("tenantId") String tenantId,
+                        @Param("agentId") String agentId,
+                        @Param("channelTypes") List<String> channelTypes,
+                        Pageable pageable);
+
+        @Query("SELECT COUNT(c) FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId = :agentId AND c.status = 'AGENT_HANDLED' AND c.channelType IN :channelTypes")
+        int countAssignedByChannelTypes(@Param("tenantId") String tenantId,
+                        @Param("agentId") String agentId,
+                        @Param("channelTypes") List<String> channelTypes);
 
         @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.inbox.id = :inboxId ORDER BY c.createdAt DESC")
         List<Conversation> findByTenantIdAndInboxId(@Param("tenantId") String tenantId,
