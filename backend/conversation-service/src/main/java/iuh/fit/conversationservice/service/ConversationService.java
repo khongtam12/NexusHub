@@ -67,6 +67,8 @@ public class ConversationService {
         private final StringRedisTemplate redisTemplate;
         @Value("${app.conversation.reopen-threshold-hours:24}")
         private int reopenThresholdHours;
+        @Value("${app.outbound.reply-window-days:7}")
+        private int outboundReplyWindowDays;
         private final MembershipClient membershipClient;
         private final ConversationTransitionRecorder transitionRecorder;
 
@@ -752,8 +754,8 @@ public class ConversationService {
                         LocalDateTime closedAt = existing.getClosedAt() != null ? existing.getClosedAt()
                                         : existing.getUpdatedAt();
 
-                        // Kiểm tra nếu được đóng trong vòng reopenThresholdHours (mặc định 24h)
-                        if (closedAt != null && closedAt.plusHours(reopenThresholdHours).isAfter(now)) {
+                        boolean awaitingCampaignReply = isAwaitingCampaignReply(existing);
+                        if (closedAt != null && reopenDeadline(closedAt, awaitingCampaignReply).isAfter(now)) {
                                 ConversationStatus fromStatus = existing.getStatus();
                                 String previousAssignedAgentId = existing.getAssignedAgentId();
                                 ConversationStatus toStatus;
@@ -774,7 +776,8 @@ public class ConversationService {
                                                 toStatus = ConversationStatus.PENDING_AGENT;
                                         }
                                 } else {
-                                        toStatus = ConversationStatus.BOT_HANDLED;
+                                        toStatus = awaitingCampaignReply ? ConversationStatus.PENDING_AGENT
+                                                        : ConversationStatus.BOT_HANDLED;
                                 }
 
                                 existing.setStatus(toStatus);
@@ -789,7 +792,9 @@ public class ConversationService {
                                                 .toStatus(toStatus)
                                                 .assigneeId(existing.getAssignedAgentId())
                                                 .trigger(StateTrigger.CUSTOMER_NEW_MESSAGE)
-                                                .reason("Khách hàng nhắn tin lại trong vòng 24h, tự động mở lại cuộc hội thoại")
+                                                .reason(awaitingCampaignReply
+                                                                ? "Khách hàng trả lời tin chiến dịch, tự động mở lại cuộc hội thoại"
+                                                                : "Khách hàng nhắn tin lại trong vòng 24h, tự động mở lại cuộc hội thoại")
                                                 .timestamp(now)
                                                 .build();
                                 existing.getStateTransitions().add(transition);
@@ -846,6 +851,16 @@ public class ConversationService {
                 transitionRecorder.trackCascaded(saved, transition, null);
                 autoAssignIfPossible(saved);
                 return saved.getId();
+        }
+
+        private static boolean isAwaitingCampaignReply(Conversation conversation) {
+                return conversation.getOutboundCampaignId() != null
+                                && !"CUSTOMER".equalsIgnoreCase(conversation.getLastMessageSenderType());
+        }
+
+        private LocalDateTime reopenDeadline(LocalDateTime closedAt, boolean awaitingCampaignReply) {
+                return awaitingCampaignReply ? closedAt.plusDays(outboundReplyWindowDays)
+                                : closedAt.plusHours(reopenThresholdHours);
         }
 
         public InboxSidebarSummaryResponse getSidebarSummary(String memberId, String tenantId) {

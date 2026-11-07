@@ -7,6 +7,7 @@ import iuh.fit.conversationservice.dto.request.SaveEmailMessageRequest;
 import iuh.fit.conversationservice.dto.response.EmailChannelVerificationResponse;
 import iuh.fit.conversationservice.model.Conversation;
 import iuh.fit.conversationservice.model.ConversationStatus;
+import iuh.fit.conversationservice.model.StateTrigger;
 import iuh.fit.conversationservice.repository.ConversationRepository;
 import iuh.fit.conversationservice.repository.TeamInboxRepository;
 import iuh.fit.conversationservice.service.ConversationTransitionRecorder;
@@ -18,9 +19,11 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.http.ResponseEntity;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -81,6 +84,35 @@ class EmailInboundListenerTicketTest {
 
         verifyNoInteractions(ticketService);
         verify(rabbitTemplate).convertAndSend(eq("message:email-save-topic"), any(SaveEmailMessageRequest.class));
+    }
+
+    @Test
+    void replyToClosedCampaignConversationReopensItIntoQueue() {
+        Conversation campaignConversation = Conversation.builder().id("c-camp").tenantId("t-1").channelType("EMAIL")
+                .status(ConversationStatus.RESOLVED).closedAt(LocalDateTime.of(2026, 11, 1, 9, 0))
+                .outboundCampaignId("camp-1").unreadCount(0).build();
+        when(conversationRepository.findEmailConversationsByThreadIdAndChannelId("t-1", "thread-1", "ch-1"))
+                .thenReturn(List.of(campaignConversation));
+
+        listener.handle(email("thread-1"));
+
+        assertThat(campaignConversation.getStatus()).isEqualTo(ConversationStatus.PENDING_AGENT);
+        assertThat(campaignConversation.getClosedAt()).isNull();
+        verify(transitionRecorder).record(same(campaignConversation), eq(ConversationStatus.RESOLVED), isNull(),
+                eq(StateTrigger.CUSTOMER_NEW_MESSAGE), any());
+    }
+
+    @Test
+    void replyToClosedRegularConversationKeepsExistingBehaviour() {
+        Conversation regular = Conversation.builder().id("c-reg").tenantId("t-1").channelType("EMAIL")
+                .status(ConversationStatus.RESOLVED).unreadCount(0).build();
+        when(conversationRepository.findEmailConversationsByThreadIdAndChannelId("t-1", "thread-1", "ch-1"))
+                .thenReturn(List.of(regular));
+
+        listener.handle(email("thread-1"));
+
+        assertThat(regular.getStatus()).isEqualTo(ConversationStatus.RESOLVED);
+        verify(transitionRecorder, never()).record(same(regular), any(), any(), any(), any());
     }
 
     @Test

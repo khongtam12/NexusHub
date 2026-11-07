@@ -117,6 +117,14 @@ public class EmailInboundListener {
             Conversation conv = resolution.conversation();
             boolean firstMessageInConversation = resolution.created();
             conversationId = conv.getId();
+            ConversationStatus statusBeforeReply = conv.getStatus();
+            String assigneeBeforeReply = conv.getAssignedAgentId();
+            boolean reopenCampaign = conv.getOutboundCampaignId() != null
+                    && statusBeforeReply == ConversationStatus.RESOLVED;
+            if (reopenCampaign) {
+                conv.setStatus(ConversationStatus.PENDING_AGENT);
+                conv.setClosedAt(null);
+            }
             String lastMessagePreview = buildEmailPreview(event);
 
             if (isBlank(conv.getChannelId()) && !isBlank(currentChannelId)) {
@@ -138,6 +146,10 @@ public class EmailInboundListener {
             conv.setLastMessageSenderType("CUSTOMER");
             conv.setUnreadCount(conv.getUnreadCount() + 1);
             conversationRepository.save(conv);
+            if (reopenCampaign) {
+                transitionRecorder.record(conv, statusBeforeReply, assigneeBeforeReply,
+                        StateTrigger.CUSTOMER_NEW_MESSAGE, "Khách hàng trả lời email chiến dịch");
+            }
             if (firstMessageInConversation) {
                 createTicketIfEnabled(conv, channelInfo, event);
             }

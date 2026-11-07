@@ -1,5 +1,7 @@
 package iuh.fit.conversationservice.listener;
 
+import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRecipientRepository;
+
 import iuh.fit.conversationservice.model.Conversation;
 import iuh.fit.conversationservice.model.ConversationStatus;
 import iuh.fit.conversationservice.model.StateTrigger;
@@ -50,12 +52,16 @@ class RedisMessageSubscriberTransitionTest {
     @Mock
     private iuh.fit.conversationservice.service.TicketAutomationService ticketAutomationService;
 
+    @Mock
+    private OutboundCampaignRecipientRepository campaignRecipientRepository;
+
     private RedisMessageSubscriber subscriber;
 
     @BeforeEach
     void setUp() {
         subscriber = new RedisMessageSubscriber(conversationRepository, conversationMentionRepository,
-                transitionRecorder, metricsService, slaClockService, ticketAutomationService);
+                transitionRecorder, metricsService, slaClockService, ticketAutomationService,
+                campaignRecipientRepository);
         when(conversationRepository.save(any(Conversation.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -123,6 +129,32 @@ class RedisMessageSubscriberTransitionTest {
         assertThat(conversation.getAssignedAgentId()).isNull();
         assertThat(conversation.getStatus()).isEqualTo(ConversationStatus.PENDING_AGENT);
         verify(transitionRecorder, never()).record(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void campaignMessageDoesNotSelfAssignOrMarkReply() {
+        Conversation conversation = conversation(null, true);
+
+        subscriber.onMessage(agentReply("system:campaign:camp-1"), null);
+
+        assertThat(conversation.getAssignedAgentId()).isNull();
+        verify(campaignRecipientRepository, never()).markReplied(any(), any());
+    }
+
+    @Test
+    void customerMessageMarksCampaignReply() {
+        conversation(null, true);
+        String json = """
+                {"messageId":"msg-3","conversationId":"conv-1","content":"ok","senderType":"CUSTOMER",
+                 "senderId":"contact-1","direction":"INBOUND","messageType":"TEXT",
+                 "sentAt":"2026-10-11T03:00:00Z","isInternal":false}
+                """;
+        Message message = mock(Message.class);
+        when(message.getBody()).thenReturn(json.getBytes(StandardCharsets.UTF_8));
+
+        subscriber.onMessage(message, null);
+
+        verify(campaignRecipientRepository).markReplied(eq("conv-1"), any());
     }
 
     @Test

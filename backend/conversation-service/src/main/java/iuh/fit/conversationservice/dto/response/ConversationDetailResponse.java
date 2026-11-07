@@ -38,6 +38,8 @@ public class ConversationDetailResponse {
     private Boolean isSpam;
     private String lastReadMessageId;
     private LocalDateTime lastHandoffAt;
+    private String outboundCampaignId;
+    private String outboundCampaignName;
     private Integer unreadCount;
     private String lastMessageContent;
     private LocalDateTime lastMessageSentAt;

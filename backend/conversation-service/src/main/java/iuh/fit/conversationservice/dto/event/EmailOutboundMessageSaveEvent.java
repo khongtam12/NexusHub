@@ -30,4 +30,5 @@ public class EmailOutboundMessageSaveEvent {
 
     private Instant sentAt;
     private String senderType;
+    private String senderName;
 }

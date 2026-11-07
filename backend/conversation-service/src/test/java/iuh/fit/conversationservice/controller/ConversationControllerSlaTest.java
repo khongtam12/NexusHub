@@ -4,6 +4,7 @@ import iuh.fit.conversationservice.dto.response.ConversationPageResponse;
 import iuh.fit.conversationservice.dto.response.InboxSidebarSummaryResponse;
 import iuh.fit.conversationservice.exception.ErrorCode;
 import iuh.fit.conversationservice.model.InboxChannelView;
+import iuh.fit.conversationservice.outbound.service.CampaignNameResolver;
 import iuh.fit.conversationservice.service.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,6 +39,8 @@ class ConversationControllerSlaTest {
     private SlaSummaryService slaSummaryService;
     @MockitoBean
     private iuh.fit.conversationservice.service.TicketSummaryService ticketSummaryService;
+    @MockitoBean
+    private CampaignNameResolver campaignNameResolver;
 
     @Test
     void slaWarningListUsesOrderedIdsAndAttachesSla() throws Exception {

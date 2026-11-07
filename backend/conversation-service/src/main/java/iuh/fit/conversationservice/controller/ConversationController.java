@@ -10,6 +10,7 @@ import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
 import iuh.fit.conversationservice.dto.response.ConversationPageResponse;
 import iuh.fit.conversationservice.dto.response.InboxSidebarSummaryResponse;
 import iuh.fit.conversationservice.model.InboxChannelView;
+import iuh.fit.conversationservice.outbound.service.CampaignNameResolver;
 import iuh.fit.conversationservice.service.AgentStatusService;
 import iuh.fit.conversationservice.service.ConversationService;
 import iuh.fit.conversationservice.service.EmailReplyService;
@@ -31,15 +32,17 @@ public class ConversationController {
     private final AgentStatusService agentStatusService;
     private final SlaSummaryService slaSummaryService;
     private final TicketSummaryService ticketSummaryService;
+    private final CampaignNameResolver campaignNameResolver;
 
     public ConversationController(ConversationService conversationService, EmailReplyService emailReplyService,
             AgentStatusService agentStatusService, SlaSummaryService slaSummaryService,
-            TicketSummaryService ticketSummaryService) {
+            TicketSummaryService ticketSummaryService, CampaignNameResolver campaignNameResolver) {
         this.conversationService = conversationService;
         this.emailReplyService = emailReplyService;
         this.agentStatusService = agentStatusService;
         this.slaSummaryService = slaSummaryService;
         this.ticketSummaryService = ticketSummaryService;
+        this.campaignNameResolver = campaignNameResolver;
     }
 
     @PostMapping
@@ -52,8 +55,8 @@ public class ConversationController {
     @GetMapping("/{id}")
     public ApiResponse<ConversationDetailResponse> getConversationById(@PathVariable String id,
             @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId) {
-        return ApiResponse.success((ConversationDetailResponse) enrich(
-                conversationService.getConversationById(id, tenantId)));
+        return ApiResponse.success(campaignNameResolver.attach((ConversationDetailResponse) enrich(
+                conversationService.getConversationById(id, tenantId))));
     }
 
     @GetMapping("/{id}/channel-sendability")

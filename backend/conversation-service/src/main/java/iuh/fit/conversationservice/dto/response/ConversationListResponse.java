@@ -29,6 +29,7 @@ public class ConversationListResponse {
     private Boolean isSpam;
     private String lastReadMessageId;
     private LocalDateTime lastHandoffAt;
+    private String outboundCampaignId;
     private String lastMessageContent;
     private LocalDateTime lastMessageSentAt;
     private String lastMessageSenderType;
