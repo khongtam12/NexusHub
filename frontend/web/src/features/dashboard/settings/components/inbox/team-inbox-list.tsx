@@ -14,9 +14,13 @@ interface TeamInboxListProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
   onPageChange: (page: number) => void;
+  statusFilter?: "ACTIVE" | "ARCHIVED" | "ALL";
+  onStatusFilterChange?: (status: "ACTIVE" | "ARCHIVED" | "ALL") => void;
   isLoading: boolean;
   onCreateNew: () => void;
   onEditInbox: (inbox: TeamInboxDetail) => void;
+  onDeactivateInbox?: (inbox: TeamInboxDetail) => void;
+  onReactivateInbox?: (inbox: TeamInboxDetail) => void;
 }
 
 export function TeamInboxList({
@@ -28,9 +32,13 @@ export function TeamInboxList({
   searchQuery,
   onSearchChange,
   onPageChange,
+  statusFilter = "ACTIVE",
+  onStatusFilterChange,
   isLoading,
   onCreateNew,
   onEditInbox,
+  onDeactivateInbox,
+  onReactivateInbox,
 }: TeamInboxListProps) {
   const [showBanner, setShowBanner] = useState(true);
 
@@ -72,19 +80,60 @@ export function TeamInboxList({
       )}
 
       {/* Backend Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#1c1e28] p-3 rounded-xl border border-white/5">
-        <div className="relative flex-1 max-w-md">
-          <SearchOutlined className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
-          <input
-            type="text"
-            placeholder="Search team inboxes by name or description..."
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            className="w-full bg-[#12141c] border border-white/10 rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-slate-400 outline-none focus:border-indigo-500/60 transition"
-          />
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-[#1c1e28] p-3 rounded-xl border border-white/5">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 max-w-xl">
+          <div className="relative flex-1">
+            <SearchOutlined className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+            <input
+              type="text"
+              placeholder="Search team inboxes by name or description..."
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              className="w-full bg-[#12141c] border border-white/10 rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-slate-400 outline-none focus:border-indigo-500/60 transition"
+            />
+          </div>
+
+          {/* Status Filter Tabs */}
+          {onStatusFilterChange && (
+            <div className="flex items-center gap-1 bg-[#12141c] p-1 rounded-lg border border-white/10 shrink-0">
+              <button
+                type="button"
+                onClick={() => onStatusFilterChange("ACTIVE")}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition ${
+                  statusFilter === "ACTIVE"
+                    ? "bg-indigo-600 text-white shadow-sm"
+                    : "text-slate-400 hover:text-slate-200 hover:bg-white/5"
+                }`}
+              >
+                Active
+              </button>
+              <button
+                type="button"
+                onClick={() => onStatusFilterChange("ARCHIVED")}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition ${
+                  statusFilter === "ARCHIVED"
+                    ? "bg-amber-600 text-white shadow-sm"
+                    : "text-slate-400 hover:text-slate-200 hover:bg-white/5"
+                }`}
+              >
+                Inactive
+              </button>
+              <button
+                type="button"
+                onClick={() => onStatusFilterChange("ALL")}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition ${
+                  statusFilter === "ALL"
+                    ? "bg-white/15 text-white shadow-sm"
+                    : "text-slate-400 hover:text-slate-200 hover:bg-white/5"
+                }`}
+              >
+                All
+              </button>
+            </div>
+          )}
         </div>
 
-        <div className="flex items-center justify-between sm:justify-end gap-3 text-xs text-slate-400">
+        <div className="flex items-center justify-between md:justify-end gap-3 text-xs text-slate-400">
           <span>
             Total: <strong className="text-white font-medium">{totalItems}</strong> team {totalItems === 1 ? "inbox" : "inboxes"}
           </span>
@@ -112,15 +161,21 @@ export function TeamInboxList({
         <div className="flex flex-col items-center justify-center p-12 text-center rounded-xl border border-dashed border-white/10 bg-[#1c1e28]/40 space-y-4">
           <div className="space-y-1 max-w-sm">
             <h3 className="text-sm font-semibold text-white">
-              {searchQuery ? "No matching team inboxes" : "No team inboxes created yet"}
+              {searchQuery
+                ? "No matching team inboxes"
+                : statusFilter === "ARCHIVED"
+                ? "No inactive team inboxes"
+                : "No team inboxes created yet"}
             </h3>
             <p className="text-xs text-slate-400">
               {searchQuery
                 ? "No inbox matched your search criteria. Try a different query or clear the filter."
+                : statusFilter === "ARCHIVED"
+                ? "When you deactivate a team inbox, it will appear here so you can review or reactivate it anytime."
                 : "Create team inboxes to route incoming conversations from specific channels to targeted agents."}
             </p>
           </div>
-          {!searchQuery && (
+          {!searchQuery && statusFilter !== "ARCHIVED" && (
             <button
               type="button"
               onClick={onCreateNew}
@@ -139,6 +194,8 @@ export function TeamInboxList({
               const methodInfo = getMethodBadge(inbox.assignmentMethod);
               const members = inbox.members || [];
               const memberCount = members.length;
+              const isArchived = Boolean(inbox.isArchived ?? inbox.archived);
+              const isDefault = Boolean(inbox.isDefault ?? (inbox as any).default);
 
               // Phân loại Manager và Agent
               const managers = members.filter(
@@ -151,19 +208,28 @@ export function TeamInboxList({
               return (
                 <div
                   key={inbox.id}
-                  className="flex flex-col justify-between rounded-xl border border-white/5 bg-[#1c1e28] p-5 hover:border-white/20 hover:bg-[#1f222d] transition-colors duration-150"
+                  className={`flex flex-col justify-between rounded-xl border p-5 transition-colors duration-150 ${
+                    isArchived
+                      ? "border-dashed border-amber-500/20 bg-[#161822]/80 opacity-90 hover:border-amber-500/40"
+                      : "border-white/5 bg-[#1c1e28] hover:border-white/20 hover:bg-[#1f222d]"
+                  }`}
                 >
                   <div className="space-y-4">
-                    {/* Card Header: Tên phòng ban tinh gọn (không logo hộp chữ nhật) + Default Badge + Method */}
+                    {/* Card Header: Tên phòng ban tinh gọn (không logo hộp chữ nhật) + Default Badge + Inactive Badge + Method */}
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-2">
                           <h3 className="text-sm font-semibold text-white tracking-tight">
                             {inbox.name}
                           </h3>
-                          {inbox.isDefault && (
+                          {isDefault && (
                             <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                               Default
+                            </span>
+                          )}
+                          {isArchived && (
+                            <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                              Inactive
                             </span>
                           )}
                         </div>
@@ -271,8 +337,46 @@ export function TeamInboxList({
                     ) : (
                       <span className="text-slate-500">Manual assignment</span>
                     )}
-                    <div className="flex items-center gap-3">
-                      <span className="text-emerald-400 font-medium">Active</span>
+                    <div className="flex items-center gap-2.5">
+                      {isArchived ? (
+                        <>
+                          <span className="flex items-center gap-1.5 text-amber-400 font-medium text-xs px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
+                            <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                            Inactive
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onReactivateInbox?.(inbox)}
+                            className="rounded px-2.5 py-1 text-xs font-semibold text-emerald-300 hover:text-emerald-200 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 transition cursor-pointer"
+                          >
+                            Reactivate
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          {isDefault ? (
+                            <span
+                              className="flex items-center gap-1.5 text-emerald-400 font-medium text-xs px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 cursor-default"
+                              title="Hòm thư mặc định luôn hoạt động để đảm bảo tiếp nhận tin nhắn"
+                            >
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                              Active
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onDeactivateInbox?.(inbox)}
+                              className="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium text-emerald-400 bg-emerald-500/10 hover:bg-rose-500/15 hover:text-rose-300 border border-emerald-500/20 hover:border-rose-500/30 transition group cursor-pointer"
+                              title="Bấm để vô hiệu hóa hòm thư"
+                            >
+                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 group-hover:bg-rose-400 transition" />
+                              <span className="group-hover:hidden">Active</span>
+                              <span className="hidden group-hover:inline">Deactivate</span>
+                            </button>
+                          )}
+                        </>
+                      )}
+
                       <button
                         type="button"
                         onClick={() => onEditInbox(inbox)}

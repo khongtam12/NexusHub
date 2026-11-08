@@ -41,10 +41,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(value = AppException.class)
     ResponseEntity<ApiResponse<?>> handlingAppException(AppException exception) {
         ErrorCode errorCode = exception.getErrorCode();
+        String message = exception.getMessage() != null && !exception.getMessage().isBlank()
+                ? exception.getMessage()
+                : errorCode.getMessage();
         return ResponseEntity.status(errorCode.getHttpStatus()).body(
                 ApiResponse.builder()
                         .status(errorCode.getCode())
-                        .message(errorCode.getMessage())
+                        .message(message)
                         .build());
     }
 

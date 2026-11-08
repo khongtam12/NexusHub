@@ -12,8 +12,6 @@ from app.domain.channels import ChannelType
 
 
 class DeploymentMode(str, Enum):
-    """Whether an agent is disabled, evaluated silently, or customer-facing."""
-
     OFF = "OFF"
     SHADOW = "SHADOW"
     LIVE = "LIVE"

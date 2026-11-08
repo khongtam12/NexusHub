@@ -5,6 +5,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { conversationService, TeamInboxDetail } from "@/services/conversation.service";
 import { TeamInboxList } from "./team-inbox-list";
 import { TeamInboxFormView } from "./team-inbox-form-view";
+import { DeactivateInboxModal } from "./deactivate-inbox-modal";
 import { PlusOutlined, CheckCircleOutlined } from "@ant-design/icons";
 
 const PAGE_SIZE = 6;
@@ -27,6 +28,12 @@ export function TeamInboxSettings() {
   const [currentPage, setCurrentPage] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
 
+  // Status Filter: "ACTIVE" | "ARCHIVED" | "ALL"
+  const [statusFilter, setStatusFilter] = useState<"ACTIVE" | "ARCHIVED" | "ALL">("ACTIVE");
+
+  // Deactivate Modal Target
+  const [deactivatingInbox, setDeactivatingInbox] = useState<TeamInboxDetail | null>(null);
+
   // Search State with Backend Debounce
   const [searchQuery, setSearchQuery] = useState("");
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -39,9 +46,9 @@ export function TeamInboxSettings() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Fetch inboxes with Backend Pagination & Search
+  // Fetch inboxes with Backend Pagination, Search, and Status Filter
   const loadInboxes = useCallback(
-    async (page = 0, query = "") => {
+    async (page = 0, query = "", status: "ACTIVE" | "ARCHIVED" | "ALL" = statusFilter) => {
       if (!tenantId) {
         setInboxes([]);
         setTotalItems(0);
@@ -54,21 +61,36 @@ export function TeamInboxSettings() {
         setIsLoading(true);
         const res = await conversationService.getDetailedInboxesByTenantPaged(tenantId, {
           query: query.trim(),
+          status: status,
           page: page,
           size: PAGE_SIZE,
         });
 
-        setInboxes(res.items || []);
-        setTotalItems(res.totalItems || 0);
-        setTotalPages(res.totalPages || 0);
+        const items = res.items || [];
+        const filteredItems =
+          status === "ACTIVE"
+            ? items.filter((i) => !Boolean(i.isArchived || i.archived))
+            : status === "ARCHIVED"
+            ? items.filter((i) => Boolean(i.isArchived || i.archived))
+            : items;
+
+        setInboxes(filteredItems);
+        setTotalItems(res.totalItems !== undefined && res.totalItems > 0 ? res.totalItems : filteredItems.length);
+        setTotalPages(res.totalPages || (filteredItems.length > 0 ? 1 : 0));
         setCurrentPage(res.page || 0);
       } catch (err) {
         console.error("Failed to load detailed team inboxes paged:", err);
         try {
           const fallbackData = await conversationService.getDetailedInboxesByTenant(tenantId);
-          setInboxes(fallbackData || []);
-          setTotalItems(fallbackData?.length || 0);
-          setTotalPages(1);
+          const filteredFallback =
+            status === "ACTIVE"
+              ? (fallbackData || []).filter((i) => !Boolean(i.isArchived || i.archived))
+              : status === "ARCHIVED"
+              ? (fallbackData || []).filter((i) => Boolean(i.isArchived || i.archived))
+              : fallbackData || [];
+          setInboxes(filteredFallback);
+          setTotalItems(filteredFallback.length);
+          setTotalPages(filteredFallback.length > 0 ? 1 : 0);
           setCurrentPage(0);
         } catch {
           showToast("Failed to load team inboxes list.");
@@ -77,13 +99,13 @@ export function TeamInboxSettings() {
         setIsLoading(false);
       }
     },
-    [tenantId]
+    [tenantId, statusFilter]
   );
 
-  // Initial load
+  // Initial load or when statusFilter changes
   useEffect(() => {
-    loadInboxes(0, searchQuery);
-  }, [loadInboxes]);
+    loadInboxes(0, searchQuery, statusFilter);
+  }, [loadInboxes, statusFilter]);
 
   // Handle Search input change with debounce
   const handleSearchChange = (val: string) => {
@@ -92,13 +114,35 @@ export function TeamInboxSettings() {
       clearTimeout(debounceTimerRef.current);
     }
     debounceTimerRef.current = setTimeout(() => {
-      loadInboxes(0, val);
+      loadInboxes(0, val, statusFilter);
     }, SEARCH_DEBOUNCE_MS);
   };
 
   // Handle Page Change
   const handlePageChange = (page: number) => {
-    loadInboxes(page, searchQuery);
+    loadInboxes(page, searchQuery, statusFilter);
+  };
+
+  // Handle Status Filter Change
+  const handleStatusFilterChange = (status: "ACTIVE" | "ARCHIVED" | "ALL") => {
+    setStatusFilter(status);
+  };
+
+  // Handle Reactivate Inbox directly
+  const handleReactivateInbox = async (inbox: TeamInboxDetail) => {
+    try {
+      await conversationService.toggleInboxStatus(inbox.id, { isArchived: false });
+      showToast(`Hòm thư "${inbox.name}" đã được kích hoạt lại.`);
+      loadInboxes(currentPage, searchQuery, statusFilter);
+    } catch (err: any) {
+      console.error("Failed to reactivate inbox:", err);
+      showToast(err.response?.data?.message || "Không thể kích hoạt lại hòm thư.");
+    }
+  };
+
+  const handleDeactivateSuccess = () => {
+    showToast("Đã vô hiệu hóa hòm thư thành công.");
+    loadInboxes(currentPage, searchQuery, statusFilter);
   };
 
   const handleStartCreate = () => {
@@ -199,9 +243,13 @@ export function TeamInboxSettings() {
           searchQuery={searchQuery}
           onSearchChange={handleSearchChange}
           onPageChange={handlePageChange}
+          statusFilter={statusFilter}
+          onStatusFilterChange={handleStatusFilterChange}
           isLoading={isLoading}
           onCreateNew={handleStartCreate}
           onEditInbox={handleStartEdit}
+          onDeactivateInbox={(inbox) => setDeactivatingInbox(inbox)}
+          onReactivateInbox={handleReactivateInbox}
         />
       ) : (
         <TeamInboxFormView
@@ -212,6 +260,14 @@ export function TeamInboxSettings() {
           onSuccess={handleFormSuccess}
         />
       )}
+
+      {/* Deactivate Inbox Confirmation & Transfer Modal */}
+      <DeactivateInboxModal
+        isOpen={deactivatingInbox !== null}
+        inbox={deactivatingInbox}
+        onClose={() => setDeactivatingInbox(null)}
+        onSuccess={handleDeactivateSuccess}
+      />
     </div>
   );
 }
