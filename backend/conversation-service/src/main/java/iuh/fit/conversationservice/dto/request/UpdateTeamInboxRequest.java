@@ -3,6 +3,8 @@ package iuh.fit.conversationservice.dto.request;
 import iuh.fit.conversationservice.model.AssignmentMethod;
 import lombok.*;
 
+import java.util.List;
+
 @Getter
 @Setter
 @Builder
@@ -22,4 +24,8 @@ public class UpdateTeamInboxRequest {
     private String startTime;
     private String endTime;
     private String timezone;
+
+    private List<String> memberIds;
+    private List<String> secondaryMemberIds;
+    private String managerId;
 }

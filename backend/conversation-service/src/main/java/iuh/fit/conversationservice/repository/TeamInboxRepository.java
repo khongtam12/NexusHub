@@ -2,6 +2,8 @@ package iuh.fit.conversationservice.repository;
 
 import iuh.fit.conversationservice.dto.response.TenantInboxResponse;
 import iuh.fit.conversationservice.model.TeamInbox;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -14,6 +16,11 @@ import java.util.Optional;
 public interface TeamInboxRepository extends JpaRepository<TeamInbox, String> {
     List<TeamInbox> findByTenantIdAndIsArchivedFalse(String tenantId);
     Optional<TeamInbox> findByTenantIdAndIsDefaultTrue(String tenantId);
+
+    @Query("SELECT t FROM TeamInbox t WHERE t.tenantId = :tenantId AND t.isArchived = false " +
+            "AND (:query IS NULL OR :query = '' OR LOWER(t.name) LIKE LOWER(CONCAT('%', :query, '%')) OR LOWER(t.description) LIKE LOWER(CONCAT('%', :query, '%')))")
+    Page<TeamInbox> findByTenantIdAndQuery(@Param("tenantId") String tenantId, @Param("query") String query, Pageable pageable);
+
     @Query("SELECT new iuh.fit.conversationservice.dto.response.TenantInboxResponse(" +
             "  t.id, " +
             "  t.name, " +

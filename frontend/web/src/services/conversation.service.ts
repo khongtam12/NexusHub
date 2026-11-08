@@ -3,7 +3,8 @@ import { apiClient, ApiResponse } from "./api";
 export interface TeamInboxMemberResponse {
   memberId: string;
   roleInInbox: string;
-  isPrimary: boolean;
+  isPrimary?: boolean;
+  primary?: boolean;
   name?: string;
   email?: string;
   avatarUrl?: string;
@@ -24,6 +25,16 @@ export interface TeamInboxDetail {
   endTime?: string | null;
   timezone?: string | null;
   members?: TeamInboxMemberResponse[];
+}
+
+export interface TeamInboxPageResult {
+  items: TeamInboxDetail[];
+  totalItems: number;
+  page: number;
+  size: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
 }
 
 export interface ConversationListItem {
@@ -55,14 +66,14 @@ export interface CreateTeamInboxRequest {
   userId: string;
   tenantId: string;
   name: string;
-  description: string;
+  description?: string;
   assignmentMethod: string;
   ignoreAwayStatus: boolean;
   maxAssignmentLimit: number;
-  isDefault: boolean;
+  isDefault?: boolean;
   memberIds: string[];
   secondaryMemberIds?: string[];
-  channelIds: string[];
+  channelIds?: string[];
   officeHoursEnabled?: boolean;
   workingDays?: string;
   startTime?: string;
@@ -575,12 +586,36 @@ export class ConversationService {
     return response.data;
   }
 
-  async updateTeamInbox(inboxId: string, data: Partial<TeamInboxDetail>): Promise<TeamInboxDetail> {
+  async updateTeamInbox(
+    inboxId: string,
+    data: Partial<TeamInboxDetail> & {
+      memberIds?: string[];
+      secondaryMemberIds?: string[];
+      managerId?: string;
+    }
+  ): Promise<TeamInboxDetail> {
     const response = await apiClient.patch<TeamInboxDetail>(`/team-inboxes/${inboxId}`, data);
     return response.data;
   }
   async getDetailedInboxesByTenant(tenantId: string): Promise<TeamInboxDetail[]> {
     const response = await apiClient.get<TeamInboxDetail[]>(`/team-inboxes/tenant/${tenantId}/detailed`);
+    return response.data;
+  }
+
+  async getDetailedInboxesByTenantPaged(
+    tenantId: string,
+    params: { query?: string; page?: number; size?: number } = {}
+  ): Promise<TeamInboxPageResult> {
+    const queryParams = new URLSearchParams();
+    if (params.query && params.query.trim()) {
+      queryParams.append("query", params.query.trim());
+    }
+    queryParams.append("page", (params.page ?? 0).toString());
+    queryParams.append("size", (params.size ?? 6).toString());
+
+    const response = await apiClient.get<TeamInboxPageResult>(
+      `/team-inboxes/tenant/${tenantId}/detailed/paged?${queryParams.toString()}`
+    );
     return response.data;
   }
 

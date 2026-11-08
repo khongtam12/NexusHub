@@ -1,0 +1,354 @@
+"use client";
+
+import React, { useState } from "react";
+import { TeamInboxDetail } from "@/services/conversation.service";
+import { InboxHeroBanner } from "./inbox-hero-banner";
+import { SearchOutlined, ClockCircleOutlined, PlusOutlined } from "@ant-design/icons";
+
+interface TeamInboxListProps {
+  inboxes: TeamInboxDetail[];
+  totalItems: number;
+  totalPages: number;
+  currentPage: number;
+  pageSize: number;
+  searchQuery: string;
+  onSearchChange: (query: string) => void;
+  onPageChange: (page: number) => void;
+  isLoading: boolean;
+  onCreateNew: () => void;
+  onEditInbox: (inbox: TeamInboxDetail) => void;
+}
+
+export function TeamInboxList({
+  inboxes,
+  totalItems,
+  totalPages,
+  currentPage,
+  pageSize,
+  searchQuery,
+  onSearchChange,
+  onPageChange,
+  isLoading,
+  onCreateNew,
+  onEditInbox,
+}: TeamInboxListProps) {
+  const [showBanner, setShowBanner] = useState(true);
+
+  const getMethodBadge = (method: string) => {
+    switch (method) {
+      case "ROUND_ROBIN":
+        return {
+          label: "Round robin",
+          className: "bg-amber-500/10 text-amber-300/90 border-amber-500/20",
+        };
+      case "BALANCED":
+        return {
+          label: "Balanced",
+          className: "bg-purple-500/10 text-purple-300/90 border-purple-500/20",
+        };
+      case "SKILL_BASED":
+        return {
+          label: "Skill based",
+          className: "bg-blue-500/10 text-blue-300/90 border-blue-500/20",
+        };
+      case "MANUAL":
+      default:
+        return {
+          label: "Manual",
+          className: "bg-indigo-500/10 text-indigo-300/90 border-indigo-500/20",
+        };
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Hero Banner */}
+      {showBanner && (
+        <InboxHeroBanner
+          onClose={() => setShowBanner(false)}
+          onCreateNew={onCreateNew}
+          onOpenPlanModal={() => {}}
+        />
+      )}
+
+      {/* Backend Filter and Search Bar */}
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#1c1e28] p-3 rounded-xl border border-white/5">
+        <div className="relative flex-1 max-w-md">
+          <SearchOutlined className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
+          <input
+            type="text"
+            placeholder="Search team inboxes by name or description..."
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            className="w-full bg-[#12141c] border border-white/10 rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-slate-400 outline-none focus:border-indigo-500/60 transition"
+          />
+        </div>
+
+        <div className="flex items-center justify-between sm:justify-end gap-3 text-xs text-slate-400">
+          <span>
+            Total: <strong className="text-white font-medium">{totalItems}</strong> team {totalItems === 1 ? "inbox" : "inboxes"}
+          </span>
+        </div>
+      </div>
+
+      {/* Loading State */}
+      {isLoading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {[1, 2, 3, 4].map((idx) => (
+            <div
+              key={idx}
+              className="rounded-xl border border-white/5 bg-[#1c1e28] p-5 space-y-4 animate-pulse"
+            >
+              <div className="flex items-center justify-between">
+                <div className="h-5 w-40 bg-white/10 rounded" />
+                <div className="h-5 w-20 bg-white/10 rounded-full" />
+              </div>
+              <div className="h-16 bg-white/5 rounded-lg" />
+            </div>
+          ))}
+        </div>
+      ) : inboxes.length === 0 ? (
+        /* Empty State */
+        <div className="flex flex-col items-center justify-center p-12 text-center rounded-xl border border-dashed border-white/10 bg-[#1c1e28]/40 space-y-4">
+          <div className="space-y-1 max-w-sm">
+            <h3 className="text-sm font-semibold text-white">
+              {searchQuery ? "No matching team inboxes" : "No team inboxes created yet"}
+            </h3>
+            <p className="text-xs text-slate-400">
+              {searchQuery
+                ? "No inbox matched your search criteria. Try a different query or clear the filter."
+                : "Create team inboxes to route incoming conversations from specific channels to targeted agents."}
+            </p>
+          </div>
+          {!searchQuery && (
+            <button
+              type="button"
+              onClick={onCreateNew}
+              className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition shadow"
+            >
+              <PlusOutlined className="text-xs" />
+              Create first team inbox
+            </button>
+          )}
+        </div>
+      ) : (
+        /* Inboxes Cards Grid */
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {inboxes.map((inbox) => {
+              const methodInfo = getMethodBadge(inbox.assignmentMethod);
+              const members = inbox.members || [];
+              const memberCount = members.length;
+
+              // Phân loại Manager và Agent
+              const managers = members.filter(
+                (m) => m.roleInInbox === "MANAGER" || m.roleInInbox === "ADMIN"
+              );
+              const regularAgents = members.filter(
+                (m) => m.roleInInbox !== "MANAGER" && m.roleInInbox !== "ADMIN"
+              );
+
+              return (
+                <div
+                  key={inbox.id}
+                  className="flex flex-col justify-between rounded-xl border border-white/5 bg-[#1c1e28] p-5 hover:border-white/20 hover:bg-[#1f222d] transition-colors duration-150"
+                >
+                  <div className="space-y-4">
+                    {/* Card Header: Tên phòng ban tinh gọn (không logo hộp chữ nhật) + Default Badge + Method */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="text-sm font-semibold text-white tracking-tight">
+                            {inbox.name}
+                          </h3>
+                          {inbox.isDefault && (
+                            <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                              Default
+                            </span>
+                          )}
+                        </div>
+                        {inbox.description && (
+                          <p
+                            className="text-xs text-slate-400 line-clamp-2 mt-0.5 leading-relaxed break-words"
+                            title={inbox.description}
+                          >
+                            {inbox.description}
+                          </p>
+                        )}
+                      </div>
+
+                      {/* Method Tag tinh gọn không icon */}
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${methodInfo.className}`}
+                      >
+                        {methodInfo.label}
+                      </span>
+                    </div>
+
+                    {/* Content Section: Manager & Teammates */}
+                    <div className="rounded-lg bg-[#14161f] p-3 border border-white/5 space-y-2">
+                      {/* Dòng Manager: Chữ tinh gọn không icon rườm rà */}
+                      <div className="flex items-center justify-between text-xs border-b border-white/5 pb-2">
+                        <span className="text-slate-400">Inbox Manager</span>
+                        {managers.length > 0 ? (
+                          <span className="text-[11px] text-slate-200 font-medium">
+                            {managers.map((mgr) => mgr.name || mgr.email || "Manager").join(", ")}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] text-slate-500 italic">Unassigned</span>
+                        )}
+                      </div>
+
+                      {/* Dòng All Teammates */}
+                      <div className="flex items-center justify-between text-xs text-slate-400 pt-0.5">
+                        <span>All Teammates</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-medium text-slate-300">
+                            {memberCount} {memberCount === 1 ? "teammate" : "teammates"}
+                          </span>
+                          {inbox.assignmentMethod?.toUpperCase() === "BALANCED" && memberCount > 0 && (
+                            <span className="text-[10px] text-slate-500">
+                              ({members.filter((m) => m.isPrimary).length} pri / {members.filter((m) => !m.isPrimary).length} sec)
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Avatars */}
+                      {memberCount > 0 ? (
+                        <div className="flex items-center gap-1.5 overflow-hidden pt-1">
+                          {[...managers, ...regularAgents].slice(0, 6).map((m, mIdx) => {
+                            const isMgr = m.roleInInbox === "MANAGER" || m.roleInInbox === "ADMIN";
+                            const isPri = m.isPrimary;
+                            return (
+                              <div
+                                key={m.memberId || mIdx}
+                                className={`relative flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-medium text-white overflow-hidden ${
+                                  isMgr
+                                    ? "bg-amber-600 border border-amber-400/80 ring-1 ring-amber-500/30"
+                                    : isPri
+                                    ? "bg-slate-700 border border-indigo-400/60"
+                                    : "bg-slate-700 border border-purple-400/60"
+                                }`}
+                                title={`${m.name || m.email || m.memberId} (${isMgr ? "Manager" : "Agent"}${inbox.assignmentMethod?.toUpperCase() === "BALANCED" ? (isPri ? " - Primary" : " - Secondary") : ""})`}
+                              >
+                                {m.avatarUrl ? (
+                                  <img src={m.avatarUrl} alt="" className="h-full w-full object-cover" />
+                                ) : (
+                                  (m.name || m.email || "A").charAt(0).toUpperCase()
+                                )}
+                              </div>
+                            );
+                          })}
+                          {memberCount > 6 && (
+                            <span className="text-[11px] text-slate-500 pl-1">
+                              +{memberCount - 6}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-slate-500 italic">No teammates assigned yet</div>
+                      )}
+                    </div>
+
+                    {/* Office hours info (nếu có): icon Ant Design ClockCircleOutlined */}
+                    {inbox.officeHoursEnabled && (
+                      <div className="flex items-center gap-1.5 text-[11px] text-emerald-400/90">
+                        <ClockCircleOutlined className="text-xs" />
+                        <span>
+                          Office hours: {inbox.startTime || "08:00"} - {inbox.endTime || "17:00"} ({inbox.timezone || "Asia/Ho_Chi_Minh"})
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Footer status & Actions */}
+                  <div className="mt-4 pt-3 border-t border-white/5 flex items-center justify-between text-[11px] text-slate-400">
+                    {inbox.assignmentMethod?.toUpperCase() !== "MANUAL" ? (
+                      <span>
+                        Limit: {inbox.maxAssignmentLimit > 0 ? `${inbox.maxAssignmentLimit} conv/agent` : "Unlimited"}
+                      </span>
+                    ) : (
+                      <span className="text-slate-500">Manual assignment</span>
+                    )}
+                    <div className="flex items-center gap-3">
+                      <span className="text-emerald-400 font-medium">Active</span>
+                      <button
+                        type="button"
+                        onClick={() => onEditInbox(inbox)}
+                        className="rounded px-2.5 py-1 text-xs font-medium text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition"
+                      >
+                        Edit
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Pagination Controls */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-between pt-4 border-t border-white/5 text-xs text-slate-400">
+              <div>
+                Page <strong className="text-white">{currentPage + 1}</strong> of{" "}
+                <strong className="text-white">{totalPages}</strong>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onPageChange(Math.max(0, currentPage - 1))}
+                  disabled={currentPage === 0}
+                  className="rounded-lg border border-white/10 bg-[#1c1e28] px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-white/20 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition"
+                >
+                  Previous
+                </button>
+
+                {Array.from({ length: totalPages }, (_, i) => i).map((pageIdx) => {
+                  if (
+                    pageIdx === 0 ||
+                    pageIdx === totalPages - 1 ||
+                    Math.abs(pageIdx - currentPage) <= 1
+                  ) {
+                    return (
+                      <button
+                        key={pageIdx}
+                        type="button"
+                        onClick={() => onPageChange(pageIdx)}
+                        className={`min-w-[28px] h-7 rounded-lg text-xs font-medium transition ${
+                          currentPage === pageIdx
+                            ? "bg-indigo-600 text-white"
+                            : "border border-white/10 bg-[#1c1e28] text-slate-300 hover:border-white/20 hover:text-white"
+                        }`}
+                      >
+                        {pageIdx + 1}
+                      </button>
+                    );
+                  }
+                  if (pageIdx === 1 || pageIdx === totalPages - 2) {
+                    return (
+                      <span key={pageIdx} className="px-1 text-slate-500">
+                        ...
+                      </span>
+                    );
+                  }
+                  return null;
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => onPageChange(Math.min(totalPages - 1, currentPage + 1))}
+                  disabled={currentPage >= totalPages - 1}
+                  className="rounded-lg border border-white/10 bg-[#1c1e28] px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-white/20 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

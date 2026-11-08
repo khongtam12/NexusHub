@@ -1,5 +1,6 @@
 package iuh.fit.conversationservice.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -10,10 +11,11 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
+@Builder(toBuilder = true)
 public class TeamInboxMemberResponse {
     private String memberId;
     private String roleInInbox;
+    @JsonProperty("isPrimary")
     private boolean isPrimary;
     private String name;
     private String email;
