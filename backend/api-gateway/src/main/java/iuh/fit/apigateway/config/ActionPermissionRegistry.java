@@ -80,6 +80,8 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/team-inboxes/members/assign", "settings:teams"),
             rule(HttpMethod.POST, "/api/v1/team-inboxes/map-channel", "settings:teams"),
             rule(HttpMethod.PATCH, "/api/v1/team-inboxes/{inboxId}", "settings:teams"),
+            rule(HttpMethod.PATCH, "/api/v1/team-inboxes/{inboxId}/**", "settings:teams"),
+            rule(HttpMethod.GET, "/api/v1/team-inboxes/{inboxId}/**", "settings:teams"),
 
             // Channels, mailboxes and email automation
             rule(HttpMethod.GET, "/api/v1/channels/**", "settings:messenger"),

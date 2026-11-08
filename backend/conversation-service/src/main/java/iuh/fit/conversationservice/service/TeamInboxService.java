@@ -6,11 +6,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.conversationservice.client.MembershipClient;
 import iuh.fit.conversationservice.dto.request.AssignMemberInboxesRequest;
 import iuh.fit.conversationservice.dto.request.CreateTeamInboxRequest;
+import iuh.fit.conversationservice.dto.request.DeactivateInboxRequest;
 import iuh.fit.conversationservice.dto.request.UpdateTeamInboxRequest;
 import iuh.fit.conversationservice.dto.response.*;
 import iuh.fit.conversationservice.mapper.TenantInboxMapper;
 import iuh.fit.conversationservice.model.*;
 import iuh.fit.conversationservice.repository.ConversationOutboxRepository;
+import iuh.fit.conversationservice.repository.ConversationRepository;
 import iuh.fit.conversationservice.repository.TeamInboxChannelMappingRepository;
 import iuh.fit.conversationservice.repository.TeamInboxMemberRepository;
 import iuh.fit.conversationservice.repository.TeamInboxRepository;
@@ -32,6 +34,7 @@ public class TeamInboxService {
     private final TenantInboxMapper tenantInboxMapper;
     private final TeamInboxMemberRepository teamInboxMemberRepository;
     private final TeamInboxChannelMappingRepository mappingRepository;
+    private final ConversationRepository conversationRepository;
     private final MembershipClient membershipClient;
     private final ConversationOutboxRepository conversationOutboxRepository;
     private final OfficeHoursEvaluator officeHoursEvaluator;
@@ -534,16 +537,28 @@ public class TeamInboxService {
     @Transactional(readOnly = true)
     public PageResponse<TeamInboxDetailResponse> getDetailedInboxesByTenantIdPaged(
             String tenantId, String query, int page, int size) {
+        return getDetailedInboxesByTenantIdPaged(tenantId, query, null, page, size);
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<TeamInboxDetailResponse> getDetailedInboxesByTenantIdPaged(
+            String tenantId, String query, String status, int page, int size) {
         org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(
                 Math.max(0, page),
                 size > 0 ? size : 10,
                 org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt")
         );
-        org.springframework.data.domain.Page<TeamInbox> pageResult = teamInboxRepository.findByTenantIdAndQuery(
-                tenantId,
-                query != null && !query.isBlank() ? query.trim() : null,
-                pageable
-        );
+
+        org.springframework.data.domain.Page<TeamInbox> pageResult;
+        String cleanQuery = (query != null && !query.isBlank()) ? query.trim() : null;
+
+        if ("ARCHIVED".equalsIgnoreCase(status) || "INACTIVE".equalsIgnoreCase(status)) {
+            pageResult = teamInboxRepository.findByTenantIdAndQueryArchived(tenantId, cleanQuery, pageable);
+        } else if ("ALL".equalsIgnoreCase(status)) {
+            pageResult = teamInboxRepository.findByTenantIdAndQueryAll(tenantId, cleanQuery, pageable);
+        } else {
+            pageResult = teamInboxRepository.findByTenantIdAndQueryActive(tenantId, cleanQuery, pageable);
+        }
 
         List<TeamInboxDetailResponse> content = pageResult.getContent().stream()
                 .map(this::mapToDetailResponse)
@@ -631,6 +646,99 @@ public class TeamInboxService {
                 .build();
     }
 
+    @Transactional(readOnly = true)
+    public InboxDeactivationImpactResponse getDeactivationImpact(String inboxId, String tenantId) {
+        TeamInbox inbox = teamInboxRepository.findById(inboxId)
+                .orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST, "Team Inbox không tồn tại"));
+
+        if (tenantId != null && !tenantId.isBlank() && !tenantId.equals(inbox.getTenantId())) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Inbox không thuộc workspace hiện tại");
+        }
+
+        long openCount = conversationRepository.countOpenConversationsByInboxId(inboxId);
+        int mappedChannelCount = mappingRepository.findByInboxId(inboxId).size();
+
+        Optional<TeamInbox> defaultInboxOpt = teamInboxRepository.findByTenantIdAndIsDefaultTrue(inbox.getTenantId());
+
+        return InboxDeactivationImpactResponse.builder()
+                .inboxId(inbox.getId())
+                .inboxName(inbox.getName())
+                .isDefault(inbox.isDefault())
+                .isArchived(inbox.isArchived())
+                .openConversationCount(openCount)
+                .mappedChannelCount(mappedChannelCount)
+                .defaultInboxId(defaultInboxOpt.map(TeamInbox::getId).orElse(null))
+                .defaultInboxName(defaultInboxOpt.map(TeamInbox::getName).orElse(null))
+                .build();
+    }
+
+    @Transactional
+    public TeamInboxDetailResponse toggleInboxStatus(String inboxId, String tenantId, DeactivateInboxRequest req) {
+        TeamInbox inbox = teamInboxRepository.findById(inboxId)
+                .orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST, "Team Inbox không tồn tại"));
+
+        if (tenantId != null && !tenantId.isBlank() && !tenantId.equals(inbox.getTenantId())) {
+            throw new AppException(ErrorCode.INVALID_REQUEST, "Inbox không thuộc workspace hiện tại");
+        }
+
+        boolean willArchive = req.isArchived();
+
+        if (willArchive) {
+            // 1. Bảo vệ Default Inbox
+            if (inbox.isDefault()) {
+                throw new AppException(ErrorCode.CANNOT_DEACTIVATE_DEFAULT_INBOX);
+            }
+
+            // 2. Kiểm tra Open Conversations
+            long openCount = conversationRepository.countOpenConversationsByInboxId(inboxId);
+            if (openCount > 0) {
+                if (!Boolean.TRUE.equals(req.getTransferOpenConversations())) {
+                    // CHẶN CỨNG: Bắt buộc giải quyết hết hoặc chuyển giao
+                    throw new AppException(ErrorCode.INBOX_HAS_OPEN_CONVERSATIONS,
+                            "Hòm thư còn " + openCount + " cuộc hội thoại đang xử lý. Vui lòng giải quyết hết (Resolve) hoặc chọn chuyển sang hòm thư mặc định.");
+                }
+
+                // Chuyển toàn bộ hội thoại mở sang targetInbox (mặc định là default inbox)
+                TeamInbox targetInbox = null;
+                if (req.getTargetInboxId() != null && !req.getTargetInboxId().isBlank()) {
+                    targetInbox = teamInboxRepository.findById(req.getTargetInboxId())
+                            .filter(t -> !t.isArchived())
+                            .orElse(null);
+                }
+                if (targetInbox == null) {
+                    targetInbox = teamInboxRepository.findByTenantIdAndIsDefaultTrue(inbox.getTenantId())
+                            .filter(t -> !t.isArchived())
+                            .orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST, "Không tìm thấy hòm thư mặc định khả dụng để tiếp nhận hội thoại"));
+                }
+
+                if (targetInbox.getId().equals(inbox.getId())) {
+                    throw new AppException(ErrorCode.INVALID_REQUEST, "Hòm thư đích không thể trùng với hòm thư đang vô hiệu hóa");
+                }
+
+                List<Conversation> openConvs = conversationRepository.findOpenConversationsByInboxId(inboxId);
+                LocalDateTime now = LocalDateTime.now();
+                for (Conversation conv : openConvs) {
+                    conv.setInbox(targetInbox);
+                    conv.setLastHandoffAt(now);
+                    conv.setUpdatedAt(now);
+                }
+                conversationRepository.saveAll(openConvs);
+                log.info("Migrated {} open conversations from inbox {} to target inbox {}", openConvs.size(), inboxId, targetInbox.getId());
+            }
+
+            inbox.setArchived(true);
+            log.info("Deactivated inbox {}", inboxId);
+        } else {
+            // Kích hoạt lại
+            inbox.setArchived(false);
+            log.info("Re-activated inbox {}", inboxId);
+        }
+
+        inbox.setUpdatedAt(LocalDateTime.now());
+        TeamInbox saved = teamInboxRepository.save(inbox);
+        return mapToDetailResponse(saved);
+    }
+
     private TeamInboxDetailResponse mapToDetailResponse(TeamInbox inbox) {
         List<TeamInboxMemberResponse> memberResponses = getMembersByInboxId(inbox.getId(), null);
 
@@ -660,6 +768,7 @@ public class TeamInboxService {
                 .ignoreAwayStatus(inbox.isIgnoreAwayStatus())
                 .maxAssignmentLimit(inbox.getMaxAssignmentLimit())
                 .isDefault(inbox.isDefault())
+                .isArchived(inbox.isArchived())
                 .officeHoursEnabled(inbox.isOfficeHoursEnabled())
                 .workingDays(inbox.getWorkingDays())
                 .startTime(inbox.getStartTime())

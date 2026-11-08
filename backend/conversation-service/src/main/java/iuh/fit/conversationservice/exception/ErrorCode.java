@@ -25,6 +25,8 @@ public enum ErrorCode {
     INVALID_REPORT_FILTER(1017, "Bộ lọc báo cáo không hợp lệ"),
     AGENT_STATUS_FORBIDDEN(1018, "Bạn chỉ có thể đổi trạng thái của chính mình trong workspace này", HttpStatus.FORBIDDEN),
     INVALID_AGENT_STATUS(1019, "Trạng thái phải là ONLINE hoặc AWAY"),
+    CANNOT_DEACTIVATE_DEFAULT_INBOX(1020, "Hòm thư mặc định không thể vô hiệu hóa", HttpStatus.BAD_REQUEST),
+    INBOX_HAS_OPEN_CONVERSATIONS(1021, "Hòm thư còn hội thoại đang mở, vui lòng giải quyết hết hoặc chọn chuyển sang hòm thư mặc định", HttpStatus.BAD_REQUEST),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

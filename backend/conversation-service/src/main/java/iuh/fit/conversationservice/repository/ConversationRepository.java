@@ -84,6 +84,12 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
                         "THEN c.createdAt ELSE c.lastMessageSentAt END DESC, c.id DESC")
         Page<Conversation> findByInboxIdPaged(@Param("inboxId") String inboxId, Pageable pageable);
 
+        @Query("SELECT COUNT(c) FROM Conversation c WHERE c.inbox.id = :inboxId AND c.status <> iuh.fit.conversationservice.model.ConversationStatus.RESOLVED")
+        long countOpenConversationsByInboxId(@Param("inboxId") String inboxId);
+
+        @Query("SELECT c FROM Conversation c WHERE c.inbox.id = :inboxId AND c.status <> iuh.fit.conversationservice.model.ConversationStatus.RESOLVED")
+        List<Conversation> findOpenConversationsByInboxId(@Param("inboxId") String inboxId);
+
         @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId and c.status='RESOLVED' " +
                         "ORDER BY CASE WHEN c.lastMessageSentAt IS NULL OR c.lastMessageSentAt < c.createdAt " +
                         "THEN c.createdAt ELSE c.lastMessageSentAt END DESC, c.id DESC")
