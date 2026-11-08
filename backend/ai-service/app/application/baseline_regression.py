@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from app.domain.evaluation.test_lab import (
+    GoldenCaseSeverity,
     GoldenMetricRegression,
     GoldenSuiteBaseline,
     GoldenSuiteRegression,
@@ -18,6 +19,16 @@ from app.infrastructure.persistence import test_lab_store
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
+
+
+def _release_case_ids(run: GoldenSuiteRun) -> list[UUID]:
+    """Use all IDs for legacy runs, otherwise exclude advisory Trial cases."""
+    if not run.results:
+        return run.case_ids
+    return [
+        item.golden_case_id for item in run.results
+        if item.severity is not GoldenCaseSeverity.EXPERIMENTAL
+    ]
 
 
 def _metric(baseline: float, candidate: float, max_drop: float) -> GoldenMetricRegression:
@@ -53,7 +64,7 @@ def compare(run: GoldenSuiteRun, baseline: GoldenSuiteBaseline) -> GoldenSuiteRe
         run.metrics.ndcg_at_k,
         baseline.tolerance.ndcg_at_k,
     )
-    comparable_suite = set(run.case_ids) == set(baseline.case_ids)
+    comparable_suite = set(_release_case_ids(run)) == set(baseline.case_ids)
     violations: list[str] = []
     if not comparable_suite:
         violations.append(
@@ -103,7 +114,8 @@ async def approve(
         raise ValueError("Only a completed Golden Suite run can become the baseline")
     if not run.gate.passed:
         raise ValueError("A failing Golden Suite run cannot become the baseline")
-    if run.snapshot is None or run.completed != run.total or not run.case_ids:
+    release_case_ids = _release_case_ids(run)
+    if run.snapshot is None or run.completed != run.total or not release_case_ids:
         raise ValueError("Golden Suite run does not contain a complete reproducible snapshot")
     existing = await test_lab_store.get_suite_baseline(tenant_id, bot_version_id)
     cleaned_note = note.strip() if note and note.strip() else None
@@ -115,7 +127,7 @@ async def approve(
         tenant_id=tenant_id,
         bot_version_id=bot_version_id,
         run_id=run.id,
-        case_ids=run.case_ids,
+        case_ids=release_case_ids,
         snapshot=run.snapshot,
         metrics=run.metrics,
         gate=run.gate,

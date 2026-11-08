@@ -32,6 +32,16 @@ from app.domain.knowledge.models import AuthorityLevel, Visibility
 logger = logging.getLogger(__name__)
 
 
+class KnowledgeContentNotIndexableError(ValueError):
+
+    def __init__(self, content_id: str, flags: list[str]):
+        self.content_id = content_id
+        self.flags = flags
+        super().__init__(
+            f"Knowledge content {content_id} is not indexable: {', '.join(flags) or 'unknown quality failure'}"
+        )
+
+
 async def _invalidate_verified_answers(tenant_id: str) -> None:
     if not settings.verified_answer_cache_enabled:
         return
@@ -71,7 +81,7 @@ async def handle_content_changed(event: ContentChangedEvent) -> None:
             "knowledge content skipped by quality gate content_id=%s tenant_id=%s flags=%s",
             event.content_id, event.tenant_id, quality.flags,
         )
-        return
+        raise KnowledgeContentNotIndexableError(event.content_id, quality.flags)
 
     index_version = new_index_version()
 

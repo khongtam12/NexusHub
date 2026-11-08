@@ -1,6 +1,10 @@
 package dto
 
-import "iuh.fit/message-service/internal/domain"
+import (
+	"time"
+
+	"iuh.fit/message-service/internal/domain"
+)
 
 type SendMessageRequest struct {
 	ConversationID    string                  `json:"conversation_id" binding:"required"`
@@ -13,6 +17,7 @@ type SendMessageRequest struct {
 	Content           string                  `json:"content"`
 	Payload           map[string]interface{}  `json:"payload"`
 	ChannelMessageID  string                  `json:"channel_message_id"`
+	SentAt            time.Time               `json:"sent_at"`
 	Attachments       []domain.Attachment     `json:"attachments"`
 	Reply             *domain.Reply           `json:"reply,omitempty"`
 	IsInternal        bool                    `json:"is_internal"`
@@ -35,6 +40,7 @@ func (r *SendMessageRequest) ToDomain() *domain.Message {
 		Content:           r.Content,
 		Payload:           r.Payload,
 		ChannelMessageID:  r.ChannelMessageID,
+		SentAt:            r.SentAt,
 		Attachments:       r.Attachments,
 		IsInternal:        r.IsInternal || r.Direction == "INTERNAL",
 		MentionedAgentIDs: r.MentionedAgentIDs,

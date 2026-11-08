@@ -23,6 +23,24 @@ class TestLabFeedback(str, Enum):
     NEEDS_REVIEW = "NEEDS_REVIEW"
 
 
+class GoldenSourceRequirement(str, Enum):
+    MUST_CITE = "MUST_CITE"
+    MUST_RETRIEVE = "MUST_RETRIEVE"
+    OPTIONAL = "OPTIONAL"
+
+
+class GoldenSourceVersionMode(str, Enum):
+    EXACT = "EXACT"
+    LATEST_PUBLISHED = "LATEST_PUBLISHED"
+
+
+class GoldenSourceFailureCode(str, Enum):
+    SOURCE_NOT_ACTIVE = "SOURCE_NOT_ACTIVE"
+    SOURCE_NOT_RETRIEVED = "SOURCE_NOT_RETRIEVED"
+    SOURCE_NOT_CITED = "SOURCE_NOT_CITED"
+    VERSION_MISMATCH = "VERSION_MISMATCH"
+
+
 class PolicyAssertionAction(str, Enum):
     ALLOW = "ALLOW"
     BLOCK = "BLOCK"
@@ -320,6 +338,20 @@ class GoldenExpectedSource(BaseModel):
     document_id: UUID | None = None
     page_number: int | None = Field(default=None, ge=1)
     source_locator: str | None = None
+    title: str | None = None
+    requirement: GoldenSourceRequirement = GoldenSourceRequirement.MUST_CITE
+    version_mode: GoldenSourceVersionMode = GoldenSourceVersionMode.EXACT
+
+
+class GoldenSourceDiagnostic(BaseModel):
+    expected_source: GoldenExpectedSource
+    title: str | None = None
+    active_in_snapshot: bool | None = None
+    retrieved: bool = False
+    cited: bool = False
+    version_matches: bool = True
+    passed: bool = False
+    failure_code: GoldenSourceFailureCode | None = None
 
 
 class TestLabResult(BaseModel):
@@ -422,6 +454,7 @@ class GoldenCaseEvaluation(BaseModel):
     actual_media_asset_ids: list[str] = Field(default_factory=list)
     expected_document_ids: list[UUID] = Field(default_factory=list)
     actual_document_ids: list[UUID] = Field(default_factory=list)
+    source_diagnostics: list[GoldenSourceDiagnostic] = Field(default_factory=list)
     behavior_matches: bool = False
     sources_match: bool = False
     media_matches: bool = False
@@ -500,6 +533,7 @@ class GoldenSuiteSnapshot(BaseModel):
     embedding_profile_id: str
     model_profile_id: str
     system_prompt_version: str
+    knowledge_sources: dict[str, str] | None = None
 
 
 class GoldenSuiteBaseline(BaseModel):

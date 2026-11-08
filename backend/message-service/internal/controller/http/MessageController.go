@@ -1,6 +1,7 @@
 package http
 
 import (
+	"log"
 	"net/http"
 	"strconv"
 	"time"
@@ -60,6 +61,8 @@ func (h *MessageController) GetMessages(c *gin.Context) {
 
 	msgPage, err := h.service.GetConversationMessages(c.Request.Context(), conversationID, limit, beforeID)
 	if err != nil {
+		log.Printf("message history query failed conversation_id=%s audience=agent limit=%d before_id=%q error=%v",
+			conversationID, limit, beforeID, err)
 		response.Error(c, http.StatusInternalServerError, "Lỗi khi lấy lịch sử tin nhắn", err)
 		return
 	}
@@ -77,6 +80,8 @@ func (h *MessageController) GetMessagesByContact(c *gin.Context) {
 
 	msgPage, err := h.service.GetConversationMessagesByContact(c.Request.Context(), conversationID, limit, beforeID)
 	if err != nil {
+		log.Printf("message history query failed conversation_id=%s audience=customer limit=%d before_id=%q error=%v",
+			conversationID, limit, beforeID, err)
 		response.Error(c, http.StatusInternalServerError, "Lỗi khi lấy lịch sử tin nhắn", err)
 		return
 	}

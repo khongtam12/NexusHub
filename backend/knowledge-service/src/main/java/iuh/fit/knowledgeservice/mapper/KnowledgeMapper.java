@@ -23,10 +23,12 @@ public interface KnowledgeMapper {
     @Mapping(target = "hasPendingChange", expression = "java(content.getPendingHash() != null)")
     @Mapping(target = "folderId", source = "folder.id")
     @Mapping(target = "attachments", ignore = true)
+    @Mapping(target = "connectorKind", ignore = true)
     ContentResponse toContentResponse(KnowledgeContent content);
 
     @Mapping(target = "hasPendingChange", expression = "java(content.getPendingHash() != null)")
     @Mapping(target = "folderId", source = "folder.id")
+    @Mapping(target = "connectorKind", ignore = true)
     ContentSummaryResponse toContentSummaryResponse(KnowledgeContent content);
 
     SavedViewResponse toSavedViewResponse(KnowledgeSavedView savedView);
@@ -43,6 +45,7 @@ public interface KnowledgeMapper {
     PublicContentResponse toPublicContentSummaryResponse(KnowledgeContent content);
 
     @Mapping(target = "folderId", source = "folder.id")
+    @Mapping(target = "pendingChangeCount", ignore = true)
     SourceResponse toSourceResponse(KnowledgeSource source);
 
     @Mapping(target = "contentId", source = "content.id")

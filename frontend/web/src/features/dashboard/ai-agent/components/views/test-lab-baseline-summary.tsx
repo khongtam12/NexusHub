@@ -51,9 +51,8 @@ export function ApprovedBaselineSummary({ baseline }: { baseline: GoldenSuiteBas
         </p>
         <p className="truncate text-[#8B93A1]">
           {new Date(baseline.approvedAt).toLocaleString("vi-VN")}
-          <span className="px-1">·</span>
-          Maximum metric drop: {Math.round(baseline.tolerance.recall_at_k * 100)}%
         </p>
+        <p className="truncate text-[#697386]">Used to compare future test results before release.</p>
       </div>
     </div>
   );

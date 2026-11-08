@@ -294,7 +294,9 @@ export function AIAgentPageFeature({
           {activeTab === "test" && (
             <TestLabView
               initialRunId={initialTestRunId}
+              onOpenKnowledge={() => selectTab("knowledge")}
               onOpenPolicies={() => selectTab("policies")}
+              onOpenInstructions={() => selectTab("instructions")}
             />
           )}
 

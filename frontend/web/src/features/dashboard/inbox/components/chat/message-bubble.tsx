@@ -6,6 +6,7 @@ import {
   Message,
   getReactionUserName,
   getReactionUserAvatar,
+  resolveMessageTimestamp,
 } from "@/services/message.service";
 import { DeliveryStatusBadge } from "./delivery-status-badge";
 import { MessageBodyRenderer } from "./message-body-renderer";
@@ -409,7 +410,7 @@ export function MessageBubble({
         )}
 
         <div className="flex items-center justify-end gap-2 mt-2 pt-1 border-t border-white/5 text-[10px] text-slate-300/80">
-          <span>{formatTimestamp(message.sent_at)}</span>
+          <span>{formatTimestamp(resolveMessageTimestamp(message.sent_at, message.created_at))}</span>
           {(isAgent || message.direction === "OUTBOUND") && (
             <DeliveryStatusBadge status={message.delivery_status} />
           )}

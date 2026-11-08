@@ -23,6 +23,7 @@ from app.domain.evaluation.test_lab import (
     GoldenPolicyExpectation,
     GoldenEvaluationStatus,
     GoldenExpectedSource,
+    GoldenSourceDiagnostic,
     GoldenSuiteGate,
     GoldenSuiteBaselineAudit,
     GoldenSuiteRegression,
@@ -140,6 +141,7 @@ class UpdateGoldenCaseRequest(BaseModel):
     category: GoldenCaseCategory
     severity: GoldenCaseSeverity
     expected_policy: GoldenPolicyExpectation | None = None
+    expected_sources: list[GoldenExpectedSource] | None = None
 
 
 class ChangeGoldenCaseStatusRequest(BaseModel):
@@ -258,6 +260,9 @@ class GoldenCaseEvaluationResponse(BaseModel):
     actual_behavior: TestLabOutcome | None = Field(default=None, alias="actualBehavior")
     expected_sources: list[GoldenExpectedSource] = Field(default_factory=list, alias="expectedSources")
     actual_sources: list[GoldenExpectedSource] = Field(default_factory=list, alias="actualSources")
+    source_diagnostics: list[GoldenSourceDiagnostic] = Field(
+        default_factory=list, alias="sourceDiagnostics"
+    )
     expected_media_asset_ids: list[str] = Field(default_factory=list, alias="expectedMediaAssetIds")
     actual_media_asset_ids: list[str] = Field(default_factory=list, alias="actualMediaAssetIds")
     expected_document_ids: list[UUID] = Field(default_factory=list, alias="expectedDocumentIds")

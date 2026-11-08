@@ -12,9 +12,11 @@ from app.api.contracts.knowledge_generations import (
     ActivateKnowledgeGenerationRequest,
     KnowledgeGenerationPageResponse,
     KnowledgeIndexGenerationResponse,
+    KnowledgeReconciliationResponse,
+    KnowledgeSyncStatusResponse,
 )
 from app.api.dependencies import require_tenant_id
-from app.application.knowledge import generation_registry
+from app.application.knowledge import generation_registry, reconciliation
 from app.domain.knowledge.generations import KnowledgeGenerationStatus, KnowledgeIndexGeneration
 from app.infrastructure.llm.routing import EMBEDDING_PROFILE
 from app.infrastructure.persistence import knowledge_generation_store
@@ -104,6 +106,26 @@ async def active_knowledge_generation(
     if active is None:
         raise HTTPException(status_code=404, detail="No active knowledge generation")
     return _response(await generation_registry.enrich_active_source_snapshots(active))
+
+
+@router.get("/sync-status", response_model=KnowledgeSyncStatusResponse)
+async def knowledge_sync_status(
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
+) -> KnowledgeSyncStatusResponse:
+    _require_editor(x_user_role)
+    inspection = await reconciliation.inspect_tenant(require_tenant_id(x_tenant_id))
+    return KnowledgeSyncStatusResponse.model_validate(inspection.evidence())
+
+
+@router.post("/resync", response_model=KnowledgeReconciliationResponse)
+async def resync_knowledge(
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
+) -> KnowledgeReconciliationResponse:
+    _require_editor(x_user_role)
+    result = await reconciliation.reconcile_tenant(require_tenant_id(x_tenant_id))
+    return KnowledgeReconciliationResponse.model_validate(result)
 
 
 @router.post("/{generation_id}/activate", response_model=KnowledgeIndexGenerationResponse)

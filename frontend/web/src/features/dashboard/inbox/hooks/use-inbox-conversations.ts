@@ -6,7 +6,11 @@ import {
   ConversationPageResult,
 } from "@/services/conversation.service";
 import { CardChannel, InboxCategory, InboxCategoryInfo } from "../types/inbox.types";
-import { toCardChannel, reconcileConversationInVisibleList } from "../utils/inbox-helpers";
+import {
+  toCardChannel,
+  reconcileConversationInVisibleList,
+  sortConversationsByLastActivity,
+} from "../utils/inbox-helpers";
 import { toast } from "@/components/ui/toast";
 interface UseInboxConversationsOptions {
   inboxCategory: InboxCategory;
@@ -64,13 +68,14 @@ export function useInboxConversations({
     fetchPromise
       .then((res) => {
         if (!isMounted) return;
-        setRealConversations(res.conversations || []);
+        const sortedConversations = sortConversationsByLastActivity(res.conversations || []);
+        setRealConversations(sortedConversations);
         setConvHasMore(res.hasMore);
         setConvPage(0);
 
-        if (res.conversations && res.conversations.length > 0) {
+        if (sortedConversations.length > 0) {
           if (inboxView.isAssignedToMe) {
-            const first = res.conversations[0];
+            const first = sortedConversations[0];
             setSelectedCard(toCardChannel(first.channelType));
             setSelectedConvId(first.id);
           }
@@ -212,7 +217,7 @@ export function useInboxConversations({
       setRealConversations((prev) => {
         const existingIds = new Set(prev.map((c) => c.id));
         const newConvs = res.conversations.filter((c: ConversationListItem) => !existingIds.has(c.id));
-        return [...prev, ...newConvs];
+        return sortConversationsByLastActivity([...prev, ...newConvs]);
       });
       setConvHasMore(res.hasMore);
       setConvPage(nextPage);

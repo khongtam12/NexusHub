@@ -1,5 +1,6 @@
 package iuh.fit.knowledgeservice.service;
 
+import iuh.fit.knowledgeservice.dto.response.ContentResponse;
 import iuh.fit.knowledgeservice.dto.response.ContentSummaryResponse;
 import iuh.fit.knowledgeservice.mapper.KnowledgeMapper;
 import iuh.fit.knowledgeservice.model.ConnectorKind;
@@ -20,6 +21,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -72,6 +74,25 @@ class KnowledgeContentConnectorKindEnrichmentTest {
         List<ContentSummaryResponse> result = service().listContent("t1", null);
 
         assertEquals(ConnectorKind.GITHUB, result.get(0).getConnectorKind());
+    }
+
+    @Test
+    void importedPdfDetail_getsConnectorKindFromItsSource() {
+        KnowledgeContent pdfContent = content("c-pdf", "src-pdf");
+        ContentResponse mapped = ContentResponse.builder()
+                .id("c-pdf")
+                .source(ContentSource.IMPORT)
+                .sourceId("src-pdf")
+                .build();
+        when(contentRepository.findByIdAndTenantId("c-pdf", "t1")).thenReturn(Optional.of(pdfContent));
+        when(mapper.toContentResponse(pdfContent)).thenReturn(mapped);
+        when(sourceRepository.findByIdAndTenantId("src-pdf", "t1")).thenReturn(Optional.of(
+                KnowledgeSource.builder().id("src-pdf").connectorKind(ConnectorKind.PDF_UPLOAD).build()));
+        when(mediaMirrorService.listAttachments("c-pdf")).thenReturn(List.of());
+
+        ContentResponse result = service().getContent("t1", "c-pdf");
+
+        assertEquals(ConnectorKind.PDF_UPLOAD, result.getConnectorKind());
     }
 
     @Test

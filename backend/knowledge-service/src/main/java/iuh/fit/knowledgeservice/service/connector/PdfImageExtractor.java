@@ -29,6 +29,12 @@ public final class PdfImageExtractor {
     private static final int MIN_WIDTH_PX = 100;
     private static final int MIN_HEIGHT_PX = 100;
     private static final int MIN_BYTES = 10 * 1024;
+    // PDFBox expands an embedded image into one or more full-size RGB buffers.
+    // A single scanned page can otherwise consume hundreds of megabytes before
+    // the encoded-size limit is checked.
+    private static final long MAX_DECODED_PIXELS = 3_000_000L;
+    private static final int MAX_ENCODED_IMAGE_BYTES = 5 * 1024 * 1024;
+    private static final long MAX_RETAINED_IMAGE_BYTES = 32L * 1024 * 1024;
     private static final double REPEATED_PAGE_RATIO = 0.6;
 
     public record ExtractedImage(int pageNumber, byte[] pngBytes) {
@@ -38,10 +44,25 @@ public final class PdfImageExtractor {
     }
 
     public static List<ExtractedImage> extract(PDDocument document, int maxImages) throws IOException {
+        if (maxImages <= 0) {
+            return List.of();
+        }
         int pageCount = document.getNumberOfPages();
         List<List<CandidateImage>> perPage = new ArrayList<>(pageCount);
+        long retainedBytes = 0;
+        int retainedImages = 0;
+        int candidateLimit = Math.max(maxImages, Math.min(maxImages * 2, 200));
         for (int i = 0; i < pageCount; i++) {
-            perPage.add(extractPageImages(document.getPage(i)));
+            if (retainedImages >= candidateLimit || retainedBytes >= MAX_RETAINED_IMAGE_BYTES) {
+                break;
+            }
+            List<CandidateImage> pageImages = extractPageImages(
+                    document.getPage(i),
+                    candidateLimit - retainedImages,
+                    MAX_RETAINED_IMAGE_BYTES - retainedBytes);
+            perPage.add(pageImages);
+            retainedImages += pageImages.size();
+            retainedBytes += pageImages.stream().mapToLong(image -> image.pngBytes().length).sum();
         }
 
         Set<String> repeatedHashes = findRepeatedHashes(perPage, pageCount);
@@ -65,13 +86,19 @@ public final class PdfImageExtractor {
         return result;
     }
 
-    private static List<CandidateImage> extractPageImages(PDPage page) throws IOException {
+    private static List<CandidateImage> extractPageImages(
+            PDPage page,
+            int remainingImages,
+            long remainingBytes) throws IOException {
         List<CandidateImage> images = new ArrayList<>();
         PDResources resources = page.getResources();
-        if (resources == null) {
+        if (resources == null || remainingImages <= 0 || remainingBytes <= 0) {
             return images;
         }
         for (COSName name : resources.getXObjectNames()) {
+            if (images.size() >= remainingImages || remainingBytes <= 0) {
+                break;
+            }
             PDXObject xObject = resources.getXObject(name);
             if (!(xObject instanceof PDImageXObject imageXObject)) {
                 continue;
@@ -79,11 +106,18 @@ public final class PdfImageExtractor {
             if (imageXObject.getWidth() < MIN_WIDTH_PX || imageXObject.getHeight() < MIN_HEIGHT_PX) {
                 continue;
             }
+            long pixels = (long) imageXObject.getWidth() * imageXObject.getHeight();
+            if (pixels > MAX_DECODED_PIXELS) {
+                continue;
+            }
             byte[] pngBytes = toPngBytes(imageXObject);
-            if (pngBytes.length < MIN_BYTES) {
+            if (pngBytes.length < MIN_BYTES
+                    || pngBytes.length > MAX_ENCODED_IMAGE_BYTES
+                    || pngBytes.length > remainingBytes) {
                 continue;
             }
             images.add(new CandidateImage(pngBytes, sha256Hex(pngBytes)));
+            remainingBytes -= pngBytes.length;
         }
         return images;
     }

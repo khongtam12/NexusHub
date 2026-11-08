@@ -45,7 +45,11 @@ interface CreateSourceModalProps {
   initialConnectorKind?: ConnectorKind;
   lockConnectorKind?: boolean;
   onClose: () => void;
-  onCreated: (sourceId?: string, runId?: string) => void;
+  onCreated: (
+    sourceId?: string,
+    runId?: string,
+    startedRuns?: Array<{ sourceId: string; runId: string }>,
+  ) => void;
 }
 
 interface FormValues {
@@ -186,9 +190,10 @@ export function CreateSourceModal({
   };
 
   interface CreateAndSyncResult {
-    outcome: "synced" | "syncFailed" | "createFailed";
+    outcome: "syncStarted" | "syncFailed" | "createFailed";
     sourceId?: string;
     runId?: string;
+    error?: string;
   }
 
   const createAndSyncOne = async (
@@ -206,37 +211,42 @@ export function CreateSourceModal({
     let created;
     try {
       created = await knowledgeSourceService.createSource({ ...payload, name });
-    } catch {
-      return { outcome: "createFailed" };
+    } catch (error) {
+      return {
+        outcome: "createFailed",
+        error: error instanceof ApiError ? error.message : `Could not create source \"${name}\"`,
+      };
     }
     try {
       const { runId } = await knowledgeSourceService.syncSource(created.id);
-      return { outcome: "synced", sourceId: created.id, runId };
+      return { outcome: "syncStarted", sourceId: created.id, runId };
     } catch {
       return { outcome: "syncFailed", sourceId: created.id };
     }
   };
 
-  const reportBatchResult = (synced: number, syncFailed: number, createFailed: number) => {
+  const reportBatchResult = (syncStarted: number, syncFailed: number, createFailed: number) => {
     if (syncFailed === 0 && createFailed === 0) {
-      toast.success(`${synced} source(s) created and synced`);
+      toast.success(`${syncStarted} source(s) created. Content checks started in the background.`);
       return;
     }
-    const parts = [`${synced} synced`];
-    if (syncFailed > 0) parts.push(`${syncFailed} created but failed to sync`);
+    const parts = [`${syncStarted} checks started`];
+    if (syncFailed > 0) parts.push(`${syncFailed} created but could not start checking`);
     if (createFailed > 0) parts.push(`${createFailed} failed to create`);
-    if (synced === 0 && createFailed > 0 && syncFailed === 0) {
+    if (syncStarted === 0 && createFailed > 0 && syncFailed === 0) {
       toast.error(parts.join(", "));
     } else {
-      toast.warning(`${parts.join(", ")} — retry sync from Manage sources if needed`);
+      toast.warning(`${parts.join(", ")} — retry the content check from Manage sources if needed`);
     }
   };
 
   const submitPdfSources = async (values: FormValues) => {
     setIsSubmitting(true);
-    let synced = 0;
+    let syncStarted = 0;
     let syncFailed = 0;
     let createFailed = 0;
+    const createErrors: string[] = [];
+    const startedRuns: Array<{ sourceId: string; runId: string }> = [];
 
     const CREATE_CONCURRENCY = 3;
     let cursor = 0;
@@ -254,20 +264,31 @@ export function CreateSourceModal({
           defaultFinEnabled: values.defaultFinEnabled,
           defaultCopilotEnabled: values.defaultCopilotEnabled,
         });
-        if (result.outcome === "synced") synced += 1;
+        if (result.outcome === "syncStarted") {
+          syncStarted += 1;
+          if (result.sourceId && result.runId) {
+            startedRuns.push({ sourceId: result.sourceId, runId: result.runId });
+          }
+        }
         else if (result.outcome === "syncFailed") syncFailed += 1;
-        else createFailed += 1;
+        else {
+          createFailed += 1;
+          if (result.error) createErrors.push(result.error);
+        }
       }
     };
     await Promise.all(Array.from({ length: Math.min(CREATE_CONCURRENCY, doneItems.length) }, worker));
     setIsSubmitting(false);
 
-    if (synced === 0 && syncFailed === 0 && createFailed > 0) {
-      toast.error(`Failed to create ${createFailed} source(s)`);
+    if (syncStarted === 0 && syncFailed === 0 && createFailed > 0) {
+      toast.error(createErrors[0] ?? `Failed to create ${createFailed} source(s)`);
       return;
     }
-    reportBatchResult(synced, syncFailed, createFailed);
-    onCreated();
+    if (createErrors.length > 0) {
+      toast.error(createErrors[0]);
+    }
+    reportBatchResult(syncStarted, syncFailed, createFailed);
+    onCreated(undefined, undefined, startedRuns);
   };
 
   const submitWebsiteSource = async (values: FormValues) => {
@@ -284,7 +305,7 @@ export function CreateSourceModal({
     setIsSubmitting(false);
 
     if (result.outcome === "createFailed") {
-      toast.error("Failed to create source");
+      toast.error(result.error ?? "Failed to create source");
       return;
     }
     if (result.outcome === "syncFailed") {
@@ -309,7 +330,7 @@ export function CreateSourceModal({
     setIsSubmitting(false);
 
     if (result.outcome === "createFailed") {
-      toast.error("Failed to create source");
+      toast.error(result.error ?? "Failed to create source");
       return;
     }
     if (result.outcome === "syncFailed") {

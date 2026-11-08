@@ -10,7 +10,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -18,29 +21,30 @@ public class ContentVersionMediaService {
     private final ContentMediaRepository contentMediaRepository;
     private final KnowledgeContentVersionMediaRepository versionMediaRepository;
 
-    /** Persist the exact visual context visible when a content version is created. */
     @Transactional
     public void snapshot(KnowledgeContentVersion version, String contentId) {
         replaceSnapshot(version, contentId);
     }
 
-    /**
-     * Replace a snapshot when media arrives immediately after a connector has
-     * created its published content version (for example PDF image extraction).
-     */
     @Transactional
     public void replaceSnapshot(KnowledgeContentVersion version, String contentId) {
         versionMediaRepository.deleteByVersionId(version.getId());
+        versionMediaRepository.flush();
         List<KnowledgeContentVersionMedia> snapshot = contentMediaRepository
                 .findByContentIdOrderByDisplayOrderAsc(contentId).stream()
                 .map(link -> fromLink(version, link))
-                .toList();
+                .collect(Collectors.collectingAndThen(
+                        Collectors.toMap(
+                                item -> item.getAsset().getId(),
+                                Function.identity(),
+                                (first, ignored) -> first,
+                                LinkedHashMap::new),
+                        items -> List.copyOf(items.values())));
         if (!snapshot.isEmpty()) {
             versionMediaRepository.saveAll(snapshot);
         }
     }
 
-    /** Replace current media links with the immutable links stored for a version. */
     @Transactional
     public void restore(KnowledgeContent content, KnowledgeContentVersion version) {
         List<KnowledgeContentVersionMedia> snapshot = versionMediaRepository

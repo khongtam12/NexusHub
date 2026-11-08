@@ -6,6 +6,7 @@ from fastapi import HTTPException
 
 from app.api.routers import release
 from app.application import release_preflight
+from app.application.knowledge.indexer import content_document_id
 from app.domain.channels import ChannelIdentity
 from app.domain.deployment import DeploymentMode, DeploymentSettings
 from app.domain.handoff import HandoffSettings
@@ -15,7 +16,7 @@ from app.domain.knowledge.generations import KnowledgeSourceSnapshot
 @pytest.mark.asyncio
 async def test_preflight_requires_all_five_gates(monkeypatch):
     tenant_id, bot_id = uuid4(), uuid4()
-    document_id = uuid4()
+    document_id = content_document_id("content-1")
     source_version = "2026-10-27T10:15:00"
 
     async def active(*_args):
@@ -108,7 +109,8 @@ async def test_preflight_fails_closed_when_dependency_is_unavailable(monkeypatch
 
 @pytest.mark.asyncio
 async def test_preflight_marks_changed_knowledge_as_stale(monkeypatch):
-    tenant_id, bot_id, document_id = uuid4(), uuid4(), uuid4()
+    tenant_id, bot_id = uuid4(), uuid4()
+    document_id = content_document_id("content-1")
 
     async def active(*_args):
         return SimpleNamespace(

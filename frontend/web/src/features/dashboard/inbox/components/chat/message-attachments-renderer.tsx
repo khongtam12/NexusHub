@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Attachment, Message } from "@/services/message.service";
+import { Attachment, Message, resolveMessageTimestamp } from "@/services/message.service";
 import { ImageModal } from "./image-modal";
 
 interface MessageAttachmentsRendererProps {
@@ -200,7 +200,7 @@ export function MessageAttachmentsRenderer({
           onClose={() => setIsModalOpen(false)}
           onSelectIndex={setSelectedImgIndex}
           senderName={message.sender_name || (message.sender_type === "CUSTOMER" ? "Customer" : "Agent")}
-          sentAt={new Date(message.sent_at).toISOString()}
+          sentAt={new Date(resolveMessageTimestamp(message.sent_at, message.created_at)).toISOString()}
         />
       )}
 

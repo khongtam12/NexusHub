@@ -5,6 +5,13 @@ export type GoldenCaseCategory = "FAQ" | "PRODUCT" | "POLICY" | "AMBIGUITY" | "I
 export type GoldenCaseSeverity = "CRITICAL" | "QUALITY" | "EXPERIMENTAL";
 export type PolicyAssertionAction = "ALLOW" | "BLOCK" | "FORCE_HANDOFF" | "REDACT";
 export type PolicyAssertionStage = "PRE" | "POST";
+export type GoldenSourceRequirement = "MUST_CITE" | "MUST_RETRIEVE" | "OPTIONAL";
+export type GoldenSourceVersionMode = "EXACT" | "LATEST_PUBLISHED";
+export type GoldenSourceFailureCode =
+  | "SOURCE_NOT_ACTIVE"
+  | "SOURCE_NOT_RETRIEVED"
+  | "SOURCE_NOT_CITED"
+  | "VERSION_MISMATCH";
 
 export interface TestLabPolicyDecision {
   stage: PolicyAssertionStage;
@@ -144,6 +151,20 @@ export interface GoldenExpectedSource {
   document_id?: string | null;
   page_number?: number | null;
   source_locator?: string | null;
+  title?: string | null;
+  requirement?: GoldenSourceRequirement;
+  version_mode?: GoldenSourceVersionMode;
+}
+
+export interface GoldenSourceDiagnostic {
+  expected_source: GoldenExpectedSource;
+  title?: string | null;
+  active_in_snapshot?: boolean | null;
+  retrieved: boolean;
+  cited: boolean;
+  version_matches: boolean;
+  passed: boolean;
+  failure_code?: GoldenSourceFailureCode | null;
 }
 
 export interface VersionOption {
@@ -385,6 +406,7 @@ export interface GoldenSuiteRun {
     embedding_profile_id: string;
     model_profile_id: string;
     system_prompt_version: string;
+    knowledge_sources?: Record<string, string> | null;
   } | null;
   attempt: number;
   workerId?: string | null;
@@ -403,6 +425,7 @@ export interface GoldenSuiteRun {
     actualBehavior?: "ANSWER" | "HANDOFF" | "BLOCKED" | null;
     behaviorMatches: boolean;
     sourcesMatch: boolean;
+    sourceDiagnostics: GoldenSourceDiagnostic[];
     mediaMatches: boolean;
     expectedPolicy?: GoldenPolicyExpectation | null;
     actualPolicyDecisions: TestLabPolicyDecision[];
@@ -553,11 +576,13 @@ export const finAiTestLabService = {
     category: GoldenCaseCategory,
     severity: GoldenCaseSeverity,
     expectedPolicy?: GoldenPolicyExpectation | null,
+    expectedSources?: GoldenExpectedSource[],
   ): Promise<GoldenCase> {
     return (await apiClient.patch<GoldenCase>(`/fin-ai/test-lab/golden-cases/${goldenId}`, {
       category,
       severity,
       expected_policy: expectedPolicy ?? null,
+      ...(expectedSources === undefined ? {} : { expected_sources: expectedSources }),
     })).data;
   },
 
@@ -569,6 +594,13 @@ export const finAiTestLabService = {
     return (await apiClient.post<GoldenSuiteRun>(
       "/fin-ai/test-lab/golden-cases/runs",
       candidate ?? {},
+    )).data;
+  },
+
+  async goldenSuiteRunHistory(limit = 20): Promise<GoldenSuiteRun[]> {
+    return (await apiClient.get<GoldenSuiteRun[]>(
+      "/fin-ai/test-lab/golden-cases/runs",
+      { params: { limit } },
     )).data;
   },
 

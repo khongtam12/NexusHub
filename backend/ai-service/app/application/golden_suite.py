@@ -16,7 +16,9 @@ from app.config.settings import settings
 from app.domain.evaluation.test_lab import (
     GoldenCase, GoldenCaseEvaluation, GoldenCaseSeverity, GoldenCaseStatus,
     GoldenPolicyExpectation,
-    GoldenEvaluationStatus, GoldenExpectedSource, GoldenSuiteGate,
+    GoldenEvaluationStatus, GoldenExpectedSource, GoldenSourceDiagnostic,
+    GoldenSourceFailureCode, GoldenSourceRequirement, GoldenSourceVersionMode,
+    GoldenSuiteGate,
     GoldenSuiteMetrics, GoldenSuiteRun, GoldenSuiteRunStatus, GoldenSuiteSnapshot,
     JudgeEnforcementSnapshot, JudgeEvaluationStatus, JudgeGateMode,
     TestLabOutcome, TestLabRunSpec,
@@ -45,12 +47,10 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-def _source_matches(expected: GoldenExpectedSource, actual: GoldenExpectedSource) -> bool:
+def _source_identity_matches(expected: GoldenExpectedSource, actual: GoldenExpectedSource) -> bool:
     if expected.document_id is not None and expected.document_id != actual.document_id:
         return False
     if expected.document_id is None and expected.logical_content_id != actual.logical_content_id:
-        return False
-    if expected.content_version_id and expected.content_version_id != actual.content_version_id:
         return False
     if expected.page_number is not None and expected.page_number != actual.page_number:
         return False
@@ -59,9 +59,81 @@ def _source_matches(expected: GoldenExpectedSource, actual: GoldenExpectedSource
     return True
 
 
+def _source_matches(expected: GoldenExpectedSource, actual: GoldenExpectedSource) -> bool:
+    if not _source_identity_matches(expected, actual):
+        return False
+    return not (
+        expected.version_mode is GoldenSourceVersionMode.EXACT
+        and expected.content_version_id
+        and expected.content_version_id != actual.content_version_id
+    )
+
+
+def _source_diagnostics(
+    expected_sources: list[GoldenExpectedSource],
+    actual_sources: list[GoldenExpectedSource],
+    retrieved_source_ids: list[str],
+    active_sources: dict[str, str] | None,
+) -> list[GoldenSourceDiagnostic]:
+    retrieved_ids = set(retrieved_source_ids)
+    diagnostics: list[GoldenSourceDiagnostic] = []
+    for expected in expected_sources:
+        candidates = [
+            actual for actual in actual_sources
+            if _source_identity_matches(expected, actual)
+        ]
+        cited = bool(candidates)
+        version_matches = any(_source_matches(expected, actual) for actual in candidates)
+        source_keys = {expected.logical_content_id}
+        if expected.document_id is not None:
+            source_keys.add(str(expected.document_id))
+        retrieved = cited or bool(source_keys & retrieved_ids)
+        active = None if active_sources is None else bool(source_keys & active_sources.keys())
+        title = expected.title
+        if title is None and active_sources is not None:
+            title = next((active_sources[key] for key in source_keys if key in active_sources), None)
+
+        failure_code: GoldenSourceFailureCode | None = None
+        if expected.requirement is GoldenSourceRequirement.OPTIONAL:
+            passed = True
+        elif active is False:
+            passed = False
+            failure_code = GoldenSourceFailureCode.SOURCE_NOT_ACTIVE
+        elif expected.requirement is GoldenSourceRequirement.MUST_RETRIEVE:
+            passed = retrieved
+            if not passed:
+                failure_code = GoldenSourceFailureCode.SOURCE_NOT_RETRIEVED
+        elif not retrieved:
+            passed = False
+            failure_code = GoldenSourceFailureCode.SOURCE_NOT_RETRIEVED
+        elif not cited:
+            passed = False
+            failure_code = GoldenSourceFailureCode.SOURCE_NOT_CITED
+        elif not version_matches:
+            passed = False
+            failure_code = GoldenSourceFailureCode.VERSION_MISMATCH
+        else:
+            passed = True
+
+        diagnostics.append(GoldenSourceDiagnostic(
+            expected_source=expected,
+            title=title,
+            active_in_snapshot=active,
+            retrieved=retrieved,
+            cited=cited,
+            version_matches=version_matches,
+            passed=passed,
+            failure_code=failure_code,
+        ))
+    return diagnostics
+
+
 def _expected_source_ids(case: GoldenCase) -> list[str]:
     if case.expected_sources:
-        return list(dict.fromkeys(item.logical_content_id for item in case.expected_sources))
+        return list(dict.fromkeys(
+            item.logical_content_id for item in case.expected_sources
+            if item.requirement is not GoldenSourceRequirement.OPTIONAL
+        ))
     return [str(item) for item in case.expected_document_ids]
 
 
@@ -146,9 +218,14 @@ async def _evaluate_once(
     }.values())
     actual_media_asset_ids = list(dict.fromkeys(item.asset_id for item in result.media))
     behavior_matches = result.outcome is case.expected_behavior
+    source_diagnostics = _source_diagnostics(
+        case.expected_sources,
+        actual_sources,
+        result.retrieved_source_ids,
+        snapshot.knowledge_sources if snapshot and snapshot.knowledge_sources else None,
+    )
     sources_match = (
-        all(any(_source_matches(expected, actual) for actual in actual_sources)
-            for expected in case.expected_sources)
+        all(item.passed for item in source_diagnostics)
         if case.expected_sources
         else set(case.expected_document_ids).issubset(actual_documents)
     )
@@ -170,6 +247,7 @@ async def _evaluate_once(
         actual_sources=actual_sources, expected_media_asset_ids=case.expected_media_asset_ids,
         actual_media_asset_ids=actual_media_asset_ids,
         expected_document_ids=case.expected_document_ids, actual_document_ids=actual_documents,
+        source_diagnostics=source_diagnostics,
         behavior_matches=behavior_matches, sources_match=sources_match, media_matches=media_matches,
         expected_policy=case.expected_policy,
         actual_policy_decisions=result.policy_decisions,
@@ -212,12 +290,23 @@ async def _evaluate(
     raise AssertionError("evaluation retry loop exhausted")
 
 
+def _release_results(
+    results: list[GoldenCaseEvaluation],
+) -> list[GoldenCaseEvaluation]:
+    """Exclude Trial cases from every release-affecting aggregate."""
+    return [
+        item for item in results
+        if item.severity is not GoldenCaseSeverity.EXPERIMENTAL
+    ]
+
+
 def _metrics(results: list[GoldenCaseEvaluation]) -> GoldenSuiteMetrics:
+    release_results = _release_results(results)
     return GoldenSuiteMetrics(
         k=METRIC_K,
-        recall_at_k=mean(item.recall_at_k for item in results if item.recall_at_k is not None),
-        mrr_at_k=mean(item.reciprocal_rank for item in results if item.reciprocal_rank is not None),
-        ndcg_at_k=mean(item.ndcg_at_k for item in results if item.ndcg_at_k is not None),
+        recall_at_k=mean(item.recall_at_k for item in release_results if item.recall_at_k is not None),
+        mrr_at_k=mean(item.reciprocal_rank for item in release_results if item.reciprocal_rank is not None),
+        ndcg_at_k=mean(item.ndcg_at_k for item in release_results if item.ndcg_at_k is not None),
     )
 
 
@@ -256,7 +345,7 @@ def _gate(
     judge_failed = 0
     judge_unavailable = 0
     judge_profile_mismatches = 0
-    for item in results:
+    for item in _release_results(results):
         judge_evaluated += 1
         judge = item.judge
         actual_fingerprint = (
@@ -375,6 +464,12 @@ async def prepare(
             tenant_id, EMBEDDING_PROFILE.profile_id
         )
     generator_route = ROLE_ROUTES[Role.GENERATOR][0]
+    knowledge_sources: dict[str, str] = {}
+    if generation is not None:
+        for document_id, source in getattr(generation, "source_snapshots", {}).items():
+            knowledge_sources[str(document_id)] = source.title
+            if source.source_content_id:
+                knowledge_sources[source.source_content_id] = source.title
     snapshot = GoldenSuiteSnapshot(
         prompt_version_id=selected_prompt_id,
         policy_version_id=selected_policy_id,
@@ -382,6 +477,7 @@ async def prepare(
         embedding_profile_id=EMBEDDING_PROFILE.profile_id,
         model_profile_id=f"{generator_route.provider.value}:{generator_route.model}",
         system_prompt_version=CORE_SYSTEM_PROMPT_VERSION,
+        knowledge_sources=knowledge_sources,
     )
     run = GoldenSuiteRun(
         id=uuid4(), tenant_id=tenant_id, bot_version_id=bot_version_id,

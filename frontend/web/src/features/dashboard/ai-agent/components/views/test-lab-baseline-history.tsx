@@ -63,7 +63,7 @@ export function BaselineHistoryLedger() {
         }}
         className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#343D4C] px-2 text-[10px] font-medium text-[#B5BBC5] hover:border-[#596273] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
       >
-        <History className="h-3 w-3" /> View history
+        <History className="h-3 w-3" /> Quality standard history
       </button>
 
       {open && (
@@ -101,8 +101,6 @@ export function BaselineHistoryLedger() {
                 <ol className="relative ml-1 border-l border-[#343D4C]">
                   {items.map((item, index) => {
                     const replaced = Boolean(item.previousBaselineId);
-                    const oldTolerance = item.previousTolerance?.quality_pass_rate;
-                    const newTolerance = item.newTolerance.quality_pass_rate;
                     const actor = actors[item.changedBy];
                     const actorName = actor?.name || `Member ${shortId(item.changedBy)}`;
                     return (
@@ -127,10 +125,6 @@ export function BaselineHistoryLedger() {
                           <span className="rounded bg-[#191E28] px-2 py-1">Run {shortId(item.newRunId)}</span>
                         </div>
                         <p className="mt-3 text-xs leading-5 text-[#D6DAE1]">{item.reason || (replaced ? "No replacement reason was recorded." : "First approved quality standard.")}</p>
-                        <p className="mt-2 text-[10px] text-[#8B93A1]">
-                          Accepted quality drop: {oldTolerance == null ? "—" : `${(oldTolerance * 100).toFixed(1)}%`}
-                          <span className="px-1.5">→</span>{(newTolerance * 100).toFixed(1)}%
-                        </p>
                       </li>
                     );
                   })}

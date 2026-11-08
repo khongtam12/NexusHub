@@ -5,6 +5,26 @@ import {
   InboxCategoryInfo,
   InboxPresetCategoryId,
 } from "../types/inbox.types";
+import { resolveMessageTimestamp } from "@/services/message.service";
+
+function conversationActivityMs(conversation: ConversationListItem): number {
+  const resolved = resolveMessageTimestamp(
+    conversation.lastMessageSentAt,
+    conversation.createdAt || conversation.updatedAt
+  );
+  const parsed = Date.parse(resolved);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+export function sortConversationsByLastActivity(
+  conversations: ConversationListItem[]
+): ConversationListItem[] {
+  return [...conversations].sort((left, right) => {
+    const activityDifference = conversationActivityMs(right) - conversationActivityMs(left);
+    if (activityDifference !== 0) return activityDifference;
+    return right.id.localeCompare(left.id);
+  });
+}
 
 export function formatLastMessagePreview(content?: string) {
   const text = content?.trim();
@@ -264,8 +284,8 @@ export function reconcileConversationInVisibleList(
       next.lastMessageContent = current.lastMessageContent;
     }
     const remaining = prevList.filter((item) => item.id !== conversationId);
-    return [next, ...remaining];
+    return sortConversationsByLastActivity([next, ...remaining]);
   }
 
-  return [next, ...prevList];
+  return sortConversationsByLastActivity([next, ...prevList]);
 }
