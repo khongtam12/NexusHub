@@ -8,6 +8,8 @@ import { BalancedAssignmentLimitCard } from "./balanced-assignment-limit-card";
 interface TeamInboxCardProps {
   inboxName: string;
   setInboxName: (name: string) => void;
+  description: string;
+  setDescription: (desc: string) => void;
   isCardExpanded: boolean;
   setIsCardExpanded: (expanded: boolean) => void;
   assignmentMethod: AssignmentMethod;
@@ -29,6 +31,7 @@ interface TeamInboxCardProps {
   primaryRef: RefObject<HTMLDivElement | null>;
   handleSelectPrimaryTeammate: (tm: TeammateItem) => void;
   handleRemovePrimaryTeammate: (id: string) => void;
+  handleMoveToSecondary?: (tm: TeammateItem) => void;
   searchSecondaryText: string;
   setSearchSecondaryText: (val: string) => void;
   showSecondaryDropdown: boolean;
@@ -38,6 +41,7 @@ interface TeamInboxCardProps {
   secondaryRef: RefObject<HTMLDivElement | null>;
   handleSelectSecondaryTeammate: (tm: TeammateItem) => void;
   handleRemoveSecondaryTeammate: (id: string) => void;
+  handleMoveToPrimary?: (tm: TeammateItem) => void;
   onOpenInviteModal: () => void;
   onOpenPlanModal: () => void;
   onCancel: () => void;
@@ -48,6 +52,8 @@ interface TeamInboxCardProps {
 export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
   inboxName,
   setInboxName,
+  description,
+  setDescription,
   isCardExpanded,
   setIsCardExpanded,
   assignmentMethod,
@@ -69,6 +75,7 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
   primaryRef,
   handleSelectPrimaryTeammate,
   handleRemovePrimaryTeammate,
+  handleMoveToSecondary,
   searchSecondaryText,
   setSearchSecondaryText,
   showSecondaryDropdown,
@@ -78,6 +85,7 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
   secondaryRef,
   handleSelectSecondaryTeammate,
   handleRemoveSecondaryTeammate,
+  handleMoveToPrimary,
   onOpenInviteModal,
   onOpenPlanModal,
   onCancel,
@@ -87,23 +95,47 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
   return (
     <div className="rounded-xl border border-indigo-500/20 bg-[#1c1e28] p-6 md:p-7 shadow-[0_0_25px_rgba(99,102,241,0.08)] space-y-6">
       {/* Card Top Title Row */}
-      <div className={`flex items-center justify-between transition-all ${isCardExpanded ? "border-b border-white/10 pb-4" : "pb-0"}`}>
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-5 w-5 items-center justify-center rounded bg-emerald-500 text-emerald-950 font-extrabold text-xs">
-            ✓
-          </span>
-          <input
-            type="text"
-            value={inboxName}
-            onChange={(e) => setInboxName(e.target.value)}
-            className="bg-transparent text-sm md:text-base font-bold text-white outline-none focus:border-b border-indigo-500 transition"
-          />
+      <div className={`flex items-start justify-between gap-4 transition-all ${isCardExpanded ? "border-b border-white/10 pb-4" : "pb-0"}`}>
+        <div className="flex-1 max-w-xl space-y-1.5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-emerald-500 text-emerald-950 font-extrabold text-xs">
+              ✓
+            </span>
+            <input
+              type="text"
+              value={inboxName}
+              onChange={(e) => setInboxName(e.target.value)}
+              placeholder="Inbox name..."
+              className="bg-transparent text-sm md:text-base font-bold text-white outline-none focus:border-b border-indigo-500 transition w-full"
+            />
+          </div>
+          <div className="pl-7.5 relative">
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Add an optional description for this team inbox..."
+              maxLength={300}
+              rows={description && description.length > 60 ? 2 : 1}
+              className="w-full bg-transparent text-xs text-slate-300 placeholder-slate-500 outline-none border-b border-transparent focus:border-white/20 transition pb-0.5 resize-none leading-relaxed overflow-hidden"
+            />
+            {description.length > 0 && (
+              <div className="flex justify-end pt-0.5">
+                <span
+                  className={`text-[10px] font-mono transition-colors ${
+                    description.length >= 270 ? "text-amber-400 font-medium" : "text-slate-500"
+                  }`}
+                >
+                  {description.length}/300
+                </span>
+              </div>
+            )}
+          </div>
         </div>
 
         <button
           type="button"
           onClick={() => setIsCardExpanded(!isCardExpanded)}
-          className="p-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition"
+          className="p-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white transition shrink-0 mt-0.5"
           title={isCardExpanded ? "Collapse card" : "Expand card"}
         >
           <svg
@@ -136,6 +168,8 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
             onSelectTeammate={handleSelectPrimaryTeammate}
             onRemoveTeammate={handleRemovePrimaryTeammate}
             onOpenInviteModal={onOpenInviteModal}
+            badgeType={assignmentMethod === "BALANCED" ? "PRIMARY" : undefined}
+            onMoveToOther={assignmentMethod === "BALANCED" ? handleMoveToSecondary : undefined}
           />
 
           {/* Section 1B: Secondary teammates (CHỈ HIỆN KHI CHỌN BALANCED) */}
@@ -155,6 +189,8 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
               onRemoveTeammate={handleRemoveSecondaryTeammate}
               onOpenInviteModal={onOpenInviteModal}
               showInfoIcon={true}
+              badgeType="SECONDARY"
+              onMoveToOther={handleMoveToPrimary}
             />
           )}
 
@@ -165,8 +201,8 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
             onOpenPlanModal={onOpenPlanModal}
           />
 
-          {/* 🟡 METHOD: ROUND_ROBIN -> HIỆN THÊM 'Ignore activity status' */}
-          {assignmentMethod === "ROUND_ROBIN" && (
+          {/* Switch 'Ignore activity status' (áp dụng cho ROUND_ROBIN và BALANCED) */}
+          {(assignmentMethod === "ROUND_ROBIN" || assignmentMethod === "BALANCED") && (
             <div className="space-y-2 pt-2 border-t border-white/5">
               <h4 className="text-xs font-bold text-white">Ignore activity status</h4>
               <div className="flex items-center gap-3">
@@ -189,14 +225,15 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
 
           {/* SUB-CARDS THEO TỪNG THUẬT TOÁN */}
           <div className="space-y-4 pt-2">
-            {/* 🟣 METHOD: BALANCED -> Assignment Limit & Skill-based routing */}
-            {assignmentMethod === "BALANCED" && (
+            {/* Assignment Limit (Hỗ trợ cho cả ROUND_ROBIN và BALANCED) */}
+            {(assignmentMethod === "ROUND_ROBIN" || assignmentMethod === "BALANCED") && (
               <BalancedAssignmentLimitCard
                 maxAssignmentLimit={maxAssignmentLimit}
                 setMaxAssignmentLimit={setMaxAssignmentLimit}
                 skillRouting={skillRouting}
                 setSkillRouting={setSkillRouting}
                 onOpenPlanModal={onOpenPlanModal}
+                isBalanced={assignmentMethod === "BALANCED"}
               />
             )}
           </div>

@@ -127,22 +127,33 @@ public class TeamInboxService {
                 .isArchived(false)
                 .build();
         int order = 1;
-        TeamInboxMember creatorMember = TeamInboxMember.builder()
-                .tenantId(teamInbox.getTenantId())
-                .inbox(team)
-                .memberId(teamInbox.getUserId())
-                .isPrimary(true)
-                .roleInInbox(InboxRole.MANAGER)
-                .roundRobinOrder(order++)
-                .build();
-        team.getMembers().add(creatorMember);
+        Map<String, TeammateClientResponse> teammateMap = fetchTeammatesMap(teamInbox.getTenantId());
+        String creatorId = resolveToAgentId(teamInbox.getUserId(), teammateMap);
+        if ((creatorId == null || creatorId.isBlank()) && teamInbox.getMemberIds() != null && !teamInbox.getMemberIds().isEmpty()) {
+            creatorId = resolveToAgentId(teamInbox.getMemberIds().get(0), teammateMap);
+        }
+
+        Set<String> processedMemberIds = new HashSet<>();
+        if (creatorId != null && !creatorId.isBlank()) {
+            processedMemberIds.add(creatorId);
+            TeamInboxMember creatorMember = TeamInboxMember.builder()
+                    .tenantId(teamInbox.getTenantId())
+                    .inbox(team)
+                    .memberId(creatorId)
+                    .isPrimary(true)
+                    .roleInInbox(InboxRole.MANAGER)
+                    .roundRobinOrder(order++)
+                    .build();
+            team.getMembers().add(creatorMember);
+        }
 
         if (teamInbox.getMemberIds() != null && !teamInbox.getMemberIds().isEmpty()) {
-            for (String memberId : teamInbox.getMemberIds()) {
-                // Tránh thêm trùng người tạo nếu người tạo đã nằm trong mảng memberIds
-                if (memberId.equals(teamInbox.getUserId())) {
+            for (String rawMemberId : teamInbox.getMemberIds()) {
+                String memberId = resolveToAgentId(rawMemberId, teammateMap);
+                if (memberId == null || memberId.isBlank() || processedMemberIds.contains(memberId)) {
                     continue;
                 }
+                processedMemberIds.add(memberId);
                 TeamInboxMember member = TeamInboxMember.builder()
                         .tenantId(teamInbox.getTenantId())
                         .memberId(memberId)
@@ -155,10 +166,12 @@ public class TeamInboxService {
             }
         }
         if (teamInbox.getSecondaryMemberIds() != null && !teamInbox.getSecondaryMemberIds().isEmpty()) {
-            for (String memberId : teamInbox.getSecondaryMemberIds()) {
-                if (memberId.equals(teamInbox.getUserId())) {
+            for (String rawMemberId : teamInbox.getSecondaryMemberIds()) {
+                String memberId = resolveToAgentId(rawMemberId, teammateMap);
+                if (memberId == null || memberId.isBlank() || processedMemberIds.contains(memberId)) {
                     continue;
                 }
+                processedMemberIds.add(memberId);
                 TeamInboxMember member = TeamInboxMember.builder()
                         .tenantId(teamInbox.getTenantId())
                         .memberId(memberId)
@@ -291,6 +304,15 @@ public class TeamInboxService {
                 .collect(Collectors.toList());
     }
 
+    private String resolveToAgentId(String idOrUserId, Map<String, TeammateClientResponse> map) {
+        if (idOrUserId == null || idOrUserId.isBlank() || map == null) return idOrUserId;
+        TeammateClientResponse tm = map.get(idOrUserId);
+        if (tm != null && tm.getAgentId() != null && !tm.getAgentId().isBlank()) {
+            return tm.getAgentId();
+        }
+        return idOrUserId;
+    }
+
     private Map<String, TeammateClientResponse> fetchTeammatesMap(String tenantId) {
         Map<String, TeammateClientResponse> teammateMap = new HashMap<>();
         if (tenantId != null && !tenantId.isBlank()) {
@@ -333,8 +355,13 @@ public class TeamInboxService {
     @Transactional
     public TeamInboxDetailResponse updateInbox(String inboxId, String tenantId, UpdateTeamInboxRequest req) {
         TeamInbox inbox = teamInboxRepository.findById(inboxId)
-                .filter(found -> tenantId != null && tenantId.equals(found.getTenantId()))
                 .orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST));
+
+        if (tenantId != null && !tenantId.isBlank() && inbox.getTenantId() != null && !inbox.getTenantId().isBlank()) {
+            if (!tenantId.equals(inbox.getTenantId())) {
+                throw new AppException(ErrorCode.INVALID_REQUEST);
+            }
+        }
 
         if (req.getAssignmentMethod() != null) {
             inbox.setAssignmentMethod(req.getAssignmentMethod());
@@ -371,8 +398,105 @@ public class TeamInboxService {
 
         applyOfficeHours(inbox, req);
 
+        if (req.getMemberIds() != null || req.getSecondaryMemberIds() != null || req.getManagerId() != null) {
+            syncInboxMembers(inbox, req);
+        }
+
         TeamInbox saved = teamInboxRepository.save(inbox);
         return mapToDetailResponse(saved);
+    }
+
+    private void syncInboxMembers(TeamInbox inbox, UpdateTeamInboxRequest req) {
+        Map<String, TeammateClientResponse> teammateMap = fetchTeammatesMap(inbox.getTenantId());
+        List<String> primaryIds = req.getMemberIds() != null ? new ArrayList<>(req.getMemberIds()) : new ArrayList<>();
+        List<String> secondaryIds = req.getSecondaryMemberIds() != null ? new ArrayList<>(req.getSecondaryMemberIds()) : new ArrayList<>();
+        String managerId = resolveToAgentId(req.getManagerId(), teammateMap);
+
+        boolean isBalanced = inbox.getAssignmentMethod() == AssignmentMethod.BALANCED;
+        // Nếu không phải BALANCED (ví dụ ROUND_ROBIN hoặc MANUAL), gộp tất cả secondary vào primary
+        if (!isBalanced && !secondaryIds.isEmpty()) {
+            for (String sId : secondaryIds) {
+                if (!primaryIds.contains(sId)) {
+                    primaryIds.add(sId);
+                }
+            }
+            secondaryIds = new ArrayList<>();
+        }
+
+        // Nếu managerId chưa nằm trong primaryIds hoặc secondaryIds, ưu tiên đưa vào primary
+        if (managerId != null && !managerId.isBlank() && !primaryIds.contains(managerId) && !secondaryIds.contains(managerId)) {
+            primaryIds.add(0, managerId);
+        }
+
+        if (inbox.getMembers() == null) {
+            inbox.setMembers(new ArrayList<>());
+        }
+
+        // Map existing members theo memberId để tái sử dụng, tránh lỗi UniqueConstraint do INSERT trước DELETE
+        Map<String, TeamInboxMember> existingMemberMap = new HashMap<>();
+        for (TeamInboxMember m : inbox.getMembers()) {
+            if (m.getMemberId() != null) {
+                existingMemberMap.put(m.getMemberId(), m);
+            }
+        }
+
+        int order = 1;
+        Set<String> desiredMemberIds = new HashSet<>();
+
+        // 1. Cập nhật hoặc thêm mới primary teammates
+        for (String rawMId : primaryIds) {
+            String mId = resolveToAgentId(rawMId, teammateMap);
+            if (mId == null || mId.isBlank() || desiredMemberIds.contains(mId)) continue;
+            desiredMemberIds.add(mId);
+
+            boolean isManager = mId.equals(managerId);
+            TeamInboxMember existing = existingMemberMap.get(mId);
+            if (existing != null) {
+                existing.setPrimary(true);
+                existing.setRoleInInbox(isManager ? InboxRole.MANAGER : InboxRole.AGENT);
+                existing.setRoundRobinOrder(order++);
+            } else {
+                TeamInboxMember newMember = TeamInboxMember.builder()
+                        .tenantId(inbox.getTenantId())
+                        .memberId(mId)
+                        .inbox(inbox)
+                        .isPrimary(true)
+                        .roleInInbox(isManager ? InboxRole.MANAGER : InboxRole.AGENT)
+                        .roundRobinOrder(order++)
+                        .build();
+                inbox.addMember(newMember);
+            }
+        }
+
+        // 2. Cập nhật hoặc thêm mới secondary teammates (chỉ khi là BALANCED)
+        if (isBalanced) {
+            for (String rawMId : secondaryIds) {
+                String mId = resolveToAgentId(rawMId, teammateMap);
+                if (mId == null || mId.isBlank() || desiredMemberIds.contains(mId)) continue;
+                desiredMemberIds.add(mId);
+
+                boolean isManager = mId.equals(managerId);
+                TeamInboxMember existing = existingMemberMap.get(mId);
+                if (existing != null) {
+                    existing.setPrimary(false);
+                    existing.setRoleInInbox(isManager ? InboxRole.MANAGER : InboxRole.AGENT);
+                    existing.setRoundRobinOrder(order++);
+                } else {
+                    TeamInboxMember newMember = TeamInboxMember.builder()
+                            .tenantId(inbox.getTenantId())
+                            .memberId(mId)
+                            .inbox(inbox)
+                            .isPrimary(false)
+                            .roleInInbox(isManager ? InboxRole.MANAGER : InboxRole.AGENT)
+                            .roundRobinOrder(order++)
+                            .build();
+                    inbox.addMember(newMember);
+                }
+            }
+        }
+
+        // 3. Xóa các member cũ không còn nằm trong danh sách desired
+        inbox.getMembers().removeIf(m -> !desiredMemberIds.contains(m.getMemberId()));
     }
 
     private void applyOfficeHours(TeamInbox inbox, UpdateTeamInboxRequest req) {
@@ -405,6 +529,35 @@ public class TeamInboxService {
         return list.stream()
                 .map(this::mapToDetailResponse)
                 .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<TeamInboxDetailResponse> getDetailedInboxesByTenantIdPaged(
+            String tenantId, String query, int page, int size) {
+        org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(
+                Math.max(0, page),
+                size > 0 ? size : 10,
+                org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt")
+        );
+        org.springframework.data.domain.Page<TeamInbox> pageResult = teamInboxRepository.findByTenantIdAndQuery(
+                tenantId,
+                query != null && !query.isBlank() ? query.trim() : null,
+                pageable
+        );
+
+        List<TeamInboxDetailResponse> content = pageResult.getContent().stream()
+                .map(this::mapToDetailResponse)
+                .collect(Collectors.toList());
+
+        return PageResponse.<TeamInboxDetailResponse>builder()
+                .items(content)
+                .totalItems(pageResult.getTotalElements())
+                .page(pageResult.getNumber())
+                .size(pageResult.getSize())
+                .totalPages(pageResult.getTotalPages())
+                .hasNext(pageResult.hasNext())
+                .hasPrevious(pageResult.hasPrevious())
+                .build();
     }
 
 
@@ -480,6 +633,22 @@ public class TeamInboxService {
 
     private TeamInboxDetailResponse mapToDetailResponse(TeamInbox inbox) {
         List<TeamInboxMemberResponse> memberResponses = getMembersByInboxId(inbox.getId(), null);
+
+        boolean isBalanced = inbox.getAssignmentMethod() == AssignmentMethod.BALANCED;
+        if (!isBalanced) {
+            // Với MANUAL hoặc ROUND_ROBIN, tất cả thành viên trong inbox đều là Primary
+            memberResponses = memberResponses.stream()
+                    .map(m -> m.toBuilder().isPrimary(true).build())
+                    .collect(Collectors.toList());
+        } else {
+            // Với BALANCED, nếu toàn bộ member đều có isPrimary == false (legacy data)
+            boolean hasPrimary = memberResponses.stream().anyMatch(TeamInboxMemberResponse::isPrimary);
+            if (!hasPrimary && !memberResponses.isEmpty()) {
+                memberResponses = memberResponses.stream()
+                        .map(m -> m.toBuilder().isPrimary(true).build())
+                        .collect(Collectors.toList());
+            }
+        }
 
         return TeamInboxDetailResponse.builder()
                 .id(inbox.getId())
