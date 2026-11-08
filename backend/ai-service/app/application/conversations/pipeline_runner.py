@@ -35,6 +35,7 @@ from app.domain.pipeline.contracts import (
 from seed_data.confidence_thresholds import CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE
 from seed_data.tools_mock import ROUTER_EXAMPLES, TOOL_MOCK_DATA
 from app.application.conversations.escalation_service import ask_clarification, handoff
+from app.application.conversations.runtime_routing import ensure_mode_ownership
 from app.application import deployment_control
 from app.domain.deployment import DeploymentMode, RuntimeDeploymentContext
 from app.application.conversations.models import TaskOutcome
@@ -349,28 +350,30 @@ async def run_pipeline(
         )
         return
 
-    # Re-check immediately before delivery so an emergency OFF takes effect for
-    # turns that were already being generated when an administrator disabled AI.
     current_mode = await deployment_control.resolve_mode(
         tenant_id, bot_version.id, deployment.channel_type, deployment.channel_id
     )
-    if current_mode == DeploymentMode.OFF:
-        logger.info("delivery suppressed by kill switch turn_id=%s", turn_id)
-        await conversation_state_store.update_turn(
+    latest_conversation = await external_services.get_conversation(conversation_id, str(tenant_id))
+    latest_data = latest_conversation.get("data") or {}
+    if current_mode is not deployment.mode:
+        if current_mode is not DeploymentMode.LIVE:
+            await ensure_mode_ownership(conversation_id, latest_data, current_mode)
+        logger.info(
+            "delivery suppressed after deployment mode changed turn_id=%s from=%s to=%s",
             turn_id,
-            tenant_id,
-            TurnPatch(status=TurnStatus.CANCELLED, ended_at=_now()),
+            deployment.mode.value,
+            current_mode.value,
+        )
+        await conversation_state_store.update_turn(
+            turn_id, tenant_id, TurnPatch(status=TurnStatus.CANCELLED, ended_at=_now())
         )
         return
-    # A human may have taken ownership while the model was generating. Re-read
-    # the conversation immediately before delivery and suppress stale AI output.
-    latest_conversation = await external_services.get_conversation(conversation_id, str(tenant_id))
-    latest_status = (latest_conversation.get("data") or {}).get("status")
-    required_status = "BOT_HANDLED" if deployment.customer_visible else "AGENT_HANDLED"
-    if latest_status != required_status:
+    if not await ensure_mode_ownership(conversation_id, latest_data, current_mode):
         logger.info(
-            "delivery suppressed after ownership changed turn_id=%s status=%s",
-            turn_id, latest_status,
+            "delivery suppressed by runtime routing turn_id=%s mode=%s status=%s",
+            turn_id,
+            current_mode.value,
+            latest_data.get("status"),
         )
         await conversation_state_store.update_turn(
             turn_id, tenant_id, TurnPatch(status=TurnStatus.CANCELLED, ended_at=_now())

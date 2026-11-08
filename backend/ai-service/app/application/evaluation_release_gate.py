@@ -18,6 +18,29 @@ from app.infrastructure.persistence import knowledge_generation_store, test_lab_
 
 QUALITY_MIN_PASS_RATE = 0.9
 
+_SNAPSHOT_FIELDS: tuple[tuple[str, str], ...] = (
+    ("prompt_version_id", "Instructions"),
+    ("policy_version_id", "Policies"),
+    ("knowledge_generation_id", "Knowledge"),
+    ("embedding_profile_id", "Embedding settings"),
+    ("model_profile_id", "AI model"),
+    ("system_prompt_version", "System prompt"),
+)
+
+
+def _snapshot_changes(
+    evaluated: GoldenSuiteSnapshot | None,
+    active: GoldenSuiteSnapshot,
+) -> list[str]:
+    """Return release-affecting changes, ignoring display-only source titles."""
+    if evaluated is None:
+        return ["Evaluation snapshot"]
+    return [
+        label
+        for field, label in _SNAPSHOT_FIELDS
+        if getattr(evaluated, field) != getattr(active, field)
+    ]
+
 
 async def _active_snapshot(tenant_id: UUID) -> GoldenSuiteSnapshot:
     bot, generation = await asyncio.gather(
@@ -87,7 +110,8 @@ async def status(tenant_id: UUID, bot_version_id: UUID) -> dict[str, object]:
         if latest and baseline and latest.status is GoldenSuiteRunStatus.COMPLETED
         else None
     )
-    snapshot_matches_active = bool(latest and latest.snapshot == active_snapshot)
+    snapshot_changes = _snapshot_changes(latest.snapshot if latest else None, active_snapshot)
+    snapshot_matches_active = bool(latest and not snapshot_changes)
     latest_release_case_ids = (
         {
             item.golden_case_id for item in latest.results
@@ -110,7 +134,7 @@ async def status(tenant_id: UUID, bot_version_id: UUID) -> dict[str, object]:
             violations.extend(regression.violations)
         if not snapshot_matches_active:
             violations.append(
-                "Latest evaluation snapshot does not match the active Prompt, Policy, Knowledge, or model configuration"
+                f'{", ".join(snapshot_changes)} changed after the latest evaluation; run the saved questions again'
             )
         if not case_set_matches_current:
             violations.append(
@@ -147,6 +171,7 @@ async def status(tenant_id: UUID, bot_version_id: UUID) -> dict[str, object]:
         "baseline_approved_at": baseline.approved_at if baseline else None,
         "regression": regression,
         "snapshot_matches_active": snapshot_matches_active,
+        "snapshot_changes": snapshot_changes,
         "case_set_matches_current": case_set_matches_current,
         "gate_violations": violations,
     }

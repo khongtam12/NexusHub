@@ -66,3 +66,39 @@ class KnowledgeGenerationPageResponse(BaseModel):
     items: list[KnowledgeIndexGenerationResponse]
     next_cursor: str | None = Field(default=None, alias="nextCursor")
     has_more: bool = Field(alias="hasMore")
+
+
+class KnowledgeSyncStatusResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    generation_id: UUID | None = Field(default=None, alias="generationId")
+    source_count: int = Field(alias="sourceCount")
+    expected_source_count: int = Field(alias="expectedSourceCount")
+    ready_source_count: int = Field(alias="readySourceCount")
+    freshness_verified: bool = Field(alias="freshnessVerified")
+    missing_source_ids: list[str] = Field(default_factory=list, alias="missingSourceIds")
+    stale_source_ids: list[str] = Field(default_factory=list, alias="staleSourceIds")
+    metadata_backfill_source_ids: list[str] = Field(
+        default_factory=list, alias="metadataBackfillSourceIds"
+    )
+    unexpected_document_ids: list[str] = Field(
+        default_factory=list, alias="unexpectedDocumentIds"
+    )
+    duplicate_source_groups: list[list[str]] = Field(
+        default_factory=list, alias="duplicateSourceGroups"
+    )
+    activated_at: datetime | None = Field(default=None, alias="activatedAt")
+
+
+class KnowledgeSyncFailureResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    source_id: str = Field(alias="sourceId")
+    reason: str
+
+
+class KnowledgeReconciliationResponse(BaseModel):
+    attempted: int
+    succeeded: int
+    failures: list[KnowledgeSyncFailureResponse] = Field(default_factory=list)
+    status: KnowledgeSyncStatusResponse

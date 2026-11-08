@@ -61,6 +61,13 @@ public class SourceSyncRunner {
         try {
             String firstPageError = connector.sync(runId, tenantId, userId, source, counters);
             finishOk(runId, counters, source, firstPageError);
+        } catch (OutOfMemoryError error) {
+            String message = "PDF processing exceeded the available memory; retry after reducing large embedded images";
+            log.error("Sync run {} exhausted the Java heap", runId, error);
+            // Error is not an Exception. Without this branch the run remains
+            // RUNNING and a new source remains UNVERIFIED forever.
+            runService.finish(runId, counters, SourceSyncRunStatus.FAILED, message);
+            markSource(source, SourceSyncStatus.BROKEN, message);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             runService.finish(runId, counters, SourceSyncRunStatus.FAILED, "Bị ngắt giữa chừng");

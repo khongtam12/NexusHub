@@ -6,6 +6,7 @@ import { Button, Skeleton, Table, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { ArrowLeftOutlined, LinkOutlined } from "@ant-design/icons";
 import { formatServerTime } from "@/lib/datetime";
+import { usePermissions } from "@/hooks/use-permissions";
 import { knowledgeContentService, type ContentSummaryResponse } from "@/services/knowledge-content.service";
 import { knowledgeSourceService, type ConnectorKind, type SourceResponse } from "@/services/knowledge-source.service";
 import { SourceSyncRunsPanel } from "./components/source-sync-runs-panel";
@@ -17,12 +18,19 @@ const CONNECTOR_LABELS: Record<ConnectorKind, string> = {
 };
 
 const STATUS_COLORS: Record<string, string> = { DRAFT: "default", PUBLISHED: "green", ARCHIVED: "red" };
+const SOURCE_STATUS_LABELS: Record<SourceResponse["syncStatus"], string> = {
+  ACTIVE: "Up to date",
+  BROKEN: "Needs attention",
+  UNVERIFIED: "Not checked yet",
+};
 
 const PAGE_SIZE = 20;
 
 export function SourceDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const { hasPermission } = usePermissions();
+  const canManage = hasPermission("knowledge:manage_sources");
 
   const [source, setSource] = useState<SourceResponse | null>(null);
   const [isLoadingSource, setIsLoadingSource] = useState(true);
@@ -69,7 +77,7 @@ export function SourceDetailPage() {
   }, [params.id, page, changedOnly]);
 
   useEffect(() => {
-    loadContents();
+    queueMicrotask(() => void loadContents());
   }, [loadContents]);
 
   const columns: ColumnsType<ContentSummaryResponse> = [
@@ -158,10 +166,12 @@ export function SourceDetailPage() {
         <Tag>{CONNECTOR_LABELS[source.connectorKind]}</Tag>
         {source.syncStatus === "BROKEN" && source.lastError ? (
           <Tooltip title={source.lastError}>
-            <Tag color="red">BROKEN</Tag>
+            <Tag color="red">{SOURCE_STATUS_LABELS[source.syncStatus]}</Tag>
           </Tooltip>
         ) : (
-          <Tag color={source.syncStatus === "ACTIVE" ? "green" : "default"}>{source.syncStatus}</Tag>
+          <Tag color={source.syncStatus === "ACTIVE" ? "green" : "default"}>
+            {SOURCE_STATUS_LABELS[source.syncStatus]}
+          </Tag>
         )}
         {source.pendingChangeCount > 0 && (
           <Tooltip title="Site nguồn đã đổi ở những trang này, nhưng đang PUBLISHED nên hệ thống không tự ghi đè. Bấm để lọc.">
@@ -181,8 +191,11 @@ export function SourceDetailPage() {
       </div>
 
       <section className="mb-6">
-        <h2 className="mb-2 text-sm font-medium text-slate-300">Sync history</h2>
-        <SourceSyncRunsPanel sourceId={source.id} />
+        <h2 className="mb-1 text-sm font-medium text-slate-200">Content update history</h2>
+        <p className="mb-3 text-xs text-slate-500">
+          See when this source was checked and whether new content was copied into Knowledge.
+        </p>
+        <SourceSyncRunsPanel sourceId={source.id} sourceName={source.name} canSync={canManage} />
       </section>
 
       <section>

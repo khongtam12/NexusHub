@@ -3,6 +3,7 @@ package iuh.fit.channelservice.dto.request;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -38,6 +39,9 @@ public class SaveMessageRequest {
 
     @JsonProperty("channel_message_id")
     private String channelMessageId;
+
+    @JsonProperty("sent_at")
+    private Instant sentAt;
 
     @JsonProperty("payload")
     private Map<String, Object> payload;

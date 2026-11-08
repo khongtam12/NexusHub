@@ -166,6 +166,7 @@ class FacebookServiceTest {
         assertThat(request.getDirection()).isEqualTo("INBOUND");
         assertThat(request.getContent()).isEqualTo("Xin chào");
         assertThat(request.getChannelMessageId()).isEqualTo("facebook:fb-1:mid-1");
+        assertThat(request.getSentAt()).isEqualTo(java.time.Instant.ofEpochMilli(1791120000000L));
         assertThat(request.getPayload())
                 .containsEntry("source", "facebook_messenger")
                 .containsEntry("channelId", "fb-1")

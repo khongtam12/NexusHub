@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { messageService, Message, Attachment } from "@/services/message.service";
+import { messageService, Message, Attachment, resolveMessageTimestamp } from "@/services/message.service";
 import { storageService } from "@/services/storage.service";
 import { CardChannel } from "../types/inbox.types";
 import { formatTimestamp } from "../utils/inbox-helpers";
@@ -206,7 +206,7 @@ export function useInboxMessages({
                   ? undefined
                   : att.file_name,
                 senderName: msg.sender_name || (msg.sender_type === "CUSTOMER" ? "Customer" : "Agent"),
-                sentAt: formatTimestamp(msg.sent_at),
+                sentAt: formatTimestamp(resolveMessageTimestamp(msg.sent_at, msg.created_at)),
               });
             }
           }

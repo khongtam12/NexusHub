@@ -521,6 +521,9 @@ public class FacebookService {
                 .messageType(!attachments.isEmpty() ? "MEDIA" : "TEXT")
                 .content(resolveContent(event.getMessage()))
                 .channelMessageId(channelMessageId)
+                .sentAt(event.getTimestamp() != null
+                        ? Instant.ofEpochMilli(event.getTimestamp())
+                        : Instant.now())
                 .payload(payload)
                 .reply(null)
                 .attachments(attachments)

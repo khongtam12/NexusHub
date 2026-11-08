@@ -3,6 +3,7 @@ package mongo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -38,6 +39,25 @@ func (r *messageRepository) Create(ctx context.Context, msg *domain.Message) err
 
 const OutboxIndexName = "idx_outbox_pending"
 const ChannelMessageUniqueIndexName = "uq_tenant_channel_message"
+const ConversationCreatedAtIndexName = "idx_conversation_created_at"
+
+// EnsureMessageQueryIndexes creates indexes required by the customer portal and
+// agent inbox history queries. Keep this separate from the outbox indexes: an
+// outbox migration failure must not prevent the message history index from
+// being created.
+func (r *messageRepository) EnsureMessageQueryIndexes(ctx context.Context) error {
+	_, err := r.collection.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{
+			{Key: "conversation_id", Value: 1},
+			{Key: "created_at", Value: -1},
+		},
+		Options: options.Index().SetName(ConversationCreatedAtIndexName),
+	})
+	if err != nil {
+		return fmt.Errorf("create %s index: %w", ConversationCreatedAtIndexName, err)
+	}
+	return nil
+}
 
 func (r *messageRepository) EnsureOutboxIndex(ctx context.Context) error {
 	_, err := r.collection.Indexes().CreateMany(ctx, []mongo.IndexModel{{
@@ -143,13 +163,13 @@ func (r *messageRepository) GetByConversationID(ctx context.Context, conversatio
 
 	cursor, err := r.collection.Find(ctx, filter, opts)
 	if err != nil {
-		return nil, false, err
+		return nil, false, fmt.Errorf("find messages for conversation %s: %w", conversationID, err)
 	}
 	defer cursor.Close(ctx)
 
 	var messages []*domain.Message
 	if err := cursor.All(ctx, &messages); err != nil {
-		return nil, false, err
+		return nil, false, fmt.Errorf("decode messages for conversation %s: %w", conversationID, err)
 	}
 
 	hasMore := false

@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 
 @Getter
 @Setter
@@ -16,6 +17,10 @@ import java.time.LocalDateTime;
         @Index(name = "idx_ksource_next_sync", columnList = "next_sync_at"),
         @Index(name = "idx_ksource_tenant_last_synced", columnList = "tenant_id,last_synced_at,id"),
         @Index(name = "idx_ksource_tenant_status", columnList = "tenant_id,sync_status")
+}, uniqueConstraints = {
+        @UniqueConstraint(
+                name = "uq_ksource_tenant_kind_normalized_name",
+                columnNames = {"tenant_id", "connector_kind", "normalized_name"})
 })
 public class KnowledgeSource {
     @Id
@@ -31,6 +36,9 @@ public class KnowledgeSource {
 
     @Column(nullable = false)
     private String name;
+
+    @Column(name = "normalized_name", nullable = false, length = 320)
+    private String normalizedName;
 
 
     @Column(nullable = false, columnDefinition = "TEXT")
@@ -88,5 +96,15 @@ public class KnowledgeSource {
     @PrePersist
     protected void onCreate() {
         this.createdAt = LocalDateTime.now();
+        if (this.normalizedName == null) {
+            this.normalizedName = normalizeName(this.name);
+        }
+    }
+
+    public static String normalizeName(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 }

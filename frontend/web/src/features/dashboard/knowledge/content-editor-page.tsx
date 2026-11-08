@@ -119,6 +119,7 @@ export function ContentEditorPage() {
       setContent(data);
       setTitle(data.title);
       setBody(data.body);
+      setPdfViewTab("original");
     } catch {
       toast.error("Content not found");
       router.push("/dashboard/knowledge/contents");

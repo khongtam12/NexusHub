@@ -35,6 +35,7 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import java.util.HashMap;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -54,6 +55,7 @@ class ChatInboundPipelineTest {
 
     private static final String CHANNEL_ID = "channel-1";
     private static final String TENANT_ID = "tenant-1";
+    private static final Instant SENT_AT = Instant.parse("2026-11-08T02:54:36Z");
 
     @Mock
     private ContactClient contactClient;
@@ -114,6 +116,7 @@ class ChatInboundPipelineTest {
                 .participant(participant())
                 .externalChatId("777")
                 .platformRef("777:10")
+                .sentAt(SENT_AT)
                 .fallbackContent("[Image]");
     }
 
@@ -157,6 +160,7 @@ class ChatInboundPipelineTest {
         assertThat(saved.getMessageType()).isEqualTo("TEXT");
         assertThat(saved.getContent()).isEqualTo("chào shop");
         assertThat(saved.getChannelMessageId()).isEqualTo("telegram:channel-1:777:10");
+        assertThat(saved.getSentAt()).isEqualTo(SENT_AT);
         assertThat(saved.getPayload()).containsEntry("source", "telegram");
         assertThat(saved.getAttachments()).isNull();
         assertThat(saved.getReply()).isNull();

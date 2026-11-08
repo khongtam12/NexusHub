@@ -10,6 +10,7 @@ import { TestLabHeader } from "./test-lab-header";
 import { GoldenSuiteView } from "./golden-suite-view";
 import { TestLabRunHistory } from "./test-lab-run-history";
 import { TestLabEvaluationInspector } from "./test-lab-evaluation-inspector";
+import { TestLabCopyButton } from "./test-lab-copy-button";
 import {
   finAiKnowledgeGenerationService,
   type KnowledgeGeneration,
@@ -603,13 +604,15 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
                   ? activeRun.request.messages
                   : activeRun ? [{ role: "USER" as const, content: activeRun.request.question }] : []
                 ).map((message, index) => message.role === "USER" ? (
-                  <div key={`${message.role}-${index}`} className="ml-auto max-w-[85%] rounded-2xl bg-[#DCE6F2] px-4 py-2.5 text-xs font-medium text-[#0B0D12]">
-                    {message.content}
+                  <div key={`${message.role}-${index}`} className="group relative ml-auto max-w-[85%] select-text rounded-2xl bg-[#DCE6F2] px-4 py-2.5 pr-11 text-xs font-medium text-[#0B0D12]">
+                    <span className="whitespace-pre-wrap">{message.content}</span>
+                    <TestLabCopyButton text={message.content} className="absolute right-2 top-2" />
                   </div>
                 ) : (
-                  <div key={`${message.role}-${index}`} className="max-w-[90%] rounded-2xl border border-[#242A35] bg-[#141820] p-4 text-xs leading-relaxed text-[#F5F6F8]">
+                  <div key={`${message.role}-${index}`} className="group relative max-w-[90%] select-text rounded-2xl border border-[#242A35] bg-[#141820] p-4 pr-12 text-xs leading-relaxed text-[#F5F6F8]">
                     <div className="mb-1 text-[10px] font-semibold text-[#8B93A1]">Fin AI · Previous turn</div>
-                    {message.content}
+                    <div className="whitespace-pre-wrap">{message.content}</div>
+                    <TestLabCopyButton text={message.content} className="absolute right-2 top-2" />
                   </div>
                 ))}
 
@@ -622,8 +625,12 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
                         {result.outcome}
                       </span>
                     </div>
-                    <div className="whitespace-pre-wrap rounded-2xl border border-[#242A35] bg-[#141820] p-4 text-xs leading-relaxed text-[#F5F6F8]">
+                    <div className="group relative select-text whitespace-pre-wrap rounded-2xl border border-[#242A35] bg-[#141820] p-4 pr-12 text-xs leading-relaxed text-[#F5F6F8]">
                       {result.answer || result.reason || "Agent did not produce an answer."}
+                      <TestLabCopyButton
+                        text={result.answer || result.reason || "Agent did not produce an answer."}
+                        className="absolute right-2 top-2"
+                      />
                     </div>
                     <KnowledgeMediaGallery
                       media={(result.media ?? []).map((item) => ({
@@ -640,8 +647,9 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
 
                 {pendingQuestion ? (
                   <>
-                    <div className="ml-auto max-w-[85%] rounded-2xl bg-[#DCE6F2] px-4 py-2.5 text-xs font-medium text-[#0B0D12]">
-                      {pendingQuestion}
+                    <div className="group relative ml-auto max-w-[85%] select-text rounded-2xl bg-[#DCE6F2] px-4 py-2.5 pr-11 text-xs font-medium text-[#0B0D12]">
+                      <span className="whitespace-pre-wrap">{pendingQuestion}</span>
+                      <TestLabCopyButton text={pendingQuestion} className="absolute right-2 top-2" />
                     </div>
                     <div className="max-w-[90%]" role="status" aria-live="polite">
                       <div className="mb-2 flex items-center gap-2 text-[11px] text-[#8B93A1]">

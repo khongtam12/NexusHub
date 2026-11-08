@@ -98,7 +98,7 @@ public class KnowledgeContentService {
                 .effectiveTo(request.getEffectiveTo())
                 .authorId(userId)
                 .build();
-        return mapper.toContentResponse(contentRepository.save(content));
+        return toEnrichedContentResponse(contentRepository.save(content));
     }
 
     @Transactional
@@ -114,7 +114,7 @@ public class KnowledgeContentService {
                 .source(ContentSource.AGENT_ANSWER_PROMOTED)
                 .reviewStatus(ReviewStatus.PENDING_REVIEW)
                 .build();
-        return mapper.toContentResponse(contentRepository.save(content));
+        return toEnrichedContentResponse(contentRepository.save(content));
     }
 
     @Transactional(readOnly = true)
@@ -128,7 +128,7 @@ public class KnowledgeContentService {
     @Transactional(readOnly = true)
     public ContentResponse getContent(String tenantId, String id) {
         KnowledgeContent content = requireContent(tenantId, id);
-        ContentResponse response = mapper.toContentResponse(content);
+        ContentResponse response = toEnrichedContentResponse(content);
         response.setAttachments(mediaMirrorService.listAttachments(content.getId()));
         return response;
     }
@@ -161,7 +161,7 @@ public class KnowledgeContentService {
             publishChangedEvent(saved, ContentChangedAction.PUBLISHED);
         }
 
-        return mapper.toContentResponse(saved);
+        return toEnrichedContentResponse(saved);
     }
 
     @Transactional
@@ -236,7 +236,7 @@ public class KnowledgeContentService {
             publishChangedEvent(saved, ContentChangedAction.PUBLISHED);
         }
 
-        return mapper.toContentResponse(saved);
+        return toEnrichedContentResponse(saved);
     }
 
     @Transactional
@@ -266,7 +266,7 @@ public class KnowledgeContentService {
         saveVersionSnapshot(saved, VersionTrigger.PUBLISH, userId);
 
         publishChangedEvent(saved, ContentChangedAction.PUBLISHED);
-        return mapper.toContentResponse(saved);
+        return toEnrichedContentResponse(saved);
     }
 
     @Transactional
@@ -295,7 +295,7 @@ public class KnowledgeContentService {
         saveVersionSnapshot(saved, VersionTrigger.PUBLISH, userId);
 
         publishChangedEvent(saved, ContentChangedAction.PUBLISHED);
-        return mapper.toContentResponse(saved);
+        return toEnrichedContentResponse(saved);
     }
 
     @Transactional
@@ -307,7 +307,7 @@ public class KnowledgeContentService {
         content.setStatus(ContentStatus.ARCHIVED);
         KnowledgeContent saved = contentRepository.save(content);
         publishChangedEvent(saved, ContentChangedAction.ARCHIVED);
-        return mapper.toContentResponse(saved);
+        return toEnrichedContentResponse(saved);
     }
 
     @Transactional
@@ -358,7 +358,7 @@ public class KnowledgeContentService {
     public ContentResponse changeFolder(String tenantId, String id, String folderId) {
         KnowledgeContent content = requireContent(tenantId, id);
         content.setFolder(folderReference(folderId));
-        return mapper.toContentResponse(contentRepository.save(content));
+        return toEnrichedContentResponse(contentRepository.save(content));
     }
 
     private static final Set<String> SEARCH_SORT_WHITELIST = Set.of("updatedAt", "createdAt", "title", "publishedAt");
@@ -399,6 +399,17 @@ public class KnowledgeContentService {
                     return dto;
                 })
                 .toList();
+    }
+
+    private ContentResponse toEnrichedContentResponse(KnowledgeContent content) {
+        ContentResponse response = mapper.toContentResponse(content);
+        String sourceId = content.getSourceId();
+        if (sourceId != null && !sourceId.isBlank()) {
+            sourceRepository.findByIdAndTenantId(sourceId, content.getTenantId())
+                    .map(KnowledgeSource::getConnectorKind)
+                    .ifPresent(response::setConnectorKind);
+        }
+        return response;
     }
 
     private Specification<KnowledgeContent> buildSearchSpec(String tenantId, String q, ContentType type,
@@ -512,17 +523,17 @@ public class KnowledgeContentService {
                 .effectiveTo(source.getEffectiveTo())
                 .authorId(userId)
                 .build();
-        return mapper.toContentResponse(contentRepository.save(translation));
+        return toEnrichedContentResponse(contentRepository.save(translation));
     }
 
     @Transactional(readOnly = true)
     public List<ContentResponse> listTranslations(String tenantId, String contentId) {
         KnowledgeContent content = requireContent(tenantId, contentId);
         if (content.getTranslationGroupId() == null) {
-            return List.of(mapper.toContentResponse(content));
+            return List.of(toEnrichedContentResponse(content));
         }
         return contentRepository.findByTenantIdAndTranslationGroupId(tenantId, content.getTranslationGroupId())
-                .stream().map(mapper::toContentResponse).toList();
+                .stream().map(this::toEnrichedContentResponse).toList();
     }
 
     private KnowledgeContent requireContent(String tenantId, String id) {

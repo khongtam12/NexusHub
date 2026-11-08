@@ -128,6 +128,7 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.GET, "/api/v1/fin-ai/traces/**", "automation:view_quality"),
             rule(HttpMethod.GET, "/api/v1/fin-ai/release/**", "automation:release_agent"),
             rule(HttpMethod.PUT, "/api/v1/fin-ai/deployment", "automation:release_agent"),
+            rule(HttpMethod.POST, "/api/v1/fin-ai/knowledge-generations/resync", "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/knowledge-generations/{generationId}/activate", "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/prompt-versions/{versionId}/publish", "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/prompt-versions/{versionId}/rollback", "automation:release_agent"),

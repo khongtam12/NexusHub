@@ -25,6 +25,12 @@ public interface KnowledgeSourceRepository extends JpaRepository<KnowledgeSource
 
     Optional<KnowledgeSource> findByIdAndTenantId(String id, String tenantId);
 
+    boolean existsByTenantIdAndConnectorKindAndNormalizedName(
+            String tenantId, ConnectorKind connectorKind, String normalizedName);
+
+    boolean existsByTenantIdAndConnectorKindAndNormalizedNameAndIdNot(
+            String tenantId, ConnectorKind connectorKind, String normalizedName, String id);
+
     List<KnowledgeSource> findByTenantIdAndConnectorKind(String tenantId, ConnectorKind connectorKind);
 
     List<KnowledgeSource> findByTenantIdAndFolderIdIn(String tenantId, List<String> folderIds);

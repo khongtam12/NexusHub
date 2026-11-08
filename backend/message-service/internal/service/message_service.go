@@ -34,6 +34,7 @@ func (s *messageService) GetConversationMessagesByContact(ctx context.Context, c
 	if err != nil {
 		return nil, err
 	}
+	normalizeLegacyMessageTimestamps(messages)
 
 	nextCursor := ""
 	if hasMore && len(messages) > 0 {
@@ -49,11 +50,19 @@ func (s *messageService) GetConversationMessagesByContact(ctx context.Context, c
 }
 
 func (s *messageService) FindByChannelMessageID(ctx context.Context, tenantID string, channelMessageID string) (*domain.Message, error) {
-	return s.messageRepo.FindByChannelMessageID(ctx, tenantID, channelMessageID)
+	message, err := s.messageRepo.FindByChannelMessageID(ctx, tenantID, channelMessageID)
+	if err == nil {
+		normalizeLegacyMessageTimestamp(message)
+	}
+	return message, err
 }
 
 func (s *messageService) FindByID(ctx context.Context, messageID string) (*domain.Message, error) {
-	return s.messageRepo.FindByID(ctx, messageID)
+	message, err := s.messageRepo.FindByID(ctx, messageID)
+	if err == nil {
+		normalizeLegacyMessageTimestamp(message)
+	}
+	return message, err
 }
 
 func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (*domain.Message, error) {
@@ -78,10 +87,12 @@ func (s *messageService) SendMessage(ctx context.Context, msg *domain.Message) (
 			return existing, nil
 		}
 	}
-	// Preserve the original email timestamp for inbound customer messages.
-	// Outbound agent/bot messages should use the actual send time.
+	// Preserve a source timestamp only when the inbound adapter actually supplied
+	// one. Widget and some social-channel events do not include sent_at; keeping
+	// Go's zero time here would persist year 0001 and render as 01/01 in the UI.
 	preserveInboundReceivedAt := msg.Direction == domain.DirectionInbound &&
-		msg.SenderType == domain.SenderCustomer
+		msg.SenderType == domain.SenderCustomer &&
+		!msg.SentAt.IsZero()
 	preserveOutboundEmailSentAt := msg.Direction == domain.DirectionOutbound &&
 		msg.MessageType == domain.MessageTypeEmail &&
 		!msg.SentAt.IsZero()
@@ -159,6 +170,7 @@ func (s *messageService) GetConversationMessages(ctx context.Context, conversati
 	if err != nil {
 		return nil, err
 	}
+	normalizeLegacyMessageTimestamps(messages)
 
 	nextCursor := ""
 	if hasMore && len(messages) > 0 {
@@ -171,6 +183,18 @@ func (s *messageService) GetConversationMessages(ctx context.Context, conversati
 		HasMore:    hasMore,
 		NextCursor: nextCursor,
 	}, nil
+}
+
+func normalizeLegacyMessageTimestamps(messages []*domain.Message) {
+	for _, message := range messages {
+		normalizeLegacyMessageTimestamp(message)
+	}
+}
+
+func normalizeLegacyMessageTimestamp(message *domain.Message) {
+	if message != nil && message.SentAt.IsZero() && !message.CreatedAt.IsZero() {
+		message.SentAt = message.CreatedAt
+	}
 }
 
 func (s *messageService) UpdateChannelMessageID(ctx context.Context, messageID string, channelMessageID string) error {

@@ -13,6 +13,7 @@ import iuh.fit.channelservice.repository.TenantChannelRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -173,7 +174,10 @@ class WidgetPublicServiceTest {
                 .build());
 
         verify(contactClient).getOrCreateGuestContact(any());
-        verify(messageClient).saveMessage(any());
+        ArgumentCaptor<iuh.fit.channelservice.dto.request.SaveMessageRequest> message =
+                ArgumentCaptor.forClass(iuh.fit.channelservice.dto.request.SaveMessageRequest.class);
+        verify(messageClient).saveMessage(message.capture());
+        assertThat(message.getValue().getSentAt()).isNotNull();
 
     }
 }

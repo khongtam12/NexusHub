@@ -33,6 +33,13 @@ function extractMessage(data: unknown, fallback: string): string {
     return data || fallback;
   }
 
+  if (data && typeof data === "object" && "detail" in data) {
+    const detail = (data as { detail?: unknown }).detail;
+    if (typeof detail === "string" && detail.trim()) {
+      return detail;
+    }
+  }
+
   if (data && typeof data === "object" && "message" in data) {
     const message = (data as { message?: unknown }).message;
     if (typeof message === "string" && message.trim()) {

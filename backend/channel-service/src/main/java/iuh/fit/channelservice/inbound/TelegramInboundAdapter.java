@@ -28,6 +28,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -85,6 +86,7 @@ public class TelegramInboundAdapter {
                 .participant(participantOf(sender))
                 .externalChatId(chatId)
                 .platformRef(platformRef)
+                .sentAt(message.getDate() != null ? Instant.ofEpochSecond(message.getDate()) : Instant.now())
                 .text(textOf(message))
                 .replyToPlatformRef(message.getReplyToMessage() != null
                         ? platformRef(chatId, message.getReplyToMessage().getMessageId())

@@ -46,6 +46,12 @@ const STATUS_COLORS: Record<SourceResponse["syncStatus"], string> = {
   UNVERIFIED: "default",
 };
 
+const STATUS_LABELS: Record<SourceResponse["syncStatus"], string> = {
+  ACTIVE: "Up to date",
+  BROKEN: "Needs attention",
+  UNVERIFIED: "Not checked yet",
+};
+
 function isGithubConnected(source: SourceResponse): boolean {
   try {
     const config = JSON.parse(source.config) as { connectionId?: string };
@@ -93,17 +99,25 @@ export function ManageSourcesPage() {
     }
   };
 
+  const seedActiveRuns = (runs?: Array<{ sourceId: string; runId: string }>) => {
+    if (!runs?.length) return;
+    setActiveRuns((prev) => ({
+      ...prev,
+      ...Object.fromEntries(runs.map(({ sourceId, runId }) => [sourceId, runId])),
+    }));
+  };
+
   useEffect(() => {
     const justCreatedSourceId = searchParams.get("justCreatedSourceId");
     const justCreatedRunId = searchParams.get("justCreatedRunId");
     if (justCreatedSourceId && justCreatedRunId) {
-      seedActiveRun(justCreatedSourceId, justCreatedRunId);
+      queueMicrotask(() => seedActiveRun(justCreatedSourceId, justCreatedRunId));
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete("justCreatedSourceId");
       nextParams.delete("justCreatedRunId");
       router.replace(`/dashboard/knowledge/sources/manage?${nextParams.toString()}`);
     }
-  }, []);
+  }, [router, searchParams]);
 
   const loadSources = useCallback(async () => {
     setIsLoading(true);
@@ -118,7 +132,7 @@ export function ManageSourcesPage() {
   }, []);
 
   useEffect(() => {
-    loadSources();
+    queueMicrotask(() => void loadSources());
   }, [loadSources]);
 
   const visibleSources = connectorFilter ? sources.filter((s) => s.connectorKind === connectorFilter) : sources;
@@ -178,15 +192,15 @@ export function ManageSourcesPage() {
     {
       title: (
         <span className="inline-flex items-center gap-1">
-          Status
-          <Tooltip title="Trạng thái ĐỒNG BỘ của nguồn này (khác trạng thái xuất bản của từng bài content nó tạo ra). ACTIVE: lần sync gần nhất chạy thành công (kể cả khi nội dung các bài vẫn đang DRAFT chờ duyệt). BROKEN: lần sync gần nhất thất bại hoàn toàn — xem lỗi ở tooltip trên badge. UNVERIFIED: nguồn vừa tạo, chưa từng chạy sync lần nào.">
+          Content status
+          <Tooltip title="Shows whether this source was checked successfully. This is separate from whether individual articles are published.">
             <InfoCircleOutlined className="cursor-help text-slate-400" />
           </Tooltip>
         </span>
       ),
       key: "syncStatus",
       render: (_, source) => {
-        const tag = <Tag color={STATUS_COLORS[source.syncStatus]}>{source.syncStatus}</Tag>;
+        const tag = <Tag color={STATUS_COLORS[source.syncStatus]}>{STATUS_LABELS[source.syncStatus]}</Tag>;
         return source.syncStatus === "BROKEN" && source.lastError ? (
           <Tooltip title={source.lastError}>{tag}</Tooltip>
         ) : (
@@ -195,7 +209,7 @@ export function ManageSourcesPage() {
       },
     },
     {
-      title: "Progress / Last synced",
+      title: "Progress / Last checked",
       key: "progress",
       render: (_, source) =>
         activeRuns[source.id] ? (
@@ -207,7 +221,7 @@ export function ManageSourcesPage() {
           />
         ) : (
           <span className="text-sm text-slate-400">
-            {source.lastSyncedAt ? formatServerTime(source.lastSyncedAt) : "Never synced"}
+            {source.lastSyncedAt ? formatServerTime(source.lastSyncedAt) : "Not checked yet"}
           </span>
         ),
     },
@@ -225,7 +239,7 @@ export function ManageSourcesPage() {
             Open content
           </Button>
         ) : (
-          <span className="text-slate-500">Not synced yet</span>
+          <span className="text-slate-500">Check this source to create content</span>
         ),
     },
     {
@@ -235,7 +249,7 @@ export function ManageSourcesPage() {
       render: (_, source) =>
         canManage && (
           <div className="flex items-center gap-2">
-            <Tooltip title="Sync now">
+            <Tooltip title="Check for content updates now">
               <Button
                 size="small"
                 icon={<ReloadOutlined />}
@@ -244,7 +258,7 @@ export function ManageSourcesPage() {
                 onClick={() => handleSync(source)}
               />
             </Tooltip>
-            <Tooltip title="Sync history">
+            <Tooltip title="View update history">
               <Button size="small" icon={<HistoryOutlined />} onClick={() => setHistorySource(source)} />
             </Tooltip>
             <Tooltip title="Edit">
@@ -326,9 +340,10 @@ export function ManageSourcesPage() {
         <CreateSourceModal
           initialConnectorKind={connectorFilter ?? undefined}
           onClose={() => setShowCreateModal(false)}
-          onCreated={(sourceId, runId) => {
+          onCreated={(sourceId, runId, startedRuns) => {
             setShowCreateModal(false);
             seedActiveRun(sourceId, runId);
+            seedActiveRuns(startedRuns);
             loadSources();
           }}
         />
@@ -357,13 +372,20 @@ export function ManageSourcesPage() {
       )}
 
       <Modal
-        title={historySource ? `Sync history — ${historySource.name}` : "Sync history"}
+        title={historySource ? `Update history — ${historySource.name}` : "Update history"}
         open={historySource !== null}
         onCancel={() => setHistorySource(null)}
         footer={null}
         width={720}
       >
-        {historySource && <SourceSyncRunsPanel sourceId={historySource.id} />}
+        {historySource && (
+          <SourceSyncRunsPanel
+            sourceId={historySource.id}
+            sourceName={historySource.name}
+            canSync={canManage}
+            onSyncStarted={(runId) => seedActiveRun(historySource.id, runId)}
+          />
+        )}
       </Modal>
     </div>
   );

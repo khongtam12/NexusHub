@@ -22,8 +22,10 @@ import { AgentTabHeader } from "../shared/agent-tab-header";
 import {
   finAiKnowledgeGenerationService,
   type KnowledgeGeneration,
+  type KnowledgeSyncStatus,
 } from "@/services/fin-ai-knowledge-generation.service";
 import { toast } from "@/components/ui/toast";
+import { KnowledgeSyncStatusPanel } from "./knowledge-sync-status";
 import {
   knowledgeSourceService,
   type SourcePageResponse,
@@ -111,6 +113,9 @@ export function KnowledgeView({
   const [generationNextCursor, setGenerationNextCursor] = useState<string | null>(null);
   const [generationHasMore, setGenerationHasMore] = useState(false);
   const [generationLoadFailed, setGenerationLoadFailed] = useState(false);
+  const [knowledgeSyncStatus, setKnowledgeSyncStatus] = useState<KnowledgeSyncStatus | null>(null);
+  const [knowledgeSyncLoading, setKnowledgeSyncLoading] = useState(true);
+  const [knowledgeSyncing, setKnowledgeSyncing] = useState(false);
   const [loadedWorkspaceId, setLoadedWorkspaceId] = useState<string | null>(null);
   const [rollbackTarget, setRollbackTarget] = useState<KnowledgeGeneration | null>(null);
   const [detailGeneration, setDetailGeneration] = useState<KnowledgeGeneration | null>(null);
@@ -121,11 +126,13 @@ export function KnowledgeView({
     if (!workspaceId) return;
     setGenerationLoading(true);
     try {
-      const [page, active] = await Promise.all([
+      const [page, active, syncStatus] = await Promise.all([
         finAiKnowledgeGenerationService.list(5),
         finAiKnowledgeGenerationService.active(),
+        finAiKnowledgeGenerationService.syncStatus().catch(() => null),
       ]);
       setGenerations(mergeGenerations(page.items, active));
+      if (syncStatus) setKnowledgeSyncStatus(syncStatus);
       setGenerationNextCursor(page.nextCursor ?? null);
       setGenerationHasMore(page.hasMore);
       setLoadedWorkspaceId(workspaceId);
@@ -135,6 +142,7 @@ export function KnowledgeView({
       setGenerationLoadFailed(true);
     } finally {
       setGenerationLoading(false);
+      setKnowledgeSyncLoading(false);
     }
   };
 
@@ -142,13 +150,18 @@ export function KnowledgeView({
     if (!workspaceId) return;
     let cancelled = false;
     const controller = new AbortController();
+    queueMicrotask(() => {
+      if (!cancelled) setKnowledgeSyncLoading(true);
+    });
     Promise.all([
       finAiKnowledgeGenerationService.list(5, null, controller.signal),
       finAiKnowledgeGenerationService.active(controller.signal),
+      finAiKnowledgeGenerationService.syncStatus(controller.signal).catch(() => null),
     ])
-      .then(([page, active]) => {
+      .then(([page, active, syncStatus]) => {
         if (cancelled) return;
         setGenerations(mergeGenerations(page.items, active));
+        if (syncStatus) setKnowledgeSyncStatus(syncStatus);
         setGenerationNextCursor(page.nextCursor ?? null);
         setGenerationHasMore(page.hasMore);
         setLoadedWorkspaceId(workspaceId);
@@ -160,7 +173,10 @@ export function KnowledgeView({
         setGenerationLoadFailed(true);
       })
       .finally(() => {
-        if (!cancelled) setGenerationLoading(false);
+        if (!cancelled) {
+          setGenerationLoading(false);
+          setKnowledgeSyncLoading(false);
+        }
       });
     return () => {
       cancelled = true;
@@ -263,6 +279,30 @@ export function KnowledgeView({
     }
   };
 
+  const resyncKnowledge = async () => {
+    setKnowledgeSyncing(true);
+    try {
+      const result = await finAiKnowledgeGenerationService.resync();
+      setKnowledgeSyncStatus(result.status);
+      if (result.failures.length > 0) {
+        toast.error(
+          `${result.failures.length} ${result.failures.length === 1 ? "source could" : "sources could"} not be synced. Review the source content and try again.`,
+        );
+      } else if (result.attempted === 0) {
+        toast.success("AI knowledge is already current.");
+      } else {
+        toast.success(
+          `${result.succeeded} knowledge ${result.succeeded === 1 ? "update was" : "updates were"} synced.`,
+        );
+      }
+      await loadGenerations();
+    } catch {
+      toast.error("AI knowledge could not be synced. Try again or review the source status.");
+    } finally {
+      setKnowledgeSyncing(false);
+    }
+  };
+
   const loadMoreGenerations = async () => {
     if (!generationNextCursor || generationLoadingMore) return;
     setGenerationLoadingMore(true);
@@ -326,12 +366,16 @@ export function KnowledgeView({
         <div className="rounded-lg border border-[#242A35] bg-[#141820] p-5">
           <div className="text-xs font-medium text-[#8B93A1]">Ready Sources</div>
           <div className="mt-2 text-2xl font-bold tracking-tight text-[#F5F6F8]">
-            {sourcePage?.readySourceCount ?? 0}{" "}
+            {knowledgeSyncStatus?.readySourceCount ?? sourcePage?.readySourceCount ?? 0}{" "}
             <span className="text-xs font-normal text-[#8B93A1]">
-              / {sourcePage?.allSourceCount ?? 0} sources
+              / {knowledgeSyncStatus?.expectedSourceCount ?? sourcePage?.allSourceCount ?? 0} sources
             </span>
           </div>
-          <div className="mt-2 text-xs font-medium text-emerald-400">Indexed and ready for grounding</div>
+          <div className={`mt-2 text-xs font-medium ${knowledgeSyncStatus && !knowledgeSyncStatus.freshnessVerified ? "text-amber-400" : "text-emerald-400"}`}>
+            {knowledgeSyncStatus && !knowledgeSyncStatus.freshnessVerified
+              ? "Some published sources need to be synced"
+              : "Indexed and ready for grounding"}
+          </div>
         </div>
 
         <div className="rounded-lg border border-[#242A35] bg-[#141820] p-5">
@@ -366,6 +410,13 @@ export function KnowledgeView({
             </div>
           )}
         </div>
+
+        <KnowledgeSyncStatusPanel
+          status={knowledgeSyncStatus}
+          loading={knowledgeSyncLoading}
+          syncing={knowledgeSyncing}
+          onSync={() => void resyncKnowledge()}
+        />
 
         {!workspaceId ? (
           <div className="px-5 py-10 text-center">

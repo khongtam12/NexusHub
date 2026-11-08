@@ -30,6 +30,7 @@ type MessageRepository interface {
 	MarkExistingEventsPublishedOnce(ctx context.Context) (int64, error)
 
 	EnsureOutboxIndex(ctx context.Context) error
+	EnsureMessageQueryIndexes(ctx context.Context) error
 }
 
 type MessageService interface {

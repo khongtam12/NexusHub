@@ -19,6 +19,10 @@ class ActionPermissionRegistryTest {
                 HttpMethod.POST,
                 "/api/v1/fin-ai/test-lab/golden-cases/runs/by-id/run-1/baseline"))
                 .contains("automation:release_agent");
+        assertThat(registry.requiredPermission(
+                HttpMethod.POST,
+                "/api/v1/fin-ai/knowledge-generations/resync"))
+                .contains("automation:release_agent");
     }
 
     @Test

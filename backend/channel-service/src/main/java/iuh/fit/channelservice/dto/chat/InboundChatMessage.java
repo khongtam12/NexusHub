@@ -4,6 +4,7 @@ import iuh.fit.channelservice.model.TenantChannel;
 import lombok.Builder;
 import lombok.Value;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -16,6 +17,7 @@ public class InboundChatMessage {
     ChatParticipant participant;
     String externalChatId;
     String platformRef;
+    Instant sentAt;
     String text;
     @Builder.Default
     List<InboundAttachment> attachments = List.of();

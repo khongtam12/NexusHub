@@ -157,6 +157,10 @@ function releaseIssueText(value: string): string {
   if (issue.includes("critical")) return "One or more must-pass questions did not get the expected result.";
   if (issue.includes("quality") || issue.includes("pass rate")) return "Too many standard questions need review.";
   if (issue.includes("case set changed") || issue.includes("golden case set changed")) return "The saved question set changed after this test. Run the updated set again.";
+  if (issue.includes("knowledge changed")) return "Knowledge changed after this test. Run the saved questions once against the current documents.";
+  if (issue.includes("policies changed")) return "Policies changed after this test. Run the saved questions once against the active policies.";
+  if (issue.includes("instructions changed") || issue.includes("system prompt changed")) return "Instructions changed after this test. Run the saved questions once against the active instructions.";
+  if (issue.includes("ai model changed") || issue.includes("embedding settings changed")) return "The AI model or search settings changed after this test. Run the saved questions once with the current setup.";
   if (issue.includes("snapshot") || issue.includes("active prompt") || issue.includes("active")) return "Instructions, policies, knowledge, or model settings changed after this test. Run the questions again.";
   if (issue.includes("baseline")) return "Approve a successful result as the quality standard before release.";
   if (issue.includes("recall") || issue.includes("mrr") || issue.includes("ndcg")) return "Expected-source retrieval is below the approved quality standard.";

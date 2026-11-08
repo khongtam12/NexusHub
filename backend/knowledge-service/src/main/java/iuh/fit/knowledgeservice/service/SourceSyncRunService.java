@@ -25,10 +25,28 @@ public class SourceSyncRunService {
 
     private static final List<SourceSyncRunStatus> ACTIVE_STATUSES =
             List.of(SourceSyncRunStatus.PENDING, SourceSyncRunStatus.RUNNING);
+    static final String STALE_RUN_ERROR = "The content check stopped unexpectedly. Run it again.";
 
     @Transactional(readOnly = true)
     public boolean hasActiveRun(String sourceId) {
         return runRepository.existsBySourceIdAndStatusIn(sourceId, ACTIVE_STATUSES);
+    }
+
+    @Transactional
+    public int recoverStaleRuns(LocalDateTime cutoff) {
+        List<SourceSyncRun> staleRuns = runRepository.findStaleActiveRuns(ACTIVE_STATUSES, cutoff);
+        LocalDateTime now = LocalDateTime.now();
+        for (SourceSyncRun run : staleRuns) {
+            run.setStatus(SourceSyncRunStatus.FAILED);
+            run.setFinishedAt(now);
+            run.setLastError(STALE_RUN_ERROR);
+            var source = run.getSource();
+            source.setSyncStatus(iuh.fit.knowledgeservice.model.SourceSyncStatus.BROKEN);
+            source.setLastError(STALE_RUN_ERROR);
+            sourceRepository.save(source);
+        }
+        runRepository.saveAll(staleRuns);
+        return staleRuns.size();
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)

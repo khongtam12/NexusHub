@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import type { TestLabRunRecord } from "@/services/fin-ai-test-lab.service";
+import { TestLabCopyButton } from "./test-lab-copy-button";
 
 export function TestLabRunHistory({
   runs,
@@ -51,32 +52,42 @@ export function TestLabRunHistory({
         ) : (
           <div className="space-y-1.5">
             {runs.map((item) => (
-              <button
+              <div
                 key={item.id}
-                disabled={running}
-                onClick={() => onSelectRun(item)}
-                className={`w-full rounded-lg border p-2.5 text-left transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] disabled:cursor-not-allowed disabled:opacity-60 ${
+                className={`group relative rounded-lg border transition-colors duration-150 ease-out ${
                   activeRun?.id === item.id
                     ? "border-[#DCE6F2]/40 bg-[#191E28] text-[#F5F6F8] ring-1 ring-[#DCE6F2]/30 font-medium"
                     : "border-transparent text-[#B5BBC5] hover:border-[#343D4C] hover:bg-[#191E28]/60 hover:text-[#F5F6F8]"
                 }`}
               >
-                <div className="flex justify-between gap-2">
-                  <span className="line-clamp-2 text-xs font-medium">{item.request.question}</span>
-                  <span
-                    className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
-                      item.result.outcome === "ANSWER"
-                        ? "bg-emerald-400"
-                        : item.result.outcome === "HANDOFF"
-                          ? "bg-amber-400"
-                          : "bg-rose-400"
-                    }`}
-                  />
-                </div>
-                <div className="mt-2 text-[11px] text-[#8B93A1]">
-                  {new Date(item.created_at).toLocaleString("vi-VN")}
-                </div>
-              </button>
+                <button
+                  type="button"
+                  disabled={running}
+                  onClick={() => onSelectRun(item)}
+                  className="w-full cursor-pointer p-2.5 pr-10 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <div className="flex justify-between gap-2">
+                    <span className="line-clamp-2 text-xs font-medium">{item.request.question}</span>
+                    <span
+                      className={`mt-1 h-2 w-2 shrink-0 rounded-full ${
+                        item.result.outcome === "ANSWER"
+                          ? "bg-emerald-400"
+                          : item.result.outcome === "HANDOFF"
+                            ? "bg-amber-400"
+                            : "bg-rose-400"
+                      }`}
+                    />
+                  </div>
+                  <div className="mt-2 text-[11px] text-[#8B93A1]">
+                    {new Date(item.created_at).toLocaleString("vi-VN")}
+                  </div>
+                </button>
+                <TestLabCopyButton
+                  text={item.request.question}
+                  className="absolute bottom-2 right-2"
+                  label="Copy question"
+                />
+              </div>
             ))}
           </div>
         )}
