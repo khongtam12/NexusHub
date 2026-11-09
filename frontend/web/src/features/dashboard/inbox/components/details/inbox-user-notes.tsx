@@ -3,6 +3,12 @@
 import { useState } from "react";
 import { useContactNotes } from "@/features/dashboard/contacts/hooks/use-contact-notes";
 import type { Teammate } from "@/services/membership.service";
+import { Avatar } from "@/components/ui/avatar";
+import {
+  PlusOutlined,
+  ClockCircleOutlined,
+  LoadingOutlined,
+} from "@ant-design/icons";
 
 interface InboxUserNotesProps {
   contactId: string;
@@ -14,49 +20,93 @@ export function InboxUserNotes({ contactId, teammates }: InboxUserNotesProps) {
   const [draft, setDraft] = useState("");
 
   const handleSubmit = async () => {
-    if (isSubmitting) return;
+    if (isSubmitting || !draft.trim()) return;
     if (await addNote(draft.trim())) setDraft("");
   };
 
-  const authorName = (authorId: string) =>
-    teammates.find((t) => t.userId === authorId || t.id === authorId)?.name || "Teammate";
+  const getAuthorTeammate = (authorId: string) =>
+    teammates.find((t) => t.userId === authorId || t.id === authorId);
 
   return (
-    <div className="space-y-2 pt-1 text-[11px]">
-      <textarea
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        placeholder="Write a note..."
-        rows={2}
-        className="w-full resize-none rounded-lg border border-white/[0.08] bg-white/[0.04] px-2 py-1.5 text-slate-200 outline-none placeholder:text-slate-500 focus:border-sky-500/40"
-      />
-      <div className="flex justify-end">
-        <button
-          type="button"
-          disabled={!draft.trim() || isSubmitting}
-          onClick={handleSubmit}
-          className="rounded-md bg-sky-600/80 px-2.5 py-1 font-semibold text-white transition hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {isSubmitting ? "Saving..." : "Add note"}
-        </button>
+    <div className="space-y-2.5 pt-1 text-[11px]">
+      <div className="space-y-1.5">
+        <textarea
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Write a note about this customer..."
+          rows={2}
+          className="w-full resize-none rounded-lg border border-white/[0.08] bg-white/[0.04] p-2 text-slate-200 text-xs outline-none placeholder:text-slate-500 focus:border-sky-500/50 transition"
+        />
+        <div className="flex justify-end">
+          <button
+            type="button"
+            disabled={!draft.trim() || isSubmitting}
+            onClick={handleSubmit}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600/80 hover:bg-sky-500 px-2.5 py-1 text-xs font-semibold text-white transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer shadow-sm"
+          >
+            {isSubmitting ? (
+              <>
+                <LoadingOutlined className="text-xs" />
+                <span>Saving...</span>
+              </>
+            ) : (
+              <>
+                <PlusOutlined className="text-xs" />
+                <span>Add note</span>
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {isLoading ? (
-        <div className="py-2 text-center text-slate-500">Loading...</div>
+        <div className="py-3 flex items-center justify-center gap-1.5 text-xs text-slate-500">
+          <LoadingOutlined className="text-xs" />
+          <span>Loading notes...</span>
+        </div>
       ) : notes.length === 0 ? (
-        <div className="py-2 text-center text-slate-500">No notes yet</div>
+        <div className="py-3 text-center text-xs text-slate-500 italic">No notes recorded yet</div>
       ) : (
-        <ul className="space-y-1.5">
-          {notes.map((note) => (
-            <li key={note.id} className="rounded-lg border border-white/[0.06] bg-white/[0.03] px-2 py-1.5">
-              <div className="mb-0.5 flex items-center justify-between gap-2 text-[10px] text-slate-500">
-                <span className="truncate font-semibold text-slate-300">{authorName(note.authorId)}</span>
-                <span className="shrink-0">{new Date(note.createdAt).toLocaleString("en-US")}</span>
-              </div>
-              <p className="whitespace-pre-wrap break-words text-slate-200">{note.content}</p>
-            </li>
-          ))}
-        </ul>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between text-[10px] text-slate-400 font-medium px-0.5">
+            <span>Customer notes</span>
+            <span className="text-slate-500">{notes.length} {notes.length === 1 ? "note" : "notes"}</span>
+          </div>
+          <div className="max-h-56 overflow-y-auto pr-1 space-y-1.5">
+            <ul className="space-y-1.5">
+              {notes.map((note) => {
+                const author = getAuthorTeammate(note.authorId);
+                const name = author?.name || "Teammate";
+                return (
+                  <li
+                    key={note.id}
+                    className="rounded-lg border border-white/[0.06] bg-white/[0.03] p-2 space-y-1 transition hover:bg-white/[0.05]"
+                  >
+                    <div className="flex items-center justify-between gap-2 text-[10px] text-slate-400">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <Avatar
+                          src={author?.avatarUrl}
+                          name={name}
+                          seed={note.authorId}
+                          size={16}
+                          className="border border-white/10 shrink-0"
+                        />
+                        <span className="truncate font-semibold text-slate-300">{name}</span>
+                      </div>
+                      <span className="shrink-0 flex items-center gap-1 text-slate-500 text-[9px]">
+                        <ClockCircleOutlined className="text-[8px]" />
+                        <span>{new Date(note.createdAt).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
+                      </span>
+                    </div>
+                    <p className="whitespace-pre-wrap break-words text-slate-200 text-xs leading-relaxed max-h-28 overflow-y-auto">
+                      {note.content}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
       )}
     </div>
   );
