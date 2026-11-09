@@ -93,7 +93,7 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
   isSaving,
 }) => {
   return (
-    <div className="rounded-xl border border-indigo-500/20 bg-[#1c1e28] p-6 md:p-7 shadow-[0_0_25px_rgba(99,102,241,0.08)] space-y-6">
+    <div className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 md:p-7 shadow-sm space-y-6">
       {/* Card Top Title Row */}
       <div className={`flex items-start justify-between gap-4 transition-all ${isCardExpanded ? "border-b border-white/10 pb-4" : "pb-0"}`}>
         <div className="flex-1 max-w-xl space-y-1.5">
@@ -239,20 +239,20 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
           </div>
 
           {/* Card Footer Row */}
-          <div className="flex items-center justify-between border-t border-white/10 pt-5">
+          <div className="flex items-center justify-between border-t border-white/5 pt-5">
             <button
               type="button"
               onClick={onCancel}
-              className="rounded-full bg-[#3a1d1d] px-4 py-1.5 text-xs font-bold text-red-300 hover:bg-red-900/50 transition border border-red-500/20"
+              className="rounded-xl bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 transition border border-rose-500/20 cursor-pointer"
             >
               Delete team inbox
             </button>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={onCancel}
-                className="rounded-full bg-[#2a2d3a] px-4 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/10 transition border border-white/10"
+                className="rounded-xl bg-white/5 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white transition border border-white/10 cursor-pointer"
               >
                 Cancel
               </button>
@@ -261,7 +261,7 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
                 type="button"
                 onClick={onSave}
                 disabled={isSaving}
-                className="rounded-full bg-[#2a2d3a] px-4 py-1.5 text-xs font-semibold text-slate-200 hover:text-white transition border border-white/10 disabled:opacity-50"
+                className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition shadow-md shadow-indigo-600/20 disabled:opacity-50 cursor-pointer"
               >
                 {isSaving ? "Saving..." : "Save"}
               </button>

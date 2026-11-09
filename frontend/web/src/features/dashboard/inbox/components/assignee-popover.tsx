@@ -1,7 +1,13 @@
 "use client";
 
 import React, { RefObject } from "react";
-import { Search, Check, UserX } from "lucide-react";
+import {
+  SearchOutlined,
+  CheckOutlined,
+  UserDeleteOutlined,
+  InboxOutlined,
+  ApartmentOutlined,
+} from "@ant-design/icons";
 import { Teammate } from "@/services/membership.service";
 import { TeamInboxMemberItem } from "@/services/conversation.service";
 import { Avatar } from "@/components/ui/avatar";
@@ -54,7 +60,7 @@ export function AssigneePopover({
     >
       {/* Search Box */}
       <div className="p-2 border-b border-white/[0.08] relative flex items-center">
-        <Search className="w-3.5 h-3.5 text-slate-500 absolute left-4 pointer-events-none" />
+        <SearchOutlined className="text-slate-400 absolute left-4 pointer-events-none text-xs" />
         <input
           type="text"
           placeholder="Search teammate by name or email..."
@@ -86,7 +92,7 @@ export function AssigneePopover({
               </span>
             </div>
             {currentAssignedId === currentUserId && (
-              <Check className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+              <CheckOutlined className="text-sky-400 text-xs shrink-0" />
             )}
           </button>
         )}
@@ -97,15 +103,15 @@ export function AssigneePopover({
           className="w-full px-3 py-2 text-left hover:bg-white/[0.06] active:bg-white/10 flex items-center justify-between transition group"
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="w-5.5 h-5.5 rounded-full bg-slate-800 text-slate-400 font-semibold text-[10px] flex items-center justify-center border border-white/10 shrink-0">
-              <UserX className="w-3 h-3" />
+            <span className="w-5.5 h-5.5 rounded-full bg-white/[0.05] text-white flex items-center justify-center border border-white/10 shrink-0">
+              <UserDeleteOutlined className="text-white text-[11px]" />
             </span>
             <span className="text-slate-300 group-hover:text-white font-medium">
               Unassigned
             </span>
           </div>
           {!currentAssignedId && (
-            <Check className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <CheckOutlined className="text-slate-400 text-xs shrink-0" />
           )}
         </button>
 
@@ -115,9 +121,14 @@ export function AssigneePopover({
             {/* NHÓM 1: Thành viên thuộc Inbox hiện tại */}
             {currentInboxTeammates.length > 0 && (
               <div>
-                <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 bg-white/[0.03] flex items-center justify-between sticky top-0 z-10 backdrop-blur-md border-y border-white/[0.04]">
-                  <span>📌 {currentInboxName}</span>
-                  <span className="text-[9px] px-1.5 py-0.2 bg-sky-500/10 text-sky-400 rounded">Team</span>
+                <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 bg-white/[0.03] flex items-center justify-between sticky top-0 z-10 backdrop-blur-md border-y border-white/[0.04]">
+                  <span className="flex items-center gap-1.5">
+                    <span className="flex items-center justify-center w-4 h-4 rounded bg-white/[0.06] border border-white/10">
+                      <InboxOutlined className="text-white text-[10px]" />
+                    </span>
+                    <span>{currentInboxName}</span>
+                  </span>
+                  <span className="text-[9px] px-1.5 py-0.5 bg-sky-500/10 text-sky-400 rounded">Team</span>
                 </div>
                 {currentInboxTeammates.map((t) => {
                   const isAssigned = currentAssignedId === (t.memberId || t.userId || t.id);
@@ -147,7 +158,7 @@ export function AssigneePopover({
                         </div>
                       </div>
                       {isAssigned ? (
-                        <Check className="w-3.5 h-3.5 text-sky-400 shrink-0 ml-2" />
+                        <CheckOutlined className="text-sky-400 text-xs shrink-0 ml-2" />
                       ) : (
                         <span className="text-[9px] px-1.5 py-0.5 bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 rounded shrink-0 ml-2">
                           In Team
@@ -169,8 +180,11 @@ export function AssigneePopover({
                   </div>
                 ) : otherWorkspaceTeammates.length > 0 ? (
                   <div>
-                    <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 bg-white/[0.03] sticky top-0 z-10 backdrop-blur-md border-y border-white/[0.04]">
-                      🏢 Other Teammates
+                    <div className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400 bg-white/[0.03] sticky top-0 z-10 backdrop-blur-md border-y border-white/[0.04] flex items-center gap-1.5">
+                      <span className="flex items-center justify-center w-4 h-4 rounded bg-white/[0.06] border border-white/10">
+                        <ApartmentOutlined className="text-white text-[10px]" />
+                      </span>
+                      <span>Other Teammates</span>
                     </div>
                     {otherWorkspaceTeammates.map((t) => {
                       const isAssigned = currentAssignedId === (t.agentId || t.userId || t.id);
@@ -200,7 +214,7 @@ export function AssigneePopover({
                             </div>
                           </div>
                           {isAssigned ? (
-                            <Check className="w-3.5 h-3.5 text-sky-400 shrink-0 ml-2" />
+                            <CheckOutlined className="text-sky-400 text-xs shrink-0 ml-2" />
                           ) : (
                             <span className="text-[9px] px-1.5 py-0.5 bg-white/5 text-slate-400 border border-white/10 rounded shrink-0 ml-2">
                               {t.role || "Member"}

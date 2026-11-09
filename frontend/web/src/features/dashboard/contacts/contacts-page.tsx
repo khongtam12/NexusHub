@@ -23,22 +23,38 @@ import { CreateContactModal } from "./components/create-contact-modal";
 const PAGE_SIZE = 20;
 
 export function ContactsPage() {
-  // Share the same tenant source as the rest of the app (inbox, settings/
-  // teammates...) - don't duplicate the localStorage-read/event-listen logic
-  // here, to avoid drifting from how api.ts resolves X-Tenant-Id.
+
   const activeTenantId = useActiveWorkspace();
   const router = useRouter();
   const searchParams = useSearchParams();
   const segmentId = searchParams.get("segmentId");
   const builtinKey = searchParams.get("builtin");
+  const contactIdParam = searchParams.get("contactId");
+  const qParam = searchParams.get("q") || searchParams.get("search");
   const builtinFilter = PEOPLE_BUILTIN_FILTERS.find((f) => f.key === builtinKey) ?? null;
 
-  const [filters, setFilters] = useState<ContactFiltersValue>({ search: "", status: "ACTIVE", type: "ANY" });
+  const [filters, setFilters] = useState<ContactFiltersValue>({
+    search: qParam || "",
+    status: qParam ? "ANY" : "ACTIVE",
+    type: "ANY",
+  });
   const [page, setPage] = useState(0);
   const [contacts, setContacts] = useState<ContactResponse[]>([]);
   const [totalElements, setTotalElements] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedContactId, setSelectedContactId] = useState<string | null>(null);
+  const [selectedContactId, setSelectedContactId] = useState<string | null>(contactIdParam);
+
+  useEffect(() => {
+    if (contactIdParam) {
+      setSelectedContactId(contactIdParam);
+    }
+  }, [contactIdParam]);
+
+  useEffect(() => {
+    if (qParam !== null && qParam !== undefined) {
+      setFilters((prev) => ({ ...prev, search: qParam, status: "ANY" }));
+    }
+  }, [qParam]);
   const [activeSegment, setActiveSegment] = useState<SegmentResponse | null>(null);
   const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
   const [showCreateModal, setShowCreateModal] = useState(false);

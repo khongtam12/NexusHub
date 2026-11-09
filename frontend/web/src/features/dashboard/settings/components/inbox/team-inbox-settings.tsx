@@ -7,6 +7,7 @@ import { TeamInboxList } from "./team-inbox-list";
 import { TeamInboxFormView } from "./team-inbox-form-view";
 import { DeactivateInboxModal } from "./deactivate-inbox-modal";
 import { PlusOutlined, CheckCircleOutlined } from "@ant-design/icons";
+import { SettingsIcon } from "../ui/settings-icon";
 
 const PAGE_SIZE = 6;
 const SEARCH_DEBOUNCE_MS = 400;
@@ -132,16 +133,16 @@ export function TeamInboxSettings() {
   const handleReactivateInbox = async (inbox: TeamInboxDetail) => {
     try {
       await conversationService.toggleInboxStatus(inbox.id, { isArchived: false });
-      showToast(`Hòm thư "${inbox.name}" đã được kích hoạt lại.`);
+      showToast(`Inbox "${inbox.name}" has been reactivated.`);
       loadInboxes(currentPage, searchQuery, statusFilter);
     } catch (err: any) {
       console.error("Failed to reactivate inbox:", err);
-      showToast(err.response?.data?.message || "Không thể kích hoạt lại hòm thư.");
+      showToast(err.response?.data?.message || "Failed to reactivate inbox.");
     }
   };
 
   const handleDeactivateSuccess = () => {
-    showToast("Đã vô hiệu hóa hòm thư thành công.");
+    showToast("Inbox deactivated successfully.");
     loadInboxes(currentPage, searchQuery, statusFilter);
   };
 
@@ -168,7 +169,7 @@ export function TeamInboxSettings() {
   };
 
   return (
-    <div className="w-full flex-1 bg-[#161820] text-slate-100 p-6 md:p-8 space-y-6 max-w-[1400px] mx-auto pb-28 select-none font-sans">
+    <div className="flex h-full flex-col overflow-hidden bg-[#090a0d]">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed top-6 right-6 z-50 flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-[#121c17] px-4 py-3 text-xs font-semibold text-emerald-300 shadow-2xl animate-fade-in">
@@ -177,14 +178,21 @@ export function TeamInboxSettings() {
         </div>
       )}
 
-      {/* Top Header Bar with Breadcrumb Navigation */}
-      <div className="flex items-center justify-between border-b border-white/5 pb-4">
-        {/* Breadcrumb Section: Tinh gọn, đồng bộ */}
-        <div className="flex items-center gap-2 text-sm">
+      {/* Top Header Bar */}
+      <div className="flex h-[68px] items-center justify-between border-b border-[#1f212e]/60 bg-[#0d0e12]/40 px-8 shrink-0 backdrop-blur-md">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-gradient-to-b from-white/10 to-white/5 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.15)]">
+            <SettingsIcon name="team-inbox" className="h-4.5 w-4.5 text-white" />
+          </span>
           {viewMode === "LIST" ? (
-            <h1 className="text-base font-semibold text-white tracking-tight">Team inboxes</h1>
+            <div>
+              <h1 className="text-lg font-bold text-white tracking-tight">Team inboxes</h1>
+              <p className="text-xs text-slate-400 hidden sm:block">
+                Manage team inboxes, member permissions, and conversation routing algorithms.
+              </p>
+            </div>
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 text-sm">
               <button
                 type="button"
                 onClick={handleBackToList}
@@ -200,31 +208,22 @@ export function TeamInboxSettings() {
           )}
         </div>
 
-        {/* Action Controls */}
-        <div className="flex items-center gap-2">
+        {/* Action Controls on Header */}
+        <div className="flex items-center gap-2.5">
           {viewMode === "LIST" ? (
-            <>
-              <button
-                type="button"
-                className="flex items-center rounded-lg border border-white/10 bg-[#22252e] px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-white/5 transition"
-              >
-                Learn
-              </button>
-
-              <button
-                type="button"
-                onClick={handleStartCreate}
-                className="flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-200 transition shadow"
-              >
-                <PlusOutlined className="text-xs" />
-                New team inbox
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={handleStartCreate}
+              className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 shadow-md shadow-indigo-600/20 transition cursor-pointer"
+            >
+              <PlusOutlined className="text-xs" />
+              New team inbox
+            </button>
           ) : (
             <button
               type="button"
               onClick={handleBackToList}
-              className="flex items-center rounded-lg border border-white/10 bg-white/5 px-3.5 py-1.5 text-xs font-medium text-slate-300 hover:border-white/20 hover:text-white transition"
+              className="flex items-center rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-300 hover:bg-white/10 hover:text-white transition cursor-pointer"
             >
               Back to inboxes
             </button>
@@ -232,34 +231,36 @@ export function TeamInboxSettings() {
         </div>
       </div>
 
-      {/* Main Content Render */}
-      {viewMode === "LIST" ? (
-        <TeamInboxList
-          inboxes={inboxes}
-          totalItems={totalItems}
-          totalPages={totalPages}
-          currentPage={currentPage}
-          pageSize={PAGE_SIZE}
-          searchQuery={searchQuery}
-          onSearchChange={handleSearchChange}
-          onPageChange={handlePageChange}
-          statusFilter={statusFilter}
-          onStatusFilterChange={handleStatusFilterChange}
-          isLoading={isLoading}
-          onCreateNew={handleStartCreate}
-          onEditInbox={handleStartEdit}
-          onDeactivateInbox={(inbox) => setDeactivatingInbox(inbox)}
-          onReactivateInbox={handleReactivateInbox}
-        />
-      ) : (
-        <TeamInboxFormView
-          key={viewMode === "EDIT" ? `edit-${editingInbox?.id}` : "create"}
-          mode={viewMode}
-          initialInbox={editingInbox}
-          onBack={handleBackToList}
-          onSuccess={handleFormSuccess}
-        />
-      )}
+      {/* Main Content Area */}
+      <div className="flex-1 overflow-y-auto px-8 py-6 space-y-6">
+        {viewMode === "LIST" ? (
+          <TeamInboxList
+            inboxes={inboxes}
+            totalItems={totalItems}
+            totalPages={totalPages}
+            currentPage={currentPage}
+            pageSize={PAGE_SIZE}
+            searchQuery={searchQuery}
+            onSearchChange={handleSearchChange}
+            onPageChange={handlePageChange}
+            statusFilter={statusFilter}
+            onStatusFilterChange={handleStatusFilterChange}
+            isLoading={isLoading}
+            onCreateNew={handleStartCreate}
+            onEditInbox={handleStartEdit}
+            onDeactivateInbox={(inbox) => setDeactivatingInbox(inbox)}
+            onReactivateInbox={handleReactivateInbox}
+          />
+        ) : (
+          <TeamInboxFormView
+            key={viewMode === "EDIT" ? `edit-${editingInbox?.id}` : "create"}
+            mode={viewMode}
+            initialInbox={editingInbox}
+            onBack={handleBackToList}
+            onSuccess={handleFormSuccess}
+          />
+        )}
+      </div>
 
       {/* Deactivate Inbox Confirmation & Transfer Modal */}
       <DeactivateInboxModal

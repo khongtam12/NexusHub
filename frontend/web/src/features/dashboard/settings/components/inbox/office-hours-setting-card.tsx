@@ -61,23 +61,37 @@ export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({
   return (
     <fieldset
       disabled={disabled}
-      className="rounded-xl border border-white/10 bg-[#232632] p-5 space-y-4 font-sans text-slate-100 shadow-lg disabled:opacity-70"
+      className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-5 text-slate-100 shadow-sm transition duration-150 disabled:opacity-60"
     >
       {/* Header Row */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-4">
         <div className="space-y-1">
-          <h4 className="text-xs font-bold text-white">{title}</h4>
-          <p className="text-[11px] text-slate-300 leading-relaxed">
-            Specify working hours for this team inbox.
+          <div className="flex items-center gap-2.5">
+            <h3 className="text-sm font-bold text-white tracking-tight">{title}</h3>
+            {config.enabled ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-400">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                Active
+              </span>
+            ) : (
+              <span className="inline-flex items-center rounded-full bg-slate-500/10 border border-white/5 px-2 py-0.5 text-[10px] font-medium text-slate-400">
+                Disabled
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Specify working days and business hours for this team inbox.
           </p>
         </div>
 
-        {/* Custom Toggle Switch */}
+        {/* Custom iOS Toggle Switch */}
         <button
           type="button"
+          role="switch"
+          aria-checked={config.enabled}
           onClick={() => onChange({ ...config, enabled: !config.enabled })}
-          className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-            config.enabled ? "bg-orange-500 shadow-md shadow-orange-500/30" : "bg-slate-700"
+          className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+            config.enabled ? "bg-indigo-600 shadow-sm shadow-indigo-600/30" : "bg-slate-700/60"
           }`}
         >
           <span
@@ -89,10 +103,10 @@ export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({
       </div>
 
       {config.enabled && (
-        <div className="space-y-4 pt-3 border-t border-white/10 animate-fade-in">
+        <div className="space-y-4 pt-4 border-t border-white/5 animate-fade-in">
           {/* Weekday Selection */}
           <div className="space-y-2">
-            <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <label className="block text-xs font-semibold text-slate-300">
               Working Days
             </label>
             <div className="flex flex-wrap gap-1.5">
@@ -103,10 +117,10 @@ export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({
                     key={day.id}
                     type="button"
                     onClick={() => toggleDay(day.id)}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition border ${
+                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition border ${
                       active
-                        ? "border-orange-500 bg-orange-500/20 text-orange-400 shadow-sm"
-                        : "border-white/10 bg-[#161820] text-slate-400 hover:bg-white/10 hover:text-white"
+                        ? "border-indigo-500/50 bg-indigo-600 text-white shadow-sm"
+                        : "border-white/5 bg-[#0d0e12] text-slate-400 hover:bg-white/5 hover:text-slate-200 hover:border-white/10"
                     }`}
                   >
                     {day.label}
@@ -116,27 +130,27 @@ export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({
             </div>
           </div>
 
-          {/* Time Picker & Timezone Selectors (Dark Theme Customized) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Time Picker & Timezone Selectors */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1">
             {/* Start Time Select */}
             <div className="space-y-1.5">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <label className="block text-xs font-semibold text-slate-300">
                 Start Time
               </label>
               <div className="relative">
                 <select
                   value={config.startTime}
                   onChange={(e) => onChange({ ...config, startTime: e.target.value })}
-                  className="w-full appearance-none rounded-xl border border-white/10 bg-[#161820] pl-3 pr-8 py-2 text-xs font-bold text-white outline-none focus:border-orange-500 transition cursor-pointer"
+                  className="w-full appearance-none rounded-xl border border-white/10 bg-[#0d0e12] pl-3.5 pr-8 py-2 text-xs font-medium text-white outline-none focus:border-indigo-500/60 transition cursor-pointer"
                 >
                   {TIME_OPTIONS.map((time) => (
-                    <option key={time} value={time} className="bg-[#1e212b] text-slate-200 py-1">
+                    <option key={time} value={time} className="bg-[#14161f] text-slate-200 py-1">
                       {time}
                     </option>
                   ))}
                 </select>
                 <div className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} className="h-3.5 w-3.5">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-3.5 w-3.5">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
                   </svg>
                 </div>
@@ -145,23 +159,23 @@ export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({
 
             {/* End Time Select */}
             <div className="space-y-1.5">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <label className="block text-xs font-semibold text-slate-300">
                 End Time
               </label>
               <div className="relative">
                 <select
                   value={config.endTime}
                   onChange={(e) => onChange({ ...config, endTime: e.target.value })}
-                  className="w-full appearance-none rounded-xl border border-white/10 bg-[#161820] pl-3 pr-8 py-2 text-xs font-bold text-white outline-none focus:border-orange-500 transition cursor-pointer"
+                  className="w-full appearance-none rounded-xl border border-white/10 bg-[#0d0e12] pl-3.5 pr-8 py-2 text-xs font-medium text-white outline-none focus:border-indigo-500/60 transition cursor-pointer"
                 >
                   {TIME_OPTIONS.map((time) => (
-                    <option key={time} value={time} className="bg-[#1e212b] text-slate-200 py-1">
+                    <option key={time} value={time} className="bg-[#14161f] text-slate-200 py-1">
                       {time}
                     </option>
                   ))}
                 </select>
                 <div className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} className="h-3.5 w-3.5">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-3.5 w-3.5">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
                   </svg>
                 </div>
@@ -170,23 +184,23 @@ export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({
 
             {/* Timezone Select */}
             <div className="space-y-1.5">
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <label className="block text-xs font-semibold text-slate-300">
                 Timezone
               </label>
               <div className="relative">
                 <select
                   value={config.timezone}
                   onChange={(e) => onChange({ ...config, timezone: e.target.value })}
-                  className="w-full appearance-none rounded-xl border border-white/10 bg-[#161820] pl-3 pr-8 py-2 text-xs font-bold text-white outline-none focus:border-orange-500 transition cursor-pointer"
+                  className="w-full appearance-none rounded-xl border border-white/10 bg-[#0d0e12] pl-3.5 pr-8 py-2 text-xs font-medium text-white outline-none focus:border-indigo-500/60 transition cursor-pointer"
                 >
                   {TIMEZONE_OPTIONS.map((tz) => (
-                    <option key={tz.value} value={tz.value} className="bg-[#1e212b] text-slate-200 py-1">
+                    <option key={tz.value} value={tz.value} className="bg-[#14161f] text-slate-200 py-1">
                       {tz.label}
                     </option>
                   ))}
                 </select>
                 <div className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} className="h-3.5 w-3.5">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-3.5 w-3.5">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
                   </svg>
                 </div>

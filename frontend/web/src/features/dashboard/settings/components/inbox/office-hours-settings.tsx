@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { PlusOutlined } from "@ant-design/icons";
+import { SettingsIcon } from "../ui/settings-icon";
 import { toast } from "@/components/ui/toast";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -62,18 +64,18 @@ function InboxOfficeHours({ inbox, canEdit }: { inbox: TeamInboxDetail; canEdit:
   };
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <OfficeHoursSettingCard config={config} onChange={handleChange} title={inbox.name} disabled={!canEdit} />
       {canEdit && (
-        <div className="flex items-center justify-end gap-3">
-          {isDirty && error && <span className="text-xs text-amber-400">{error}</span>}
+        <div className="flex items-center justify-end gap-3 px-1">
+          {isDirty && error && <span className="text-xs text-amber-400 font-medium">{error}</span>}
           <button
             type="button"
             disabled={!isDirty || Boolean(error) || isSaving}
             onClick={handleSave}
-            className="rounded-lg bg-orange-500 px-4 py-1.5 text-xs font-bold text-white transition hover:bg-orange-600 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {isSaving ? "Saving..." : "Save"}
+            {isSaving ? "Saving..." : "Save changes"}
           </button>
         </div>
       )}
@@ -111,33 +113,68 @@ export function OfficeHoursSettings() {
   }, [tenantId]);
 
   return (
-    <div className="mx-auto w-full max-w-3xl flex-1 space-y-6 overflow-y-auto bg-[#161820] p-6 text-slate-100 md:p-8">
-      <div>
-        <h2 className="text-lg font-bold text-white">Office hours</h2>
-        <p className="mt-1 text-sm text-slate-400">
-          Set working hours for each team inbox. Office hours currently apply only to email auto-reply rules that use
-          the &quot;Outside office hours&quot; trigger.
-        </p>
+    <div className="flex h-full flex-col overflow-hidden bg-[#090a0d]">
+      {/* Top Header Bar */}
+      <div className="flex h-[68px] items-center justify-between border-b border-[#1f212e]/60 bg-[#0d0e12]/40 px-8 shrink-0 backdrop-blur-md">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-gradient-to-b from-white/10 to-white/5 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.15)]">
+            <SettingsIcon name="hours" className="h-4.5 w-4.5 text-white" />
+          </span>
+          <div>
+            <h1 className="text-lg font-bold text-white tracking-tight">Office hours</h1>
+            <p className="text-xs text-slate-400 hidden sm:block">
+              Set business working hours for each team inbox to control auto-reply rules and availability.
+            </p>
+          </div>
+        </div>
+
+        <Link
+          href="/dashboard/settings?tab=team-inbox"
+          className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-white/10 hover:text-white transition"
+        >
+          <PlusOutlined className="text-xs" />
+          Manage inboxes
+        </Link>
       </div>
 
-      {isLoading ? (
-        <div className="py-8 text-center text-sm text-slate-500">Loading...</div>
-      ) : hasError ? (
-        <div className="py-8 text-center text-sm text-slate-500">Failed to load team inboxes</div>
-      ) : inboxes.length === 0 ? (
-        <div className="py-8 text-center text-sm text-slate-500">
-          <p>No team inboxes yet.</p>
-          <Link href="/dashboard/settings?tab=team-inbox" className="mt-1 inline-block text-orange-400 hover:underline">
-            Create a team inbox
-          </Link>
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {inboxes.map((inbox) => (
-            <InboxOfficeHours key={inbox.id} inbox={inbox} canEdit={canEdit} />
-          ))}
-        </div>
-      )}
+      {/* Main Content Area */}
+      <div className="flex-1 overflow-y-auto px-8 py-6 space-y-6">
+        {isLoading ? (
+          <div className="py-12 text-center text-xs text-slate-500">
+            <div className="h-5 w-5 mx-auto mb-2 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
+            Loading office hours configurations...
+          </div>
+        ) : hasError ? (
+          <div className="py-8 text-center text-xs text-rose-400 bg-rose-500/5 rounded-2xl border border-rose-500/10">
+            Failed to load team inboxes. Please try refreshing.
+          </div>
+        ) : inboxes.length === 0 ? (
+          <div className="flex flex-col items-center justify-center p-12 text-center rounded-2xl border border-dashed border-white/10 bg-[#12131a] space-y-3">
+            <div className="h-10 w-10 rounded-xl bg-white/5 flex items-center justify-center text-slate-400">
+              <SettingsIcon name="hours" className="h-5 w-5 text-slate-400" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-sm font-semibold text-white">No team inboxes found</h3>
+              <p className="text-xs text-slate-400 max-w-xs">
+                Create a team inbox first to configure custom operating hours and email auto-replies.
+              </p>
+            </div>
+            <Link
+              href="/dashboard/settings?tab=team-inbox"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition shadow-md shadow-indigo-600/20"
+            >
+              <PlusOutlined className="text-xs" />
+              Create a team inbox
+            </Link>
+          </div>
+        ) : (
+          <div className="space-y-5">
+            {inboxes.map((inbox) => (
+              <InboxOfficeHours key={inbox.id} inbox={inbox} canEdit={canEdit} />
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
