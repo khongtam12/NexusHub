@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Alert, Button, Card, DatePicker, Input, Select, Table, Tag, Typography } from "antd";
-import { ReloadOutlined } from "@ant-design/icons";
+import { Alert, Button, Card, DatePicker, Drawer, Descriptions, Input, Select, Table, Tag, Typography } from "antd";
+import { DownloadOutlined, EyeOutlined, ReloadOutlined } from "@ant-design/icons";
 import type { TableProps } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { toast } from "@/components/ui/toast";
@@ -82,6 +82,7 @@ export function AdminAuditLogPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [selectedLog, setSelectedLog] = useState<AdminAuditLogResponse | null>(null);
 
   useEffect(() => {
     const handle = setTimeout(() => {
@@ -133,6 +134,33 @@ export function AdminAuditLogPage() {
   useEffect(() => {
     loadLogs();
   }, [loadLogs]);
+
+  const exportToCsv = () => {
+    if (!data.length) return;
+    const headers = ["ID", "CreatedAt", "ActorEmail", "ActorRole", "Action", "TargetType", "TargetId", "ValueBefore", "ValueAfter", "Reason", "Outcome", "IPAddress"];
+    const rows = data.map((l) => [
+      l.id,
+      l.createdAt,
+      l.actorEmail || "",
+      l.actorRole || "",
+      l.action,
+      l.targetType || "",
+      l.targetId || "",
+      `"${(l.valueBefore || "").replace(/"/g, '""')}"`,
+      `"${(l.valueAfter || "").replace(/"/g, '""')}"`,
+      `"${(l.reason || "").replace(/"/g, '""')}"`,
+      l.outcome,
+      l.ipAddress || "",
+    ]);
+    const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `audit-logs-${dayjs().format("YYYYMMDD-HHmmss")}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
   const columns: TableProps<AdminAuditLogResponse>["columns"] = [
     {
@@ -202,6 +230,20 @@ export function AdminAuditLogPage() {
         <Tag color={OUTCOME_COLOR[outcome]}>{OUTCOME_LABEL[outcome]}</Tag>
       ),
     },
+    {
+      title: "Chi tiết",
+      key: "actionBtn",
+      render: (_, record) => (
+        <Button
+          size="small"
+          type="link"
+          icon={<EyeOutlined />}
+          onClick={() => setSelectedLog(record)}
+        >
+          Xem
+        </Button>
+      ),
+    },
   ];
 
   return (
@@ -243,6 +285,13 @@ export function AdminAuditLogPage() {
               setPage(0);
             }}
           />
+          <Button
+            icon={<DownloadOutlined />}
+            onClick={exportToCsv}
+            disabled={!data.length}
+          >
+            Xuất CSV
+          </Button>
         </div>
       </Card>
 
@@ -278,6 +327,54 @@ export function AdminAuditLogPage() {
           />
         </Card>
       )}
+
+      <Drawer
+        title="Chi tiết kiểm toán (Audit Log Details)"
+        placement="right"
+        width={560}
+        open={Boolean(selectedLog)}
+        onClose={() => setSelectedLog(null)}
+      >
+        {selectedLog && (
+          <div className="flex flex-col gap-4">
+            <Descriptions column={1} bordered size="small">
+              <Descriptions.Item label="Thời điểm">{formatDate(selectedLog.createdAt)}</Descriptions.Item>
+              <Descriptions.Item label="Hành động">
+                <span className="font-semibold">{ACTION_LABEL[selectedLog.action] ?? selectedLog.action}</span>
+              </Descriptions.Item>
+              <Descriptions.Item label="Kết quả">
+                <Tag color={OUTCOME_COLOR[selectedLog.outcome]}>{OUTCOME_LABEL[selectedLog.outcome]}</Tag>
+              </Descriptions.Item>
+              <Descriptions.Item label="Người thực hiện">{selectedLog.actorEmail || "—"}</Descriptions.Item>
+              <Descriptions.Item label="Actor User ID">{selectedLog.actorUserId || "—"}</Descriptions.Item>
+              <Descriptions.Item label="Vai trò actor">
+                {selectedLog.actorRole ? <Tag>{selectedLog.actorRole}</Tag> : "—"}
+              </Descriptions.Item>
+              <Descriptions.Item label="Loại đối tượng">{selectedLog.targetType || "—"}</Descriptions.Item>
+              <Descriptions.Item label="Target ID">{selectedLog.targetId || "—"}</Descriptions.Item>
+              <Descriptions.Item label="IP Address">{selectedLog.ipAddress || "—"}</Descriptions.Item>
+              <Descriptions.Item label="User Agent">
+                <span className="break-all text-xs">{selectedLog.userAgent || "—"}</span>
+              </Descriptions.Item>
+              <Descriptions.Item label="Lý do (Reason)">
+                <span className="text-amber-300">{selectedLog.reason || "—"}</span>
+              </Descriptions.Item>
+            </Descriptions>
+
+            <Card title="Dữ liệu trước (Value Before)" size="small">
+              <pre className="max-h-48 overflow-auto rounded bg-black/40 p-2 font-mono text-xs text-rose-300">
+                {selectedLog.valueBefore || "—"}
+              </pre>
+            </Card>
+
+            <Card title="Dữ liệu sau (Value After)" size="small">
+              <pre className="max-h-48 overflow-auto rounded bg-black/40 p-2 font-mono text-xs text-emerald-300">
+                {selectedLog.valueAfter || "—"}
+              </pre>
+            </Card>
+          </div>
+        )}
+      </Drawer>
     </div>
   );
 }

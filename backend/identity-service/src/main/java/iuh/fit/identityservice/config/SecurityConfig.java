@@ -26,7 +26,9 @@ public class SecurityConfig {
             "/api/v1/auth/register",
             "/api/v1/auth/refresh",
             "/api/v1/auth/logout",
-            "/api/v1/identity/ping"
+            "/api/v1/identity/ping",
+            "/api/v1/auth/announcements/active",
+            "/actuator/**"
     };
 
     public static final String ADMIN_PATTERN = "/api/v1/admin/**";

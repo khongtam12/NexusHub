@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Alert, Button, Card, Col, Row, Skeleton, Statistic, Table, Tag, Typography } from "antd";
-import { ReloadOutlined } from "@ant-design/icons";
+import { AlertOutlined, ReloadOutlined, WarningOutlined } from "@ant-design/icons";
 import type { TableProps } from "antd";
 import { ApiError } from "@/services/api";
 import {
@@ -136,6 +136,57 @@ export function AdminHomePage() {
           </Button>
         </div>
       </div>
+
+      {/* Quick Alert Banner for Pending/Degraded Actions */}
+      {((tenants.data && (tenants.data.byStatus.SUSPENDED > 0 || tenants.data.byStatus.DELETING > 0)) ||
+        (users.data && (users.data.byStatus.SUSPENDED > 0 || users.data.byStatus.PENDING_VERIFICATION > 0))) && (
+        <Alert
+          type="warning"
+          showIcon
+          icon={<WarningOutlined />}
+          message="Hạng mục cần chú ý vận hành"
+          description={
+            <div className="flex flex-wrap items-center gap-4 text-xs">
+              {users.data?.byStatus.PENDING_VERIFICATION ? (
+                <span>
+                  • <b>{users.data.byStatus.PENDING_VERIFICATION}</b> người dùng đang chờ xác minh (
+                  <Link href="/admin/users?status=PENDING_VERIFICATION" className="underline">
+                    Xem
+                  </Link>
+                  )
+                </span>
+              ) : null}
+              {users.data?.byStatus.SUSPENDED ? (
+                <span>
+                  • <b>{users.data.byStatus.SUSPENDED}</b> người dùng đang bị khoá (
+                  <Link href="/admin/users?status=SUSPENDED" className="underline">
+                    Xem
+                  </Link>
+                  )
+                </span>
+              ) : null}
+              {tenants.data?.byStatus.SUSPENDED ? (
+                <span>
+                  • <b>{tenants.data.byStatus.SUSPENDED}</b> workspace đang bị khoá (
+                  <Link href="/admin/tenants?status=SUSPENDED" className="underline">
+                    Xem
+                  </Link>
+                  )
+                </span>
+              ) : null}
+              {tenants.data?.byStatus.DELETING ? (
+                <span>
+                  • <b>{tenants.data.byStatus.DELETING}</b> workspace đang chờ xoá vĩnh viễn (
+                  <Link href="/admin/tenants?status=DELETING" className="underline">
+                    Xem
+                  </Link>
+                  )
+                </span>
+              ) : null}
+            </div>
+          }
+        />
+      )}
 
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={12}>

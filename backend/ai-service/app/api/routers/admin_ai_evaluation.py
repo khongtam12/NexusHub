@@ -114,6 +114,7 @@ async def promote_judge_enforcement(
     return JudgeEnforcementReadinessResponse.model_validate(state.model_dump())
 
 
+
 @router.post("/judge-enforcement/rollback", response_model=JudgeEnforcementReadinessResponse)
 async def rollback_judge_enforcement(
     request: ChangeJudgeEnforcementRequest,
@@ -132,3 +133,45 @@ async def rollback_judge_enforcement(
     except judge_enforcement.JudgePromotionError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return JudgeEnforcementReadinessResponse.model_validate(state.model_dump())
+
+
+@router.post("/knowledge-resync")
+async def trigger_knowledge_resync_admin(
+    tenant_id: UUID = Query(alias="tenantId"),
+    x_system_role: str | None = Header(default=None, alias="X-System-Role"),
+):
+    _require_system_admin(x_system_role)
+    from app.application.knowledge.knowledge_sync import resync_tenant
+    result = await resync_tenant(str(tenant_id))
+    return {"status": "ok", "result": result}
+
+
+@router.get("/trace/{trace_id}")
+async def get_trace_details(
+    trace_id: UUID,
+    tenant_id: UUID | None = Query(default=None, alias="tenantId"),
+    x_system_role: str | None = Header(default=None, alias="X-System-Role"),
+):
+    _require_system_admin(x_system_role)
+    from app.infrastructure.observability import trace_store
+    spans = await trace_store.list_trace_spans(tenant_id, trace_id)
+    return [span.model_dump(mode="json") for span in spans]
+
+
+@router.get("/traces/lookup")
+async def lookup_traces(
+    conversation_id: str | None = Query(default=None, alias="conversationId"),
+    message_id: str | None = Query(default=None, alias="messageId"),
+    tenant_id: UUID | None = Query(default=None, alias="tenantId"),
+    limit: int = Query(default=20, ge=1, le=50),
+    x_system_role: str | None = Header(default=None, alias="X-System-Role"),
+):
+    _require_system_admin(x_system_role)
+    from app.infrastructure.observability import trace_store
+    return await trace_store.lookup_turns_and_traces(
+        tenant_id=tenant_id,
+        conversation_id=conversation_id,
+        message_id=message_id,
+        limit=limit,
+    )
+
