@@ -177,10 +177,43 @@ export interface VersionOption {
 export interface PromptVersion extends VersionOption {
   persona: string;
   instructions: string;
+  created_by: string;
+  updated_by: string;
   created_at: string;
+  updated_at: string;
   published_at?: string | null;
+  published_by?: string | null;
   revision_of?: string | null;
   superseded_by?: string | null;
+}
+
+export interface PromptValidationIssue {
+  code: string;
+  level: "ERROR" | "WARNING" | "INFO";
+  message: string;
+  suggestion?: string | null;
+}
+
+export interface PromptValidation {
+  valid: boolean;
+  estimated_tokens: number;
+  max_business_tokens: number;
+  utilization_percent: number;
+  will_truncate: boolean;
+  retained_estimated_tokens: number;
+  issues: PromptValidationIssue[];
+}
+
+export interface PromptReleaseEvidence {
+  prompt_version_id: string;
+  ready: boolean;
+  latest_run_id?: string | null;
+  last_run_at?: string | null;
+  last_run_total: number;
+  last_run_passed: number;
+  baseline_id?: string | null;
+  snapshot_changes: string[];
+  violations: string[];
 }
 
 export interface PolicyRule {
@@ -471,6 +504,19 @@ export const finAiTestLabService = {
     return (await apiClient.post<PromptVersion>(`/fin-ai/prompt-versions/${id}/publish`)).data;
   },
 
+  async validatePrompt(persona: string, instructions: string): Promise<PromptValidation> {
+    return (await apiClient.post<PromptValidation>("/fin-ai/prompt-versions/validate", {
+      persona,
+      instructions,
+    })).data;
+  },
+
+  async promptReleaseEvidence(id: string): Promise<PromptReleaseEvidence> {
+    return (await apiClient.get<PromptReleaseEvidence>(
+      `/fin-ai/prompt-versions/${id}/release-evidence`
+    )).data;
+  },
+
   async rollbackPrompt(id: string) {
     return (await apiClient.post<PromptVersion>(`/fin-ai/prompt-versions/${id}/rollback`)).data;
   },
@@ -537,8 +583,12 @@ export const finAiTestLabService = {
     })).data;
   },
 
-  async goldenSummary(): Promise<GoldenSuiteSummary> {
-    return (await apiClient.get<GoldenSuiteSummary>("/fin-ai/test-lab/golden-cases/summary")).data;
+  async goldenSummary(candidatePromptVersionId?: string | null): Promise<GoldenSuiteSummary> {
+    return (await apiClient.get<GoldenSuiteSummary>("/fin-ai/test-lab/golden-cases/summary", {
+      params: candidatePromptVersionId
+        ? { candidate_prompt_version_id: candidatePromptVersionId }
+        : undefined,
+    })).data;
   },
 
   async goldenBaseline(): Promise<GoldenSuiteBaseline | null> {

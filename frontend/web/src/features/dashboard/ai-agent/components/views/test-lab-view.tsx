@@ -51,9 +51,10 @@ interface TestLabViewProps {
   onOpenKnowledge?: () => void;
   onOpenInstructions?: () => void;
   initialRunId?: string;
+  initialPromptVersionId?: string;
 }
 
-export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstructions, initialRunId }: TestLabViewProps) {
+export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstructions, initialRunId, initialPromptVersionId }: TestLabViewProps) {
   const { userRole } = usePermissions();
   const [section, setSection] = useState<"sandbox" | "golden">("sandbox");
   const [question, setQuestion] = useState("");
@@ -97,7 +98,7 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
         finAiTestLabService.loadVersions(),
         finAiTestLabService.listRuns(),
         finAiTestLabService.listGoldenCases(),
-        finAiTestLabService.goldenSummary(),
+        finAiTestLabService.goldenSummary(candidatePromptId || undefined),
         finAiTestLabService.latestGoldenSuiteRun(),
         finAiTestLabService.goldenBaseline(),
         finAiKnowledgeGenerationService.list(50),
@@ -118,7 +119,7 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [candidatePromptId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -128,7 +129,7 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
           finAiTestLabService.loadVersions(),
           finAiTestLabService.listRuns(),
           finAiTestLabService.listGoldenCases(),
-          finAiTestLabService.goldenSummary(),
+          finAiTestLabService.goldenSummary(initialPromptVersionId),
           finAiTestLabService.latestGoldenSuiteRun(),
           finAiTestLabService.goldenBaseline(),
           finAiKnowledgeGenerationService.list(50),
@@ -137,6 +138,11 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
         setPromptVersions(prompts.filter((item) => item.status !== "ARCHIVED"));
         setPolicyVersions(policies.filter((item) => item.status !== "ARCHIVED"));
         setKnowledgeGenerations(knowledgePage.items.filter((item) => item.status !== "FAILED"));
+        if (initialPromptVersionId) {
+          setSection("golden");
+          setPromptVersionId(initialPromptVersionId);
+          setCandidatePromptId(initialPromptVersionId);
+        }
         setRuns(history);
         const runToRestore = !restoredInitialRun.current && initialRunId
           ? history.find((item) => item.id === initialRunId)
@@ -170,7 +176,16 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
     return () => {
       cancelled = true;
     };
-  }, [initialRunId]);
+  }, [initialRunId, initialPromptVersionId]);
+
+  useEffect(() => {
+    if (isLoading) return;
+    let cancelled = false;
+    void finAiTestLabService.goldenSummary(candidatePromptId || undefined)
+      .then((summary) => { if (!cancelled) setGoldenSummary(summary); })
+      .catch(() => { if (!cancelled) toast.error("Could not refresh release readiness for these test settings."); });
+    return () => { cancelled = true; };
+  }, [candidatePromptId, isLoading]);
 
   useEffect(() => {
     const updateVisibility = () => setPageVisible(document.visibilityState === "visible");
@@ -191,7 +206,7 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
         if (cancelled) return;
         setSuiteRun(updated);
         if (["COMPLETED", "FAILED", "CANCELLED"].includes(updated.status)) {
-          setGoldenSummary(await finAiTestLabService.goldenSummary());
+          setGoldenSummary(await finAiTestLabService.goldenSummary(candidatePromptId || undefined));
           if (updated.status === "COMPLETED" && updated.gate.passed) {
             toast.success("Evaluation suite passed release quality gates.");
           } else if (updated.status === "CANCELLED") {
@@ -210,7 +225,7 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [pageVisible, suiteRun]);
+  }, [candidatePromptId, pageVisible, suiteRun]);
 
   const run = async () => {
     if (!question.trim() || isRunning) return;
@@ -286,7 +301,7 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
     try {
       const created = await finAiTestLabService.createGoldenCase(activeRun.id);
       setGoldenCases((items) => [created, ...items.filter((item) => item.id !== created.id)]);
-      const summary = await finAiTestLabService.goldenSummary();
+      const summary = await finAiTestLabService.goldenSummary(candidatePromptId || undefined);
       setGoldenSummary(summary);
       toast.success(`Saved as a draft test question. You now have ${summary.total} saved questions.`);
     } catch (error) {
@@ -305,7 +320,7 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
     try {
       const approved = await finAiTestLabService.approveGoldenCase(id);
       setGoldenCases((items) => items.map((item) => item.id === id ? approved : item));
-      setGoldenSummary(await finAiTestLabService.goldenSummary());
+      setGoldenSummary(await finAiTestLabService.goldenSummary(candidatePromptId || undefined));
       toast.success("Test question approved and ready for future checks.");
     } catch { toast.error("Could not approve this test question."); }
     finally { setApprovingId(null); }
@@ -378,7 +393,7 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
       );
       const [updatedRun, summary] = await Promise.all([
         finAiTestLabService.getGoldenSuiteRun(suiteRun.id),
-        finAiTestLabService.goldenSummary(),
+        finAiTestLabService.goldenSummary(candidatePromptId || undefined),
       ]);
       setBaseline(approved);
       setSuiteRun(updatedRun);
@@ -402,7 +417,7 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
     try {
       const revision = await finAiTestLabService.returnGoldenCaseToDraft(id, reason);
       const [summary, approvedBaseline] = await Promise.all([
-        finAiTestLabService.goldenSummary(),
+        finAiTestLabService.goldenSummary(candidatePromptId || undefined),
         finAiTestLabService.goldenBaseline(),
       ]);
       setGoldenCases((items) => items.map((item) => (item.id === id ? revision : item)));
@@ -426,7 +441,7 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
     try {
       await finAiTestLabService.archiveGoldenCase(id, reason);
       const [summary, approvedBaseline] = await Promise.all([
-        finAiTestLabService.goldenSummary(),
+        finAiTestLabService.goldenSummary(candidatePromptId || undefined),
         finAiTestLabService.goldenBaseline(),
       ]);
       setGoldenCases((items) => items.filter((item) => item.id !== id));
