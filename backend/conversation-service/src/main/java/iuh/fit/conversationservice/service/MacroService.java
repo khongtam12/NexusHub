@@ -138,10 +138,14 @@ public class MacroService {
         String body = normalizeBody(request.getBody());
         variableService.validate(body);
 
-        Supplier<Set<String>> tenantInboxIds = memoize(() -> teamInboxRepository
-                .findByTenantIdAndIsArchivedFalse(tenantId).stream()
-                .map(TeamInbox::getId)
-                .collect(Collectors.toSet()));
+        Set<String> retainedInboxIds = referencedInboxIds(macro);
+        Supplier<Set<String>> tenantInboxIds = memoize(() -> {
+            Set<String> allowed = teamInboxRepository.findByTenantIdAndIsArchivedFalse(tenantId).stream()
+                    .map(TeamInbox::getId)
+                    .collect(Collectors.toCollection(HashSet::new));
+            allowed.addAll(retainedInboxIds);
+            return allowed;
+        });
 
         List<MacroActionDto> actions = normalizeActions(request.getActions(), tenantInboxIds);
         if (body == null && actions.isEmpty()) {
@@ -161,6 +165,24 @@ public class MacroService {
         macro.setActions(new ArrayList<>(actions));
         macro.getInboxIds().clear();
         macro.getInboxIds().addAll(inboxIds);
+    }
+
+    private static Set<String> referencedInboxIds(Macro macro) {
+        Set<String> ids = new HashSet<>();
+        if (macro.getInboxIds() != null) {
+            ids.addAll(macro.getInboxIds());
+        }
+        if (macro.getActions() != null) {
+            for (MacroActionDto action : macro.getActions()) {
+                if (action != null && action.getType() == MacroActionType.ASSIGN_TEAM_INBOX && action.getParams() != null) {
+                    String inboxId = blankToNull(action.getParams().get("inboxId"));
+                    if (inboxId != null) {
+                        ids.add(inboxId);
+                    }
+                }
+            }
+        }
+        return ids;
     }
 
     private static boolean isUsableInInbox(Macro macro, String inboxId) {

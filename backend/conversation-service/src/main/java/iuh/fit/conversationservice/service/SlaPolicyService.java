@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -89,7 +90,9 @@ public class SlaPolicyService {
         }
 
         boolean isDefault = Boolean.TRUE.equals(request.getDefaultPolicy());
-        Set<String> inboxIds = isDefault ? new LinkedHashSet<>() : normalizeInboxIds(tenantId, request.getInboxIds(), excludeId);
+        Set<String> inboxIds = isDefault
+                ? new LinkedHashSet<>()
+                : normalizeInboxIds(tenantId, request.getInboxIds(), excludeId, policy.getInboxIds());
         if (!isDefault && inboxIds.isEmpty()) {
             throw new AppException(ErrorCode.SLA_POLICY_SCOPE_REQUIRED);
         }
@@ -134,7 +137,8 @@ public class SlaPolicyService {
         return minutes;
     }
 
-    private Set<String> normalizeInboxIds(String tenantId, List<String> raw, String excludeId) {
+    private Set<String> normalizeInboxIds(String tenantId, List<String> raw, String excludeId,
+                                          Set<String> currentInboxIds) {
         Set<String> result = new LinkedHashSet<>();
         if (raw != null) {
             raw.stream().filter(id -> id != null && !id.isBlank()).map(String::trim).forEach(result::add);
@@ -144,7 +148,10 @@ public class SlaPolicyService {
         }
         Set<String> tenantInboxes = teamInboxRepository.findByTenantIdAndIsArchivedFalse(tenantId).stream()
                 .map(TeamInbox::getId)
-                .collect(Collectors.toSet());
+                .collect(Collectors.toCollection(HashSet::new));
+        if (currentInboxIds != null) {
+            tenantInboxes.addAll(currentInboxIds);
+        }
         if (!tenantInboxes.containsAll(result)) {
             throw new AppException(ErrorCode.SLA_POLICY_INVALID_INBOX);
         }

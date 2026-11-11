@@ -148,6 +148,29 @@ class SlaPolicyServiceTest {
     }
 
     @Test
+    void updateKeepsArchivedInboxAlreadyInPolicy() {
+        SlaPolicy existing = SlaPolicy.builder().id("p1").tenantId(TENANT).name("VIP")
+                .inboxIds(new LinkedHashSet<>(Set.of("inbox-archived"))).build();
+        when(policyRepository.findByIdAndTenantId("p1", TENANT)).thenReturn(Optional.of(existing));
+
+        SlaPolicyResponse res = service.update(TENANT, "admin-1", "p1",
+                request("VIP mới", 30, null, null, false, "inbox-archived", "inbox-a"));
+
+        assertThat(res.getName()).isEqualTo("VIP mới");
+        assertThat(res.getInboxIds()).containsExactlyInAnyOrder("inbox-archived", "inbox-a");
+    }
+
+    @Test
+    void updateRejectsArchivedInboxNotYetInPolicy() {
+        SlaPolicy existing = SlaPolicy.builder().id("p1").tenantId(TENANT).name("VIP")
+                .inboxIds(new LinkedHashSet<>(Set.of("inbox-a"))).build();
+        when(policyRepository.findByIdAndTenantId("p1", TENANT)).thenReturn(Optional.of(existing));
+
+        assertError(() -> service.update(TENANT, "admin-1", "p1",
+                request("VIP", 30, null, null, false, "inbox-a", "inbox-archived")), ErrorCode.SLA_POLICY_INVALID_INBOX);
+    }
+
+    @Test
     void getAndDeleteOfMissingPolicyAreNotFound() {
         when(policyRepository.findByIdAndTenantId("nope", TENANT)).thenReturn(Optional.empty());
         assertError(() -> service.get(TENANT, "nope"), ErrorCode.SLA_POLICY_NOT_FOUND);

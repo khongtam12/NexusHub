@@ -320,6 +320,33 @@ class MacroServiceTest {
         }
 
         @Test
+        void updateKeepsArchivedInboxesAlreadyReferencedByMacro() {
+            Macro shared = macro("s-1", "Old", MacroVisibility.SHARED, null, new HashSet<>(Set.of("inbox-archived")));
+            shared.setActions(new ArrayList<>(List.of(
+                    action(MacroActionType.ASSIGN_TEAM_INBOX, "inboxId", "inbox-archived-2"))));
+            stubFind(shared);
+
+            MacroResponse res = service.updateShared(TENANT, USER, "s-1", request("New", "b",
+                    List.of(action(MacroActionType.ASSIGN_TEAM_INBOX, "inboxId", "inbox-archived-2")),
+                    List.of("inbox-archived", INBOX_A)));
+
+            assertThat(res.getInboxIds()).containsExactlyInAnyOrder("inbox-archived", INBOX_A);
+            assertThat(res.getActions()).singleElement()
+                    .satisfies(a -> assertThat(a.getParams()).containsEntry("inboxId", "inbox-archived-2"));
+        }
+
+        @Test
+        void updateRejectsArchivedInboxNotYetReferencedByMacro() {
+            stubFind(macro("s-1", "Old", MacroVisibility.SHARED, null, new HashSet<>(Set.of(INBOX_A))));
+
+            assertError(() -> service.updateShared(TENANT, USER, "s-1",
+                    request("New", "b", List.of(), List.of(INBOX_A, "inbox-archived"))), ErrorCode.MACRO_INVALID_INBOX);
+            assertError(() -> service.updateShared(TENANT, USER, "s-1", request("New", "b",
+                    List.of(action(MacroActionType.ASSIGN_TEAM_INBOX, "inboxId", "inbox-archived")), List.of())),
+                    ErrorCode.MACRO_INVALID_INBOX);
+        }
+
+        @Test
         void missingMacroIsNotFound() {
             when(macroRepository.findByIdAndTenantId("nope", TENANT)).thenReturn(Optional.empty());
 
