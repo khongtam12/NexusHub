@@ -10,6 +10,8 @@ from app.domain.policy import PolicyRule, PolicyRuleAction, PolicyStage, PolicyV
 
 class PolicyRuleRequest(BaseModel):
     code: str = Field(min_length=1, max_length=100, pattern=r"^[a-z0-9][a-z0-9_-]*$")
+    name: str | None = Field(default=None, max_length=120)
+    description: str | None = Field(default=None, max_length=500)
     stage: PolicyStage
     action: PolicyRuleAction
     phrases: list[str] = Field(min_length=1, max_length=50)
@@ -23,6 +25,13 @@ class PolicyRuleRequest(BaseModel):
         if not cleaned:
             raise ValueError("phrases must contain at least one non-empty value")
         return cleaned
+
+    @model_validator(mode="after")
+    def use_the_runtime_stage_for_the_selected_action(self):
+        self.stage = PolicyStage.POST if self.action is PolicyRuleAction.REDACT else PolicyStage.PRE
+        self.name = self.name.strip() if self.name else None
+        self.description = self.description.strip() if self.description else None
+        return self
 
     def to_domain(self) -> PolicyRule:
         return PolicyRule.model_validate(self.model_dump())

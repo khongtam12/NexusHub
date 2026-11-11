@@ -8,6 +8,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { SlaBadge } from "@/features/dashboard/slas/components/sla-badge";
 import { useNow } from "@/features/dashboard/slas/hooks/use-now";
 import { TicketBadge } from "@/features/dashboard/tickets/components/ticket-badge";
+import { resolveMessageTimestamp } from "@/services/message.service";
 
 export type CardChannel = "messenger" | "email" | "whatsapp" | "phone";
 
@@ -143,7 +144,12 @@ export function ConversationList({
 
                     <div className="flex items-center gap-1.5 shrink-0">
                       <span className="text-[10px] text-slate-400 font-medium tabular-nums">
-                        {formatTimestamp(conv.lastMessageSentAt)}
+                        {formatTimestamp(
+                          resolveMessageTimestamp(
+                            conv.lastMessageSentAt,
+                            conv.updatedAt || conv.createdAt
+                          )
+                        )}
                       </span>
 
                       {/* Badge đếm số tin nhắn chưa đọc */}

@@ -5,7 +5,8 @@ import type { TicketListFilters, TicketSummary } from "./ticket.service";
 export interface TeamInboxMemberResponse {
   memberId: string;
   roleInInbox: string;
-  isPrimary: boolean;
+  isPrimary?: boolean;
+  primary?: boolean;
   name?: string;
   email?: string;
   avatarUrl?: string;
@@ -20,12 +21,55 @@ export interface TeamInboxDetail {
   ignoreAwayStatus: boolean;
   maxAssignmentLimit: number;
   isDefault: boolean;
+  isArchived?: boolean;
+  archived?: boolean;
+  default?: boolean;
   officeHoursEnabled?: boolean;
   workingDays?: string | null;
   startTime?: string | null;
   endTime?: string | null;
   timezone?: string | null;
   members?: TeamInboxMemberResponse[];
+}
+
+export const normalizeTeamInbox = (item: any): TeamInboxDetail => {
+  if (!item) return item;
+  const isArchived = Boolean(item.isArchived ?? item.archived ?? false);
+  const isDefault = Boolean(item.isDefault ?? item.default ?? false);
+  return {
+    ...item,
+    isArchived,
+    archived: isArchived,
+    isDefault,
+    default: isDefault,
+  };
+};
+
+export interface InboxDeactivationImpact {
+  inboxId: string;
+  inboxName: string;
+  isDefault: boolean;
+  isArchived: boolean;
+  openConversationCount: number;
+  mappedChannelCount: number;
+  defaultInboxId?: string | null;
+  defaultInboxName?: string | null;
+}
+
+export interface DeactivateInboxPayload {
+  isArchived: boolean;
+  transferOpenConversations?: boolean;
+  targetInboxId?: string;
+}
+
+export interface TeamInboxPageResult {
+  items: TeamInboxDetail[];
+  totalItems: number;
+  page: number;
+  size: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrevious: boolean;
 }
 
 export interface ConversationListItem {
@@ -61,14 +105,14 @@ export interface CreateTeamInboxRequest {
   userId: string;
   tenantId: string;
   name: string;
-  description: string;
+  description?: string;
   assignmentMethod: string;
   ignoreAwayStatus: boolean;
   maxAssignmentLimit: number;
-  isDefault: boolean;
+  isDefault?: boolean;
   memberIds: string[];
   secondaryMemberIds?: string[];
-  channelIds: string[];
+  channelIds?: string[];
   officeHoursEnabled?: boolean;
   workingDays?: string;
   startTime?: string;
@@ -678,16 +722,62 @@ export class ConversationService {
 
   async getTeamInboxById(inboxId: string): Promise<TeamInboxDetail> {
     const response = await apiClient.get<TeamInboxDetail>(`/team-inboxes/${inboxId}`);
-    return response.data;
+    return normalizeTeamInbox(response.data);
   }
 
-  async updateTeamInbox(inboxId: string, data: Partial<TeamInboxDetail>): Promise<TeamInboxDetail> {
+  async updateTeamInbox(
+    inboxId: string,
+    data: Partial<TeamInboxDetail> & {
+      memberIds?: string[];
+      secondaryMemberIds?: string[];
+      managerId?: string;
+    }
+  ): Promise<TeamInboxDetail> {
     const response = await apiClient.patch<TeamInboxDetail>(`/team-inboxes/${inboxId}`, data);
-    return response.data;
+    return normalizeTeamInbox(response.data);
   }
   async getDetailedInboxesByTenant(tenantId: string): Promise<TeamInboxDetail[]> {
     const response = await apiClient.get<TeamInboxDetail[]>(`/team-inboxes/tenant/${tenantId}/detailed`);
-    return response.data;
+    return Array.isArray(response.data) ? response.data.map(normalizeTeamInbox) : response.data;
+  }
+
+  async getDetailedInboxesByTenantPaged(
+    tenantId: string,
+    params: { query?: string; status?: "ALL" | "ACTIVE" | "ARCHIVED"; page?: number; size?: number } = {}
+  ): Promise<TeamInboxPageResult> {
+    const queryParams = new URLSearchParams();
+    if (params.query && params.query.trim()) {
+      queryParams.append("query", params.query.trim());
+    }
+    if (params.status && params.status !== "ALL") {
+      queryParams.append("status", params.status);
+    }
+    queryParams.append("page", (params.page ?? 0).toString());
+    queryParams.append("size", (params.size ?? 6).toString());
+
+    const response = await apiClient.get<TeamInboxPageResult>(
+      `/team-inboxes/tenant/${tenantId}/detailed/paged?${queryParams.toString()}`
+    );
+    const data = response.data;
+    if (data && Array.isArray(data.items)) {
+      data.items = data.items.map(normalizeTeamInbox);
+    }
+    return data;
+  }
+
+  async getDeactivationImpact(inboxId: string): Promise<InboxDeactivationImpact> {
+    const response = await apiClient.get<InboxDeactivationImpact>(`/team-inboxes/${inboxId}/deactivation-impact`);
+    const data = response.data as any;
+    if (data) {
+      data.isDefault = Boolean(data.isDefault ?? data.default ?? false);
+      data.isArchived = Boolean(data.isArchived ?? data.archived ?? false);
+    }
+    return data;
+  }
+
+  async toggleInboxStatus(inboxId: string, payload: DeactivateInboxPayload): Promise<TeamInboxDetail> {
+    const response = await apiClient.patch<TeamInboxDetail>(`/team-inboxes/${inboxId}/status`, payload);
+    return normalizeTeamInbox(response.data);
   }
 
   async getTeammateWorkloadsPaged(

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { SettingsIcon } from "./ui/settings-icon";
 import { useToast } from "./status-toast";
 import { workspaceService, WorkspaceSettings } from "@/services/workspace.service";
 import { ApiError } from "@/services/api";
@@ -167,12 +168,8 @@ export function GeneralSettings() {
       {/* Header bar */}
       <div className="flex h-[68px] items-center justify-between border-b border-[#1f212e]/60 bg-[#0d0e12]/40 px-8 shrink-0 backdrop-blur-md">
         <div className="flex items-center gap-3">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-400">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="h-4.5 w-4.5">
-              <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
-              <line x1="8" y1="21" x2="16" y2="21" />
-              <line x1="12" y1="17" x2="12" y2="21" />
-            </svg>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-gradient-to-b from-white/10 to-white/5 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.15)]">
+            <SettingsIcon name="general" className="h-4.5 w-4.5 text-white" />
           </span>
           <h1 className="text-lg font-bold text-white tracking-tight">General</h1>
         </div>

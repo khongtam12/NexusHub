@@ -46,7 +46,8 @@ public class ConversationService {
                         ConversationStatus.BOT_HANDLED,
                         Set.of(ConversationStatus.PENDING_AGENT, ConversationStatus.RESOLVED),
                         ConversationStatus.PENDING_AGENT,
-                        Set.of(ConversationStatus.AGENT_HANDLED, ConversationStatus.RESOLVED),
+                        Set.of(ConversationStatus.BOT_HANDLED, ConversationStatus.AGENT_HANDLED,
+                                        ConversationStatus.RESOLVED),
                         ConversationStatus.AGENT_HANDLED,
                         Set.of(ConversationStatus.PENDING_AGENT, ConversationStatus.RESOLVED),
                         ConversationStatus.RESOLVED,
@@ -729,8 +730,10 @@ public class ConversationService {
                                         TeamInbox mappedInbox = teamInboxChannelMappingRepository
                                                         .findByChannelId(channelId)
                                                         .map(TeamInboxChannelMapping::getInbox)
+                                                        .filter(inbox -> inbox != null && !inbox.isArchived())
                                                         .orElseGet(() -> teamInboxRepository
                                                                         .findByTenantIdAndIsDefaultTrue(tenantId)
+                                                                        .filter(inbox -> !inbox.isArchived())
                                                                         .orElse(null));
                                         if (mappedInbox != null) {
                                                 existing.setInbox(mappedInbox);
@@ -817,10 +820,14 @@ public class ConversationService {
                 if (channelId != null && !channelId.isBlank()) {
                         targetInbox = teamInboxChannelMappingRepository.findByChannelId(channelId)
                                         .map(TeamInboxChannelMapping::getInbox)
+                                        .filter(inbox -> inbox != null && !inbox.isArchived())
                                         .orElseGet(() -> teamInboxRepository.findByTenantIdAndIsDefaultTrue(tenantId)
+                                                        .filter(inbox -> !inbox.isArchived())
                                                         .orElse(null));
                 } else if (tenantId != null && !tenantId.isBlank()) {
-                        targetInbox = teamInboxRepository.findByTenantIdAndIsDefaultTrue(tenantId).orElse(null);
+                        targetInbox = teamInboxRepository.findByTenantIdAndIsDefaultTrue(tenantId)
+                                        .filter(inbox -> !inbox.isArchived())
+                                        .orElse(null);
                 }
 
                 Conversation newConv = Conversation.builder()
@@ -1419,8 +1426,8 @@ public class ConversationService {
 
         private void autoAssignIfPossible(Conversation conversation) {
                 TeamInbox inbox = conversation.getInbox();
-                if (inbox == null) {
-                        log.debug("No inbox assigned, skipping auto-assignment for conversation={}",
+                if (inbox == null || inbox.isArchived()) {
+                        log.debug("No active inbox assigned, skipping auto-assignment for conversation={}",
                                         conversation.getId());
                         return;
                 }

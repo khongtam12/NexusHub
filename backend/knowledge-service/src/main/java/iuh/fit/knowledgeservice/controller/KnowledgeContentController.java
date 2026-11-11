@@ -17,13 +17,21 @@ import iuh.fit.knowledgeservice.model.ContentType;
 import iuh.fit.knowledgeservice.model.ReviewStatus;
 import iuh.fit.knowledgeservice.service.KnowledgeContentBulkService;
 import iuh.fit.knowledgeservice.service.KnowledgeContentService;
+import iuh.fit.knowledgeservice.service.KnowledgeOriginalFileService;
 import iuh.fit.knowledgeservice.service.KnowledgeTagService;
+import iuh.fit.knowledgeservice.service.OriginalKnowledgeFile;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping("/api/v1/knowledge/contents")
@@ -31,12 +39,14 @@ public class KnowledgeContentController {
     private final KnowledgeContentService contentService;
     private final KnowledgeTagService tagService;
     private final KnowledgeContentBulkService bulkService;
+    private final KnowledgeOriginalFileService originalFileService;
 
     public KnowledgeContentController(KnowledgeContentService contentService, KnowledgeTagService tagService,
-            KnowledgeContentBulkService bulkService) {
+            KnowledgeContentBulkService bulkService, KnowledgeOriginalFileService originalFileService) {
         this.contentService = contentService;
         this.tagService = tagService;
         this.bulkService = bulkService;
+        this.originalFileService = originalFileService;
     }
 
     @PostMapping
@@ -102,6 +112,21 @@ public class KnowledgeContentController {
     public ResponseEntity<ContentResponse> getContent(@RequestHeader("X-Tenant-Id") String tenantId,
             @PathVariable String id) {
         return ResponseEntity.ok(contentService.getContent(tenantId, id));
+    }
+
+    @GetMapping("/{id}/original-file")
+    public ResponseEntity<byte[]> getOriginalFile(@RequestHeader("X-Tenant-Id") String tenantId,
+            @PathVariable String id) {
+        OriginalKnowledgeFile file = originalFileService.download(tenantId, id);
+        String disposition = ContentDisposition.inline()
+                .filename(file.fileName(), StandardCharsets.UTF_8)
+                .build()
+                .toString();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(file.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, disposition)
+                .cacheControl(CacheControl.maxAge(5, TimeUnit.MINUTES).cachePrivate())
+                .body(file.bytes());
     }
 
     @PatchMapping("/{id}")

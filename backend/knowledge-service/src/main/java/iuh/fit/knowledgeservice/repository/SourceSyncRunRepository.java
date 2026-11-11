@@ -20,6 +20,17 @@ public interface SourceSyncRunRepository extends JpaRepository<SourceSyncRun, St
 
     boolean existsBySourceIdAndStatusIn(String sourceId, List<SourceSyncRunStatus> statuses);
 
+    @Query("""
+            SELECT r
+              FROM SourceSyncRun r
+              JOIN FETCH r.source
+             WHERE r.status IN :statuses
+               AND COALESCE(r.startedAt, r.createdAt) < :cutoff
+            """)
+    List<SourceSyncRun> findStaleActiveRuns(
+            @Param("statuses") List<SourceSyncRunStatus> statuses,
+            @Param("cutoff") LocalDateTime cutoff);
+
     void deleteBySourceId(String sourceId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

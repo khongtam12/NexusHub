@@ -6,9 +6,9 @@ from uuid import UUID, uuid4
 import httpx
 from app.application.conversations.escalation_service import handoff
 from app.application.conversations.pipeline_runner import run_pipeline
+from app.application.conversations.runtime_routing import ensure_mode_ownership
 from app.application import deployment_control
 from app.bot_version import get_active_bot_version
-from app.domain.deployment import DeploymentMode
 from app.domain.conversation.models import CoverageStatus, Turn, TurnStatus
 from app.domain.context import ConversationMessage
 from app.config.settings import settings
@@ -88,18 +88,18 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
         channel_type,
         channel_id,
     )
-    if deployment.mode == DeploymentMode.OFF:
+    if not await ensure_mode_ownership(conversation_id, conversation, deployment.mode):
         logger.info(
-            "Fin AI disabled; skipping turn tenant_id=%s conversation_id=%s channel=%s",
-            tenant_id, conversation_id, channel_type,
+            "Fin AI turn skipped by runtime routing tenant_id=%s conversation_id=%s "
+            "channel=%s mode=%s status=%s",
+            tenant_id,
+            conversation_id,
+            channel_type,
+            deployment.mode.value,
+            conversation.get("status"),
         )
         return
     await emit_event(conversation_id, ProcessEventType.STARTED)
-
-
-    required_status = "BOT_HANDLED" if deployment.customer_visible else "AGENT_HANDLED"
-    if conversation.get("status") != required_status:
-        return
 
     contact_id = conversation.get("contactId")
     if not contact_id:

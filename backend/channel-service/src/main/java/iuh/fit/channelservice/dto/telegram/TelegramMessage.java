@@ -17,6 +17,9 @@ public class TelegramMessage {
     @JsonProperty("message_id")
     private Long messageId;
 
+    /** Telegram server timestamp in Unix seconds. */
+    private Long date;
+
     private TelegramUser from;
 
     private TelegramChat chat;

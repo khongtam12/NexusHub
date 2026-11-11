@@ -31,6 +31,7 @@ public class ContentResponse {
     private ReviewStatus reviewStatus;
     private ContentSource source;
     private String sourceId;
+    private ConnectorKind connectorKind;
     private String externalRef;
     private boolean hasPendingChange;
     private String ownerId;

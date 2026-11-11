@@ -19,7 +19,7 @@ import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -79,6 +79,7 @@ public class WidgetPublicService {
         public WidgetMessageResponse processWidgetMessage(WidgetMessageRequest request) {
                 TenantChannel channel = findChannelByIdentifier(request.getChannelId());
                 assertChannelAvailable(channel);
+                Instant acceptedAt = Instant.now();
 
                 String guestName = request.getGuestName() != null && !request.getGuestName().isBlank()
                                 ? request.getGuestName()
@@ -112,6 +113,7 @@ public class WidgetPublicService {
                                 .messageType(request.getMessageType() != null ? request.getMessageType() : "TEXT")
                                 .content(request.getContent())
                                 .channelMessageId(channelMessageId)
+                                .sentAt(acceptedAt)
                                 .reply(request.getReply())
                                 .attachments(request.getAttachments())
                                 .build();
@@ -128,7 +130,7 @@ public class WidgetPublicService {
                                 .status("ACCEPTED")
                                 .content(request.getContent())
                                 .senderType("CUSTOMER")
-                                .sentAt(LocalDateTime.now().toString())
+                                .sentAt(acceptedAt.toString())
                                 .build();
         }
 

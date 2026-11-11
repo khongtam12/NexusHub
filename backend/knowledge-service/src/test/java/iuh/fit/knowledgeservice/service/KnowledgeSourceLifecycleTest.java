@@ -1,6 +1,7 @@
 package iuh.fit.knowledgeservice.service;
 
 import iuh.fit.knowledgeservice.client.StorageServiceClient;
+import iuh.fit.knowledgeservice.dto.request.CreateSourceRequest;
 import iuh.fit.knowledgeservice.dto.request.UpdateSourceRequest;
 import iuh.fit.knowledgeservice.dto.response.SourceResponse;
 import iuh.fit.knowledgeservice.dto.response.SourcePageResponse;
@@ -22,11 +23,13 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -99,6 +102,74 @@ class KnowledgeSourceLifecycleTest {
                 org.mockito.ArgumentMatchers.eq("content-1"),
                 argThat(request -> "New handbook".equals(request.getTitle())),
                 org.mockito.ArgumentMatchers.eq("owner-1"));
+    }
+
+    @Test
+    void creatingSourceRejectsAnExistingNormalizedNameForTheSameConnector() {
+        when(sourceRepository.existsByTenantIdAndConnectorKindAndNormalizedName(
+                "tenant-1", ConnectorKind.PDF_UPLOAD, "6_microservice"))
+                .thenReturn(true);
+
+        ResponseStatusException error = assertThrows(
+                ResponseStatusException.class,
+                () -> service.createSource(
+                        "tenant-1",
+                        CreateSourceRequest.builder()
+                                .connectorKind(ConnectorKind.PDF_UPLOAD)
+                                .name("  6_Microservice  ")
+                                .config("{}")
+                                .build()));
+
+        assertEquals(409, error.getStatusCode().value());
+        verify(sourceRepository, never()).save(any());
+    }
+
+    @Test
+    void renamingSourceRejectsAnotherSourceWithTheSameNormalizedName() {
+        KnowledgeSource source = KnowledgeSource.builder()
+                .id("source-1")
+                .tenantId("tenant-1")
+                .connectorKind(ConnectorKind.PDF_UPLOAD)
+                .name("Old name")
+                .normalizedName("old name")
+                .config("{}")
+                .build();
+        when(sourceRepository.findByIdAndTenantId("source-1", "tenant-1"))
+                .thenReturn(Optional.of(source));
+        when(sourceRepository.existsByTenantIdAndConnectorKindAndNormalizedNameAndIdNot(
+                "tenant-1", ConnectorKind.PDF_UPLOAD, "6_microservice", "source-1"))
+                .thenReturn(true);
+
+        ResponseStatusException error = assertThrows(
+                ResponseStatusException.class,
+                () -> service.updateSource(
+                        "tenant-1",
+                        "source-1",
+                        UpdateSourceRequest.builder().name("6_Microservice").build(),
+                        "owner-1"));
+
+        assertEquals(409, error.getStatusCode().value());
+        verify(sourceRepository, never()).save(any());
+    }
+
+    @Test
+    void creatingSourceStoresTrimmedDisplayNameAndNormalizedName() {
+        SourceResponse response = SourceResponse.builder().id("source-1").build();
+        when(sourceRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(mapper.toSourceResponse(any())).thenReturn(response);
+
+        service.createSource(
+                "tenant-1",
+                CreateSourceRequest.builder()
+                        .connectorKind(ConnectorKind.PDF_UPLOAD)
+                        .name("  Team   Handbook  ")
+                        .config("{}")
+                        .build());
+
+        verify(sourceRepository).save(argThat(source ->
+                "Team Handbook".equals(source.getName())
+                        && "team handbook".equals(source.getNormalizedName())));
+        verify(sourceRepository).flush();
     }
 
     @Test

@@ -78,6 +78,8 @@ public enum ErrorCode {
     CAMPAIGN_TEST_NOT_SUPPORTED(1073, "Gửi thử chỉ áp dụng cho chiến dịch email, cần địa chỉ email hợp lệ"),
     CAMPAIGN_UNSUBSCRIBE_NOT_FOUND(1074, "Link huỷ đăng ký không hợp lệ", HttpStatus.NOT_FOUND),
     OUTBOUND_ACCESS_DENIED(1075, "Bạn không có quyền thực hiện thao tác này với Outbound", HttpStatus.FORBIDDEN),
+    CANNOT_DEACTIVATE_DEFAULT_INBOX(1080, "Hòm thư mặc định không thể vô hiệu hóa", HttpStatus.BAD_REQUEST),
+    INBOX_HAS_OPEN_CONVERSATIONS(1081, "Hòm thư còn hội thoại đang mở, vui lòng giải quyết hết hoặc chọn chuyển sang hòm thư mặc định", HttpStatus.BAD_REQUEST),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

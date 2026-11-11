@@ -2,7 +2,10 @@ package iuh.fit.conversationservice.controller;
 
 import iuh.fit.conversationservice.dto.request.AssignMemberInboxesRequest;
 import iuh.fit.conversationservice.dto.request.CreateTeamInboxRequest;
+import iuh.fit.conversationservice.dto.request.DeactivateInboxRequest;
 import iuh.fit.conversationservice.dto.request.UpdateTeamInboxRequest;
+import iuh.fit.conversationservice.dto.response.InboxDeactivationImpactResponse;
+import iuh.fit.conversationservice.dto.response.PageResponse;
 import iuh.fit.conversationservice.dto.response.PaginatedTeammateWorkload;
 import iuh.fit.conversationservice.dto.response.TeamInboxDetailResponse;
 import iuh.fit.conversationservice.dto.response.TeamInboxMemberResponse;
@@ -75,13 +78,39 @@ public class TeamInboxController {
     @PatchMapping("/{inboxId}")
     public ResponseEntity<TeamInboxDetailResponse> updateInbox(
             @PathVariable String inboxId,
-            @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId,
             @RequestBody UpdateTeamInboxRequest request) {
         return ResponseEntity.ok(teamInboxService.updateInbox(inboxId, tenantId, request));
     }
+
+    @GetMapping("/{inboxId}/deactivation-impact")
+    public ResponseEntity<InboxDeactivationImpactResponse> getDeactivationImpact(
+            @PathVariable String inboxId,
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId) {
+        return ResponseEntity.ok(teamInboxService.getDeactivationImpact(inboxId, tenantId));
+    }
+
+    @PatchMapping("/{inboxId}/status")
+    public ResponseEntity<TeamInboxDetailResponse> toggleInboxStatus(
+            @PathVariable String inboxId,
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId,
+            @RequestBody DeactivateInboxRequest request) {
+        return ResponseEntity.ok(teamInboxService.toggleInboxStatus(inboxId, tenantId, request));
+    }
+
     @GetMapping("/tenant/{tenantId}/detailed")
     public ResponseEntity<List<TeamInboxDetailResponse>> getDetailedInboxesByTenant(@PathVariable String tenantId) {
         return ResponseEntity.ok(teamInboxService.getDetailedInboxesByTenantId(tenantId));
+    }
+
+    @GetMapping("/tenant/{tenantId}/detailed/paged")
+    public ResponseEntity<PageResponse<TeamInboxDetailResponse>> getDetailedInboxesByTenantPaged(
+            @PathVariable String tenantId,
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        return ResponseEntity.ok(teamInboxService.getDetailedInboxesByTenantIdPaged(tenantId, query, status, page, size));
     }
     @GetMapping("/tenant/{tenantId}/teammate-workloads")
     public ResponseEntity<PaginatedTeammateWorkload> getTeammateWorkloads(

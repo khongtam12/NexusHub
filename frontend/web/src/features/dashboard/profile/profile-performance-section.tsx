@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Segmented } from "antd";
+import { LineChartOutlined } from "@ant-design/icons";
 import { KpiCard } from "@/features/dashboard/reports/report-charts";
 import { formatDuration, shiftDate, todayInZone } from "@/features/dashboard/reports/report-format";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
@@ -64,29 +65,43 @@ export function ProfilePerformanceSection({ workspaces }: { workspaces: Workspac
   const medianBefore = previous?.medianFirstResponseSeconds ?? null;
 
   return (
-    <section className="rounded-xl border border-[#1e202c] bg-[#0d0e12] p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-semibold text-white">
-            Performance{workspaceName ? ` in ${workspaceName}` : ""}
-          </h2>
-          <p className="mt-1 text-sm text-slate-400">Your activity in the current workspace, compared with the previous period.</p>
+          <div className="flex items-center gap-2">
+            <LineChartOutlined className="text-xs text-white" />
+            <h2 className="text-sm font-bold text-white tracking-tight">
+              Performance{workspaceName ? ` in ${workspaceName}` : ""}
+            </h2>
+          </div>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Your key activity and response metrics in the current workspace compared with previous period.
+          </p>
         </div>
+
         <Segmented
-          size="small"
+          size="middle"
           value={days}
           options={RANGES}
           onChange={(value) => setDays(Number(value))}
+          className="bg-[#0d0e12] border border-white/5 text-xs text-slate-300"
         />
       </div>
 
-      <div className="mt-6">
+      <div>
         {!tenantId ? (
-          <p className="text-sm text-slate-400">Select a workspace to see your performance.</p>
+          <div className="rounded-xl border border-dashed border-white/10 bg-[#0d0e12] p-8 text-center text-xs text-slate-500">
+            Select a workspace to view your performance metrics.
+          </div>
         ) : !loaded ? (
-          <p className="text-sm text-slate-500">Loading...</p>
+          <div className="flex items-center justify-center gap-2 py-10 text-xs text-slate-500">
+            <div className="h-4 w-4 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
+            <span>Loading performance metrics...</span>
+          </div>
         ) : loaded.failed || !current ? (
-          <p className="text-sm text-slate-400">Performance isn&apos;t available for this workspace.</p>
+          <div className="rounded-xl border border-white/5 bg-[#0d0e12] p-6 text-center text-xs text-slate-400">
+            Performance metrics are not available for this workspace yet.
+          </div>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2">
             <KpiCard

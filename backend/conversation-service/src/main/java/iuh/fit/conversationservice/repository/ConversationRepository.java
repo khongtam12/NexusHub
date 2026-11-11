@@ -20,10 +20,14 @@ import java.util.Optional;
 public interface ConversationRepository extends JpaRepository<Conversation, String> {
         Optional<Conversation> findByIdAndTenantId(String id, String tenantId);
 
-        @Query("SELECT c FROM Conversation c WHERE c.assignedAgentId = :assignedAgentId AND c.status = 'AGENT_HANDLED'")
+        @Query("SELECT c FROM Conversation c WHERE c.assignedAgentId = :assignedAgentId AND c.status = 'AGENT_HANDLED' " +
+                        "ORDER BY CASE WHEN c.lastMessageSentAt IS NULL OR c.lastMessageSentAt < c.createdAt " +
+                        "THEN c.createdAt ELSE c.lastMessageSentAt END DESC, c.id DESC")
         List<Conversation> findByAssignedAgentId(@Param("assignedAgentId") String assignedAgentId);
 
-        @Query("SELECT c FROM Conversation c WHERE c.assignedAgentId = :assignedAgentId AND c.status = 'AGENT_HANDLED' ORDER BY c.lastMessageSentAt DESC")
+        @Query("SELECT c FROM Conversation c WHERE c.assignedAgentId = :assignedAgentId AND c.status = 'AGENT_HANDLED' " +
+                        "ORDER BY CASE WHEN c.lastMessageSentAt IS NULL OR c.lastMessageSentAt < c.createdAt " +
+                        "THEN c.createdAt ELSE c.lastMessageSentAt END DESC, c.id DESC")
         Page<Conversation> findByAssignedAgentIdOrderByLastMessageSentAtDesc(
                         @Param("assignedAgentId") String assignedAgentId, Pageable pageable);
 
@@ -43,10 +47,14 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
         @Query("SELECT COUNT(c) FROM Conversation c WHERE c.inbox.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT'")
         int countUnassignedByTenantId(@Param("tenantId") String tenantId);
 
-        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT' ORDER BY c.createdAt DESC")
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT' " +
+                        "ORDER BY CASE WHEN c.lastMessageSentAt IS NULL OR c.lastMessageSentAt < c.createdAt " +
+                        "THEN c.createdAt ELSE c.lastMessageSentAt END DESC, c.id DESC")
         List<Conversation> findUnassignedConversationsByTenantId(@Param("tenantId") String tenantId);
 
-        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT' ORDER BY c.createdAt DESC")
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT' " +
+                        "ORDER BY CASE WHEN c.lastMessageSentAt IS NULL OR c.lastMessageSentAt < c.createdAt " +
+                        "THEN c.createdAt ELSE c.lastMessageSentAt END DESC, c.id DESC")
         Page<Conversation> findUnassignedConversationsByTenantId(@Param("tenantId") String tenantId, Pageable pageable);
 
         @Query("SELECT COUNT(c) FROM Conversation c WHERE c.status != 'RESOLVED' and c.tenantId = :tenantId")
@@ -75,27 +83,47 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
                         @Param("agentId") String agentId,
                         @Param("channelTypes") List<String> channelTypes);
 
-        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.inbox.id = :inboxId ORDER BY c.createdAt DESC")
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.inbox.id = :inboxId " +
+                        "ORDER BY CASE WHEN c.lastMessageSentAt IS NULL OR c.lastMessageSentAt < c.createdAt " +
+                        "THEN c.createdAt ELSE c.lastMessageSentAt END DESC, c.id DESC")
         List<Conversation> findByTenantIdAndInboxId(@Param("tenantId") String tenantId,
                         @Param("inboxId") String inboxId);
 
-        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.inbox.id = :inboxId ORDER BY c.createdAt DESC")
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.inbox.id = :inboxId " +
+                        "ORDER BY CASE WHEN c.lastMessageSentAt IS NULL OR c.lastMessageSentAt < c.createdAt " +
+                        "THEN c.createdAt ELSE c.lastMessageSentAt END DESC, c.id DESC")
         Page<Conversation> findByTenantIdAndInboxIdPaged(@Param("tenantId") String tenantId,
                         @Param("inboxId") String inboxId, Pageable pageable);
 
-        @Query("SELECT c FROM Conversation c WHERE c.inbox.id = :inboxId ORDER BY c.createdAt DESC")
+        @Query("SELECT c FROM Conversation c WHERE c.inbox.id = :inboxId " +
+                        "ORDER BY CASE WHEN c.lastMessageSentAt IS NULL OR c.lastMessageSentAt < c.createdAt " +
+                        "THEN c.createdAt ELSE c.lastMessageSentAt END DESC, c.id DESC")
         List<Conversation> findByInboxId(@Param("inboxId") String inboxId);
 
-        @Query("SELECT c FROM Conversation c WHERE c.inbox.id = :inboxId ORDER BY c.createdAt DESC")
+        @Query("SELECT c FROM Conversation c WHERE c.inbox.id = :inboxId " +
+                        "ORDER BY CASE WHEN c.lastMessageSentAt IS NULL OR c.lastMessageSentAt < c.createdAt " +
+                        "THEN c.createdAt ELSE c.lastMessageSentAt END DESC, c.id DESC")
         Page<Conversation> findByInboxIdPaged(@Param("inboxId") String inboxId, Pageable pageable);
 
-        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId and c.status='RESOLVED' ORDER BY c.createdAt DESC")
+        @Query("SELECT COUNT(c) FROM Conversation c WHERE c.inbox.id = :inboxId AND c.status <> iuh.fit.conversationservice.model.ConversationStatus.RESOLVED")
+        long countOpenConversationsByInboxId(@Param("inboxId") String inboxId);
+
+        @Query("SELECT c FROM Conversation c WHERE c.inbox.id = :inboxId AND c.status <> iuh.fit.conversationservice.model.ConversationStatus.RESOLVED")
+        List<Conversation> findOpenConversationsByInboxId(@Param("inboxId") String inboxId);
+
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId and c.status='RESOLVED' " +
+                        "ORDER BY CASE WHEN c.lastMessageSentAt IS NULL OR c.lastMessageSentAt < c.createdAt " +
+                        "THEN c.createdAt ELSE c.lastMessageSentAt END DESC, c.id DESC")
         Page<Conversation> findByTenantIdAndStatus_Resolved(@Param("tenantId") String tenantId, Pageable pageable);
 
-        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId and c.isSpam = true ORDER BY c.createdAt DESC")
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId and c.isSpam = true " +
+                        "ORDER BY CASE WHEN c.lastMessageSentAt IS NULL OR c.lastMessageSentAt < c.createdAt " +
+                        "THEN c.createdAt ELSE c.lastMessageSentAt END DESC, c.id DESC")
         Page<Conversation> findByTenantIdAndisSpam(@Param("tenantId") String tenantId, Pageable pageable);
 
-        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId and c.status != 'RESOLVED' ORDER BY COALESCE(c.lastMessageSentAt, c.createdAt) DESC")
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId and c.status != 'RESOLVED' " +
+                        "ORDER BY CASE WHEN c.lastMessageSentAt IS NULL OR c.lastMessageSentAt < c.createdAt " +
+                        "THEN c.createdAt ELSE c.lastMessageSentAt END DESC, c.id DESC")
         Page<Conversation> getAllConversationActive(@Param("tenantId") String tenantId, Pageable pageable);
 
         @Query(value = "SELECT c FROM Conversation c LEFT JOIN FETCH c.inbox WHERE c.tenantId = :tenantId AND c.contactId = :contactId AND c.id <> :excludedId AND (c.isSpam IS NULL OR c.isSpam = false) ORDER BY COALESCE(c.lastMessageSentAt, c.createdAt) DESC",
@@ -105,7 +133,10 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
                         @Param("excludedId") String excludedId,
                         Pageable pageable);
 
-        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT' AND (c.inbox.id IN (SELECT tm.inbox.id FROM TeamInboxMember tm WHERE tm.memberId = :memberId)) ORDER BY c.createdAt DESC")
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId IS NULL AND c.status = 'PENDING_AGENT' " +
+                        "AND (c.inbox.id IN (SELECT tm.inbox.id FROM TeamInboxMember tm WHERE tm.memberId = :memberId)) " +
+                        "ORDER BY CASE WHEN c.lastMessageSentAt IS NULL OR c.lastMessageSentAt < c.createdAt " +
+                        "THEN c.createdAt ELSE c.lastMessageSentAt END DESC, c.id DESC")
         Page<Conversation> findUnassignedConversationsByTenantIdAndMemberId(
                         @Param("tenantId") String tenantId,
                         @Param("memberId") String memberId,

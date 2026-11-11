@@ -8,7 +8,7 @@ from typing import Awaitable, Callable
 from uuid import UUID
 
 from app.application import evaluation_release_gate
-from app.application.knowledge import generation_registry
+from app.application.knowledge import generation_registry, reconciliation
 from app.application.ports.channel_directory import get_channel_directory
 from app.config.settings import settings
 from app.domain.channels import ChannelIdentity
@@ -70,34 +70,9 @@ async def status(
         )
         if generation is not None:
             generation = await generation_registry.enrich_active_source_snapshots(generation)
-        source_count = len(generation.source_snapshots) if generation else 0
-        expected_sources = {
-            str(content["id"]): str(content.get("updatedAt") or content.get("publishedAt") or "")
-            for content in contents
-            if content.get("id")
-            and content.get("status") == "PUBLISHED"
-            and (bool(content.get("finEnabled")) or bool(content.get("copilotEnabled")))
-        }
-        indexed_sources = (
-            {
-                snapshot.source_content_id: snapshot.source_version
-                for snapshot in generation.source_snapshots.values()
-                if snapshot.source_content_id
-            }
-            if generation
-            else {}
-        )
-        missing_source_ids = sorted(set(expected_sources) - set(indexed_sources))
-        unexpected_source_ids = sorted(set(indexed_sources) - set(expected_sources))
-        stale_source_ids = sorted(
-            source_id
-            for source_id, source_version in expected_sources.items()
-            if source_id in indexed_sources and indexed_sources[source_id] != source_version
-        )
-        freshness_verified = not (
-            missing_source_ids or unexpected_source_ids or stale_source_ids
-        )
-        passed = generation is not None and source_count > 0 and freshness_verified
+        inspection = reconciliation.inspect_sources(contents, generation)
+        source_count = inspection.active_source_count
+        passed = generation is not None and source_count > 0 and inspection.ready
         if passed:
             detail = f"The active knowledge version is current for {source_count} source(s)."
         elif generation is None or source_count == 0:
@@ -111,14 +86,7 @@ async def status(
             "detail": detail,
             "action_tab": "knowledge",
             "evidence": {
-                "generationId": str(generation.id) if generation else None,
-                "sourceCount": source_count,
-                "expectedSourceCount": len(expected_sources),
-                "freshnessVerified": freshness_verified,
-                "missingSourceIds": missing_source_ids,
-                "unexpectedSourceIds": unexpected_source_ids,
-                "staleSourceIds": stale_source_ids,
-                "activatedAt": generation.activated_at if generation else None,
+                **inspection.evidence(),
             },
         }
 
@@ -144,14 +112,18 @@ async def status(
     async def evaluation() -> dict[str, object]:
         result = await evaluation_release_gate.status(tenant_id, bot_version_id)
         passed = bool(result["release_ready"])
+        if result["last_run_total"]:
+            detail = f'{result["last_run_passed"]}/{result["last_run_total"]} approved cases passed the latest run.'
+            snapshot_changes = result.get("snapshot_changes") or []
+            if not passed and snapshot_changes:
+                detail += f' {", ".join(snapshot_changes)} changed afterward, so this result no longer matches the active setup.'
+        else:
+            detail = "Approve Golden Cases and run the evaluation suite."
         return {
             "code": "EVALUATION_PASSED",
             "title": "Evaluation suite passed",
             "passed": passed,
-            "detail": (
-                f'{result["last_run_passed"]}/{result["last_run_total"]} approved cases passed the latest run.'
-                if result["last_run_total"] else "Approve Golden Cases and run the evaluation suite."
-            ),
+            "detail": detail,
             "action_tab": "test",
             "evidence": result,
         }

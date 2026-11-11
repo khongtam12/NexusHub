@@ -6,6 +6,30 @@ import {
   InboxPresetCategoryId,
 } from "../types/inbox.types";
 import { SIDEBAR_SECTIONS } from "../config/sidebar-config";
+import { resolveMessageTimestamp } from "@/services/message.service";
+
+function conversationActivityMs(conversation: ConversationListItem): number {
+  const resolved = resolveMessageTimestamp(
+    conversation.lastMessageSentAt,
+    conversation.createdAt || conversation.updatedAt
+  );
+  const parsed = Date.parse(resolved);
+  return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+export function sortConversationsByLastActivity(
+  conversations: ConversationListItem[]
+): ConversationListItem[] {
+  return [...conversations].sort((left, right) => {
+    const activityDifference = conversationActivityMs(right) - conversationActivityMs(left);
+    if (activityDifference !== 0) return activityDifference;
+    return right.id.localeCompare(left.id);
+  });
+}
+
+export function keepsServerOrder(view: InboxCategoryInfo): boolean {
+  return view.isSlaWarning || view.isTickets || view.isEscalated;
+}
 
 export function formatLastMessagePreview(content?: string) {
   const text = content?.trim();
@@ -221,6 +245,7 @@ export function getInboxCategoryInfo(category: InboxCategory): InboxCategoryInfo
     isResolved: category.kind === "preset" && category.id === "resolved",
     isSpam: category.kind === "preset" && category.id === "spam",
     isAll: category.kind === "preset" && category.id === "all_conversations",
+    isSlaWarning: category.kind === "preset" && category.id === "sla_warning",
     isTickets: category.kind === "preset" && category.id === "tickets",
     channelView: toChannelView(category),
     isNeedsInput: category.kind === "preset" && category.id === "needs_teammate_input",
@@ -310,9 +335,15 @@ export function reconcileConversationInVisibleList(
     if (view.isMentions) {
       next.lastMessageContent = current.lastMessageContent;
     }
+    if (keepsServerOrder(view)) {
+      return prevList.map((item) => (item.id === conversationId ? next : item));
+    }
     const remaining = prevList.filter((item) => item.id !== conversationId);
-    return [next, ...remaining];
+    return sortConversationsByLastActivity([next, ...remaining]);
   }
 
-  return [next, ...prevList];
+  if (keepsServerOrder(view)) {
+    return [next, ...prevList];
+  }
+  return sortConversationsByLastActivity([next, ...prevList]);
 }

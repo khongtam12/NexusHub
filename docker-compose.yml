@@ -105,7 +105,8 @@ services:
       KNOWLEDGE_SERVICE_BASE_URL: ${DOCKER_KNOWLEDGE_SERVICE_BASE_URL:-http://knowledge-service:8092}
       AI_SERVICE_BASE_URL: http://ai-service:8090
       WS_MESSAGE_SERVICE_URL: ws://message-service:8087
-      WEB_BASE_URL: http://web:3000
+     
+      WEB_BASE_URL: ${DOCKER_WEB_BASE_URL:-http://web:3000}
       TENANT_LOCK_ENFORCEMENT_MODE: ${TENANT_LOCK_ENFORCEMENT_MODE:-enforce}
       RBAC_ENFORCEMENT_MODE: ${RBAC_ENFORCEMENT_MODE:-shadow}
       SPRING_DATA_REDIS_HOST: redis
@@ -268,6 +269,9 @@ services:
     container_name: nexushub-notification-service
     restart: always
     mem_limit: ${JAVA_SERVICE_MEMORY_LIMIT:-768m}
+    dns:
+      - ${DOCKER_DNS_PRIMARY:-1.1.1.1}
+      - ${DOCKER_DNS_SECONDARY:-8.8.8.8}
     ports:
       - "${NOTIFICATION_PORT}:8085"
     environment:
@@ -334,6 +338,9 @@ services:
     container_name: nexushub-message-service
     restart: always
     mem_limit: ${MESSAGE_SERVICE_MEMORY_LIMIT:-384m}
+    dns:
+      - ${DOCKER_DNS_PRIMARY:-1.1.1.1}
+      - ${DOCKER_DNS_SECONDARY:-8.8.8.8}
     environment:
       PORT: 8087
       MONGO_URI: ${MONGO_URI_MESSAGE}
@@ -345,6 +352,12 @@ services:
     depends_on:
       - redis
       - rabbitmq
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8087/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     networks:
       - nexushub-net
 
@@ -451,6 +464,9 @@ services:
     container_name: nexushub-ai-service
     restart: always
     mem_limit: ${AI_SERVICE_MEMORY_LIMIT:-1g}
+    dns:
+      - ${DOCKER_DNS_PRIMARY:-1.1.1.1}
+      - ${DOCKER_DNS_SECONDARY:-8.8.8.8}
     ports:
       - "${AI_SERVICE_PORT}:8090"
     environment:

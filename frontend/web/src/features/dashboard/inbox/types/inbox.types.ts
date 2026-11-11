@@ -44,6 +44,7 @@ export type InboxCategoryInfo = {
   isResolved: boolean;
   isSpam: boolean;
   isAll: boolean;
+  isSlaWarning: boolean;
   isTickets: boolean;
   channelView: ChannelViewKey | null;
   isNeedsInput: boolean;

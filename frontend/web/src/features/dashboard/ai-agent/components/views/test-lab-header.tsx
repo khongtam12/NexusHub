@@ -42,7 +42,7 @@ export function TestLabHeader({
             Try a question
           </button>
           <button type="button" onClick={() => onSectionChange("golden")} className={tabClass(section === "golden")}>
-            Test questions {testQuestionCount == null ? "" : `(${testQuestionCount})`}
+            Saved test questions {testQuestionCount == null ? "" : `(${testQuestionCount})`}
           </button>
         </div>
         <button

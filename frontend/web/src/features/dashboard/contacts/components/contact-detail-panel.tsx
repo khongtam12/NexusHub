@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Drawer, Popconfirm, Tabs } from "antd";
-import { DeleteOutlined, EditOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import {
   contactService,
   type ContactResponse,
@@ -29,6 +30,19 @@ interface ContactDetailPanelProps {
 }
 
 export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchContact }: ContactDetailPanelProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const conversationId = searchParams.get("conversationId");
+  const fromInbox = searchParams.get("from") === "inbox" || Boolean(conversationId);
+
+  const handleBackToInbox = useCallback(() => {
+    if (conversationId) {
+      router.push(`/dashboard/inbox?conversationId=${conversationId}`);
+    } else {
+      router.push("/dashboard/inbox");
+    }
+  }, [conversationId, router]);
+
   const [contact, setContact] = useState<ContactResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -129,11 +143,18 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
         styles={{ body: { padding: 0 }, header: { background: "#0e0f15" } }}
         title={
           isLoading || !contact ? null : (
-            <div className="flex items-center gap-3">
-              <Avatar seed={contact.id} name={contact.name} src={contact.avatarUrl} size={40} />
-              <div className="min-w-0">
-                <div className="text-base font-bold text-white">{contact.name || "Unnamed contact"}</div>
-                <div className="mt-1 flex items-center gap-1.5">
+            <div className="flex items-center gap-3 min-w-0 max-w-[340px]">
+              <Avatar seed={contact.id} name={contact.name} src={contact.avatarUrl} size={40} className="shrink-0" />
+              <div className="min-w-0 flex-1">
+                <div className="text-base font-bold text-white truncate" title={contact.name || "Unnamed contact"}>
+                  {contact.name || "Unnamed contact"}
+                </div>
+                {contact.email && (
+                  <div className="text-xs text-slate-400 truncate" title={contact.email}>
+                    &lt;{contact.email}&gt;
+                  </div>
+                )}
+                <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                   <ContactTypeBadge type={contact.type} />
                   <ContactStatusBadge status={contact.status} />
                 </div>
@@ -152,6 +173,15 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
         ) : (
           <div className="flex h-full flex-col">
             <div className="flex items-center gap-2 border-b border-white/5 px-5 py-3">
+              {fromInbox && (
+                <Button
+                  icon={<ArrowLeftOutlined />}
+                  onClick={handleBackToInbox}
+                  className="bg-sky-500/10 border-sky-500/30 text-sky-400 hover:text-sky-300 hover:border-sky-400 font-medium"
+                >
+                  Back to Inbox
+                </Button>
+              )}
               <Button icon={<EditOutlined />} onClick={() => setShowEditModal(true)}>
                 Edit
               </Button>

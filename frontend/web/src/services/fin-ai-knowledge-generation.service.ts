@@ -45,6 +45,32 @@ export interface KnowledgeGenerationPage {
   hasMore: boolean;
 }
 
+export interface KnowledgeSyncStatus {
+  generationId?: string | null;
+  sourceCount: number;
+  expectedSourceCount: number;
+  readySourceCount: number;
+  freshnessVerified: boolean;
+  missingSourceIds: string[];
+  staleSourceIds: string[];
+  metadataBackfillSourceIds: string[];
+  unexpectedDocumentIds: string[];
+  duplicateSourceGroups: string[][];
+  activatedAt?: string | null;
+}
+
+export interface KnowledgeSyncFailure {
+  sourceId: string;
+  reason: string;
+}
+
+export interface KnowledgeReconciliationResult {
+  attempted: number;
+  succeeded: number;
+  failures: KnowledgeSyncFailure[];
+  status: KnowledgeSyncStatus;
+}
+
 export const finAiKnowledgeGenerationService = {
   async list(
     limit = 25,
@@ -73,6 +99,25 @@ export const finAiKnowledgeGenerationService = {
       if (status === 404) return null;
       throw error;
     }
+  },
+
+  async syncStatus(signal?: AbortSignal): Promise<KnowledgeSyncStatus> {
+    return (
+      await apiClient.get<KnowledgeSyncStatus>("/fin-ai/knowledge-generations/sync-status", {
+        signal,
+        timeout: 15_000,
+      })
+    ).data;
+  },
+
+  async resync(): Promise<KnowledgeReconciliationResult> {
+    return (
+      await apiClient.post<KnowledgeReconciliationResult>(
+        "/fin-ai/knowledge-generations/resync",
+        undefined,
+        { timeout: 120_000 },
+      )
+    ).data;
   },
 
   async activate(generationId: string, reason: string): Promise<KnowledgeGeneration> {

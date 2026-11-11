@@ -19,10 +19,20 @@ public class SourceSyncScheduler {
     public static final String TRIGGERED_BY_SCHEDULER = "SCHEDULER";
 
     private static final int MAX_SOURCES_PER_CYCLE = 10;
+    private static final int STALE_RUN_MINUTES = 30;
 
     private final KnowledgeSourceRepository sourceRepository;
     private final SourceSyncRunService runService;
     private final SourceSyncRunner syncRunner;
+
+    @Scheduled(fixedDelayString = "${app.source-sync.recovery-ms:60000}")
+    public void recoverStaleRuns() {
+        int recovered = runService.recoverStaleRuns(
+                LocalDateTime.now().minusMinutes(STALE_RUN_MINUTES));
+        if (recovered > 0) {
+            log.warn("Marked {} stale source sync run(s) as failed", recovered);
+        }
+    }
 
     @Scheduled(fixedDelayString = "${app.source-sync.poll-ms:60000}")
     public void triggerDueSources() {

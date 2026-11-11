@@ -23,6 +23,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -73,10 +74,14 @@ public class KnowledgeSourceService {
 
     @Transactional
     public SourceResponse createSource(String tenantId, CreateSourceRequest request) {
+        String displayName = requireSourceName(request.getName());
+        String normalizedName = KnowledgeSource.normalizeName(displayName);
+        rejectDuplicateName(tenantId, request.getConnectorKind(), normalizedName, null, displayName);
         KnowledgeSource source = KnowledgeSource.builder()
                 .tenantId(tenantId)
                 .connectorKind(request.getConnectorKind())
-                .name(request.getName())
+                .name(displayName)
+                .normalizedName(normalizedName)
                 .config(request.getConfig())
                 .contentType(request.getContentType() != null ? request.getContentType() : ContentType.PUBLIC_ARTICLE)
                 .folder(folderReference(request.getFolderId()))
@@ -85,7 +90,16 @@ public class KnowledgeSourceService {
                 .defaultCopilotEnabled(Boolean.TRUE.equals(request.getDefaultCopilotEnabled()))
                 .build();
         applyAutoSyncSettings(source, request.getAutoSyncEnabled(), request.getSyncIntervalMinutes());
-        return mapper.toSourceResponse(sourceRepository.save(source));
+        try {
+            KnowledgeSource saved = sourceRepository.save(source);
+            sourceRepository.flush();
+            return mapper.toSourceResponse(saved);
+        } catch (DataIntegrityViolationException exception) {
+            if (isDuplicateNameViolation(exception)) {
+                throw duplicateName(displayName);
+            }
+            throw exception;
+        }
     }
 
     @Transactional(readOnly = true)
@@ -155,9 +169,14 @@ public class KnowledgeSourceService {
         KnowledgeSource source = requireSource(tenantId, id);
         boolean pdfNameChanged = source.getConnectorKind() == ConnectorKind.PDF_UPLOAD
                 && request.getName() != null
-                && !Objects.equals(source.getName(), request.getName());
+                && !Objects.equals(source.getName(), request.getName().trim());
         if (request.getName() != null) {
-            source.setName(request.getName());
+            String displayName = requireSourceName(request.getName());
+            String normalizedName = KnowledgeSource.normalizeName(displayName);
+            rejectDuplicateName(
+                    tenantId, source.getConnectorKind(), normalizedName, source.getId(), displayName);
+            source.setName(displayName);
+            source.setNormalizedName(normalizedName);
         }
         if (request.getConfig() != null) {
             source.setConfig(request.getConfig());
@@ -177,7 +196,16 @@ public class KnowledgeSourceService {
             source.setDefaultCopilotEnabled(request.getDefaultCopilotEnabled());
         }
         applyAutoSyncSettings(source, request.getAutoSyncEnabled(), request.getSyncIntervalMinutes());
-        KnowledgeSource saved = sourceRepository.save(source);
+        KnowledgeSource saved;
+        try {
+            saved = sourceRepository.save(source);
+            sourceRepository.flush();
+        } catch (DataIntegrityViolationException exception) {
+            if (isDuplicateNameViolation(exception)) {
+                throw duplicateName(source.getName());
+            }
+            throw exception;
+        }
 
         if (pdfNameChanged) {
             String actor = userId == null || userId.isBlank() ? "system" : userId;
@@ -206,6 +234,47 @@ public class KnowledgeSourceService {
                     .ifPresent(content -> response.setLastContentId(content.getId()));
         }
         return response;
+    }
+
+    private String requireSourceName(String rawName) {
+        String displayName = rawName == null ? "" : rawName.trim().replaceAll("\\s+", " ");
+        if (displayName.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Source name is required");
+        }
+        return displayName;
+    }
+
+    private void rejectDuplicateName(String tenantId, ConnectorKind connectorKind,
+            String normalizedName, String sourceId, String displayName) {
+        if (connectorKind == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Connector kind is required");
+        }
+        boolean exists = sourceId == null
+                ? sourceRepository.existsByTenantIdAndConnectorKindAndNormalizedName(
+                        tenantId, connectorKind, normalizedName)
+                : sourceRepository.existsByTenantIdAndConnectorKindAndNormalizedNameAndIdNot(
+                        tenantId, connectorKind, normalizedName, sourceId);
+        if (exists) {
+            throw duplicateName(displayName);
+        }
+    }
+
+    private ResponseStatusException duplicateName(String displayName) {
+        return new ResponseStatusException(
+                HttpStatus.CONFLICT,
+                "A source named \"" + displayName + "\" already exists for this source type");
+    }
+
+    private boolean isDuplicateNameViolation(Throwable error) {
+        Throwable current = error;
+        while (current != null) {
+            String message = current.getMessage();
+            if (message != null && message.contains("uq_ksource_tenant_kind_normalized_name")) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     private void applyAutoSyncSettings(KnowledgeSource source, Boolean autoSyncEnabled, Integer intervalMinutes) {

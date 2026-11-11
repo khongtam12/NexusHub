@@ -71,13 +71,21 @@ class _Recorder:
 def _patch_conversation_and_contact(
     monkeypatch, recorder: _Recorder, *, conversation_status: str = "BOT_HANDLED",
     contact_tenant_id: str | None = None, deployment_mode: DeploymentMode | None = None,
+    assigned_agent_id: str | None = None,
 ):
     effective_mode = deployment_mode or (
         DeploymentMode.SHADOW if conversation_status == "AGENT_HANDLED" else DeploymentMode.LIVE
     )
+    conversation_state = {
+        "contactId": "contact-1",
+        "status": conversation_status,
+        "channelType": "WEB_WIDGET",
+        "channelId": "widget-main",
+        "assignedAgentId": assigned_agent_id,
+    }
 
     async def fake_get_conversation(conversation_id, tenant_id):
-        return {"data": {"contactId": "contact-1", "status": conversation_status, "channelType": "WEB_WIDGET", "channelId": "widget-main"}}
+        return {"data": dict(conversation_state)}
 
     async def fake_resolve_mode(tenant_id, bot_version_id, channel_type, channel_id=None):
         return effective_mode
@@ -94,6 +102,7 @@ def _patch_conversation_and_contact(
 
     async def fake_update_status(conversation_id, payload):
         recorder.status_updates.append((conversation_id, payload))
+        conversation_state["status"] = payload["toStatus"]
         return {"data": {}}
 
     async def fake_emit(span):
@@ -246,16 +255,24 @@ async def test_shadow_mode_sends_internal_and_requires_agent_handled_status(monk
     assert recorder.sent_messages[0]["direction"] == "INTERNAL"
 
 
-async def test_wrong_conversation_status_skips_turn_silently(monkeypatch):
+async def test_live_mode_claims_unassigned_pending_conversation(monkeypatch):
     recorder = _Recorder()
 
     _patch_conversation_and_contact(monkeypatch, recorder, conversation_status="PENDING_AGENT")
     monkeypatch.setattr(orchestrator, "get_active_bot_version", lambda tenant_id: _bot_version())
+    pipeline_calls = []
+
+    async def fake_run_pipeline(*args, **kwargs):
+        pipeline_calls.append((args, kwargs))
+
+    monkeypatch.setattr(orchestrator, "run_pipeline", fake_run_pipeline)
 
     await orchestrator.handle_turn("conv-1", "msg-1", "giá gói pro bao nhiêu")
 
     assert recorder.sent_messages == []
-    assert recorder.status_updates == []
+    assert recorder.status_updates[0][1]["toStatus"] == "BOT_HANDLED"
+    assert recorder.status_updates[0][1]["trigger"] == "AGENT_RETURN_TO_BOT"
+    assert len(pipeline_calls) == 1
 
 
 async def test_off_mode_skips_turn_before_pipeline(monkeypatch):
@@ -266,7 +283,47 @@ async def test_off_mode_skips_turn_before_pipeline(monkeypatch):
     await orchestrator.handle_turn("conv-1", "msg-1", "hello")
 
     assert recorder.sent_messages == []
+    assert recorder.status_updates[0][1]["toStatus"] == "PENDING_AGENT"
+    assert recorder.status_updates[0][1]["trigger"] == "AGENT_RETURN_TO_QUEUE"
+
+
+async def test_shadow_mode_moves_stale_bot_conversation_to_human_path(monkeypatch):
+    recorder = _Recorder()
+    _patch_conversation_and_contact(
+        monkeypatch,
+        recorder,
+        conversation_status="BOT_HANDLED",
+        deployment_mode=DeploymentMode.SHADOW,
+    )
+    monkeypatch.setattr(orchestrator, "get_active_bot_version", lambda tenant_id: _bot_version())
+    pipeline_calls = []
+
+    async def fake_run_pipeline(*args, **kwargs):
+        pipeline_calls.append((args, kwargs))
+
+    monkeypatch.setattr(orchestrator, "run_pipeline", fake_run_pipeline)
+
+    await orchestrator.handle_turn("conv-1", "msg-1", "hello")
+
+    assert recorder.status_updates[0][1]["toStatus"] == "PENDING_AGENT"
+    assert len(pipeline_calls) == 1
+
+
+async def test_live_mode_never_takes_conversation_from_assigned_agent(monkeypatch):
+    recorder = _Recorder()
+    _patch_conversation_and_contact(
+        monkeypatch,
+        recorder,
+        conversation_status="AGENT_HANDLED",
+        deployment_mode=DeploymentMode.LIVE,
+        assigned_agent_id="agent-1",
+    )
+    monkeypatch.setattr(orchestrator, "get_active_bot_version", lambda tenant_id: _bot_version())
+
+    await orchestrator.handle_turn("conv-1", "msg-1", "hello")
+
     assert recorder.status_updates == []
+    assert recorder.sent_messages == []
 
 
 async def test_kill_switch_suppresses_answer_when_disabled_during_generation(monkeypatch):

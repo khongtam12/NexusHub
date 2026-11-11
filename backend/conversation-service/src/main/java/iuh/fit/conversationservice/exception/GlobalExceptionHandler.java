@@ -19,10 +19,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(value = Exception.class)
     ResponseEntity<ApiResponse<?>> handlingException(Exception exception) {
         log.error("Unhandled exception", exception);
+        String detail = exception.getMessage() != null && !exception.getMessage().isBlank()
+                ? exception.getMessage()
+                : ErrorCode.UNCATEGORIZED_EXCEPTION.getMessage();
         return ResponseEntity.badRequest().body(
                 ApiResponse.builder()
                         .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
-                        .message(ErrorCode.UNCATEGORIZED_EXCEPTION.getMessage())
+                        .message(detail)
                         .build());
     }
 
@@ -38,10 +41,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(value = AppException.class)
     ResponseEntity<ApiResponse<?>> handlingAppException(AppException exception) {
         ErrorCode errorCode = exception.getErrorCode();
+        String message = exception.getMessage() != null && !exception.getMessage().isBlank()
+                ? exception.getMessage()
+                : errorCode.getMessage();
         return ResponseEntity.status(errorCode.getHttpStatus()).body(
                 ApiResponse.builder()
                         .status(errorCode.getCode())
-                        .message(errorCode.getMessage())
+                        .message(message)
                         .build());
     }
 

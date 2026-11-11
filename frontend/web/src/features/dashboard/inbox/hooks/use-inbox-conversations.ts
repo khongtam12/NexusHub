@@ -12,6 +12,8 @@ import {
   reconcileConversationInVisibleList,
   isComingSoonCategory,
   CHANNEL_VIEW_TYPES,
+  sortConversationsByLastActivity,
+  keepsServerOrder,
 } from "../utils/inbox-helpers";
 import { toast } from "@/components/ui/toast";
 import { DEFAULT_TICKET_FILTERS, toTicketSummary, type TicketListFilters } from "@/services/ticket.service";
@@ -111,13 +113,17 @@ export function useInboxConversations({
     fetchConversationPage(inboxCategory, 0, { tenantId, currentAgentId, ticketFilters })
       .then((res) => {
         if (!isMounted) return;
-        setRealConversations(res.conversations || []);
+        const conversations = res.conversations || [];
+        const orderedConversations = keepsServerOrder(inboxView)
+          ? conversations
+          : sortConversationsByLastActivity(conversations);
+        setRealConversations(orderedConversations);
         setConvHasMore(res.hasMore);
         setConvPage(0);
 
-        if (res.conversations && res.conversations.length > 0) {
+        if (orderedConversations.length > 0) {
           if (inboxView.isAssignedToMe) {
-            const first = res.conversations[0];
+            const first = orderedConversations[0];
             setSelectedCard(toCardChannel(first.channelType));
             setSelectedConvId(first.id);
           }
@@ -258,7 +264,8 @@ export function useInboxConversations({
       setRealConversations((prev) => {
         const existingIds = new Set(prev.map((c) => c.id));
         const newConvs = res.conversations.filter((c: ConversationListItem) => !existingIds.has(c.id));
-        return [...prev, ...newConvs];
+        const merged = [...prev, ...newConvs];
+        return keepsServerOrder(inboxView) ? merged : sortConversationsByLastActivity(merged);
       });
       setConvHasMore(res.hasMore);
       setConvPage(nextPage);
@@ -267,7 +274,7 @@ export function useInboxConversations({
     } finally {
       setIsLoadingMoreConvs(false);
     }
-  }, [isLoadingMoreConvs, convHasMore, convPage, currentAgentId, tenantId, inboxCategory, ticketFilters]);
+  }, [isLoadingMoreConvs, convHasMore, convPage, currentAgentId, tenantId, inboxCategory, inboxView, ticketFilters]);
 
   /** Trả true nếu assign thành công. */
   const handleAssignAgent = useCallback(async (targetAgentId: string | null): Promise<boolean> => {

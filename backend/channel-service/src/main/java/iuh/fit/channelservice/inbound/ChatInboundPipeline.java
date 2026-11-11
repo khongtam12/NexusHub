@@ -25,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -116,6 +117,7 @@ public class ChatInboundPipeline {
                 .messageType(attachments.isEmpty() ? "TEXT" : "MEDIA")
                 .content(resolveContent(message))
                 .channelMessageId(channelMessageId)
+                .sentAt(message.getSentAt() != null ? message.getSentAt() : Instant.now())
                 .payload(payload.isEmpty() ? null : new HashMap<>(payload))
                 .reply(resolveReply(message, replyTarget))
                 .attachments(attachments.isEmpty() ? null : attachments)

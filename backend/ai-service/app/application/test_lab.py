@@ -17,7 +17,7 @@ from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.llm.gateway import Role
 from app.domain.pipeline.contracts import (
     DraftGenerationInput, DraftSentenceWithCitations, GuardrailMidChunk, GuardrailMidInput,
-    GuardrailPreInput, PolicyAction, PolicyCheckPostInput, PolicyCheckPreInput, RetrievalInput,
+    GuardrailPreInput, PolicyAction, PolicyCheckOutput, PolicyCheckPostInput, PolicyCheckPreInput, RetrievalInput,
     RoutedTask, SafeChunk, VerifyAInput, VerifyBInput,
 )
 from app.domain.evaluation.test_lab import (
@@ -29,7 +29,15 @@ from app.domain.evaluation.test_lab import (
     TestLabResult,
     TestLabRunSpec,
 )
-from app.domain.policy import PolicyStage
+from app.domain.policy import PolicyRule, PolicyStage
+
+
+class TestLabConfigurationNotFoundError(ValueError):
+    """A tenant-selected Prompt or Policy version no longer exists."""
+
+
+class TestLabConfigurationConflictError(ValueError):
+    """A pinned runtime configuration no longer matches the active worker."""
 
 
 def _now() -> str:
@@ -46,12 +54,12 @@ async def _selected_configuration(tenant_id: UUID, request: TestLabRunSpec):
     if request.policy_version_id:
         selected = await policy_store.get_version(tenant_id, bot.id, request.policy_version_id)
         if selected is None:
-            raise ValueError("policy version not found for tenant")
+            raise TestLabConfigurationNotFoundError("policy version not found for tenant")
         policy_rules, policy_version_id = selected.rules, selected.id
     if request.prompt_version_id:
         selected = await prompt_store.get_version(tenant_id, bot.id, request.prompt_version_id)
         if selected is None:
-            raise ValueError("prompt version not found for tenant")
+            raise TestLabConfigurationNotFoundError("prompt version not found for tenant")
         persona, instructions, prompt_version_id = selected.persona, selected.instructions, selected.id
     return policy_rules, policy_version_id, persona, instructions, prompt_version_id
 
@@ -67,6 +75,24 @@ def _policy_outcome(action: PolicyAction) -> TestLabOutcome:
     return TestLabOutcome.HANDOFF
 
 
+def _policy_decision(
+    stage: PolicyStage,
+    output: PolicyCheckOutput,
+    rules: list[PolicyRule],
+) -> TestLabPolicyDecision:
+    matched_rule = next(
+        (rule for rule in rules if rule.code == output.matched_rule_code),
+        None,
+    )
+    return TestLabPolicyDecision(
+        stage=stage,
+        action=PolicyAssertionAction(output.action.value),
+        matched_rule_code=output.matched_rule_code,
+        matched_rule_name=(matched_rule.name or matched_rule.code) if matched_rule else None,
+        matched_phrase=output.matched_phrase,
+    )
+
+
 async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
     policy_rules, policy_version_id, persona, instructions, prompt_version_id = await _selected_configuration(tenant_id, request)
     pre = await guardrail_pre.run(GuardrailPreInput(
@@ -78,11 +104,7 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
 
     task = RoutedTask(id="test-lab", query=pre.redacted_text, track=Track.INFO, confidence=1.0)
     policy_pre = await policy.check_pre(PolicyCheckPreInput(task=task, policy_rules=policy_rules))
-    policy_decisions = [TestLabPolicyDecision(
-        stage=PolicyStage.PRE,
-        action=PolicyAssertionAction(policy_pre.action.value),
-        matched_rule_code=policy_pre.matched_rule_code,
-    )]
+    policy_decisions = [_policy_decision(PolicyStage.PRE, policy_pre, policy_rules)]
     base["policy_decisions"] = policy_decisions
     if policy_pre.action is not PolicyAction.ALLOW:
         return _response(_policy_outcome(policy_pre.action), reason=f"policy_pre_{policy_pre.action.value}:{policy_pre.matched_rule_code}", **base)
@@ -111,7 +133,9 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
     generator_provider, generator_model = llm_gateway.ROLE_CONFIG[Role.GENERATOR]
     active_model_profile = f"{generator_provider.value}:{generator_model}"
     if request.model_profile_id and request.model_profile_id != active_model_profile:
-        raise ValueError("Pinned model profile no longer matches the active worker configuration")
+        raise TestLabConfigurationConflictError(
+            "Pinned model profile no longer matches the active worker configuration"
+        )
     generated = await generation.run(DraftGenerationInput(
         query=task.query or pre.redacted_text,
         safe_chunks=safe_chunks,
@@ -157,11 +181,7 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
 
     answer = " ".join(sentence.text for sentence in supported)
     policy_post = await policy.check_post(PolicyCheckPostInput(draft_segment=answer, policy_rules=policy_rules))
-    policy_decisions.append(TestLabPolicyDecision(
-        stage=PolicyStage.POST,
-        action=PolicyAssertionAction(policy_post.action.value),
-        matched_rule_code=policy_post.matched_rule_code,
-    ))
+    policy_decisions.append(_policy_decision(PolicyStage.POST, policy_post, policy_rules))
     common["policy_decisions"] = policy_decisions
     if policy_post.action is not PolicyAction.ALLOW:
         return _response(_policy_outcome(policy_post.action), reason=f"policy_post_{policy_post.action.value}:{policy_post.matched_rule_code}", verification={"verifyA": verify_a.model_dump(), "verifyB": verifier_results}, **common)
@@ -176,7 +196,7 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
             chunk_id=chunk.chunk_id,
             document_id=chunk.document_id,
             score=chunk.rerank_score,
-            title=None,
+            title=chunk.title,
             section_title=chunk.section_title,
             logical_content_id=chunk.source_content_id,
             content_version_id=chunk.source_version,

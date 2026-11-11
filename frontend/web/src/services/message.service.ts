@@ -95,6 +95,27 @@ export interface MessagePage {
   nextCursor?: string;
 }
 
+const MIN_VALID_MESSAGE_YEAR = 2000;
+
+export function isValidMessageTimestamp(value?: string): boolean {
+  if (!value) return false;
+  const parsed = new Date(value);
+  return !Number.isNaN(parsed.getTime()) && parsed.getUTCFullYear() >= MIN_VALID_MESSAGE_YEAR;
+}
+
+export function resolveMessageTimestamp(sentAt?: string, createdAt?: string): string {
+  if (isValidMessageTimestamp(sentAt)) return sentAt!;
+  if (isValidMessageTimestamp(createdAt)) return createdAt!;
+  return sentAt || createdAt || "";
+}
+
+function normalizeMessageTimestamp(message: Message): Message {
+  return {
+    ...message,
+    sent_at: resolveMessageTimestamp(message.sent_at, message.created_at),
+  };
+}
+
 export class MessageService {
 
   async getMessagesByConversation(
@@ -115,7 +136,7 @@ export class MessageService {
         };
         if (res.data && Array.isArray(res.data.data)) {
           return {
-            messages: res.data.data,
+            messages: res.data.data.map(normalizeMessageTimestamp),
             hasMore: res.data.has_more ?? false,
             nextCursor: res.data.next_cursor,
           };
@@ -164,12 +185,12 @@ export class MessageService {
       if ((response.status === 200 || response.status === 201) && response.data) {
         const resData = response.data as { data?: Message };
         if (resData.data) {
-          return {
+          return normalizeMessageTimestamp({
             ...newMessage,
             ...resData.data,
             reply: resData.data.reply || newMessage.reply,
             sender_name: newMessage.sender_name,
-          };
+          });
         }
       }
     } catch {

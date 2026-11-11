@@ -37,20 +37,20 @@ function CreateTagModal({
 
   return (
     <Modal
-      title="Tạo tag mới"
+      title="Create new tag"
       open
       onCancel={onClose}
       onOk={() => form.submit()}
       confirmLoading={isSubmitting}
-      okText="Tạo & gán"
-      cancelText="Huỷ"
+      okText="Create & assign"
+      cancelText="Cancel"
       destroyOnHidden
     >
       <Form form={form} layout="vertical" onFinish={onSubmit}>
-        <Form.Item name="name" label="Tên tag" rules={[{ required: true, message: "Nhập tên tag" }]}>
-          <Input placeholder="VD: VIP" autoFocus />
+        <Form.Item name="name" label="Tag name" rules={[{ required: true, message: "Enter tag name" }]}>
+          <Input placeholder="e.g. VIP, Priority" autoFocus />
         </Form.Item>
-        <Form.Item name="color" label="Màu (tuỳ chọn)" getValueFromEvent={(_, css: string) => css}>
+        <Form.Item name="color" label="Color (optional)" getValueFromEvent={(_, css: string) => css}>
           <ColorPicker format="hex" showText disabledAlpha />
         </Form.Item>
       </Form>
@@ -117,7 +117,7 @@ export function EntityTagsTab({
       onChanged?.();
     } catch (err) {
       console.error("Failed to assign tag", err);
-      toast.error("Không gán được tag");
+      toast.error("Failed to assign tag");
     } finally {
       setIsBusy(false);
     }
@@ -132,11 +132,11 @@ export function EntityTagsTab({
       await assignTag(entityId, newTag.id, currentUserId);
       await Promise.all([loadAssigned(), loadAllTags()]);
       onChanged?.();
-      toast.success(`Đã tạo và gán tag "${name.trim()}"`);
+      toast.success(`Created & assigned tag "${name.trim()}"`);
       setShowCreateModal(false);
     } catch (err) {
       console.error("Failed to create tag", err);
-      toast.error("Không tạo được tag mới");
+      toast.error("Failed to create new tag");
     } finally {
       setIsBusy(false);
     }
@@ -150,21 +150,21 @@ export function EntityTagsTab({
       onChanged?.();
     } catch (err) {
       console.error("Failed to unassign tag", err);
-      toast.error("Không gỡ được tag");
+      toast.error("Failed to unassign tag");
     } finally {
       setIsBusy(false);
     }
   };
 
   if (isLoading) {
-    return <div className="py-4 text-center text-sm text-slate-500">Đang tải...</div>;
+    return <div className="py-3 text-center text-xs text-slate-500">Loading tags...</div>;
   }
 
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap gap-1.5">
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-0.5">
         {assignedTags.length === 0 ? (
-          <span className="text-sm text-slate-500">Chưa có tag nào</span>
+          <span className="text-xs text-slate-500 italic">No tags assigned</span>
         ) : (
           assignedTags.map((tag) => (
             <AntdColorTag
@@ -172,6 +172,7 @@ export function EntityTagsTab({
               color={tag.color || undefined}
               closable
               closeIcon={<CloseOutlined className="text-[10px]" />}
+              className="max-w-[140px] truncate"
               onClose={(e) => {
                 e.preventDefault();
                 handleRemove(tag.id);
@@ -183,11 +184,12 @@ export function EntityTagsTab({
         )}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <Select
+          size="small"
           showSearch
-          className="w-full"
-          placeholder="Thêm tag đã có..."
+          className="w-full text-xs"
+          placeholder="Add tag..."
           disabled={isBusy || availableOptions.length === 0}
           value={undefined}
           options={availableOptions}
@@ -196,17 +198,27 @@ export function EntityTagsTab({
             if (tagId) handleAdd(tagId);
           }}
         />
-        <Button size="middle" icon={<PlusOutlined />} disabled={isBusy} onClick={() => setShowCreateModal(true)}>
-          Tag mới
-        </Button>
+        <Button
+          size="small"
+          icon={<PlusOutlined className="text-xs" />}
+          title="Create new tag"
+          disabled={isBusy}
+          onClick={() => setShowCreateModal(true)}
+          className="shrink-0 flex items-center justify-center"
+        />
       </div>
 
-      <Link
-        href="/dashboard/settings?tab=tags"
-        className="inline-flex items-center gap-1 text-xs font-medium text-orange-400 hover:text-orange-300"
-      >
-        Quản lý toàn bộ tag (đổi màu, xoá...)
-      </Link>
+      <div className="flex items-center justify-between pt-0.5">
+        <Link
+          href="/dashboard/settings?tab=tags"
+          className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-400 hover:text-sky-300 transition"
+        >
+          Manage tags
+        </Link>
+        {assignedTags.length > 3 && (
+          <span className="text-[10px] text-slate-500">{assignedTags.length} tags</span>
+        )}
+      </div>
 
       {showCreateModal && (
         <CreateTagModal

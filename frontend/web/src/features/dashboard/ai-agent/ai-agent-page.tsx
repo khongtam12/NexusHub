@@ -39,7 +39,15 @@ const readinessItems: ReadinessItem[] = [
   { id: "release", label: "Connected Channels", detail: "Website Widget enabled", state: "ready", targetTab: "release" },
 ];
 
-export function AIAgentPageFeature() {
+interface AIAgentPageFeatureProps {
+  initialTab?: AgentTab;
+  initialTestRunId?: string;
+}
+
+export function AIAgentPageFeature({
+  initialTab = "overview",
+  initialTestRunId,
+}: AIAgentPageFeatureProps) {
   const activeWorkspaceId = useActiveWorkspace();
   const { can } = usePermissions();
   const canManageAgent = can(PERMISSIONS.automation.manageAgent);
@@ -47,7 +55,7 @@ export function AIAgentPageFeature() {
   const canViewQuality = can(PERMISSIONS.automation.viewQuality);
 
   // Navigation & Mode States
-  const [activeTab, setActiveTab] = useState<AgentTab>("overview");
+  const [activeTab, setActiveTab] = useState<AgentTab>(initialTab);
   const [releaseMode, setReleaseMode] = useState<ReleaseMode>("OFF");
   const [channelTypeModes, setChannelTypeModes] = useState<Partial<Record<FinAiChannel, ReleaseMode>>>({});
   const [channelModes, setChannelModes] = useState<Record<string, ReleaseMode>>({});
@@ -283,7 +291,14 @@ export function AIAgentPageFeature() {
 
           {activeTab === "workflows" && <WorkflowsView />}
 
-          {activeTab === "test" && <TestLabView />}
+          {activeTab === "test" && (
+            <TestLabView
+              initialRunId={initialTestRunId}
+              onOpenKnowledge={() => selectTab("knowledge")}
+              onOpenPolicies={() => selectTab("policies")}
+              onOpenInstructions={() => selectTab("instructions")}
+            />
+          )}
 
           {activeTab === "release" && (
             <ReleaseView

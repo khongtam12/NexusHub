@@ -27,6 +27,7 @@ import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.service.TelegramService;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -377,6 +378,7 @@ class TelegramInboundAdapterTest {
     private TelegramMessage.TelegramMessageBuilder message() {
         return TelegramMessage.builder()
                 .messageId(10L)
+                .date(1794106476L)
                 .from(TelegramUser.builder().id(555L).firstName("Lan").lastName("Nguyễn")
                         .username("lan_ng").languageCode("vi").build())
                 .chat(TelegramChat.builder().id(777L).type("private").build());
@@ -391,6 +393,7 @@ class TelegramInboundAdapterTest {
         assertThat(inbound.getExternalEventId()).isEqualTo("42");
         assertThat(inbound.getExternalChatId()).isEqualTo("777");
         assertThat(inbound.getPlatformRef()).isEqualTo("777:10");
+        assertThat(inbound.getSentAt()).isEqualTo(Instant.ofEpochSecond(1794106476L));
         assertThat(inbound.getText()).isEqualTo("chào shop");
         assertThat(inbound.getFallbackContent()).isEqualTo("[Loại tin nhắn chưa hỗ trợ]");
         assertThat(inbound.getAttachments()).isEmpty();

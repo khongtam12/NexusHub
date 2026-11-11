@@ -80,6 +80,8 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/team-inboxes/members/assign", "settings:teams"),
             rule(HttpMethod.POST, "/api/v1/team-inboxes/map-channel", "settings:teams"),
             rule(HttpMethod.PATCH, "/api/v1/team-inboxes/{inboxId}", "settings:teams"),
+            rule(HttpMethod.PATCH, "/api/v1/team-inboxes/{inboxId}/**", "settings:teams"),
+            rule(HttpMethod.GET, "/api/v1/team-inboxes/{inboxId}/**", "settings:teams"),
 
             // Macros: shared cần quyền con tương ứng (membership-service đảm bảo quyền con
             // luôn đi kèm quyền cha inbox:manage_shared_macros), personal cần inbox:personal_macros.
@@ -162,6 +164,7 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.GET, "/api/v1/fin-ai/traces/**", "automation:view_quality"),
             rule(HttpMethod.GET, "/api/v1/fin-ai/release/**", "automation:release_agent"),
             rule(HttpMethod.PUT, "/api/v1/fin-ai/deployment", "automation:release_agent"),
+            rule(HttpMethod.POST, "/api/v1/fin-ai/knowledge-generations/resync", "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/knowledge-generations/{generationId}/activate", "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/prompt-versions/{versionId}/publish", "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/prompt-versions/{versionId}/rollback", "automation:release_agent"),
