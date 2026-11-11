@@ -1,12 +1,10 @@
 "use client";
 
-import React from "react";
-import { FileText, Lightbulb, Plus, Save, Send, Sparkles } from "lucide-react";
+import React, { useState } from "react";
+import { FileText, FlaskConical, Save, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import {
-  STARTER_PROMPT_TEMPLATE,
-  VARIABLE_CHIPS,
-} from "./instructions-constants";
+import { STARTER_PROMPT_TEMPLATE } from "./instructions-constants";
+import { ConfirmationModal } from "../../components/shared/confirmation-modal";
 
 interface InstructionsEditorProps {
   instructions: string;
@@ -15,9 +13,13 @@ interface InstructionsEditorProps {
   saving: boolean;
   publishing: boolean;
   isDraft: boolean;
+  dirty: boolean;
+  canPublish: boolean;
+  publishBlockedReason?: string;
   onChangeInstructions: (val: string) => void;
   onChangeNote: (val: string) => void;
   onSave: () => void;
+  onTest: () => void;
   onPublish: () => void;
 }
 
@@ -28,31 +30,33 @@ export function InstructionsEditor({
   saving,
   publishing,
   isDraft,
+  dirty,
+  canPublish,
+  publishBlockedReason,
   onChangeInstructions,
   onChangeNote,
   onSave,
+  onTest,
   onPublish,
 }: InstructionsEditorProps) {
-  const insertVariable = (varName: string) => {
-    onChangeInstructions(`${instructions} ${varName} `);
-    toast.info(`Inserted variable ${varName}`);
-  };
+  const [templateConfirmationOpen, setTemplateConfirmationOpen] = useState(false);
 
   const applyStarterTemplate = () => {
-    if (instructions.trim() && instructions.trim() !== STARTER_PROMPT_TEMPLATE) {
-      if (
-        !confirm(
-          "This will overwrite the current instructions with the standard starter template. Continue?"
-        )
-      ) {
-        return;
-      }
-    }
     onChangeInstructions(STARTER_PROMPT_TEMPLATE);
+    setTemplateConfirmationOpen(false);
     toast.success("Applied starter prompt template.");
   };
 
+  const requestStarterTemplate = () => {
+    if (instructions.trim() && instructions.trim() !== STARTER_PROMPT_TEMPLATE) {
+      setTemplateConfirmationOpen(true);
+      return;
+    }
+    applyStarterTemplate();
+  };
+
   return (
+    <>
     <section className="rounded-xl border border-[#242A35] bg-[#141820] p-6 space-y-5">
       {/* Header */}
       <div className="flex flex-col gap-3.5 border-b border-[#242A35] pb-4 sm:flex-row sm:items-center sm:justify-between">
@@ -62,10 +66,10 @@ export function InstructionsEditor({
           </span>
           <div>
             <h2 className="text-[15px] font-bold text-[#F5F6F8] tracking-tight">
-              2. System Instructions & Operational Rules
+              2. How your AI should help customers
             </h2>
             <p className="mt-0.5 text-xs text-[#8B93A1] leading-relaxed">
-              Define detailed logic for model reasoning, knowledge citations, missing context handling, and agent handoff
+              Explain what a good answer looks like, when to ask a follow-up question, and when to involve a teammate.
             </p>
           </div>
         </div>
@@ -73,37 +77,15 @@ export function InstructionsEditor({
         {editable && (
           <button
             type="button"
-            onClick={applyStarterTemplate}
+            onClick={requestStarterTemplate}
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3 py-1.5 text-xs font-semibold text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer self-start sm:self-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
-            title="Insert 5-step standard starter template"
+            title="Use a practical customer-support starting point"
           >
             <Sparkles className="h-3.5 w-3.5 text-[#DCE6F2]" />
-            <span>Insert Template</span>
+            <span>Use starter guidance</span>
           </button>
         )}
       </div>
-
-      {/* Variable Chips Insertion Toolbar */}
-      {editable && (
-        <div className="flex flex-wrap items-center gap-2 bg-[#0B0D12] p-3 rounded-xl border border-[#242A35]">
-          <span className="text-xs font-semibold text-[#8B93A1] flex items-center gap-1.5">
-            <Lightbulb className="h-3.5 w-3.5 text-amber-400" />
-            Dynamic Variables:
-          </span>
-          {VARIABLE_CHIPS.map((chip, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => insertVariable(chip.label)}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#242A35] bg-[#141820] px-2.5 py-1 font-mono text-xs text-[#B5BBC5] transition-colors duration-150 ease-out hover:border-[#343D4C] hover:bg-[#191E28] hover:text-[#F5F6F8] cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
-              title={chip.desc}
-            >
-              <span>{chip.label}</span>
-              <Plus className="h-2.5 w-2.5 text-[#8B93A1]" />
-            </button>
-          ))}
-        </div>
-      )}
 
       {/* Main Prompt Textarea */}
       <div>
@@ -112,8 +94,8 @@ export function InstructionsEditor({
           disabled={!editable}
           onChange={(e) => onChangeInstructions(e.target.value)}
           rows={16}
-          placeholder="Enter detailed operational instructions for Fin AI..."
-          className="w-full resize-y rounded-lg border border-[#242A35] bg-[#0B0D12] p-4 font-mono text-xs leading-relaxed text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2] disabled:opacity-60"
+          placeholder="Describe how the AI should answer customers, use approved knowledge, handle uncertainty, and ask a teammate for help."
+          className="w-full resize-y rounded-lg border border-[#242A35] bg-[#0B0D12] p-4 text-sm leading-6 text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2] disabled:opacity-60"
         />
       </div>
 
@@ -121,45 +103,59 @@ export function InstructionsEditor({
       <div className="pt-4.5 border-t border-[#242A35] space-y-4">
         <div>
           <label className="block text-xs font-semibold text-[#8B93A1] mb-1.5">
-            Version Audit Note
+            What changed in this draft?
           </label>
           <input
             type="text"
             disabled={!editable}
             value={note}
             onChange={(e) => onChangeNote(e.target.value)}
-            placeholder="e.g. Updated concise tone for Web Widget and added order verification step..."
+            placeholder="For example: Made replies shorter and added an order-verification step."
             className="w-full rounded-lg border border-[#242A35] bg-[#0B0D12] px-4 py-2.5 text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2] disabled:opacity-60"
           />
         </div>
 
         {editable && (
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <div className="text-xs text-[#8B93A1]">
-              * Save as draft to test in Test Lab. Click{" "}
-              <strong className="text-[#F5F6F8]">Publish</strong> when ready to deploy to live customers.
+            <div className="max-w-md text-xs leading-5 text-[#8B93A1]">
+              {isDraft && !canPublish
+                ? (publishBlockedReason ?? "Complete the draft checklist above before publishing.")
+                : "This version is ready to make available to customers."}
             </div>
 
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
-                disabled={saving}
+                disabled={saving || !dirty}
                 onClick={onSave}
+                title={!dirty ? "This draft is already saved" : undefined}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-4 py-2 text-xs font-semibold text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
               >
                 <Save className="h-3.5 w-3.5" />
                 <span>{saving ? "Saving…" : "Save Draft"}</span>
               </button>
 
+              {isDraft && !dirty && (
+                <button
+                  type="button"
+                  onClick={onTest}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#343D4C] bg-[#141820] px-4 py-2 text-xs font-semibold text-[#F5F6F8] hover:bg-[#191E28]"
+                >
+                  <FlaskConical className="h-3.5 w-3.5" />
+                  <span>Test changes</span>
+                </button>
+              )}
+
               {isDraft && (
                 <button
                   type="button"
-                  disabled={publishing}
+                  disabled={publishing || !canPublish}
                   onClick={onPublish}
+                  title={publishBlockedReason}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#DCE6F2] px-4 py-2 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-[#EBF1F7] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
                 >
                   <Send className="h-3.5 w-3.5" />
-                  <span>{publishing ? "Publishing…" : "Publish"}</span>
+                  <span>{publishing ? "Publishing…" : "Publish changes"}</span>
                 </button>
               )}
             </div>
@@ -167,5 +163,16 @@ export function InstructionsEditor({
         )}
       </div>
     </section>
+    <ConfirmationModal
+      open={templateConfirmationOpen}
+      type="warning"
+      title="Replace the current instructions?"
+      description="The starter guidance will replace the text currently in this draft. You can still edit it before saving."
+      confirmText="Use starter guidance"
+      cancelText="Keep current text"
+      onCancel={() => setTemplateConfirmationOpen(false)}
+      onConfirm={applyStarterTemplate}
+    />
+    </>
   );
 }

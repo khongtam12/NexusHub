@@ -280,6 +280,47 @@ async def test_release_gate_rejects_a_run_for_a_different_active_snapshot(monkey
     assert any("Instructions changed" in item for item in result["gate_violations"])
 
 
+async def test_release_gate_uses_exact_candidate_prompt_run(monkeypatch):
+    candidate_prompt_id = uuid4()
+    run = _run()
+    run = run.model_copy(update={
+        "snapshot": run.snapshot.model_copy(update={"prompt_version_id": candidate_prompt_id}),
+    })
+    baseline = _baseline(run)
+
+    async def summary(*_args):
+        return {"draft": 0, "approved": 2}
+
+    async def candidate_latest(tenant_id, bot_version_id, prompt_version_id):
+        assert prompt_version_id == candidate_prompt_id
+        return run
+
+    async def active_baseline(*_args):
+        return baseline
+
+    async def candidate_snapshot(_tenant_id, prompt_version_id=None):
+        assert prompt_version_id == candidate_prompt_id
+        return run.snapshot
+
+    async def approved(*_args):
+        return set(run.case_ids)
+
+    monkeypatch.setattr(evaluation_release_gate.test_lab_store, "golden_summary", summary)
+    monkeypatch.setattr(evaluation_release_gate.test_lab_store, "latest_suite_run_for_prompt", candidate_latest)
+    monkeypatch.setattr(evaluation_release_gate.test_lab_store, "get_suite_baseline", active_baseline)
+    monkeypatch.setattr(evaluation_release_gate, "_active_snapshot", candidate_snapshot)
+    monkeypatch.setattr(evaluation_release_gate.test_lab_store, "list_approved_golden_ids", approved)
+
+    result = await evaluation_release_gate.status(
+        run.tenant_id,
+        run.bot_version_id,
+        candidate_prompt_version_id=candidate_prompt_id,
+    )
+
+    assert result["release_ready"] is True
+    assert result["latest_run_id"] == run.id
+
+
 async def test_release_gate_ignores_display_only_snapshot_metadata(monkeypatch):
     run = _run()
     baseline = _baseline(run)

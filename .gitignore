@@ -60,3 +60,17 @@ postgres-backup/
 
 # 8. Impeccable Local Files (agent tooling, not project source)
 .impeccable/
+
+# ===== Overnight UI Testing =====
+reports/overnight-test/
+scripts/overnight_test_controller.py
+scripts/playwright_ui_tests.py
+scripts/run_overnight_test.bat
+
+# Playwright artifacts
+playwright-report/
+test-results/
+.pytest_cache/
+__pycache__/
+*.trace.zip
+

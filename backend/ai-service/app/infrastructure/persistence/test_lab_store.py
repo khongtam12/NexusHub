@@ -1000,6 +1000,23 @@ async def latest_suite_run(tenant_id: UUID, bot_version_id: UUID) -> GoldenSuite
     return _suite_run_model(document) if document else None
 
 
+async def latest_suite_run_for_prompt(
+    tenant_id: UUID,
+    bot_version_id: UUID,
+    prompt_version_id: UUID,
+) -> GoldenSuiteRun | None:
+    """Return the newest suite run that evaluated this exact instruction revision."""
+    document = await _suite_runs.find_one(
+        {
+            "tenant_id": str(tenant_id),
+            "bot_version_id": str(bot_version_id),
+            "snapshot.prompt_version_id": str(prompt_version_id),
+        },
+        sort=[("created_at", DESCENDING)],
+    )
+    return _suite_run_model(document) if document else None
+
+
 async def list_suite_runs(
     tenant_id: UUID,
     bot_version_id: UUID,

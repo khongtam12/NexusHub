@@ -274,6 +274,10 @@ export function GoldenSuiteView({
     Boolean(baseline),
   );
   const currentIsBaseline = Boolean(suiteRun && baseline?.runId === suiteRun.id);
+  const publishBlockers = [...new Set([
+    ...(summary?.gateViolations ?? []).map(releaseIssueText),
+    ...(suiteRun?.regression?.violations ?? []).map(regressionIssueText),
+  ])];
   const sourceTitles: Record<string, string> = {};
   const selectedKnowledge = knowledgeGenerations.find((item) => item.id === candidateKnowledgeId)
     ?? knowledgeGenerations.find((item) => item.status === "ACTIVE")
@@ -413,6 +417,25 @@ export function GoldenSuiteView({
                   <div><div className="text-lg font-semibold text-[#F5F6F8]">{Math.round(suiteRun.metrics.recall_at_k * 100)}%</div><div className="text-[10px] leading-4 text-[#8B93A1]">Expected sources found</div></div>
                   <div><div className="text-lg font-semibold text-[#F5F6F8]">{suiteRun.gate.critical_passed}/{suiteRun.gate.critical_total}</div><div className="text-[10px] leading-4 text-[#8B93A1]">Important scenarios passed</div></div>
                 </div>
+                {suiteRun.status === "COMPLETED" && suiteRun.gate.passed && !summary?.releaseReady && (
+                  <div className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/[0.07] p-3.5">
+                    <div className="flex gap-2.5">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                      <div>
+                        <p className="text-xs font-semibold text-amber-200">The answers passed, but publishing is still blocked</p>
+                        <p className="mt-1 text-[11px] leading-4 text-[#B5BBC5]">Passing the questions checks the answers. Publishing also checks that quality has not dropped below the approved standard.</p>
+                      </div>
+                    </div>
+                    {publishBlockers.length > 0 && (
+                      <ul className="mt-2.5 space-y-1 text-[11px] leading-4 text-amber-200">
+                        {publishBlockers.map((item) => <li key={item}>• {item}</li>)}
+                      </ul>
+                    )}
+                    <p className="mt-2.5 text-[11px] leading-4 text-[#D5D9E0]">
+                      Next: review the expected sources and run the questions again. If this lower result is intentionally acceptable, an Owner can explain why and replace the quality standard on the right.
+                    </p>
+                  </div>
+                )}
               </div>
               <div className="border-t border-[#242A35] pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
                 <h3 className="text-xs font-semibold text-[#F5F6F8]">Release readiness</h3>
