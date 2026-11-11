@@ -148,6 +148,10 @@ class TicketService {
     return unwrap<Ticket>(response.data);
   }
 
+  async deleteTicket(ticketId: string): Promise<void> {
+    await apiClient.delete(`/tickets/${encodeURIComponent(ticketId)}`);
+  }
+
   async changeTicketType(ticketId: string, typeId: string): Promise<Ticket> {
     const response = await apiClient.put(`/tickets/${encodeURIComponent(ticketId)}/type`, { typeId });
     return unwrap<Ticket>(response.data);

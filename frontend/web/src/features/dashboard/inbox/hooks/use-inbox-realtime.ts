@@ -12,7 +12,7 @@ import type { ConversationSla } from "@/services/sla.service";
 import { SLA_UPDATED_EVENT, type SlaUpdatedDetail } from "@/features/dashboard/slas/events";
 import { pickUrgentTarget } from "@/features/dashboard/slas/utils/sla-state";
 import type { Ticket } from "@/services/ticket.service";
-import { dispatchTicketUpdated } from "@/features/dashboard/tickets/events";
+import { dispatchTicketDeleted, dispatchTicketUpdated } from "@/features/dashboard/tickets/events";
 
 interface UseInboxRealtimeOptions {
   userId: string;
@@ -266,8 +266,9 @@ export function useInboxRealtime({
           setRealtimeRefreshKey((prev) => prev + 1);
 
           if (updatedData.eventName === "ticket.updated") {
-            const ticket = updatedData.ticket as Ticket | undefined;
+            const ticket = updatedData.ticket as Ticket | null | undefined;
             if (ticket) dispatchTicketUpdated({ ...ticket, conversationId: ticket.conversationId || targetConvId });
+            else dispatchTicketDeleted(targetConvId);
             return;
           }
 

@@ -102,6 +102,7 @@ export function useInboxConversations({
   const [convHasMore, setConvHasMore] = useState(false);
   const [isLoadingMoreConvs, setIsLoadingMoreConvs] = useState(false);
   const [realtimeRefreshKey, setRealtimeRefreshKey] = useState(0);
+  const isTicketsView = inboxCategory.kind === "preset" && inboxCategory.id === "tickets";
 
   // Fetch initial conversations list when category, agentId, or tenantId changes
   useEffect(() => {
@@ -145,16 +146,18 @@ export function useInboxConversations({
   useEffect(() => {
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<TicketUpdatedDetail>).detail;
-      if (!detail?.ticket) return;
-      const summary = toTicketSummary(detail.ticket);
+      if (!detail?.conversationId) return;
+      const summary = detail.ticket ? toTicketSummary(detail.ticket) : null;
       setRealConversations((prev) =>
-        prev.map((conversation) => (conversation.id === detail.conversationId ? { ...conversation, ticket: summary } : conversation))
+        !summary && isTicketsView
+          ? prev.filter((conversation) => conversation.id !== detail.conversationId)
+          : prev.map((conversation) => (conversation.id === detail.conversationId ? { ...conversation, ticket: summary } : conversation))
       );
       setSelectedConversation((prev) => (prev && prev.id === detail.conversationId ? { ...prev, ticket: summary } : prev));
     };
     window.addEventListener(TICKET_UPDATED_EVENT, handler);
     return () => window.removeEventListener(TICKET_UPDATED_EVENT, handler);
-  }, []);
+  }, [isTicketsView]);
 
   // Apply an incoming deep link (?conversationId=... from the Conversations notification feed).
   // Runs independently of the category/list effect above so it also works when this page is
