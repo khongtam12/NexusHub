@@ -134,7 +134,8 @@ class TicketService {
 
   async getConversationTicket(conversationId: string): Promise<Ticket | null> {
     const response = await apiClient.get(`/conversations/${encodeURIComponent(conversationId)}/ticket`);
-    return unwrap<Ticket | null>(response.data) ?? null;
+    const ticket = unwrap<Ticket | null>(response.data);
+    return ticket && ticket.id ? ticket : null;
   }
 
   async createTicket(conversationId: string, payload: CreateTicketPayload): Promise<Ticket> {
