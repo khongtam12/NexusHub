@@ -6,6 +6,13 @@ export const PERMISSIONS = {
     viewManagement: "inbox:view_management",
     reassignOwnership: "inbox:reassign_ownership",
     replyConversations: "inbox:reply_conversations",
+    manageSharedMacros: "inbox:manage_shared_macros",
+    createMacros: "inbox:create_macros",
+    editMacros: "inbox:edit_macros",
+    deleteMacros: "inbox:delete_macros",
+    personalMacros: "inbox:personal_macros",
+    removeSla: "inbox:remove_sla",
+    changeTicketType: "inbox:change_ticket_type",
   },
   knowledge: {
     manageContent: "knowledge:manage_content",

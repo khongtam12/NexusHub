@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { EmailComposer } from "./EmailComposer";
 import { EmailReplyTarget } from "../../utils/email-reply-target";
+import type { ComposerMacroProps } from "@/features/dashboard/macros/types";
 
 type ConversationComposerRouterProps = {
   isEmail: boolean;
@@ -19,6 +20,7 @@ type ConversationComposerRouterProps = {
   children: ReactNode;
   emailReplyTarget?: EmailReplyTarget | null;
   onCancelEmailReply?: () => void;
+  macro?: ComposerMacroProps;
 };
 
 function EmailChannelLockedComposer({
@@ -73,6 +75,7 @@ export function ConversationComposerRouter({
   children,
   emailReplyTarget,
   onCancelEmailReply,
+  macro,
 }: ConversationComposerRouterProps) {
   if (isEmail) {
     if (!emailChannelCanSend) {
@@ -95,6 +98,7 @@ export function ConversationComposerRouter({
         senderId={senderId}
         onCancelReply={onCancelEmailReply}
         onSent={onEmailSent}
+        macro={macro}
       />
     );
   }

@@ -4,14 +4,75 @@ import {
   ConversationDetailItem,
   ConversationListItem,
   ConversationPageResult,
+  type ChannelViewKey,
 } from "@/services/conversation.service";
 import { CardChannel, InboxCategory, InboxCategoryInfo } from "../types/inbox.types";
 import {
   toCardChannel,
   reconcileConversationInVisibleList,
+  isComingSoonCategory,
+  CHANNEL_VIEW_TYPES,
   sortConversationsByLastActivity,
+  keepsServerOrder,
 } from "../utils/inbox-helpers";
 import { toast } from "@/components/ui/toast";
+import { DEFAULT_TICKET_FILTERS, toTicketSummary, type TicketListFilters } from "@/services/ticket.service";
+import { TICKET_UPDATED_EVENT, type TicketUpdatedDetail } from "@/features/dashboard/tickets/events";
+
+const PAGE_SIZE = 15;
+
+interface FetchContext {
+  tenantId: string;
+  currentAgentId: string;
+  ticketFilters: TicketListFilters;
+}
+
+function fetchConversationPage(
+  category: InboxCategory,
+  page: number,
+  { tenantId, currentAgentId, ticketFilters }: FetchContext
+): Promise<ConversationPageResult> {
+  if (category.kind === "team") {
+    return conversationService.getConversationsByInboxPaged(category.id, tenantId, page, PAGE_SIZE);
+  }
+  if (isComingSoonCategory(category)) {
+    return Promise.resolve({ conversations: [], hasMore: false, page: 0 });
+  }
+  if (category.id in CHANNEL_VIEW_TYPES) {
+    return conversationService.getChannelViewConversationsPaged(
+      category.id as ChannelViewKey,
+      currentAgentId,
+      page,
+      PAGE_SIZE
+    );
+  }
+  if (category.id === "tickets") {
+    return conversationService.getTicketConversationsPaged(ticketFilters, page, PAGE_SIZE);
+  }
+  if (category.id === "needs_teammate_input") {
+    return conversationService.getServiceQueueViewConversationsPaged("needs-input", page, PAGE_SIZE);
+  }
+  if (category.id === "escalated_handoff") {
+    return conversationService.getServiceQueueViewConversationsPaged("escalated", page, PAGE_SIZE);
+  }
+  if (tenantId) {
+    switch (category.id) {
+      case "mentions":
+        return conversationService.getMentionedConversationsPaged(tenantId, currentAgentId, page, PAGE_SIZE);
+      case "unassigned":
+        return conversationService.getUnassignedConversationsPaged(tenantId, page, PAGE_SIZE);
+      case "resolved":
+        return conversationService.getResolvedConversationsPaged(tenantId, page, PAGE_SIZE);
+      case "spam":
+        return conversationService.getSpamConversationsPaged(tenantId, page, PAGE_SIZE);
+      case "all_conversations":
+        return conversationService.getActiveConversationsPaged(tenantId, page, PAGE_SIZE);
+      case "sla_warning":
+        return conversationService.getSlaWarningConversationsPaged(tenantId, page, PAGE_SIZE);
+    }
+  }
+  return conversationService.getConversationsPaged(currentAgentId, page, PAGE_SIZE);
+}
 interface UseInboxConversationsOptions {
   inboxCategory: InboxCategory;
   inboxView: InboxCategoryInfo;
@@ -19,6 +80,7 @@ interface UseInboxConversationsOptions {
   tenantId: string;
   deepLinkConversationId?: string | null;
   onDeepLinkApplied?: () => void;
+  ticketFilters?: TicketListFilters;
 }
 
 export function useInboxConversations({
@@ -28,6 +90,7 @@ export function useInboxConversations({
   tenantId,
   deepLinkConversationId,
   onDeepLinkApplied,
+  ticketFilters = DEFAULT_TICKET_FILTERS,
 }: UseInboxConversationsOptions) {
   const [selectedCard, setSelectedCard] = useState<CardChannel>("messenger");
   const [selectedConvId, setSelectedConvId] = useState<string>("");
@@ -47,35 +110,20 @@ export function useInboxConversations({
     setSelectedConvId("");
     setSelectedConversation(null);
 
-    let fetchPromise: Promise<ConversationPageResult>;
-
-    if (inboxCategory.kind === "team") {
-      fetchPromise = conversationService.getConversationsByInboxPaged(inboxCategory.id, tenantId, 0, 15);
-    } else if (inboxCategory.id === "mentions" && tenantId) {
-      fetchPromise = conversationService.getMentionedConversationsPaged(tenantId, currentAgentId, 0, 15);
-    } else if (inboxCategory.id === "unassigned" && tenantId) {
-      fetchPromise = conversationService.getUnassignedConversationsPaged(tenantId, 0, 15);
-    } else if (inboxCategory.id === "resolved" && tenantId) {
-      fetchPromise = conversationService.getResolvedConversationsPaged(tenantId, 0, 15);
-    } else if (inboxCategory.id === "spam" && tenantId) {
-      fetchPromise = conversationService.getSpamConversationsPaged(tenantId, 0, 15);
-    } else if (inboxCategory.id === "all_conversations" && tenantId) {
-      fetchPromise = conversationService.getActiveConversationsPaged(tenantId, 0, 15);
-    } else {
-      fetchPromise = conversationService.getConversationsPaged(currentAgentId, 0, 15);
-    }
-
-    fetchPromise
+    fetchConversationPage(inboxCategory, 0, { tenantId, currentAgentId, ticketFilters })
       .then((res) => {
         if (!isMounted) return;
-        const sortedConversations = sortConversationsByLastActivity(res.conversations || []);
-        setRealConversations(sortedConversations);
+        const conversations = res.conversations || [];
+        const orderedConversations = keepsServerOrder(inboxView)
+          ? conversations
+          : sortConversationsByLastActivity(conversations);
+        setRealConversations(orderedConversations);
         setConvHasMore(res.hasMore);
         setConvPage(0);
 
-        if (sortedConversations.length > 0) {
+        if (orderedConversations.length > 0) {
           if (inboxView.isAssignedToMe) {
-            const first = sortedConversations[0];
+            const first = orderedConversations[0];
             setSelectedCard(toCardChannel(first.channelType));
             setSelectedConvId(first.id);
           }
@@ -92,7 +140,21 @@ export function useInboxConversations({
     return () => {
       isMounted = false;
     };
-  }, [currentAgentId, tenantId, inboxCategory]);
+  }, [currentAgentId, tenantId, inboxCategory, ticketFilters]);
+
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<TicketUpdatedDetail>).detail;
+      if (!detail?.ticket) return;
+      const summary = toTicketSummary(detail.ticket);
+      setRealConversations((prev) =>
+        prev.map((conversation) => (conversation.id === detail.conversationId ? { ...conversation, ticket: summary } : conversation))
+      );
+      setSelectedConversation((prev) => (prev && prev.id === detail.conversationId ? { ...prev, ticket: summary } : prev));
+    };
+    window.addEventListener(TICKET_UPDATED_EVENT, handler);
+    return () => window.removeEventListener(TICKET_UPDATED_EVENT, handler);
+  }, []);
 
   // Apply an incoming deep link (?conversationId=... from the Conversations notification feed).
   // Runs independently of the category/list effect above so it also works when this page is
@@ -139,6 +201,7 @@ export function useInboxConversations({
       ...found,
       selfAssignOnReply: selectedConversation.selfAssignOnReply,
       presenceEnabled: selectedConversation.presenceEnabled,
+      ticket: found.ticket ?? selectedConversation.ticket,
     } as ConversationDetailItem;
   }, [realConversations, selectedConvId, selectedConversation]);
 
@@ -196,28 +259,13 @@ export function useInboxConversations({
     setIsLoadingMoreConvs(true);
     const nextPage = convPage + 1;
     try {
-      let res: ConversationPageResult;
-
-      if (inboxCategory.kind === "team") {
-        res = await conversationService.getConversationsByInboxPaged(inboxCategory.id, tenantId, nextPage, 15);
-      } else if (inboxCategory.id === "mentions" && tenantId) {
-        res = await conversationService.getMentionedConversationsPaged(tenantId, currentAgentId, nextPage, 15);
-      } else if (inboxCategory.id === "unassigned" && tenantId) {
-        res = await conversationService.getUnassignedConversationsPaged(tenantId, nextPage, 15);
-      } else if (inboxCategory.id === "resolved" && tenantId) {
-        res = await conversationService.getResolvedConversationsPaged(tenantId, nextPage, 15);
-      } else if (inboxCategory.id === "spam" && tenantId) {
-        res = await conversationService.getSpamConversationsPaged(tenantId, nextPage, 15);
-      } else if (inboxCategory.id === "all_conversations" && tenantId) {
-        res = await conversationService.getActiveConversationsPaged(tenantId, nextPage, 15);
-      } else {
-        res = await conversationService.getConversationsPaged(currentAgentId, nextPage, 15);
-      }
+      const res = await fetchConversationPage(inboxCategory, nextPage, { tenantId, currentAgentId, ticketFilters });
 
       setRealConversations((prev) => {
         const existingIds = new Set(prev.map((c) => c.id));
         const newConvs = res.conversations.filter((c: ConversationListItem) => !existingIds.has(c.id));
-        return sortConversationsByLastActivity([...prev, ...newConvs]);
+        const merged = [...prev, ...newConvs];
+        return keepsServerOrder(inboxView) ? merged : sortConversationsByLastActivity(merged);
       });
       setConvHasMore(res.hasMore);
       setConvPage(nextPage);
@@ -226,10 +274,11 @@ export function useInboxConversations({
     } finally {
       setIsLoadingMoreConvs(false);
     }
-  }, [isLoadingMoreConvs, convHasMore, convPage, currentAgentId, tenantId, inboxCategory]);
+  }, [isLoadingMoreConvs, convHasMore, convPage, currentAgentId, tenantId, inboxCategory, inboxView, ticketFilters]);
 
-  const handleAssignAgent = useCallback(async (targetAgentId: string | null) => {
-    if (!selectedConvId) return;
+  /** Trả true nếu assign thành công. */
+  const handleAssignAgent = useCallback(async (targetAgentId: string | null): Promise<boolean> => {
+    if (!selectedConvId) return false;
     const currentConv = realConversations.find(c => c.id === selectedConvId);
     const version = currentConv?.version;
 
@@ -250,17 +299,21 @@ export function useInboxConversations({
         );
         setRealtimeRefreshKey((prev) => prev + 1);
         toast.success("Conversation assignment updated successfully!");
+        return true;
       }
+      return false;
     } catch (err: any) {
       const errMsg = err?.data?.message || err?.message || "This conversation has already been taken by another teammate.";
       toast.error(errMsg);
       // Buộc refresh lại danh sách để đồng bộ trạng thái mới nhất từ server
       setRealtimeRefreshKey((prev) => prev + 1);
+      return false;
     }
   }, [selectedConvId, inboxView, currentAgentId, realConversations]);
 
-  const handleChangeTeamInbox = useCallback(async (targetInboxId: string) => {
-    if (!selectedConvId) return;
+  /** Trả true nếu đổi team inbox thành công. */
+  const handleChangeTeamInbox = useCallback(async (targetInboxId: string): Promise<boolean> => {
+    if (!selectedConvId) return false;
     const updated = await conversationService.changeConversationInbox(selectedConvId, targetInboxId);
     if (updated) {
       setRealConversations((prev) => {
@@ -280,6 +333,7 @@ export function useInboxConversations({
       setSelectedConversation(updated);
       setRealtimeRefreshKey((prev) => prev + 1);
     }
+    return !!updated;
   }, [selectedConvId, inboxView, currentAgentId]);
 
   return {

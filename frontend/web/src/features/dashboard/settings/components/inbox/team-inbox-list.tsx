@@ -47,23 +47,23 @@ export function TeamInboxList({
       case "ROUND_ROBIN":
         return {
           label: "Round robin",
-          className: "bg-amber-500/10 text-amber-300/90 border-amber-500/20",
+          className: "bg-amber-500/10 text-amber-300 border-amber-500/20",
         };
       case "BALANCED":
         return {
           label: "Balanced",
-          className: "bg-purple-500/10 text-purple-300/90 border-purple-500/20",
+          className: "bg-purple-500/10 text-purple-300 border-purple-500/20",
         };
       case "SKILL_BASED":
         return {
           label: "Skill based",
-          className: "bg-blue-500/10 text-blue-300/90 border-blue-500/20",
+          className: "bg-blue-500/10 text-blue-300 border-blue-500/20",
         };
       case "MANUAL":
       default:
         return {
           label: "Manual",
-          className: "bg-indigo-500/10 text-indigo-300/90 border-indigo-500/20",
+          className: "bg-indigo-500/10 text-indigo-300 border-indigo-500/20",
         };
     }
   };
@@ -80,7 +80,7 @@ export function TeamInboxList({
       )}
 
       {/* Backend Filter and Search Bar */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-[#1c1e28] p-3 rounded-xl border border-white/5">
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-[#12131a] p-3 rounded-2xl border border-[#1f212e]/80 shadow-sm">
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 max-w-xl">
           <div className="relative flex-1">
             <SearchOutlined className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm" />
@@ -89,17 +89,17 @@ export function TeamInboxList({
               placeholder="Search team inboxes by name or description..."
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              className="w-full bg-[#12141c] border border-white/10 rounded-lg pl-9 pr-3 py-2 text-xs text-white placeholder-slate-400 outline-none focus:border-indigo-500/60 transition"
+              className="w-full bg-[#0d0e12] border border-white/10 rounded-xl pl-9 pr-3.5 py-2 text-xs text-white placeholder-slate-400 outline-none focus:border-indigo-500/60 transition"
             />
           </div>
 
           {/* Status Filter Tabs */}
           {onStatusFilterChange && (
-            <div className="flex items-center gap-1 bg-[#12141c] p-1 rounded-lg border border-white/10 shrink-0">
+            <div className="flex items-center gap-1 bg-[#0d0e12] p-1 rounded-xl border border-white/5 shrink-0">
               <button
                 type="button"
                 onClick={() => onStatusFilterChange("ACTIVE")}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition ${
+                className={`px-3 py-1 text-xs font-semibold rounded-lg transition ${
                   statusFilter === "ACTIVE"
                     ? "bg-indigo-600 text-white shadow-sm"
                     : "text-slate-400 hover:text-slate-200 hover:bg-white/5"
@@ -110,10 +110,10 @@ export function TeamInboxList({
               <button
                 type="button"
                 onClick={() => onStatusFilterChange("ARCHIVED")}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition ${
+                className={`px-3 py-1 text-xs font-semibold rounded-lg transition border ${
                   statusFilter === "ARCHIVED"
-                    ? "bg-amber-600 text-white shadow-sm"
-                    : "text-slate-400 hover:text-slate-200 hover:bg-white/5"
+                    ? "bg-amber-500/20 text-amber-300 border-amber-500/30 shadow-sm"
+                    : "border-transparent text-slate-400 hover:text-slate-200 hover:bg-white/5"
                 }`}
               >
                 Inactive
@@ -121,9 +121,9 @@ export function TeamInboxList({
               <button
                 type="button"
                 onClick={() => onStatusFilterChange("ALL")}
-                className={`px-3 py-1 text-xs font-semibold rounded-md transition ${
+                className={`px-3 py-1 text-xs font-semibold rounded-lg transition ${
                   statusFilter === "ALL"
-                    ? "bg-white/15 text-white shadow-sm"
+                    ? "bg-white/10 text-white shadow-sm"
                     : "text-slate-400 hover:text-slate-200 hover:bg-white/5"
                 }`}
               >
@@ -146,19 +146,19 @@ export function TeamInboxList({
           {[1, 2, 3, 4].map((idx) => (
             <div
               key={idx}
-              className="rounded-xl border border-white/5 bg-[#1c1e28] p-5 space-y-4 animate-pulse"
+              className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-4 animate-pulse"
             >
               <div className="flex items-center justify-between">
                 <div className="h-5 w-40 bg-white/10 rounded" />
                 <div className="h-5 w-20 bg-white/10 rounded-full" />
               </div>
-              <div className="h-16 bg-white/5 rounded-lg" />
+              <div className="h-16 bg-white/5 rounded-xl" />
             </div>
           ))}
         </div>
       ) : inboxes.length === 0 ? (
         /* Empty State */
-        <div className="flex flex-col items-center justify-center p-12 text-center rounded-xl border border-dashed border-white/10 bg-[#1c1e28]/40 space-y-4">
+        <div className="flex flex-col items-center justify-center p-12 text-center rounded-2xl border border-dashed border-white/10 bg-[#12131a] space-y-4">
           <div className="space-y-1 max-w-sm">
             <h3 className="text-sm font-semibold text-white">
               {searchQuery
@@ -179,7 +179,7 @@ export function TeamInboxList({
             <button
               type="button"
               onClick={onCreateNew}
-              className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition shadow"
+              className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition shadow-md shadow-indigo-600/20"
             >
               <PlusOutlined className="text-xs" />
               Create first team inbox
@@ -208,14 +208,14 @@ export function TeamInboxList({
               return (
                 <div
                   key={inbox.id}
-                  className={`flex flex-col justify-between rounded-xl border p-5 transition-colors duration-150 ${
+                  className={`flex flex-col justify-between rounded-2xl border p-6 transition-all duration-150 ${
                     isArchived
-                      ? "border-dashed border-amber-500/20 bg-[#161822]/80 opacity-90 hover:border-amber-500/40"
-                      : "border-white/5 bg-[#1c1e28] hover:border-white/20 hover:bg-[#1f222d]"
+                      ? "border-dashed border-amber-500/25 bg-[#12131a]/85 opacity-90 hover:border-amber-500/40"
+                      : "border-[#1f212e]/80 bg-[#12131a] hover:border-white/15 hover:bg-[#141620]"
                   }`}
                 >
                   <div className="space-y-4">
-                    {/* Card Header: Tên phòng ban tinh gọn (không logo hộp chữ nhật) + Default Badge + Inactive Badge + Method */}
+                    {/* Card Header: Tên phòng ban + Default Badge + Inactive Badge + Method */}
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-2">
@@ -223,12 +223,12 @@ export function TeamInboxList({
                             {inbox.name}
                           </h3>
                           {isDefault && (
-                            <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                            <span className="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
                               Default
                             </span>
                           )}
                           {isArchived && (
-                            <span className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                            <span className="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/25">
                               Inactive
                             </span>
                           )}
@@ -243,7 +243,7 @@ export function TeamInboxList({
                         )}
                       </div>
 
-                      {/* Method Tag tinh gọn không icon */}
+                      {/* Method Tag tinh gọn */}
                       <span
                         className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${methodInfo.className}`}
                       >
@@ -252,8 +252,8 @@ export function TeamInboxList({
                     </div>
 
                     {/* Content Section: Manager & Teammates */}
-                    <div className="rounded-lg bg-[#14161f] p-3 border border-white/5 space-y-2">
-                      {/* Dòng Manager: Chữ tinh gọn không icon rườm rà */}
+                    <div className="rounded-xl bg-[#0d0e12] p-3.5 border border-white/5 space-y-2.5">
+                      {/* Dòng Manager */}
                       <div className="flex items-center justify-between text-xs border-b border-white/5 pb-2">
                         <span className="text-slate-400">Inbox Manager</span>
                         {managers.length > 0 ? (
@@ -317,9 +317,9 @@ export function TeamInboxList({
                       )}
                     </div>
 
-                    {/* Office hours info (nếu có): icon Ant Design ClockCircleOutlined */}
+                    {/* Office hours info (nếu có) */}
                     {inbox.officeHoursEnabled && (
-                      <div className="flex items-center gap-1.5 text-[11px] text-emerald-400/90">
+                      <div className="flex items-center gap-1.5 text-[11px] text-emerald-400">
                         <ClockCircleOutlined className="text-xs" />
                         <span>
                           Office hours: {inbox.startTime || "08:00"} - {inbox.endTime || "17:00"} ({inbox.timezone || "Asia/Ho_Chi_Minh"})
@@ -329,7 +329,7 @@ export function TeamInboxList({
                   </div>
 
                   {/* Footer status & Actions */}
-                  <div className="mt-4 pt-3 border-t border-white/5 flex items-center justify-between text-[11px] text-slate-400">
+                  <div className="mt-5 pt-3.5 border-t border-white/5 flex items-center justify-between text-[11px] text-slate-400">
                     {inbox.assignmentMethod?.toUpperCase() !== "MANUAL" ? (
                       <span>
                         Limit: {inbox.maxAssignmentLimit > 0 ? `${inbox.maxAssignmentLimit} conv/agent` : "Unlimited"}
@@ -337,17 +337,17 @@ export function TeamInboxList({
                     ) : (
                       <span className="text-slate-500">Manual assignment</span>
                     )}
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2">
                       {isArchived ? (
                         <>
-                          <span className="flex items-center gap-1.5 text-amber-400 font-medium text-xs px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/20">
+                          <span className="flex items-center gap-1.5 text-amber-400 font-medium text-xs px-2.5 py-0.5 rounded-lg bg-amber-500/10 border border-amber-500/20">
                             <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
                             Inactive
                           </span>
                           <button
                             type="button"
                             onClick={() => onReactivateInbox?.(inbox)}
-                            className="rounded px-2.5 py-1 text-xs font-semibold text-emerald-300 hover:text-emerald-200 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 transition cursor-pointer"
+                            className="rounded-xl px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:text-emerald-200 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 transition cursor-pointer"
                           >
                             Reactivate
                           </button>
@@ -356,8 +356,8 @@ export function TeamInboxList({
                         <>
                           {isDefault ? (
                             <span
-                              className="flex items-center gap-1.5 text-emerald-400 font-medium text-xs px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 cursor-default"
-                              title="Hòm thư mặc định luôn hoạt động để đảm bảo tiếp nhận tin nhắn"
+                              className="flex items-center gap-1.5 text-emerald-400 font-medium text-xs px-2.5 py-0.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 cursor-default"
+                              title="Default inbox is always active to ensure incoming messages are captured"
                             >
                               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
                               Active
@@ -366,8 +366,8 @@ export function TeamInboxList({
                             <button
                               type="button"
                               onClick={() => onDeactivateInbox?.(inbox)}
-                              className="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium text-emerald-400 bg-emerald-500/10 hover:bg-rose-500/15 hover:text-rose-300 border border-emerald-500/20 hover:border-rose-500/30 transition group cursor-pointer"
-                              title="Bấm để vô hiệu hóa hòm thư"
+                              className="rounded-xl flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-400 bg-emerald-500/10 hover:bg-rose-500/15 hover:text-rose-300 border border-emerald-500/20 hover:border-rose-500/30 transition group cursor-pointer"
+                              title="Click to deactivate inbox"
                             >
                               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 group-hover:bg-rose-400 transition" />
                               <span className="group-hover:hidden">Active</span>
@@ -380,7 +380,7 @@ export function TeamInboxList({
                       <button
                         type="button"
                         onClick={() => onEditInbox(inbox)}
-                        className="rounded px-2.5 py-1 text-xs font-medium text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition"
+                        className="rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-200 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 transition cursor-pointer"
                       >
                         Edit
                       </button>
@@ -404,7 +404,7 @@ export function TeamInboxList({
                   type="button"
                   onClick={() => onPageChange(Math.max(0, currentPage - 1))}
                   disabled={currentPage === 0}
-                  className="rounded-lg border border-white/10 bg-[#1c1e28] px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-white/20 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  className="rounded-xl border border-white/10 bg-[#12131a] px-3.5 py-1.5 text-xs font-medium text-slate-300 hover:border-white/20 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition"
                 >
                   Previous
                 </button>
@@ -420,10 +420,10 @@ export function TeamInboxList({
                         key={pageIdx}
                         type="button"
                         onClick={() => onPageChange(pageIdx)}
-                        className={`min-w-[28px] h-7 rounded-lg text-xs font-medium transition ${
+                        className={`min-w-[32px] h-8 rounded-xl text-xs font-semibold transition ${
                           currentPage === pageIdx
-                            ? "bg-indigo-600 text-white"
-                            : "border border-white/10 bg-[#1c1e28] text-slate-300 hover:border-white/20 hover:text-white"
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "border border-white/10 bg-[#12131a] text-slate-300 hover:border-white/20 hover:text-white"
                         }`}
                       >
                         {pageIdx + 1}
@@ -444,7 +444,7 @@ export function TeamInboxList({
                   type="button"
                   onClick={() => onPageChange(Math.min(totalPages - 1, currentPage + 1))}
                   disabled={currentPage >= totalPages - 1}
-                  className="rounded-lg border border-white/10 bg-[#1c1e28] px-3 py-1.5 text-xs font-medium text-slate-300 hover:border-white/20 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition"
+                  className="rounded-xl border border-white/10 bg-[#12131a] px-3.5 py-1.5 text-xs font-medium text-slate-300 hover:border-white/20 hover:text-white disabled:opacity-40 disabled:cursor-not-allowed transition"
                 >
                   Next
                 </button>

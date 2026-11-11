@@ -10,6 +10,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { InvitedTab } from "./invited-tab";
 import { RolesTab } from "./roles-tab";
 import { Avatar } from "@/components/ui/avatar";
+import { SettingsIcon } from "../ui/settings-icon";
 
 const TABLE_COLUMNS = [
   { key: "name", label: "Name", hint: false, sortable: true },
@@ -259,15 +260,13 @@ export function TeammatesSettings() {
       {/* ── Header ─────────────────────────────────────────────────── */}
       <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-[#1f212e]/60 bg-[#0d0e12]/40 px-8 backdrop-blur-md">
         <div className="flex items-center gap-3">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-400">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
-              <path d="M17 21v-2a4 4 0 0 0-3-3.87M9 21v-2a4 4 0 0 0-3-3.87" />
-              <circle cx="12" cy="7" r="4" />
-              <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
-              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-            </svg>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-gradient-to-b from-white/10 to-white/5 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.15)]">
+            <SettingsIcon name="teammates" className="h-4.5 w-4.5 text-white" />
           </span>
-          <h1 className="text-lg font-bold tracking-tight text-white">Teammates</h1>
+          <div>
+            <h1 className="text-lg font-bold tracking-tight text-white">Teammates</h1>
+            <p className="text-xs text-slate-400 hidden sm:block">Manage teammates, permissions, roles, and workspace invitations</p>
+          </div>
         </div>
 
         <div className="flex items-center gap-3">
@@ -294,7 +293,7 @@ export function TeammatesSettings() {
         <div className="relative mx-6 mt-6 overflow-hidden rounded-2xl border border-white/5 bg-[#12131a]">
           <div className="flex flex-col gap-4 p-7 lg:max-w-[56%]">
             <div>
-              <h2 className="text-lg font-bold text-white">Invite your teammates to Intercom</h2>
+              <h2 className="text-lg font-bold text-white">Invite your teammates to NexusHub</h2>
               <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
                 You can add them one by one or upload many with a CSV file. You&apos;ll also be able to set up their permissions and roles.
               </p>

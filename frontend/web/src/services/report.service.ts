@@ -74,6 +74,45 @@ export interface ReportBusyHours {
   newConversationsByWeekdayAndHour: number[][];
 }
 
+export interface OutboundReportTotals {
+  campaigns: number;
+  recipients: number;
+  sent: number;
+  dispatched: number;
+  failed: number;
+  skipped: number;
+  pending: number;
+  replied: number;
+  unsubscribed: number;
+  replyRate: number | null;
+  unsubscribeRate: number | null;
+  medianReplySeconds: number | null;
+}
+
+export interface OutboundReportCampaign extends Omit<OutboundReportTotals, "campaigns"> {
+  id: string;
+  name: string;
+  channel: string;
+  status: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  replyInboxId: string | null;
+  replyInboxName: string | null;
+}
+
+export interface OutboundReport {
+  from: string;
+  to: string;
+  timezone: string;
+  summary: OutboundReportTotals;
+  byChannel: Record<string, OutboundReportTotals>;
+  skipReasons: Record<string, number>;
+  campaigns: OutboundReportCampaign[];
+  truncated: boolean;
+}
+
+export type ReportCsv = "agents" | "volume" | "outbound";
+
 function toParams(query: ReportQuery): URLSearchParams {
   const params = new URLSearchParams({ from: query.from, to: query.to, tz: query.tz });
   if (query.inboxId) params.append("inboxId", query.inboxId);
@@ -120,7 +159,11 @@ class ReportService {
     return this.get("busy-hours", query);
   }
 
-  async downloadCsv(report: "agents" | "volume", query: ReportQuery): Promise<Blob> {
+  getOutbound(query: ReportQuery): Promise<OutboundReport> {
+    return this.get("outbound", query);
+  }
+
+  async downloadCsv(report: ReportCsv, query: ReportQuery): Promise<Blob> {
     const res = await apiClient.get(`/reports/${report}.csv?${toParams(query).toString()}`, {
       responseType: "blob",
     });

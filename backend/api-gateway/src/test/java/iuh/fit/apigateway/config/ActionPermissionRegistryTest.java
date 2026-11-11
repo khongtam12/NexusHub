@@ -50,6 +50,79 @@ class ActionPermissionRegistryTest {
     }
 
     @Test
+    void protectsSharedMacrosWithChildPermissionsAndPersonalMacrosSeparately() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/macros/shared"))
+                .contains("inbox:create_macros");
+        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/macros/shared/m-1"))
+                .contains("inbox:edit_macros");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/macros/shared/m-1"))
+                .contains("inbox:delete_macros");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/macros/personal"))
+                .contains("inbox:personal_macros");
+        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/macros/personal/m-1"))
+                .contains("inbox:personal_macros");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/macros/personal/m-1"))
+                .contains("inbox:personal_macros");
+    }
+
+    @Test
+    void leavesMacroReadsAndUsageToInboxModuleFallback() {
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/macros")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/macros/m-1")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/macros/m-1/usage")).isEmpty();
+    }
+
+    @Test
+    void protectsSlaPolicyManagementAndSlaRemoval() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/sla-policies")).contains("settings:general");
+        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/sla-policies/p-1")).contains("settings:general");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/sla-policies/p-1")).contains("settings:general");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/conversations/c-1/sla")).contains("inbox:remove_sla");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/sla-policies")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/tenant/t-1/sla-warning"))
+                .contains("inbox:view_management");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/c-1/sla")).isEmpty();
+    }
+
+    @Test
+    void protectsTicketTypesAndTickets() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/ticket-types")).contains("settings:general");
+        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/ticket-types/tt-1")).contains("settings:general");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/ticket-types/tt-1")).contains("settings:general");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/ticket-types")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/conversations/c-1/ticket")).contains("inbox:reply_conversations");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/c-1/ticket")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.PATCH, "/api/v1/tickets/k-1")).contains("inbox:reply_conversations");
+        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/tickets/k-1/type")).contains("inbox:change_ticket_type");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/tickets")).contains("inbox:view_service_queue");
+    }
+
+    @Test
+    void protectsOutboundCampaignWritesAndLeavesReadsToModule() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/outbound/campaigns")).contains("outbound:bulk_message");
+        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/outbound/campaigns/c-1")).contains("outbound:bulk_message");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/outbound/campaigns/c-1")).contains("outbound:bulk_message");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/outbound/campaigns/c-1/schedule"))
+                .contains("outbound:bulk_message");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/outbound/campaigns/audience-preview"))
+                .contains("outbound:bulk_message");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/outbound/campaigns")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/outbound/campaigns/c-1/recipients")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/outbound/campaigns/c-1/recipients.csv"))
+                .contains("outbound:export_data");
+    }
+
+    @Test
+    void protectsWorkspaceWideServiceQueueViews() {
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/needs-input"))
+                .contains("inbox:view_service_queue");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/escalated"))
+                .contains("inbox:view_service_queue");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/channel-view/email")).isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/c-1")).isEmpty();
+    }
+
+    @Test
     void protectsWorkspaceAndTeamAdministration() {
         assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/tenant/t-1"))
                 .contains("settings:delete_workspace");

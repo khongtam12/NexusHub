@@ -1,11 +1,10 @@
-import { RoutePlaceholder } from "@/components/shell/route-placeholder";
+import { Suspense } from "react";
+import { OutboundPage } from "@/features/dashboard/outbound/outbound-page";
 
-export default function OutboundPage() {
+export default function Page() {
   return (
-    <RoutePlaceholder
-      eyebrow="Outbound"
-      title="Engage customers with proactive campaigns"
-      description="Keep the same shell and swap the center panel for lifecycle automation, campaigns, and broadcast workflows."
-    />
+    <Suspense fallback={null}>
+      <OutboundPage />
+    </Suspense>
   );
 }

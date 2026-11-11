@@ -19,7 +19,7 @@ export function MarketingHeader() {
               NexusHub
             </span>
             <span className="block text-xs text-slate-500">
-              Intercom-inspired workspace
+              AI-first support workspace
             </span>
           </span>
         </Link>
@@ -89,8 +89,7 @@ export function MarketingFooter() {
             </div>
           </div>
           <p className="mt-4 max-w-xl text-sm leading-6 text-slate-500">
-            A clean, Intercom-style experience for inboxes, AI agents, knowledge, and
-            customer operations.
+            One workspace for inboxes, AI agents, knowledge, and customer operations.
           </p>
         </div>
 

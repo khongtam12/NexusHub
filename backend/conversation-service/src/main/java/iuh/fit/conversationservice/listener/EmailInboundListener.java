@@ -11,6 +11,7 @@ import iuh.fit.conversationservice.model.*;
 import iuh.fit.conversationservice.repository.*;
 import iuh.fit.conversationservice.service.ConversationTransitionRecorder;
 import iuh.fit.conversationservice.service.EmailAutoReplyService;
+import iuh.fit.conversationservice.service.TicketService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -36,6 +37,7 @@ public class EmailInboundListener {
     private final String EMAIL_SAVE_TOPIC = "message:email-save-topic";
     private final EmailAutoReplyService emailAutoReplyService;
     private final ConversationTransitionRecorder transitionRecorder;
+    private final TicketService ticketService;
 
     @RabbitListener(queues = "email.inbound")
     @Transactional
@@ -115,6 +117,14 @@ public class EmailInboundListener {
             Conversation conv = resolution.conversation();
             boolean firstMessageInConversation = resolution.created();
             conversationId = conv.getId();
+            ConversationStatus statusBeforeReply = conv.getStatus();
+            String assigneeBeforeReply = conv.getAssignedAgentId();
+            boolean reopenCampaign = conv.getOutboundCampaignId() != null
+                    && statusBeforeReply == ConversationStatus.RESOLVED;
+            if (reopenCampaign) {
+                conv.setStatus(ConversationStatus.PENDING_AGENT);
+                conv.setClosedAt(null);
+            }
             String lastMessagePreview = buildEmailPreview(event);
 
             if (isBlank(conv.getChannelId()) && !isBlank(currentChannelId)) {
@@ -136,6 +146,13 @@ public class EmailInboundListener {
             conv.setLastMessageSenderType("CUSTOMER");
             conv.setUnreadCount(conv.getUnreadCount() + 1);
             conversationRepository.save(conv);
+            if (reopenCampaign) {
+                transitionRecorder.record(conv, statusBeforeReply, assigneeBeforeReply,
+                        StateTrigger.CUSTOMER_NEW_MESSAGE, "Khách hàng trả lời email chiến dịch");
+            }
+            if (firstMessageInConversation) {
+                createTicketIfEnabled(conv, channelInfo, event);
+            }
             // System.out.println("Mail conversation saved"+conv);
             String contentHtml = event.getHtmlBody() != null ? event.getHtmlBody() : "";
             String contentText = event.getTextBody() != null ? event.getTextBody() : "";
@@ -342,6 +359,16 @@ public class EmailInboundListener {
     }
 
     private record ConversationResolution(Conversation conversation, boolean created) {
+    }
+
+    private void createTicketIfEnabled(Conversation conv, EmailChannelVerificationResponse channelInfo, EmailInboundEvent event) {
+        try {
+            if (ticketService.createFromInboundEmail(conv, channelInfo.getConfig(), event.getSubject()) != null) {
+                log.info("[EmailInbound] Created ticket for conversationId={}", conv.getId());
+            }
+        } catch (Exception e) {
+            log.error("[EmailInbound] Failed to create ticket for conversationId={}", conv.getId(), e);
+        }
     }
 
     private Optional<Conversation> findExistingEmailConversationByThread(

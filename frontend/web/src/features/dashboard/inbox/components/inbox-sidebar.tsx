@@ -97,11 +97,12 @@ export function InboxSidebar({ inboxCategory, onSelectCategory, user, realtimeRe
                       <Can key={item.id} permission={item.permission} user={user}>
                         <SidebarNavItem
                           label={item.label}
-                          count={item.countKey ? summaryData?.counts?.[item.countKey] || 0 : undefined}
+                          count={item.countKey && !item.comingSoon ? summaryData?.counts?.[item.countKey] || 0 : undefined}
                           isActive={isSameInboxCategory(inboxCategory, item.category)}
                           onClick={() => onSelectCategory(item.category)}
                           icon={item.icon}
                           badgeColor={item.badgeColor}
+                          comingSoon={item.comingSoon}
                         />
                       </Can>
                     ))}
@@ -187,6 +188,7 @@ interface SidebarNavItemProps {
   onClick: () => void;
   icon?: string;
   badgeColor?: string;
+  comingSoon?: boolean;
 }
 
 function SidebarNavItem({
@@ -196,7 +198,27 @@ function SidebarNavItem({
   onClick,
   icon,
   badgeColor = "bg-white/5 text-slate-400 border border-white/5",
+  comingSoon = false,
 }: SidebarNavItemProps) {
+  if (comingSoon) {
+    return (
+      <button
+        type="button"
+        disabled
+        title={`${label} is coming soon`}
+        className="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs font-medium min-w-0 cursor-not-allowed text-slate-500"
+      >
+        <div className="flex items-center gap-2 truncate min-w-0">
+          {icon && <span className="text-[11px] shrink-0 opacity-60">{icon}</span>}
+          <span className="truncate">{label}</span>
+        </div>
+        <span className="shrink-0 ml-1 rounded-md border border-orange-500/20 bg-orange-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-orange-400">
+          Coming soon
+        </span>
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"

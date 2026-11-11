@@ -1,21 +1,52 @@
 "use client";
 
 import { useEffect, useState, useRef, useMemo, useCallback } from "react";
-import { ConversationDetailItem, ConversationListItem, conversationService, TeamInboxItem, TeamInboxMemberItem } from "@/services/conversation.service"; import { membershipService, Teammate } from "@/services/membership.service";
+import Link from "next/link";
+import {
+  ConversationDetailItem,
+  ConversationListItem,
+  conversationService,
+  TeamInboxItem,
+  TeamInboxMemberItem,
+} from "@/services/conversation.service";
+import { membershipService, Teammate } from "@/services/membership.service";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
-import { Check, UserX, Search } from "lucide-react";
+import {
+  InboxOutlined,
+  DownOutlined,
+  CopyOutlined,
+  CheckOutlined,
+  UserOutlined,
+  SlidersOutlined,
+  IdcardOutlined,
+  ClockCircleOutlined,
+  TagOutlined,
+  HistoryOutlined,
+  FileTextOutlined,
+  MailOutlined,
+  PhoneOutlined,
+  LinkOutlined,
+  InfoCircleOutlined,
+  RobotOutlined,
+  SendOutlined,
+  EditOutlined,
+} from "@ant-design/icons";
 import { useAuthStore } from "@/stores/auth-store";
 import { brandService, BrandResponse } from "@/services/brand.service";
 import { AssigneePopover } from "./assignee-popover";
 import { InboxConversationTopics } from "./details/inbox-conversation-topics";
 import { InboxRecentConversations } from "./details/inbox-recent-conversations";
 import { InboxUserNotes } from "./details/inbox-user-notes";
+import { InboxConversationSla } from "./details/inbox-conversation-sla";
+import { InboxConversationTicket } from "./details/inbox-conversation-ticket";
+import { InboxCompanyPicker } from "./details/inbox-company-picker";
+import { InboxContactEditModal } from "./details/inbox-contact-edit-modal";
+import { InboxCopilotTab } from "./details/inbox-copilot-tab";
 
 interface InboxDetailsSidebarProps {
   detailsTab: "details" | "copilot";
   onSelectTab: (tab: "details" | "copilot") => void;
-  selectedCard: string;
   selectedConversation: ConversationDetailItem | null;
   currentUserId?: string;
   tenantId?: string;
@@ -23,14 +54,13 @@ interface InboxDetailsSidebarProps {
   style?: React.CSSProperties;
   className?: string;
   onMouseDownResize?: (e: React.MouseEvent) => void;
-  onChangeTeamInbox?: (inboxId: string) => void | Promise<void>;
+  onChangeTeamInbox?: (inboxId: string) => void | Promise<unknown>;
   onSelectConversation?: (conversation: ConversationListItem) => void;
 }
 
 export function InboxDetailsSidebar({
   detailsTab,
   onSelectTab,
-  selectedCard,
   selectedConversation,
   currentUserId,
   tenantId,
@@ -41,8 +71,9 @@ export function InboxDetailsSidebar({
   onChangeTeamInbox,
   onSelectConversation,
 }: InboxDetailsSidebarProps) {
-  const { can } = usePermissions();
+  const { can, canAccessRoute } = usePermissions();
   const canReassignOwnership = can(PERMISSIONS.inbox.reassignOwnership);
+  const canViewContacts = canAccessRoute("/dashboard/contacts");
   const [teammates, setTeammates] = useState<Teammate[]>([]);
   const [isAssigning, setIsAssigning] = useState(false);
   const [isAssignMenuOpen, setIsAssignMenuOpen] = useState(false);
@@ -53,13 +84,46 @@ export function InboxDetailsSidebar({
   // Section Accordion State
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     attributes: true,
+    sla: true,
+    ticket: true,
     userData: true,
     recentConversations: false,
     userNotes: false,
   });
+  const [isEditContactModalOpen, setIsEditContactModalOpen] = useState(false);
+  const [localContactInfo, setLocalContactInfo] = useState<{
+    name?: string;
+    email?: string;
+    phone?: string;
+  }>({});
+
+  useEffect(() => {
+    setLocalContactInfo({
+      name: selectedConversation?.contactName,
+      email: selectedConversation?.contactEmail,
+      phone: selectedConversation?.contactPhone,
+    });
+  }, [
+    selectedConversation?.id,
+    selectedConversation?.contactName,
+    selectedConversation?.contactEmail,
+    selectedConversation?.contactPhone,
+  ]);
+
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+  const handleCopy = useCallback((text: string, fieldKey: string) => {
+    if (!text) return;
+    navigator.clipboard.writeText(text);
+    setCopiedField(fieldKey);
+    setTimeout(() => {
+      setCopiedField((curr) => (curr === fieldKey ? null : curr));
+    }, 2000);
+  }, []);
   const user = useAuthStore((s) => s.user);
   const menuRef = useRef<HTMLDivElement>(null);
   const teamInboxMenuRef = useRef<HTMLDivElement>(null);
+  const assignBtnRef = useRef<HTMLButtonElement>(null);
+  const teamInboxBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (tenantId) {
@@ -90,10 +154,19 @@ export function InboxDetailsSidebar({
   // Click outside listener cho Assign Popover Menu & Team Inbox Dropdown Menu
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (
+        menuRef.current &&
+        !menuRef.current.contains(target) &&
+        !assignBtnRef.current?.contains(target)
+      ) {
         setIsAssignMenuOpen(false);
       }
-      if (teamInboxMenuRef.current && !teamInboxMenuRef.current.contains(event.target as Node)) {
+      if (
+        teamInboxMenuRef.current &&
+        !teamInboxMenuRef.current.contains(target) &&
+        !teamInboxBtnRef.current?.contains(target)
+      ) {
         setIsTeamInboxMenuOpen(false);
       }
     };
@@ -153,11 +226,18 @@ export function InboxDetailsSidebar({
 
 
     if (currentInboxId) {
-      conversationService.getMembersByInboxId(currentInboxId, activeMemberId).then((members) => {
-        setInboxMembers(members || []);
-        const ids = new Set((members || []).map((m) => m.memberId));
-        setInboxMemberIds(ids);
-      });
+      conversationService
+        .getMembersByInboxId(currentInboxId, activeMemberId)
+        .then((members) => {
+          setInboxMembers(members || []);
+          const ids = new Set((members || []).map((m) => m.memberId));
+          setInboxMemberIds(ids);
+        })
+        .catch((err) => {
+          console.error("Error fetching team inbox members:", err);
+          setInboxMembers([]);
+          setInboxMemberIds(new Set());
+        });
     } else {
       setInboxMembers([]);
       setInboxMemberIds(new Set());
@@ -275,17 +355,35 @@ export function InboxDetailsSidebar({
       )}
       {/* Header Tabs */}
       <div className="flex items-center justify-between px-3.5 pt-3 pb-2 border-b border-white/[0.08]">
-        <div className="flex items-center gap-4 text-xs font-semibold">
+        <div className="flex items-center gap-3 text-xs font-semibold">
           <button
             onClick={() => onSelectTab("details")}
             className={[
-              "pb-1 border-b-2 transition",
+              "flex items-center gap-1.5 pb-1 border-b-2 transition cursor-pointer",
               detailsTab === "details"
                 ? "border-sky-400 text-slate-100 font-bold"
                 : "border-transparent text-slate-400 hover:text-slate-200",
             ].join(" ")}
           >
-            Details
+            <span className="flex items-center justify-center w-4 h-4 rounded bg-white/[0.06] border border-white/10">
+              <InfoCircleOutlined className="text-white text-[10px]" />
+            </span>
+            <span>Details</span>
+          </button>
+
+          <button
+            onClick={() => onSelectTab("copilot")}
+            className={[
+              "flex items-center gap-1.5 pb-1 border-b-2 transition cursor-pointer",
+              detailsTab === "copilot"
+                ? "border-sky-400 text-slate-100 font-bold"
+                : "border-transparent text-slate-400 hover:text-slate-200",
+            ].join(" ")}
+          >
+            <span className="flex items-center justify-center w-4 h-4 rounded bg-white/[0.06] border border-white/10">
+              <RobotOutlined className="text-white text-[10px]" />
+            </span>
+            <span>Copilot</span>
           </button>
         </div>
       </div>
@@ -297,22 +395,30 @@ export function InboxDetailsSidebar({
             <div className="flex items-center justify-between text-[11px]">
               <span className="text-slate-400 font-medium">Assignee</span>
               <button
-                onClick={() => setIsAssignMenuOpen(!isAssignMenuOpen)}
-                className="flex items-center gap-1.5 px-2 py-1 bg-white/[0.04] hover:bg-white/[0.08] rounded border border-white/[0.08] transition text-slate-200 font-medium"
+                ref={assignBtnRef}
+                type="button"
+                onClick={() => {
+                  setIsAssignMenuOpen((prev) => !prev);
+                  setIsTeamInboxMenuOpen(false);
+                }}
+                className="flex items-center gap-1.5 px-2.5 py-1 bg-white/[0.04] hover:bg-white/[0.08] active:scale-[0.98] rounded-lg border border-white/10 transition text-slate-200 font-medium cursor-pointer"
               >
                 {currentAssignedId ? (
                   <>
-                    <span className="h-4 w-4 rounded-full bg-sky-600/80 text-[9px] font-bold flex items-center justify-center">
+                    <span className="h-4 w-4 rounded-full bg-sky-600/80 text-[9px] font-bold flex items-center justify-center text-white">
                       {currentAssignedTeammate?.name?.substring(0, 1).toUpperCase() || "A"}
                     </span>
-                    <span>{currentAssignedTeammate?.name || "Assigned Agent"}</span>
+                    <span className="max-w-[120px] truncate">{currentAssignedTeammate?.name || "Assigned Agent"}</span>
                   </>
                 ) : (
                   <>
-                    <span className="text-[10px] text-slate-400">⚪</span>
+                    <span className="flex items-center justify-center w-4 h-4 rounded bg-white/[0.06] border border-white/10">
+                      <UserOutlined className="text-white text-[10px]" />
+                    </span>
                     <span className="text-slate-300">Unassigned</span>
                   </>
                 )}
+                <DownOutlined className="text-[8px] text-slate-400 ml-0.5" />
               </button>
             </div>
 
@@ -322,14 +428,20 @@ export function InboxDetailsSidebar({
               {isManagerOrAdmin ? (
                 <div className="relative">
                   <button
+                    ref={teamInboxBtnRef}
                     type="button"
-                    onClick={() => setIsTeamInboxMenuOpen(!isTeamInboxMenuOpen)}
+                    onClick={() => {
+                      setIsTeamInboxMenuOpen((prev) => !prev);
+                      setIsAssignMenuOpen(false);
+                    }}
                     disabled={!onChangeTeamInbox || isChangingInbox || teamInboxes.length === 0}
                     className="flex items-center gap-1.5 px-2.5 py-1 bg-white/[0.04] hover:bg-white/[0.08] active:scale-[0.98] rounded-lg border border-white/10 transition text-slate-200 font-medium text-[11px] max-w-[180px] truncate disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                   >
-                    <span>🏢</span>
+                    <span className="flex items-center justify-center w-4 h-4 rounded bg-white/[0.06] border border-white/10 shrink-0">
+                      <InboxOutlined className="text-white text-[10px]" />
+                    </span>
                     <span className="truncate">{currentInboxName}</span>
-                    <span className="text-[9px] text-slate-400 ml-0.5">▼</span>
+                    <DownOutlined className="text-[8px] text-slate-400 ml-0.5 shrink-0" />
                   </button>
 
                   {isTeamInboxMenuOpen && (
@@ -351,16 +463,19 @@ export function InboxDetailsSidebar({
                                 handleSelectTeamInbox(inbox.id);
                                 setIsTeamInboxMenuOpen(false);
                               }}
-                              className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-left text-[11px] transition cursor-pointer ${isSelected
-                                ? "bg-sky-500/20 text-sky-300 font-bold"
-                                : "text-slate-300 hover:bg-white/5 hover:text-white"
-                                }`}
+                              className={`w-full flex items-center justify-between px-2 py-1.5 rounded-lg text-left text-[11px] transition cursor-pointer ${
+                                isSelected
+                                  ? "bg-sky-500/20 text-sky-300 font-bold"
+                                  : "text-slate-300 hover:bg-white/5 hover:text-white"
+                              }`}
                             >
                               <div className="flex items-center gap-2 truncate">
-                                <span>🏢</span>
+                                <span className="flex items-center justify-center w-4 h-4 rounded bg-white/[0.06] border border-white/10 shrink-0">
+                                  <InboxOutlined className="text-white text-[10px]" />
+                                </span>
                                 <span className="truncate">{inbox.name}</span>
                               </div>
-                              {isSelected && <Check className="w-3.5 h-3.5 text-sky-400 shrink-0" />}
+                              {isSelected && <CheckOutlined className="text-sky-400 text-xs shrink-0" />}
                             </button>
                           );
                         })}
@@ -369,9 +484,11 @@ export function InboxDetailsSidebar({
                   )}
                 </div>
               ) : (
-                <div className="flex items-center gap-1.5 text-slate-200 font-medium">
-                  <span>🏢</span>
-                  <span className="truncate max-w-[180px]">
+                <div className="flex items-center gap-1.5 text-slate-200 font-medium px-2 py-1 bg-white/[0.03] rounded-lg border border-white/5">
+                  <span className="flex items-center justify-center w-4 h-4 rounded bg-white/[0.06] border border-white/10 shrink-0">
+                    <InboxOutlined className="text-white text-[10px]" />
+                  </span>
+                  <span className="truncate max-w-[160px]">
                     {currentInboxName}
                   </span>
                 </div>
@@ -400,46 +517,80 @@ export function InboxDetailsSidebar({
             )}
           </div>
 
-          {/* Section 2: 💬 Conversation Attributes */}
+          {/* Section 2: Conversation Attributes */}
           <div className="p-3.5 space-y-2">
             <button
               onClick={() => toggleSection("attributes")}
-              className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition"
+              className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition group cursor-pointer"
             >
               <div className="flex items-center gap-2">
-                <span>💬</span>
+                <span className="flex items-center justify-center w-5 h-5 rounded-md bg-white/[0.06] border border-white/10">
+                  <SlidersOutlined className="text-white text-xs" />
+                </span>
                 <span>Conversation attributes</span>
               </div>
-              <span className="text-[10px] text-slate-500">{openSections.attributes ? "⌵" : "⌃"}</span>
+              <DownOutlined className={`text-[10px] text-slate-500 transition-transform duration-200 group-hover:text-slate-300 ${openSections.attributes ? "rotate-0" : "-rotate-90"}`} />
             </button>
 
             {openSections.attributes && (
               <div className="space-y-2.5 pt-1 text-[11px]">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-slate-400 shrink-0">ID</span>
-                  <span
-                    className="min-w-0 truncate select-all font-mono text-slate-300 text-[10px]"
-                    title={selectedConversation?.id}
-                  >
-                    {selectedConversation?.id || "—"}
-                  </span>
+                  {selectedConversation?.id ? (
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className="font-mono text-slate-300 text-[10px] truncate"
+                        title={selectedConversation.id}
+                      >
+                        {selectedConversation.id.length > 16
+                          ? `${selectedConversation.id.slice(0, 8)}...${selectedConversation.id.slice(-6)}`
+                          : selectedConversation.id}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(selectedConversation.id, "id")}
+                        className="text-slate-400 hover:text-white transition p-0.5 rounded hover:bg-white/10 cursor-pointer"
+                        title="Copy Conversation ID"
+                      >
+                        {copiedField === "id" ? (
+                          <CheckOutlined className="text-emerald-400 text-[11px]" />
+                        ) : (
+                          <CopyOutlined className="text-[11px]" />
+                        )}
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="text-slate-500">—</span>
+                  )}
                 </div>
-                <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-slate-400 shrink-0">Company</span>
-                  <span className="min-w-0 truncate text-slate-300">
-                    {selectedConversation?.contactCompany || "—"}
-                  </span>
+                  <div className="min-w-0 flex-1 max-w-[200px]">
+                    <InboxCompanyPicker
+                      contactId={selectedConversation?.contactId}
+                      initialCompanyName={selectedConversation?.contactCompany}
+                    />
+                  </div>
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-slate-400 shrink-0">Brand</span>
                   <span className="min-w-0 truncate text-slate-300" title={conversationBrand?.name}>
-                    {conversationBrand?.name || "—"}
+                    {conversationBrand?.name ? (
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-white/[0.04] border border-white/10 text-[10px]">
+                        {conversationBrand.name}
+                      </span>
+                    ) : (
+                      "—"
+                    )}
                   </span>
                 </div>
                 {selectedConversation?.emailSubject && (
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-slate-400 shrink-0">Subject</span>
-                    <span className="min-w-0 truncate text-slate-300" title={selectedConversation.emailSubject}>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-slate-400 shrink-0 mt-0.5">Subject</span>
+                    <span
+                      className="min-w-0 truncate text-slate-300 max-w-[180px] bg-white/[0.03] border border-white/5 rounded px-1.5 py-0.5"
+                      title={selectedConversation.emailSubject}
+                    >
                       {selectedConversation.emailSubject}
                     </span>
                   </div>
@@ -447,7 +598,7 @@ export function InboxDetailsSidebar({
 
                 {selectedConversation?.id && (
                   <div className="pt-2 border-t border-white/[0.04] space-y-1.5">
-                    <div className="text-slate-400">Topics</div>
+                    <div className="text-slate-400 font-medium text-[10px] uppercase tracking-wider">Topics</div>
                     <InboxConversationTopics key={selectedConversation.id} conversationId={selectedConversation.id} />
                   </div>
                 )}
@@ -455,37 +606,151 @@ export function InboxDetailsSidebar({
             )}
           </div>
 
-          {/* Section 3: 👤 User Data */}
+          {selectedConversation?.id && (
+            <div className="p-3.5 space-y-2">
+              <button
+                onClick={() => toggleSection("sla")}
+                className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition group cursor-pointer"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="flex items-center justify-center w-5 h-5 rounded-md bg-white/[0.06] border border-white/10">
+                    <ClockCircleOutlined className="text-white text-xs" />
+                  </span>
+                  <span>SLA</span>
+                </div>
+                <DownOutlined className={`text-[10px] text-slate-500 transition-transform duration-200 group-hover:text-slate-300 ${openSections.sla ? "rotate-0" : "-rotate-90"}`} />
+              </button>
+
+              {openSections.sla && (
+                <div className="pt-1">
+                  <InboxConversationSla key={selectedConversation.id} conversationId={selectedConversation.id} />
+                </div>
+              )}
+            </div>
+          )}
+
+          {selectedConversation?.id && (
+            <div className="p-3.5 space-y-2">
+              <button
+                onClick={() => toggleSection("ticket")}
+                className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition group cursor-pointer"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="flex items-center justify-center w-5 h-5 rounded-md bg-white/[0.06] border border-white/10">
+                    <TagOutlined className="text-white text-xs" />
+                  </span>
+                  <span>Ticket</span>
+                </div>
+                <DownOutlined className={`text-[10px] text-slate-500 transition-transform duration-200 group-hover:text-slate-300 ${openSections.ticket ? "rotate-0" : "-rotate-90"}`} />
+              </button>
+
+              {openSections.ticket && (
+                <div className="pt-1">
+                  <InboxConversationTicket
+                    key={selectedConversation.id}
+                    conversationId={selectedConversation.id}
+                    suggestedTitle={selectedConversation.emailSubject || selectedConversation.lastMessageContent}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Section 3: User Data */}
           <div className="p-3.5 space-y-2">
             <button
               onClick={() => toggleSection("userData")}
-              className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition"
+              className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition group cursor-pointer"
             >
               <div className="flex items-center gap-2">
-                <span>👤</span>
+                <span className="flex items-center justify-center w-5 h-5 rounded-md bg-white/[0.06] border border-white/10">
+                  <IdcardOutlined className="text-white text-xs" />
+                </span>
                 <span>User data</span>
               </div>
-              <span className="text-[10px] text-slate-500">{openSections.userData ? "⌵" : "⌃"}</span>
+              <DownOutlined className={`text-[10px] text-slate-500 transition-transform duration-200 group-hover:text-slate-300 ${openSections.userData ? "rotate-0" : "-rotate-90"}`} />
             </button>
 
             {openSections.userData && (
-              <div className="space-y-2 pt-1 text-[11px]">
+              <div className="space-y-2.5 pt-1 text-[11px]">
                 <div className="flex items-center justify-between">
                   <span className="text-slate-400">Name</span>
-                  <span className="text-slate-200 font-medium">
-                    {selectedConversation?.contactName || "Customer"}
+                  <span className="text-slate-200 font-medium truncate max-w-[180px]" title={localContactInfo.name || "Customer"}>
+                    {localContactInfo.name || "Customer"}
                   </span>
                 </div>
-                {selectedConversation?.contactEmail && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400">Email</span>
-                    <span className="text-slate-300">{selectedConversation.contactEmail}</span>
+                {localContactInfo.email && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400 shrink-0 flex items-center gap-1">
+                      <MailOutlined className="text-[10px] text-slate-500" /> Email
+                    </span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-slate-300 truncate" title={localContactInfo.email}>
+                        {localContactInfo.email}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(localContactInfo.email!, "email")}
+                        className="text-slate-400 hover:text-white transition p-0.5 rounded hover:bg-white/10 cursor-pointer shrink-0"
+                        title="Copy Email"
+                      >
+                        {copiedField === "email" ? (
+                          <CheckOutlined className="text-emerald-400 text-[11px]" />
+                        ) : (
+                          <CopyOutlined className="text-[11px]" />
+                        )}
+                      </button>
+                    </div>
                   </div>
                 )}
-                {selectedConversation?.contactPhone && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-400">Phone</span>
-                    <span className="text-slate-300">{selectedConversation.contactPhone}</span>
+                {localContactInfo.phone && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-400 shrink-0 flex items-center gap-1">
+                      <PhoneOutlined className="text-[10px] text-slate-500" /> Phone
+                    </span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-slate-300 truncate">{localContactInfo.phone}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopy(localContactInfo.phone!, "phone")}
+                        className="text-slate-400 hover:text-white transition p-0.5 rounded hover:bg-white/10 cursor-pointer shrink-0"
+                        title="Copy Phone"
+                      >
+                        {copiedField === "phone" ? (
+                          <CheckOutlined className="text-emerald-400 text-[11px]" />
+                        ) : (
+                          <CopyOutlined className="text-[11px]" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {selectedConversation?.contactId && (
+                  <div className="pt-2 border-t border-white/[0.04] flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setIsEditContactModalOpen(true)}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-300 hover:text-white px-2 py-0.5 rounded bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 transition cursor-pointer"
+                    >
+                      <EditOutlined className="text-[10px]" />
+                      <span>Edit</span>
+                    </button>
+
+                    {canViewContacts && (
+                      <Link
+                        href={`/dashboard/contacts?contactId=${encodeURIComponent(selectedConversation.contactId)}&conversationId=${selectedConversation.id}&from=inbox${
+                          localContactInfo.email || localContactInfo.name
+                            ? `&q=${encodeURIComponent(
+                                localContactInfo.email || localContactInfo.name || ""
+                              )}`
+                            : ""
+                        }`}
+                        className="inline-flex items-center gap-1 text-[10px] font-medium text-sky-400 hover:text-sky-300 transition"
+                      >
+                        <span>View in CRM</span>
+                        <LinkOutlined className="text-[9px]" />
+                      </Link>
+                    )}
                   </div>
                 )}
               </div>
@@ -496,13 +761,15 @@ export function InboxDetailsSidebar({
             <div className="p-3.5 space-y-2">
               <button
                 onClick={() => toggleSection("recentConversations")}
-                className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition"
+                className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition group cursor-pointer"
               >
                 <div className="flex items-center gap-2">
-                  <span>💬</span>
+                  <span className="flex items-center justify-center w-5 h-5 rounded-md bg-white/[0.06] border border-white/10">
+                    <HistoryOutlined className="text-white text-xs" />
+                  </span>
                   <span>Recent conversations</span>
                 </div>
-                <span className="text-[10px] text-slate-500">{openSections.recentConversations ? "⌵" : "⌃"}</span>
+                <DownOutlined className={`text-[10px] text-slate-500 transition-transform duration-200 group-hover:text-slate-300 ${openSections.recentConversations ? "rotate-0" : "-rotate-90"}`} />
               </button>
 
               {openSections.recentConversations && (
@@ -519,13 +786,15 @@ export function InboxDetailsSidebar({
             <div className="p-3.5 space-y-2">
               <button
                 onClick={() => toggleSection("userNotes")}
-                className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition"
+                className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition group cursor-pointer"
               >
                 <div className="flex items-center gap-2">
-                  <span>📝</span>
+                  <span className="flex items-center justify-center w-5 h-5 rounded-md bg-white/[0.06] border border-white/10">
+                    <FileTextOutlined className="text-white text-xs" />
+                  </span>
                   <span>User notes</span>
                 </div>
-                <span className="text-[10px] text-slate-500">{openSections.userNotes ? "⌵" : "⌃"}</span>
+                <DownOutlined className={`text-[10px] text-slate-500 transition-transform duration-200 group-hover:text-slate-300 ${openSections.userNotes ? "rotate-0" : "-rotate-90"}`} />
               </button>
 
               {openSections.userNotes && (
@@ -540,17 +809,25 @@ export function InboxDetailsSidebar({
         </div>
       ) : (
         /* Copilot Tab Content */
-        <div className="p-3.5 text-xs space-y-3">
-          <div className="rounded-xl bg-gradient-to-r from-sky-500/10 to-indigo-500/10 border border-sky-500/20 p-3 leading-normal">
-            <span className="font-bold text-sky-400 block mb-1">AI Copilot Active</span>
-            Ask questions about this customer account or request draft suggestions from your knowledge base.
-          </div>
-          <input
-            type="text"
-            placeholder="Ask Copilot..."
-            className="w-full rounded-lg bg-white/5 border border-white/5 p-2 text-xs placeholder-slate-500 outline-none focus:border-white/10"
-          />
-        </div>
+        <InboxCopilotTab />
+      )}
+
+      {isEditContactModalOpen && selectedConversation?.contactId && (
+        <InboxContactEditModal
+          contactId={selectedConversation.contactId}
+          initialName={localContactInfo.name}
+          initialEmail={localContactInfo.email}
+          initialPhone={localContactInfo.phone}
+          open={isEditContactModalOpen}
+          onClose={() => setIsEditContactModalOpen(false)}
+          onSuccess={(updated) => {
+            setLocalContactInfo((prev) => ({
+              name: updated.name ?? prev.name,
+              email: updated.email ?? prev.email,
+              phone: updated.phone ?? prev.phone,
+            }));
+          }}
+        />
       )}
     </section>
   );

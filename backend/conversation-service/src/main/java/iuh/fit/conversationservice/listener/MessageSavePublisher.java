@@ -12,7 +12,7 @@ public class MessageSavePublisher {
 
     private final RabbitTemplate rabbitTemplate;
 
-    public void publish(EmailSentEvent event) {
+    public void publish(EmailSentEvent event, String senderName) {
         EmailOutboundMessageSaveEvent message =
                 EmailOutboundMessageSaveEvent.builder()
                         .eventId(event.getEventId())
@@ -35,6 +35,7 @@ public class MessageSavePublisher {
                         .attachments(event.getAttachments())
                         .sentAt(event.getSentAt())
                         .senderType("AGENT")
+                        .senderName(senderName)
                         .build();
 
         rabbitTemplate.convertAndSend(

@@ -21,4 +21,5 @@ type EmailOutboundMessageSaveEvent struct {
 
 	SentAt     FlexibleTime `json:"sentAt"`
 	SenderType string       `json:"senderType"`
+	SenderName string       `json:"senderName"`
 }

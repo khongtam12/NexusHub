@@ -1,37 +1,50 @@
 "use client";
 
 import Link from "next/link";
+import { KeyOutlined, GoogleOutlined } from "@ant-design/icons";
 import { ChangePasswordForm } from "@/components/account/change-password-form";
 import type { User } from "@/services/auth.service";
 
 export function ProfileSecuritySection({ user }: { user: User }) {
   return (
-    <section className="rounded-xl border border-[#1e202c] bg-[#0d0e12] p-6">
-      <h2 className="text-base font-semibold text-white">Password</h2>
-      <p className="mt-1 text-sm text-slate-400">
-        Changing your password signs you out on every device.
-      </p>
+    <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-5 shadow-sm">
+      <div>
+        <div className="flex items-center gap-2">
+          <KeyOutlined className="text-xs text-white" />
+          <h2 className="text-sm font-bold text-white tracking-tight">Password & Authentication</h2>
+        </div>
+        <p className="text-xs text-slate-400 mt-0.5">
+          Changing your password will sign you out of all active sessions across other devices for security.
+        </p>
+      </div>
 
-      <div className="mt-6">
+      <div>
         {user.googleLinked ? (
-          <div className="space-y-3 text-sm text-slate-300">
-            <p>
-              Your account signs in with Google. To also sign in with a password, set one through a code sent to{" "}
-              <span className="font-medium text-white">{user.email}</span>.
-            </p>
+          <div className="space-y-3.5 rounded-xl border border-white/5 bg-[#0d0e12] p-5">
+            <div className="flex items-start gap-3">
+              <GoogleOutlined className="text-sm text-slate-400 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Your account is linked with Google Single Sign-On. To also enable password sign-in, request a reset code sent to{" "}
+                  <span className="font-semibold text-white">{user.email}</span>.
+                </p>
+              </div>
+            </div>
             <Link
               href={`/forgot-password?email=${encodeURIComponent(user.email)}`}
-              className="inline-flex rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-white/10"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
             >
-              Set a password by email
+              Set password via email &rarr;
             </Link>
           </div>
         ) : (
-          <ChangePasswordForm
-            onChanged={() => {
-              window.location.href = "/login?reason=password-changed";
-            }}
-          />
+          <div className="rounded-xl border border-white/5 bg-[#0d0e12] p-5">
+            <ChangePasswordForm
+              onChanged={() => {
+                window.location.href = "/login?reason=password-changed";
+              }}
+            />
+          </div>
         )}
       </div>
     </section>

@@ -1,6 +1,6 @@
 const logoRows = [
   ["Stripe", "Notion", "Linear", "Vercel", "Ramp", "GitHub"],
-  ["Airbnb", "Intercom", "Loom", "Perplexity", "Airtable", "Webflow"],
+  ["Airbnb", "Loom", "Perplexity", "Airtable", "Webflow"],
 ];
 
 function StatCard({
@@ -46,8 +46,6 @@ export function MarketingHome() {
           </h1>
           <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-600">
             Bring inboxes, workflows, knowledge, and AI into one calm, focused workspace.
-            This layout mirrors the Intercom rhythm: bold hero, structured sections, and a
-            product-first dashboard feel.
           </p>
 
           <div className="mt-8 flex flex-wrap gap-3">

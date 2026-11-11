@@ -13,6 +13,10 @@ import { BrandSettings } from "@/features/dashboard/settings/components/brands/b
 import { OfficeHoursSettings } from "@/features/dashboard/settings/components/inbox/office-hours-settings";
 import { SecuritySettings } from "@/features/dashboard/settings/components/security/security-settings";
 import { WorkspaceOwnersSettings } from "@/features/dashboard/settings/components/workspace-owners/workspace-owners-settings";
+import { MacrosSettings } from "@/features/dashboard/settings/components/macros/macros-settings";
+import { SlasSettings } from "@/features/dashboard/settings/components/slas/slas-settings";
+import { TicketsSettings } from "@/features/dashboard/settings/components/tickets/tickets-settings";
+import { SettingsTabGuard } from "@/features/dashboard/settings/components/settings-tab-guard";
 
 
 interface PageProps {
@@ -36,7 +40,18 @@ function normalizeTab(tab: string | string[] | undefined): string {
 export default async function SettingsPage({ searchParams }: PageProps) {
   const resolvedParams = await searchParams;
   const tab = normalizeTab(resolvedParams.tab);
+  // URL có ?tab=... hay đang dùng tab mặc định (khi đó guard được phép chuyển sang tab khác).
+  const rawTab = Array.isArray(resolvedParams.tab) ? resolvedParams.tab[0] : resolvedParams.tab;
+  const explicit = typeof rawTab === "string" && rawTab.trim() !== "";
 
+  return (
+    <SettingsTabGuard tab={tab} explicit={explicit}>
+      {renderSettingsTab(tab)}
+    </SettingsTabGuard>
+  );
+}
+
+function renderSettingsTab(tab: string) {
   if (tab === "general") {
     return <GeneralSettings />;
   }
@@ -61,6 +76,15 @@ export default async function SettingsPage({ searchParams }: PageProps) {
   }
   if (tab === "assignments") {
     return <AssignmentsSettings />;
+  }
+  if (tab === "macros") {
+    return <MacrosSettings />;
+  }
+  if (tab === "slas") {
+    return <SlasSettings />;
+  }
+  if (tab === "tickets") {
+    return <TicketsSettings />;
   }
 
   if (tab === "tags") {

@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Button, Form, Input, Modal, Popconfirm, Select, Table, Tag } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
+import { Button, Form, Input, Modal, Popconfirm, Select, Tag } from "antd";
+import { PlusOutlined, EditOutlined, DeleteOutlined, UndoOutlined, CheckCircleOutlined } from "@ant-design/icons";
+import { SettingsIcon } from "../ui/settings-icon";
 import { CrmAntdProvider } from "@/components/providers/antd-provider";
 import { toast } from "@/components/ui/toast";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
@@ -40,11 +41,11 @@ function BrandModal({
       } else {
         await brandService.createBrand(payload);
       }
-      toast.success(brand ? "Đã cập nhật brand" : "Đã tạo brand");
+      toast.success(brand ? "Brand updated successfully" : "Brand created successfully");
       onSaved();
     } catch (err) {
       console.error("Failed to save brand", err);
-      toast.error("Không lưu được brand. Tên có thể đã tồn tại.");
+      toast.error("Failed to save brand. The name might already exist.");
     } finally {
       setIsSubmitting(false);
     }
@@ -52,41 +53,44 @@ function BrandModal({
 
   return (
     <Modal
-      title={brand ? "Sửa brand" : "Tạo brand mới"}
+      title={brand ? "Edit brand" : "Create new brand"}
       open
       onCancel={onClose}
       onOk={() => form.submit()}
       confirmLoading={isSubmitting}
-      okText="Lưu"
-      cancelText="Huỷ"
+      okText="Save changes"
+      cancelText="Cancel"
       destroyOnHidden
+      className="custom-dark-modal"
     >
-      <Form form={form} layout="vertical" initialValues={{ name: brand?.name }} onFinish={handleSubmit}>
+      <Form form={form} layout="vertical" initialValues={{ name: brand?.name }} onFinish={handleSubmit} className="pt-2">
         <Form.Item
           name="name"
-          label="Tên brand"
+          label={<span className="text-xs font-semibold text-slate-300">Brand name</span>}
           rules={[
-            { required: true, whitespace: true, message: "Nhập tên brand" },
-            { max: 120, message: "Tối đa 120 ký tự" },
+            { required: true, whitespace: true, message: "Please enter brand name" },
+            { max: 120, message: "Maximum 120 characters" },
           ]}
         >
-          <Input placeholder="VD: Acme Shop" autoFocus />
+          <Input placeholder="e.g. Acme Support, Global Store..." autoFocus className="rounded-xl border-white/10 bg-[#0d0e12] py-2 text-sm text-white" />
         </Form.Item>
-        <Form.Item label="Logo (tuỳ chọn)">
-          <input
-            type="file"
-            accept="image/*"
-            className="text-sm text-slate-300"
-            onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
-          />
-          {logoUrl && !logoFile && (
-            <div className="mt-2 flex items-center gap-3">
-              <img src={logoUrl} alt="" className="h-8 w-8 rounded object-cover" />
-              <Button size="small" type="text" danger onClick={() => setLogoUrl("")}>
-                Xoá logo
-              </Button>
-            </div>
-          )}
+        <Form.Item label={<span className="text-xs font-semibold text-slate-300">Brand logo (Optional)</span>}>
+          <div className="space-y-3">
+            <input
+              type="file"
+              accept="image/*"
+              className="block w-full text-xs text-slate-400 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-200 hover:file:bg-white/15"
+              onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
+            />
+            {logoUrl && !logoFile && (
+              <div className="flex items-center gap-3 p-2 rounded-xl bg-white/5 border border-white/5 w-fit">
+                <img src={logoUrl} alt="" className="h-8 w-8 rounded-lg object-cover ring-1 ring-white/10" />
+                <Button size="small" type="text" danger onClick={() => setLogoUrl("")}>
+                  Remove logo
+                </Button>
+              </div>
+            )}
+          </div>
         </Form.Item>
       </Form>
     </Modal>
@@ -115,7 +119,7 @@ function BrandSettingsContent() {
       })
       .catch((err) => {
         console.error("Failed to load brands", err);
-        if (!cancelled) toast.error("Không tải được danh sách brand");
+        if (!cancelled) toast.error("Failed to load brands");
       })
       .finally(() => {
         if (!cancelled) setIsLoading(false);
@@ -126,11 +130,8 @@ function BrandSettingsContent() {
   }, [tenantId, reloadKey]);
 
   const reload = () => setReloadKey((current) => current + 1);
-
   const defaultBrand = useMemo(() => brands.find((brand) => brand.isDefault), [brands]);
-
   const channelBrandId = (channel: ChannelResponse) => channel.brandId || defaultBrand?.id;
-
   const channelCount = (brand: BrandResponse) =>
     channels.filter((channel) => channelBrandId(channel) === brand.id).length;
 
@@ -141,7 +142,7 @@ function BrandSettingsContent() {
       reload();
     } catch (err) {
       console.error("Brand action failed", err);
-      toast.error("Không thực hiện được thao tác");
+      toast.error("Action failed");
     }
   };
 
@@ -151,148 +152,196 @@ function BrandSettingsContent() {
       setChannels((current) =>
         current.map((item) => (item.id === channel.id ? { ...item, brandId: updated.brandId } : item))
       );
-      toast.success("Đã gán brand cho kênh");
+      toast.success("Channel assigned to brand");
     } catch (err) {
       console.error("Failed to assign brand", err);
-      toast.error("Không gán được brand");
+      toast.error("Failed to assign brand");
     }
   };
 
   const brandOptions = brands.map((brand) => ({
     value: brand.id,
-    label: brand.archived ? `${brand.name} (đã lưu trữ)` : brand.name,
+    label: brand.archived ? `${brand.name} (Archived)` : brand.name,
     disabled: brand.archived,
   }));
 
   return (
-    <div className="space-y-8 p-6">
-      <section>
-        <div className="mb-4 flex items-start justify-between gap-4">
+    <div className="flex h-full flex-col overflow-hidden bg-[#090a0d]">
+      {/* Top Header Bar */}
+      <div className="flex h-[68px] items-center justify-between border-b border-[#1f212e]/60 bg-[#0d0e12]/40 px-8 shrink-0 backdrop-blur-md">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-gradient-to-b from-white/10 to-white/5 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.15)]">
+            <SettingsIcon name="brands" className="h-4.5 w-4.5 text-white" />
+          </span>
           <div>
-            <h2 className="mb-1 text-lg font-bold text-white">Brands</h2>
-            <p className="text-sm text-slate-400">
-              Quản lý các thương hiệu của workspace. Kênh chưa gán sẽ thuộc brand mặc định.
+            <h1 className="text-lg font-bold text-white tracking-tight">Brands</h1>
+            <p className="text-xs text-slate-400 hidden sm:block">
+              Manage workspace brands. Unassigned channels automatically belong to the default brand.
             </p>
           </div>
-          {canEdit && (
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing("new")}>
-              New brand
-            </Button>
-          )}
         </div>
 
-        <Table<BrandResponse>
-          rowKey="id"
-          loading={isLoading}
-          dataSource={brands}
-          pagination={false}
-          locale={{ emptyText: "Chưa có brand nào" }}
-          columns={[
-            {
-              title: "Name",
-              key: "name",
-              render: (_, brand) => (
-                <div className="flex items-center gap-2">
-                  {brand.logoUrl && (
-                    <img src={brand.logoUrl} alt="" className="h-6 w-6 rounded object-cover" />
-                  )}
-                  <span className={brand.archived ? "text-slate-500" : "text-white"}>{brand.name}</span>
-                  {brand.isDefault && <Tag color="blue">Default</Tag>}
-                  {brand.archived && <Tag>Archived</Tag>}
-                </div>
-              ),
-            },
-            {
-              title: "Channels",
-              key: "channels",
-              width: 100,
-              render: (_, brand) => channelCount(brand),
-            },
-            ...(canEdit
-              ? [
-                  {
-                    title: "",
-                    key: "actions",
-                    width: 280,
-                    render: (_: unknown, brand: BrandResponse) => (
-                      <div className="flex justify-end gap-1">
-                        <Button size="small" type="text" onClick={() => setEditing(brand)}>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => setEditing("new")}
+            className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 shadow-md shadow-indigo-600/20 transition cursor-pointer"
+          >
+            <PlusOutlined className="text-xs" />
+            New brand
+          </button>
+        )}
+      </div>
+
+      {/* Main Content Area */}
+      <div className="flex-1 overflow-y-auto px-8 py-6 space-y-6">
+        {/* Section 1: Brand List */}
+        <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-4 shadow-sm">
+          <div>
+            <h2 className="text-sm font-bold text-white tracking-tight">Existing brands</h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Brands represent your customer-facing identities and appearance across connected channels.
+            </p>
+          </div>
+
+          {isLoading ? (
+            <div className="py-8 text-center text-xs text-slate-500">
+              <div className="h-5 w-5 mx-auto mb-2 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
+              Loading brands...
+            </div>
+          ) : brands.length === 0 ? (
+            <div className="py-8 text-center text-xs text-slate-500 italic bg-white/2 rounded-xl border border-dashed border-white/5">
+              No brands created yet. Click &quot;New brand&quot; to add your first brand.
+            </div>
+          ) : (
+            <div className="divide-y divide-white/5">
+              {brands.map((brand) => {
+                const count = channelCount(brand);
+                return (
+                  <div key={brand.id} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {brand.logoUrl ? (
+                        <img src={brand.logoUrl} alt="" className="h-8 w-8 rounded-lg object-cover ring-1 ring-white/10 shrink-0" />
+                      ) : (
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/10 text-xs font-bold text-indigo-400 border border-indigo-500/20">
+                          {brand.name.slice(0, 2).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className={`text-xs md:text-sm font-semibold truncate ${brand.archived ? "text-slate-500 line-through" : "text-white"}`}>
+                            {brand.name}
+                          </span>
+                          {brand.isDefault && (
+                            <span className="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/25">
+                              Default
+                            </span>
+                          )}
+                          {brand.archived && (
+                            <span className="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium bg-amber-500/15 text-amber-300 border border-amber-500/25">
+                              Archived
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-400 mt-0.5">
+                          {count} {count === 1 ? "connected channel" : "connected channels"}
+                        </p>
+                      </div>
+                    </div>
+
+                    {canEdit && (
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setEditing(brand)}
+                          className="px-2.5 py-1 text-xs font-medium text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-lg transition"
+                        >
                           Edit
-                        </Button>
+                        </button>
                         {!brand.isDefault && !brand.archived && (
-                          <Button
-                            size="small"
-                            type="text"
-                            onClick={() => runAction(() => brandService.setDefaultBrand(brand.id), "Đã đặt làm mặc định")}
+                          <button
+                            type="button"
+                            onClick={() => runAction(() => brandService.setDefaultBrand(brand.id), "Set as default")}
+                            className="px-2.5 py-1 text-xs font-medium text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/15 rounded-lg transition"
                           >
-                            Set default
-                          </Button>
+                            Set as default
+                          </button>
                         )}
                         {!brand.isDefault && !brand.archived && (
                           <Popconfirm
-                            title="Lưu trữ brand này?"
-                            description="Brand vẫn hiện trên hội thoại cũ nhưng không chọn được nữa."
-                            onConfirm={() => runAction(() => brandService.archiveBrand(brand.id), "Đã lưu trữ brand")}
-                            okText="Lưu trữ"
-                            cancelText="Huỷ"
+                            title="Archive this brand?"
+                            description="The brand will still appear on existing conversations but cannot be newly assigned."
+                            onConfirm={() => runAction(() => brandService.archiveBrand(brand.id), "Brand archived")}
+                            okText="Archive"
+                            cancelText="Cancel"
                           >
-                            <Button size="small" type="text" danger>
+                            <button
+                              type="button"
+                              className="px-2.5 py-1 text-xs font-medium text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/15 rounded-lg transition"
+                            >
                               Archive
-                            </Button>
+                            </button>
                           </Popconfirm>
                         )}
                         {brand.archived && (
-                          <Button
-                            size="small"
-                            type="text"
-                            onClick={() => runAction(() => brandService.unarchiveBrand(brand.id), "Đã khôi phục brand")}
+                          <button
+                            type="button"
+                            onClick={() => runAction(() => brandService.unarchiveBrand(brand.id), "Brand restored")}
+                            className="px-2.5 py-1 text-xs font-medium text-indigo-400 hover:text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/15 rounded-lg transition"
                           >
-                            Unarchive
-                          </Button>
+                            Restore
+                          </button>
                         )}
                       </div>
-                    ),
-                  },
-                ]
-              : []),
-          ]}
-        />
-      </section>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
 
-      <section>
-        <h3 className="mb-1 text-base font-semibold text-white">Channels</h3>
-        <p className="mb-4 text-sm text-slate-400">Chọn brand cho từng kênh.</p>
-        <Table<ChannelResponse>
-          rowKey="id"
-          loading={isLoading}
-          dataSource={channels}
-          pagination={false}
-          locale={{ emptyText: "Chưa có kênh nào" }}
-          columns={[
-            { title: "Channel", dataIndex: "displayName", key: "displayName" },
-            {
-              title: "Type",
-              key: "type",
-              width: 160,
-              render: (_, channel) => getChannelMeta(channel.channelType).label,
-            },
-            {
-              title: "Brand",
-              key: "brand",
-              width: 260,
-              render: (_, channel) => (
-                <Select
-                  className="w-full"
-                  disabled={!canEdit}
-                  value={channelBrandId(channel)}
-                  options={brandOptions}
-                  onChange={(brandId) => handleAssign(channel, brandId)}
-                />
-              ),
-            },
-          ]}
-        />
-      </section>
+        {/* Section 2: Assign Channel to Brand */}
+        <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-4 shadow-sm">
+          <div>
+            <h2 className="text-sm font-bold text-white tracking-tight">Assign channels to brands</h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Messages received from each channel will automatically carry the assigned brand identity.
+            </p>
+          </div>
+
+          {channels.length === 0 ? (
+            <p className="py-4 text-center text-xs text-slate-500 italic">No connected channels found in this workspace.</p>
+          ) : (
+            <div className="divide-y divide-white/5">
+              {channels.map((channel) => {
+                const meta = getChannelMeta(channel.channelType);
+                return (
+                  <div key={channel.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                    <div className="min-w-0">
+                      <p className="text-xs md:text-sm font-semibold text-white truncate">{channel.displayName}</p>
+                      <span className="inline-block mt-0.5 text-[11px] font-medium text-slate-400">
+                        {meta.label}
+                      </span>
+                    </div>
+
+                    <div className="w-full sm:w-64 shrink-0">
+                      <Select
+                        className="w-full"
+                        disabled={!canEdit}
+                        value={channelBrandId(channel)}
+                        options={brandOptions}
+                        onChange={(brandId) => handleAssign(channel, brandId)}
+                        placeholder="Select brand..."
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
 
       {editing && (
         <BrandModal

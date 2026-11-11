@@ -6,10 +6,13 @@ import iuh.fit.conversationservice.model.Conversation;
 import iuh.fit.conversationservice.model.ConversationMention;
 import iuh.fit.conversationservice.model.ConversationStatus;
 import iuh.fit.conversationservice.model.StateTrigger;
+import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRecipientRepository;
 import iuh.fit.conversationservice.repository.ConversationMentionRepository;
 import iuh.fit.conversationservice.repository.ConversationRepository;
 import iuh.fit.conversationservice.service.ConversationMetricsService;
 import iuh.fit.conversationservice.service.ConversationTransitionRecorder;
+import iuh.fit.conversationservice.service.SlaClockService;
+import iuh.fit.conversationservice.service.TicketAutomationService;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,6 +21,7 @@ import org.springframework.data.redis.connection.MessageListener;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 
@@ -30,6 +34,9 @@ public class RedisMessageSubscriber implements MessageListener {
     private final ConversationMentionRepository conversationMentionRepository;
     private final ConversationTransitionRecorder transitionRecorder;
     private final ConversationMetricsService metricsService;
+    private final SlaClockService slaClockService;
+    private final TicketAutomationService ticketAutomationService;
+    private final OutboundCampaignRecipientRepository campaignRecipientRepository;
 
     // @Value("${app.timezone:Asia/Ho_Chi_Minh}")
     // private String appTimezone;
@@ -37,11 +44,17 @@ public class RedisMessageSubscriber implements MessageListener {
     public RedisMessageSubscriber(ConversationRepository conversationRepository,
             ConversationMentionRepository conversationMentionRepository,
             ConversationTransitionRecorder transitionRecorder,
-            ConversationMetricsService metricsService) {
+            ConversationMetricsService metricsService,
+            SlaClockService slaClockService,
+            TicketAutomationService ticketAutomationService,
+            OutboundCampaignRecipientRepository campaignRecipientRepository) {
         this.conversationRepository = conversationRepository;
         this.conversationMentionRepository = conversationMentionRepository;
         this.transitionRecorder = transitionRecorder;
         this.metricsService = metricsService;
+        this.slaClockService = slaClockService;
+        this.ticketAutomationService = ticketAutomationService;
+        this.campaignRecipientRepository = campaignRecipientRepository;
     }
 
     @Override
@@ -105,6 +118,24 @@ public class RedisMessageSubscriber implements MessageListener {
                     } catch (Exception e) {
                         log.error("Failed to update message metrics for conversationId={}",
                                 event.getConversationId(), e);
+                    }
+                    try {
+                        slaClockService.onMessage(saved, event.getSenderType(), event.getSenderId(),
+                                event.getSentAt());
+                    } catch (Exception e) {
+                        log.error("Failed to update SLA for conversationId={}", event.getConversationId(), e);
+                    }
+                    try {
+                        ticketAutomationService.onMessage(saved, event.getSenderType(), event.getSenderId());
+                    } catch (Exception e) {
+                        log.error("Failed to update ticket for conversationId={}", event.getConversationId(), e);
+                    }
+                    if ("CUSTOMER".equalsIgnoreCase(event.getSenderType())) {
+                        try {
+                            campaignRecipientRepository.markReplied(saved.getId(), Instant.now());
+                        } catch (Exception e) {
+                            log.error("Failed to mark campaign reply for conversationId={}", event.getConversationId(), e);
+                        }
                     }
                     log.info("Successfully updated lastMessage for conversationId={}", event.getConversationId());
                 }

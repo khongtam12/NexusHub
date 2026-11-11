@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Button, Card, DatePicker, Empty, Select, Skeleton, Statistic, Table } from "antd";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Alert, Button, Card, DatePicker, Empty, Segmented, Select, Skeleton, Statistic, Table } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import dayjs, { type Dayjs } from "dayjs";
 import { Download } from "lucide-react";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { getActiveTenantTimezone } from "@/utils/timezone";
 import { toast } from "@/components/ui/toast";
+import { downloadBlob } from "@/lib/download";
 import { conversationService, type TeamInboxItem } from "@/services/conversation.service";
 import { membershipService, type Teammate } from "@/services/membership.service";
 import {
@@ -22,6 +24,7 @@ import {
   type ReportVolume,
 } from "@/services/report.service";
 import { useReportAccess } from "./use-report-access";
+import { OutboundReport } from "./outbound-report";
 import {
   BusyHoursHeatmap,
   KpiCard,
@@ -39,6 +42,8 @@ const { RangePicker } = DatePicker;
 
 type Preset = "7" | "30" | "90" | "custom";
 
+type ReportTab = "support" | "outbound";
+
 type ReportData = {
   overview: ReportOverview;
   volume: ReportVolume;
@@ -54,6 +59,12 @@ const CHANNEL_OPTIONS = [
   { label: "Telegram", value: "TELEGRAM" },
   { label: "Facebook Messenger", value: "FB_MESSENGER" },
   { label: "Email", value: "EMAIL" },
+];
+
+const OUTBOUND_CHANNEL_OPTIONS = [
+  { label: "All channels", value: "" },
+  { label: "Email", value: "EMAIL" },
+  { label: "Telegram", value: "TELEGRAM" },
 ];
 
 const STATUS_LABELS: Record<string, string> = {
@@ -86,15 +97,6 @@ async function loadReports(query: ReportQuery): Promise<ReportData> {
   return { overview, volume, automation, responseTimes, agents, busyHours };
 }
 
-function downloadBlob(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  URL.revokeObjectURL(url);
-}
-
 function DurationStatistic({ title, stat }: { title: string; stat: ReportDurationStat }) {
   return (
     <div className="rounded-xl border border-white/5 bg-white/[0.02] p-4">
@@ -114,6 +116,10 @@ export function ReportsPage() {
   const { canViewReports, canExportCsv } = useReportAccess();
   const tenantId = useActiveWorkspace();
   const timezone = getActiveTenantTimezone();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const tab: ReportTab = searchParams.get("tab") === "outbound" ? "outbound" : "support";
 
   const [preset, setPreset] = useState<Preset>("7");
   const [customRange, setCustomRange] = useState<[Dayjs, Dayjs] | null>(null);
@@ -143,7 +149,21 @@ export function ReportsPage() {
     return { ...filters, from: shiftDate(to, -(Number(preset) - 1)), to };
   }, [preset, customRange, timezone, channelType, inboxId, agentId]);
 
-  const queryKey = query && tenantId ? `${tenantId}|${JSON.stringify(query)}` : null;
+  const queryKey = query && tenantId && tab === "support" ? `${tenantId}|${JSON.stringify(query)}` : null;
+
+  const outboundChannel = OUTBOUND_CHANNEL_OPTIONS.some((o) => o.value === channelType) ? channelType : "";
+  const outboundQuery: ReportQuery | null = useMemo(() => {
+    if (!query || !tenantId) return null;
+    return { from: query.from, to: query.to, tz: query.tz, inboxId: query.inboxId, channelType: outboundChannel || undefined };
+  }, [query, tenantId, outboundChannel]);
+
+  const changeTab = (next: ReportTab) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (next === "outbound") params.set("tab", "outbound");
+    else params.delete("tab");
+    const search = params.toString();
+    router.replace(search ? `${pathname}?${search}` : pathname, { scroll: false });
+  };
 
   useEffect(() => {
     if (!canViewReports || !tenantId) return;
@@ -287,21 +307,27 @@ export function ReportsPage() {
           }}
         />
       )}
-      <Select value={channelType} onChange={setChannelType} style={{ width: 180 }} options={CHANNEL_OPTIONS} />
+      {tab === "outbound" ? (
+        <Select value={outboundChannel} onChange={setChannelType} style={{ width: 180 }} options={OUTBOUND_CHANNEL_OPTIONS} />
+      ) : (
+        <Select value={channelType} onChange={setChannelType} style={{ width: 180 }} options={CHANNEL_OPTIONS} />
+      )}
       <Select
         value={inboxId}
         onChange={setInboxId}
         style={{ width: 180 }}
         options={[{ label: "All inboxes", value: "" }, ...inboxes.map((i) => ({ label: i.name, value: i.id }))]}
       />
-      <Select
-        value={agentId}
-        onChange={setAgentId}
-        style={{ width: 180 }}
-        showSearch
-        optionFilterProp="label"
-        options={[{ label: "All agents", value: "" }, ...teammates.map((t) => ({ label: t.name || t.email, value: t.id }))]}
-      />
+      {tab === "support" && (
+        <Select
+          value={agentId}
+          onChange={setAgentId}
+          style={{ width: 180 }}
+          showSearch
+          optionFilterProp="label"
+          options={[{ label: "All agents", value: "" }, ...teammates.map((t) => ({ label: t.name || t.email, value: t.id }))]}
+        />
+      )}
     </div>
   );
 
@@ -310,13 +336,34 @@ export function ReportsPage() {
       <div>
         <h1 className="text-xl font-semibold text-white">Reports</h1>
         <p className="mt-1 text-xs text-slate-500">
-          Support volume, bot handoffs, response times and team performance. Conversations created before reporting
-          was enabled are not included.
+          {tab === "outbound"
+            ? "Delivery, replies and unsubscribes for campaigns that started sending in this period."
+            : "Support volume, bot handoffs, response times and team performance. Conversations created before reporting was enabled are not included."}
         </p>
       </div>
-      <span className="text-xs text-slate-500">Times in {timezone}</span>
+      <div className="flex items-center gap-3">
+        <Segmented<ReportTab>
+          value={tab}
+          onChange={changeTab}
+          options={[
+            { label: "Support", value: "support" },
+            { label: "Outbound", value: "outbound" },
+          ]}
+        />
+        <span className="text-xs text-slate-500">Times in {timezone}</span>
+      </div>
     </div>
   );
+
+  if (tab === "outbound") {
+    return (
+      <div className="flex-1 overflow-y-auto p-6">
+        {header}
+        {filters}
+        <OutboundReport query={outboundQuery} canExportCsv={canExportCsv} />
+      </div>
+    );
+  }
 
   if (!data) {
     return (

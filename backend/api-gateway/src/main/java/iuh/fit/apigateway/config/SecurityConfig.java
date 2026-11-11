@@ -64,6 +64,7 @@ public class SecurityConfig {
                                 "/api/v1/public/telegram/**",
                                 "/api/v1/public/facebook/**",
                                 "/api/v1/knowledge/public/**",
+                                "/api/v1/public/outbound/**",
                                 // Mailgun does not send a NexusHub JWT. The notification
                                 // service validates Mailgun's HMAC signature instead.
                                 "/api/v1/email/inbound/mailgun",
