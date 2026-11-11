@@ -121,7 +121,7 @@ function LoginForm() {
         <div className="flex items-center">
           <div
             className="cursor-pointer flex h-9 w-9 items-center justify-center rounded-lg bg-black text-white"
-            aria-label="Intercom Logo"
+            aria-label="NexusHub logo"
             onClick={() => router.push("/")}
           >
             <svg viewBox="0 0 32 32" className="h-6 w-6 fill-current">
@@ -131,10 +131,10 @@ function LoginForm() {
         </div>
 
         <button
-          onClick={() => alert("Redirecting to registration...")}
+          onClick={() => router.push("/register")}
           className="rounded-full border border-slate-900 bg-white px-5 py-2 text-[13px] font-semibold text-slate-950 shadow-sm transition hover:bg-slate-50"
         >
-          Join Intercom
+          Join NexusHub
         </button>
       </header>
 
@@ -344,19 +344,7 @@ function LoginForm() {
       </main>
 
       <footer className="w-full px-6 py-6 pb-9 md:px-[60px]">
-        <a
-          href="#"
-          onClick={(e) => {
-            e.preventDefault();
-            alert("Opening Privacy Policy...");
-          }}
-          className="flex w-fit items-center gap-1.5 text-xs text-slate-400 hover:text-slate-600"
-        >
-          <span className="inline-flex items-center rounded border border-blue-500/30 bg-sky-50/50 px-1 py-0.5 text-[9px] font-bold text-sky-500">
-            ✓ Choices
-          </span>
-          <span>Your Privacy Choices</span>
-        </a>
+        <span className="text-xs text-slate-400">© NexusHub</span>
       </footer>
     </div>
   );

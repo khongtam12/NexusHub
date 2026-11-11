@@ -20,6 +20,8 @@ import {
   UserOutlined,
   SlidersOutlined,
   IdcardOutlined,
+  ClockCircleOutlined,
+  TagOutlined,
   HistoryOutlined,
   FileTextOutlined,
   MailOutlined,
@@ -36,6 +38,8 @@ import { AssigneePopover } from "./assignee-popover";
 import { InboxConversationTopics } from "./details/inbox-conversation-topics";
 import { InboxRecentConversations } from "./details/inbox-recent-conversations";
 import { InboxUserNotes } from "./details/inbox-user-notes";
+import { InboxConversationSla } from "./details/inbox-conversation-sla";
+import { InboxConversationTicket } from "./details/inbox-conversation-ticket";
 import { InboxCompanyPicker } from "./details/inbox-company-picker";
 import { InboxContactEditModal } from "./details/inbox-contact-edit-modal";
 import { InboxCopilotTab } from "./details/inbox-copilot-tab";
@@ -43,7 +47,6 @@ import { InboxCopilotTab } from "./details/inbox-copilot-tab";
 interface InboxDetailsSidebarProps {
   detailsTab: "details" | "copilot";
   onSelectTab: (tab: "details" | "copilot") => void;
-  selectedCard: string;
   selectedConversation: ConversationDetailItem | null;
   currentUserId?: string;
   tenantId?: string;
@@ -51,14 +54,13 @@ interface InboxDetailsSidebarProps {
   style?: React.CSSProperties;
   className?: string;
   onMouseDownResize?: (e: React.MouseEvent) => void;
-  onChangeTeamInbox?: (inboxId: string) => void | Promise<void>;
+  onChangeTeamInbox?: (inboxId: string) => void | Promise<unknown>;
   onSelectConversation?: (conversation: ConversationListItem) => void;
 }
 
 export function InboxDetailsSidebar({
   detailsTab,
   onSelectTab,
-  selectedCard,
   selectedConversation,
   currentUserId,
   tenantId,
@@ -69,8 +71,9 @@ export function InboxDetailsSidebar({
   onChangeTeamInbox,
   onSelectConversation,
 }: InboxDetailsSidebarProps) {
-  const { can } = usePermissions();
+  const { can, canAccessRoute } = usePermissions();
   const canReassignOwnership = can(PERMISSIONS.inbox.reassignOwnership);
+  const canViewContacts = canAccessRoute("/dashboard/contacts");
   const [teammates, setTeammates] = useState<Teammate[]>([]);
   const [isAssigning, setIsAssigning] = useState(false);
   const [isAssignMenuOpen, setIsAssignMenuOpen] = useState(false);
@@ -81,6 +84,8 @@ export function InboxDetailsSidebar({
   // Section Accordion State
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     attributes: true,
+    sla: true,
+    ticket: true,
     userData: true,
     recentConversations: false,
     userNotes: false,
@@ -221,11 +226,18 @@ export function InboxDetailsSidebar({
 
 
     if (currentInboxId) {
-      conversationService.getMembersByInboxId(currentInboxId, activeMemberId).then((members) => {
-        setInboxMembers(members || []);
-        const ids = new Set((members || []).map((m) => m.memberId));
-        setInboxMemberIds(ids);
-      });
+      conversationService
+        .getMembersByInboxId(currentInboxId, activeMemberId)
+        .then((members) => {
+          setInboxMembers(members || []);
+          const ids = new Set((members || []).map((m) => m.memberId));
+          setInboxMemberIds(ids);
+        })
+        .catch((err) => {
+          console.error("Error fetching team inbox members:", err);
+          setInboxMembers([]);
+          setInboxMemberIds(new Set());
+        });
     } else {
       setInboxMembers([]);
       setInboxMemberIds(new Set());
@@ -594,6 +606,56 @@ export function InboxDetailsSidebar({
             )}
           </div>
 
+          {selectedConversation?.id && (
+            <div className="p-3.5 space-y-2">
+              <button
+                onClick={() => toggleSection("sla")}
+                className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition group cursor-pointer"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="flex items-center justify-center w-5 h-5 rounded-md bg-white/[0.06] border border-white/10">
+                    <ClockCircleOutlined className="text-white text-xs" />
+                  </span>
+                  <span>SLA</span>
+                </div>
+                <DownOutlined className={`text-[10px] text-slate-500 transition-transform duration-200 group-hover:text-slate-300 ${openSections.sla ? "rotate-0" : "-rotate-90"}`} />
+              </button>
+
+              {openSections.sla && (
+                <div className="pt-1">
+                  <InboxConversationSla key={selectedConversation.id} conversationId={selectedConversation.id} />
+                </div>
+              )}
+            </div>
+          )}
+
+          {selectedConversation?.id && (
+            <div className="p-3.5 space-y-2">
+              <button
+                onClick={() => toggleSection("ticket")}
+                className="w-full flex items-center justify-between text-slate-300 font-semibold hover:text-white transition group cursor-pointer"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="flex items-center justify-center w-5 h-5 rounded-md bg-white/[0.06] border border-white/10">
+                    <TagOutlined className="text-white text-xs" />
+                  </span>
+                  <span>Ticket</span>
+                </div>
+                <DownOutlined className={`text-[10px] text-slate-500 transition-transform duration-200 group-hover:text-slate-300 ${openSections.ticket ? "rotate-0" : "-rotate-90"}`} />
+              </button>
+
+              {openSections.ticket && (
+                <div className="pt-1">
+                  <InboxConversationTicket
+                    key={selectedConversation.id}
+                    conversationId={selectedConversation.id}
+                    suggestedTitle={selectedConversation.emailSubject || selectedConversation.lastMessageContent}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Section 3: User Data */}
           <div className="p-3.5 space-y-2">
             <button
@@ -674,19 +736,21 @@ export function InboxDetailsSidebar({
                       <span>Edit</span>
                     </button>
 
-                    <Link
-                      href={`/dashboard/contacts?contactId=${selectedConversation.contactId}&conversationId=${selectedConversation.id}&from=inbox${
-                        localContactInfo.email || localContactInfo.name
-                          ? `&q=${encodeURIComponent(
-                              localContactInfo.email || localContactInfo.name || ""
-                            )}`
-                          : ""
-                      }`}
-                      className="inline-flex items-center gap-1 text-[10px] font-medium text-sky-400 hover:text-sky-300 transition"
-                    >
-                      <span>View in CRM</span>
-                      <LinkOutlined className="text-[9px]" />
-                    </Link>
+                    {canViewContacts && (
+                      <Link
+                        href={`/dashboard/contacts?contactId=${encodeURIComponent(selectedConversation.contactId)}&conversationId=${selectedConversation.id}&from=inbox${
+                          localContactInfo.email || localContactInfo.name
+                            ? `&q=${encodeURIComponent(
+                                localContactInfo.email || localContactInfo.name || ""
+                              )}`
+                            : ""
+                        }`}
+                        className="inline-flex items-center gap-1 text-[10px] font-medium text-sky-400 hover:text-sky-300 transition"
+                      >
+                        <span>View in CRM</span>
+                        <LinkOutlined className="text-[9px]" />
+                      </Link>
+                    )}
                   </div>
                 )}
               </div>

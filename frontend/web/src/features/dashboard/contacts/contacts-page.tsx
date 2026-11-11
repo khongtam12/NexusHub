@@ -60,6 +60,17 @@ export function ContactsPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [attributeDefs, setAttributeDefs] = useState<AttributeDefinitionResponse[]>([]);
+  const openContactId = selectedContactId ?? contactIdParam;
+
+  const handleCloseContact = useCallback(() => {
+    setSelectedContactId(null);
+    if (contactIdParam) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("contactId");
+      const query = params.toString();
+      router.replace(query ? `/dashboard/contacts?${query}` : "/dashboard/contacts", { scroll: false });
+    }
+  }, [contactIdParam, searchParams, router]);
   const { visibleKeys, setVisibleKeys } = useColumnPreferences(
     "contacts.visibleColumns",
     DEFAULT_CONTACT_VISIBLE_COLUMNS
@@ -264,10 +275,10 @@ export function ContactsPage() {
         <CreateContactModal onClose={() => setShowCreateModal(false)} onCreated={loadContacts} />
       )}
 
-      {selectedContactId && (
+      {openContactId && (
         <ContactDetailPanel
-          contactId={selectedContactId}
-          onClose={() => setSelectedContactId(null)}
+          contactId={openContactId}
+          onClose={handleCloseContact}
           onChanged={loadContacts}
           onSwitchContact={setSelectedContactId}
         />

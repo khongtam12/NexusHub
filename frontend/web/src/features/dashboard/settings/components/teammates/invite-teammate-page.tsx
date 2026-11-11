@@ -13,6 +13,7 @@ import {
 import { useAuthStore } from "@/stores/auth-store";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
+import { togglePermissionWithDependencies } from "@/constants/permission-dependencies";
 
 export function InviteTeammatePage() {
   const router = useRouter();
@@ -162,10 +163,7 @@ export function InviteTeammatePage() {
   };
 
   const handleTogglePermission = (permKey: string) => {
-    setSelectedPermissions((prev) => ({
-      ...prev,
-      [permKey]: !prev[permKey],
-    }));
+    setSelectedPermissions((prev) => togglePermissionWithDependencies(prev, permKey));
   };
 
   const handleSelectAllModule = (moduleKey: string, targetChecked: boolean) => {

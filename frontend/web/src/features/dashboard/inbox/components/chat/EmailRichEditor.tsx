@@ -1,6 +1,6 @@
 "use client";
 
-import { useEditor, EditorContent } from "@tiptap/react";
+import { useEditor, EditorContent, type Editor, type Extensions } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import TextAlign from "@tiptap/extension-text-align";
@@ -17,6 +17,10 @@ interface EmailRichEditorProps {
   insertText?: string;
   insertTextKey?: number;
   editorAreaClassName?: string;
+  /** Extension bổ sung (ví dụ gõ "/" để chèn macro). Chỉ đọc lúc tạo editor, nên truyền giá trị ổn định. */
+  extraExtensions?: Extensions;
+  /** Nhận instance editor khi đã sẵn sàng (để chèn nội dung từ bên ngoài). */
+  onEditorReady?: (editor: Editor | null) => void;
 }
 
 
@@ -65,6 +69,8 @@ export function EmailRichEditor({
   insertText,
   insertTextKey = 0,
   editorAreaClassName,
+  extraExtensions,
+  onEditorReady,
 }: EmailRichEditorProps) {
   const editor = useEditor({
     extensions: [
@@ -80,6 +86,7 @@ export function EmailRichEditor({
           "before:content-[attr(data-placeholder)] before:text-slate-600 before:pointer-events-none before:absolute before:top-0 before:left-0",
       }),
       ResizableImage,
+      ...(extraExtensions ?? []),
     ],
     content: initialContent,
     editorProps: {
@@ -140,6 +147,11 @@ export function EmailRichEditor({
     },
     [editor, onImageFile]
   );
+
+  useEffect(() => {
+    onEditorReady?.(editor);
+    return () => onEditorReady?.(null);
+  }, [editor, onEditorReady]);
 
   useEffect(() => {
     if (editor && initialContent && editor.isEmpty) {

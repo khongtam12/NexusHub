@@ -1,9 +1,10 @@
 "use client";
 
-import { ConversationDetailItem, conversationService } from "@/services/conversation.service";
-import { messageService } from "@/services/message.service";
+import { ConversationDetailItem } from "@/services/conversation.service";
+import { resolveConversation } from "../../utils/resolve-conversation";
 import { Button } from "antd";
 import { Avatar } from "@/components/ui/avatar";
+import { TicketBadge } from "@/features/dashboard/tickets/components/ticket-badge";
 
 interface ChannelBadge {
   icon: string;
@@ -64,6 +65,17 @@ export function ChatHeader({
             </span>
           )}
         </span>
+
+        <TicketBadge ticket={selectedConversation?.ticket} />
+
+        {selectedConversation?.outboundCampaignName && (
+          <span
+            title="Hội thoại bắt đầu từ chiến dịch Outbound"
+            className="text-[11px] px-2.5 py-0.5 rounded-full font-medium border border-violet-500/30 bg-violet-500/10 text-violet-300"
+          >
+            Campaign: {selectedConversation.outboundCampaignName}
+          </span>
+        )}
       </div>
 
       <div className="flex items-center gap-2">
@@ -97,20 +109,7 @@ export function ChatHeader({
               className="bg-emerald-600 hover:bg-emerald-500 border-none text-xs font-semibold rounded-lg h-8 px-3.5 m-auto"
               onClick={async () => {
                 try {
-                  await conversationService.updateConversationStatus(
-                    selectedConvId,
-                    "RESOLVED"
-                  );
-                  await messageService.sendMessage({
-                    conversation_id: selectedConvId,
-                    direction: "INTERNAL",
-                    sender_type: "SYSTEM",
-                    sender_id: "system",
-                    content: "Conversation was closed by an agent",
-                    message_type: "SYSTEM",
-                    delivery_status: "SENT",
-                    is_internal: true,
-                  });
+                  await resolveConversation(selectedConvId);
                 } catch (err) {
                   console.error("Failed to resolve conversation:", err);
                 }
@@ -120,13 +119,20 @@ export function ChatHeader({
             </Button>
           )}
 
-        <button className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/5 text-slate-400 hover:text-white">
+        <button
+          type="button"
+          disabled
+          title="More actions are coming soon"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 cursor-not-allowed"
+        >
           ⋮
         </button>
 
         <button
-          onClick={() => alert("Closing session")}
-          className="ml-2 rounded-lg bg-white px-3.5 py-1 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-slate-200"
+          type="button"
+          disabled
+          title="Close chat is coming soon"
+          className="ml-2 rounded-lg bg-white/40 px-3.5 py-1 text-xs font-bold text-slate-900 shadow-sm cursor-not-allowed"
         >
           Close Chat
         </button>

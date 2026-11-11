@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { membershipService, ModulePermissionSchema } from "@/services/membership.service";
 import { toast } from "@/components/ui/toast";
+import { togglePermissionWithDependencies } from "@/constants/permission-dependencies";
 
 interface CreateRoleModalProps {
   isOpen: boolean;
@@ -64,10 +65,7 @@ export function CreateRoleModal({ isOpen, tenantId, onClose, onSuccess }: Create
   if (!isOpen) return null;
 
   const togglePermission = (key: string) => {
-    setSelectedPermissions((prev) => ({
-      ...prev,
-      [key]: !prev[key],
-    }));
+    setSelectedPermissions((prev) => togglePermissionWithDependencies(prev, key));
   };
 
   const handleSelectAll = () => {

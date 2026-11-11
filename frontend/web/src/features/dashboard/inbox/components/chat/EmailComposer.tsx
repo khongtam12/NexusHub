@@ -8,6 +8,10 @@ import { EmailReplyTarget } from "../../utils/email-reply-target";
 import { useEmailAttachments } from "@/features/dashboard/shared/email/use-email-attachments";
 import { EmailAttachmentList } from "@/features/dashboard/shared/email/EmailAttachmentList";
 import { getPlainTextFromHtml } from "@/features/dashboard/shared/email/email-html-utils";
+import { useEditorMacroSlash } from "@/features/dashboard/macros/hooks/use-editor-macro-slash";
+import { useComposerMacroSession } from "@/features/dashboard/macros/hooks/use-composer-macro-session";
+import { MacroActionChips } from "@/features/dashboard/macros/components/macro-action-chips";
+import type { ComposerMacroProps } from "@/features/dashboard/macros/types";
 
 
 type EmailComposerProps = {
@@ -20,6 +24,8 @@ type EmailComposerProps = {
     senderId?: string;
     onCancelReply?: () => void;
     onSent?: () => void;
+    /** Macro dùng được trong conversation (gõ "/" để chèn). */
+    macro?: ComposerMacroProps;
 };
 
 
@@ -104,7 +110,10 @@ export function EmailComposer({
     senderId,
     onCancelReply,
     onSent,
+    macro,
 }: EmailComposerProps) {
+    const macroSession = useComposerMacroSession(macro);
+    const macroSlash = useEditorMacroSlash(macro, macroSession.onMacroUsed);
     const {
         attachments,
         uploading,
@@ -220,6 +229,8 @@ export function EmailComposer({
             toast.success("Email sent successfully! ✉️");
             onCancelReply?.();
             onSent?.();
+            // Chỉ chạy action của macro khi email đã gửi thành công.
+            await macroSession.flushAfterSend();
         } catch (error) {
             console.error("[EmailComposer] send failed", error);
             toast.error(error instanceof Error ? error.message : "Failed to send email.");
@@ -309,12 +320,34 @@ export function EmailComposer({
                     onChange={setHtmlBody}
                     onImageFile={addPendingImage}
                     resetKey={editorResetKey}
-                    placeholder="Write your email... (paste images directly with Ctrl+V)"
+                    placeholder="Write your email... (type / for macros, paste images with Ctrl+V)"
+                    extraExtensions={macroSlash.extensions}
+                    onEditorReady={macroSlash.onEditorReady}
                 />
+                {macroSlash.picker}
+                {macro && (
+                    <MacroActionChips
+                        className="mt-2"
+                        actions={macroSession.pendingActions}
+                        describe={macro.describeAction}
+                        onRemove={macroSession.removeAction}
+                    />
+                )}
             </div>
 
             {/* Paste image hint */}
             <div className="mx-3 mb-1 flex items-center gap-1.5 text-[10px] text-slate-600">
+                {macro && (
+                    <button
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={macroSlash.openPicker}
+                        title="Chèn macro (gõ / trong nội dung email)"
+                        className="mr-1 inline-flex items-center gap-1 rounded-md border border-white/10 px-1.5 py-0.5 text-[10px] font-medium text-slate-400 transition hover:border-sky-500/40 hover:text-sky-300"
+                    >
+                        <span className="font-mono font-bold">/</span> Macro
+                    </button>
+                )}
                 <span>💡</span>
                 <span>Paste images with <kbd className="px-1 py-px rounded bg-white/5 text-slate-400 font-mono text-[9px]">Ctrl+V</kbd> or drag and drop them into the editor. Click an image to resize it.</span>
             </div>

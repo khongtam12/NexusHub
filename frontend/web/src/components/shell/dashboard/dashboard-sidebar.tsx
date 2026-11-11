@@ -13,6 +13,7 @@ import { useAgentAvailabilityStore } from "@/stores/agent-availability-store";
 import { useAgentAvailabilitySync } from "@/hooks/use-agent-availability-sync";
 import { workspaceService } from "@/services/workspace.service";
 import { useReportAccess } from "@/features/dashboard/reports/use-report-access";
+import { useSetupChecklist } from "@/features/dashboard/home/use-setup-checklist";
 
 type SidebarIcon = "inbox" | "grid" | "book" | "chart" | "send" | "users" | "gear" | "user";
 
@@ -180,6 +181,7 @@ export function DashboardSidebar() {
   // Ẩn mục điều hướng mà role hiện tại không được vào (chờ auth khởi tạo thì hiện đủ)
   const authInitialized = useAuthStore((state) => state.initialized);
   const { canAccessRoute } = usePermissions();
+  const setup = useSetupChecklist();
   const canSee = (href: string) => !authInitialized || canAccessRoute(href);
 
   // Clean timeouts on unmount
@@ -249,7 +251,6 @@ export function DashboardSidebar() {
         {/* Static Icon Rail (76px always visible) */}
         <div className="flex w-[50px] h-full shrink-0 flex-col items-center gap-3 border-r border-[#191c24]/50 px-2 py-3 z-20">
           <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-sm font-bold text-slate-950 shadow-md">
-            {/* Intercom Smile Logo */}
             <svg viewBox="0 0 32 32" className="h-6 w-6 fill-current text-black">
               <path d="M6 8h2v16H6zm4-3h2v22h-2zm4 6h2v10h-2zm4-3h2v16h-2zm4 6h2v10h-2zm4-3h2v22h-2z" />
             </svg>
@@ -277,13 +278,15 @@ export function DashboardSidebar() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
             </Link>
-            <Link
-              href="/dashboard/settings"
-              title="Settings"
-              className="flex h-10 w-10 items-center justify-center rounded-full text-slate-400 hover:bg-white/5 hover:text-white"
-            >
-              <DashboardIcon name="gear" />
-            </Link>
+            {canSee("/dashboard/settings") && (
+              <Link
+                href="/dashboard/settings"
+                title="Settings"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-slate-400 hover:bg-white/5 hover:text-white"
+              >
+                <DashboardIcon name="gear" />
+              </Link>
+            )}
 
             {/* Profile button + popup */}
             <div
@@ -494,7 +497,7 @@ export function DashboardSidebar() {
                   NexusHub
                   <span className="rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-bold text-sky-400">PRO</span>
                 </div>
-                <div className="text-xs text-slate-500">Intercom support workspace</div>
+                <div className="truncate text-xs text-slate-500">{activeWorkspace.name}</div>
               </div>
             </div>
 
@@ -531,7 +534,7 @@ export function DashboardSidebar() {
             </div>
           </div>
 
-          {/* Setup CTA */}
+          {setup.visible && setup.ready && !setup.allDone && (
           <button
             type="button"
             onClick={() => router.push("/dashboard")}
@@ -543,13 +546,13 @@ export function DashboardSidebar() {
               </span>
               <span>
                 <span className="block font-semibold text-white">Get set up</span>
-                <span className="mt-0.5 block text-xs text-slate-400">0 / 4 steps complete</span>
+                <span className="mt-0.5 block text-xs text-slate-400">
+                  {setup.completedCount} / {setup.total} steps complete
+                </span>
               </span>
             </span>
-            <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs text-slate-400">
-              8d
-            </span>
           </button>
+          )}
 
           {/* Workspace Links group */}
           <div className="mt-4 flex-1 space-y-1 overflow-y-auto no-scrollbar pr-1">

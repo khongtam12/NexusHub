@@ -26,22 +26,3 @@ export const TEAMMATES_TABS = [
   { id: "scim", label: "SCIM Provisioning" },
   { id: "logs", label: "Activity logs" },
 ] as const;
-
-
-export const MOCK_TEAMMATES: Teammate[] = [
-  {
-    id: "1",
-    name: "Tâm Không",
-    email: "khongtam53@gmail.com",
-    avatarInitials: "TK",
-    avatarColor: "#3b5998",
-    status: "Active",
-    seat: "FULL",
-    copilotAccess: "Unlimited",
-    permission: "Complete Access",
-    teams: "-",
-    twoFa: "Disabled",
-    alias: "-",
-    online: true,
-  },
-];

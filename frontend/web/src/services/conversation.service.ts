@@ -1,4 +1,6 @@
 import { apiClient, ApiResponse } from "./api";
+import type { SlaSummary } from "./sla.service";
+import type { TicketListFilters, TicketSummary } from "./ticket.service";
 
 export interface TeamInboxMemberResponse {
   memberId: string;
@@ -72,6 +74,9 @@ export interface TeamInboxPageResult {
 
 export interface ConversationListItem {
   id: string;
+  /** Mục tiêu SLA gấp nhất đang mở; null/undefined nếu không có. */
+  sla?: SlaSummary | null;
+  ticket?: TicketSummary | null;
   inboxId?: string;
   inboxName?: string;
   contactId?: string;
@@ -88,6 +93,7 @@ export interface ConversationListItem {
   unreadCount?: number;
   lastReadMessageId?: string;
   lastHandoffAt?: string;
+  outboundCampaignId?: string | null;
   lastMessageContent?: string;
   lastMessageSentAt?: string;
   lastMessageSenderType?: string;
@@ -120,6 +126,7 @@ export interface CreateTeamInboxRequest {
 
 
 export interface ConversationDetailItem extends ConversationListItem {
+  outboundCampaignName?: string | null;
   contactEmail?: string;
   emailFrom?: string;
   emailSubject?: string;
@@ -164,6 +171,8 @@ export interface TeamInboxMemberItem {
   email?: string;
   avatarUrl?: string;
 }
+
+export type ChannelViewKey = "messenger" | "email" | "whatsapp";
 
 export interface SidebarSummaryResponse {
   counts: Record<string, number>;
@@ -244,7 +253,6 @@ export class ConversationService {
     try {
       const res = await apiClient.get<{ data: ConversationListItem[] }>(`/conversations?agentId=${agentId}`);
       if (res.data && Array.isArray(res.data.data)) {
-        console.log("Data:", res.data.data);
         return res.data.data;
       }
     } catch {
@@ -319,7 +327,6 @@ export class ConversationService {
   async getUnassignedConversations(tenantId: string): Promise<ConversationListItem[]> {
     try {
       const res = await apiClient.get<{ data: ConversationListItem[] }>(`/conversations/tenant/${tenantId}/unassigned`);
-      console.log("unssigne:", res.data)
       if (res.data && Array.isArray(res.data.data)) {
         return res.data.data;
       }
@@ -449,6 +456,106 @@ export class ConversationService {
     return { conversations: [], hasMore: false, page: 0 };
   }
 
+  async getTicketConversationsPaged(filters: TicketListFilters, page = 0, size = 15): Promise<ConversationPageResult> {
+    try {
+      const res = await apiClient.get<ConversationPageApiResponse>("/tickets", {
+        params: {
+          status: filters.status,
+          typeId: filters.typeId || undefined,
+          priority: filters.priority || undefined,
+          page,
+          size,
+        },
+      });
+      const payload = res.data?.data;
+      if (payload && !Array.isArray(payload)) {
+        return {
+          conversations: payload.conversations || [],
+          hasMore: payload.hasMore ?? false,
+          page: payload.page ?? page,
+          totalElements: payload.totalElements,
+        };
+      }
+    } catch (err) {
+      console.error("Error fetching ticket conversations:", err);
+    }
+    return { conversations: [], hasMore: false, page: 0 };
+  }
+
+  /** View SLA Warning: hội thoại có mục tiêu sắp trễ hoặc đã trễ, hạn sớm nhất trước. */
+  async getSlaWarningConversationsPaged(
+    tenantId: string,
+    page = 0,
+    size = 15
+  ): Promise<ConversationPageResult> {
+    try {
+      const res = await apiClient.get<ConversationPageApiResponse>(
+        `/conversations/tenant/${tenantId}/sla-warning?page=${page}&size=${size}`
+      );
+      const payload = res.data?.data;
+      if (payload && !Array.isArray(payload)) {
+        return {
+          conversations: payload.conversations || [],
+          hasMore: payload.hasMore ?? false,
+          page: payload.page ?? page,
+          totalElements: payload.totalElements,
+        };
+      }
+    } catch (err) {
+      console.error("Error fetching SLA warning conversations:", err);
+    }
+    return { conversations: [], hasMore: false, page: 0 };
+  }
+
+  async getServiceQueueViewConversationsPaged(
+    view: "needs-input" | "escalated",
+    page = 0,
+    size = 15
+  ): Promise<ConversationPageResult> {
+    try {
+      const res = await apiClient.get<ConversationPageApiResponse>(`/conversations/${view}`, {
+        params: { page, size },
+      });
+      const payload = res.data?.data;
+      if (payload && !Array.isArray(payload)) {
+        return {
+          conversations: payload.conversations || [],
+          hasMore: payload.hasMore ?? false,
+          page: payload.page ?? page,
+          totalElements: payload.totalElements,
+        };
+      }
+    } catch (err) {
+      console.error("Error fetching service queue view conversations:", err);
+    }
+    return { conversations: [], hasMore: false, page: 0 };
+  }
+
+  async getChannelViewConversationsPaged(
+    view: ChannelViewKey,
+    agentId: string,
+    page = 0,
+    size = 15
+  ): Promise<ConversationPageResult> {
+    try {
+      const res = await apiClient.get<ConversationPageApiResponse>(`/conversations/channel-view/${view}`, {
+        params: { agentId, page, size },
+      });
+      const payload = res.data?.data;
+      if (payload && !Array.isArray(payload)) {
+        return {
+          conversations: payload.conversations || [],
+          hasMore: payload.hasMore ?? false,
+          page: payload.page ?? page,
+          totalElements: payload.totalElements,
+        };
+      }
+    } catch (err) {
+      console.error("Error fetching channel view conversations:", err);
+    }
+    return { conversations: [], hasMore: false, page: 0 };
+  }
+
   async getSidebarSummary(memberId: string, tenantId?: string): Promise<SidebarSummaryResponse> {
     const url = tenantId
       ? `/conversations/sidebar-summary/members/${memberId}?tenantId=${tenantId}`
@@ -476,7 +583,6 @@ export class ConversationService {
       );
 
       const payload = res.data?.data;
-      console.log("Con:", payload)
       if (payload) {
         const isArray = Array.isArray(payload);
         const list = isArray ? payload : (payload.conversations || []);

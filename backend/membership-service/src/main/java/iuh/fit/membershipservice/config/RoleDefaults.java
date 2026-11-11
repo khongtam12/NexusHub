@@ -74,7 +74,7 @@ public class RoleDefaults {
         if (perms == null || perms.isEmpty()) {
             perms = defaultsFor(member.getRole());
         }
-        return perms;
+        return PermissionDependencies.normalize(perms);
     }
 
     private static Map<String, Object> module(String access) {

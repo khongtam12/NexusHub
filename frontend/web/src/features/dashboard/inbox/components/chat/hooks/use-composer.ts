@@ -7,10 +7,11 @@ interface UseComposerOptions {
   selectedConvId: string;
   replyText: string;
   onChangeReplyText: (text: string) => void;
+  /** Trả false nếu gửi thất bại. */
   onSendMessage: (
     files?: File[],
     options?: { isInternal?: boolean; mentionedAgentIds?: string[] }
-  ) => void;
+  ) => void | Promise<boolean | void>;
   externalSelectedFiles?: File[];
   externalOnSelectFiles?: (files: File[]) => void;
   tenantId?: string;
@@ -35,7 +36,6 @@ export function useComposer({
 }: UseComposerOptions) {
   const [internalFiles, setInternalFiles] = useState<File[]>([]);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [showQuickReplies, setShowQuickReplies] = useState(false);
   const [showMentionPicker, setShowMentionPicker] = useState(false);
   const [mentionRange, setMentionRange] = useState<MentionRange | null>(null);
   const [mentionActiveIndex, setMentionActiveIndex] = useState(0);
@@ -224,16 +224,11 @@ export function useComposer({
     });
   }, [selectedMentionIds, replyText, mentionableAgents]);
 
-  // ── Emoji & Quick Replies ────────────────────────────────────────────────────
+  // ── Emoji ────────────────────────────────────────────────────────────────────
 
   const handleSelectEmoji = (emoji: string) => {
     onChangeReplyText(replyText + emoji);
     setShowEmojiPicker(false);
-  };
-
-  const handleSelectQuickReply = (text: string) => {
-    onChangeReplyText(text);
-    setShowQuickReplies(false);
   };
 
   // ── Send ─────────────────────────────────────────────────────────────────────
@@ -245,27 +240,25 @@ export function useComposer({
       return agent && replyText.includes(`@${agent.name}`);
     });
 
-    onSendMessage(currentFiles, {
+    const result = onSendMessage(currentFiles, {
       isInternal: activeMentionIds.length > 0,
       mentionedAgentIds: activeMentionIds,
     });
 
     setCurrentFiles([]);
     setShowEmojiPicker(false);
-    setShowQuickReplies(false);
     setShowMentionPicker(false);
     setMentionRange(null);
     setMentionActiveIndex(0);
     setSelectedMentionIds([]);
     if (fileInputRef.current) fileInputRef.current.value = "";
+    return result;
   };
 
   return {
     // state
     showEmojiPicker,
     setShowEmojiPicker,
-    showQuickReplies,
-    setShowQuickReplies,
     showMentionPicker,
     setShowMentionPicker,
     mentionRange,
@@ -288,7 +281,6 @@ export function useComposer({
     updateMentionState,
     handleMentionSelect,
     handleSelectEmoji,
-    handleSelectQuickReply,
     handleSend,
     handleLocalTyping,
   };

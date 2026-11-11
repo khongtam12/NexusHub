@@ -83,6 +83,40 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.PATCH, "/api/v1/team-inboxes/{inboxId}/**", "settings:teams"),
             rule(HttpMethod.GET, "/api/v1/team-inboxes/{inboxId}/**", "settings:teams"),
 
+            // Macros: shared cần quyền con tương ứng (membership-service đảm bảo quyền con
+            // luôn đi kèm quyền cha inbox:manage_shared_macros), personal cần inbox:personal_macros.
+            // GET và POST /{id}/usage dùng module-level fallback (module inbox).
+            rule(HttpMethod.POST, "/api/v1/macros/shared", "inbox:create_macros"),
+            rule(HttpMethod.PUT, "/api/v1/macros/shared/{id}", "inbox:edit_macros"),
+            rule(HttpMethod.DELETE, "/api/v1/macros/shared/{id}", "inbox:delete_macros"),
+            rule(HttpMethod.POST, "/api/v1/macros/personal", "inbox:personal_macros"),
+            rule(HttpMethod.PUT, "/api/v1/macros/personal/{id}", "inbox:personal_macros"),
+            rule(HttpMethod.DELETE, "/api/v1/macros/personal/{id}", "inbox:personal_macros"),
+
+            // SLA: quản lý policy là cài đặt workspace (Owner/Admin); gỡ SLA khỏi hội thoại cần quyền riêng.
+            // GET policy dùng module-level fallback (module settings).
+            rule(HttpMethod.POST, "/api/v1/sla-policies", "settings:general"),
+            rule(HttpMethod.PUT, "/api/v1/sla-policies/{id}", "settings:general"),
+            rule(HttpMethod.DELETE, "/api/v1/sla-policies/{id}", "settings:general"),
+            rule(HttpMethod.DELETE, "/api/v1/conversations/{id}/sla", "inbox:remove_sla"),
+            rule(HttpMethod.GET, "/api/v1/conversations/tenant/{tenantId}/sla-warning", "inbox:view_management"),
+            rule(HttpMethod.GET, "/api/v1/conversations/needs-input", "inbox:view_service_queue"),
+            rule(HttpMethod.GET, "/api/v1/conversations/escalated", "inbox:view_service_queue"),
+
+            rule(HttpMethod.POST, "/api/v1/ticket-types", "settings:general"),
+            rule(HttpMethod.PUT, "/api/v1/ticket-types/{id}", "settings:general"),
+            rule(HttpMethod.DELETE, "/api/v1/ticket-types/{id}", "settings:general"),
+            rule(HttpMethod.POST, "/api/v1/conversations/{id}/ticket", "inbox:reply_conversations"),
+            rule(HttpMethod.PUT, "/api/v1/tickets/{id}/type", "inbox:change_ticket_type"),
+            rule(HttpMethod.PATCH, "/api/v1/tickets/{id}", "inbox:reply_conversations"),
+            rule(HttpMethod.GET, "/api/v1/tickets", "inbox:view_service_queue"),
+
+            rule(HttpMethod.GET, "/api/v1/outbound/campaigns/{id}/recipients.csv", "outbound:export_data"),
+            rule(HttpMethod.POST, "/api/v1/outbound/campaigns", "outbound:bulk_message"),
+            rule(HttpMethod.POST, "/api/v1/outbound/campaigns/**", "outbound:bulk_message"),
+            rule(HttpMethod.PUT, "/api/v1/outbound/campaigns/{id}", "outbound:bulk_message"),
+            rule(HttpMethod.DELETE, "/api/v1/outbound/campaigns/{id}", "outbound:bulk_message"),
+
             // Channels, mailboxes and email automation
             rule(HttpMethod.GET, "/api/v1/channels/**", "settings:messenger"),
             rule(HttpMethod.POST, "/api/v1/channels/**", "settings:messenger"),

@@ -92,7 +92,7 @@ export function InvitedTab() {
           </svg>
         </div>
         <h3 className="text-base font-semibold text-white">No invites yet</h3>
-        <p className="text-xs text-slate-400">Invite a teammate to work with you on Intercom</p>
+        <p className="text-xs text-slate-400">Invite a teammate to work with you on NexusHub</p>
       </div>
     );
   }

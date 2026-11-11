@@ -1,12 +1,15 @@
 package iuh.fit.conversationservice.service.report;
 
+import iuh.fit.conversationservice.dto.response.report.OutboundReportCampaign;
 import iuh.fit.conversationservice.dto.response.report.ReportAgentPerformance;
 import iuh.fit.conversationservice.dto.response.report.ReportVolumeDay;
 import iuh.fit.conversationservice.dto.response.report.ReportVolumeResponse;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 
@@ -79,5 +82,28 @@ class ReportCsvWriterTest {
                 "date,new_conversations,resolved_conversations,new_EMAIL,new_TELEGRAM,resolved_EMAIL,resolved_TELEGRAM",
                 "2026-10-01,3,1,1,2,0,1",
                 "2026-10-02,0,0,0,0,0,0");
+    }
+
+    @Test
+    void outboundRowsUseZoneTimesRatesAndSafeNames() {
+        byte[] csv = ReportCsvWriter.outbound(List.of(
+                OutboundReportCampaign.builder()
+                        .id("camp-1").name("=Black Friday").channel("EMAIL").status("SENT")
+                        .startedAt(Instant.parse("2026-11-06T17:30:00Z")).replyInboxName("Sales, VN")
+                        .recipients(10).sent(6).dispatched(2).failed(1).skipped(1).replied(2).unsubscribed(1)
+                        .replyRate(0.25).unsubscribeRate(0.125).medianReplySeconds(3599.6)
+                        .build(),
+                OutboundReportCampaign.builder()
+                        .id("camp-2").name("Telegram").channel("TELEGRAM").status("CANCELLED").pending(3)
+                        .build()),
+                ZoneId.of("Asia/Ho_Chi_Minh"));
+
+        String[] lines = lines(csv);
+        assertThat(lines[0]).isEqualTo("campaign_id,name,channel,status,started_at,finished_at,reply_inbox,"
+                + "recipients,sent,unconfirmed,failed,skipped,not_sent,replied,reply_rate,median_reply_seconds,"
+                + "unsubscribed,unsubscribe_rate");
+        assertThat(lines[1]).isEqualTo(
+                "camp-1,'=Black Friday,EMAIL,SENT,2026-11-07 00:30:00,,\"Sales, VN\",10,6,2,1,1,0,2,0.2500,3600,1,0.1250");
+        assertThat(lines[2]).isEqualTo("camp-2,Telegram,TELEGRAM,CANCELLED,,,,0,0,0,0,0,3,0,,,0,");
     }
 }

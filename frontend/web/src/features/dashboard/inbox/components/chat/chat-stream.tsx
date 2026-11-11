@@ -1,6 +1,6 @@
 "use client";
 
-import { RefObject } from "react";
+import { RefObject, useMemo } from "react";
 import { Message } from "@/services/message.service";
 import { ConversationDetailItem } from "@/services/conversation.service";
 import { ChatHeader } from "./ChatHeader";
@@ -9,6 +9,10 @@ import { ResolvedBanner } from "./ResolvedBanner";
 import { MessageComposer } from "./MessageComposer";
 import { ConversationComposerRouter } from "./ConversationComposerRouter";
 import { useComposer } from "./hooks/use-composer";
+import { useComposerMacros } from "@/features/dashboard/macros/hooks/use-composer-macros";
+import { useMacroValues } from "@/features/dashboard/macros/hooks/use-macro-values";
+import { useMacroLookups } from "@/features/dashboard/macros/hooks/use-macro-lookups";
+import { useMacroRunner } from "@/features/dashboard/macros/hooks/use-macro-runner";
 import type { EmailReplyTarget } from "../../utils/email-reply-target";
 
 interface ChatStreamProps {
@@ -46,6 +50,9 @@ interface ChatStreamProps {
   emailReplyTarget?: EmailReplyTarget | null;
   onReplyEmailMessage?: (message: Message) => void;
   onCancelEmailReply?: () => void;
+  /** Handler có sẵn của inbox, dùng để chạy action "assign" / "chuyển team inbox" của macro. */
+  onAssignAgent?: (agentId: string | null) => Promise<boolean> | boolean | void;
+  onChangeTeamInbox?: (inboxId: string) => Promise<boolean> | boolean | void;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -136,6 +143,8 @@ export function ChatStream({
   emailReplyTarget,
   onReplyEmailMessage,
   onCancelEmailReply,
+  onAssignAgent,
+  onChangeTeamInbox,
 }: ChatStreamProps) {
   const isEmailConversation =
     selectedConversation?.channelType?.toUpperCase() === "EMAIL";
@@ -158,6 +167,29 @@ export function ChatStream({
     sendCommand,
     presenceEnabled,
   });
+  // Macros: danh sách theo team inbox của conversation và giá trị biến để chèn vào ô soạn tin.
+  const composerMacros = useComposerMacros(selectedConversation?.inboxId);
+  const macroValues = useMacroValues(selectedConversation);
+  const { describeAction } = useMacroLookups();
+  const runMacro = useMacroRunner({
+    conversationId: selectedConvId || null,
+    conversationStatus: selectedConversation?.status,
+    assignAgent: onAssignAgent,
+    changeInbox: onChangeTeamInbox,
+  });
+  const macroProps = useMemo(
+    () => ({
+      conversationId: selectedConvId || null,
+      macros: composerMacros.macros,
+      loading: composerMacros.loading,
+      values: macroValues,
+      onOpen: composerMacros.ensureFresh,
+      run: runMacro,
+      describeAction,
+    }),
+    [selectedConvId, composerMacros.macros, composerMacros.loading, composerMacros.ensureFresh, macroValues, runMacro, describeAction],
+  );
+
   const handleReplyMessage = (message: Message) => {
     if (selectedConversation?.channelType?.toUpperCase() === "EMAIL") {
       onReplyEmailMessage?.(message);
@@ -259,14 +291,13 @@ export function ChatStream({
           emailReplyTarget={emailReplyTarget}
           onCancelEmailReply={onCancelEmailReply}
           onEmailSent={onEmailSent}
+          macro={macroProps}
         >
           <MessageComposer
             replyText={replyText}
             onChangeReplyText={onChangeReplyText}
             showEmojiPicker={composer.showEmojiPicker}
             setShowEmojiPicker={composer.setShowEmojiPicker}
-            showQuickReplies={composer.showQuickReplies}
-            setShowQuickReplies={composer.setShowQuickReplies}
             showMentionPicker={composer.showMentionPicker}
             setShowMentionPicker={composer.setShowMentionPicker}
             setMentionRange={composer.setMentionRange}
@@ -284,13 +315,13 @@ export function ChatStream({
             updateMentionState={composer.updateMentionState}
             handleMentionSelect={composer.handleMentionSelect}
             handleSelectEmoji={composer.handleSelectEmoji}
-            handleSelectQuickReply={composer.handleSelectQuickReply}
             handleSend={composer.handleSend}
             handleLocalTyping={composer.handleLocalTyping}
             replyingToMessage={replyingToMessage}
             onCancelReply={onCancelReply}
             typerAgents={typerAgents}
             presenceEnabled={presenceEnabled}
+            macro={macroProps}
           />
         </ConversationComposerRouter>
       )}
