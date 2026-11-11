@@ -4,6 +4,7 @@ import { Button, Dropdown, Select } from "antd";
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import type { MacroAction, MacroActionType } from "@/services/macro.service";
 import { teammateAgentId, useMacroLookups } from "@/features/dashboard/macros/hooks/use-macro-lookups";
+import { teamInboxOptions } from "../team-inbox-options";
 
 /** Khớp với MacroService (conversation-service). */
 export const MAX_MACRO_ACTIONS = 10;
@@ -83,7 +84,7 @@ export function MacroActionEditor({ value, onChange, showErrors = false }: Macro
             optionFilterProp="label"
             value={action.params.inboxId || undefined}
             onChange={(inboxId: string) => update(index, { inboxId })}
-            options={teamInboxes.map((inbox) => ({ value: inbox.id, label: inbox.name }))}
+            options={teamInboxOptions(teamInboxes, loaded ? [action.params.inboxId] : [])}
           />
         );
       case "ASSIGN_TEAMMATE":

@@ -81,7 +81,7 @@ export function describeMacroAction(action: MacroAction, lookups: MacroLookups):
     }
     case "ASSIGN_TEAM_INBOX": {
       const inbox = lookups.teamInboxes.find((i) => i.id === action.params.inboxId);
-      return `Chuyển tới: ${inbox?.name ?? "inbox không còn tồn tại"}`;
+      return `Chuyển tới: ${inbox?.name ?? "inbox đã tắt"}`;
     }
     case "ASSIGN_TEAMMATE": {
       if (!action.params.agentId) return "Bỏ assign";

@@ -9,6 +9,7 @@ import type { TeamInboxItem } from "@/services/conversation.service";
 import { slaService, type SlaPolicy, type SlaPolicyPayload } from "@/services/sla.service";
 import { inputToMinutes, minutesToInput } from "@/features/dashboard/slas/utils/sla-duration";
 import { SlaTargetField, type SlaTargetValue } from "./sla-target-field";
+import { teamInboxOptions } from "../team-inbox-options";
 
 /** Khớp với SlaPolicyService (conversation-service). */
 const MAX_NAME_LENGTH = 100;
@@ -197,11 +198,11 @@ function SlaPolicyDialog({ policy, policies, teamInboxes, onClose, onSaved }: Sl
               mode="multiple"
               placeholder="Chọn team inbox"
               optionFilterProp="label"
-              options={teamInboxes.map((inbox) => {
-                const owner = takenBy.get(inbox.id);
+              options={teamInboxOptions(teamInboxes, policy?.inboxIds).map((option) => {
+                const owner = takenBy.get(option.value);
                 return {
-                  value: inbox.id,
-                  label: owner ? `${inbox.name} (thuộc "${owner}")` : inbox.name,
+                  ...option,
+                  label: owner ? `${option.label} (thuộc "${owner}")` : option.label,
                   disabled: !!owner,
                 };
               })}

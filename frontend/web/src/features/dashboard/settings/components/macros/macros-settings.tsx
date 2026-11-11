@@ -15,6 +15,7 @@ import { previewBody } from "@/features/dashboard/macros/utils/macro-tokens";
 import { useMacroVariables } from "@/features/dashboard/macros/hooks/use-macro-variables";
 import { invalidateComposerMacros } from "@/features/dashboard/macros/hooks/use-composer-macros";
 import { MacroEditorModal } from "./macro-editor-modal";
+import { ARCHIVED_INBOX_LABEL } from "../team-inbox-options";
 
 const ALL_INBOXES = "__all__";
 
@@ -124,7 +125,7 @@ export function MacrosSettings() {
       <div className="flex flex-wrap gap-1">
         {macro.inboxIds.map((id) => (
           <Tag key={id} className="m-0" color={inboxNames.has(id) ? undefined : "default"}>
-            {inboxNames.get(id) ?? "Inbox không còn tồn tại"}
+            {inboxNames.get(id) ?? ARCHIVED_INBOX_LABEL}
           </Tag>
         ))}
       </div>

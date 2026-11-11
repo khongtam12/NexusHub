@@ -11,6 +11,7 @@ import { conversationService, type TeamInboxItem } from "@/services/conversation
 import { slaService, toSlaPayload, type SlaPolicy } from "@/services/sla.service";
 import { formatMinutes } from "@/features/dashboard/slas/utils/sla-duration";
 import { SlaPolicyModal } from "./sla-policy-modal";
+import { ARCHIVED_INBOX_LABEL } from "../team-inbox-options";
 
 function showError(err: unknown, fallback: string) {
   // 403 đã được api client hiện thông báo.
@@ -118,7 +119,7 @@ export function SlasSettings() {
       <div className="flex flex-wrap gap-1">
         {policy.inboxIds.map((id) => (
           <Tag key={id} className="m-0">
-            {inboxNames.get(id) ?? "Inbox không còn tồn tại"}
+            {inboxNames.get(id) ?? ARCHIVED_INBOX_LABEL}
           </Tag>
         ))}
       </div>

@@ -9,6 +9,7 @@ import { macroService, type Macro, type MacroAction, type MacroVisibility } from
 import { MacroBodyEditor } from "@/features/dashboard/macros/editor/macro-body-editor";
 import { useMacroVariables } from "@/features/dashboard/macros/hooks/use-macro-variables";
 import { MacroActionEditor, isIncompleteAction } from "./macro-action-editor";
+import { teamInboxOptions } from "../team-inbox-options";
 
 /** Khớp với giới hạn ở MacroService (conversation-service). */
 const MAX_NAME_LENGTH = 100;
@@ -153,7 +154,7 @@ function MacroEditorDialog({ visibility, macro, teamInboxes, onClose, onSaved }:
               allowClear
               placeholder="Mọi team inbox"
               optionFilterProp="label"
-              options={teamInboxes.map((inbox) => ({ value: inbox.id, label: inbox.name }))}
+              options={teamInboxOptions(teamInboxes, macro?.inboxIds)}
             />
           </Form.Item>
         )}
