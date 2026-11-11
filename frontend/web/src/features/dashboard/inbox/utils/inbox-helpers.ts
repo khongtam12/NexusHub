@@ -7,6 +7,7 @@ import {
 } from "../types/inbox.types";
 import { SIDEBAR_SECTIONS } from "../config/sidebar-config";
 import { resolveMessageTimestamp } from "@/services/message.service";
+import { slaTone } from "@/features/dashboard/slas/utils/sla-state";
 
 function conversationActivityMs(conversation: ConversationListItem): number {
   const resolved = resolveMessageTimestamp(
@@ -281,6 +282,10 @@ export function conversationMatchesInboxView(
   }
   if (status === "RESOLVED") {
     return false;
+  }
+  if (view.isSlaWarning) {
+    const sla = conversation.sla;
+    return sla ? slaTone(sla, Date.now()) !== "ok" : false;
   }
   if (view.isNeedsInput) {
     return status === "BOT_HANDLED" && !isSpam;
