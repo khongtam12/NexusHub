@@ -97,6 +97,14 @@ export interface ChangeTenantStatusRequest {
   reason: string;
 }
 
+export interface UpdateTenantQuotaRequest {
+  maxAgents?: number;
+  maxChannels?: number;
+  maxKbSizeMb?: number;
+  activeMode?: TenantMode;
+  reason: string;
+}
+
 function toQueryString(params: Record<string, string | number | undefined>): string {
   const query = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
@@ -147,6 +155,17 @@ class AdminTenantService {
   ): Promise<AdminTenantResponse> {
     const response = await apiClient.patch<AdminApiResponse<AdminTenantResponse>>(
       `/admin/tenants/${tenantId}/status`,
+      payload
+    );
+    return response.data.data;
+  }
+
+  async updateQuota(
+    tenantId: string,
+    payload: UpdateTenantQuotaRequest
+  ): Promise<AdminTenantResponse> {
+    const response = await apiClient.patch<AdminApiResponse<AdminTenantResponse>>(
+      `/admin/tenants/${tenantId}/quota`,
       payload
     );
     return response.data.data;

@@ -14,6 +14,7 @@ import {
 } from "@/services/admin-tenant.service";
 import { useAdminRole } from "@/hooks/use-admin-role";
 import { ReasonConfirmModal } from "@/components/admin/reason-confirm-modal";
+import { UpdateTenantQuotaModal } from "@/components/admin/update-tenant-quota-modal";
 import { TenantConnectionHealthCard } from "./tenant-connection-health-card";
 
 const { Title } = Typography;
@@ -36,7 +37,7 @@ const STATUS_COLOR: Record<TenantStatus, string> = {
 
 const LOCK_TOGGLEABLE_STATUSES: TenantStatus[] = ["ACTIVE", "SUSPENDED"];
 
-type ActiveModal = "status" | "delete" | "restore" | null;
+type ActiveModal = "status" | "delete" | "restore" | "quota" | null;
 
 function formatDate(value: string | null): string {
   return value ? new Date(value).toLocaleString("vi-VN") : "—";
@@ -166,14 +167,14 @@ export function AdminTenantDetailPage() {
           <Descriptions.Item label="Ngày tạo">{formatDate(tenant.createdAt)}</Descriptions.Item>
           <Descriptions.Item label="Cập nhật lần cuối">{formatDate(tenant.updatedAt)}</Descriptions.Item>
         </Descriptions>
-        <p className="!mb-0 !mt-3 text-xs text-white/40">
-          Ba giới hạn trên chỉ lưu trữ — chưa service nào đọc để chặn khi vượt (P3).
-        </p>
       </Card>
 
       {isSuperAdmin && (
-        <Card title="Thao tác">
+        <Card title="Thao tác quản trị">
           <div className="flex flex-wrap gap-2">
+            <Button onClick={() => setActiveModal("quota")}>
+              Cập nhật Quota & Chế độ
+            </Button>
             {canToggleLock && (
               <Button danger={!isSuspended} onClick={() => setActiveModal("status")}>
                 {isSuspended ? "Mở khoá tenant" : "Khoá tenant"}
@@ -269,6 +270,19 @@ export function AdminTenantDetailPage() {
           runAction(
             () => adminTenantService.restore(tenant.id, reason).then(() => undefined),
             "Đã khôi phục tenant"
+          )
+        }
+      />
+
+      <UpdateTenantQuotaModal
+        open={activeModal === "quota"}
+        tenant={tenant}
+        loading={submitting}
+        onCancel={closeModal}
+        onConfirm={(values) =>
+          runAction(
+            () => adminTenantService.updateQuota(tenant.id, values).then(() => undefined),
+            "Đã cập nhật Quota tenant thành công"
           )
         }
       />

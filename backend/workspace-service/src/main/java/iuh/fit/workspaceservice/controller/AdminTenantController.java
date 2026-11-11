@@ -2,6 +2,7 @@ package iuh.fit.workspaceservice.controller;
 
 import iuh.fit.workspaceservice.dto.request.ChangeTenantStatusRequest;
 import iuh.fit.workspaceservice.dto.request.RestoreTenantRequest;
+import iuh.fit.workspaceservice.dto.request.UpdateTenantQuotaRequest;
 import iuh.fit.workspaceservice.dto.response.AdminTenantDetailResponse;
 import iuh.fit.workspaceservice.dto.response.AdminTenantDiagnosticsResponse;
 import iuh.fit.workspaceservice.dto.response.AdminTenantResponse;
@@ -76,6 +77,16 @@ public class AdminTenantController {
             @RequestAttribute(TenantAdminAuthenticationFilter.ADMIN_ACTOR_ATTRIBUTE) AdminActor actor) {
         return ResponseEntity.ok(ApiResponse.success(
                 adminTenantService.changeStatus(tenantId, request.status(), request.reason(), actor)));
+    }
+
+    @PatchMapping("/{tenantId}/quota")
+    public ResponseEntity<ApiResponse<AdminTenantResponse>> updateQuota(
+            @PathVariable String tenantId,
+            @RequestBody UpdateTenantQuotaRequest request,
+            @RequestAttribute(TenantAdminAuthenticationFilter.ADMIN_ACTOR_ATTRIBUTE) AdminActor actor) {
+        return ResponseEntity.ok(ApiResponse.success(
+                adminTenantService.updateQuota(tenantId, request.maxAgents(), request.maxChannels(),
+                        request.maxKbSizeMb(), request.activeMode(), request.reason(), actor)));
     }
 
     @DeleteMapping("/{tenantId}")
