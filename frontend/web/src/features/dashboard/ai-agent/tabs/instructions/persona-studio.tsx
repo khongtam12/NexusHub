@@ -26,22 +26,22 @@ export function PersonaStudio({
           </span>
           <div>
             <h2 className="text-[15px] font-bold text-[#F5F6F8] tracking-tight">
-              1. Identity & Tone of Voice (Persona)
+              1. How your AI should sound
             </h2>
             <p className="mt-0.5 text-xs text-[#8B93A1] leading-relaxed">
-              Define the identity, conversational tone, greeting style, and behavioral attitude of the agent
+              Choose the tone customers should hear in every reply.
             </p>
           </div>
         </div>
 
-        <span className="text-xs text-[#8B93A1]">{persona.length} / 250 characters</span>
+        <span className="text-xs text-[#8B93A1]">{persona.length} / 200 characters</span>
       </div>
 
       {/* Quick Persona Presets */}
       {editable && (
         <div>
           <label className="block text-xs font-semibold text-[#8B93A1] mb-2">
-            Suggested Persona Presets (Click to apply):
+            Start with a communication style
           </label>
           <div className="flex flex-wrap gap-2">
             {PERSONA_PRESETS.map((preset, idx) => (
@@ -73,8 +73,8 @@ export function PersonaStudio({
           disabled={!editable}
           onChange={(e) => onChangePersona(e.target.value)}
           rows={2}
-          maxLength={250}
-          placeholder="e.g. Dedicated customer support assistant, friendly, professional, empathetic, and clear..."
+          maxLength={200}
+          placeholder="For example: Friendly, clear, patient, and concise customer support assistant."
           className="w-full rounded-lg border border-[#242A35] bg-[#0B0D12] p-3.5 text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2] disabled:opacity-60 resize-none leading-relaxed"
         />
       </div>

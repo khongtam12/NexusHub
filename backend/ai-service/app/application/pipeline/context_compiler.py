@@ -32,7 +32,6 @@ _TOKEN_RE = re.compile(r"\w+|[^\w\s]", flags=re.UNICODE)
 
 
 def estimate_tokens(text: str) -> int:
-    """Return a deterministic tokenizer-independent estimate for budgeting."""
 
     return len(_TOKEN_RE.findall(text))
 

@@ -254,12 +254,20 @@ async def list_golden_cases(
 
 @router.get("/golden-cases/summary", response_model=GoldenSuiteSummaryResponse)
 async def get_golden_suite_summary(
+    candidate_prompt_version_id: UUID | None = Query(
+        default=None,
+        description="Draft instruction revision currently being evaluated",
+    ),
     x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
     x_user_role: str | None = Header(default=None, alias="X-User-Role"),
 ):
     _require_tester(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
-    gate = await evaluation_release_gate.status(tenant_id, await _bot_id(tenant_id))
+    gate = await evaluation_release_gate.status(
+        tenant_id,
+        await _bot_id(tenant_id),
+        candidate_prompt_version_id=candidate_prompt_version_id,
+    )
     return GoldenSuiteSummaryResponse(
         total=gate["total"], draft=gate["draft"], approved=gate["approved"],
         suiteReady=gate["suite_ready"], releaseReady=gate["release_ready"],

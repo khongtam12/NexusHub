@@ -66,6 +66,8 @@ export function AIAgentPageFeature({
   const [globalEnabled, setGlobalEnabled] = useState(true);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [releaseModalOpen, setReleaseModalOpen] = useState(false);
+  const [instructionsDirty, setInstructionsDirty] = useState(false);
+  const [testPromptVersionId, setTestPromptVersionId] = useState<string | undefined>();
 
   // Business Data States
   const [sourceSummary, setSourceSummary] = useState<SourcePageResponse | null>(null);
@@ -225,7 +227,14 @@ export function AIAgentPageFeature({
     if (tab === "quality" && !canViewQuality) return;
     if (["instructions", "attributes", "policies", "handoff", "workflows", "test", "settings"].includes(tab)
         && !canManageAgent) return;
+    if (activeTab === "instructions" && tab !== "instructions" && instructionsDirty
+        && !window.confirm("You have unsaved instruction changes. Leave without saving?")) return;
     setActiveTab(tab);
+  };
+
+  const openInstructionTest = (promptVersionId?: string) => {
+    setTestPromptVersionId(promptVersionId);
+    selectTab("test");
   };
 
   return (
@@ -278,7 +287,10 @@ export function AIAgentPageFeature({
           )}
 
           {activeTab === "instructions" && (
-            <InstructionsView onOpenTestLab={() => selectTab("test")} />
+            <InstructionsView
+              onOpenTestLab={openInstructionTest}
+              onDirtyChange={setInstructionsDirty}
+            />
           )}
 
           {activeTab === "policies" && (
@@ -294,6 +306,7 @@ export function AIAgentPageFeature({
           {activeTab === "test" && (
             <TestLabView
               initialRunId={initialTestRunId}
+              initialPromptVersionId={testPromptVersionId}
               onOpenKnowledge={() => selectTab("knowledge")}
               onOpenPolicies={() => selectTab("policies")}
               onOpenInstructions={() => selectTab("instructions")}
