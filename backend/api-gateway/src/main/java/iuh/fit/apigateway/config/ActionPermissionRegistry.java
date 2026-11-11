@@ -109,6 +109,7 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/conversations/{id}/ticket", "inbox:reply_conversations"),
             rule(HttpMethod.PUT, "/api/v1/tickets/{id}/type", "inbox:change_ticket_type"),
             rule(HttpMethod.PATCH, "/api/v1/tickets/{id}", "inbox:reply_conversations"),
+            rule(HttpMethod.DELETE, "/api/v1/tickets/{id}", "inbox:delete_tickets"),
             rule(HttpMethod.GET, "/api/v1/tickets", "inbox:view_service_queue"),
 
             rule(HttpMethod.GET, "/api/v1/outbound/campaigns/{id}/recipients.csv", "outbound:export_data"),
