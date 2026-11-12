@@ -5,6 +5,7 @@ import iuh.fit.channelservice.exception.ChannelNotFoundException;
 import iuh.fit.channelservice.exception.TelegramApiException;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.service.ChannelService;
+import iuh.fit.channelservice.service.TelegramBrandSyncService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
@@ -35,7 +36,7 @@ class ChannelControllerAdviceTest {
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new ChannelController(channelService))
+        mvc = MockMvcBuilders.standaloneSetup(new ChannelController(channelService, mock(TelegramBrandSyncService.class)))
                 .setControllerAdvice(new ChannelControllerAdvice())
                 .build();
     }

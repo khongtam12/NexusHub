@@ -45,6 +45,7 @@ public class TelegramApiClient {
     public static final List<String> ALLOWED_UPDATES = List.of(UPDATE_MESSAGE, UPDATE_MESSAGE_REACTION);
 
     private static final int DEFAULT_FILE_READ_TIMEOUT_MS = 60000;
+    private static final String PROFILE_PHOTO_PART = "brand_logo";
 
     private final RestClient restClient;
     private final RestClient fileRestClient;
@@ -152,6 +153,26 @@ public class TelegramApiClient {
                 : List.of(Map.of("type", "emoji", "emoji", emojiOrNull)));
         call(botToken, "setMessageReaction", body, new ParameterizedTypeReference<TelegramApiResponse<Boolean>>() {
         });
+    }
+
+    public void setMyName(String botToken, String name) {
+        call(botToken, "setMyName", Map.of("name", name == null ? "" : name),
+                new ParameterizedTypeReference<TelegramApiResponse<Boolean>>() {
+                });
+    }
+
+    public void setMyProfilePhoto(String botToken, byte[] jpegBytes) {
+        MultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
+        parts.add("photo", "{\"type\":\"static\",\"photo\":\"attach://" + PROFILE_PHOTO_PART + "\"}");
+        HttpHeaders fileHeaders = new HttpHeaders();
+        fileHeaders.setContentType(MediaType.IMAGE_JPEG);
+        fileHeaders.setContentDisposition(ContentDisposition.formData()
+                .name(PROFILE_PHOTO_PART).filename(PROFILE_PHOTO_PART + ".jpg").build());
+        parts.add(PROFILE_PHOTO_PART, new HttpEntity<>(
+                new NamedByteArrayResource(jpegBytes, PROFILE_PHOTO_PART + ".jpg"), fileHeaders));
+        execute(fileRestClient, botToken, "setMyProfilePhoto", MediaType.MULTIPART_FORM_DATA, parts,
+                new ParameterizedTypeReference<TelegramApiResponse<Boolean>>() {
+                });
     }
 
     public TelegramFileInfo getFile(String botToken, String fileId) {

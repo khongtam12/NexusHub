@@ -127,15 +127,6 @@ export function ChatHeader({
         >
           ⋮
         </button>
-
-        <button
-          type="button"
-          disabled
-          title="Close chat is coming soon"
-          className="ml-2 rounded-lg bg-white/40 px-3.5 py-1 text-xs font-bold text-slate-900 shadow-sm cursor-not-allowed"
-        >
-          Close Chat
-        </button>
       </div>
     </div>
   );

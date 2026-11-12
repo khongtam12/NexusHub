@@ -86,7 +86,7 @@ function TicketTypeDialog({ ticketType, onClose, onSaved }: TicketTypeModalProps
       cancelText="Huỷ"
       confirmLoading={submitting}
       width={720}
-      maskClosable={false}
+      mask={{ closable: false }}
     >
       <Form
         form={form}

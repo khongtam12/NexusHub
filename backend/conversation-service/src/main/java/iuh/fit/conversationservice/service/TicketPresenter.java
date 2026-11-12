@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,5 +66,11 @@ public class TicketPresenter {
     public void publish(Ticket ticket) {
         realtimeOutbox.publishConversationUpdated(ticket.getTenantId(), ticket.getConversationId(), EVENT_NAME,
                 Map.of("ticket", toResponse(ticket)));
+    }
+
+    public void publishDeleted(Ticket ticket) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("ticket", null);
+        realtimeOutbox.publishConversationUpdated(ticket.getTenantId(), ticket.getConversationId(), EVENT_NAME, data);
     }
 }

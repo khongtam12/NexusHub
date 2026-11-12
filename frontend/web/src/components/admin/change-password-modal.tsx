@@ -9,7 +9,7 @@ interface ChangePasswordModalProps {
 
 export function ChangePasswordModal({ onClose }: ChangePasswordModalProps) {
   return (
-    <Modal open title="Change password" onCancel={onClose} footer={null} maskClosable={false}>
+    <Modal open title="Change password" onCancel={onClose} footer={null} mask={{ closable: false }}>
       <ChangePasswordForm
         onCancel={onClose}
         onChanged={() => {

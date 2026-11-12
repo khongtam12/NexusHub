@@ -91,7 +91,8 @@ class SlaService {
   /** null nếu hội thoại chưa từng được gắn SLA. */
   async getConversationSla(conversationId: string): Promise<ConversationSla | null> {
     const response = await apiClient.get(`/conversations/${encodeURIComponent(conversationId)}/sla`);
-    return unwrap<ConversationSla | null>(response.data) ?? null;
+    const sla = unwrap<ConversationSla | null>(response.data);
+    return sla && Array.isArray(sla.targets) ? sla : null;
   }
 
   /** Gỡ SLA khỏi hội thoại (quyền inbox:remove_sla). */

@@ -10,6 +10,7 @@ import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { usePermissions } from "@/hooks/use-permissions";
 import { getChannelMeta } from "@/features/dashboard/inbox/utils/channel-meta";
 import { brandService, type BrandResponse } from "@/services/brand.service";
+import { ApiError } from "@/services/api";
 import { channelService, type ChannelResponse } from "@/services/channel.service";
 import { storageService } from "@/services/storage.service";
 
@@ -107,6 +108,7 @@ function BrandSettingsContent() {
   const [isLoading, setIsLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
   const [editing, setEditing] = useState<BrandResponse | "new" | null>(null);
+  const [syncingChannelId, setSyncingChannelId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!tenantId) return;
@@ -156,6 +158,29 @@ function BrandSettingsContent() {
     } catch (err) {
       console.error("Failed to assign brand", err);
       toast.error("Failed to assign brand");
+    }
+  };
+
+  const handleTelegramSync = async (channel: ChannelResponse) => {
+    try {
+      setSyncingChannelId(channel.id);
+      const result = await channelService.syncTelegramBrand(channel.id);
+      if (result.errors.length === 0) {
+        toast.success(
+          result.photoSkippedReason === "NO_LOGO"
+            ? `Bot name updated to "${result.brandName}". The brand has no logo, so the photo was kept.`
+            : `Bot name and photo updated from brand "${result.brandName}"`
+        );
+      } else if (result.nameUpdated || result.photoUpdated) {
+        toast.warning(`Partly synced: ${result.errors.join(" ")}`);
+      } else {
+        toast.error(result.errors.join(" "));
+      }
+    } catch (err) {
+      console.error("Failed to sync brand to Telegram", err);
+      toast.error(err instanceof ApiError && err.message ? err.message : "Failed to sync brand to Telegram");
+    } finally {
+      setSyncingChannelId(null);
     }
   };
 
@@ -316,6 +341,7 @@ function BrandSettingsContent() {
             <div className="divide-y divide-white/5">
               {channels.map((channel) => {
                 const meta = getChannelMeta(channel.channelType);
+                const assignedBrand = brands.find((brand) => brand.id === channelBrandId(channel));
                 return (
                   <div key={channel.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
                     <div className="min-w-0">
@@ -325,15 +351,30 @@ function BrandSettingsContent() {
                       </span>
                     </div>
 
-                    <div className="w-full sm:w-64 shrink-0">
-                      <Select
-                        className="w-full"
-                        disabled={!canEdit}
-                        value={channelBrandId(channel)}
-                        options={brandOptions}
-                        onChange={(brandId) => handleAssign(channel, brandId)}
-                        placeholder="Select brand..."
-                      />
+                    <div className="flex w-full sm:w-auto shrink-0 items-center gap-2">
+                      {canEdit && channel.channelType === "TELEGRAM" && channel.isActive && assignedBrand && (
+                        <Popconfirm
+                          title="Sync brand to Telegram?"
+                          description={`The bot's name and profile photo will be replaced with the name and logo of "${assignedBrand.name}". Every customer chatting with this bot will see the change.`}
+                          onConfirm={() => handleTelegramSync(channel)}
+                          okText="Sync"
+                          cancelText="Cancel"
+                        >
+                          <Button size="small" loading={syncingChannelId === channel.id}>
+                            Sync to Telegram
+                          </Button>
+                        </Popconfirm>
+                      )}
+                      <div className="w-full sm:w-64">
+                        <Select
+                          className="w-full"
+                          disabled={!canEdit}
+                          value={channelBrandId(channel)}
+                          options={brandOptions}
+                          onChange={(brandId) => handleAssign(channel, brandId)}
+                          placeholder="Select brand..."
+                        />
+                      </div>
                     </div>
                   </div>
                 );

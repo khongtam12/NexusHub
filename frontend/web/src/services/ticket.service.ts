@@ -134,7 +134,8 @@ class TicketService {
 
   async getConversationTicket(conversationId: string): Promise<Ticket | null> {
     const response = await apiClient.get(`/conversations/${encodeURIComponent(conversationId)}/ticket`);
-    return unwrap<Ticket | null>(response.data) ?? null;
+    const ticket = unwrap<Ticket | null>(response.data);
+    return ticket && ticket.id ? ticket : null;
   }
 
   async createTicket(conversationId: string, payload: CreateTicketPayload): Promise<Ticket> {
@@ -145,6 +146,10 @@ class TicketService {
   async updateTicket(ticketId: string, payload: UpdateTicketPayload): Promise<Ticket> {
     const response = await apiClient.patch(`/tickets/${encodeURIComponent(ticketId)}`, payload);
     return unwrap<Ticket>(response.data);
+  }
+
+  async deleteTicket(ticketId: string): Promise<void> {
+    await apiClient.delete(`/tickets/${encodeURIComponent(ticketId)}`);
   }
 
   async changeTicketType(ticketId: string, typeId: string): Promise<Ticket> {

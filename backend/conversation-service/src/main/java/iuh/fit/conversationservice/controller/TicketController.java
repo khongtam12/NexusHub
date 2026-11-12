@@ -47,6 +47,14 @@ public class TicketController {
         return ApiResponse.success(ticketService.update(tenantId, userId, id, request));
     }
 
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id) {
+        ticketService.delete(tenantId, id);
+        return ApiResponse.noContent();
+    }
+
     @PutMapping("/{id}/type")
     public ApiResponse<TicketResponse> changeType(
             @RequestHeader(TENANT_HEADER) String tenantId,
