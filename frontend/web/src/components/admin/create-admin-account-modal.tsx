@@ -92,7 +92,7 @@ export function CreateAdminAccountModal({ onClose, onViewDetail }: CreateAdminAc
         open
         title="Đã tạo tài khoản vận hành"
         onCancel={close}
-        maskClosable={false}
+        mask={{ closable: false }}
         footer={[
           <Button key="detail" onClick={() => { const id = created.id; close(); onViewDetail(id); }}>
             Xem chi tiết
@@ -131,7 +131,7 @@ export function CreateAdminAccountModal({ onClose, onViewDetail }: CreateAdminAc
       okText="Tạo tài khoản"
       okButtonProps={{ danger: selectedRole === "SUPER_ADMIN" }}
       cancelText="Huỷ"
-      maskClosable={false}
+      mask={{ closable: false }}
       destroyOnHidden
     >
       <Form<FormValues>

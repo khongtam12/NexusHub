@@ -105,7 +105,7 @@ function CreateTicketDialog({ conversationId, suggestedTitle, onClose, onCreated
       okButtonProps={{ disabled: noTypes }}
       confirmLoading={submitting}
       width={560}
-      maskClosable={false}
+      mask={{ closable: false }}
     >
       {noTypes ? (
         <Alert

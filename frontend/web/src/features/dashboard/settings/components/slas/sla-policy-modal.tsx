@@ -136,7 +136,7 @@ function SlaPolicyDialog({ policy, policies, teamInboxes, onClose, onSaved }: Sl
       cancelText="Huỷ"
       confirmLoading={submitting}
       width={640}
-      maskClosable={false}
+      mask={{ closable: false }}
     >
       <Form
         form={form}

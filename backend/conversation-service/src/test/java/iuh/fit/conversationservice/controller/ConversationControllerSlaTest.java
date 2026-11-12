@@ -6,11 +6,16 @@ import iuh.fit.conversationservice.exception.ErrorCode;
 import iuh.fit.conversationservice.model.InboxChannelView;
 import iuh.fit.conversationservice.outbound.service.CampaignNameResolver;
 import iuh.fit.conversationservice.service.*;
+import iuh.fit.conversationservice.dto.request.UpdateConversationStatusRequest;
+import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
+import iuh.fit.conversationservice.model.Conversation;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
+import org.springframework.http.MediaType;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -21,6 +26,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -152,5 +158,29 @@ class ConversationControllerSlaTest {
                 .andExpect(status().isOk());
 
         verify(slaSummaryService).attach(page);
+    }
+    @Test
+    void statusUpdateRetriesOnConcurrentModification() throws Exception {
+        when(conversationService.updateStatus(eq("c-1"), any(UpdateConversationStatusRequest.class)))
+                .thenThrow(new ObjectOptimisticLockingFailureException(Conversation.class, "c-1"))
+                .thenReturn(new ConversationDetailResponse());
+
+        mvc.perform(patch("/api/v1/conversations/c-1/status").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"toStatus\":\"RESOLVED\",\"trigger\":\"AGENT_RESOLVE\"}"))
+                .andExpect(status().isOk());
+
+        verify(conversationService, times(2)).updateStatus(eq("c-1"), any(UpdateConversationStatusRequest.class));
+    }
+
+    @Test
+    void statusUpdateGivesUpAfterThreeConflicts() throws Exception {
+        when(conversationService.updateStatus(eq("c-1"), any(UpdateConversationStatusRequest.class)))
+                .thenThrow(new ObjectOptimisticLockingFailureException(Conversation.class, "c-1"));
+
+        mvc.perform(patch("/api/v1/conversations/c-1/status").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"toStatus\":\"RESOLVED\",\"trigger\":\"AGENT_RESOLVE\"}"))
+                .andExpect(jsonPath("$.status").value(ErrorCode.CONVERSATION_STATE_OUTDATED.getCode()));
+
+        verify(conversationService, times(3)).updateStatus(eq("c-1"), any(UpdateConversationStatusRequest.class));
     }
 }

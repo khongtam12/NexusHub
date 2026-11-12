@@ -97,7 +97,7 @@ function MacroEditorDialog({ visibility, macro, teamInboxes, onClose, onSaved }:
       confirmLoading={submitting}
       okButtonProps={{ disabled: !variablesLoaded }}
       width={640}
-      maskClosable={false}
+      mask={{ closable: false }}
     >
       <Form
         form={form}

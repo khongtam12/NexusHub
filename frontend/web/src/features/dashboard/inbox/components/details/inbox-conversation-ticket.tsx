@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button, Form, Input, Select } from "antd";
+import { Button, Form, Input, Popconfirm, Select } from "antd";
 import { CrmAntdProvider } from "@/components/providers/antd-provider";
 import { toast } from "@/components/ui/toast";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -24,7 +24,12 @@ import {
 } from "@/features/dashboard/tickets/utils/ticket-labels";
 import { CreateTicketModal } from "@/features/dashboard/tickets/components/create-ticket-modal";
 import { cleanFieldValues, TicketFieldInput } from "@/features/dashboard/tickets/components/ticket-field-input";
-import { dispatchTicketUpdated, TICKET_UPDATED_EVENT, type TicketUpdatedDetail } from "@/features/dashboard/tickets/events";
+import {
+  dispatchTicketDeleted,
+  dispatchTicketUpdated,
+  TICKET_UPDATED_EVENT,
+  type TicketUpdatedDetail,
+} from "@/features/dashboard/tickets/events";
 
 const STATUS_OPTIONS = (Object.keys(TICKET_STATUS_LABELS) as TicketStatus[]).map((value) => ({
   value,
@@ -60,6 +65,7 @@ export function InboxConversationTicket({ conversationId, suggestedTitle }: Inbo
   const { can } = usePermissions();
   const canEdit = can(PERMISSIONS.inbox.replyConversations);
   const canChangeType = can(PERMISSIONS.inbox.changeTicketType);
+  const canDelete = can(PERMISSIONS.inbox.deleteTickets);
 
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [types, setTypes] = useState<TicketType[]>([]);
@@ -104,6 +110,22 @@ export function InboxConversationTicket({ conversationId, suggestedTitle }: Inbo
     } catch (err) {
       showError(err, fallback);
       return false;
+    } finally {
+      setSavingKey(null);
+    }
+  };
+
+  const remove = async () => {
+    if (!ticket) return;
+    try {
+      setSavingKey("delete");
+      await ticketService.deleteTicket(ticket.id);
+      setTicket(null);
+      setEditing(false);
+      dispatchTicketDeleted(ticket.conversationId || conversationId);
+      toast.success(`Đã xoá ticket #${ticket.number}`);
+    } catch (err) {
+      showError(err, "Không xoá được ticket");
     } finally {
       setSavingKey(null);
     }
@@ -236,6 +258,23 @@ export function InboxConversationTicket({ conversationId, suggestedTitle }: Inbo
                 Sửa thông tin ticket
               </Button>
             )}
+          </div>
+        )}
+
+        {canDelete && !editing && (
+          <div className="border-t border-white/5 pt-2">
+            <Popconfirm
+              title={`Xoá ticket #${ticket.number}?`}
+              description="Hội thoại vẫn giữ nguyên. Ticket đã xoá không khôi phục được."
+              okText="Xoá"
+              cancelText="Huỷ"
+              okButtonProps={{ danger: true }}
+              onConfirm={remove}
+            >
+              <Button size="small" type="link" danger className="px-0" loading={savingKey === "delete"}>
+                Xoá ticket
+              </Button>
+            </Popconfirm>
           </div>
         )}
       </div>

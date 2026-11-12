@@ -142,6 +142,15 @@ public class TicketService {
     }
 
     @Transactional
+    public void delete(String tenantId, String ticketId) {
+        Ticket ticket = find(tenantId, ticketId);
+        ticketRepository.delete(ticket);
+        presenter.publishDeleted(ticket);
+        log.info("Deleted ticket #{} id={} conversationId={} tenantId={}",
+                ticket.getNumber(), ticket.getId(), ticket.getConversationId(), tenantId);
+    }
+
+    @Transactional
     public TicketResponse changeType(String tenantId, String userId, String ticketId, ChangeTicketTypeRequest request) {
         Ticket ticket = find(tenantId, ticketId);
         TicketType current = typeService.find(tenantId, ticket.getTypeId());

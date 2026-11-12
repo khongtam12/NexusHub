@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.connection.Message;
 import org.springframework.data.redis.connection.MessageListener;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Component;
 
@@ -28,6 +29,7 @@ import java.time.ZoneOffset;
 @Slf4j
 @Component
 public class RedisMessageSubscriber implements MessageListener {
+    private static final int MAX_SAVE_ATTEMPTS = 3;
     private final ConversationRepository conversationRepository;
     private final ObjectMapper objectMapper = new ObjectMapper()
             .registerModule(new JavaTimeModule());
@@ -71,41 +73,12 @@ public class RedisMessageSubscriber implements MessageListener {
 
                 // Chỉ cập nhật lastMessage nếu không phải ghi chú nội bộ
                 if (!Boolean.TRUE.equals(event.getIsInternal())) {
-                    conv.setLastMessageContent(resolveLastMessageContent(event));
-                    conv.setLastMessageSentAt(localTime);
-                    conv.setLastMessageSenderType(event.getSenderType());
-                    conv.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
-                    updateUnreadCount(conv, event);
-
-                    ConversationStatus previousStatus = conv.getStatus();
-                    String previousAssignedAgentId = conv.getAssignedAgentId();
-                    boolean selfAssigned = false;
-
-                    if ("AGENT".equals(event.getSenderType())
-                            && event.getSenderId() != null && !event.getSenderId().isBlank()
-                            && !event.getSenderId().startsWith("system:")
-                            && (conv.getAssignedAgentId() == null || conv.getAssignedAgentId().isBlank())) {
-                        boolean shouldSelfAssign = true;
-                        if (conv.getInbox() != null && conv.getInbox().getSelfAssignOnReply() != null) {
-                            System.out.println("selfAssignOnReply=" + conv.getInbox().getSelfAssignOnReply());
-                            shouldSelfAssign = conv.getInbox().getSelfAssignOnReply();
-                        }
-
-                        if (shouldSelfAssign) {
-                            conv.setAssignedAgentId(event.getSenderId());
-                            conv.setStatus(ConversationStatus.AGENT_HANDLED);
-                            selfAssigned = true;
-                            log.info("Self-assigned conversation {} to agent {} on reply",
-                                    conv.getId(), event.getSenderId());
-                        } else {
-                            log.info("Self-assign on reply disabled for conversation {}", conv.getId());
-                        }
-                    }
-
-                    Conversation saved = conversationRepository.save(conv);
-                    if (selfAssigned) {
+                    AppliedMessage applied = applyMessage(conv, event, localTime);
+                    Conversation saved = applied.saved();
+                    if (applied.selfAssigned()) {
                         try {
-                            transitionRecorder.record(saved, previousStatus, previousAssignedAgentId,
+                            transitionRecorder.record(saved, applied.previousStatus(),
+                                    applied.previousAssignedAgentId(),
                                     StateTrigger.AGENT_TAKE_OVER, "self_assign_on_reply");
                         } catch (Exception e) {
                             log.error("Failed to record self-assign transition for conversationId={}",
@@ -183,6 +156,55 @@ public class RedisMessageSubscriber implements MessageListener {
             log.error("Failed to process Redis message event", e);
         }
 
+    }
+
+    private record AppliedMessage(Conversation saved, ConversationStatus previousStatus,
+            String previousAssignedAgentId, boolean selfAssigned) {
+    }
+
+    private AppliedMessage applyMessage(Conversation initial, MessageCreatedEvent event, LocalDateTime localTime) {
+        Conversation conv = initial;
+        for (int attempt = 1;; attempt++) {
+            ConversationStatus previousStatus = conv.getStatus();
+            String previousAssignedAgentId = conv.getAssignedAgentId();
+
+            conv.setLastMessageContent(resolveLastMessageContent(event));
+            conv.setLastMessageSentAt(localTime);
+            conv.setLastMessageSenderType(event.getSenderType());
+            conv.setUpdatedAt(LocalDateTime.now(ZoneOffset.UTC));
+            updateUnreadCount(conv, event);
+            boolean selfAssigned = selfAssignOnReply(conv, event);
+
+            try {
+                return new AppliedMessage(conversationRepository.save(conv), previousStatus,
+                        previousAssignedAgentId, selfAssigned);
+            } catch (ObjectOptimisticLockingFailureException e) {
+                if (attempt >= MAX_SAVE_ATTEMPTS) {
+                    throw e;
+                }
+                log.info("Conversation {} changed while applying message, retrying (attempt {})",
+                        conv.getId(), attempt + 1);
+                conv = conversationRepository.findByIdWithInbox(conv.getId()).orElseThrow(() -> e);
+            }
+        }
+    }
+
+    private boolean selfAssignOnReply(Conversation conv, MessageCreatedEvent event) {
+        if (!"AGENT".equals(event.getSenderType())
+                || event.getSenderId() == null || event.getSenderId().isBlank()
+                || event.getSenderId().startsWith("system:")
+                || conv.getStatus() == ConversationStatus.RESOLVED
+                || (conv.getAssignedAgentId() != null && !conv.getAssignedAgentId().isBlank())) {
+            return false;
+        }
+        if (conv.getInbox() != null && Boolean.FALSE.equals(conv.getInbox().getSelfAssignOnReply())) {
+            log.info("Self-assign on reply disabled for conversation {}", conv.getId());
+            return false;
+        }
+        conv.setAssignedAgentId(event.getSenderId());
+        conv.setStatus(ConversationStatus.AGENT_HANDLED);
+        log.info("Self-assigned conversation {} to agent {} on reply", conv.getId(), event.getSenderId());
+        return true;
     }
 
     private void updateUnreadCount(Conversation conv, MessageCreatedEvent event) {

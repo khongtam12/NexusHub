@@ -234,6 +234,7 @@ export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
       { key: "inbox:remove_sla", label: "Can remove SLA from conversations", category: "Conversations" },
       { key: "inbox:export_transcripts", label: "Can export conversation transcripts", category: "Conversations" },
       { key: "inbox:change_ticket_type", label: "Can change ticket type", category: "Conversations" },
+      { key: "inbox:delete_tickets", label: "Can delete tickets", category: "Conversations" },
       { key: "inbox:edit_notes", label: "Can edit notes", category: "Conversations" },
       { key: "inbox:manage_views", label: "Can manage Views", category: "Views" },
       { key: "inbox:workload_manage", label: "Can manage Balanced assignment and Workload management", category: "Workload Management" },

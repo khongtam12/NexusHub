@@ -190,6 +190,7 @@ public class PermissionRegistry {
                     new PermissionItemDto("inbox:remove_sla", "Can remove SLA from conversations", "Conversations", false),
                     new PermissionItemDto("inbox:export_transcripts", "Can export conversation transcripts", "Conversations", false),
                     new PermissionItemDto("inbox:change_ticket_type", "Can change ticket type", "Conversations", false),
+                    new PermissionItemDto("inbox:delete_tickets", "Can delete tickets", "Conversations", false),
                     new PermissionItemDto("inbox:edit_notes", "Can edit notes", "Conversations", false),
 
                     // Category: Views

@@ -19,6 +19,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.data.redis.connection.Message;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -32,6 +33,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -194,5 +196,36 @@ class RedisMessageSubscriberTransitionTest {
 
         verify(metricsService).onMessage("conv-1", "AGENT", "agent-1",
                 LocalDateTime.of(2026, 10, 11, 3, 0));
+    }
+    @Test
+    void agentReplyDoesNotReopenResolvedConversation() {
+        Conversation conversation = conversation(null, true);
+        conversation.setStatus(ConversationStatus.RESOLVED);
+
+        subscriber.onMessage(agentReply(), null);
+
+        assertThat(conversation.getStatus()).isEqualTo(ConversationStatus.RESOLVED);
+        assertThat(conversation.getAssignedAgentId()).isNull();
+        verify(transitionRecorder, never()).record(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void retriesWithFreshConversationWhenStatusChangedConcurrently() {
+        Conversation stale = Conversation.builder().id("conv-1").status(ConversationStatus.AGENT_HANDLED)
+                .assignedAgentId("agent-1").unreadCount(0).build();
+        Conversation fresh = Conversation.builder().id("conv-1").status(ConversationStatus.RESOLVED)
+                .assignedAgentId("agent-1").unreadCount(0).build();
+        when(conversationRepository.findByIdWithInbox("conv-1"))
+                .thenReturn(Optional.of(stale), Optional.of(fresh));
+        when(conversationRepository.save(same(stale)))
+                .thenThrow(new ObjectOptimisticLockingFailureException(Conversation.class, "conv-1"));
+        when(conversationRepository.save(same(fresh))).thenReturn(fresh);
+
+        subscriber.onMessage(agentReply(), null);
+
+        assertThat(fresh.getStatus()).isEqualTo(ConversationStatus.RESOLVED);
+        assertThat(fresh.getLastMessageContent()).isEqualTo("hello");
+        verify(conversationRepository, times(2)).findByIdWithInbox("conv-1");
+        verify(slaClockService).onMessage(same(fresh), eq("AGENT"), eq("agent-1"), any());
     }
 }

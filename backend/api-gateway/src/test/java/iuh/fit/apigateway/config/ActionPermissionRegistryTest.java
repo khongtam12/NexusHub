@@ -94,6 +94,7 @@ class ActionPermissionRegistryTest {
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/c-1/ticket")).isEmpty();
         assertThat(registry.requiredPermission(HttpMethod.PATCH, "/api/v1/tickets/k-1")).contains("inbox:reply_conversations");
         assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/tickets/k-1/type")).contains("inbox:change_ticket_type");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/tickets/k-1")).contains("inbox:delete_tickets");
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/tickets")).contains("inbox:view_service_queue");
     }
 

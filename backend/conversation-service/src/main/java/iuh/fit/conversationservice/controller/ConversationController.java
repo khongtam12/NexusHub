@@ -20,6 +20,7 @@ import iuh.fit.conversationservice.exception.AppException;
 import iuh.fit.conversationservice.exception.ErrorCode;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -27,6 +28,7 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/conversations")
 public class ConversationController {
+    private static final int STATUS_UPDATE_MAX_ATTEMPTS = 3;
     private final ConversationService conversationService;
     private final EmailReplyService emailReplyService;
     private final AgentStatusService agentStatusService;
@@ -88,7 +90,15 @@ public class ConversationController {
     public ApiResponse<ConversationDetailResponse> updateStatus(
             @PathVariable String id,
             @RequestBody UpdateConversationStatusRequest rq) {
-        return ApiResponse.success(conversationService.updateStatus(id, rq));
+        for (int attempt = 1;; attempt++) {
+            try {
+                return ApiResponse.success(conversationService.updateStatus(id, rq));
+            } catch (ObjectOptimisticLockingFailureException e) {
+                if (attempt >= STATUS_UPDATE_MAX_ATTEMPTS) {
+                    throw e;
+                }
+            }
+        }
     }
 
     @PutMapping("/{id}/read")
