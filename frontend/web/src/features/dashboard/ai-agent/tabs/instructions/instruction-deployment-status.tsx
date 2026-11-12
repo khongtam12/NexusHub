@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, CheckCircle2, Circle, CircleAlert, Radio, Save } from "lucide-react";
+import { ArrowRight, CheckCircle2, Circle, CircleAlert, FlaskConical, Radio, Save } from "lucide-react";
 import type { PromptReleaseEvidence, PromptVersion } from "@/services/fin-ai-test-lab.service";
 
 interface Props {
@@ -16,54 +16,24 @@ interface Props {
 
 function businessMessage(message: string) {
   const value = message.toLowerCase();
-  if (value.includes("owner-approved") || value.includes("baseline is required")) return "An Owner must approve a successful test as the current quality standard.";
-  if (value.includes("critical")) return "Every Must-pass customer scenario must pass.";
-  if (value.includes("quality pass rate")) return "More Standard questions must pass to reach the answer-quality target.";
-  if (value.includes("case set changed")) return "The saved-question set changed. Test the current set and approve its new quality standard.";
-  if (value.includes("changed after the latest evaluation")) return "Guidance or supporting content changed after the test. Test this exact draft again.";
-  if (value.includes("recall")) return "The AI found fewer expected sources than the approved quality standard.";
-  if (value.includes("mrr")) return "Expected sources appeared later in search results than the approved quality standard.";
-  if (value.includes("ndcg")) return "Expected sources were ranked lower than the approved quality standard.";
+  if (value.includes("owner-approved") || value.includes("baseline is required")) return "The latest test has not been approved as the current quality standard.";
+  if (value.includes("critical")) return "A Must-pass customer scenario needs attention.";
+  if (value.includes("quality pass rate")) return "Some saved questions did not reach the answer-quality target.";
+  if (value.includes("case set changed")) return "The saved-question set changed after the last quality standard was approved.";
+  if (value.includes("changed after the latest evaluation")) return "Guidance or supporting content changed after the latest test.";
+  if (value.includes("recall")) return "The AI found fewer expected sources than in the approved quality standard.";
+  if (value.includes("mrr")) return "Expected sources appeared later in search results than before.";
+  if (value.includes("ndcg")) return "Expected sources were ranked lower than before.";
   if (value.includes("quality pass rate regressed")) return "Answer quality dropped below the approved quality standard.";
   if (value.includes("absolute golden suite")) return "At least one required saved-question check failed.";
   if (value.includes("regression")) return "The latest result is below the approved quality standard.";
   return message;
 }
 
-function Step({ number, title, detail, complete, active }: {
-  number: number;
-  title: string;
-  detail: string;
-  complete: boolean;
-  active: boolean;
-}) {
-  return (
-    <div className={`min-w-0 rounded-lg border px-3 py-3 ${complete ? "border-emerald-500/25 bg-emerald-500/[0.06]" : active ? "border-amber-500/30 bg-amber-500/[0.06]" : "border-[#2A3140] bg-[#0D1118]"}`}>
-      <div className="flex items-start gap-2.5">
-        <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${complete ? "bg-emerald-500/15 text-emerald-300" : active ? "bg-amber-500/15 text-amber-300" : "bg-[#242A35] text-[#8B93A1]"}`}>
-          {complete ? <Check className="h-3 w-3" /> : number}
-        </span>
-        <div className="min-w-0">
-          <p className={`text-xs font-semibold ${complete ? "text-emerald-300" : active ? "text-amber-200" : "text-[#B5BBC5]"}`}>{title}</p>
-          <p className="mt-1 text-[10px] leading-4 text-[#8B93A1]">{detail}</p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function InstructionDeploymentStatus({ selected, live, dirty, evidence, evidenceLoading, onSave, onTest, onCompare }: Props) {
   const editingDraft = !selected || selected.status === "DRAFT";
-  const draftSaved = Boolean(selected?.status === "DRAFT" && !dirty);
   const hasExactTest = Boolean(evidence?.latest_run_id);
   const ready = Boolean(evidence?.ready);
-  const testDetail = evidenceLoading
-    ? "Checking the latest saved-question result…"
-    : !hasExactTest
-      ? "Open Saved test questions and run all Ready questions with this draft selected."
-      : ready
-        ? `${evidence?.last_run_passed ?? 0}/${evidence?.last_run_total ?? 0} questions passed all release checks.`
-        : `${evidence?.last_run_passed ?? 0}/${evidence?.last_run_total ?? 0} questions passed, but additional release checks need attention.`;
 
   return (
     <section className="rounded-xl border border-[#2A3140] bg-[#11151D] p-4">
@@ -76,29 +46,33 @@ export function InstructionDeploymentStatus({ selected, live, dirty, evidence, e
         <div className="flex flex-wrap gap-2">
           {live && selected?.id !== live.id && <button type="button" onClick={onCompare} className="rounded-lg border border-[#343D4C] px-3 py-2 text-xs font-semibold text-[#DCE6F2] hover:bg-[#191E28]">Compare with live</button>}
           {editingDraft && dirty && <button type="button" onClick={onSave} className="rounded-lg bg-[#DCE6F2] px-3 py-2 text-xs font-semibold text-[#0B0D12] hover:bg-white">Save this draft</button>}
-          {selected?.status === "DRAFT" && !dirty && !ready && <button type="button" onClick={onTest} className="inline-flex items-center gap-1.5 rounded-lg bg-[#DCE6F2] px-3 py-2 text-xs font-semibold text-[#0B0D12] hover:bg-white">{hasExactTest ? "Review test blockers" : "Test saved questions"}<ArrowRight className="h-3.5 w-3.5" /></button>}
+          {selected?.status === "DRAFT" && !dirty && <button type="button" onClick={onTest} className="inline-flex items-center gap-1.5 rounded-lg border border-[#343D4C] px-3 py-2 text-xs font-semibold text-[#DCE6F2] hover:bg-[#191E28]"><FlaskConical className="h-3.5 w-3.5" />Test in Sandbox</button>}
         </div>
       </div>
 
-      {editingDraft && (
-        <div className="mt-4 grid gap-2 border-t border-[#242A35] pt-4 md:grid-cols-3">
-          <Step number={1} title="Save the draft" detail={draftSaved ? `Draft v${selected?.version} is saved.` : "Save your instruction changes before testing."} complete={draftSaved} active={!draftSaved} />
-          <Step number={2} title="Test saved questions" detail={testDetail} complete={hasExactTest} active={draftSaved && !hasExactTest} />
-          <Step number={3} title="Publish for customers" detail={ready ? "All checks passed. This draft can be published." : "Available after the test and quality-standard checks pass."} complete={ready} active={hasExactTest && !ready} />
+      {selected?.status === "DRAFT" && !dirty && (
+        <div className={`mt-4 flex flex-col gap-3 border-t border-[#242A35] pt-4 sm:flex-row sm:items-start sm:justify-between ${ready ? "text-emerald-300" : "text-[#B5BBC5]"}`}>
+          <div className="flex min-w-0 gap-2.5">
+            {ready ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" /> : <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-[#8B93A1]" />}
+            <div>
+              <p className="text-xs font-semibold">{evidenceLoading ? "Checking the latest Sandbox result..." : ready ? `Sandbox check passed (${evidence?.last_run_passed ?? 0}/${evidence?.last_run_total ?? 0})` : hasExactTest ? "Sandbox results need review" : "Testing is recommended, not required"}</p>
+              <p className="mt-1 max-w-2xl text-[11px] leading-4 text-[#8B93A1]">{ready ? "This exact draft passed the saved customer questions. You can publish it for new replies." : hasExactTest ? "You can still publish this guidance. Review the Sandbox findings first if the change affects important customer conversations." : "Publish now for a small wording change, or test first when changing answer behavior, handoff guidance, or business procedures."}</p>
+            </div>
+          </div>
+          {!ready && <button type="button" onClick={onTest} className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#DCE6F2] hover:text-white">Review in Sandbox<ArrowRight className="h-3.5 w-3.5" /></button>}
         </div>
       )}
 
       {selected?.status === "DRAFT" && !dirty && evidence && !evidence.ready && evidence.violations.length > 0 && (
         <div className="mt-3 rounded-lg border border-amber-500/25 bg-amber-500/[0.06] p-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-amber-200"><CircleAlert className="h-4 w-4" />Why publishing is still blocked</div>
+          <div className="flex items-center gap-2 text-xs font-semibold text-amber-200"><CircleAlert className="h-4 w-4" />What the latest Sandbox check found</div>
           <ul className="mt-2 space-y-1.5 text-xs leading-5 text-[#C8CDD5]">
             {[...new Set(evidence.violations.map(businessMessage))].map((violation) => <li key={violation} className="flex gap-2"><Circle className="mt-1.5 h-2 w-2 shrink-0 fill-amber-400 text-amber-400" /><span>{violation}</span></li>)}
           </ul>
-          <button type="button" onClick={onTest} className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-200 hover:text-amber-100">Open Saved test questions to fix this<ArrowRight className="h-3.5 w-3.5" /></button>
+          <button type="button" onClick={onTest} className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-200 hover:text-amber-100">Review the test result<ArrowRight className="h-3.5 w-3.5" /></button>
         </div>
       )}
 
-      {ready && <div className="mt-3 flex items-center gap-2 border-t border-[#242A35] pt-3 text-xs font-semibold text-emerald-300"><CheckCircle2 className="h-4 w-4" />Tested and ready to publish</div>}
     </section>
   );
 }

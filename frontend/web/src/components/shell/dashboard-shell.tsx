@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { DashboardBanner } from "./dashboard/dashboard-banner";
 import { DashboardFrame } from "./dashboard/dashboard-frame";
 import { DashboardSidebar } from "./dashboard/dashboard-sidebar";
 import { TenantLockBanner } from "./dashboard/tenant-lock-banner";

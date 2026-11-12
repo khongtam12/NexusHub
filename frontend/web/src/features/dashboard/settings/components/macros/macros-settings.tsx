@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Empty, Input, Popconfirm, Select, Table, Tabs, Tag, Tooltip } from "antd";
-import { DeleteOutlined, EditOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, DeleteOutlined, EditOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import { CrmAntdProvider } from "@/components/providers/antd-provider";
 import { toast } from "@/components/ui/toast";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
@@ -26,6 +27,13 @@ interface MacroCapabilities {
 }
 
 export function MacrosSettings() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const returnConversationId = searchParams?.get("returnConversationId");
+  const returnUrl =
+    searchParams?.get("returnUrl") ||
+    (returnConversationId ? `/dashboard/inbox?conversationId=${encodeURIComponent(returnConversationId)}` : null);
+
   const tenantId = useActiveWorkspace();
   const { can } = usePermissions();
   const { variables } = useMacroVariables();
@@ -258,6 +266,28 @@ export function MacrosSettings() {
   return (
     <CrmAntdProvider>
       <div className="p-6">
+        {/* Chỉ để nút quay lại cuộc trò chuyện */}
+        {(returnConversationId || returnUrl) && (
+          <div className="mb-4">
+            <Button
+              type="default"
+              icon={<ArrowLeftOutlined />}
+              onClick={() => {
+                if (returnUrl) {
+                  router.push(returnUrl);
+                } else if (returnConversationId) {
+                  router.push(`/dashboard/inbox?conversationId=${encodeURIComponent(returnConversationId)}`);
+                } else {
+                  router.push("/dashboard/inbox");
+                }
+              }}
+              className="border-white/15 bg-white/5 text-slate-200 hover:!border-sky-500/50 hover:!text-sky-400 hover:!bg-white/10"
+            >
+              Quay lại cuộc trò chuyện
+            </Button>
+          </div>
+        )}
+
         <h2 className="mb-1 text-lg font-bold text-white">Macros</h2>
         <p className="mb-4 max-w-2xl text-sm text-slate-400">
           Câu trả lời soạn sẵn cho các tình huống lặp lại. Agent gõ <kbd className="rounded bg-white/10 px-1">/</kbd>{" "}

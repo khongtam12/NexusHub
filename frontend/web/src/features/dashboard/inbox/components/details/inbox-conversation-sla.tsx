@@ -7,7 +7,12 @@ import { toast } from "@/components/ui/toast";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
 import { ApiError } from "@/services/api";
-import { slaService, type ConversationSla, type ConversationSlaTarget } from "@/services/sla.service";
+import {
+  normalizeConversationSla,
+  slaService,
+  type ConversationSla,
+  type ConversationSlaTarget,
+} from "@/services/sla.service";
 import { useNow } from "@/features/dashboard/slas/hooks/use-now";
 import { SLA_UPDATED_EVENT, type SlaUpdatedDetail } from "@/features/dashboard/slas/events";
 import { formatCompactDuration, isOpenTarget, METRIC_LABEL, slaTone } from "@/features/dashboard/slas/utils/sla-state";
@@ -78,7 +83,9 @@ export function InboxConversationSla({ conversationId }: { conversationId: strin
 
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<SlaUpdatedDetail>).detail;
-      if (detail?.conversationId === conversationId) setSla(detail.sla);
+      if (detail?.conversationId === conversationId) {
+        setSla(normalizeConversationSla(detail.sla));
+      }
     };
     window.addEventListener(SLA_UPDATED_EVENT, handler);
     return () => {
@@ -104,7 +111,8 @@ export function InboxConversationSla({ conversationId }: { conversationId: strin
   if (loading) return <div className="text-[11px] text-slate-500">Đang tải SLA...</div>;
   if (!sla) return <div className="text-[11px] text-slate-500">Hội thoại không có SLA.</div>;
 
-  const targets = [...sla.targets].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
+  const targets = [...(Array.isArray(sla.targets) ? sla.targets : [])]
+    .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
   const hasOpen = targets.some(isOpenTarget);
 
   return (

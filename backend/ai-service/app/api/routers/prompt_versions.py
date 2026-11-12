@@ -97,18 +97,6 @@ async def publish_prompt_version(prompt_version_id: UUID, x_tenant_id: str | Non
             "message": "Fix the instruction checks before publishing.",
             "validation": validation,
         })
-    evidence = await evaluation_release_gate.status(
-        tenant_id,
-        bot_version_id,
-        candidate_prompt_version_id=prompt_version_id,
-    )
-    if not evidence["release_ready"]:
-        raise HTTPException(status_code=409, detail={
-            "code": "PROMPT_RELEASE_EVIDENCE_REQUIRED",
-            "message": "Test this saved draft in Test Lab and resolve the release checks before publishing.",
-            "violations": evidence["gate_violations"],
-            "snapshot_changes": evidence["snapshot_changes"],
-        })
     published = await prompt_store.publish(tenant_id, bot_version_id, prompt_version_id, _actor(x_user_id))
     if published is None:
         raise HTTPException(status_code=404, detail="Draft prompt version not found")

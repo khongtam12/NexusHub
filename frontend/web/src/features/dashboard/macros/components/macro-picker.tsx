@@ -1,6 +1,8 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useMemo, type CSSProperties } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import type { Macro, MacroAction } from "@/services/macro.service";
 import { renderBody } from "../utils/macro-tokens";
 
@@ -19,6 +21,8 @@ interface MacroPickerProps {
   describeAction?: (action: MacroAction) => string;
   className?: string;
   style?: CSSProperties;
+  /** ID cuộc trò chuyện hiện tại để có nút quay lại từ trang quản lý macro. */
+  conversationId?: string | null;
 }
 
 /** Danh sách macro hiện khi agent gõ "/" trong ô soạn tin. */
@@ -33,7 +37,23 @@ export function MacroPicker({
   describeAction,
   className = "",
   style,
+  conversationId,
 }: MacroPickerProps) {
+  const searchParams = useSearchParams();
+  const currentConvId = conversationId ?? searchParams?.get("conversationId");
+
+  const manageHref = useMemo(() => {
+    const params = new URLSearchParams();
+    params.set("tab", "macros");
+    if (currentConvId) {
+      params.set("returnConversationId", currentConvId);
+      params.set("returnUrl", `/dashboard/inbox?conversationId=${encodeURIComponent(currentConvId)}`);
+    } else if (typeof window !== "undefined") {
+      params.set("returnUrl", window.location.pathname + window.location.search);
+    }
+    return `/dashboard/settings?${params.toString()}`;
+  }, [currentConvId]);
+
   return (
     <div
       role="listbox"
@@ -47,14 +67,13 @@ export function MacroPicker({
         <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
           Macros{query ? `: ${query}` : ""}
         </span>
-        <a
-          href={MANAGE_MACROS_HREF}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-[11px] text-sky-400 hover:text-sky-300"
+        <Link
+          href={manageHref}
+          className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-400 transition hover:text-sky-300"
+          title="Chuyển đến trang cài đặt macro trong cùng trang"
         >
-          Quản lý macro
-        </a>
+          <span>Quản lý macro</span>
+        </Link>
       </div>
 
       <div className="max-h-72 overflow-y-auto no-scrollbar">

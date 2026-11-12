@@ -44,6 +44,7 @@ export function InstructionsView({ onOpenTestLab, onDirtyChange }: InstructionsV
   const [evidenceLoading, setEvidenceLoading] = useState(false);
   const [actors, setActors] = useState<Record<string, Teammate>>({});
   const [diffOpen, setDiffOpen] = useState(false);
+  const [publishConfirmationOpen, setPublishConfirmationOpen] = useState(false);
   const [cleanSnapshot, setCleanSnapshot] = useState<EditorSnapshot | null>(null);
   const [discardAction, setDiscardAction] = useState<(() => void) | null>(null);
 
@@ -162,7 +163,7 @@ export function InstructionsView({ onOpenTestLab, onDirtyChange }: InstructionsV
       const refreshed = await finAiTestLabService.listPromptVersions();
       setVersions(refreshed);
       applyVersion(version);
-      toast.success(`Draft v${version.version} saved. Test this revision before publishing.`);
+      toast.success(`Draft v${version.version} saved. You can test it in Sandbox or publish it now.`);
     } catch { toast.error("Could not save this draft. Owner or Admin access is required."); }
     finally { setSaving(false); }
   };
@@ -172,17 +173,18 @@ export function InstructionsView({ onOpenTestLab, onDirtyChange }: InstructionsV
     onOpenTestLab?.(selectedId);
   };
   const publish = async () => {
-    if (!selectedId || selected?.status !== "DRAFT" || !currentEvidence?.ready || !currentValidation?.valid || isDirty) return;
+    if (!selectedId || selected?.status !== "DRAFT" || !currentValidation?.valid || isDirty) return;
     setPublishing(true);
     try {
       const version = await finAiTestLabService.publishPrompt(selectedId);
       const refreshed = await finAiTestLabService.listPromptVersions();
       setVersions(refreshed);
       applyVersion(version);
+      setPublishConfirmationOpen(false);
       toast.success(`v${version.version} is now used for new customer replies.`);
     } catch (error) {
       const data = error instanceof ApiError ? error.data as { detail?: { message?: string } } : undefined;
-      toast.error(data?.detail?.message ?? "Publish was blocked. Test this saved draft and resolve the release checks.");
+      toast.error(data?.detail?.message ?? "Could not publish this guidance. Review the instruction checks and try again.");
     } finally { setPublishing(false); }
   };
   const executeRollback = async (version: PromptVersion) => {
@@ -200,16 +202,12 @@ export function InstructionsView({ onOpenTestLab, onDirtyChange }: InstructionsV
     afterDiscardConfirmation(() => { void executeRollback(version); });
   };
 
-  const canPublish = Boolean(selected?.status === "DRAFT" && !isDirty && currentValidation?.valid && currentEvidence?.ready);
+  const canPublish = Boolean(selected?.status === "DRAFT" && !isDirty && currentValidation?.valid);
   const publishBlockedReason = isDirty
-    ? "Step 1 of 3: Save these instruction changes first."
+    ? "Save these instruction changes before publishing."
     : !currentValidation?.valid
       ? "Fix the instruction checks shown above before continuing."
-      : !currentEvidence?.latest_run_id
-        ? "Step 2 of 3: Open Saved test questions and run all Ready questions with this draft."
-        : !currentEvidence?.ready
-          ? "The questions ran, but quality-standard checks still block publishing. Review the reasons in the checklist above."
-          : undefined;
+      : undefined;
   const actorFor = (version: PromptVersion) => actors[(version.status === "PUBLISHED" ? version.published_by : version.updated_by) || version.created_by];
   const combined = (p: string, i: string) => `Communication style\n${p}\n\nCustomer response guidance\n${i}`;
 
@@ -221,7 +219,7 @@ export function InstructionsView({ onOpenTestLab, onDirtyChange }: InstructionsV
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_310px]">
       <div className="space-y-5">
         <PersonaStudio persona={persona} editable={editable} onChangePersona={setPersona} />
-        <InstructionsEditor instructions={instructions} note={note} editable={editable} saving={saving} publishing={publishing} isDraft={selected?.status === "DRAFT"} dirty={isDirty} canPublish={canPublish} publishBlockedReason={publishBlockedReason} onChangeInstructions={setInstructions} onChangeNote={setNote} onSave={() => void save()} onTest={openTest} onPublish={() => void publish()} />
+        <InstructionsEditor instructions={instructions} note={note} editable={editable} saving={saving} publishing={publishing} isDraft={selected?.status === "DRAFT"} dirty={isDirty} canPublish={canPublish} publishBlockedReason={publishBlockedReason} onChangeInstructions={setInstructions} onChangeNote={setNote} onSave={() => void save()} onTest={openTest} onPublish={() => setPublishConfirmationOpen(true)} />
       </div>
       <VersionHistorySidebar title="Change history" versions={versions} selectedId={selectedId} loading={loading} rollingBackId={rollingBackId} onSelect={selectVersion} onRollback={handleRollback} renderSubtitle={(version) => <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#B5BBC5]">{version.note || "No change summary was provided."}</p>} renderExtraMeta={(version) => {
         const actor = actorFor(version);
@@ -230,6 +228,19 @@ export function InstructionsView({ onOpenTestLab, onDirtyChange }: InstructionsV
       }} />
     </div>
     <InstructionVersionDiff open={diffOpen} fromLabel={live ? `Customers using v${live.version}` : "No live version"} toLabel={selected ? `${selected.status === "DRAFT" ? "Draft" : "Version"} v${selected.version}` : "New draft"} before={live ? combined(live.persona, live.instructions) : ""} after={combined(persona, instructions)} onClose={() => setDiffOpen(false)} />
+    <ConfirmationModal
+      open={publishConfirmationOpen}
+      type={currentEvidence?.ready ? "success" : "warning"}
+      title={`Publish guidance v${selected?.version ?? ""}?`}
+      description={currentEvidence?.ready
+        ? "This exact draft passed the latest Sandbox check. New customer replies will use it as soon as it is published."
+        : "New customer replies will use this guidance immediately. This draft has not passed the latest Sandbox check, so testing it first is recommended for changes to answer behavior or business procedures."}
+      confirmText="Publish for customers"
+      cancelText="Keep editing"
+      loading={publishing}
+      onCancel={() => setPublishConfirmationOpen(false)}
+      onConfirm={() => void publish()}
+    />
     <ConfirmationModal
       open={Boolean(discardAction)}
       type="warning"
