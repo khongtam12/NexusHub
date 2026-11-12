@@ -6,6 +6,7 @@ import iuh.fit.workspaceservice.dto.response.AdminTenantMemberResponse;
 import iuh.fit.workspaceservice.dto.response.AdminTenantResponse;
 import iuh.fit.workspaceservice.dto.response.AdminTenantStatsResponse;
 import iuh.fit.workspaceservice.model.Tenant;
+import iuh.fit.workspaceservice.model.TenantMode;
 import iuh.fit.workspaceservice.model.TenantStatus;
 import iuh.fit.workspaceservice.repository.TenantRepository;
 import iuh.fit.workspaceservice.security.AdminActor;
@@ -121,6 +122,44 @@ public class AdminTenantService {
 
         cacheEvictor.evictAfterCommit(TenantCacheKeys.CONFIG_PREFIX + tenantId);
         cacheEvictor.evictAfterCommit(TenantCacheKeys.STATUS_PREFIX + tenantId);
+
+        return AdminTenantResponse.from(saved);
+    }
+
+    @Transactional
+    public AdminTenantResponse updateQuota(String tenantId, Integer maxAgents, Integer maxChannels,
+                                           Integer maxKbSizeMb, TenantMode activeMode, String reason, AdminActor actor) {
+        if (reason == null || reason.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "reason is required");
+        }
+
+        Tenant tenant = tenantRepository.findById(tenantId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tenant not found"));
+
+        String valueBefore = String.format("maxAgents=%s,maxChannels=%s,maxKbSizeMb=%s,activeMode=%s",
+                tenant.getMaxAgents(), tenant.getMaxChannels(), tenant.getMaxKbSizeMb(), tenant.getActiveMode());
+
+        if (maxAgents != null) {
+            tenant.setMaxAgents(maxAgents);
+        }
+        if (maxChannels != null) {
+            tenant.setMaxChannels(maxChannels);
+        }
+        if (maxKbSizeMb != null) {
+            tenant.setMaxKbSizeMb(maxKbSizeMb);
+        }
+        if (activeMode != null) {
+            tenant.setActiveMode(activeMode);
+        }
+
+        Tenant saved = tenantRepository.save(tenant);
+        String valueAfter = String.format("maxAgents=%s,maxChannels=%s,maxKbSizeMb=%s,activeMode=%s",
+                saved.getMaxAgents(), saved.getMaxChannels(), saved.getMaxKbSizeMb(), saved.getActiveMode());
+
+        auditRecorder.record(actor, TenantAdminAction.UPDATE_TENANT_QUOTA, tenantId,
+                valueBefore, valueAfter, reason);
+
+        cacheEvictor.evictAfterCommit(TenantCacheKeys.CONFIG_PREFIX + tenantId);
 
         return AdminTenantResponse.from(saved);
     }

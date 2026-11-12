@@ -6,6 +6,20 @@ import type {
   JudgeGateMode,
 } from "./fin-ai-test-lab.service";
 
+export interface TraceLookupItem {
+  turn_id: string;
+  trace_id: string;
+  tenant_id: string;
+  conversation_id: string;
+  inbound_message_id?: string;
+  outbound_message_id?: string;
+  input_text: string;
+  status: string;
+  coverage_status?: string;
+  started_at?: string;
+  duration_ms?: number;
+}
+
 const basePath = "/admin/fin-ai/evaluation";
 
 export const adminAiEvaluationService = {
@@ -44,6 +58,32 @@ export const adminAiEvaluationService = {
       `${basePath}/judge-enforcement/rollback`,
       { reason },
       { params: { tenantId } },
+    )).data;
+  },
+
+  async triggerKnowledgeResync(tenantId: string): Promise<{ status: string; result: any }> {
+    return (await apiClient.post<{ status: string; result: any }>(
+      `${basePath}/knowledge-resync`,
+      {},
+      { params: { tenantId } },
+    )).data;
+  },
+
+  async getTraceDetails(tenantId: string | undefined, traceId: string): Promise<any[]> {
+    return (await apiClient.get<any[]>(
+      `${basePath}/trace/${traceId}`,
+      { params: tenantId ? { tenantId } : {} },
+    )).data;
+  },
+
+  async lookupTraces(params: {
+    conversationId?: string;
+    messageId?: string;
+    tenantId?: string;
+  }): Promise<TraceLookupItem[]> {
+    return (await apiClient.get<TraceLookupItem[]>(
+      `${basePath}/traces/lookup`,
+      { params },
     )).data;
   },
 };

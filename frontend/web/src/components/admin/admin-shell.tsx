@@ -11,6 +11,10 @@ import {
   DashboardOutlined,
   ExperimentOutlined,
   KeyOutlined,
+  ApiOutlined,
+  ThunderboltOutlined,
+  HeartOutlined,
+  NotificationOutlined,
 } from "@ant-design/icons";
 import { ChangePasswordModal } from "@/components/admin/change-password-modal";
 import { authService } from "@/services/auth.service";
@@ -31,11 +35,19 @@ export function AdminShell({ children }: { children: ReactNode }) {
     ? "users"
     : pathname?.startsWith("/admin/tenants")
       ? "tenants"
-      : pathname?.startsWith("/admin/audit-logs")
-        ? "audit"
-        : pathname?.startsWith("/admin/ai-evaluation")
-          ? "ai-evaluation"
-        : "home";
+      : pathname?.startsWith("/admin/diagnostics")
+        ? "diagnostics"
+        : pathname?.startsWith("/admin/ai-ops")
+          ? "ai-ops"
+          : pathname?.startsWith("/admin/ai-evaluation")
+            ? "ai-evaluation"
+            : pathname?.startsWith("/admin/system-health")
+              ? "system-health"
+              : pathname?.startsWith("/admin/announcements")
+                ? "announcements"
+                : pathname?.startsWith("/admin/audit-logs")
+                  ? "audit"
+                  : "home";
 
   const handleLogout = async () => {
     await authService.logout();
@@ -78,10 +90,34 @@ export function AdminShell({ children }: { children: ReactNode }) {
               onClick: () => router.push("/admin/tenants"),
             },
             {
+              key: "diagnostics",
+              icon: <ApiOutlined />,
+              label: "Chẩn đoán kênh",
+              onClick: () => router.push("/admin/diagnostics"),
+            },
+            {
+              key: "ai-ops",
+              icon: <ThunderboltOutlined />,
+              label: "AI Operations",
+              onClick: () => router.push("/admin/ai-ops"),
+            },
+            {
               key: "ai-evaluation",
               icon: <ExperimentOutlined />,
               label: "AI Evaluation",
               onClick: () => router.push("/admin/ai-evaluation"),
+            },
+            {
+              key: "system-health",
+              icon: <HeartOutlined />,
+              label: "Sức khỏe Hệ thống",
+              onClick: () => router.push("/admin/system-health"),
+            },
+            {
+              key: "announcements",
+              icon: <NotificationOutlined />,
+              label: "Thông báo Hệ thống",
+              onClick: () => router.push("/admin/announcements"),
             },
             {
               key: "audit",
