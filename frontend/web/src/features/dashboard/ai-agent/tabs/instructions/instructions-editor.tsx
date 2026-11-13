@@ -69,7 +69,7 @@ export function InstructionsEditor({
               2. How your AI should help customers
             </h2>
             <p className="mt-0.5 text-xs text-[#8B93A1] leading-relaxed">
-              Explain what a good answer looks like, when to ask a follow-up question, and when to involve a teammate.
+              Add business-specific response habits. Platform safety, knowledge grounding, and published policies are already enforced separately.
             </p>
           </div>
         </div>
@@ -94,7 +94,7 @@ export function InstructionsEditor({
           disabled={!editable}
           onChange={(e) => onChangeInstructions(e.target.value)}
           rows={16}
-          placeholder="Describe how the AI should answer customers, use approved knowledge, handle uncertainty, and ask a teammate for help."
+          placeholder="For example: answer directly, explain technical topics with a short example, ask one follow-up question when order details are missing, and involve a teammate for account-specific decisions."
           className="w-full resize-y rounded-lg border border-[#242A35] bg-[#0B0D12] p-4 text-sm leading-6 text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none transition-colors duration-150 ease-out hover:border-[#343D4C] focus:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2] disabled:opacity-60"
         />
       </div>
@@ -119,8 +119,8 @@ export function InstructionsEditor({
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <div className="max-w-md text-xs leading-5 text-[#8B93A1]">
               {isDraft && !canPublish
-                ? (publishBlockedReason ?? "Complete the draft checklist above before publishing.")
-                : "This version is ready to make available to customers."}
+                ? (publishBlockedReason ?? "Save the draft and fix any instruction errors before publishing.")
+                : "You can publish now. Previewing important behavior in Sandbox is recommended but optional."}
             </div>
 
             <div className="flex items-center gap-2.5">
@@ -142,7 +142,7 @@ export function InstructionsEditor({
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[#343D4C] bg-[#141820] px-4 py-2 text-xs font-semibold text-[#F5F6F8] hover:bg-[#191E28]"
                 >
                   <FlaskConical className="h-3.5 w-3.5" />
-                  <span>Test changes</span>
+                  <span>Preview in Sandbox</span>
                 </button>
               )}
 

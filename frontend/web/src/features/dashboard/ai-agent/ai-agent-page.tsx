@@ -155,8 +155,16 @@ export function AIAgentPageFeature({
       setChannelModes(deployment.channel_modes);
       setGlobalEnabled(deployment.global_enabled);
       toast.success(`Fin AI is now ${deployment.mode.toLowerCase()}.`);
-    } catch {
-      toast.error("The deployment change was not saved.");
+    } catch (err: unknown) {
+      const anyErr = err as { response?: { data?: { detail?: string | { code?: string; detail?: string } } }; message?: string };
+      const detail = anyErr?.response?.data?.detail;
+      if (typeof detail === "object" && detail?.code === "PREFLIGHT_FAILED") {
+        toast.error("Không thể bật LIVE: AI chưa vượt qua các tiêu chí kiểm định an toàn (Release Gates). Vui lòng kiểm tra các tiêu chí phía trên.");
+      } else if (typeof detail === "string") {
+        toast.error(detail);
+      } else {
+        toast.error("The deployment change was not saved.");
+      }
     } finally {
       setDeploymentSaving(false);
     }

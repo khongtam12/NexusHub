@@ -142,6 +142,7 @@ export function useEditorMacroSlash(
             onSelect={insertMacro}
             onActiveChange={slash.setActiveIndex}
             describeAction={config.describeAction}
+            conversationId={config.conversationId}
           />,
           document.body,
         )

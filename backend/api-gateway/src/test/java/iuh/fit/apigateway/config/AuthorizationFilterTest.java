@@ -60,6 +60,18 @@ class AuthorizationFilterTest {
     }
 
     @Test
+    void websocketSkipsHttpPermissionLookupAfterSecurityAuthentication() {
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.get("/ws?userId=member-1&tenantId=tenant-1").build());
+
+        filter.filter(withPrincipal(exchange, "user-1", "SCOPE_USER"), chain).block();
+
+        assertThat(chainCalled).isTrue();
+        assertThat(exchange.getResponse().getStatusCode()).isNull();
+        verifyNoInteractions(redisTemplate);
+    }
+
+    @Test
     void platformAdminIsNotExemptFromTenantMembershipCheck() {
         cachedPermissions("{}");
         MockServerWebExchange exchange = MockServerWebExchange.from(

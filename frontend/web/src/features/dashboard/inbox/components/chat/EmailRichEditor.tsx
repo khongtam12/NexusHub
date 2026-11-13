@@ -77,6 +77,9 @@ export function EmailRichEditor({
       StarterKit.configure({
         // Disable built-in image node — we use ResizableImage instead
         heading: { levels: [1, 2, 3] },
+        // StarterKit v3 already includes Underline. Disable that copy because
+        // the editor registers the explicit Underline extension below.
+        underline: false,
       }),
       Underline,
       TextAlign.configure({ types: ["heading", "paragraph"] }),
@@ -127,7 +130,6 @@ export function EmailRichEditor({
 
 
   const insertImageFile = useCallback(
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (file: File) => {
       const uploadId = crypto.randomUUID();
       const src = URL.createObjectURL(file);

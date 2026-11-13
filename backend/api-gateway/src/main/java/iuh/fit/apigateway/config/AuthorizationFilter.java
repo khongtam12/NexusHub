@@ -176,6 +176,10 @@ public class AuthorizationFilter implements WebFilter {
             return chain.filter(exchange);
         }
 
+        if (path.equals("/ws") || path.startsWith("/ws/")) {
+            return chain.filter(exchange);
+        }
+
         String headerTenantId = exchange.getRequest().getHeaders().getFirst("X-Tenant-Id");
         String urlTenantId = resolveUrlTenantId(path);
 

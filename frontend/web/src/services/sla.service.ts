@@ -48,6 +48,21 @@ export interface ConversationSla {
   targets: ConversationSlaTarget[];
 }
 
+/**
+ * Keep the Inbox resilient to older SLA responses and realtime events that
+ * were created before `targets` became a required array.
+ */
+export function normalizeConversationSla(
+  value: ConversationSla | null | undefined,
+): ConversationSla | null {
+  if (!value || typeof value !== "object") return null;
+
+  return {
+    ...value,
+    targets: Array.isArray(value.targets) ? value.targets : [],
+  };
+}
+
 export interface SlaPolicyPayload {
   name: string;
   defaultPolicy: boolean;
@@ -91,14 +106,15 @@ class SlaService {
   /** null nếu hội thoại chưa từng được gắn SLA. */
   async getConversationSla(conversationId: string): Promise<ConversationSla | null> {
     const response = await apiClient.get(`/conversations/${encodeURIComponent(conversationId)}/sla`);
-    const sla = unwrap<ConversationSla | null>(response.data);
-    return sla && Array.isArray(sla.targets) ? sla : null;
+    return normalizeConversationSla(unwrap<ConversationSla | null>(response.data));
   }
 
   /** Gỡ SLA khỏi hội thoại (quyền inbox:remove_sla). */
   async removeConversationSla(conversationId: string): Promise<ConversationSla> {
     const response = await apiClient.delete(`/conversations/${encodeURIComponent(conversationId)}/sla`);
-    return unwrap<ConversationSla>(response.data);
+    const result = normalizeConversationSla(unwrap<ConversationSla>(response.data));
+    if (!result) throw new Error("The SLA response is empty");
+    return result;
   }
 }
 

@@ -395,6 +395,7 @@ export function MessageComposer({
               onSelect={insertMacro}
               onActiveChange={slash.setActiveIndex}
               describeAction={macro.describeAction}
+              conversationId={macro.conversationId}
             />
           )}
         </div>
