@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { membershipService } from "@/services/membership.service";
 import { ApiError } from "@/services/api";
 
-type Status = "loading" | "success" | "not_found" | "expired" | "already_used" | "user_not_found" | "unauthorized" | "error";
+type Status = "loading" | "success" | "not_found" | "expired" | "already_used" | "user_not_found" | "unauthorized" | "plan_limit" | "error";
 
 interface StatusConfig {
     title: string;
@@ -93,6 +93,19 @@ const STATUS_CONFIG: Record<Status, StatusConfig> = {
             </svg>
         ),
     },
+    plan_limit: {
+        title: "Workspace teammate limit reached",
+        description: "This workspace cannot accept another active teammate on its current plan. Ask a workspace owner to review the plan, then try this invitation again.",
+        color: "#8b5cf6",
+        icon: (color) => (
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+                <path d="M19 8v6" />
+                <path d="M16 11h6" />
+            </svg>
+        ),
+    },
     error: {
         title: "Có lỗi xảy ra",
         description: "Không thể xử lý yêu cầu lúc này. Vui lòng nhấp vào nút kiểm tra lại hoặc thử lại sau.",
@@ -145,6 +158,13 @@ export default function AcceptInvitePage() {
                         router.replace(`/login?redirect=${encodeURIComponent(currentUrl)}`);
                     } else if (err.status === 403) {
                         setStatus("unauthorized");
+                    } else if (
+                        err.status === 409 &&
+                        ((err.data && typeof err.data === "object" &&
+                            (err.data as { error?: unknown }).error === "AGENT_LIMIT_REACHED") ||
+                            err.message.toLowerCase().includes("active teammate limit"))
+                    ) {
+                        setStatus("plan_limit");
                     } else {
                         setStatus("error");
                     }
@@ -152,7 +172,7 @@ export default function AcceptInvitePage() {
                     setStatus("error");
                 }
             });
-    }, [token, router]);
+    }, [email, token, router]);
 
     const config = STATUS_CONFIG[status];
 

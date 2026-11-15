@@ -12,6 +12,7 @@ export interface FileUploadItem {
   status: FileUploadStatus;
   progress: number;
   url?: string;
+  storageKey?: string;
   error?: string;
 }
 
@@ -55,7 +56,7 @@ export function useFileUploadQueue() {
       storageService
         .uploadViaPresignedUrl(item.file, "knowledges", (percent) => patchItem(item.id, { progress: percent }))
         .then((result) => {
-          patchItem(item.id, { status: "done", progress: 100, url: result.url });
+          patchItem(item.id, { status: "done", progress: 100, url: result.url, storageKey: result.id });
         })
         .catch((err) => {
           patchItem(item.id, {

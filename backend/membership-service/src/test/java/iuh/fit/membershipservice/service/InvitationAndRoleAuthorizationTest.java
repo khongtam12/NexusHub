@@ -65,6 +65,8 @@ class InvitationAndRoleAuthorizationTest {
     @Spy
     private MemberAccessService memberAccessService =
             new MemberAccessService(null, new AuthorizationService(new RoleDefaults()));
+    @Mock
+    private PlanAgentLimitService planAgentLimitService;
 
     @InjectMocks
     private InvitationService invitationService;

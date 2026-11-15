@@ -88,6 +88,7 @@ public class AuthorizationFilter implements WebFilter {
     private static final java.util.List<PathPattern> URL_TENANT_PATTERNS = Stream.of(
             "/api/v1/tenant/{tenantId}/settings",
             "/api/v1/tenant/{tenantId}/status",
+            "/api/v1/tenant/{tenantId}/subscription/**",
             "/api/v1/tenant/{tenantId}",
             "/api/v1/member/tenant/{tenantId}/**",
             "/api/v1/member/invitation/tenant/{tenantId}/**",

@@ -3,6 +3,7 @@ package iuh.fit.channelservice.controller;
 import iuh.fit.channelservice.exception.ChannelNotFoundException;
 import iuh.fit.channelservice.exception.EmailChannelConflictException;
 import iuh.fit.channelservice.exception.ChannelApiException;
+import iuh.fit.channelservice.exception.PlanEntitlementException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -42,6 +43,11 @@ public class ChannelControllerAdvice {
     @ExceptionHandler(EmailChannelConflictException.class)
     public ResponseEntity<String> emailChannelConflict(EmailChannelConflictException ex) {
         return text(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler(PlanEntitlementException.class)
+    public ResponseEntity<String> planEntitlement(PlanEntitlementException ex) {
+        return text(ex.getStatus(), ex.getMessage());
     }
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)

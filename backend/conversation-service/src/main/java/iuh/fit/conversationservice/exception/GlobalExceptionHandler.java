@@ -25,6 +25,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(
                 ApiResponse.builder()
                         .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
+                        .error(ErrorCode.UNCATEGORIZED_EXCEPTION.name())
                         .message(detail)
                         .build());
     }
@@ -34,6 +35,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(
                 ApiResponse.builder()
                         .status(ErrorCode.INVALID_KEY.getCode())
+                        .error(ErrorCode.INVALID_KEY.name())
                         .message(exception.getMessage())
                         .build());
     }
@@ -47,6 +49,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(errorCode.getHttpStatus()).body(
                 ApiResponse.builder()
                         .status(errorCode.getCode())
+                        .error(errorCode.name())
                         .message(message)
                         .build());
     }
@@ -64,6 +67,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(
                 ApiResponse.builder()
                         .status(errorCode.getCode())
+                        .error(errorCode.name())
                         .message(errorCode.getMessage())
                         .build());
     }
@@ -74,6 +78,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(ErrorCode.CONVERSATION_STATE_OUTDATED.getHttpStatus()).body(
                 ApiResponse.builder()
                         .status(ErrorCode.CONVERSATION_STATE_OUTDATED.getCode())
+                        .error(ErrorCode.CONVERSATION_STATE_OUTDATED.name())
                         .message(ErrorCode.CONVERSATION_STATE_OUTDATED.getMessage())
                         .build());
     }

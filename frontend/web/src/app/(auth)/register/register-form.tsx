@@ -113,7 +113,8 @@ export function RegisterForm() {
                 lastName,
                 companyName,
 
-                maxAgents: selectedOption.maxAgents,
+                companySizeBand: selectedOption.value,
+                expectedAgents: selectedOption.expectedAgents,
             });
 
             // Chuyển sang Bước 5: Nhập mã OTP
@@ -489,7 +490,7 @@ export function RegisterForm() {
                                                     />
                                                     <span>{opt.label}</span>
                                                 </div>
-                                                <span className="text-[11px] text-slate-400 font-mono">Max {opt.maxAgents} agents</span>
+                                                <span className="text-[11px] text-slate-400">Setup estimate only</span>
                                             </label>
                                         ))}
                                     </div>

@@ -11,12 +11,12 @@ import type { ApiError } from "@/services/api";
 export default function CreateWorkspacePage() {
   const router = useRouter();
   const [workspaceName, setWorkspaceName] = useState("");
-  const [maxAgents, setMaxAgents] = useState<number | null>(null);
+  const [companySizeBand, setCompanySizeBand] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const user = useAuthStore((state) => state.user);
 
-  const isValid = workspaceName.trim().length >= 2 && maxAgents !== null;
+  const isValid = workspaceName.trim().length >= 2 && companySizeBand !== "";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,9 +26,11 @@ export default function CreateWorkspacePage() {
     setError("");
 
     try {
+      const selectedSize = COMPANY_SIZE_OPTIONS.find((option) => option.value === companySizeBand);
       const newWorkspace = {
         name: workspaceName.trim(),
-        maxAgents: maxAgents!,
+        companySizeBand,
+        expectedAgents: selectedSize?.expectedAgents,
         creatorUserId: user?.id,
       };
 
@@ -214,13 +216,13 @@ export default function CreateWorkspacePage() {
                   <select
                     id="company-size"
                     required
-                    value={maxAgents ?? ""}
-                    onChange={(e) => setMaxAgents(e.target.value ? Number(e.target.value) : null)}
+                    value={companySizeBand}
+                    onChange={(e) => setCompanySizeBand(e.target.value)}
                     disabled={loading}
                     className={[
                       "w-full appearance-none rounded-xl border bg-[#1a1d26] px-4 py-3 text-[14px] outline-none transition cursor-pointer",
                       "focus:border-slate-500 focus:ring-1 focus:ring-slate-500/30",
-                      maxAgents !== null ? "text-white" : "text-slate-600",
+                      companySizeBand ? "text-white" : "text-slate-600",
                       "border-white/10 hover:border-white/20",
                     ].join(" ")}
                   >
@@ -228,7 +230,7 @@ export default function CreateWorkspacePage() {
                       Select company size
                     </option>
                     {COMPANY_SIZE_OPTIONS.map((opt) => (
-                      <option key={opt.maxAgents} value={opt.maxAgents} className="bg-[#1a1d26] text-white">
+                      <option key={opt.value} value={opt.value} className="bg-[#1a1d26] text-white">
                         {opt.label}
                       </option>
                     ))}
@@ -240,6 +242,9 @@ export default function CreateWorkspacePage() {
                     </svg>
                   </div>
                 </div>
+                <p className="mt-2 text-xs leading-5 text-slate-500">
+                  This personalizes setup only. Your selected plan controls the actual teammate limit.
+                </p>
               </div>
 
               {/* Error */}

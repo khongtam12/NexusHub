@@ -138,7 +138,8 @@ public class AuthenticationService {
 
         user = userRepository.saveAndFlush(user);
 
-        TenantResponse tenant = createDefaultWorkspaceFor(user, request.getCompanyName(), request.getMaxAgents());
+        TenantResponse tenant = createDefaultWorkspaceFor(user, request.getCompanyName(),
+                request.getCompanySizeBand(), request.getExpectedAgents(), request.getMaxAgents());
         user.setLastActiveTenantId(tenant.getId());
         userRepository.save(user);
 
@@ -153,7 +154,8 @@ public class AuthenticationService {
      * nơi form đã thu thập companyName/companySize trước khi gọi API. Đăng ký qua Google
      * không thu thập được thông tin này nên KHÔNG gọi method này (xem authenticateWithGoogle).
      */
-    private TenantResponse createDefaultWorkspaceFor(User user, String companyName, Integer maxAgents) {
+    private TenantResponse createDefaultWorkspaceFor(User user, String companyName, String companySizeBand,
+            Integer expectedAgents, Integer legacyMaxAgents) {
         String tenantName = (companyName != null && !companyName.isBlank())
                 ? companyName
                 : (user.getFirstName() + " " + user.getLastName()).trim() + "'s Workspace";
@@ -161,7 +163,8 @@ public class AuthenticationService {
         TenantDTO dto = TenantDTO.builder()
                 .creatorUserId(user.getId())
                 .name(tenantName)
-                .maxAgents(maxAgents != null ? maxAgents : 5)
+                .companySizeBand(companySizeBand)
+                .expectedAgents(expectedAgents != null ? expectedAgents : legacyMaxAgents)
                 .build();
         TenantResponse tenant = workSpaceClient.createTenant(dto).getData();
         try {

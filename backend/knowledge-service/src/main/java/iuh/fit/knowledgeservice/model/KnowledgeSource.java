@@ -69,6 +69,10 @@ public class KnowledgeSource {
     @Column(name = "last_content_id")
     private String lastContentId;
 
+    @Builder.Default
+    @Column(name = "source_size_bytes", nullable = false)
+    private long sourceSizeBytes = 0L;
+
     @Column(name = "auto_publish", nullable = false)
     @Builder.Default
     private boolean autoPublish = false;

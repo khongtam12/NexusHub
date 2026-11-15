@@ -1,6 +1,7 @@
 package iuh.fit.knowledgeservice.service;
 
 import iuh.fit.knowledgeservice.dto.response.ContentCountResponse;
+import iuh.fit.knowledgeservice.dto.response.StorageUsageResponse;
 import iuh.fit.knowledgeservice.model.KnowledgeSource;
 import iuh.fit.knowledgeservice.repository.ContentCountProjection;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
@@ -13,9 +14,6 @@ import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-// B1.1 (knowledge-b1-backend-prep-plan-v0.1.md §3) -- tách riêng khỏi
-// KnowledgeContentService (đủ lớn rồi): service này CHỈ đọc, không write,
-// dùng riêng cho trang Sources (F2) đếm thẻ theo (loại x nguồn gốc).
 @Service
 public class KnowledgeContentStatsService {
     private final KnowledgeContentRepository contentRepository;
@@ -25,6 +23,12 @@ public class KnowledgeContentStatsService {
             KnowledgeSourceRepository sourceRepository) {
         this.contentRepository = contentRepository;
         this.sourceRepository = sourceRepository;
+    }
+
+    @Transactional(readOnly = true)
+    public StorageUsageResponse storageUsage(String tenantId) {
+        long usedBytes = sourceRepository.sumSourceSizeBytesByTenantId(tenantId);
+        return new StorageUsageResponse(Math.max(0L, usedBytes));
     }
 
     @Transactional(readOnly = true)

@@ -66,6 +66,8 @@ class ChannelServiceTest {
     @Mock
     private FacebookService facebookService;
     @Mock
+    private PlanEntitlementGuard planEntitlementGuard;
+    @Mock
     private ChannelCleanupTaskRepository cleanupTaskRepository;
 
     @Spy
@@ -95,7 +97,8 @@ class ChannelServiceTest {
                 new TelegramChannelHandler(tenantChannelRepository, telegramService, secretCipher, cleanupTaskRepository),
                 new EmailChannelHandler(tenantChannelRepository, rabbitTemplate)));
         channelService = new ChannelService(tenantChannelRepository, channelMapper, workspaceClient,
-                conversationClient, telegramService, facebookService, configPolicies, handlers);
+                conversationClient, telegramService, facebookService, configPolicies, handlers,
+                planEntitlementGuard);
     }
 
     private String vanTay(String botToken) {
@@ -197,6 +200,7 @@ class ChannelServiceTest {
 
         channelService.createChannel(request, TENANT_ID);
 
+        verify(planEntitlementGuard).requireQuotaCapacity(TENANT_ID, "MAX_CHANNELS", 0L);
         verify(telegramService).registerWebhook(any(TenantChannel.class));
     }
 

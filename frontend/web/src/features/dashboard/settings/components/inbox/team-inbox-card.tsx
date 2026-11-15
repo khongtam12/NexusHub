@@ -217,7 +217,7 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
                 </button>
 
                 <span className="text-xs text-slate-300">
-                  Assign conversations to teammates even if they're away or away & reassigning replies.
+                  Assign conversations to teammates even if they&apos;re away or away &amp; reassigning replies.
                 </span>
               </div>
             </div>

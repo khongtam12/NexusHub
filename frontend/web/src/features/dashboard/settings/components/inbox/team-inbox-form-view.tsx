@@ -11,6 +11,7 @@ import { TeammateItem } from "./teammate-search-section";
 import { AssignmentMethod } from "./assignment-method-selector";
 import { conversationService, CreateTeamInboxRequest, TeamInboxDetail } from "@/services/conversation.service";
 import { membershipService, Teammate } from "@/services/membership.service";
+import { getActionErrorFeedback } from "@/lib/action-error";
 
 const SEARCH_DEBOUNCE_DELAY = 500;
 
@@ -166,21 +167,6 @@ export function TeamInboxFormView({
     return savedSettings?.secondaryTeammates ?? [];
   });
 
-  // Đồng bộ lại Form State khi chuyển đổi hoặc nhận initialInbox mới trong chế độ EDIT
-  useEffect(() => {
-    if (mode === "EDIT" && initialInbox) {
-      setInboxName(initialInbox.name || "Untitled Team inbox");
-      setDescription(initialInbox.description || "");
-      setAssignmentMethod(normalizeAssignmentMethod(initialInbox.assignmentMethod));
-      setIgnoreAwayStatus(Boolean(initialInbox.ignoreAwayStatus));
-      setMaxAssignmentLimit(initialInbox.maxAssignmentLimit || 0);
-
-      const parsed = initTeammates(initialInbox);
-      setPrimaryTeammates(parsed.primary);
-      setSecondaryTeammates(parsed.secondary);
-    }
-  }, [mode, initialInbox]);
-
   // Primary Search State
   const [searchPrimaryText, setSearchPrimaryText] = useState("");
   const [primarySearchResults, setPrimarySearchResults] = useState<TeammateItem[]>([]);
@@ -265,9 +251,9 @@ export function TeamInboxFormView({
   useEffect(() => {
     if (!tenantId || !showPrimaryDropdown) return;
 
-    setIsSearchingPrimary(true);
     const delay = searchPrimaryText.trim() ? SEARCH_DEBOUNCE_DELAY : 0;
     const handler = setTimeout(async () => {
+      setIsSearchingPrimary(true);
       try {
         const response = await membershipService.getTeammates(tenantId, {
           query: searchPrimaryText.trim() || undefined,
@@ -294,9 +280,9 @@ export function TeamInboxFormView({
   useEffect(() => {
     if (!tenantId || !showSecondaryDropdown) return;
 
-    setIsSearchingSecondary(true);
     const delay = searchSecondaryText.trim() ? SEARCH_DEBOUNCE_DELAY : 0;
     const handler = setTimeout(async () => {
+      setIsSearchingSecondary(true);
       try {
         const response = await membershipService.getTeammates(tenantId, {
           query: searchSecondaryText.trim() || undefined,
@@ -446,12 +432,9 @@ export function TeamInboxFormView({
         onSuccess(`Team inbox "${trimmedName}" updated successfully!`);
       }
     } catch (error: unknown) {
-      const message =
-        typeof error === "object" && error !== null && "message" in error
-          ? (error as { message?: string }).message || "Unknown error"
-          : "Unknown error";
       console.error(`Failed to save team inbox (${mode}):`, error);
-      setLocalError(`Failed to save team inbox: ${message}`);
+      const feedback = getActionErrorFeedback(error, "Could not save this team inbox. Try again.");
+      setLocalError(feedback.message);
     } finally {
       setIsSaving(false);
     }

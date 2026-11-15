@@ -70,6 +70,16 @@ private  String bucketName ;
         s3Client.deleteObject(request);
     }
 
+    public HeadObjectResponse getObjectMetadata(String key) {
+        if (!hasText(key)) {
+            throw new IllegalArgumentException("Storage key is required");
+        }
+        return s3Client.headObject(HeadObjectRequest.builder()
+                .bucket(bucketName)
+                .key(key)
+                .build());
+    }
+
     public Map<String, String> uploadFile(MultipartFile file, String folder) {
         String originalFilename = file.getOriginalFilename() != null ?
                cleanPath(file.getOriginalFilename()) : "file";

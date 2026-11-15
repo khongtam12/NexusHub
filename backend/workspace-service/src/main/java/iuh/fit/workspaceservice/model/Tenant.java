@@ -60,6 +60,13 @@ public class Tenant {
     @Column(nullable = false)
     private Integer maxKbSizeMb;
 
+    @Column(name = "company_size_band", length = 64)
+    private String companySizeBand;
+
+    // Onboarding estimate only; subscription entitlements own the real limit.
+    @Column(name = "expected_agents")
+    private Integer expectedAgents;
+
     @Builder.Default
     @Column(name = "enable_companies", columnDefinition = "boolean default true")
     private boolean enableCompanies = true;

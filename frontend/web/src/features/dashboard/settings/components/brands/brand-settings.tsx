@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Button, Form, Input, Modal, Popconfirm, Select, Tag } from "antd";
-import { PlusOutlined, EditOutlined, DeleteOutlined, UndoOutlined, CheckCircleOutlined } from "@ant-design/icons";
+import { Button, Form, Input, Modal, Popconfirm, Select } from "antd";
+import { PlusOutlined } from "@ant-design/icons";
 import { SettingsIcon } from "../ui/settings-icon";
 import { CrmAntdProvider } from "@/components/providers/antd-provider";
 import { toast } from "@/components/ui/toast";
@@ -13,6 +13,8 @@ import { brandService, type BrandResponse } from "@/services/brand.service";
 import { ApiError } from "@/services/api";
 import { channelService, type ChannelResponse } from "@/services/channel.service";
 import { storageService } from "@/services/storage.service";
+import { useRouter } from "next/navigation";
+import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
 
 interface BrandFormValues {
   name: string;
@@ -99,7 +101,9 @@ function BrandModal({
 }
 
 function BrandSettingsContent() {
+  const router = useRouter();
   const tenantId = useActiveWorkspace();
+  const plan = useSubscriptionEntitlements();
   const { isSuperAdmin, userRole } = usePermissions();
   const canEdit = isSuperAdmin || userRole === "ADMIN";
 
@@ -136,6 +140,18 @@ function BrandSettingsContent() {
   const channelBrandId = (channel: ChannelResponse) => channel.brandId || defaultBrand?.id;
   const channelCount = (brand: BrandResponse) =>
     channels.filter((channel) => channelBrandId(channel) === brand.id).length;
+  const activeBrandCount = brands.filter((brand) => !brand.archived).length;
+  const canAddBrand = !plan.loading && !isLoading
+    && plan.canAddWithinQuota("MAX_BRANDS", activeBrandCount);
+
+  const handleCreateBrand = () => {
+    if (isLoading || plan.loading) return;
+    if (canAddBrand) {
+      setEditing("new");
+      return;
+    }
+    router.push("/dashboard/settings?tab=subscription");
+  };
 
   const runAction = async (action: () => Promise<unknown>, success: string) => {
     try {
@@ -209,11 +225,16 @@ function BrandSettingsContent() {
         {canEdit && (
           <button
             type="button"
-            onClick={() => setEditing("new")}
-            className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 shadow-md shadow-indigo-600/20 transition cursor-pointer"
+            onClick={handleCreateBrand}
+            title={canAddBrand ? "Create another brand" : "Your plan's brand limit has been reached"}
+            className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+              canAddBrand
+                ? "bg-indigo-600 text-white hover:bg-indigo-500 shadow-md shadow-indigo-600/20"
+                : "border border-violet-400/25 bg-violet-400/10 text-violet-200 hover:bg-violet-400/15"
+            }`}
           >
             <PlusOutlined className="text-xs" />
-            New brand
+            {canAddBrand ? "New brand" : "View plans"}
           </button>
         )}
       </div>
@@ -311,10 +332,13 @@ function BrandSettingsContent() {
                         {brand.archived && (
                           <button
                             type="button"
-                            onClick={() => runAction(() => brandService.unarchiveBrand(brand.id), "Brand restored")}
+                            onClick={() => canAddBrand
+                              ? runAction(() => brandService.unarchiveBrand(brand.id), "Brand restored")
+                              : router.push("/dashboard/settings?tab=subscription")}
+                            title={canAddBrand ? "Restore this brand" : "Archive capacity is full on your current plan"}
                             className="px-2.5 py-1 text-xs font-medium text-indigo-400 hover:text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/15 rounded-lg transition"
                           >
-                            Restore
+                            {canAddBrand ? "Restore" : "Upgrade to restore"}
                           </button>
                         )}
                       </div>

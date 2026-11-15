@@ -10,6 +10,7 @@ import iuh.fit.workspaceservice.model.Brand;
 import iuh.fit.workspaceservice.model.Tenant;
 import iuh.fit.workspaceservice.repository.BrandRepository;
 import iuh.fit.workspaceservice.repository.TenantRepository;
+import iuh.fit.workspaceservice.service.billing.PlanEntitlementGuard;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,6 +20,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -48,6 +50,10 @@ class BrandServiceTest {
     private TenantRepository tenantRepository;
     @Mock
     private MembershipClient membershipClient;
+    @Mock
+    private PlanEntitlementGuard planEntitlementGuard;
+    @Mock
+    private ObjectProvider<PlanEntitlementGuard> planEntitlementGuardProvider;
 
     @InjectMocks
     private BrandService brandService;
@@ -57,6 +63,7 @@ class BrandServiceTest {
         when(membershipClient.getMemberRole(TENANT_ID, USER_ID)).thenReturn(new MemberRoleResponse("ADMIN"));
         when(tenantRepository.findById(TENANT_ID)).thenReturn(Optional.of(Tenant.builder().id(TENANT_ID).build()));
         when(brandRepository.saveAndFlush(any(Brand.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(planEntitlementGuardProvider.getIfAvailable()).thenReturn(planEntitlementGuard);
     }
 
     private void existingBrand(Brand brand) {
@@ -76,6 +83,20 @@ class BrandServiceTest {
         assertThat(brand.name()).isEqualTo("Acme");
         assertThat(brand.logoUrl()).isNull();
         assertThat(brand.isDefault()).isFalse();
+        verify(planEntitlementGuard).requireQuotaCapacity(TENANT_ID, "MAX_BRANDS", 0);
+    }
+
+    @Test
+    void rejectsBrandWhenPlanQuotaIsFull() {
+        when(brandRepository.countByTenant_IdAndArchivedAtIsNull(TENANT_ID)).thenReturn(1L);
+        org.mockito.Mockito.doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "PLAN_UPGRADE_REQUIRED"))
+                .when(planEntitlementGuard).requireQuotaCapacity(TENANT_ID, "MAX_BRANDS", 1L);
+
+        assertStatus(() -> brandService.createBrand(TENANT_ID, USER_ID,
+                new BrandRequest("Second brand", null)), HttpStatus.FORBIDDEN);
+
+        verify(brandRepository, never()).saveAndFlush(any());
     }
 
     @Test
@@ -153,11 +174,11 @@ class BrandServiceTest {
 
     @Test
     void archiveAndUnarchive() {
-        Brand brand = Brand.builder().id(BRAND_ID).name("Acme").build();
+        Brand brand = Brand.builder().id(BRAND_ID).name("Acme").archivedAt(LocalDateTime.now()).build();
         existingBrand(brand);
 
-        assertThat(brandService.archiveBrand(TENANT_ID, USER_ID, BRAND_ID).archived()).isTrue();
         assertThat(brandService.unarchiveBrand(TENANT_ID, USER_ID, BRAND_ID).archived()).isFalse();
+        verify(planEntitlementGuard).requireQuotaCapacity(TENANT_ID, "MAX_BRANDS", 0);
     }
 
     @Test

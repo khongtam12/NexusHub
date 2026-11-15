@@ -114,6 +114,18 @@ class ActionPermissionRegistryTest {
     }
 
     @Test
+    void protectsActualReportCsvEndpointsWithExportPermission() {
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/reports/agents.csv"))
+                .contains("reports:export_csv");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/reports/volume.csv"))
+                .contains("reports:export_csv");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/reports/outbound.csv"))
+                .contains("reports:export_csv");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/reports/overview"))
+                .isEmpty();
+    }
+
+    @Test
     void protectsWorkspaceWideServiceQueueViews() {
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/needs-input"))
                 .contains("inbox:view_service_queue");

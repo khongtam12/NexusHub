@@ -2,7 +2,7 @@
 
 import { TeamInboxItem, conversationService } from "@/services/conversation.service";
 import { useAuthStore } from "@/stores/auth-store";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 
 interface InboxDropdownProps {
   id: string;
@@ -15,20 +15,30 @@ export function InboxDropdown({ id, selected, onChange }: InboxDropdownProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const [inboxOption, setInboxOptions] = useState<TeamInboxItem[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+
+  const fetchInboxOptions = useCallback(async () => {
+    const tenantId = user?.lastActiveTenantId || (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") || "" : "");
+    if (!tenantId) return;
+    setIsLoading(true);
+    setLoadError(false);
+    try {
+      const response = await conversationService.getInboxesByTenant(tenantId);
+      setInboxOptions(Array.isArray(response) ? response : []);
+    } catch (error) {
+      console.error("Failed to fetch team inboxes:", error);
+      setInboxOptions([]);
+      setLoadError(true);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [user?.lastActiveTenantId]);
 
   useEffect(() => {
-    const fetchInboxOption = async () => {
-      const tenantId = user?.lastActiveTenantId || (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") || "" : "");
-      if (!tenantId) return;
-      try {
-        const response = await conversationService.getInboxesByTenant(tenantId);
-        setInboxOptions(Array.isArray(response) ? response : []);
-      } catch (error) {
-        console.error("Failed to fetch team inboxes:", error);
-      }
-    };
-    fetchInboxOption();
-  }, [user?.lastActiveTenantId]);
+    const timer = window.setTimeout(() => void fetchInboxOptions(), 0);
+    return () => window.clearTimeout(timer);
+  }, [fetchInboxOptions]);
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -80,7 +90,27 @@ export function InboxDropdown({ id, selected, onChange }: InboxDropdownProps) {
 
       {open && (
         <div className="absolute left-0 top-full z-50 mt-1.5 w-48 rounded-xl border border-white/10 bg-[#16181f] py-1.5 shadow-[0_20px_50px_rgba(0,0,0,0.6)]">
-          {inboxOption.map((opt) => {
+          {isLoading && (
+            <div className="px-4 py-3 text-xs text-slate-400">Loading inboxes…</div>
+          )}
+          {!isLoading && loadError && (
+            <div className="space-y-2 px-3 py-2.5">
+              <p className="text-xs leading-5 text-rose-300">Could not load inboxes.</p>
+              <button
+                type="button"
+                onClick={() => void fetchInboxOptions()}
+                className="text-xs font-semibold text-white underline decoration-white/30 underline-offset-4 hover:decoration-white"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+          {!isLoading && !loadError && inboxOption.length === 0 && (
+            <div className="px-4 py-3 text-xs leading-5 text-slate-400">
+              No team inboxes are available.
+            </div>
+          )}
+          {!isLoading && !loadError && inboxOption.map((opt) => {
             const isChecked = selected.includes(opt.id);
             return (
               <button

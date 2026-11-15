@@ -24,6 +24,8 @@ public interface MemberRepository extends JpaRepository<TenantMember, String> {
 
    List<TenantMember> findByTenantIdAndStatus(String tenantId, MembershipStatus status);
 
+   long countByTenantIdAndStatus(String tenantId, MembershipStatus status);
+
    List<TenantMember> findByTenantIdAndSeatType(String tenantId, SeatType seatType);
 
    List<TenantMember> findByTenantIdAndRole(String tenantId, MembershipRole role);

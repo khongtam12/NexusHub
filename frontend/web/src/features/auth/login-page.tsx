@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useCallback, useRef, Suspense } from "react";
+import { useState, useCallback, useEffect, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Script from "next/script";
 
 import { authService } from "@/services/auth.service";
 import { getSessionNotice } from "@/lib/session-notice";
+import { useAuthStore } from "@/stores/auth-store";
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
@@ -20,6 +21,8 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectUrl = searchParams.get("redirect") || "/dashboard";
+  const authInitialized = useAuthStore((state) => state.initialized);
+  const authenticatedUser = useAuthStore((state) => state.user);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -32,6 +35,20 @@ function LoginForm() {
   const [showRegionDropdown, setShowRegionDropdown] = useState(false);
 
   const isValid = email.includes("@") && password.length >= 6;
+
+  useEffect(() => {
+    if (!authInitialized || !authenticatedUser) return;
+
+    if (authenticatedUser.systemRole && authenticatedUser.systemRole !== "USER") {
+      router.replace("/admin");
+      return;
+    }
+
+    const safeRedirect = redirectUrl.startsWith("/") && !redirectUrl.startsWith("//")
+      ? redirectUrl
+      : "/dashboard";
+    router.replace(authenticatedUser.lastActiveTenantId ? safeRedirect : "/workspace/new");
+  }, [authInitialized, authenticatedUser, redirectUrl, router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -107,6 +124,20 @@ function LoginForm() {
       width,
     });
   }, [handleGoogleCredential]);
+
+  if (!authInitialized || authenticatedUser) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-white text-slate-700">
+        <div className="flex items-center gap-3 text-sm font-medium">
+          <svg className="h-5 w-5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+          </svg>
+          Checking your session...
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col bg-white font-sans antialiased text-slate-800">
@@ -327,7 +358,7 @@ function LoginForm() {
                       const t = url.searchParams.get("token") || "";
                       const em = url.searchParams.get("email") || "";
                       router.push(`/register?inviteToken=${encodeURIComponent(t)}&email=${encodeURIComponent(em)}`);
-                    } catch (err) {
+                    } catch {
                       router.push("/register");
                     }
                   } else {

@@ -18,6 +18,7 @@ import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import iuh.fit.knowledgeservice.repository.SourceSyncRunRepository;
 import iuh.fit.knowledgeservice.service.connector.GithubConfig;
 import iuh.fit.knowledgeservice.service.crawl.CrawlConfig;
+import iuh.fit.knowledgeservice.service.plan.PlanEntitlementGuard;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -28,6 +29,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
@@ -54,13 +56,16 @@ public class KnowledgeSourceService {
     private final SourceSyncRunRepository runRepository;
     private final SourceSyncRunner syncRunner;
     private final KnowledgeMapper mapper;
+    private final StorageObjectMetadataService storageMetadataService;
+    private final PlanEntitlementGuard planEntitlementGuard;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public KnowledgeSourceService(KnowledgeSourceRepository sourceRepository,
             KnowledgeContentRepository contentRepository, KnowledgeFolderRepository folderRepository,
             KnowledgeContentService contentService,
             StorageServiceClient storageServiceClient, SourceSyncRunService runService,
-            SourceSyncRunRepository runRepository, SourceSyncRunner syncRunner, KnowledgeMapper mapper) {
+            SourceSyncRunRepository runRepository, SourceSyncRunner syncRunner, KnowledgeMapper mapper,
+            StorageObjectMetadataService storageMetadataService, PlanEntitlementGuard planEntitlementGuard) {
         this.sourceRepository = sourceRepository;
         this.contentRepository = contentRepository;
         this.folderRepository = folderRepository;
@@ -70,13 +75,20 @@ public class KnowledgeSourceService {
         this.runRepository = runRepository;
         this.syncRunner = syncRunner;
         this.mapper = mapper;
+        this.storageMetadataService = storageMetadataService;
+        this.planEntitlementGuard = planEntitlementGuard;
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.SERIALIZABLE)
     public SourceResponse createSource(String tenantId, CreateSourceRequest request) {
         String displayName = requireSourceName(request.getName());
         String normalizedName = KnowledgeSource.normalizeName(displayName);
         rejectDuplicateName(tenantId, request.getConnectorKind(), normalizedName, null, displayName);
+        long sourceSizeBytes = resolveSourceSizeBytes(request.getConnectorKind(), request.getConfig());
+        if (request.getConnectorKind() == ConnectorKind.PDF_UPLOAD) {
+            reconcileLegacyPdfSizes(tenantId);
+        }
+        requireStorageCapacity(tenantId, 0L, sourceSizeBytes);
         KnowledgeSource source = KnowledgeSource.builder()
                 .tenantId(tenantId)
                 .connectorKind(request.getConnectorKind())
@@ -88,6 +100,7 @@ public class KnowledgeSourceService {
                 .autoPublish(Boolean.TRUE.equals(request.getAutoPublish()))
                 .defaultFinEnabled(Boolean.TRUE.equals(request.getDefaultFinEnabled()))
                 .defaultCopilotEnabled(Boolean.TRUE.equals(request.getDefaultCopilotEnabled()))
+                .sourceSizeBytes(sourceSizeBytes)
                 .build();
         applyAutoSyncSettings(source, request.getAutoSyncEnabled(), request.getSyncIntervalMinutes());
         try {
@@ -159,12 +172,12 @@ public class KnowledgeSourceService {
         return Sort.by(direction, field).and(Sort.by(Sort.Direction.DESC, "id"));
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.SERIALIZABLE)
     public SourceResponse updateSource(String tenantId, String id, UpdateSourceRequest request) {
         return updateSource(tenantId, id, request, "system");
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.SERIALIZABLE)
     public SourceResponse updateSource(String tenantId, String id, UpdateSourceRequest request, String userId) {
         KnowledgeSource source = requireSource(tenantId, id);
         boolean pdfNameChanged = source.getConnectorKind() == ConnectorKind.PDF_UPLOAD
@@ -179,7 +192,13 @@ public class KnowledgeSourceService {
             source.setNormalizedName(normalizedName);
         }
         if (request.getConfig() != null) {
+            if (source.getConnectorKind() == ConnectorKind.PDF_UPLOAD) {
+                reconcileLegacyPdfSizes(tenantId);
+            }
+            long replacementSize = resolveSourceSizeBytes(source.getConnectorKind(), request.getConfig());
+            requireStorageCapacity(tenantId, source.getSourceSizeBytes(), replacementSize);
             source.setConfig(request.getConfig());
+            source.setSourceSizeBytes(replacementSize);
         }
         if (Boolean.TRUE.equals(request.getClearFolder())) {
             source.setFolder(null);
@@ -263,6 +282,137 @@ public class KnowledgeSourceService {
         return new ResponseStatusException(
                 HttpStatus.CONFLICT,
                 "A source named \"" + displayName + "\" already exists for this source type");
+    }
+
+    private long resolveSourceSizeBytes(ConnectorKind connectorKind, String config) {
+        if (connectorKind != ConnectorKind.PDF_UPLOAD) {
+            return 0L;
+        }
+        JsonNode node;
+        try {
+            node = objectMapper.readTree(config == null ? "{}" : config);
+        } catch (Exception exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Invalid PDF source config JSON", exception);
+        }
+
+        String rawStorageKey = node.path("storageKey").asText(null);
+        String fileUrl = node.path("fileUrl").asText(null);
+        long fallbackSizeBytes = Math.max(
+                node.path("sizeBytes").asLong(0L),
+                node.path("fileSize").asLong(0L));
+
+        String derivedKey = (fileUrl != null && !fileUrl.isBlank()) ? deriveS3KeyFromUrl(fileUrl) : null;
+        String primaryKey = (rawStorageKey != null && !rawStorageKey.isBlank() && !rawStorageKey.startsWith("upload-"))
+                ? rawStorageKey
+                : derivedKey;
+
+        if (primaryKey == null || primaryKey.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "PDF source config requires storageKey or fileUrl");
+        }
+
+        try {
+            long sizeBytes = fetchMetadataSizeWithFallbackKey(primaryKey, derivedKey);
+            if (sizeBytes < 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "STORAGE_METADATA_INVALID: object size cannot be negative");
+            }
+            return sizeBytes;
+        } catch (ResponseStatusException exception) {
+            if (fallbackSizeBytes > 0 && exception.getStatusCode() != HttpStatus.BAD_REQUEST) {
+                log.warn("Using client-reported PDF size ({} bytes) for key {} because storage metadata check failed: {}",
+                        fallbackSizeBytes, primaryKey, exception.getReason());
+                return fallbackSizeBytes;
+            }
+            throw exception;
+        } catch (Exception exception) {
+            if (fallbackSizeBytes > 0) {
+                log.warn("Using client-reported PDF size ({} bytes) for key {} because storage metadata service failed: {}",
+                        fallbackSizeBytes, primaryKey, exception.getMessage());
+                return fallbackSizeBytes;
+            }
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "STORAGE_METADATA_UNAVAILABLE: Could not verify uploaded PDF size", exception);
+        }
+    }
+
+    private long fetchMetadataSizeWithFallbackKey(String primaryKey, String derivedKey) {
+        try {
+            return storageMetadataService.requireMetadata(primaryKey).sizeBytes();
+        } catch (Exception primaryError) {
+            if (derivedKey != null && !derivedKey.isBlank() && !derivedKey.equals(primaryKey)) {
+                return storageMetadataService.requireMetadata(derivedKey).sizeBytes();
+            }
+            throw primaryError;
+        }
+    }
+
+    private void requireStorageCapacity(String tenantId, long replacedBytes, long newBytes) {
+        if (replacedBytes == 0L && newBytes == 0L) {
+            return;
+        }
+        long currentUsage = sourceRepository.sumSourceSizeBytesByTenantId(tenantId);
+        long usageWithoutReplacedSource = Math.max(0L, currentUsage - Math.max(0L, replacedBytes));
+        planEntitlementGuard.requireQuotaCapacity(
+                tenantId, "MAX_KB_SIZE_MB", usageWithoutReplacedSource, newBytes);
+    }
+
+    /**
+     * V7 cannot derive object sizes inside PostgreSQL because the authoritative
+     * value lives in object storage. Resolve legacy zero-valued PDF rows before
+     * calculating a tenant quota so existing documents cannot be omitted.
+     */
+    private void reconcileLegacyPdfSizes(String tenantId) {
+        List<KnowledgeSource> unresolved = sourceRepository
+                .findByTenantIdAndConnectorKindAndSourceSizeBytes(
+                        tenantId, ConnectorKind.PDF_UPLOAD, 0L);
+        if (unresolved.isEmpty()) {
+            return;
+        }
+        List<KnowledgeSource> updated = new java.util.ArrayList<>();
+        for (KnowledgeSource existing : unresolved) {
+            try {
+                long resolvedBytes = resolveSourceSizeBytes(existing.getConnectorKind(), existing.getConfig());
+                if (resolvedBytes > 0) {
+                    existing.setSourceSizeBytes(resolvedBytes);
+                    updated.add(existing);
+                }
+            } catch (Exception e) {
+                log.warn("Skipping legacy PDF size reconciliation for source {}: {}",
+                        existing.getId(), e.getMessage());
+            }
+        }
+        if (!updated.isEmpty()) {
+            sourceRepository.saveAll(updated);
+            sourceRepository.flush();
+        }
+    }
+
+    @Transactional
+    public void reconcilePdfSourceSizesSafely(String tenantId) {
+        List<KnowledgeSource> pdfSources = sourceRepository
+                .findByTenantIdAndConnectorKind(tenantId, ConnectorKind.PDF_UPLOAD);
+        if (pdfSources.isEmpty()) {
+            return;
+        }
+        boolean changed = false;
+        for (KnowledgeSource source : pdfSources) {
+            try {
+                long actualBytes = resolveSourceSizeBytes(source.getConnectorKind(), source.getConfig());
+                if (actualBytes > 0 && actualBytes != source.getSourceSizeBytes()) {
+                    source.setSourceSizeBytes(actualBytes);
+                    changed = true;
+                }
+            } catch (Exception e) {
+                log.debug("Could not reconcile PDF size from storage-service for source {}: {}",
+                        source.getId(), e.getMessage());
+            }
+        }
+        if (changed) {
+            sourceRepository.saveAll(pdfSources);
+            sourceRepository.flush();
+        }
     }
 
     private boolean isDuplicateNameViolation(Throwable error) {

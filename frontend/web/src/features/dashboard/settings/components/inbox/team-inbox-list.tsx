@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import { TeamInboxDetail } from "@/services/conversation.service";
 import { InboxHeroBanner } from "./inbox-hero-banner";
 import { SearchOutlined, ClockCircleOutlined, PlusOutlined } from "@ant-design/icons";
@@ -28,7 +29,6 @@ export function TeamInboxList({
   totalItems,
   totalPages,
   currentPage,
-  pageSize,
   searchQuery,
   onSearchChange,
   onPageChange,
@@ -195,7 +195,7 @@ export function TeamInboxList({
               const members = inbox.members || [];
               const memberCount = members.length;
               const isArchived = Boolean(inbox.isArchived ?? inbox.archived);
-              const isDefault = Boolean(inbox.isDefault ?? (inbox as any).default);
+              const isDefault = Boolean(inbox.isDefault ?? inbox.default);
 
               // Phân loại Manager và Agent
               const managers = members.filter(
@@ -299,7 +299,14 @@ export function TeamInboxList({
                                 title={`${m.name || m.email || m.memberId} (${isMgr ? "Manager" : "Agent"}${inbox.assignmentMethod?.toUpperCase() === "BALANCED" ? (isPri ? " - Primary" : " - Secondary") : ""})`}
                               >
                                 {m.avatarUrl ? (
-                                  <img src={m.avatarUrl} alt="" className="h-full w-full object-cover" />
+                                  <Image
+                                    src={m.avatarUrl}
+                                    alt=""
+                                    width={24}
+                                    height={24}
+                                    unoptimized
+                                    className="h-full w-full object-cover"
+                                  />
                                 ) : (
                                   (m.name || m.email || "A").charAt(0).toUpperCase()
                                 )}

@@ -1,5 +1,6 @@
 export const PERMISSIONS = {
   inbox: {
+    createConversation: "inbox:create_conv",
     viewAssigned: "inbox:view_assigned_to_me",
     viewTeams: "inbox:view_team_inboxes",
     viewQueue: "inbox:view_service_queue",
@@ -30,11 +31,15 @@ export const PERMISSIONS = {
     releaseAgent: "automation:release_agent",
     viewQuality: "automation:view_quality",
   },
-  reports: { access: "reports:access" },
+  reports: {
+    access: "reports:access",
+    exportCsv: "reports:export_csv",
+  },
   data: { accessLists: "data:access_lists" },
   settings: {
     general: "settings:general",
     teammates: "settings:teammates",
+    teams: "settings:teams",
     profileOwn: "settings:profile_own",
     status: "settings:status",
     billing: "settings:billing",
