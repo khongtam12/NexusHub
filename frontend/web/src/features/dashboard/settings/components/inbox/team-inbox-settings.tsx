@@ -8,11 +8,17 @@ import { TeamInboxFormView } from "./team-inbox-form-view";
 import { DeactivateInboxModal } from "./deactivate-inbox-modal";
 import { PlusOutlined, CheckCircleOutlined } from "@ant-design/icons";
 import { SettingsIcon } from "../ui/settings-icon";
+import { useRouter } from "next/navigation";
+import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
+import { toast } from "@/components/ui/toast";
+import { getActionErrorFeedback } from "@/lib/action-error";
 
 const PAGE_SIZE = 6;
 const SEARCH_DEBOUNCE_MS = 400;
 
 export function TeamInboxSettings() {
+  const router = useRouter();
+  const plan = useSubscriptionEntitlements();
   const user = useAuthStore((state) => state.user);
   const tenantId =
     user?.lastActiveTenantId ||
@@ -25,6 +31,7 @@ export function TeamInboxSettings() {
   // Inboxes Data & Pagination State
   const [inboxes, setInboxes] = useState<TeamInboxDetail[]>([]);
   const [totalItems, setTotalItems] = useState(0);
+  const [activeInboxCount, setActiveInboxCount] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [currentPage, setCurrentPage] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
@@ -37,6 +44,7 @@ export function TeamInboxSettings() {
 
   // Search State with Backend Debounce
   const [searchQuery, setSearchQuery] = useState("");
+  const searchQueryRef = useRef("");
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Toast State
@@ -77,6 +85,9 @@ export function TeamInboxSettings() {
 
         setInboxes(filteredItems);
         setTotalItems(res.totalItems !== undefined && res.totalItems > 0 ? res.totalItems : filteredItems.length);
+        if (status === "ACTIVE") {
+          setActiveInboxCount(res.totalItems !== undefined && res.totalItems > 0 ? res.totalItems : filteredItems.length);
+        }
         setTotalPages(res.totalPages || (filteredItems.length > 0 ? 1 : 0));
         setCurrentPage(res.page || 0);
       } catch (err) {
@@ -91,6 +102,7 @@ export function TeamInboxSettings() {
               : fallbackData || [];
           setInboxes(filteredFallback);
           setTotalItems(filteredFallback.length);
+          if (status === "ACTIVE") setActiveInboxCount(filteredFallback.length);
           setTotalPages(filteredFallback.length > 0 ? 1 : 0);
           setCurrentPage(0);
         } catch {
@@ -105,12 +117,16 @@ export function TeamInboxSettings() {
 
   // Initial load or when statusFilter changes
   useEffect(() => {
-    loadInboxes(0, searchQuery, statusFilter);
+    const timer = window.setTimeout(() => {
+      void loadInboxes(0, searchQueryRef.current, statusFilter);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [loadInboxes, statusFilter]);
 
   // Handle Search input change with debounce
   const handleSearchChange = (val: string) => {
     setSearchQuery(val);
+    searchQueryRef.current = val;
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
     }
@@ -131,13 +147,19 @@ export function TeamInboxSettings() {
 
   // Handle Reactivate Inbox directly
   const handleReactivateInbox = async (inbox: TeamInboxDetail) => {
+    if (!plan.canAddWithinQuota("MAX_TEAM_INBOXES", activeInboxCount)) {
+      toast.info("Your team inbox limit has been reached. Review your plan to reactivate this inbox.");
+      router.push("/dashboard/settings?tab=subscription");
+      return;
+    }
     try {
       await conversationService.toggleInboxStatus(inbox.id, { isArchived: false });
       showToast(`Inbox "${inbox.name}" has been reactivated.`);
       loadInboxes(currentPage, searchQuery, statusFilter);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Failed to reactivate inbox:", err);
-      showToast(err.response?.data?.message || "Failed to reactivate inbox.");
+      const feedback = getActionErrorFeedback(err, "Could not reactivate this inbox. Try again.");
+      toast.error(feedback.message);
     }
   };
 
@@ -147,9 +169,18 @@ export function TeamInboxSettings() {
   };
 
   const handleStartCreate = () => {
+    if (plan.loading || isLoading) return;
+    if (!plan.canAddWithinQuota("MAX_TEAM_INBOXES", activeInboxCount)) {
+      toast.info("Your team inbox limit has been reached. Review your plan to create another inbox.");
+      router.push("/dashboard/settings?tab=subscription");
+      return;
+    }
     setEditingInbox(null);
     setViewMode("CREATE");
   };
+
+  const canCreateInbox = !plan.loading && !isLoading
+    && plan.canAddWithinQuota("MAX_TEAM_INBOXES", activeInboxCount);
 
   const handleStartEdit = (inbox: TeamInboxDetail) => {
     setEditingInbox(inbox);
@@ -214,10 +245,15 @@ export function TeamInboxSettings() {
             <button
               type="button"
               onClick={handleStartCreate}
-              className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-500 shadow-md shadow-indigo-600/20 transition cursor-pointer"
+              title={canCreateInbox ? "Create a team inbox" : "Your plan's team inbox limit has been reached"}
+              className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+                canCreateInbox
+                  ? "bg-indigo-600 text-white hover:bg-indigo-500 shadow-md shadow-indigo-600/20"
+                  : "border border-violet-400/25 bg-violet-400/10 text-violet-200 hover:bg-violet-400/15"
+              }`}
             >
               <PlusOutlined className="text-xs" />
-              New team inbox
+              {canCreateInbox ? "New team inbox" : "View plans"}
             </button>
           ) : (
             <button

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { TEAMMATES_TABS } from "./teammates.types";
 import { StatusBadge } from "./status-badge";
@@ -11,6 +11,8 @@ import { InvitedTab } from "./invited-tab";
 import { RolesTab } from "./roles-tab";
 import { Avatar } from "@/components/ui/avatar";
 import { SettingsIcon } from "../ui/settings-icon";
+import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
+import { toast } from "@/components/ui/toast";
 
 const TABLE_COLUMNS = [
   { key: "name", label: "Name", hint: false, sortable: true },
@@ -160,9 +162,15 @@ function FilterDropdown({
 
 export function TeammatesSettings() {
   const router = useRouter();
+  const plan = useSubscriptionEntitlements();
   const [activeTab, setActiveTab] = useState("teammates");
   const [teammates, setTeammates] = useState<Teammate[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [activeAgentCount, setActiveAgentCount] = useState(0);
+  const [isLoadingAgentUsage, setIsLoadingAgentUsage] = useState(true);
+  const [agentUsageError, setAgentUsageError] = useState<string | null>(null);
+  const [agentUsageRefreshKey, setAgentUsageRefreshKey] = useState(0);
 
   // Reactive workspace / tenant ID subscription
   const lastActiveTenantId = useAuthStore((state) => state.user?.lastActiveTenantId);
@@ -198,10 +206,11 @@ export function TeammatesSettings() {
   const [copilotFilter, setCopilotFilter] = useState("Any");
   const [aliasFilter, setAliasFilter] = useState("Any");
 
-  const loadTeammates = async () => {
+  const loadTeammates = useCallback(async () => {
     if (!activeTenantId) return;
     try {
       setIsLoading(true);
+      setLoadError(null);
       const params: Record<string, string> = {};
       if (search.trim()) params.query = search.trim();
       if (statusFilter === "Active") params.status = "ACTIVE";
@@ -219,16 +228,64 @@ export function TeammatesSettings() {
     } catch (err) {
       console.error("Failed to fetch teammates for tenantId=", activeTenantId, err);
       setTeammates([]);
+      setLoadError("Could not load teammates. Check the connection and try again.");
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [activeTenantId, aliasFilter, copilotFilter, search, seatFilter, statusFilter]);
 
   useEffect(() => {
     void (async () => {
       await loadTeammates();
     })();
-  }, [activeTenantId, search, statusFilter, seatFilter, copilotFilter, aliasFilter]);
+  }, [loadTeammates]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (!activeTenantId) {
+        setIsLoadingAgentUsage(false);
+        return;
+      }
+      setIsLoadingAgentUsage(true);
+      setAgentUsageError(null);
+      membershipService
+        .getTeammates(activeTenantId, { status: "ACTIVE", limit: 10000 })
+        .then((members) => {
+          if (!cancelled) setActiveAgentCount(Array.isArray(members) ? members.length : 0);
+        })
+        .catch((error) => {
+          console.error("Failed to load active teammate usage", error);
+          if (!cancelled) {
+            setAgentUsageError("Active teammate usage could not be loaded.");
+            toast.error("Could not check the teammate limit.");
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setIsLoadingAgentUsage(false);
+        });
+    }, 0);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [activeTenantId, agentUsageRefreshKey]);
+
+  const agentUsageSettled = !plan.loading && !isLoadingAgentUsage;
+  const planCheckError = plan.error || agentUsageError;
+  const agentUsageReady = agentUsageSettled && !planCheckError;
+  const canInviteTeammate = agentUsageReady
+    && plan.canAddWithinQuota("MAX_AGENTS", activeAgentCount);
+  const handleInviteLimitReached = () => {
+    if (planCheckError) {
+      toast.error(planCheckError);
+      if (plan.error) void plan.refresh();
+      if (agentUsageError) setAgentUsageRefreshKey((current) => current + 1);
+      return;
+    }
+    toast.info("Your active teammate limit has been reached. Review your plan to invite more people.");
+    router.push("/dashboard/settings?tab=subscription");
+  };
 
   const handleExportCSV = () => {
     if (!teammates || teammates.length === 0) return;
@@ -283,12 +340,29 @@ export function TeammatesSettings() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
             </svg>
           </button>
-          <NewTeammateDropdown />
+          <NewTeammateDropdown
+            canInvite={!agentUsageSettled || (!planCheckError && canInviteTeammate)}
+            onLimitReached={handleInviteLimitReached}
+            blockedLabel={planCheckError ? "Retry plan check" : "View plans"}
+          />
         </div>
       </div>
 
       {/* ── Scrollable Body ──────────────────────────────────────── */}
       <div className="flex-1 overflow-y-auto">
+        {loadError && (
+          <div className="mx-6 mt-5 flex items-center justify-between gap-4 rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3">
+            <p className="text-xs text-rose-200">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => void loadTeammates()}
+              className="shrink-0 rounded-lg border border-rose-300/20 px-3 py-1.5 text-xs font-semibold text-rose-100 transition hover:bg-rose-300/10"
+            >
+              Try again
+            </button>
+          </div>
+        )}
+
         {/* Onboarding Banner */}
         <div className="relative mx-6 mt-6 overflow-hidden rounded-2xl border border-white/5 bg-[#12131a]">
           <div className="flex flex-col gap-4 p-7 lg:max-w-[56%]">
@@ -301,14 +375,24 @@ export function TeammatesSettings() {
             <button
               type="button"
               id="add-new-teammates-banner-btn"
-              onClick={() => router.push("/dashboard/settings/teammates/invite")}
+              onClick={() => {
+                if (agentUsageSettled && (!canInviteTeammate || planCheckError)) {
+                  handleInviteLimitReached();
+                  return;
+                }
+                router.push("/dashboard/settings/teammates/invite");
+              }}
               className="inline-flex items-center gap-2 self-start rounded-xl border border-white/10 bg-white/8 px-4 py-2 text-sm font-semibold text-white hover:bg-white/12 transition"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} className="h-4 w-4">
                 <line x1="12" y1="5" x2="12" y2="19" />
                 <line x1="5" y1="12" x2="19" y2="12" />
               </svg>
-              Add new teammates
+              {agentUsageSettled && planCheckError
+                ? "Retry plan check"
+                : agentUsageReady && !canInviteTeammate
+                  ? "View plans"
+                  : "Add new teammates"}
             </button>
           </div>
 

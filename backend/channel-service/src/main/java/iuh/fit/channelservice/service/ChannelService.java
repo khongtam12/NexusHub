@@ -58,6 +58,7 @@ public class ChannelService {
     private final FacebookService facebookService;
     private final ChannelConfigPolicies configPolicies;
     private final ChannelLifecycleHandlers lifecycleHandlers;
+    private final PlanEntitlementGuard planEntitlementGuard;
 
     private TenantChannel requireOwnedChannel(String id, String callerTenantId) {
         TenantChannel channel = tenantChannelRepository.findById(id)
@@ -124,6 +125,8 @@ public class ChannelService {
 
     public ChannelResponse createChannel(CreateChannelRequest request, String callerTenantId) {
         request.setTenantId(requireCallerTenant(callerTenantId));
+        long connectedChannels = tenantChannelRepository.countByTenantIdAndDeletedAtIsNull(request.getTenantId());
+        planEntitlementGuard.requireQuotaCapacity(request.getTenantId(), "MAX_CHANNELS", connectedChannels);
 
         Map<String, Object> config = request.getConfig() != null ? new HashMap<>(request.getConfig()) : new HashMap<>();
         // Cùng lý do với updateChannel: khoá hệ thống do client gửi lên (ví dụ webhookSecret)

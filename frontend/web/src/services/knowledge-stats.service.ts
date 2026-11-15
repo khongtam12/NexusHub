@@ -19,10 +19,19 @@ export interface ContentCountResponse {
   helpcenterCount: number;
 }
 
+export interface StorageUsageResponse {
+  usedBytes: number;
+}
+
 class KnowledgeStatsService {
   async contentCounts(): Promise<ContentCountResponse[]> {
     const response = await apiClient.get<ContentCountResponse[]>("/knowledge/stats/content-counts");
     return response.data || [];
+  }
+
+  async storageUsage(): Promise<StorageUsageResponse> {
+    const response = await apiClient.get<StorageUsageResponse>("/knowledge/stats/storage-usage");
+    return response.data ?? { usedBytes: 0 };
   }
 }
 

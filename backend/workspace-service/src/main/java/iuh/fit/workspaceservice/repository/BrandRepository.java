@@ -22,6 +22,8 @@ public interface BrandRepository extends JpaRepository<Brand, String> {
 
     boolean existsByTenant_IdAndNameIgnoreCaseAndIdNot(String tenantId, String name, String id);
 
+    long countByTenant_IdAndArchivedAtIsNull(String tenantId);
+
     @Modifying
     @Query("UPDATE Brand b SET b.defaultBrand = false WHERE b.tenant.id = :tenantId AND b.id <> :brandId AND b.defaultBrand = true")
     int clearDefaultExcept(@Param("tenantId") String tenantId, @Param("brandId") String brandId);

@@ -6,6 +6,7 @@ import axios, {
 import { useAuthStore } from "@/stores/auth-store";
 import { toast } from "@/components/ui/toast";
 import { ACCOUNT_SUSPENDED_CODE, type SessionEndReason } from "@/lib/session-notice";
+import { PLAN_UPGRADE_REQUIRED_EVENT } from "@/constants/plan-features";
 
 // ─── ApiResponse Wrapper ───
 export interface ApiResponse<T> {
@@ -27,8 +28,8 @@ export class ApiError extends Error {
   }
 }
 
-// ─── Trích xuất message từ backend response ───
-function extractMessage(data: unknown, fallback: string): string {
+// ─── Trích xuất message thô từ backend response ───
+function extractRawMessage(data: unknown, fallback: string): string {
   if (typeof data === "string") {
     return data || fallback;
   }
@@ -48,6 +49,70 @@ function extractMessage(data: unknown, fallback: string): string {
   }
 
   return fallback;
+}
+
+// ─── Ánh xạ mã lỗi kỹ thuật từ Backend sang thông báo thân thiện cho người dùng ───
+function humanizeApiMessage(rawMessage: string): string {
+  const trimmed = rawMessage.trim();
+  const upper = trimmed.toUpperCase();
+
+  if (upper.startsWith("STORAGE_METADATA_UNAVAILABLE")) {
+    return "Unable to verify the uploaded file size from storage right now. Please try again.";
+  }
+  if (upper.startsWith("STORAGE_METADATA_INVALID")) {
+    return "The uploaded file metadata is invalid. Please re-upload the file and try again.";
+  }
+  if (upper.startsWith("PLAN_QUOTA_EXCEEDED")) {
+    if (upper.includes("MAX_KB_SIZE_MB")) {
+      return "Knowledge storage limit reached for your current plan. Please upgrade your plan or remove unused sources.";
+    }
+    return "You have reached the resource limit included in your current plan.";
+  }
+  if (upper.startsWith("PLAN_UPGRADE_REQUIRED")) {
+    return "This feature is not included in your current plan. Upgrade your plan to unlock it.";
+  }
+  if (upper.startsWith("PLAN_ENTITLEMENTS_UNAVAILABLE")) {
+    return "Unable to verify your workspace plan limits at the moment. Please try again shortly.";
+  }
+  if (upper.startsWith("KNOWLEDGE_QUOTA_VALUE_INVALID")) {
+    return "Could not calculate storage quota usage for this file.";
+  }
+
+  // Nếu chuỗi có dạng "TECHNICAL_ERROR_CODE: Nội dung thông báo", loại bỏ tiền tố mã lỗi kỹ thuật
+  const codePrefixMatch = trimmed.match(/^[A-Z][A-Z0-9_]{3,}:\s*(.+)$/);
+  if (codePrefixMatch?.[1]) {
+    return codePrefixMatch[1];
+  }
+
+  return trimmed;
+}
+
+function planRequirement(data: unknown, message: string): string | null {
+  if (data && typeof data === "object") {
+    const body = data as { code?: unknown; error?: unknown; featureKey?: unknown; status?: unknown };
+    if (body.code === "AGENT_LIMIT_REACHED" || body.error === "AGENT_LIMIT_REACHED") {
+      return "MAX_AGENTS";
+    }
+    const explicitlyPlanBlocked =
+      body.code === "PLAN_UPGRADE_REQUIRED" ||
+      body.error === "PLAN_UPGRADE_REQUIRED" ||
+      body.code === "PLAN_QUOTA_EXCEEDED" ||
+      body.error === "PLAN_QUOTA_EXCEEDED" ||
+      body.status === 1082;
+    if (explicitlyPlanBlocked && typeof body.featureKey === "string") return body.featureKey;
+    const normalizedMessage = message.toUpperCase();
+    if (!explicitlyPlanBlocked
+      && !normalizedMessage.includes("PLAN_UPGRADE_REQUIRED")
+      && !normalizedMessage.includes("PLAN_QUOTA_EXCEEDED")) return null;
+  } else if (!message.toUpperCase().includes("PLAN_UPGRADE_REQUIRED")
+    && !message.toUpperCase().includes("PLAN_QUOTA_EXCEEDED")) {
+    return null;
+  }
+  const normalized = message.toUpperCase();
+  return normalized.match(/PLAN_UPGRADE_REQUIRED:\s*([A-Z][A-Z0-9_]+)/)?.[1]
+    ?? normalized.match(/PLAN_QUOTA_EXCEEDED:\s*([A-Z][A-Z0-9_]+)/)?.[1]
+    ?? normalized.match(/\b(MAX_[A-Z0-9_]+)\b/)?.[1]
+    ?? "CORE_INBOX";
 }
 
 function getApiBaseURL(): string {
@@ -177,20 +242,28 @@ apiClient.interceptors.response.use(
       // Chuyển AxiosError → ApiError cho backward compatibility
       const status = error.response?.status || 500;
       const data = error.response?.data;
-      const message = extractMessage(
+      const rawMessage = extractRawMessage(
         data,
         error.message || "Request failed"
       );
+      const message = humanizeApiMessage(rawMessage);
 
       const isTenantLocked =
         status === 403 && !!data && typeof data === "object" && (data as { error?: unknown }).error === "TENANT_LOCKED";
+      const blockedPlanRequirement = planRequirement(data, rawMessage);
 
       if (isTenantLocked && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent("tenant-locked", { detail: { message } }));
       }
 
+      if (blockedPlanRequirement && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent(PLAN_UPGRADE_REQUIRED_EVENT, {
+          detail: { requirementKey: blockedPlanRequirement },
+        }));
+      }
+
       // Hiển thị thông báo khi bị chặn phân quyền (403 Forbidden)
-      if (status === 403 && !isTenantLocked) {
+      if (status === 403 && !isTenantLocked && !blockedPlanRequirement) {
         if (typeof window !== "undefined" && !window.location.pathname.includes("/accept-invite")) {
           window.dispatchEvent(new CustomEvent("permissions-stale"));
           const displayMsg =

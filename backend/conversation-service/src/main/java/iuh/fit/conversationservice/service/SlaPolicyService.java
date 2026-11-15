@@ -35,6 +35,7 @@ public class SlaPolicyService {
     private final SlaPolicyRepository policyRepository;
     private final TeamInboxRepository teamInboxRepository;
     private final SlaMapper mapper;
+    private final PlanEntitlementGuard planEntitlementGuard;
 
     @Transactional(readOnly = true)
     public List<SlaPolicyResponse> list(String tenantId) {
@@ -48,6 +49,7 @@ public class SlaPolicyService {
 
     @Transactional
     public SlaPolicyResponse create(String tenantId, String userId, SlaPolicyRequest request) {
+        planEntitlementGuard.requireFeature(tenantId, "SLA_POLICIES");
         SlaPolicy policy = SlaPolicy.builder().tenantId(tenantId).createdBy(userId).build();
         apply(tenantId, policy, request, null);
         policy.setUpdatedBy(userId);
@@ -56,6 +58,7 @@ public class SlaPolicyService {
 
     @Transactional
     public SlaPolicyResponse update(String tenantId, String userId, String id, SlaPolicyRequest request) {
+        planEntitlementGuard.requireFeature(tenantId, "SLA_POLICIES");
         SlaPolicy policy = find(tenantId, id);
         apply(tenantId, policy, request, policy.getId());
         policy.setUpdatedBy(userId);

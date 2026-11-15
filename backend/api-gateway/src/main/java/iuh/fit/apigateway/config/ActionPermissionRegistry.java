@@ -9,11 +9,14 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Maps sensitive API actions to the fine-grained permission required to run them.
+ * Maps sensitive API actions to the fine-grained permission required to run
+ * them.
  *
- * <p>Rules are intentionally limited to operations whose business meaning is
+ * <p>
+ * Rules are intentionally limited to operations whose business meaning is
  * unambiguous. Module-level authorization remains the fallback for endpoints
- * that are not listed here.</p>
+ * that are not listed here.
+ * </p>
  */
 public final class ActionPermissionRegistry {
 
@@ -23,6 +26,11 @@ public final class ActionPermissionRegistry {
             // Workspace lifecycle
             rule(HttpMethod.PUT, "/api/v1/tenant/{tenantId}/settings", "settings:general"),
             rule(HttpMethod.DELETE, "/api/v1/tenant/{tenantId}", "settings:delete_workspace"),
+            rule(HttpMethod.GET, "/api/v1/tenant/{tenantId}/subscription", "settings:billing"),
+            rule(HttpMethod.GET, "/api/v1/tenant/{tenantId}/subscription/entitlements", "settings:billing"),
+            rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/subscription/change-preview", "settings:billing"),
+            rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/subscription/simulate-checkout", "settings:billing"),
+            rule(HttpMethod.GET, "/api/v1/tenant/{tenantId}/subscription/changes/current", "settings:billing"),
 
             // Membership and role management
             rule(HttpMethod.PATCH, "/api/v1/member/{memberId}/permissions", "settings:teammates"),
@@ -84,7 +92,8 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.GET, "/api/v1/team-inboxes/{inboxId}/**", "settings:teams"),
 
             // Macros: shared cần quyền con tương ứng (membership-service đảm bảo quyền con
-            // luôn đi kèm quyền cha inbox:manage_shared_macros), personal cần inbox:personal_macros.
+            // luôn đi kèm quyền cha inbox:manage_shared_macros), personal cần
+            // inbox:personal_macros.
             // GET và POST /{id}/usage dùng module-level fallback (module inbox).
             rule(HttpMethod.POST, "/api/v1/macros/shared", "inbox:create_macros"),
             rule(HttpMethod.PUT, "/api/v1/macros/shared/{id}", "inbox:edit_macros"),
@@ -93,7 +102,8 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.PUT, "/api/v1/macros/personal/{id}", "inbox:personal_macros"),
             rule(HttpMethod.DELETE, "/api/v1/macros/personal/{id}", "inbox:personal_macros"),
 
-            // SLA: quản lý policy là cài đặt workspace (Owner/Admin); gỡ SLA khỏi hội thoại cần quyền riêng.
+            // SLA: quản lý policy là cài đặt workspace (Owner/Admin); gỡ SLA khỏi hội thoại
+            // cần quyền riêng.
             // GET policy dùng module-level fallback (module settings).
             rule(HttpMethod.POST, "/api/v1/sla-policies", "settings:general"),
             rule(HttpMethod.PUT, "/api/v1/sla-policies/{id}", "settings:general"),
@@ -118,6 +128,10 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.PUT, "/api/v1/outbound/campaigns/{id}", "outbound:bulk_message"),
             rule(HttpMethod.DELETE, "/api/v1/outbound/campaigns/{id}", "outbound:bulk_message"),
 
+            rule(HttpMethod.GET, "/api/v1/reports/agents.csv", "reports:export_csv"),
+            rule(HttpMethod.GET, "/api/v1/reports/volume.csv", "reports:export_csv"),
+            rule(HttpMethod.GET, "/api/v1/reports/outbound.csv", "reports:export_csv"),
+
             // Channels, mailboxes and email automation
             rule(HttpMethod.GET, "/api/v1/channels/**", "settings:messenger"),
             rule(HttpMethod.POST, "/api/v1/channels/**", "settings:messenger"),
@@ -141,7 +155,8 @@ public final class ActionPermissionRegistry {
             // Knowledge content lifecycle
             rule(HttpMethod.POST, "/api/v1/knowledge/contents/{id}/publish", "knowledge:publish_articles"),
             rule(HttpMethod.POST, "/api/v1/knowledge/contents/{id}/archive", "knowledge:publish_articles"),
-            rule(HttpMethod.POST, "/api/v1/knowledge/contents/{id}/versions/{versionId}/restore", "knowledge:publish_articles"),
+            rule(HttpMethod.POST, "/api/v1/knowledge/contents/{id}/versions/{versionId}/restore",
+                    "knowledge:publish_articles"),
             rule(HttpMethod.DELETE, "/api/v1/knowledge/contents/{id}", "knowledge:delete_content"),
             rule(HttpMethod.POST, "/api/v1/knowledge/contents", "knowledge:manage_content"),
             rule(HttpMethod.PATCH, "/api/v1/knowledge/contents/{id}", "knowledge:draft_articles"),
@@ -166,19 +181,20 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.GET, "/api/v1/fin-ai/release/**", "automation:release_agent"),
             rule(HttpMethod.PUT, "/api/v1/fin-ai/deployment", "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/knowledge-generations/resync", "automation:release_agent"),
-            rule(HttpMethod.POST, "/api/v1/fin-ai/knowledge-generations/{generationId}/activate", "automation:release_agent"),
+            rule(HttpMethod.POST, "/api/v1/fin-ai/knowledge-generations/{generationId}/activate",
+                    "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/prompt-versions/{versionId}/publish", "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/prompt-versions/{versionId}/rollback", "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/policy-versions/{versionId}/publish", "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/policy-versions/{versionId}/rollback", "automation:release_agent"),
-            rule(HttpMethod.POST, "/api/v1/fin-ai/test-lab/golden-cases/runs/by-id/{runId}/baseline", "automation:release_agent"),
+            rule(HttpMethod.POST, "/api/v1/fin-ai/test-lab/golden-cases/runs/by-id/{runId}/baseline",
+                    "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/test-lab/**", "automation:manage_agent"),
             rule(HttpMethod.PUT, "/api/v1/fin-ai/**", "automation:manage_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/**", "automation:manage_agent"),
             rule(HttpMethod.PATCH, "/api/v1/fin-ai/**", "automation:manage_agent"),
             rule(HttpMethod.DELETE, "/api/v1/fin-ai/**", "automation:manage_agent"),
-            rule(HttpMethod.GET, "/api/v1/fin-ai/**", "automation:view_settings")
-    );
+            rule(HttpMethod.GET, "/api/v1/fin-ai/**", "automation:view_settings"));
 
     public Optional<String> requiredPermission(HttpMethod method, String path) {
         if (method == null || path == null) {

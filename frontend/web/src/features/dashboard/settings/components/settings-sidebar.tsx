@@ -12,6 +12,9 @@ import {
 } from "../settings-nav";
 import { SettingsIcon } from "./ui/settings-icon";
 import { useSetupChecklist } from "../../home/use-setup-checklist";
+import { LockKeyhole } from "lucide-react";
+import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
+import { SETTINGS_TAB_FEATURES } from "@/constants/plan-features";
 
 function ComingSoonBadge() {
   return (
@@ -25,6 +28,7 @@ export function SettingsSidebar() {
   const searchParams = useSearchParams();
   const activeTab = searchParams.get("tab") || DEFAULT_SETTINGS_TAB;
   const { canAny, isLoading } = usePermissions();
+  const plan = useSubscriptionEntitlements();
 
   // Chỉ hiện tab người dùng mở được (chờ auth khởi tạo thì hiện đủ, giống dashboard sidebar).
   const groups: SettingsNavGroup[] = isLoading ? SETTINGS_NAV_GROUPS : visibleSettingsNav(canAny);
@@ -109,6 +113,10 @@ export function SettingsSidebar() {
                 >
                   {group.items?.map((item) => {
                     const isActive = activeTab === item.tabKey;
+                    const requiredFeature = SETTINGS_TAB_FEATURES[item.tabKey];
+                    const planLocked = Boolean(
+                      requiredFeature && !plan.loading && plan.entitlements && !plan.hasFeature(requiredFeature),
+                    );
                     return (
                       <Link
                         key={item.id}
@@ -126,6 +134,11 @@ export function SettingsSidebar() {
                           </span>
                         )}
                         <span>{item.name}</span>
+                        {planLocked && (
+                          <span title="Available on another plan" className="ml-auto text-violet-300">
+                            <LockKeyhole className="h-3.5 w-3.5" />
+                          </span>
+                        )}
                         {item.comingSoon && <ComingSoonBadge />}
                       </Link>
                     );

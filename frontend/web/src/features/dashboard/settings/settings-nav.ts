@@ -33,6 +33,7 @@ const DEFAULT_TAB_PERMISSIONS: PermissionKey[] = [PERMISSIONS.settings.general];
  */
 const TAB_PERMISSIONS: Record<string, PermissionKey[]> = {
   macros: [PERMISSIONS.inbox.personalMacros, PERMISSIONS.inbox.manageSharedMacros],
+  subscription: [PERMISSIONS.settings.billing],
 };
 
 export function permissionsForSettingsTab(tab: string): PermissionKey[] {
@@ -57,7 +58,12 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       { id: "multilingual", name: "Multilingual", tabKey: "multilingual", icon: "multilingual", comingSoon: true },
     ],
   },
-  { name: "Subscription", comingSoon: true },
+  {
+    name: "Subscription",
+    items: [
+      { id: "subscription", name: "Plans & billing", tabKey: "subscription", icon: "subscription" },
+    ],
+  },
   {
     name: "Channels",
     items: [

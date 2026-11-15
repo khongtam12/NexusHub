@@ -22,6 +22,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(
                 ApiResponse.builder()
                         .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
+                        .error(ErrorCode.UNCATEGORIZED_EXCEPTION.name())
                         .message(exception.getMessage() != null ? exception.getMessage() : ErrorCode.UNCATEGORIZED_EXCEPTION.getMessage())
                         .build()
         );
@@ -40,6 +41,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(httpStatus).body(
                 ApiResponse.builder()
                         .status(errorCode.getCode())
+                        .error(errorCode.name())
                         .message(errorCode.getMessage())
                         .build()
         );
@@ -58,6 +60,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(
                 ApiResponse.builder()
                         .status(errorCode.getCode())
+                        .error(errorCode.name())
                         .message(errorCode.getMessage())
                         .build()
         );

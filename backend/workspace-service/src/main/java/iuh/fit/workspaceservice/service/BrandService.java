@@ -9,8 +9,10 @@ import iuh.fit.workspaceservice.model.Brand;
 import iuh.fit.workspaceservice.model.Tenant;
 import iuh.fit.workspaceservice.repository.BrandRepository;
 import iuh.fit.workspaceservice.repository.TenantRepository;
+import iuh.fit.workspaceservice.service.billing.PlanEntitlementGuard;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +35,7 @@ public class BrandService {
     private final BrandRepository brandRepository;
     private final TenantRepository tenantRepository;
     private final MembershipClient membershipClient;
+    private final ObjectProvider<PlanEntitlementGuard> planEntitlementGuardProvider;
 
     @Transactional(readOnly = true)
     public List<BrandResponse> listBrands(String tenantId, boolean includeArchived) {
@@ -51,6 +54,7 @@ public class BrandService {
         }
         Tenant tenant = tenantRepository.findById(tenantId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found"));
+        requireBrandCapacity(tenantId);
         Brand brand = Brand.builder()
                 .tenant(tenant)
                 .name(name)
@@ -101,7 +105,10 @@ public class BrandService {
     public BrandResponse unarchiveBrand(String tenantId, String userId, String brandId) {
         requireEditor(tenantId, userId);
         Brand brand = requireBrand(tenantId, brandId);
-        brand.setArchivedAt(null);
+        if (brand.getArchivedAt() != null) {
+            requireBrandCapacity(tenantId);
+            brand.setArchivedAt(null);
+        }
         return BrandResponse.from(brandRepository.saveAndFlush(brand));
     }
 
@@ -157,5 +164,21 @@ public class BrandService {
 
     private ResponseStatusException duplicateName() {
         return new ResponseStatusException(HttpStatus.CONFLICT, "A brand with this name already exists");
+    }
+
+    private void requireBrandCapacity(String tenantId) {
+        long activeBrands = brandRepository.countByTenant_IdAndArchivedAtIsNull(tenantId);
+        PlanEntitlementGuard guard = planEntitlementGuardProvider.getIfAvailable();
+        if (guard == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "PLAN_ENTITLEMENT_UNAVAILABLE: Subscription enforcement is unavailable");
+        }
+        // The quota controls the absolute number of brands. MULTIBRAND is a
+        // separate capability: a plan can have one default brand without
+        // allowing the workspace to create another one.
+        if (activeBrands >= 1) {
+            guard.requireFeature(tenantId, "MULTIBRAND");
+        }
+        guard.requireQuotaCapacity(tenantId, "MAX_BRANDS", activeBrands);
     }
 }

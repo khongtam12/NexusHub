@@ -5,6 +5,7 @@ import iuh.fit.conversationservice.client.MembershipClient;
 import iuh.fit.conversationservice.exception.AppException;
 import iuh.fit.conversationservice.exception.ErrorCode;
 import iuh.fit.conversationservice.outbound.service.OutboundAccessService;
+import iuh.fit.conversationservice.service.PlanEntitlementGuard;
 import iuh.fit.conversationservice.service.access.MemberPermissionResolver;
 import org.junit.jupiter.api.Test;
 
@@ -22,8 +23,11 @@ class OutboundAccessServiceTest {
     private static final String USER = "user-1";
 
     private final MembershipClient membershipClient = mock(MembershipClient.class);
+    private final PlanEntitlementGuard planEntitlementGuard = mock(PlanEntitlementGuard.class);
     private final OutboundAccessService service =
-            new OutboundAccessService(new MemberPermissionResolver(membershipClient, new ObjectMapper()));
+            new OutboundAccessService(
+                    new MemberPermissionResolver(membershipClient, new ObjectMapper()),
+                    planEntitlementGuard);
 
     private void member(String role, String permissionsJson) {
         when(membershipClient.getMemberDetail(TENANT, USER)).thenReturn(Map.of("id", "member-1", "role", role));

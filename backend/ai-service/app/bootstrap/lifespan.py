@@ -32,6 +32,7 @@ from app.infrastructure.vector_store import qdrant
 from app.infrastructure.adapters.pipeline import build_pipeline_dependencies
 from app.infrastructure.adapters.channel_directory import HttpChannelDirectoryAdapter
 from app.workers import golden_suite_worker, knowledge_sync_worker, redis_turn_worker
+from app.workers import subscription_entitlement_worker
 
 logger = logging.getLogger(__name__)
 GOLDEN_SUITE_WORKER_ID = f"ai-service-{uuid4()}"
@@ -101,10 +102,12 @@ async def lifespan(app: FastAPI):
     knowledge_sync_task = asyncio.create_task(knowledge_sync_worker.run(handle_content_changed))
     golden_suite_task = asyncio.create_task(golden_suite_worker.run(_on_golden_suite_run))
     golden_suite_recovery_task = asyncio.create_task(_recover_golden_suite_runs())
+    subscription_entitlement_task = asyncio.create_task(subscription_entitlement_worker.run())
     app.state.subscriber_task = redis_task
     app.state.knowledge_sync_task = knowledge_sync_task
     app.state.golden_suite_task = golden_suite_task
     app.state.golden_suite_recovery_task = golden_suite_recovery_task
+    app.state.subscription_entitlement_task = subscription_entitlement_task
     try:
         yield
     finally:
@@ -112,6 +115,7 @@ async def lifespan(app: FastAPI):
         await _cancel_and_await(redis_task, name="redis subscriber")
         await _cancel_and_await(knowledge_sync_task, name="rabbitmq subscriber")
         await _cancel_and_await(golden_suite_task, name="golden suite worker")
+        await _cancel_and_await(subscription_entitlement_task, name="subscription entitlement subscriber")
         await http_client.close()
         await qdrant.close()
         await opensearch.close()

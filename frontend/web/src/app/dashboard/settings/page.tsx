@@ -16,6 +16,7 @@ import { WorkspaceOwnersSettings } from "@/features/dashboard/settings/component
 import { MacrosSettings } from "@/features/dashboard/settings/components/macros/macros-settings";
 import { SlasSettings } from "@/features/dashboard/settings/components/slas/slas-settings";
 import { TicketsSettings } from "@/features/dashboard/settings/components/tickets/tickets-settings";
+import { SubscriptionSettings } from "@/features/dashboard/settings/components/subscription/subscription-settings";
 import { SettingsTabGuard } from "@/features/dashboard/settings/components/settings-tab-guard";
 
 
@@ -104,6 +105,9 @@ function renderSettingsTab(tab: string) {
   }
   if (tab === "security") {
     return <SecuritySettings />;
+  }
+  if (tab === "subscription") {
+    return <SubscriptionSettings />;
   }
 
 

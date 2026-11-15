@@ -18,7 +18,9 @@ public enum ErrorCode {
     ALREADY_OWNER(409, "This teammate is already an owner"),
     NOT_AN_OWNER(400, "This teammate is not an owner"),
     LAST_OWNER(409, "A workspace must keep at least one active owner"),
-    MEMBER_NOT_ELIGIBLE(400, "Only active full seat teammates can become owners");
+    MEMBER_NOT_ELIGIBLE(400, "Only active full seat teammates can become owners"),
+    AGENT_LIMIT_REACHED(409, "This workspace has reached the active teammate limit for its plan"),
+    PLAN_ENTITLEMENTS_UNAVAILABLE(503, "The workspace plan limit is temporarily unavailable");
 
     private final int code;
     private final String message;

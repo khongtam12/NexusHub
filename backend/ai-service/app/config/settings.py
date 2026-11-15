@@ -61,6 +61,10 @@ class Settings(BaseSettings):
     message_service_base_url: str = "http://message-service:8087"
     channel_service_base_url: str = "http://channel-service:8084"
     knowledge_service_base_url: str = "http://knowledge-service:8092"
+    workspace_service_base_url: str = "http://workspace-service:8082"
+    plan_entitlement_cache_ttl_seconds: int = Field(
+        default=300, gt=0, validation_alias="PLAN_ENTITLEMENT_CACHE_TTL_SECONDS"
+    )
 
     qdrant_url: str = "http://qdrant:6333"
     opensearch_url: str = "http://opensearch:9200"

@@ -21,6 +21,9 @@ public interface KnowledgeSourceRepository extends JpaRepository<KnowledgeSource
 
     long countByTenantId(String tenantId);
 
+    @Query("select coalesce(sum(source.sourceSizeBytes), 0) from KnowledgeSource source where source.tenantId = :tenantId")
+    long sumSourceSizeBytesByTenantId(@Param("tenantId") String tenantId);
+
     long countByTenantIdAndSyncStatus(String tenantId, SourceSyncStatus syncStatus);
 
     Optional<KnowledgeSource> findByIdAndTenantId(String id, String tenantId);
@@ -32,6 +35,9 @@ public interface KnowledgeSourceRepository extends JpaRepository<KnowledgeSource
             String tenantId, ConnectorKind connectorKind, String normalizedName, String id);
 
     List<KnowledgeSource> findByTenantIdAndConnectorKind(String tenantId, ConnectorKind connectorKind);
+
+    List<KnowledgeSource> findByTenantIdAndConnectorKindAndSourceSizeBytes(
+            String tenantId, ConnectorKind connectorKind, long sourceSizeBytes);
 
     List<KnowledgeSource> findByTenantIdAndFolderIdIn(String tenantId, List<String> folderIds);
 

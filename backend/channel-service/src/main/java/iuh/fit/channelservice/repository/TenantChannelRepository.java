@@ -20,6 +20,7 @@ import java.util.Optional;
 public interface TenantChannelRepository extends JpaRepository<TenantChannel, String> {
     List<TenantChannel> findByTenantId(String tenantId);
     List<TenantChannel> findByTenantIdAndDeletedAtIsNull(String tenantId);
+    long countByTenantIdAndDeletedAtIsNull(String tenantId);
     List<TenantChannel> findByTenantIdAndIsActive(String tenantId, boolean isActive);
     List<TenantChannel> findByTenantIdAndChannelTypeAndDeletedAtIsNull(String tenantId, ChannelType channelType);
     Optional<TenantChannel> findFirstByTenantIdAndChannelTypeAndIsActiveTrue(String tenantId, ChannelType channelType);

@@ -16,6 +16,7 @@ import java.util.Optional;
 public interface TeamInboxRepository extends JpaRepository<TeamInbox, String> {
     List<TeamInbox> findByTenantIdAndIsArchivedFalse(String tenantId);
     Optional<TeamInbox> findByTenantIdAndIsDefaultTrue(String tenantId);
+    long countByTenantIdAndIsArchivedFalse(String tenantId);
 
     @Query("SELECT t FROM TeamInbox t WHERE t.tenantId = :tenantId AND t.isArchived = false " +
             "AND (:query IS NULL OR :query = '' OR LOWER(t.name) LIKE LOWER(CONCAT('%', :query, '%')) OR LOWER(t.description) LIKE LOWER(CONCAT('%', :query, '%')))")

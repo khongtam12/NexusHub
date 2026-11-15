@@ -3,6 +3,7 @@ package iuh.fit.conversationservice.outbound.service;
 import iuh.fit.conversationservice.exception.AppException;
 import iuh.fit.conversationservice.exception.ErrorCode;
 import iuh.fit.conversationservice.service.access.MemberPermissionResolver;
+import iuh.fit.conversationservice.service.PlanEntitlementGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -15,6 +16,7 @@ public class OutboundAccessService {
     private static final String OUTBOUND_MODULE = "outbound";
 
     private final MemberPermissionResolver memberPermissionResolver;
+    private final PlanEntitlementGuard planEntitlementGuard;
 
     public void requireExport(String tenantId, String userId) {
         require(tenantId, userId, EXPORT_DATA);
@@ -25,6 +27,7 @@ public class OutboundAccessService {
     }
 
     private void require(String tenantId, String userId, String key) {
+        planEntitlementGuard.requireFeature(tenantId, "OUTBOUND");
         boolean allowed = memberPermissionResolver.resolve(tenantId, userId)
                 .map(member -> member.allows(OUTBOUND_MODULE, key))
                 .orElse(false);

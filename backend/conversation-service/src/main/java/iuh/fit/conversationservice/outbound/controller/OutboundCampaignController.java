@@ -15,6 +15,7 @@ import iuh.fit.conversationservice.outbound.model.CampaignStatus;
 import iuh.fit.conversationservice.outbound.model.RecipientStatus;
 import iuh.fit.conversationservice.outbound.service.OutboundAccessService;
 import iuh.fit.conversationservice.outbound.service.OutboundCampaignService;
+import iuh.fit.conversationservice.service.PlanEntitlementGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -37,6 +38,7 @@ public class OutboundCampaignController {
 
     private final OutboundCampaignService campaignService;
     private final OutboundAccessService accessService;
+    private final PlanEntitlementGuard planEntitlementGuard;
 
     @GetMapping
     public ApiResponse<PageResponse<CampaignResponse>> list(
@@ -44,11 +46,13 @@ public class OutboundCampaignController {
             @RequestParam(required = false) CampaignStatus status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
+        requireOutbound(tenantId);
         return ApiResponse.success(campaignService.list(tenantId, status, page, size));
     }
 
     @GetMapping("/{id}")
     public ApiResponse<CampaignResponse> get(@RequestHeader(TENANT_HEADER) String tenantId, @PathVariable String id) {
+        requireOutbound(tenantId);
         return ApiResponse.success(campaignService.get(tenantId, id));
     }
 
@@ -59,6 +63,7 @@ public class OutboundCampaignController {
             @RequestParam(required = false) RecipientStatus status,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "50") int size) {
+        requireOutbound(tenantId);
         return ApiResponse.success(campaignService.recipients(tenantId, id, status, page, size));
     }
 
@@ -156,5 +161,9 @@ public class OutboundCampaignController {
         } catch (DateTimeException e) {
             throw new AppException(ErrorCode.INVALID_REQUEST);
         }
+    }
+
+    private void requireOutbound(String tenantId) {
+        planEntitlementGuard.requireFeature(tenantId, "OUTBOUND");
     }
 }

@@ -36,6 +36,8 @@ class SlaPolicyServiceTest {
     private SlaPolicyRepository policyRepository;
     @Mock
     private TeamInboxRepository teamInboxRepository;
+    @Mock
+    private PlanEntitlementGuard planEntitlementGuard;
     @Spy
     private SlaMapper mapper = new SlaMapper();
     @InjectMocks
@@ -78,6 +80,7 @@ class SlaPolicyServiceTest {
 
         assertThat(res.getName()).isEqualTo("Hỗ trợ VIP");
         assertThat(res.isDefaultPolicy()).isFalse();
+        verify(planEntitlementGuard).requireFeature(TENANT, "SLA_POLICIES");
         assertThat(res.isBusinessHoursOnly()).isTrue();
         assertThat(res.isActive()).isTrue();
         assertThat(res.getInboxIds()).containsExactly("inbox-a");

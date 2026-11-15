@@ -12,11 +12,15 @@ import {
 } from "@/services/membership.service";
 import { useAuthStore } from "@/stores/auth-store";
 import { usePermissions } from "@/hooks/use-permissions";
+import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
 import { PERMISSIONS } from "@/constants/permission-keys";
 import { togglePermissionWithDependencies } from "@/constants/permission-dependencies";
+import { toast } from "@/components/ui/toast";
+import { getActionErrorFeedback } from "@/lib/action-error";
 
 export function InviteTeammatePage() {
   const router = useRouter();
+  const plan = useSubscriptionEntitlements();
   const [step, setStep] = useState<"INVITE" | "PERMISSIONS">("INVITE");
 
   // Form State: Multi-email tags
@@ -38,6 +42,11 @@ export function InviteTeammatePage() {
   // Schema State
   const [schemas, setSchemas] = useState<ModulePermissionSchema[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [activeAgentCount, setActiveAgentCount] = useState(0);
+  const [isLoadingAgentUsage, setIsLoadingAgentUsage] = useState(true);
+  const [agentUsageError, setAgentUsageError] = useState<string | null>(null);
+  const [agentUsageRefreshKey, setAgentUsageRefreshKey] = useState(0);
+  const [formError, setFormError] = useState<string | null>(null);
 
   type StructuredPermissionValue = {
     access: string;
@@ -65,6 +74,13 @@ export function InviteTeammatePage() {
   // Kiểm tra quyền của người dùng hiện tại trong Workspace: Chỉ OWNER và ADMIN mới được truy cập trang mời
   const { can, isLoading: permissionsLoading } = usePermissions();
   const canInvite = can(PERMISSIONS.settings.teammates);
+
+  const agentLimit = plan.quotaLimit("MAX_AGENTS");
+  const planCheckSettled = !plan.loading && !isLoadingAgentUsage;
+  const planCheckError = plan.error || agentUsageError;
+  const planUsageReady = planCheckSettled && !planCheckError;
+  const hasAgentCapacity = planUsageReady
+    && plan.canAddWithinQuota("MAX_AGENTS", activeAgentCount);
 
   useEffect(() => {
     if (permissionsLoading) return;
@@ -105,6 +121,42 @@ export function InviteTeammatePage() {
       setSelectedModuleValues(initialModuleValues);
     });
   }, [canInvite, permissionsLoading, router]);
+
+  useEffect(() => {
+    const tenantId =
+      (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") : null) ||
+      useAuthStore.getState().user?.lastActiveTenantId ||
+      "";
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      if (!tenantId) {
+        setIsLoadingAgentUsage(false);
+        return;
+      }
+      setIsLoadingAgentUsage(true);
+      setAgentUsageError(null);
+      membershipService
+        .getTeammates(tenantId, { status: "ACTIVE", limit: 10000 })
+        .then((members) => {
+          if (!cancelled) setActiveAgentCount(Array.isArray(members) ? members.length : 0);
+        })
+        .catch((error) => {
+          console.error("Failed to load active teammate usage:", error);
+          if (!cancelled) {
+            setAgentUsageError("Active teammate usage could not be loaded. Try the plan check again.");
+            toast.error("Could not check the teammate limit. Refresh and try again.");
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setIsLoadingAgentUsage(false);
+        });
+    }, 0);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [agentUsageRefreshKey]);
 
   // Multi-email tag helper handlers
   const addEmailsFromText = (text: string) => {
@@ -261,6 +313,15 @@ export function InviteTeammatePage() {
   const handleSendInvite = async () => {
     const allEmails = getAllEmailsToInvite();
     if (allEmails.length === 0) return;
+    if (!hasAgentCapacity) {
+      const message = planCheckError
+        ? planCheckError
+        : "Your workspace has reached its active teammate limit. Review your plan to invite more people.";
+      setFormError(message);
+      toast.warning(message);
+      return;
+    }
+    setFormError(null);
     setIsSubmitting(true);
 
     try {
@@ -303,9 +364,18 @@ export function InviteTeammatePage() {
       };
 
       await membershipService.sendInvitation(invitation);
+      toast.success(
+        `Invitation${allEmails.length > 1 ? "s" : ""} sent successfully.`,
+      );
       router.push("/dashboard/settings?tab=teammates");
     } catch (err) {
       console.error("Failed to send invitation:", err);
+      const feedback = getActionErrorFeedback(err, "Could not send the invitation. Try again.");
+      const message = feedback.planLimitReached
+        ? "Your workspace has reached its active teammate limit. Review your plan to invite more people."
+        : feedback.message;
+      setFormError(message);
+      toast.error(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -347,25 +417,44 @@ export function InviteTeammatePage() {
           {step === "INVITE" ? (
             <button
               type="button"
-              onClick={() => setStep("PERMISSIONS")}
-              disabled={allEmails.length === 0}
+              onClick={() => {
+                if (planCheckError) {
+                  if (plan.error) void plan.refresh();
+                  if (agentUsageError) setAgentUsageRefreshKey((current) => current + 1);
+                  return;
+                }
+                if (!hasAgentCapacity) {
+                  router.push("/dashboard/settings?tab=subscription");
+                  return;
+                }
+                setStep("PERMISSIONS");
+              }}
+              disabled={!planCheckSettled || (!planCheckError && hasAgentCapacity && allEmails.length === 0)}
               className={[
                 "rounded-lg px-4 py-1.5 text-sm font-semibold transition",
-                allEmails.length === 0
+                !planCheckSettled || (!planCheckError && hasAgentCapacity && allEmails.length === 0)
                   ? "cursor-not-allowed bg-slate-700/60 text-slate-500"
-                  : "bg-indigo-600 text-white hover:bg-indigo-500",
+                  : hasAgentCapacity
+                    ? "bg-indigo-600 text-white hover:bg-indigo-500"
+                    : "border border-violet-400/25 bg-violet-400/10 text-violet-100 hover:bg-violet-400/15",
               ].join(" ")}
             >
-              Continue to set permissions
+              {!planCheckSettled
+                ? "Checking plan…"
+                : planCheckError
+                  ? "Retry plan check"
+                  : hasAgentCapacity
+                    ? "Continue to set permissions"
+                    : "View plans"}
             </button>
           ) : (
             <button
               type="button"
               onClick={handleSendInvite}
-              disabled={isSubmitting || allEmails.length === 0}
+              disabled={isSubmitting || allEmails.length === 0 || !hasAgentCapacity}
               className={[
                 "rounded-lg px-4 py-1.5 text-sm font-semibold transition",
-                isSubmitting || allEmails.length === 0
+                isSubmitting || allEmails.length === 0 || !hasAgentCapacity
                   ? "cursor-not-allowed bg-slate-700/60 text-slate-500"
                   : "bg-white text-black hover:bg-slate-100",
               ].join(" ")}
@@ -381,6 +470,51 @@ export function InviteTeammatePage() {
         {step === "INVITE" ? (
           /* STEP 1: INVITE TEAMMATES FORM */
           <div className="max-w-[560px] space-y-10">
+            {planCheckSettled && planCheckError && (
+              <div className="flex items-start justify-between gap-4 rounded-xl border border-amber-400/25 bg-amber-400/10 p-4">
+                <div>
+                  <p className="text-sm font-semibold text-amber-100">Plan limit could not be checked</p>
+                  <p className="mt-1 text-xs leading-5 text-amber-200/75">{planCheckError}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (plan.error) void plan.refresh();
+                    if (agentUsageError) setAgentUsageRefreshKey((current) => current + 1);
+                  }}
+                  className="shrink-0 rounded-lg border border-amber-300/25 bg-amber-200/10 px-3 py-1.5 text-xs font-semibold text-amber-100 transition hover:bg-amber-200/15"
+                >
+                  Try again
+                </button>
+              </div>
+            )}
+
+            {planUsageReady && !hasAgentCapacity && (
+              <div className="flex items-start justify-between gap-4 rounded-xl border border-violet-400/25 bg-violet-400/10 p-4">
+                <div>
+                  <p className="text-sm font-semibold text-violet-100">Teammate limit reached</p>
+                  <p className="mt-1 text-xs leading-5 text-violet-200/75">
+                    {agentLimit == null
+                      ? "This plan does not currently allow another active teammate."
+                      : `${activeAgentCount} of ${agentLimit} active teammate places are in use.`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => router.push("/dashboard/settings?tab=subscription")}
+                  className="shrink-0 rounded-lg border border-violet-300/25 bg-violet-200/10 px-3 py-1.5 text-xs font-semibold text-violet-100 transition hover:bg-violet-200/15"
+                >
+                  View plans
+                </button>
+              </div>
+            )}
+
+            {formError && (
+              <div className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-4 py-3 text-xs leading-5 text-rose-200">
+                {formError}
+              </div>
+            )}
+
             <section className="space-y-3">
               <div>
                 <h2 className="text-[15px] font-bold text-white">

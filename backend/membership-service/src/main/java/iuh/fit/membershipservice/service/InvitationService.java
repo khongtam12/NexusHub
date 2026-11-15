@@ -47,10 +47,12 @@ public class InvitationService {
     private final TenantInvitationMapper tenantInvitationMapper;
     private final TenantCustomRoleRepository tenantCustomRoleRepository;
     private final MemberAccessService memberAccessService;
+    private final PlanAgentLimitService planAgentLimitService;
 
     public void sendInvitation(InvitationRequest rq, String callerId) throws NoSuchAlgorithmException {
         TenantMember caller = memberAccessService.requireTeamManager(rq.getTenantId(), callerId);
         memberAccessService.requireAssignableRole(caller, rq.getRole());
+        planAgentLimitService.assertCanAddAgent(rq.getTenantId());
         rq.setInvitedBy(callerId);
 
         List<String> targetEmails = new ArrayList<>();
@@ -163,6 +165,10 @@ public class InvitationService {
         }
 
         log.debug("Found user id={}, email={}", user.getId(), user.getEmail());
+
+        // Invitations do not reserve capacity. Re-check at acceptance so a set of
+        // pending invitations cannot push the workspace beyond its active-agent limit.
+        planAgentLimitService.assertCanAddAgent(invitation.getTenantId());
 
         TenantMember tenantMember = TenantMember.builder()
                 .tenantId(invitation.getTenantId())

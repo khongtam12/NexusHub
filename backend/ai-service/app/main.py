@@ -16,11 +16,40 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pymongo.errors import PyMongoError
 from app.infrastructure.llm.errors import LLMProviderUnavailable
+from app.infrastructure.http.plan_entitlements import PlanEntitlementsUnavailable, require_feature
 
 from app.api.routers import admin_ai_evaluation, context_reconstruction, deployment, handoff, health, internal_jobs, knowledge_ai, knowledge_generations, policy_versions, prompt_versions, quality, release, test_lab
 from app.bootstrap.lifespan import lifespan
 
 app = FastAPI(title="ai-service", version="0.1.0", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def enforce_fin_ai_plan(request: Request, call_next):
+    if request.method != "OPTIONS" and request.url.path.startswith("/api/v1/fin-ai/"):
+        tenant_id = request.headers.get("X-Tenant-Id")
+        if not tenant_id:
+            return JSONResponse(status_code=400, content={"detail": "X-Tenant-Id is required"})
+        try:
+            allowed, plan_code = await require_feature(tenant_id, "FIN_AI_AGENT")
+        except PlanEntitlementsUnavailable:
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "detail": "Plan entitlements are temporarily unavailable.",
+                    "code": "PLAN_ENTITLEMENTS_UNAVAILABLE",
+                },
+            )
+        if not allowed:
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "detail": f"FIN_AI_AGENT is not included in plan {plan_code}",
+                    "code": "PLAN_UPGRADE_REQUIRED",
+                    "featureKey": "FIN_AI_AGENT",
+                },
+            )
+    return await call_next(request)
 
 
 @app.exception_handler(PyMongoError)
