@@ -48,7 +48,10 @@ const QUOTA_LABELS: Record<string, string> = {
 };
 
 const QUOTA_MANAGE_LINKS: Record<string, { href: string; label: string }> = {
-  MAX_TEAM_INBOXES: { href: "/dashboard/settings?tab=team-inbox", label: "Manage" },
+  MAX_TEAM_INBOXES: {
+    href: "/dashboard/settings?tab=team-inbox",
+    label: "Manage",
+  },
   MAX_AGENTS: { href: "/dashboard/settings?tab=teammates", label: "Manage" },
   MAX_BRANDS: { href: "/dashboard/settings?tab=brands", label: "Manage" },
   MAX_CHANNELS: { href: "/dashboard/settings?tab=web-widget", label: "Manage" },
@@ -73,13 +76,20 @@ function formatUsedQuotaValue(key: string, value: number): string {
 
 function readableDate(value: string | null): string {
   if (!value) return "Not set";
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(value));
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(
+    new Date(value),
+  );
 }
 
-function formatPrice(plan: SubscriptionPlan, cycle: BillingCycle): string | null {
+function formatPrice(
+  plan: SubscriptionPlan,
+  cycle: BillingCycle,
+): string | null {
   const price = plan.prices.find((item) => item.billingCycle === cycle);
   if (!price) return null;
-  const isZeroDecimal = ["VND", "JPY", "KRW"].includes(price.currency.toUpperCase());
+  const isZeroDecimal = ["VND", "JPY", "KRW"].includes(
+    price.currency.toUpperCase(),
+  );
   const divisor = isZeroDecimal ? 1 : 100;
   return new Intl.NumberFormat("vi-VN", {
     style: "currency",
@@ -99,7 +109,9 @@ function formatQuotaValue(
     const gb = quota.limit / 1024;
     return `${Number.isInteger(gb) ? gb : gb.toFixed(1)} GB`;
   }
-  return quota.unit ? `${quota.limit} ${quota.unit.toLowerCase()}` : `${quota.limit}`;
+  return quota.unit
+    ? `${quota.limit} ${quota.unit.toLowerCase()}`
+    : `${quota.limit}`;
 }
 
 function errorMessage(error: unknown): string {
@@ -108,7 +120,9 @@ function errorMessage(error: unknown): string {
     : "Subscription details could not be loaded.";
 }
 
-function effectiveStatus(overview: SubscriptionOverview | null): SubscriptionOverview["status"] | null {
+function effectiveStatus(
+  overview: SubscriptionOverview | null,
+): SubscriptionOverview["status"] | null {
   if (!overview) return null;
   if (
     overview.status === "TRIAL" &&
@@ -129,9 +143,14 @@ export function SubscriptionSettings() {
     error: subscriptionError,
     refresh: refreshEntitlements,
   } = useSubscriptionEntitlements();
-  const [selectedBillingCycle, setSelectedBillingCycle] = useState<BillingCycle | null>(null);
-  const [preview, setPreview] = useState<SubscriptionChangePreview | null>(null);
-  const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan | null>(null);
+  const [selectedBillingCycle, setSelectedBillingCycle] =
+    useState<BillingCycle | null>(null);
+  const [preview, setPreview] = useState<SubscriptionChangePreview | null>(
+    null,
+  );
+  const [selectedPlan, setSelectedPlan] = useState<SubscriptionPlan | null>(
+    null,
+  );
   const [detailPlan, setDetailPlan] = useState<SubscriptionPlan | null>(null);
   const [previewRenewEarly, setPreviewRenewEarly] = useState(false);
   const [applyImmediately, setApplyImmediately] = useState(true);
@@ -141,7 +160,8 @@ export function SubscriptionSettings() {
   const [previewing, setPreviewing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [usage, setUsage] = useState<Record<string, number>>({});
-  const [scheduledChange, setScheduledChange] = useState<ScheduledSubscriptionChange | null>(null);
+  const [scheduledChange, setScheduledChange] =
+    useState<ScheduledSubscriptionChange | null>(null);
 
   const load = useCallback(async () => {
     if (!tenantId) return;
@@ -151,14 +171,19 @@ export function SubscriptionSettings() {
     setLoading(true);
     setError(null);
     try {
-      const [summaryResult, channelsResult, inboxesResult, teammatesResult, kbStorageResult] =
-        await Promise.allSettled([
-          subscriptionService.getSummary(tenantId),
-          channelService.getChannelsByTenant(tenantId),
-          conversationService.getDetailedInboxesByTenant(tenantId),
-          membershipService.getTeammates(tenantId),
-          knowledgeStatsService.storageUsage(),
-        ]);
+      const [
+        summaryResult,
+        channelsResult,
+        inboxesResult,
+        teammatesResult,
+        kbStorageResult,
+      ] = await Promise.allSettled([
+        subscriptionService.getSummary(tenantId),
+        channelService.getChannelsByTenant(tenantId),
+        conversationService.getDetailedInboxesByTenant(tenantId),
+        membershipService.getTeammates(tenantId),
+        knowledgeStatsService.storageUsage(),
+      ]);
 
       let resolvedScheduled: ScheduledSubscriptionChange | null = null;
       let summaryUsage: Record<string, number> = {};
@@ -175,25 +200,33 @@ export function SubscriptionSettings() {
           resolvedScheduled = fallbackScheduled.value ?? null;
         }
         if (fallbackBrands.status === "fulfilled") {
-          summaryUsage.MAX_BRANDS = fallbackBrands.value.filter((brand) => !brand.archived).length;
+          summaryUsage.MAX_BRANDS = fallbackBrands.value.filter(
+            (brand) => !brand.archived,
+          ).length;
         }
       }
 
       setScheduledChange(resolvedScheduled);
 
       const activeTeammatesCount =
-        teammatesResult.status === "fulfilled" && Array.isArray(teammatesResult.value)
-          ? teammatesResult.value.filter((m) => !m.status || m.status === "ACTIVE").length
+        teammatesResult.status === "fulfilled" &&
+        Array.isArray(teammatesResult.value)
+          ? teammatesResult.value.filter(
+              (m) => !m.status || m.status === "ACTIVE",
+            ).length
           : summaryUsage.MAX_AGENTS;
 
       const kbUsedMb =
-        kbStorageResult.status === "fulfilled" && kbStorageResult.value?.usedBytes != null
+        kbStorageResult.status === "fulfilled" &&
+        kbStorageResult.value?.usedBytes != null
           ? kbStorageResult.value.usedBytes / (1024 * 1024)
           : 0;
 
       setUsage({
         ...summaryUsage,
-        ...(activeTeammatesCount != null ? { MAX_AGENTS: activeTeammatesCount } : {}),
+        ...(activeTeammatesCount != null
+          ? { MAX_AGENTS: activeTeammatesCount }
+          : {}),
         ...(channelsResult.status === "fulfilled"
           ? { MAX_CHANNELS: channelsResult.value.length }
           : {}),
@@ -218,7 +251,8 @@ export function SubscriptionSettings() {
     return () => window.clearTimeout(timer);
   }, [load]);
 
-  const billingCycle = selectedBillingCycle ?? overview?.billingCycle ?? "ANNUAL";
+  const billingCycle =
+    selectedBillingCycle ?? overview?.billingCycle ?? "ANNUAL";
 
   const currentPlan = useMemo(
     () => plans.find((plan) => plan.code === overview?.planCode) ?? null,
@@ -230,9 +264,13 @@ export function SubscriptionSettings() {
     if (!overview) return false;
     const samePlan = plan.code === overview.planCode;
     if (!samePlan) {
-      if (currentStatus === "PAST_DUE" || currentStatus === "SUSPENDED") return false;
-      const isDowngrade = Boolean(currentPlan && plan.tierRank <= currentPlan.tierRank);
-      if (currentStatus === "ACTIVE" && scheduledChange && isDowngrade) return false;
+      if (currentStatus === "PAST_DUE" || currentStatus === "SUSPENDED")
+        return false;
+      const isDowngrade = Boolean(
+        currentPlan && plan.tierRank <= currentPlan.tierRank,
+      );
+      if (currentStatus === "ACTIVE" && scheduledChange && isDowngrade)
+        return false;
       return true;
     }
     if (currentStatus !== "ACTIVE") return currentStatus !== "SUSPENDED";
@@ -245,19 +283,31 @@ export function SubscriptionSettings() {
     if (!overview) return "Review plan";
     const samePlan = plan.code === overview.planCode;
     if (samePlan && currentStatus === "TRIAL") return "Continue with paid plan";
-    if (samePlan && (currentStatus === "CANCELED" || currentStatus === "EXPIRED")) return "Reactivate plan";
+    if (
+      samePlan &&
+      (currentStatus === "CANCELED" || currentStatus === "EXPIRED")
+    )
+      return "Reactivate plan";
     if (samePlan && currentStatus === "PAST_DUE") return "Fix payment";
-    if (samePlan && currentStatus === "ACTIVE" && overview.cancelAtPeriodEnd) return "Resume subscription";
-    if (samePlan && currentStatus === "ACTIVE" && scheduledChange) return "Next period already paid";
-    if (samePlan && currentStatus === "ACTIVE" && overview.billingCycle !== billingCycle) {
+    if (samePlan && currentStatus === "ACTIVE" && overview.cancelAtPeriodEnd)
+      return "Resume subscription";
+    if (samePlan && currentStatus === "ACTIVE" && scheduledChange)
+      return "Next period already paid";
+    if (
+      samePlan &&
+      currentStatus === "ACTIVE" &&
+      overview.billingCycle !== billingCycle
+    ) {
       return "Review billing change";
     }
     if (samePlan && currentStatus === "ACTIVE") return "Renew early";
     if (samePlan) return "Current plan";
     if (currentStatus === "PAST_DUE") return "Resolve payment first";
     if (currentStatus === "SUSPENDED") return "Contact support";
-    if (currentPlan && plan.tierRank > currentPlan.tierRank) return "Review upgrade";
-    if (currentStatus === "ACTIVE" && scheduledChange) return "Next period already paid";
+    if (currentPlan && plan.tierRank > currentPlan.tierRank)
+      return "Review upgrade";
+    if (currentStatus === "ACTIVE" && scheduledChange)
+      return "Next period already paid";
     return "Review downgrade";
   }
 
@@ -273,7 +323,13 @@ export function SubscriptionSettings() {
     setPreviewing(plan.code);
     setError(null);
     try {
-      const change = await subscriptionService.previewChange(tenantId, plan.code, billingCycle, renewEarly, true);
+      const change = await subscriptionService.previewChange(
+        tenantId,
+        plan.code,
+        billingCycle,
+        renewEarly,
+        true,
+      );
       setSelectedPlan(plan);
       setPreviewRenewEarly(renewEarly);
       setApplyImmediately(true);
@@ -286,7 +342,13 @@ export function SubscriptionSettings() {
   }
 
   async function switchUpgradeTiming(nextApplyImmediately: boolean) {
-    if (!tenantId || !selectedPlan || !preview || nextApplyImmediately === applyImmediately) return;
+    if (
+      !tenantId ||
+      !selectedPlan ||
+      !preview ||
+      nextApplyImmediately === applyImmediately
+    )
+      return;
     setSwitchingTiming(true);
     setError(null);
     try {
@@ -342,18 +404,25 @@ export function SubscriptionSettings() {
         <div className="flex h-[68px] items-center justify-between border-b border-[#1f212e]/60 bg-[#0d0e12]/40 px-8 shrink-0 backdrop-blur-md">
           <div className="flex items-center gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-gradient-to-b from-white/10 to-white/5 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.15)]">
-              <SettingsIcon name="subscription" className="h-4.5 w-4.5 text-white" />
+              <SettingsIcon
+                name="subscription"
+                className="h-4.5 w-4.5 text-white"
+              />
             </span>
             <div>
-              <h1 className="text-lg font-bold text-white tracking-tight">Plans &amp; billing</h1>
+              <h1 className="text-lg font-bold text-white tracking-tight">
+                Plans &amp; billing
+              </h1>
               <p className="text-xs text-slate-400 hidden sm:block">
-                Manage your workspace subscription, feature access, and resource limits.
+                Manage your workspace subscription, feature access, and resource
+                limits.
               </p>
             </div>
           </div>
         </div>
         <div className="flex flex-1 items-center justify-center text-xs text-slate-400">
-          <Loader2 className="mr-2 h-4 w-4 animate-spin text-white" /> Loading subscription...
+          <Loader2 className="mr-2 h-4 w-4 animate-spin text-white" /> Loading
+          subscription...
         </div>
       </div>
     );
@@ -365,12 +434,18 @@ export function SubscriptionSettings() {
       <div className="flex h-[68px] items-center justify-between border-b border-[#1f212e]/60 bg-[#0d0e12]/40 px-8 shrink-0 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-gradient-to-b from-white/10 to-white/5 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.15)]">
-            <SettingsIcon name="subscription" className="h-4.5 w-4.5 text-white" />
+            <SettingsIcon
+              name="subscription"
+              className="h-4.5 w-4.5 text-white"
+            />
           </span>
           <div>
-            <h1 className="text-lg font-bold text-white tracking-tight">Plans &amp; billing</h1>
+            <h1 className="text-lg font-bold text-white tracking-tight">
+              Plans &amp; billing
+            </h1>
             <p className="text-xs text-slate-400 hidden sm:block">
-              Your plan controls workspace capabilities and resource limits—teammate roles still control permissions.
+              Your plan controls workspace capabilities and resource
+              limits—teammate roles still control permissions.
             </p>
           </div>
         </div>
@@ -395,11 +470,13 @@ export function SubscriptionSettings() {
         {scheduledChange && (
           <section className="rounded-2xl border border-amber-500/30 bg-amber-500/[0.06] px-5 py-4">
             <p className="text-sm font-semibold text-amber-200">
-              {scheduledChange.targetPlanCode} ({scheduledChange.targetBillingCycle.toLowerCase()}) is paid and scheduled for{" "}
-              {readableDate(scheduledChange.effectiveAt)}
+              {scheduledChange.targetPlanCode} (
+              {scheduledChange.targetBillingCycle.toLowerCase()}) is paid and
+              scheduled for {readableDate(scheduledChange.effectiveAt)}
             </p>
             <p className="mt-1 text-xs leading-5 text-amber-200/70">
-              Your current plan remains active until then. Paid next-period plans cannot be canceled or changed.
+              Your current plan remains active until then. Paid next-period
+              plans cannot be canceled or changed.
             </p>
           </section>
         )}
@@ -414,13 +491,19 @@ export function SubscriptionSettings() {
               </div>
               <div className="mt-4 flex items-start gap-3.5">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#161822] text-white">
-                  <SettingsIcon name="subscription" className="h-5 w-5 text-white" />
+                  <SettingsIcon
+                    name="subscription"
+                    className="h-5 w-5 text-white"
+                  />
                 </span>
                 <div>
                   <p className="text-xs text-slate-400">Current plan</p>
-                  <h2 className="mt-0.5 text-2xl font-bold tracking-tight text-white">{overview.planName}</h2>
+                  <h2 className="mt-0.5 text-2xl font-bold tracking-tight text-white">
+                    {overview.planName}
+                  </h2>
                   <p className="mt-1 text-xs leading-5 text-slate-400">
-                    {PLAN_TIER_CONFIGS[overview.planCode]?.subtitle ?? currentPlan?.description}
+                    {PLAN_TIER_CONFIGS[overview.planCode]?.subtitle ??
+                      currentPlan?.description}
                   </p>
                 </div>
               </div>
@@ -435,7 +518,8 @@ export function SubscriptionSettings() {
                   </div>
                   <p className="mt-1.5 text-sm font-semibold text-white">
                     {overview.billingCycle === "ANNUAL" ? "Annual" : "Monthly"}
-                    {currentPlan && formatPrice(currentPlan, overview.billingCycle)
+                    {currentPlan &&
+                    formatPrice(currentPlan, overview.billingCycle)
                       ? ` · ${formatPrice(currentPlan, overview.billingCycle)}/${overview.billingCycle === "ANNUAL" ? "năm" : "tháng"}`
                       : ""}
                   </p>
@@ -464,7 +548,11 @@ export function SubscriptionSettings() {
                       ? (() => {
                           const daysLeft = Math.max(
                             0,
-                            Math.ceil((new Date(overview.trialEndsAt).getTime() - Date.now()) / 86_400_000),
+                            Math.ceil(
+                              (new Date(overview.trialEndsAt).getTime() -
+                                Date.now()) /
+                                86_400_000,
+                            ),
                           );
                           return `Free trial (${daysLeft} ${daysLeft === 1 ? "day" : "days"} left)`;
                         })()
@@ -500,8 +588,12 @@ export function SubscriptionSettings() {
         <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-5 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-sm font-bold text-white tracking-tight">Available plans</h2>
-              <p className="mt-0.5 text-xs text-slate-400">One workspace can have one active plan at a time.</p>
+              <h2 className="text-sm font-bold text-white tracking-tight">
+                Available plans
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-400">
+                One workspace can have one active plan at a time.
+              </p>
             </div>
             <div className="inline-flex w-fit items-center rounded-lg border border-white/10 bg-[#0d0e12] p-1 text-xs">
               <button
@@ -535,15 +627,21 @@ export function SubscriptionSettings() {
           <div className="grid gap-4 lg:grid-cols-3">
             {plans.map((plan) => {
               const isCurrent = plan.code === overview?.planCode;
-              const isScheduledNext = scheduledChange?.targetPlanCode === plan.code;
+              const isScheduledNext =
+                scheduledChange?.targetPlanCode === plan.code;
               const selectable = canInspectPlan(plan);
               const price = formatPrice(plan, billingCycle);
               const tierConfig = PLAN_TIER_CONFIGS[plan.code];
               const isPopular = tierConfig?.isPopular && !isCurrent;
-              const curated = tierConfig?.curatedFeatures ?? Object.entries(plan.features)
-                .filter(([, enabled]) => enabled)
-                .slice(0, 5)
-                .map(([k]) => ({ key: k, label: PLAN_FEATURE_LABELS[k] ?? k }));
+              const curated =
+                tierConfig?.curatedFeatures ??
+                Object.entries(plan.features)
+                  .filter(([, enabled]) => enabled)
+                  .slice(0, 5)
+                  .map(([k]) => ({
+                    key: k,
+                    label: PLAN_FEATURE_LABELS[k] ?? k,
+                  }));
 
               return (
                 <article
@@ -561,7 +659,9 @@ export function SubscriptionSettings() {
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2">
-                        <h3 className="text-base font-bold text-white">{plan.name}</h3>
+                        <h3 className="text-base font-bold text-white">
+                          {plan.name}
+                        </h3>
                         {isCurrent && (
                           <span className="rounded-full border border-white/15 bg-white/10 px-2 py-0.5 text-[10px] font-medium text-slate-300">
                             Current
@@ -594,8 +694,12 @@ export function SubscriptionSettings() {
                       </p>
                     ) : (
                       <div>
-                        <p className="text-xs font-semibold text-slate-200">Catalog pricing</p>
-                        <p className="mt-0.5 text-[11px] text-slate-500">Contact workspace owner or admin to publish rates.</p>
+                        <p className="text-xs font-semibold text-slate-200">
+                          Catalog pricing
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-500">
+                          Contact workspace owner or admin to publish rates.
+                        </p>
                       </div>
                     )}
                   </div>
@@ -604,19 +708,39 @@ export function SubscriptionSettings() {
                   <div className="mt-3 rounded-xl border border-white/5 bg-[#12131a] p-2.5 space-y-1.5 text-[11px]">
                     <div className="flex items-center justify-between text-slate-400">
                       <span>Team inboxes</span>
-                      <span className="font-semibold text-slate-200">{formatQuotaHuman("MAX_TEAM_INBOXES", plan.quotas?.MAX_TEAM_INBOXES)}</span>
+                      <span className="font-semibold text-slate-200">
+                        {formatQuotaHuman(
+                          "MAX_TEAM_INBOXES",
+                          plan.quotas?.MAX_TEAM_INBOXES,
+                        )}
+                      </span>
                     </div>
                     <div className="flex items-center justify-between text-slate-400">
                       <span>Teammates</span>
-                      <span className="font-semibold text-slate-200">{formatQuotaHuman("MAX_AGENTS", plan.quotas?.MAX_AGENTS)}</span>
+                      <span className="font-semibold text-slate-200">
+                        {formatQuotaHuman(
+                          "MAX_AGENTS",
+                          plan.quotas?.MAX_AGENTS,
+                        )}
+                      </span>
                     </div>
                     <div className="flex items-center justify-between text-slate-400">
                       <span>Brands</span>
-                      <span className="font-semibold text-slate-200">{formatQuotaHuman("MAX_BRANDS", plan.quotas?.MAX_BRANDS)}</span>
+                      <span className="font-semibold text-slate-200">
+                        {formatQuotaHuman(
+                          "MAX_BRANDS",
+                          plan.quotas?.MAX_BRANDS,
+                        )}
+                      </span>
                     </div>
                     <div className="flex items-center justify-between text-slate-400">
                       <span>Storage</span>
-                      <span className="font-semibold text-slate-200">{formatQuotaHuman("MAX_KB_SIZE_MB", plan.quotas?.MAX_KB_SIZE_MB)}</span>
+                      <span className="font-semibold text-slate-200">
+                        {formatQuotaHuman(
+                          "MAX_KB_SIZE_MB",
+                          plan.quotas?.MAX_KB_SIZE_MB,
+                        )}
+                      </span>
                     </div>
                   </div>
 
@@ -628,7 +752,10 @@ export function SubscriptionSettings() {
                       </p>
                     )}
                     {curated.map((item) => (
-                      <div key={item.key} className="flex items-start gap-2 text-xs text-slate-300">
+                      <div
+                        key={item.key}
+                        className="flex items-start gap-2 text-xs text-slate-300"
+                      >
                         <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-white" />
                         <span>{item.label}</span>
                       </div>
@@ -657,7 +784,9 @@ export function SubscriptionSettings() {
                           : "border border-white/10 bg-white/5 text-slate-500"
                       }`}
                     >
-                      {previewing === plan.code && <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />}
+                      {previewing === plan.code && (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />
+                      )}
                       {planActionLabel(plan)}
                     </button>
                   </div>
@@ -670,9 +799,12 @@ export function SubscriptionSettings() {
         {currentPlan && (
           <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-4 shadow-sm">
             <div>
-              <h2 className="text-sm font-bold text-white tracking-tight">Current plan limits</h2>
+              <h2 className="text-sm font-bold text-white tracking-tight">
+                Current plan limits
+              </h2>
               <p className="mt-0.5 text-xs text-slate-400">
-                Real-time workspace resource usage against your {currentPlan.name} plan allowances.
+                Real-time workspace resource usage against your{" "}
+                {currentPlan.name} plan allowances.
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -681,14 +813,17 @@ export function SubscriptionSettings() {
                 const limit = quota.limit;
                 const currentUsage = usage[key];
                 const humanFormatted = formatQuotaHuman(key, quota);
-                const hasMeter = currentUsage != null && !isUnlimited && limit != null;
+                const hasMeter =
+                  currentUsage != null && !isUnlimited && limit != null;
                 const isOverLimit = hasMeter && currentUsage > limit;
-                const isAtLimit = hasMeter && !isOverLimit && currentUsage >= limit;
+                const isAtLimit =
+                  hasMeter && !isOverLimit && currentUsage >= limit;
                 const manageLink = QUOTA_MANAGE_LINKS[key];
 
                 const footerStatusText = (() => {
                   if (isUnlimited) return "Unlimited workspace allowance";
-                  if (!hasMeter || limit == null) return "Included in your current plan";
+                  if (!hasMeter || limit == null)
+                    return "Included in your current plan";
                   if (isOverLimit) {
                     const excess = currentUsage - limit;
                     return key === "MAX_KB_SIZE_MB"
@@ -713,7 +848,9 @@ export function SubscriptionSettings() {
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs text-slate-400">{QUOTA_LABELS[key] ?? key}</p>
+                        <p className="text-xs text-slate-400">
+                          {QUOTA_LABELS[key] ?? key}
+                        </p>
                         {isOverLimit ? (
                           <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
                             Over limit
@@ -738,7 +875,9 @@ export function SubscriptionSettings() {
                             className={`h-full rounded-full transition-all ${
                               isOverLimit ? "bg-amber-400" : "bg-white"
                             }`}
-                            style={{ width: `${Math.min(100, (currentUsage / Math.max(0.0001, limit)) * 100)}%` }}
+                            style={{
+                              width: `${Math.min(100, (currentUsage / Math.max(0.0001, limit)) * 100)}%`,
+                            }}
                           />
                         </div>
                       ) : (
@@ -746,7 +885,11 @@ export function SubscriptionSettings() {
                       )}
 
                       <div className="flex items-center justify-between gap-2 text-[11px]">
-                        <span className={isOverLimit ? "text-amber-300/90" : "text-slate-400"}>
+                        <span
+                          className={
+                            isOverLimit ? "text-amber-300/90" : "text-slate-400"
+                          }
+                        >
                           {footerStatusText}
                         </span>
                         {manageLink && (
@@ -770,23 +913,42 @@ export function SubscriptionSettings() {
 
       {preview && selectedPlan && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div role="dialog" aria-modal="true" aria-labelledby="plan-change-title" className="w-full max-w-lg rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 shadow-2xl">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="plan-change-title"
+            className="w-full max-w-lg rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 shadow-2xl"
+          >
             <div className="flex items-start justify-between gap-4">
               <div>
                 <span className="inline-flex rounded-full border border-indigo-500/30 bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-300">
                   {preview.action.replaceAll("_", " ")}
                 </span>
-                <h2 id="plan-change-title" className="mt-2 text-lg font-bold text-white">Review {selectedPlan.name}</h2>
+                <h2
+                  id="plan-change-title"
+                  className="mt-2 text-lg font-bold text-white"
+                >
+                  Review {selectedPlan.name}
+                </h2>
               </div>
-              <button type="button" aria-label="Close" onClick={() => setPreview(null)} className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white transition">
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setPreview(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white transition"
+              >
                 <X className="h-4 w-4 text-white" />
               </button>
             </div>
 
             <div className="mt-4 flex items-center gap-3 rounded-xl border border-white/10 bg-[#161822] p-4 text-sm">
-              <span className="font-semibold text-slate-200">{overview?.planName}</span>
+              <span className="font-semibold text-slate-200">
+                {overview?.planName}
+              </span>
               <ArrowRight className="h-4 w-4 text-white" />
-              <span className="font-semibold text-indigo-300">{selectedPlan.name}</span>
+              <span className="font-semibold text-indigo-300">
+                {selectedPlan.name}
+              </span>
             </div>
 
             {preview.action === "UPGRADE" && currentStatus === "ACTIVE" && (
@@ -812,7 +974,11 @@ export function SubscriptionSettings() {
                   </button>
                   <button
                     type="button"
-                    disabled={switchingTiming || simulatingPayment || Boolean(scheduledChange)}
+                    disabled={
+                      switchingTiming ||
+                      simulatingPayment ||
+                      Boolean(scheduledChange)
+                    }
                     onClick={() => void switchUpgradeTiming(false)}
                     className={`rounded-xl border p-3 text-left transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
                       !applyImmediately
@@ -847,14 +1013,18 @@ export function SubscriptionSettings() {
                 </span>
               </div>
               {preview.warnings.map((warning) => (
-                <div key={warning} className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-xs leading-5 text-amber-200">
+                <div
+                  key={warning}
+                  className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-xs leading-5 text-amber-200"
+                >
                   {warning}
                 </div>
               ))}
             </div>
 
             <div className="mt-5 rounded-xl border border-indigo-500/20 bg-indigo-500/10 px-4 py-3 text-xs leading-5 text-indigo-200">
-              Simulated checkout mode: clicking pay below immediately simulates a successful payment and persists your plan change.
+              Simulated checkout mode: clicking pay below immediately simulates
+              a successful payment and persists your plan change.
             </div>
             <button
               type="button"
@@ -862,7 +1032,9 @@ export function SubscriptionSettings() {
               onClick={() => void confirmSimulatedPayment()}
               className="mt-4 inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {simulatingPayment && <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />}
+              {simulatingPayment && (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />
+              )}
               {preview.effectiveImmediately
                 ? "Simulate payment & activate"
                 : "Simulate payment & schedule"}
@@ -883,7 +1055,10 @@ export function SubscriptionSettings() {
             <header className="flex items-start justify-between border-b border-[#1f212e]/80 px-6 py-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <h3 id="plan-detail-title" className="text-base font-bold text-white">
+                  <h3
+                    id="plan-detail-title"
+                    className="text-base font-bold text-white"
+                  >
                     {detailPlan.name} Plan
                   </h3>
                   {detailPlan.code === overview?.planCode ? (
@@ -897,7 +1072,8 @@ export function SubscriptionSettings() {
                   ) : null}
                 </div>
                 <p className="mt-1 text-xs text-slate-400">
-                  {PLAN_TIER_CONFIGS[detailPlan.code]?.subtitle ?? detailPlan.description}
+                  {PLAN_TIER_CONFIGS[detailPlan.code]?.subtitle ??
+                    detailPlan.description}
                 </p>
               </div>
               <button
@@ -917,7 +1093,9 @@ export function SubscriptionSettings() {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-slate-400">
-                      {billingCycle === "ANNUAL" ? "Annual billing" : "Monthly billing"}
+                      {billingCycle === "ANNUAL"
+                        ? "Annual billing"
+                        : "Monthly billing"}
                     </span>
                     {billingCycle === "ANNUAL" && (
                       <span className="rounded bg-white/10 px-1.5 py-0.2 text-[10px] font-semibold text-white">
@@ -926,12 +1104,16 @@ export function SubscriptionSettings() {
                     )}
                   </div>
                   <p className="mt-0.5 text-xl font-bold tracking-tight text-white">
-                    {formatPrice(detailPlan, billingCycle) ?? "Standard pricing"}
+                    {formatPrice(detailPlan, billingCycle) ??
+                      "Standard pricing"}
                   </p>
                 </div>
                 <button
                   type="button"
-                  disabled={!canInspectPlan(detailPlan) || previewing === detailPlan.code}
+                  disabled={
+                    !canInspectPlan(detailPlan) ||
+                    previewing === detailPlan.code
+                  }
                   onClick={() => {
                     const target = detailPlan;
                     setDetailPlan(null);
@@ -958,7 +1140,9 @@ export function SubscriptionSettings() {
                       key={key}
                       className="flex flex-col justify-between rounded-xl border border-white/10 bg-[#161822] px-3 py-2.5"
                     >
-                      <span className="text-[11px] text-slate-400">{QUOTA_LABELS[key] ?? key}</span>
+                      <span className="text-[11px] text-slate-400">
+                        {QUOTA_LABELS[key] ?? key}
+                      </span>
                       <span className="mt-1 text-xs font-semibold text-white">
                         {formatQuotaHuman(key, quota)}
                       </span>
@@ -974,7 +1158,8 @@ export function SubscriptionSettings() {
                     Page access &amp; capabilities
                   </h4>
                   <p className="mt-0.5 text-[11px] text-slate-400">
-                    Workspace pages included in {detailPlan.name} and the tools unlocked inside each page.
+                    Workspace pages included in {detailPlan.name} and the tools
+                    unlocked inside each page.
                   </p>
                 </div>
 
@@ -997,11 +1182,15 @@ export function SubscriptionSettings() {
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/8 px-4 py-3">
                           <div>
-                            <h5 className="text-xs font-semibold text-white">{group.title}</h5>
-                            <p className="mt-0.5 text-[11px] text-slate-400">{group.description}</p>
+                            <h5 className="text-xs font-semibold text-white">
+                              {group.title}
+                            </h5>
+                            <p className="mt-0.5 text-[11px] text-slate-400">
+                              {group.description}
+                            </p>
                           </div>
-                          {hasPageGate && (
-                            pageIncluded ? (
+                          {hasPageGate &&
+                            (pageIncluded ? (
                               <span className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white">
                                 <Check className="h-3 w-3 text-white" />
                                 {group.pageLabel} included
@@ -1010,13 +1199,14 @@ export function SubscriptionSettings() {
                               <span className="inline-flex items-center rounded-md border border-white/5 bg-white/[0.03] px-2.5 py-1 text-[11px] text-slate-500">
                                 {group.pageLabel} not in plan
                               </span>
-                            )
-                          )}
+                            ))}
                         </div>
 
                         <div className="grid gap-2 p-3.5 sm:grid-cols-2">
                           {sortedItems.map((item) => {
-                            const enabled = Boolean(detailPlan.features[item.key]);
+                            const enabled = Boolean(
+                              detailPlan.features[item.key],
+                            );
                             return (
                               <div
                                 key={item.key}
@@ -1035,7 +1225,9 @@ export function SubscriptionSettings() {
                                 )}
                                 <div className="min-w-0 flex-1">
                                   <div className="flex flex-wrap items-center gap-1.5">
-                                    <span className={`text-xs font-medium ${enabled ? "text-white" : "text-slate-500"}`}>
+                                    <span
+                                      className={`text-xs font-medium ${enabled ? "text-white" : "text-slate-500"}`}
+                                    >
                                       {item.label}
                                     </span>
                                     {item.isPageAccess && (
@@ -1050,7 +1242,9 @@ export function SubscriptionSettings() {
                                       </span>
                                     )}
                                   </div>
-                                  <p className={`mt-0.5 text-[11px] leading-4 ${enabled ? "text-slate-400" : "text-slate-600"}`}>
+                                  <p
+                                    className={`mt-0.5 text-[11px] leading-4 ${enabled ? "text-slate-400" : "text-slate-600"}`}
+                                  >
                                     {item.hint}
                                   </p>
                                 </div>

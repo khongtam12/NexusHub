@@ -5,7 +5,10 @@ import axios, {
 } from "axios";
 import { useAuthStore } from "@/stores/auth-store";
 import { toast } from "@/components/ui/toast";
-import { ACCOUNT_SUSPENDED_CODE, type SessionEndReason } from "@/lib/session-notice";
+import {
+  ACCOUNT_SUSPENDED_CODE,
+  type SessionEndReason,
+} from "@/lib/session-notice";
 import { PLAN_UPGRADE_REQUIRED_EVENT } from "@/constants/plan-features";
 
 // ─── ApiResponse Wrapper ───
@@ -89,8 +92,16 @@ function humanizeApiMessage(rawMessage: string): string {
 
 function planRequirement(data: unknown, message: string): string | null {
   if (data && typeof data === "object") {
-    const body = data as { code?: unknown; error?: unknown; featureKey?: unknown; status?: unknown };
-    if (body.code === "AGENT_LIMIT_REACHED" || body.error === "AGENT_LIMIT_REACHED") {
+    const body = data as {
+      code?: unknown;
+      error?: unknown;
+      featureKey?: unknown;
+      status?: unknown;
+    };
+    if (
+      body.code === "AGENT_LIMIT_REACHED" ||
+      body.error === "AGENT_LIMIT_REACHED"
+    ) {
       return "MAX_AGENTS";
     }
     const explicitlyPlanBlocked =
@@ -99,20 +110,28 @@ function planRequirement(data: unknown, message: string): string | null {
       body.code === "PLAN_QUOTA_EXCEEDED" ||
       body.error === "PLAN_QUOTA_EXCEEDED" ||
       body.status === 1082;
-    if (explicitlyPlanBlocked && typeof body.featureKey === "string") return body.featureKey;
+    if (explicitlyPlanBlocked && typeof body.featureKey === "string")
+      return body.featureKey;
     const normalizedMessage = message.toUpperCase();
-    if (!explicitlyPlanBlocked
-      && !normalizedMessage.includes("PLAN_UPGRADE_REQUIRED")
-      && !normalizedMessage.includes("PLAN_QUOTA_EXCEEDED")) return null;
-  } else if (!message.toUpperCase().includes("PLAN_UPGRADE_REQUIRED")
-    && !message.toUpperCase().includes("PLAN_QUOTA_EXCEEDED")) {
+    if (
+      !explicitlyPlanBlocked &&
+      !normalizedMessage.includes("PLAN_UPGRADE_REQUIRED") &&
+      !normalizedMessage.includes("PLAN_QUOTA_EXCEEDED")
+    )
+      return null;
+  } else if (
+    !message.toUpperCase().includes("PLAN_UPGRADE_REQUIRED") &&
+    !message.toUpperCase().includes("PLAN_QUOTA_EXCEEDED")
+  ) {
     return null;
   }
   const normalized = message.toUpperCase();
-  return normalized.match(/PLAN_UPGRADE_REQUIRED:\s*([A-Z][A-Z0-9_]+)/)?.[1]
-    ?? normalized.match(/PLAN_QUOTA_EXCEEDED:\s*([A-Z][A-Z0-9_]+)/)?.[1]
-    ?? normalized.match(/\b(MAX_[A-Z0-9_]+)\b/)?.[1]
-    ?? "CORE_INBOX";
+  return (
+    normalized.match(/PLAN_UPGRADE_REQUIRED:\s*([A-Z][A-Z0-9_]+)/)?.[1] ??
+    normalized.match(/PLAN_QUOTA_EXCEEDED:\s*([A-Z][A-Z0-9_]+)/)?.[1] ??
+    normalized.match(/\b(MAX_[A-Z0-9_]+)\b/)?.[1] ??
+    "CORE_INBOX"
+  );
 }
 
 function getApiBaseURL(): string {
@@ -147,8 +166,9 @@ apiClient.interceptors.request.use((config) => {
 
   if (!isAdminRequest) {
     const tenantId =
-      (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") : null) ||
-      useAuthStore.getState().user?.lastActiveTenantId;
+      (typeof window !== "undefined"
+        ? localStorage.getItem("activeWorkspaceId")
+        : null) || useAuthStore.getState().user?.lastActiveTenantId;
     if (tenantId) {
       config.headers["X-Tenant-Id"] = tenantId;
     }
@@ -244,30 +264,42 @@ apiClient.interceptors.response.use(
       const data = error.response?.data;
       const rawMessage = extractRawMessage(
         data,
-        error.message || "Request failed"
+        error.message || "Request failed",
       );
       const message = humanizeApiMessage(rawMessage);
 
       const isTenantLocked =
-        status === 403 && !!data && typeof data === "object" && (data as { error?: unknown }).error === "TENANT_LOCKED";
+        status === 403 &&
+        !!data &&
+        typeof data === "object" &&
+        (data as { error?: unknown }).error === "TENANT_LOCKED";
       const blockedPlanRequirement = planRequirement(data, rawMessage);
 
       if (isTenantLocked && typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("tenant-locked", { detail: { message } }));
+        window.dispatchEvent(
+          new CustomEvent("tenant-locked", { detail: { message } }),
+        );
       }
 
       if (blockedPlanRequirement && typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent(PLAN_UPGRADE_REQUIRED_EVENT, {
-          detail: { requirementKey: blockedPlanRequirement },
-        }));
+        window.dispatchEvent(
+          new CustomEvent(PLAN_UPGRADE_REQUIRED_EVENT, {
+            detail: { requirementKey: blockedPlanRequirement },
+          }),
+        );
       }
 
       // Hiển thị thông báo khi bị chặn phân quyền (403 Forbidden)
       if (status === 403 && !isTenantLocked && !blockedPlanRequirement) {
-        if (typeof window !== "undefined" && !window.location.pathname.includes("/accept-invite")) {
+        if (
+          typeof window !== "undefined" &&
+          !window.location.pathname.includes("/accept-invite")
+        ) {
           window.dispatchEvent(new CustomEvent("permissions-stale"));
           const displayMsg =
-            message && message !== "Unauthorized" && !message.includes("Request failed")
+            message &&
+            message !== "Unauthorized" &&
+            !message.includes("Request failed")
               ? message
               : "You do not have permission to access or perform this action!";
 
@@ -299,7 +331,7 @@ apiClient.interceptors.response.use(
       await axios.post(
         `${apiClient.defaults.baseURL}/auth/refresh`,
         {},
-        { withCredentials: true }
+        { withCredentials: true },
       );
 
       // Refresh thành công → xử lý hàng đợi → retry request ban đầu
@@ -309,19 +341,21 @@ apiClient.interceptors.response.use(
       // Refresh thất bại → reject tất cả request đang đợi → redirect login
       processQueue(refreshError as AxiosError);
 
-      const refreshBody = (refreshError as AxiosError)?.response?.data as { status?: number } | undefined;
+      const refreshBody = (refreshError as AxiosError)?.response?.data as
+        | { status?: number }
+        | undefined;
       handleUnauthorized(
-        refreshBody?.status === ACCOUNT_SUSPENDED_CODE ? "account-suspended" : "session-ended"
+        refreshBody?.status === ACCOUNT_SUSPENDED_CODE
+          ? "account-suspended"
+          : "session-ended",
       );
 
       const status = (refreshError as AxiosError)?.response?.status || 401;
-      return Promise.reject(
-        new ApiError(status, "Your session has expired")
-      );
+      return Promise.reject(new ApiError(status, "Your session has expired"));
     } finally {
       isRefreshing = false;
     }
-  }
+  },
 );
 
 export { apiClient };
