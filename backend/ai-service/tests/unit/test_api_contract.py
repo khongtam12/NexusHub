@@ -14,6 +14,8 @@ def test_existing_http_contracts_are_preserved():
         ("/api/v1/knowledge/ai/analytics/content-citations", "GET"),
         ("/api/v1/knowledge/ai/copilot/suggest", "POST"),
         ("/api/v1/knowledge/ai/debug/retrieval", "POST"),
+        ("/api/v1/knowledge/ai/gap-detection/run", "POST"),
+        ("/api/v1/knowledge/ai/gap-detection/last-run", "GET"),
         ("/api/v1/fin-ai/knowledge-generations", "GET"),
         ("/api/v1/fin-ai/knowledge-generations/active", "GET"),
         ("/api/v1/fin-ai/knowledge-generations/{generation_id}/activate", "POST"),

@@ -3,16 +3,18 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Header
+from fastapi import APIRouter, Header, HTTPException, Response
 from app.api.contracts.knowledge_ai import (
     ContentCitationAnalyticsResponse,
     CopilotSuggestRequest,
     CopilotSuggestResponse,
+    GapDetectionRunResponse,
     RetrievalDebugChunkResponse,
     RetrievalDebugRequest,
     RetrievalDebugResponse,
 )
 from app.api.dependencies import require_tenant_id
+from app.application.analytics import gap_detection_jobs
 from app.application.knowledge import copilot
 from app.application.knowledge.seed import content_document_id
 from app.application.pipeline import retrieval
@@ -40,6 +42,33 @@ async def content_citations(
         row["contentId"] = matched["id"] if matched else None
         row["title"] = matched["title"] if matched else None
     return rows
+
+
+def _run_response(run) -> GapDetectionRunResponse:
+    return GapDetectionRunResponse.model_validate(run.model_dump())
+
+
+@router.post("/gap-detection/run", response_model=GapDetectionRunResponse, status_code=202)
+async def start_gap_detection(
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
+) -> GapDetectionRunResponse:
+    tenant_id = require_tenant_id(x_tenant_id)
+    try:
+        run = await gap_detection_jobs.start_manual_run(tenant_id, x_user_id)
+    except gap_detection_jobs.GapDetectionAlreadyRunning:
+        raise HTTPException(status_code=409, detail="Gap detection is already running") from None
+    return _run_response(run)
+
+
+@router.get("/gap-detection/last-run", response_model=GapDetectionRunResponse)
+async def last_gap_detection_run(
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+):
+    run = await gap_detection_jobs.latest_run(require_tenant_id(x_tenant_id))
+    if run is None:
+        return Response(status_code=204)
+    return _run_response(run)
 
 
 @router.post("/copilot/suggest", response_model=CopilotSuggestResponse)

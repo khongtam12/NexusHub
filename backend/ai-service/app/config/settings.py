@@ -94,6 +94,11 @@ class Settings(BaseSettings):
     golden_suite_concurrency: int = Field(
         default=1, gt=0, le=10, validation_alias="GOLDEN_SUITE_CONCURRENCY"
     )
+    # docs/knowledge-completion-plan.md D1/D2 -- quét handoff thành gợi ý gap.
+    gap_detection_enabled: bool = Field(default=True, validation_alias="GAP_DETECTION_ENABLED")
+    gap_detection_interval_seconds: int = Field(
+        default=3600, gt=0, validation_alias="GAP_DETECTION_INTERVAL_SECONDS"
+    )
     golden_suite_recovery_scan_seconds: int = Field(
         default=15, gt=0, validation_alias="GOLDEN_SUITE_RECOVERY_SCAN_SECONDS"
     )

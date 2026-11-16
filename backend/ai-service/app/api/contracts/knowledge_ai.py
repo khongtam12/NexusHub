@@ -67,3 +67,17 @@ class ContentCitationAnalyticsResponse(BaseModel):
     unsupported_count: int = Field(alias="unsupportedCount")
     conflicting_count: int = Field(alias="conflictingCount")
 
+
+
+class GapDetectionRunResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: UUID
+    trigger: str
+    status: str
+    started_at: datetime = Field(alias="startedAt")
+    finished_at: datetime | None = Field(default=None, alias="finishedAt")
+    handoffs_processed: int = Field(alias="handoffsProcessed")
+    handoffs_waiting_for_reply: int = Field(alias="handoffsWaitingForReply")
+    suggestions_created: int = Field(alias="suggestionsCreated")
+    error: str | None = None

@@ -172,6 +172,10 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/knowledge/saved-views", "knowledge:saved_views"),
             rule(HttpMethod.DELETE, "/api/v1/knowledge/saved-views/{id}", "knowledge:saved_views"),
             rule(HttpMethod.PUT, "/api/v1/knowledge/helpcenter/settings", "knowledge:publish_articles"),
+            rule(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/{id}/dismiss", "knowledge:manage_content"),
+            rule(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/{id}/promote", "knowledge:manage_content"),
+            rule(HttpMethod.POST, "/api/v1/knowledge/ai/gap-detection/run", "knowledge:manage_content"),
+            rule(HttpMethod.GET, "/api/v1/knowledge/ai/gap-detection/last-run", "knowledge:manage_content"),
 
             // Fin AI authoring, quality and release
             rule(HttpMethod.GET, "/api/v1/fin-ai/quality/**", "automation:view_quality"),

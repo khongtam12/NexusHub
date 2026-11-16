@@ -34,6 +34,18 @@ class ActionPermissionRegistryTest {
     }
 
     @Test
+    void protectsGapSuggestionActionsWithManageContent() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/abc/dismiss"))
+                .contains("knowledge:manage_content");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/abc/promote"))
+                .contains("knowledge:manage_content");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/ai/gap-detection/run"))
+                .contains("knowledge:manage_content");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/ai/gap-detection/last-run"))
+                .contains("knowledge:manage_content");
+    }
+
+    @Test
     void leavesUnclassifiedReadEndpointToModuleFallback() {
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/contents/abc"))
                 .isEmpty();

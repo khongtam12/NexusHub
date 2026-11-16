@@ -18,6 +18,20 @@ class HandoffRecord(BaseModel):
     processed: bool = False
 
 
+class GapDetectionRun(BaseModel):
+    id: UUID
+    tenant_id: UUID
+    trigger: str  # SCHEDULED | MANUAL | INTERNAL
+    triggered_by: str | None = None
+    status: str  # RUNNING | SUCCEEDED | FAILED
+    started_at: datetime
+    finished_at: datetime | None = None
+    handoffs_processed: int = 0
+    handoffs_waiting_for_reply: int = 0
+    suggestions_created: int = 0
+    error: str | None = None
+
+
 class CitationRecord(BaseModel):
     id: UUID
     turn_id: UUID

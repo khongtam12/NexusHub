@@ -1,18 +1,32 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Empty, List, Popconfirm, Segmented, Skeleton, Tag } from "antd";
-import { PlusOutlined } from "@ant-design/icons";
-import { formatServerTime } from "@/lib/datetime";
+import { PlusOutlined, SyncOutlined } from "@ant-design/icons";
+import { formatServerTime, fromNowServer } from "@/lib/datetime";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { usePermissions } from "@/hooks/use-permissions";
 import {
   knowledgeGapSuggestionService,
+  type GapDetectionRun,
   type GapSuggestionResponse,
   type GapSuggestionStatus,
 } from "@/services/knowledge-gap-suggestion.service";
+
+const RUN_POLL_INTERVAL_MS = 3000;
+
+function describeRun(run: GapDetectionRun): string {
+  const when = fromNowServer(run.finishedAt ?? run.startedAt);
+  if (run.status === "RUNNING") return `Detection running (started ${fromNowServer(run.startedAt)})…`;
+  if (run.status === "FAILED") return `Last run failed ${when}${run.error ? `: ${run.error}` : ""}`;
+  const waiting =
+    run.handoffsWaitingForReply > 0
+      ? ` · ${run.handoffsWaitingForReply} handoff(s) still waiting for a teammate reply`
+      : "";
+  return `Last run ${when} · ${run.handoffsProcessed} handoff(s) checked · ${run.suggestionsCreated} new suggestion(s)${waiting}`;
+}
 
 const FILTERS: { label: string; value: GapSuggestionStatus | "ALL" }[] = [
   { label: "New", value: "NEW" },
@@ -37,6 +51,9 @@ export function GapSuggestionsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [dismissingId, setDismissingId] = useState<string | null>(null);
   const [promotingId, setPromotingId] = useState<string | null>(null);
+  const [lastRun, setLastRun] = useState<GapDetectionRun | null>(null);
+  const [isStartingRun, setIsStartingRun] = useState(false);
+  const pollingRunId = useRef<string | null>(null);
 
   const loadSuggestions = useCallback(async () => {
     setIsLoading(true);
@@ -53,8 +70,53 @@ export function GapSuggestionsPage() {
   }, [status]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadSuggestions();
   }, [loadSuggestions]);
+
+  useEffect(() => {
+    knowledgeGapSuggestionService
+      .getLastRun()
+      .then(setLastRun)
+      .catch((err) => console.error("Failed to load last gap detection run", err));
+  }, []);
+
+  // Đang chạy → hỏi lại last-run tới khi xong, rồi báo kết quả và tải lại danh sách.
+  useEffect(() => {
+    if (lastRun?.status !== "RUNNING") return;
+    pollingRunId.current = lastRun.id;
+    const timer = window.setInterval(async () => {
+      try {
+        const latest = await knowledgeGapSuggestionService.getLastRun();
+        if (!latest || latest.status === "RUNNING") return;
+        setLastRun(latest);
+        if (latest.id === pollingRunId.current) {
+          if (latest.status === "SUCCEEDED") {
+            toast.success(`Detection finished: ${latest.suggestionsCreated} new suggestion(s)`);
+          } else {
+            toast.error(latest.error ? `Detection failed: ${latest.error}` : "Detection failed");
+          }
+        }
+        loadSuggestions();
+      } catch (err) {
+        console.error("Failed to poll gap detection run", err);
+      }
+    }, RUN_POLL_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [lastRun, loadSuggestions]);
+
+  const handleRunDetection = async () => {
+    setIsStartingRun(true);
+    try {
+      setLastRun(await knowledgeGapSuggestionService.runDetection());
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to start detection");
+    } finally {
+      setIsStartingRun(false);
+    }
+  };
+
+  const isRunning = lastRun?.status === "RUNNING";
 
   const handleDismiss = async (id: string) => {
     setDismissingId(id);
@@ -88,14 +150,30 @@ export function GapSuggestionsPage() {
 
   return (
     <div className="flex-1 overflow-y-auto p-6">
-      <div className="mb-4">
+      <div className="mb-4 flex items-center justify-between gap-3">
         <h1 className="text-lg font-semibold text-white">Content gap suggestions</h1>
+        {canManage && (
+          <Button
+            icon={<SyncOutlined spin={isRunning} />}
+            loading={isStartingRun}
+            disabled={isRunning}
+            onClick={handleRunDetection}
+          >
+            {isRunning ? "Running…" : "Run detection now"}
+          </Button>
+        )}
       </div>
+      {lastRun && (
+        <p className={`mb-2 text-xs ${lastRun.status === "FAILED" ? "text-red-400" : "text-slate-400"}`}>
+          {describeRun(lastRun)}
+        </p>
+      )}
       <p className="mb-4 text-xs text-slate-500">
         Questions Fin handed off to a teammate where the teammate&apos;s answer isn&apos;t covered by existing content,
         ranked by impact.
         &quot;Create content from this&quot; creates an internal draft pre-filled with the topic and sample questions,
-        pending review before it&apos;s published.
+        pending review before it&apos;s published. Detection runs automatically every hour and only looks at
+        handoffs older than 2 hours, so teammates have time to reply.
       </p>
 
       <Segmented

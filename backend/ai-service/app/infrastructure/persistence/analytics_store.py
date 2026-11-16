@@ -55,6 +55,14 @@ async def list_unprocessed_handoffs(
     return [HandoffRecord.model_validate(doc) async for doc in cursor]
 
 
+async def list_tenants_with_pending_handoffs(created_before: datetime) -> list[UUID]:
+    tenant_ids = await _handoffs.distinct(
+        "tenant_id",
+        {"processed": False, "created_at": {"$lte": _DATETIME_JSON.dump_python(created_before, mode="json")}},
+    )
+    return [UUID(value) for value in tenant_ids]
+
+
 async def mark_handoff_processed(handoff_id: UUID) -> None:
     await _handoffs.update_one({"id": str(handoff_id)}, {"$set": {"processed": True}})
 
