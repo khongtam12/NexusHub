@@ -98,11 +98,13 @@ Mỗi giai đoạn = 1 nhánh / 1 PR, merge vào `dev` rồi mới sang giai đo
 
 ### Giai đoạn 4 — Gap suggestions: hoàn thiện UI
 
-- [ ] **G10** Mở rộng mỗi dòng: toàn bộ câu hỏi mẫu, link tới hội thoại gốc (`/dashboard/inbox?conversationId=…`).
-- [ ] Sắp xếp theo impact / mới nhất / lần cuối gặp; phân trang (BE trả `Page`).
-- [ ] Bulk dismiss; cho phép **khôi phục** gợi ý đã dismiss về NEW.
-- [ ] Promote: chọn folder đích trước khi tạo draft (hiện draft rơi vào root).
-- [ ] Badge số gợi ý NEW cạnh mục "Gap suggestions" ở `knowledge-nav-sidebar.tsx`.
+- [x] **G10** Mỗi dòng: mở rộng để xem toàn bộ câu hỏi mẫu và link tới hội thoại gốc (`/dashboard/inbox?conversationId=…`, inbox đã hỗ trợ deep-link).
+- [x] Sắp xếp theo impact / hỏi gần nhất / mới nhất; phân trang 20 dòng **phía client** — lệch so với dự kiến "BE trả `Page`": impact hiện tại được tính lúc đọc nên BE vẫn phải nạp hết để sắp xếp, phân trang ở BE không đỡ tải DB; số gợi ý mỗi tenant nhỏ.
+- [x] Bulk dismiss (`POST /gap-suggestions/bulk-dismiss`, chỉ đổi gợi ý NEW của tenant) và **Restore** gợi ý đã dismiss về NEW (`POST /gap-suggestions/{id}/restore`); gateway yêu cầu `knowledge:manage_content`.
+- [x] Promote: modal chọn folder đích (`promote` nhận `{folderId}`, folder phải thuộc tenant, không gửi = gốc).
+- [x] Badge số gợi ý NEW ở `knowledge-nav-sidebar.tsx` (`GET /gap-suggestions/count`), cập nhật qua sự kiện `knowledge:gap-suggestions-changed` mà trang phát sau mỗi thay đổi.
+- [x] Test: `KnowledgeGapSuggestionServiceTest` (14), `ActionPermissionRegistryTest` (13); ESLint + tsc sạch.
+- [ ] Kiểm tra giao diện trên trình duyệt (cần Docker).
 
 ### Giai đoạn 5 — Analytics
 

@@ -102,9 +102,17 @@ public class KnowledgeContentService {
     }
 
     @Transactional
-    public ContentResponse createFromGapSuggestion(String tenantId, String userId, String title, String body) {
+    public ContentResponse createFromGapSuggestion(String tenantId, String userId, String title, String body,
+            String folderId) {
+        // Khác folderReference(): folder do người dùng chọn nên phải đúng tenant.
+        KnowledgeFolder folder = folderId != null
+                ? folderRepository.findByIdAndTenantId(folderId, tenantId)
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                                "Folder not found: " + folderId))
+                : null;
         KnowledgeContent content = KnowledgeContent.builder()
                 .tenantId(tenantId)
+                .folder(folder)
                 .type(ContentType.PUBLIC_ARTICLE)
                 .title(title)
                 .body(body)

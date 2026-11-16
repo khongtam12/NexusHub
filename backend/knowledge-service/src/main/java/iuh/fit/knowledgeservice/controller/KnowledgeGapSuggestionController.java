@@ -1,7 +1,9 @@
 package iuh.fit.knowledgeservice.controller;
 
+import iuh.fit.knowledgeservice.dto.request.BulkDismissGapSuggestionsRequest;
 import iuh.fit.knowledgeservice.dto.request.CreateGapSuggestionRequest;
 import iuh.fit.knowledgeservice.dto.request.MergeGapSuggestionRequest;
+import iuh.fit.knowledgeservice.dto.request.PromoteGapSuggestionRequest;
 import iuh.fit.knowledgeservice.dto.response.GapSuggestionResponse;
 import iuh.fit.knowledgeservice.model.GapSuggestionStatus;
 import iuh.fit.knowledgeservice.service.KnowledgeGapSuggestionService;
@@ -9,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 public class KnowledgeGapSuggestionController {
@@ -42,6 +45,24 @@ public class KnowledgeGapSuggestionController {
         return ResponseEntity.ok(gapSuggestionService.listSuggestions(tenantId, status));
     }
 
+    @GetMapping("/api/v1/knowledge/gap-suggestions/count")
+    public ResponseEntity<Map<String, Long>> countSuggestions(@RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestParam(required = false) GapSuggestionStatus status) {
+        return ResponseEntity.ok(Map.of("count", gapSuggestionService.countSuggestions(tenantId, status)));
+    }
+
+    @PostMapping("/api/v1/knowledge/gap-suggestions/bulk-dismiss")
+    public ResponseEntity<Map<String, Integer>> bulkDismiss(@RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestBody BulkDismissGapSuggestionsRequest request) {
+        return ResponseEntity.ok(Map.of("dismissedCount", gapSuggestionService.bulkDismiss(tenantId, request.getIds())));
+    }
+
+    @PostMapping("/api/v1/knowledge/gap-suggestions/{id}/restore")
+    public ResponseEntity<GapSuggestionResponse> restoreSuggestion(@RequestHeader("X-Tenant-Id") String tenantId,
+            @PathVariable String id) {
+        return ResponseEntity.ok(gapSuggestionService.restoreSuggestion(tenantId, id));
+    }
+
     @PostMapping("/api/v1/knowledge/gap-suggestions/{id}/dismiss")
     public ResponseEntity<GapSuggestionResponse> dismissSuggestion(@RequestHeader("X-Tenant-Id") String tenantId,
             @PathVariable String id) {
@@ -52,7 +73,9 @@ public class KnowledgeGapSuggestionController {
     // gợi ý + đánh dấu PROMOTED.
     @PostMapping("/api/v1/knowledge/gap-suggestions/{id}/promote")
     public ResponseEntity<GapSuggestionResponse> promoteSuggestion(@RequestHeader("X-Tenant-Id") String tenantId,
-            @RequestHeader("X-User-Id") String userId, @PathVariable String id) {
-        return ResponseEntity.ok(gapSuggestionService.promoteSuggestion(tenantId, userId, id));
+            @RequestHeader("X-User-Id") String userId, @PathVariable String id,
+            @RequestBody(required = false) PromoteGapSuggestionRequest request) {
+        String folderId = request != null ? request.getFolderId() : null;
+        return ResponseEntity.ok(gapSuggestionService.promoteSuggestion(tenantId, userId, id, folderId));
     }
 }

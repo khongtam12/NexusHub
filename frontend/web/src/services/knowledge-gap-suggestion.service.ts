@@ -58,10 +58,40 @@ class KnowledgeGapSuggestionService {
     return response.data || null;
   }
 
-  async promoteSuggestion(id: string): Promise<GapSuggestionResponse> {
-    const response = await apiClient.post<GapSuggestionResponse>(`/knowledge/gap-suggestions/${id}/promote`, {});
+  // folderId null/undefined → draft nằm ở gốc (không folder).
+  async promoteSuggestion(id: string, folderId?: string | null): Promise<GapSuggestionResponse> {
+    const response = await apiClient.post<GapSuggestionResponse>(`/knowledge/gap-suggestions/${id}/promote`, {
+      folderId: folderId ?? null,
+    });
     return response.data;
+  }
+
+  // Chỉ gợi ý NEW bị dismiss; trả số gợi ý thực sự được đổi.
+  async bulkDismiss(ids: string[]): Promise<number> {
+    const response = await apiClient.post<{ dismissedCount: number }>("/knowledge/gap-suggestions/bulk-dismiss", {
+      ids,
+    });
+    return response.data.dismissedCount;
+  }
+
+  async restoreSuggestion(id: string): Promise<GapSuggestionResponse> {
+    const response = await apiClient.post<GapSuggestionResponse>(`/knowledge/gap-suggestions/${id}/restore`, {});
+    return response.data;
+  }
+
+  async countSuggestions(status: GapSuggestionStatus = "NEW"): Promise<number> {
+    const response = await apiClient.get<{ count: number }>("/knowledge/gap-suggestions/count", {
+      params: { status },
+    });
+    return response.data.count;
   }
 }
 
 export const knowledgeGapSuggestionService = new KnowledgeGapSuggestionService();
+
+// Trang Gap suggestions phát sự kiện này sau mỗi thay đổi để sidebar cập nhật badge.
+export const GAP_SUGGESTIONS_CHANGED_EVENT = "knowledge:gap-suggestions-changed";
+
+export function notifyGapSuggestionsChanged(): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(GAP_SUGGESTIONS_CHANGED_EVENT));
+}

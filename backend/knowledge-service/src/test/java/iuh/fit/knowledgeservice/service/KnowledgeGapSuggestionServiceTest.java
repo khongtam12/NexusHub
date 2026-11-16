@@ -26,6 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @DataJpaTest
@@ -154,10 +156,10 @@ class KnowledgeGapSuggestionServiceTest {
     void promoteSuggestion_linksTheCreatedContentBackToTheSuggestion() {
         GapSuggestionResponse created = createSuggestion("refunds", 5);
         KnowledgeContent content = persistContent();
-        when(contentService.createFromGapSuggestion(anyString(), anyString(), anyString(), anyString()))
+        when(contentService.createFromGapSuggestion(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(ContentResponse.builder().id(content.getId()).build());
 
-        GapSuggestionResponse promoted = service.promoteSuggestion(TENANT, "user-1", created.getId());
+        GapSuggestionResponse promoted = service.promoteSuggestion(TENANT, "user-1", created.getId(), null);
 
         assertEquals(GapSuggestionStatus.PROMOTED, promoted.getStatus());
         assertEquals(content.getId(), promoted.getPromotedContentId());
@@ -167,9 +169,9 @@ class KnowledgeGapSuggestionServiceTest {
     void promoteSuggestion_readBackAfterPromotionStillCarriesThePromotedContentId() {
         GapSuggestionResponse created = createSuggestion("refunds", 5);
         KnowledgeContent content = persistContent();
-        when(contentService.createFromGapSuggestion(anyString(), anyString(), anyString(), anyString()))
+        when(contentService.createFromGapSuggestion(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(ContentResponse.builder().id(content.getId()).build());
-        service.promoteSuggestion(TENANT, "user-1", created.getId());
+        service.promoteSuggestion(TENANT, "user-1", created.getId(), null);
 
         GapSuggestionResponse reloaded = service.listSuggestions(TENANT, GapSuggestionStatus.PROMOTED).get(0);
 
@@ -180,11 +182,57 @@ class KnowledgeGapSuggestionServiceTest {
     void promoteSuggestion_rejectsAlreadyPromotedSuggestion() {
         GapSuggestionResponse created = createSuggestion("refunds", 5);
         KnowledgeContent content = persistContent();
-        when(contentService.createFromGapSuggestion(anyString(), anyString(), anyString(), anyString()))
+        when(contentService.createFromGapSuggestion(anyString(), anyString(), anyString(), anyString(), any()))
                 .thenReturn(ContentResponse.builder().id(content.getId()).build());
-        service.promoteSuggestion(TENANT, "user-1", created.getId());
+        service.promoteSuggestion(TENANT, "user-1", created.getId(), null);
 
         assertThrows(ResponseStatusException.class,
-                () -> service.promoteSuggestion(TENANT, "user-1", created.getId()));
+                () -> service.promoteSuggestion(TENANT, "user-1", created.getId(), null));
+    }
+
+    @Test
+    void promoteSuggestion_passesTheChosenFolderToContentCreation() {
+        GapSuggestionResponse created = createSuggestion("refunds", 5);
+        KnowledgeContent content = persistContent();
+        when(contentService.createFromGapSuggestion(anyString(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(ContentResponse.builder().id(content.getId()).build());
+
+        service.promoteSuggestion(TENANT, "user-1", created.getId(), "folder-9");
+
+        verify(contentService).createFromGapSuggestion(eq(TENANT), eq("user-1"), eq("refunds"), anyString(),
+                eq("folder-9"));
+    }
+
+    @Test
+    void bulkDismiss_onlyDismissesNewSuggestionsOfTheTenant() {
+        GapSuggestionResponse first = createSuggestion("a", 1);
+        GapSuggestionResponse second = createSuggestion("b", 1);
+        GapSuggestionResponse alreadyDismissed = createSuggestion("c", 1);
+        service.dismissSuggestion(TENANT, alreadyDismissed.getId());
+
+        int count = service.bulkDismiss(TENANT,
+                List.of(first.getId(), second.getId(), alreadyDismissed.getId(), "unknown"));
+
+        assertEquals(2, count);
+        assertEquals(0, service.countSuggestions(TENANT, GapSuggestionStatus.NEW));
+        assertEquals(0, service.bulkDismiss("other-tenant", List.of(first.getId())));
+    }
+
+    @Test
+    void restoreSuggestion_movesDismissedBackToNew() {
+        GapSuggestionResponse created = createSuggestion("refunds", 5);
+        service.dismissSuggestion(TENANT, created.getId());
+
+        GapSuggestionResponse restored = service.restoreSuggestion(TENANT, created.getId());
+
+        assertEquals(GapSuggestionStatus.NEW, restored.getStatus());
+        assertEquals(1, service.countSuggestions(TENANT, null));
+    }
+
+    @Test
+    void restoreSuggestion_rejectsSuggestionThatIsNotDismissed() {
+        GapSuggestionResponse created = createSuggestion("refunds", 5);
+
+        assertThrows(ResponseStatusException.class, () -> service.restoreSuggestion(TENANT, created.getId()));
     }
 }

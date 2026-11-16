@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -31,6 +31,10 @@ import {
   knowledgeFolderService,
   type FolderResponse,
 } from "@/services/knowledge-folder.service";
+import {
+  GAP_SUGGESTIONS_CHANGED_EVENT,
+  knowledgeGapSuggestionService,
+} from "@/services/knowledge-gap-suggestion.service";
 
 
 function buildTree(folders: FolderResponse[]): TreeDataNode[] {
@@ -134,6 +138,20 @@ export function KnowledgeNavSidebar() {
   const [nameInput, setNameInput] = useState("");
   const [moveTargetId, setMoveTargetId] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [newGapCount, setNewGapCount] = useState(0);
+
+  // Badge số gợi ý NEW: tải khi mở, và mỗi lần trang Gap suggestions báo có thay đổi.
+  useEffect(() => {
+    if (!canViewGapSuggestions) return;
+    const load = () =>
+      knowledgeGapSuggestionService
+        .countSuggestions("NEW")
+        .then(setNewGapCount)
+        .catch((err) => console.error("Failed to count gap suggestions", err));
+    load();
+    window.addEventListener(GAP_SUGGESTIONS_CHANGED_EVENT, load);
+    return () => window.removeEventListener(GAP_SUGGESTIONS_CHANGED_EVENT, load);
+  }, [canViewGapSuggestions]);
 
   const treeData = useMemo(() => buildTree(folders), [folders]);
 
@@ -327,7 +345,12 @@ export function KnowledgeNavSidebar() {
               }`}
             >
               <BulbOutlined className="text-[14px]" />
-              Gap suggestions
+              <span className="flex-1">Gap suggestions</span>
+              {newGapCount > 0 && (
+                <span className="rounded-full bg-orange-500/20 px-1.5 text-[10px] font-semibold text-orange-300">
+                  {newGapCount > 99 ? "99+" : newGapCount}
+                </span>
+              )}
             </Link>
           )}
         </div>

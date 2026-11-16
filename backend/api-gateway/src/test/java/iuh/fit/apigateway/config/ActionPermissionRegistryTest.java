@@ -39,6 +39,10 @@ class ActionPermissionRegistryTest {
                 .contains("knowledge:manage_content");
         assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/abc/promote"))
                 .contains("knowledge:manage_content");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/abc/restore"))
+                .contains("knowledge:manage_content");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/bulk-dismiss"))
+                .contains("knowledge:manage_content");
         assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/ai/gap-detection/run"))
                 .contains("knowledge:manage_content");
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/ai/gap-detection/last-run"))

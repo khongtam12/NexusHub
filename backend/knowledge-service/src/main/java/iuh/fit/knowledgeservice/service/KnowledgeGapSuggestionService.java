@@ -115,13 +115,46 @@ public class KnowledgeGapSuggestionService {
         return toResponse(repository.save(suggestion));
     }
 
+    // GĐ4 -- dismiss nhiều gợi ý một lần; chỉ gợi ý NEW bị đổi, id lạ / khác
+    // tenant / đã xử lý thì bỏ qua. Trả số gợi ý thực sự được dismiss.
+    @Transactional
+    public int bulkDismiss(String tenantId, List<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return 0;
+        }
+        List<ContentGapSuggestion> rows = repository.findByTenantIdAndIdIn(tenantId, ids).stream()
+                .filter(row -> row.getStatus() == GapSuggestionStatus.NEW)
+                .toList();
+        rows.forEach(row -> row.setStatus(GapSuggestionStatus.DISMISSED));
+        repository.saveAll(rows);
+        return rows.size();
+    }
+
+    // GĐ4 -- đưa gợi ý đã DISMISSED về NEW (bấm nhầm, hoặc chủ đề quay lại).
+    @Transactional
+    public GapSuggestionResponse restoreSuggestion(String tenantId, String id) {
+        ContentGapSuggestion suggestion = repository.findByIdAndTenantId(id, tenantId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gap suggestion not found: " + id));
+        if (suggestion.getStatus() != GapSuggestionStatus.DISMISSED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only dismissed suggestions can be restored (current: " + suggestion.getStatus() + ")");
+        }
+        suggestion.setStatus(GapSuggestionStatus.NEW);
+        return toResponse(repository.save(suggestion));
+    }
+
+    @Transactional(readOnly = true)
+    public long countSuggestions(String tenantId, GapSuggestionStatus status) {
+        return repository.countByTenantIdAndStatus(tenantId, status != null ? status : GapSuggestionStatus.NEW);
+    }
+
     // Epic 3.4 (knowledge-frontend-plan-v0.1.md §1.3) -- tạo KnowledgeContent
     // draft (source=AGENT_ANSWER_PROMOTED, reviewStatus=PENDING_REVIEW) từ 1
     // gợi ý, rồi đánh dấu suggestion PROMOTED, cùng 1 transaction. Chỉ NEW mới
     // promote được -- tránh promote lại (tạo content trùng) một suggestion đã
     // DISMISSED/PROMOTED trước đó.
     @Transactional
-    public GapSuggestionResponse promoteSuggestion(String tenantId, String userId, String id) {
+    public GapSuggestionResponse promoteSuggestion(String tenantId, String userId, String id, String folderId) {
         ContentGapSuggestion suggestion = repository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gap suggestion not found: " + id));
         if (suggestion.getStatus() != GapSuggestionStatus.NEW) {
@@ -130,7 +163,7 @@ public class KnowledgeGapSuggestionService {
         }
 
         ContentResponse created = contentService.createFromGapSuggestion(
-                tenantId, userId, suggestion.getSuggestedTopic(), buildDraftBody(suggestion));
+                tenantId, userId, suggestion.getSuggestedTopic(), buildDraftBody(suggestion), folderId);
 
         suggestion.setStatus(GapSuggestionStatus.PROMOTED);
         // getReferenceById -- chỉ cần khoá ngoại để ghi, không cần nạp cả content

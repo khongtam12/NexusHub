@@ -174,6 +174,8 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.PUT, "/api/v1/knowledge/helpcenter/settings", "knowledge:publish_articles"),
             rule(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/{id}/dismiss", "knowledge:manage_content"),
             rule(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/{id}/promote", "knowledge:manage_content"),
+            rule(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/{id}/restore", "knowledge:manage_content"),
+            rule(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/bulk-dismiss", "knowledge:manage_content"),
             rule(HttpMethod.POST, "/api/v1/knowledge/ai/gap-detection/run", "knowledge:manage_content"),
             rule(HttpMethod.GET, "/api/v1/knowledge/ai/gap-detection/last-run", "knowledge:manage_content"),
 
