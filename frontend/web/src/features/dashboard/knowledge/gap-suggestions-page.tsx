@@ -92,7 +92,8 @@ export function GapSuggestionsPage() {
         <h1 className="text-lg font-semibold text-white">Content gap suggestions</h1>
       </div>
       <p className="mb-4 text-xs text-slate-500">
-        Topics customers asked about that Fin/Copilot could not answer from existing content, ranked by impact.
+        Questions Fin handed off to a teammate where the teammate&apos;s answer isn&apos;t covered by existing content,
+        ranked by impact.
         &quot;Create content from this&quot; creates an internal draft pre-filled with the topic and sample questions,
         pending review before it&apos;s published.
       </p>

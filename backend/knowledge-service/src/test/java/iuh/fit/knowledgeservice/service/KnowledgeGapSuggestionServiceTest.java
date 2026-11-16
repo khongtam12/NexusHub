@@ -84,6 +84,19 @@ class KnowledgeGapSuggestionServiceTest {
     }
 
     @Test
+    void listSuggestions_withoutStatusReturnsEveryStatus() {
+        createSuggestion("kept", 3);
+        GapSuggestionResponse dismissed = createSuggestion("dropped", 7);
+        service.dismissSuggestion(TENANT, dismissed.getId());
+
+        List<GapSuggestionResponse> found = service.listSuggestions(TENANT, null);
+
+        assertEquals(2, found.size());
+        assertEquals(GapSuggestionStatus.DISMISSED, found.get(0).getStatus());
+        assertEquals(GapSuggestionStatus.NEW, found.get(1).getStatus());
+    }
+
+    @Test
     void dismissSuggestion_marksDismissedAndLeavesPromotedContentNull() {
         GapSuggestionResponse created = createSuggestion("refunds", 5);
 

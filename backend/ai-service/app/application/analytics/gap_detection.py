@@ -1,7 +1,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from app.infrastructure.persistence import analytics_store
@@ -14,6 +14,9 @@ from app.domain.pipeline.contracts import RetrievalInput
 from seed_data.confidence_thresholds import CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE
 
 _MAX_SAMPLE_QUERIES = 5
+# docs/knowledge-completion-plan.md D2/D3.
+REPLY_GRACE = timedelta(hours=2)
+REPLY_DEADLINE = timedelta(hours=48)
 
 
 def _now() -> datetime:
@@ -58,17 +61,31 @@ async def _oracle_check(query: str, tenant_id: UUID) -> bool:
 
 
 async def run(tenant_id: UUID) -> dict:
-    handoffs = await analytics_store.list_unprocessed_handoffs(tenant_id)
+    now = _now()
+    # Handoff mới hơn REPLY_GRACE chưa xét: nhân viên có thể chưa kịp trả lời.
+    handoffs = await analytics_store.list_unprocessed_handoffs(
+        tenant_id, created_before=now - REPLY_GRACE
+    )
 
     gaps: dict[str, list[str]] = {}
     processed = 0
+    waiting = 0
     for handoff in handoffs:
-        processed += 1
         agent_reply = await _find_agent_reply(handoff)
-        await analytics_store.mark_handoff_processed(handoff.id)
         if not agent_reply:
+            # Chưa có reply: còn trong hạn thì để lần chạy sau xét lại; quá hạn
+            # thì bỏ hẳn — không có câu trả lời thật để đối chiếu nên không
+            # tính là gap.
+            if now - handoff.created_at < REPLY_DEADLINE:
+                waiting += 1
+                continue
+            await analytics_store.mark_handoff_processed(handoff.id)
+            processed += 1
             continue
-        if await _oracle_check(agent_reply, tenant_id):
+        is_answerable = await _oracle_check(agent_reply, tenant_id)
+        await analytics_store.mark_handoff_processed(handoff.id)
+        processed += 1
+        if is_answerable:
             continue
         key = handoff.query.strip().lower()
         gaps.setdefault(key, []).append(handoff.query)
@@ -83,4 +100,4 @@ async def run(tenant_id: UUID) -> dict:
         )
         created += 1
 
-    return {"handoffsProcessed": processed, "suggestionsCreated": created}
+    return {"handoffsProcessed": processed, "handoffsWaitingForReply": waiting, "suggestionsCreated": created}

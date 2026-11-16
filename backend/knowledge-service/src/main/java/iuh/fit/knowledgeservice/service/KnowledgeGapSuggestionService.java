@@ -51,10 +51,13 @@ public class KnowledgeGapSuggestionService {
         return toResponse(repository.save(suggestion));
     }
 
+    // status == null → mọi trạng thái (tab "All" ở UI không gửi status).
     @Transactional(readOnly = true)
     public List<GapSuggestionResponse> listSuggestions(String tenantId, GapSuggestionStatus status) {
-        GapSuggestionStatus effectiveStatus = status != null ? status : GapSuggestionStatus.NEW;
-        return repository.findByTenantIdAndStatusOrderByImpactScoreDesc(tenantId, effectiveStatus).stream()
+        List<ContentGapSuggestion> rows = status != null
+                ? repository.findByTenantIdAndStatusOrderByImpactScoreDesc(tenantId, status)
+                : repository.findByTenantIdOrderByImpactScoreDesc(tenantId);
+        return rows.stream()
                 .map(this::toResponse)
                 .toList();
     }

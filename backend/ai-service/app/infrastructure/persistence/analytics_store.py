@@ -13,8 +13,10 @@ Knowledge Hub) — cùng lý do trace.py tách khỏi các client khác.
 
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import UUID
 
+from pydantic import TypeAdapter
 from pymongo import AsyncMongoClient
 
 from app.config.settings import settings
@@ -24,6 +26,7 @@ _client = AsyncMongoClient(settings.mongo_uri_trace)
 _db = _client.get_default_database()
 _handoffs = _db.get_collection("handoffs")
 _citations = _db.get_collection("citations")
+_DATETIME_JSON = TypeAdapter(datetime)
 
 
 async def close() -> None:
@@ -38,8 +41,17 @@ async def record_citation(record: CitationRecord) -> None:
     await _citations.insert_one(record.model_dump(mode="json"))
 
 
-async def list_unprocessed_handoffs(tenant_id: UUID, limit: int = 200) -> list[HandoffRecord]:
-    cursor = _handoffs.find({"tenant_id": str(tenant_id), "processed": False}).limit(limit)
+async def list_unprocessed_handoffs(
+    tenant_id: UUID, created_before: datetime | None = None, limit: int = 200
+) -> list[HandoffRecord]:
+    """Handoff chưa xử lý, cũ nhất trước. `created_before` lọc ngay ở Mongo
+    để handoff vừa tạo (chưa kịp có nhân viên trả lời) không chiếm chỗ `limit`.
+    `created_at` lưu dạng chuỗi ISO (model_dump mode="json") nên ngưỡng cũng
+    được serialize bằng đúng adapter đó để so sánh chuỗi cho khớp định dạng."""
+    query: dict = {"tenant_id": str(tenant_id), "processed": False}
+    if created_before is not None:
+        query["created_at"] = {"$lte": _DATETIME_JSON.dump_python(created_before, mode="json")}
+    cursor = _handoffs.find(query).sort("created_at", 1).limit(limit)
     return [HandoffRecord.model_validate(doc) async for doc in cursor]
 
 
