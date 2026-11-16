@@ -1,6 +1,7 @@
 package iuh.fit.knowledgeservice.controller;
 
 import iuh.fit.knowledgeservice.dto.request.CreateGapSuggestionRequest;
+import iuh.fit.knowledgeservice.dto.request.MergeGapSuggestionRequest;
 import iuh.fit.knowledgeservice.dto.response.GapSuggestionResponse;
 import iuh.fit.knowledgeservice.model.GapSuggestionStatus;
 import iuh.fit.knowledgeservice.service.KnowledgeGapSuggestionService;
@@ -25,6 +26,13 @@ public class KnowledgeGapSuggestionController {
     public ResponseEntity<GapSuggestionResponse> createSuggestion(@RequestHeader("X-Tenant-Id") String tenantId,
             @RequestBody CreateGapSuggestionRequest request) {
         return ResponseEntity.ok(gapSuggestionService.createSuggestion(tenantId, request));
+    }
+
+    // Nội bộ -- GĐ3: ai-service gộp cụm câu hỏi mới vào gợi ý NEW cùng chủ đề.
+    @PostMapping("/api/v1/knowledge/internal/gap-suggestions/{id}/merge")
+    public ResponseEntity<GapSuggestionResponse> mergeSuggestion(@RequestHeader("X-Tenant-Id") String tenantId,
+            @PathVariable String id, @RequestBody MergeGapSuggestionRequest request) {
+        return ResponseEntity.ok(gapSuggestionService.mergeSuggestion(tenantId, id, request));
     }
 
     // Epic 3.3 -- UI danh sách gợi ý, xếp hạng theo impact (service layer).

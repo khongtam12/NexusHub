@@ -86,12 +86,15 @@ Mỗi giai đoạn = 1 nhánh / 1 PR, merge vào `dev` rồi mới sang giai đo
 
 ### Giai đoạn 3 — Gap suggestions: chất lượng gợi ý
 
-- [ ] **G4** Gom cụm theo nghĩa (D4).
-- [ ] **G5** LLM đặt tên chủ đề ngắn cho mỗi cụm; giữ câu hỏi gốc trong `sampleQueries`.
-- [ ] **G6** Impact theo thang 0–100 (D5); FE giữ ngưỡng màu hiện tại.
-- [ ] **G7** Chống trùng: trước khi tạo, so embedding với gợi ý NEW → **gộp** (cộng câu hỏi, tính lại impact); giống gợi ý DISMISSED → bỏ qua. Cần endpoint nội bộ `PATCH /internal/gap-suggestions/{id}` hoặc `upsert`.
-- [ ] Lưu thêm `conversationIds` (JSON) và `lastSeenAt` vào `ContentGapSuggestion` (migration Flyway mới).
-- [ ] Test: cụm 2 câu đồng nghĩa → 1 gợi ý; chạy 2 lần không sinh bản trùng.
+- [x] **G4** Gom cụm theo nghĩa (D4): embed từng câu hỏi (`EmbeddingTaskType.QUERY`), gom tham lam theo centroid với ngưỡng `GAP_CLUSTER_SIMILARITY_THRESHOLD` (mặc định 0.85) — `application/analytics/gap_clustering.py`, không thêm thư viện.
+- [x] **G5** LLM (`route_call`) đặt tên chủ đề ≤ 8 từ cùng ngôn ngữ với câu hỏi; lỗi LLM thì dùng câu hỏi đầu tiên.
+- [x] **G6** Impact 0–100 do knowledge-service tính (`GapImpactScore`): `100·ln(1+n)/ln(1+50)` (mốc bão hoà cố định 50 câu, để điểm một gợi ý không đổi theo gợi ý khác), nhân hệ số giảm một nửa sau mỗi 30 ngày không có câu hỏi mới; tính lúc đọc và sắp xếp theo điểm đó.
+- [x] **G7** Chống trùng: centroid của mỗi gợi ý lưu ở Mongo (`gap_suggestion_vectors`; gợi ý cũ được embed bù một lần). Cụm giống gợi ý NEW → `POST /internal/gap-suggestions/{id}/merge` (cộng câu hỏi, cập nhật `lastSeenAt`); giống DISMISSED → bỏ qua; merge bị 409 → tạo mới.
+- [x] Migration `V9`: thêm `question_count`, `last_seen_at`, `conversation_ids` (backfill `question_count = impact_score` cũ).
+- [x] Handoff thuộc gap chỉ đánh processed sau khi ghi gợi ý xong (lỗi → lần sau xét lại, merge chống trùng).
+- [x] Sửa thêm: gateway chặn mọi `/api/v1/*/internal/**` (404) — trước đó `/api/v1/knowledge/internal/**` gọi được qua route `/api/v1/knowledge/**`.
+- [x] Test: `test_gap_detection.py` (10), `test_gap_clustering.py` (5), `GapImpactScoreTest` (3), `KnowledgeGapSuggestionServiceTest` (10), `AuthorizationFilterTest` (16).
+- [ ] Hiệu chỉnh ngưỡng 0.85 với model embedding thật trên dữ liệu thật (cần Docker).
 
 ### Giai đoạn 4 — Gap suggestions: hoàn thiện UI
 

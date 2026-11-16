@@ -46,6 +46,20 @@ class AuthorizationFilterTest {
     }
 
     @Test
+    void internalServicePathsAreNeverExposedThroughTheGateway() {
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.post("/api/v1/knowledge/internal/gap-suggestions/abc/merge")
+                        .header("X-Tenant-Id", "tenant-1")
+                        .build());
+
+        filter.filter(withPrincipal(exchange, "user-1", "SCOPE_USER"), chain).block();
+
+        assertThat(chainCalled).isFalse();
+        assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        verifyNoInteractions(redisTemplate);
+    }
+
+    @Test
     void adminPathSkipsTenantPermissionLookupEntirely() {
         MockServerWebExchange exchange = MockServerWebExchange.from(
                 MockServerHttpRequest.get("/api/v1/admin/users")

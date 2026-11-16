@@ -29,6 +29,7 @@ class GapDetectionRun(BaseModel):
     handoffs_processed: int = 0
     handoffs_waiting_for_reply: int = 0
     suggestions_created: int = 0
+    suggestions_merged: int = 0
     error: str | None = None
 
 

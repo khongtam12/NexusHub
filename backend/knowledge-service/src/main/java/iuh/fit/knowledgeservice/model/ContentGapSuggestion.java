@@ -31,8 +31,23 @@ public class ContentGapSuggestion {
     private String sampleQueries;
 
 
+    // Điểm 0–100 lúc ghi (chưa tính độ gần đây); điểm hiển thị tính lại khi đọc,
+    // xem GapImpactScore.
     @Column(name = "impact_score", nullable = false)
     private Integer impactScore;
+
+    // Tổng số câu hỏi đã gộp vào gợi ý (sample_queries chỉ giữ vài câu mẫu).
+    @Column(name = "question_count", nullable = false)
+    @Builder.Default
+    private Integer questionCount = 1;
+
+    @Column(name = "last_seen_at")
+    private LocalDateTime lastSeenAt;
+
+    // JSON array các conversation id gốc, (de)serialize ở KnowledgeGapSuggestionService.
+    @Column(name = "conversation_ids", nullable = false, columnDefinition = "TEXT")
+    @Builder.Default
+    private String conversationIds = "[]";
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -50,5 +65,8 @@ public class ContentGapSuggestion {
     @PrePersist
     protected void onCreate() {
         this.detectedAt = LocalDateTime.now();
+        if (this.lastSeenAt == null) {
+            this.lastSeenAt = this.detectedAt;
+        }
     }
 }

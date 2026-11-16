@@ -99,6 +99,10 @@ class Settings(BaseSettings):
     gap_detection_interval_seconds: int = Field(
         default=3600, gt=0, validation_alias="GAP_DETECTION_INTERVAL_SECONDS"
     )
+    # Cosine tối thiểu để 2 câu hỏi (hoặc 1 cụm và 1 gợi ý có sẵn) coi là cùng chủ đề.
+    gap_cluster_similarity_threshold: float = Field(
+        default=0.85, gt=0.0, le=1.0, validation_alias="GAP_CLUSTER_SIMILARITY_THRESHOLD"
+    )
     golden_suite_recovery_scan_seconds: int = Field(
         default=15, gt=0, validation_alias="GOLDEN_SUITE_RECOVERY_SCAN_SECONDS"
     )

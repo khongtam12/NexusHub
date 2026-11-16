@@ -1,6 +1,7 @@
 package iuh.fit.knowledgeservice.service;
 
 import iuh.fit.knowledgeservice.dto.request.CreateGapSuggestionRequest;
+import iuh.fit.knowledgeservice.dto.request.MergeGapSuggestionRequest;
 import iuh.fit.knowledgeservice.dto.response.ContentResponse;
 import iuh.fit.knowledgeservice.dto.response.GapSuggestionResponse;
 import iuh.fit.knowledgeservice.model.AuthorityLevel;
@@ -81,6 +82,49 @@ class KnowledgeGapSuggestionServiceTest {
 
         assertEquals(2, found.size());
         assertEquals("high", found.get(0).getSuggestedTopic());
+    }
+
+    @Test
+    void createSuggestion_derivesImpactFromQuestionCount() {
+        CreateGapSuggestionRequest request = new CreateGapSuggestionRequest();
+        request.setSuggestedTopic("Refund timing");
+        request.setSampleQueries(List.of("When is my refund?", "when is my refund? ", ""));
+        request.setQuestionCount(20);
+        request.setConversationIds(List.of("c1", "c2", "c1"));
+
+        GapSuggestionResponse created = service.createSuggestion(TENANT, request);
+
+        assertEquals(20, created.getQuestionCount());
+        assertEquals(GapImpactScore.base(20), created.getImpactScore());
+        assertEquals(List.of("When is my refund?"), created.getSampleQueries());
+        assertEquals(List.of("c1", "c2"), created.getConversationIds());
+    }
+
+    @Test
+    void mergeSuggestion_addsQuestionsAndRaisesImpact() {
+        GapSuggestionResponse created = createSuggestion("refunds", 2);
+
+        GapSuggestionResponse merged = service.mergeSuggestion(TENANT, created.getId(),
+                MergeGapSuggestionRequest.builder()
+                        .sampleQueries(List.of("refund still missing", "where is refunds"))
+                        .conversationIds(List.of("c9"))
+                        .questionCount(3)
+                        .build());
+
+        assertEquals(5, merged.getQuestionCount());
+        assertEquals(GapImpactScore.base(5), merged.getImpactScore());
+        assertEquals(List.of("refund still missing", "where is refunds", "how do i refunds"),
+                merged.getSampleQueries());
+        assertEquals(List.of("c9"), merged.getConversationIds());
+    }
+
+    @Test
+    void mergeSuggestion_rejectsDismissedSuggestion() {
+        GapSuggestionResponse created = createSuggestion("refunds", 2);
+        service.dismissSuggestion(TENANT, created.getId());
+
+        assertThrows(ResponseStatusException.class, () -> service.mergeSuggestion(TENANT, created.getId(),
+                MergeGapSuggestionRequest.builder().sampleQueries(List.of("x")).build()));
     }
 
     @Test

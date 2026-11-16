@@ -21,10 +21,14 @@ _client = AsyncMongoClient(settings.mongo_uri_trace, tz_aware=True)
 _db = _client.get_default_database()
 _locks = _db.get_collection("gap_detection_locks")
 _runs = _db.get_collection("gap_detection_runs")
+# Centroid embedding của từng gợi ý (id phía knowledge-service) để so trùng
+# mà không phải embed lại câu hỏi mẫu mỗi lần chạy.
+_vectors = _db.get_collection("gap_suggestion_vectors")
 
 
 async def ensure_indexes() -> None:
     await _runs.create_index([("tenant_id", ASCENDING), ("started_at", DESCENDING)])
+    await _vectors.create_index([("tenant_id", ASCENDING)])
 
 
 async def close() -> None:
@@ -63,6 +67,25 @@ async def latest_run(tenant_id: UUID) -> GapDetectionRun | None:
         return None
     document.pop("_id", None)
     return GapDetectionRun.model_validate(document)
+
+
+async def get_suggestion_vectors(tenant_id: UUID, suggestion_ids: list[str]) -> dict[str, dict]:
+    """{suggestion_id: {"vector": [...], "question_count": n}} cho các id có sẵn."""
+    cursor = _vectors.find({"tenant_id": str(tenant_id), "_id": {"$in": suggestion_ids}})
+    return {
+        document["_id"]: {"vector": document["vector"], "question_count": document["question_count"]}
+        async for document in cursor
+    }
+
+
+async def save_suggestion_vector(
+    tenant_id: UUID, suggestion_id: str, vector: list[float], question_count: int
+) -> None:
+    await _vectors.replace_one(
+        {"_id": suggestion_id},
+        {"_id": suggestion_id, "tenant_id": str(tenant_id), "vector": vector, "question_count": question_count},
+        upsert=True,
+    )
 
 
 def _document(run: GapDetectionRun) -> dict:

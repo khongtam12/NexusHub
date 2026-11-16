@@ -80,4 +80,5 @@ class GapDetectionRunResponse(BaseModel):
     handoffs_processed: int = Field(alias="handoffsProcessed")
     handoffs_waiting_for_reply: int = Field(alias="handoffsWaitingForReply")
     suggestions_created: int = Field(alias="suggestionsCreated")
+    suggestions_merged: int = Field(default=0, alias="suggestionsMerged")
     error: str | None = None

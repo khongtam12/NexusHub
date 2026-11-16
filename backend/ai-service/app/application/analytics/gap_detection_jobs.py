@@ -41,6 +41,7 @@ async def _execute(run: GapDetectionRun) -> GapDetectionRun:
         run.handoffs_processed = result["handoffsProcessed"]
         run.handoffs_waiting_for_reply = result["handoffsWaitingForReply"]
         run.suggestions_created = result["suggestionsCreated"]
+        run.suggestions_merged = result.get("suggestionsMerged", 0)
     except Exception as error:
         logger.exception("Gap detection failed tenant=%s", run.tenant_id)
         run.status = "FAILED"

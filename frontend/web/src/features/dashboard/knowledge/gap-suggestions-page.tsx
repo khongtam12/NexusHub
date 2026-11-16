@@ -25,7 +25,8 @@ function describeRun(run: GapDetectionRun): string {
     run.handoffsWaitingForReply > 0
       ? ` · ${run.handoffsWaitingForReply} handoff(s) still waiting for a teammate reply`
       : "";
-  return `Last run ${when} · ${run.handoffsProcessed} handoff(s) checked · ${run.suggestionsCreated} new suggestion(s)${waiting}`;
+  const merged = run.suggestionsMerged > 0 ? ` · ${run.suggestionsMerged} merged into existing` : "";
+  return `Last run ${when} · ${run.handoffsProcessed} handoff(s) checked · ${run.suggestionsCreated} new suggestion(s)${merged}${waiting}`;
 }
 
 const FILTERS: { label: string; value: GapSuggestionStatus | "ALL" }[] = [
@@ -92,7 +93,9 @@ export function GapSuggestionsPage() {
         setLastRun(latest);
         if (latest.id === pollingRunId.current) {
           if (latest.status === "SUCCEEDED") {
-            toast.success(`Detection finished: ${latest.suggestionsCreated} new suggestion(s)`);
+            toast.success(
+              `Detection finished: ${latest.suggestionsCreated} new, ${latest.suggestionsMerged} merged`
+            );
           } else {
             toast.error(latest.error ? `Detection failed: ${latest.error}` : "Detection failed");
           }
@@ -234,12 +237,18 @@ export function GapSuggestionsPage() {
                   <div className="flex items-center gap-2">
                     <span className="text-slate-100">{item.suggestedTopic}</span>
                     <Tag color={impactColor(item.impactScore)}>Impact {item.impactScore}</Tag>
+                    <Tag>{item.questionCount} question{item.questionCount === 1 ? "" : "s"}</Tag>
                     <Tag>{item.status}</Tag>
                   </div>
                 }
                 description={
                   <div className="text-xs text-slate-500">
-                    <div>Detected {formatServerTime(item.detectedAt)}</div>
+                    <div>
+                      Detected {formatServerTime(item.detectedAt)}
+                      {item.lastSeenAt && item.lastSeenAt !== item.detectedAt && (
+                        <> · Last asked {fromNowServer(item.lastSeenAt)}</>
+                      )}
+                    </div>
                     {item.sampleQueries.length > 0 && (
                       <div className="mt-1">
                         Sample questions: {item.sampleQueries.slice(0, 3).join(" · ")}

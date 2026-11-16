@@ -11,6 +11,9 @@ export interface GapSuggestionResponse {
   status: GapSuggestionStatus;
   promotedContentId?: string | null;
   detectedAt: string;
+  questionCount: number;
+  lastSeenAt?: string | null;
+  conversationIds: string[];
 }
 
 export type GapDetectionRunStatus = "RUNNING" | "SUCCEEDED" | "FAILED";
@@ -24,6 +27,7 @@ export interface GapDetectionRun {
   handoffsProcessed: number;
   handoffsWaitingForReply: number;
   suggestionsCreated: number;
+  suggestionsMerged: number;
   error?: string | null;
 }
 
