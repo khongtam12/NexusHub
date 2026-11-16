@@ -25,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 @Component
@@ -89,6 +90,7 @@ public class AuthorizationFilter implements WebFilter {
             "/api/v1/tenant/{tenantId}/settings",
             "/api/v1/tenant/{tenantId}/status",
             "/api/v1/tenant/{tenantId}/subscription/**",
+            "/api/v1/tenant/{tenantId}/billing/**",
             "/api/v1/tenant/{tenantId}",
             "/api/v1/member/tenant/{tenantId}/**",
             "/api/v1/member/invitation/tenant/{tenantId}/**",
@@ -190,8 +192,8 @@ public class AuthorizationFilter implements WebFilter {
         if (urlTenantId != null && headerTenantId != null && !urlTenantId.equals(headerTenantId)) {
             log.warn("Tenant mismatch giữa URL và header: url={}, header={}, path={}",
                     urlTenantId, headerTenantId, path);
-            exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
-            return exchange.getResponse().setComplete();
+            return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, "TENANT_MISMATCH",
+                    "The workspace in the request does not match.", Map.of());
         }
 
         return resolveAuthContext(exchange)
@@ -217,14 +219,14 @@ public class AuthorizationFilter implements WebFilter {
         String pathUserId = resolvePathUserId(path);
         if (pathUserId != null && userId != null && !pathUserId.equals(userId)) {
             log.warn("Rejecting lookup of another user's data: path={}, userId={}", path, userId);
-            exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
-            return exchange.getResponse().setComplete();
+            return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, "PERMISSION_DENIED",
+                    "You do not have permission to access this account.", Map.of());
         }
 
         if (tenantScoped && userId != null && tenantId == null) {
             log.warn("Rejecting tenant-scoped request without X-Tenant-Id: path={}, userId={}", path, userId);
-            exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
-            return exchange.getResponse().setComplete();
+            return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, "TENANT_ID_REQUIRED",
+                    "Select a workspace and try again.", Map.of());
         }
 
         if (isPublicPath(path) || userId == null || tenantId == null) {
@@ -268,15 +270,15 @@ public class AuthorizationFilter implements WebFilter {
                     if (!isMember) {
                         log.warn("Blocking non-member tenant-scoped request: path={}, tenantId={}, userId={}",
                                 path, tenantId, userId);
-                        exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
-                        return exchange.getResponse().setComplete();
+                        return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, "TENANT_MEMBERSHIP_REQUIRED",
+                                "You do not have access to this workspace.", Map.of());
                     }
                     return evaluateModulePermission(exchange, chain, path, jsonPermissions, tenantId, userId);
                 })
                 .onErrorResume(e -> {
                     log.error("Unhandled error in AuthorizationFilter for path={}: {}", path, e.getMessage(), e);
-                    exchange.getResponse().setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
-                    return exchange.getResponse().setComplete();
+                    return writeErrorResponse(exchange, HttpStatus.SERVICE_UNAVAILABLE, "AUTHORIZATION_UNAVAILABLE",
+                            "Workspace access cannot be checked right now. Please try again.", Map.of());
                 });
     }
 
@@ -329,20 +331,16 @@ public class AuthorizationFilter implements WebFilter {
     }
 
     private Mono<Void> writeTenantLockedResponse(ServerWebExchange exchange) {
-        exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
-        exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        byte[] body = "{\"error\":\"TENANT_LOCKED\",\"message\":\"This workspace is currently locked.\"}"
-                .getBytes(StandardCharsets.UTF_8);
-        DataBuffer buffer = exchange.getResponse().bufferFactory().wrap(body);
-        return exchange.getResponse().writeWith(Mono.just(buffer));
+        return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, "TENANT_LOCKED",
+                "This workspace is currently locked.", Map.of());
     }
 
     private Mono<Void> evaluateModulePermission(ServerWebExchange exchange, WebFilterChain chain,
             String path, String jsonPermissions, String tenantId, String userId) {
         if (isForbiddenPath(path, jsonPermissions)) {
             log.warn("Blocking forbidden request for path={}", path);
-            exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
-            return exchange.getResponse().setComplete();
+            return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, "PERMISSION_DENIED",
+                    "You do not have permission to perform this action.", Map.of());
         }
 
         String requiredPermission = actionPermissionRegistry
@@ -403,12 +401,30 @@ public class AuthorizationFilter implements WebFilter {
     }
 
     private Mono<Void> writePermissionDeniedResponse(ServerWebExchange exchange, String permission) {
-        exchange.getResponse().setStatusCode(HttpStatus.FORBIDDEN);
+        return writeErrorResponse(exchange, HttpStatus.FORBIDDEN, "PERMISSION_DENIED",
+                "You do not have permission to perform this action.", Map.of("permission", permission));
+    }
+
+    private Mono<Void> writeErrorResponse(ServerWebExchange exchange, HttpStatus status, String code,
+            String message, Map<String, String> details) {
+        String traceId = UUID.randomUUID().toString();
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("code", code);
+        payload.put("message", message);
+        payload.put("traceId", traceId);
+        payload.putAll(details);
+        byte[] body;
+        try {
+            body = objectMapper.writeValueAsBytes(payload);
+        } catch (Exception serializationError) {
+            log.error("Unable to serialize gateway error response traceId={}", traceId, serializationError);
+            body = ("{\"code\":\"INTERNAL_ERROR\",\"message\":\"An unexpected error occurred.\","
+                    + "\"traceId\":\"" + traceId + "\"}").getBytes(StandardCharsets.UTF_8);
+        }
+        exchange.getResponse().setStatusCode(status);
         exchange.getResponse().getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        String response = "{\"error\":\"PERMISSION_DENIED\",\"message\":\"Missing required permission\","
-                + "\"permission\":\"" + permission + "\"}";
-        DataBuffer buffer = exchange.getResponse().bufferFactory()
-                .wrap(response.getBytes(StandardCharsets.UTF_8));
+        exchange.getResponse().getHeaders().set("X-Trace-Id", traceId);
+        DataBuffer buffer = exchange.getResponse().bufferFactory().wrap(body);
         return exchange.getResponse().writeWith(Mono.just(buffer));
     }
 

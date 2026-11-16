@@ -8,6 +8,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpCookie;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
@@ -63,6 +64,7 @@ public class SecurityConfig {
                                 // secret token trong header X-Telegram-Bot-Api-Secret-Token.
                                 "/api/v1/public/telegram/**",
                                 "/api/v1/public/facebook/**",
+                                "/api/v1/public/billing/**",
                                 "/api/v1/knowledge/public/**",
                                 "/api/v1/public/outbound/**",
                                 // Mailgun does not send a NexusHub JWT. The notification
@@ -82,6 +84,9 @@ public class SecurityConfig {
                 return http
                                 .csrf(csrf -> csrf.disable())
                                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                                .exceptionHandling(errors -> errors
+                                                .authenticationEntryPoint((exchange, ex) -> SecurityErrorResponse.write(exchange, HttpStatus.UNAUTHORIZED))
+                                                .accessDeniedHandler((exchange, ex) -> SecurityErrorResponse.write(exchange, HttpStatus.FORBIDDEN)))
                                 .authorizeExchange(ex -> ex
                                                 .pathMatchers(HttpMethod.POST, "/api/v1/member")
                                                 .denyAll()
@@ -112,6 +117,8 @@ public class SecurityConfig {
                                                 .hasAuthority("SCOPE_USER")
                                                 .anyExchange().denyAll())
                                 .oauth2ResourceServer(oauth2 -> oauth2
+                                                .authenticationEntryPoint((exchange, ex) -> SecurityErrorResponse.write(exchange, HttpStatus.UNAUTHORIZED))
+                                                .accessDeniedHandler((exchange, ex) -> SecurityErrorResponse.write(exchange, HttpStatus.FORBIDDEN))
                                                 .jwt(jwt -> jwt.jwtDecoder(jwtDecoder())))
                                 .addFilterBefore(cookieToAuthFilter(), SecurityWebFiltersOrder.AUTHENTICATION)
                                 .addFilterBefore(userHeaderFilter(), SecurityWebFiltersOrder.AUTHENTICATION)

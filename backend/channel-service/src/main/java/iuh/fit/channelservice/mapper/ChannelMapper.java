@@ -114,6 +114,10 @@ public class ChannelMapper {
         }
         Map<String, Object> masked = new HashMap<>(config);
         masked.keySet().removeAll(configPolicies.hiddenKeys());
+        Object inboundError = masked.get("lastInboundError");
+        if (inboundError != null && !String.valueOf(inboundError).isBlank()) {
+            masked.put("lastInboundError", "The channel could not process an incoming message. Please check the connection or contact support.");
+        }
         for (String key : configPolicies.secretKeys()) {
             Object value = masked.get(key);
             if (value != null) {

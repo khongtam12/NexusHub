@@ -13,6 +13,7 @@ import iuh.fit.contactservice.model.ContactType;
 import iuh.fit.contactservice.repository.CompanyRepository;
 import iuh.fit.contactservice.repository.ContactRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
@@ -46,6 +47,7 @@ import java.util.regex.Pattern;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class ContactImportService {
     // Regex don gian, khong tuyet doi RFC 5322 - chi bat cac loi go nham ro rang
     // (thieu @, thieu domain, co khoang trang) ma khong loai bo email hop le hiem gap.
@@ -72,7 +74,7 @@ public class ContactImportService {
                 rows.add(evaluateRow(tenantId, rowIndex++, record, seenEmailRows, seenPhoneRows));
             }
         } catch (IOException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot read CSV: " + e.getMessage());
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Cannot read the CSV file. Check its format and try again.", e);
         }
 
         int newCount = (int) rows.stream().filter(r -> "NEW".equals(r.getStatus())).count();
@@ -266,7 +268,13 @@ public class ContactImportService {
                 }
             } catch (Exception e) {
                 failed++;
-                errors.add(ImportRowError.builder().rowIndex(row.getRowIndex()).message(e.getMessage()).build());
+                String publicMessage = e instanceof IllegalArgumentException && e.getMessage() != null
+                        ? e.getMessage()
+                        : "This row could not be saved.";
+                if (!(e instanceof IllegalArgumentException)) {
+                    log.error("Contact import row failed tenantId={} rowIndex={}", tenantId, row.getRowIndex(), e);
+                }
+                errors.add(ImportRowError.builder().rowIndex(row.getRowIndex()).message(publicMessage).build());
             }
         }
         return ImportCommitResult.builder().created(created).updated(updated)

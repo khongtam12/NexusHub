@@ -16,6 +16,7 @@ function responseStatus(error: ApiError): number | undefined {
 }
 
 function responseErrorCode(error: ApiError): string | undefined {
+  if (error.code && error.code !== "REQUEST_FAILED") return error.code;
   if (!error.data || typeof error.data !== "object" || !("error" in error.data)) {
     return undefined;
   }

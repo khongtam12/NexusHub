@@ -108,6 +108,11 @@ class TenantDomainServiceLockoutTest {
 
     private static final class UnusedMembershipClient implements MembershipClient {
         @Override
+        public String getAgentId(String userId, String tenantId) {
+            throw new UnsupportedOperationException("Not used in this test");
+        }
+
+        @Override
         public MemberRoleResponse getMemberRole(String tenantId, String userId) {
             throw new UnsupportedOperationException();
         }

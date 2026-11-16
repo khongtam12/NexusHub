@@ -90,6 +90,12 @@ public class SourceSyncRun {
     @Column(name = "last_error", columnDefinition = "TEXT")
     private String lastError;
 
+    @Column(name = "public_error_code", length = 64)
+    private String publicErrorCode;
+
+    @Column(name = "internal_diagnostic", columnDefinition = "TEXT")
+    private String internalDiagnostic;
+
     @Column(name = "triggered_by", nullable = false)
     private String triggeredBy;
 

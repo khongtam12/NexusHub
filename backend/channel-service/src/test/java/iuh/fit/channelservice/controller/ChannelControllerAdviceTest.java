@@ -51,7 +51,9 @@ class ChannelControllerAdviceTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"channelType\":\"TELEGRAM\",\"displayName\":\"Bot\"}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(content().string("Bot token này đã được kết nối ở một kênh khác."));
+                .andExpect(jsonPath("$.code").value("INVALID_CHANNEL_REQUEST"))
+                .andExpect(jsonPath("$.message").value("Bot token này đã được kết nối ở một kênh khác."))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
     }
 
     @Test
@@ -83,14 +85,16 @@ class ChannelControllerAdviceTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"displayName\":\"Tên mới\"}"))
                 .andExpect(status().isConflict())
-                .andExpect(content().string(containsString("tải lại")));
+                .andExpect(jsonPath("$.code").value("CHANNEL_STATE_OUTDATED"))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
     }
 
     @Test
     void thieuHeaderTenant_tra400() throws Exception {
         mvc.perform(get("/api/v1/channels/c1"))
                 .andExpect(status().isBadRequest())
-                .andExpect(content().string(containsString("X-Tenant-Id")));
+                .andExpect(jsonPath("$.code").value("REQUIRED_HEADER_MISSING"))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
     }
 
     @Test

@@ -21,6 +21,9 @@ services:
           path: ./backend/identity-service/pom.xml
 
   workspace-service:
+    environment:
+      BILLING_PAYMENT_PROVIDER: ${BILLING_PAYMENT_PROVIDER:-MOCK}
+      BILLING_PAYMENT_MOCK_CONFIRM_ENABLED: ${BILLING_PAYMENT_MOCK_CONFIRM_ENABLED:-true}
     develop:
       watch:
         - action: rebuild

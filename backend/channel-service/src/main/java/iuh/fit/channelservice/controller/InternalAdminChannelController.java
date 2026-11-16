@@ -30,7 +30,8 @@ public class InternalAdminChannelController {
                         view.getDisplayName(),
                         Boolean.TRUE.equals(view.getActive()),
                         view.getDeletedAt(),
-                        view.getLastInboundError(),
+                        view.getLastInboundError() == null || view.getLastInboundError().isBlank() ? null
+                                : "The channel could not process an incoming message. Check service logs for details.",
                         view.getLastInboundErrorAt() == null
                                 ? null
                                 : Instant.ofEpochSecond(view.getLastInboundErrorAt())))

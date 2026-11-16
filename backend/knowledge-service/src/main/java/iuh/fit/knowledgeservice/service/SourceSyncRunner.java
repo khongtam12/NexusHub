@@ -108,7 +108,17 @@ public class SourceSyncRunner {
                 return;
             }
             fresh.setSyncStatus(status);
-            fresh.setLastError(error);
+            if (error == null || error.isBlank()) {
+                fresh.setLastError(null);
+                fresh.setPublicErrorCode(null);
+                fresh.setInternalDiagnostic(null);
+            } else {
+                fresh.setPublicErrorCode(status == SourceSyncStatus.BROKEN ? "SYNC_FAILED" : "SYNC_PARTIAL");
+                fresh.setLastError(status == SourceSyncStatus.BROKEN
+                        ? "The source could not be synchronized. Check its configuration and try again."
+                        : "Some content could not be synchronized. Review the source and try again.");
+                fresh.setInternalDiagnostic(error.length() > 8000 ? error.substring(0, 8000) : error);
+            }
             if (status == SourceSyncStatus.ACTIVE) {
                 fresh.setLastSyncedAt(java.time.LocalDateTime.now());
             }

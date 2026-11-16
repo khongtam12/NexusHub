@@ -18,6 +18,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -46,15 +47,9 @@ public class AuthController {
                     ? HttpStatus.TOO_MANY_REQUESTS
                     : (errorCode == ErrorCode.UNAUTHENTICATED || errorCode == ErrorCode.USER_NOT_EXISTED)
                             ? HttpStatus.UNAUTHORIZED : HttpStatus.BAD_REQUEST;
-            return ResponseEntity.status(status).body(ApiResponse.builder()
-                    .status(errorCode.getCode())
-                    .message(errorCode.getMessage())
-                    .build());
+            return error(status, errorCode, errorCode.getMessage());
         } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.builder()
-                    .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
-                    .message("Đăng nhập thất bại, vui lòng thử lại sau")
-                    .build());
+            throw new IllegalStateException("Login failed", e);
         }
     }
 
@@ -76,15 +71,9 @@ public class AuthController {
                     || errorCode == ErrorCode.GOOGLE_TOKEN_INVALID
                     || errorCode == ErrorCode.GOOGLE_EMAIL_NOT_VERIFIED)
                     ? HttpStatus.UNAUTHORIZED : HttpStatus.BAD_REQUEST;
-            return ResponseEntity.status(status).body(ApiResponse.builder()
-                    .status(errorCode.getCode())
-                    .message(errorCode.getMessage())
-                    .build());
+            return error(status, errorCode, errorCode.getMessage());
         } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.builder()
-                    .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
-                    .message("Đăng nhập Google thất bại, vui lòng thử lại sau")
-                    .build());
+            throw new IllegalStateException("Google login failed", e);
         }
     }
 
@@ -107,15 +96,9 @@ public class AuthController {
         }catch (AppException e){
             HttpStatus status = e.getErrorCode() == ErrorCode.TOO_MANY_ATTEMPTS
                     ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.BAD_REQUEST;
-            return ResponseEntity.status(status).body(ApiResponse.builder()
-                    .status(e.getErrorCode().getCode())
-                    .message(e.getErrorCode().getMessage())
-                    .build()
-            );
+            return error(status, e.getErrorCode(), e.getErrorCode().getMessage());
         }catch (Exception e){
-            return ResponseEntity.internalServerError().body(ApiResponse.builder().status(500)
-                    .message("Xác thực OTP thất bại. Vui lòng thử lại sau")
-            .build());
+            throw new IllegalStateException("OTP verification failed", e);
         }
 
     }
@@ -125,12 +108,10 @@ public class AuthController {
             authService.resendOtp(request);
             return ResponseEntity.ok(ApiResponse.success("Mã OTP mới đã được gửi đến email của bạn."));
 
-        }catch (Exception e){
-            return ResponseEntity.badRequest().body(ApiResponse.builder()
-                    .status(400)
-                    .message(e.getMessage())
-                    .build()
-            );
+        } catch (AppException e) {
+            throw e;
+        } catch (Exception e){
+            throw new IllegalStateException("Unable to resend OTP", e);
         }
 }
 
@@ -156,25 +137,16 @@ public class AuthController {
 
         String token = CookieUtil.extractToken(cookieToken, authHeader);
         if (token == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
-                    .status(ErrorCode.UNAUTHENTICATED.getCode())
-                    .message("Không tìm thấy token xác thực")
-                    .build());
+            return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Không tìm thấy token xác thực");
         }
 
         try {
             UserDTO user = authService.getCurrentUser(token);
             return ResponseEntity.ok(ApiResponse.success(user));
         } catch (AppException e) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
-                    .status(e.getErrorCode().getCode())
-                    .message(e.getErrorCode().getMessage())
-                    .build());
+            return error(HttpStatus.UNAUTHORIZED, e.getErrorCode(), e.getErrorCode().getMessage());
         } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.builder()
-                    .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
-                    .message(e.getMessage())
-                    .build());
+            throw new IllegalStateException("Unable to load the current user", e);
         }
     }
 
@@ -187,24 +159,15 @@ public class AuthController {
 
         String token = CookieUtil.extractToken(cookieToken, authHeader);
         if (token == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
-                    .status(ErrorCode.UNAUTHENTICATED.getCode())
-                    .message("Không tìm thấy token xác thực")
-                    .build());
+            return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Không tìm thấy token xác thực");
         }
 
         try {
             return ResponseEntity.ok(ApiResponse.success(authService.updateProfile(token, request)));
         } catch (AppException e) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
-                    .status(e.getErrorCode().getCode())
-                    .message(e.getErrorCode().getMessage())
-                    .build());
+            return error(HttpStatus.UNAUTHORIZED, e.getErrorCode(), e.getErrorCode().getMessage());
         } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.builder()
-                    .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
-                    .message("Cập nhật hồ sơ thất bại")
-                    .build());
+            throw new IllegalStateException("Profile update failed", e);
         }
     }
 
@@ -216,10 +179,7 @@ public class AuthController {
             HttpServletResponse response) {
 
         if (refreshToken == null || refreshToken.isBlank()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
-                    .status(ErrorCode.UNAUTHENTICATED.getCode())
-                    .message("Refresh token không tồn tại")
-                    .build());
+            return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Refresh token không tồn tại");
         }
 
         try {
@@ -231,16 +191,10 @@ public class AuthController {
             )));
         } catch (AppException e) {
             cookieUtil.clearAuthCookies(response);
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
-                    .status(e.getErrorCode().getCode())
-                    .message(e.getErrorCode().getMessage())
-                    .build());
+            return error(HttpStatus.UNAUTHORIZED, e.getErrorCode(), e.getErrorCode().getMessage());
         } catch (Exception e) {
             cookieUtil.clearAuthCookies(response);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.builder()
-                    .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
-                    .message("Làm mới token thất bại")
-                    .build());
+            throw new IllegalStateException("Token refresh failed", e);
         }
     }
 
@@ -267,10 +221,7 @@ public class AuthController {
 
         String token = CookieUtil.extractToken(cookieToken, authHeader);
         if (token == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
-                    .status(ErrorCode.UNAUTHENTICATED.getCode())
-                    .message("Không tìm thấy token xác thực")
-                    .build());
+            return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Không tìm thấy token xác thực");
         }
 
         try {
@@ -281,15 +232,9 @@ public class AuthController {
             boolean clientError = e.getErrorCode() == ErrorCode.PASSWORD_INCORRECT
                     || e.getErrorCode() == ErrorCode.PASSWORD_UNCHANGED;
             HttpStatus status = clientError ? HttpStatus.BAD_REQUEST : HttpStatus.UNAUTHORIZED;
-            return ResponseEntity.status(status).body(ApiResponse.builder()
-                    .status(e.getErrorCode().getCode())
-                    .message(e.getErrorCode().getMessage())
-                    .build());
+            return error(status, e.getErrorCode(), e.getErrorCode().getMessage());
         } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.builder()
-                    .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
-                    .message("Đổi mật khẩu thất bại")
-                    .build());
+            throw new IllegalStateException("Password change failed", e);
         }
     }
 
@@ -301,33 +246,28 @@ public class AuthController {
 
         String token = CookieUtil.extractToken(cookieToken, authHeader);
         if (token == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
-                    .status(ErrorCode.UNAUTHENTICATED.getCode())
-                    .message("Không tìm thấy token xác thực")
-                    .build());
+            return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Không tìm thấy token xác thực");
         }
 
         String tenantId = requestBody.get("tenantId");
         if (tenantId == null || tenantId.isBlank()) {
-            return ResponseEntity.badRequest().body(ApiResponse.builder()
-                    .status(400)
-                    .message("tenantId is required")
-                    .build());
+            return ResponseEntity.badRequest().body(Map.of(
+                    "code", "TENANT_ID_REQUIRED", "message", "tenantId is required",
+                    "traceId", UUID.randomUUID().toString()));
         }
 
         try {
             authService.updateLastActiveTenant(token, tenantId);
             return ResponseEntity.ok(ApiResponse.success("Cập nhật workspace thành công"));
         } catch (AppException e) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ApiResponse.builder()
-                    .status(e.getErrorCode().getCode())
-                    .message(e.getErrorCode().getMessage())
-                    .build());
+            return error(HttpStatus.UNAUTHORIZED, e.getErrorCode(), e.getErrorCode().getMessage());
         } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.builder()
-                    .status(ErrorCode.UNCATEGORIZED_EXCEPTION.getCode())
-                    .message("Cập nhật workspace thất bại")
-                    .build());
+            throw new IllegalStateException("Active workspace update failed", e);
         }
+    }
+
+    private ResponseEntity<Map<String, String>> error(HttpStatus status, ErrorCode code, String message) {
+        return ResponseEntity.status(status).body(Map.of(
+                "code", code.name(), "message", message, "traceId", UUID.randomUUID().toString()));
     }
 }

@@ -142,4 +142,18 @@ class ActionPermissionRegistryTest {
         assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/team-inboxes/members/assign"))
                 .contains("settings:teams");
     }
+
+    @Test
+    void protectsBillingOrderLifecycleWithBillingPermission() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/tenant/t-1/billing/orders"))
+                .contains("settings:billing");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/tenant/t-1/billing/orders/o-1"))
+                .contains("settings:billing");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/tenant/t-1/billing/orders/o-1/retry"))
+                .contains("settings:billing");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/tenant/t-1/billing/orders/o-1/cancel"))
+                .contains("settings:billing");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/tenant/t-1/billing/orders/o-1/mock-confirm"))
+                .contains("settings:billing");
+    }
 }
