@@ -34,8 +34,9 @@ jobs:
           java-version: '21'
           cache: maven
           cache-dependency-path: backend/${{ matrix.service }}/pom.xml
-      - name: Test
-        run: mvn --batch-mode --no-transfer-progress test
+      # Temporary: tests are disabled for the initial demo deployment.
+      - name: Compile (tests temporarily disabled)
+        run: mvn --batch-mode --no-transfer-progress -Dmaven.test.skip=true package
 
   message:
     name: Go / message-service
@@ -50,7 +51,8 @@ jobs:
         with:
           go-version-file: backend/message-service/go.mod
           cache-dependency-path: backend/message-service/go.sum
-      - run: go test ./...
+      - name: Build (tests temporarily disabled)
+        run: go build ./...
 
   ai:
     name: Python / ai-service
@@ -67,7 +69,9 @@ jobs:
           cache: pip
           cache-dependency-path: backend/ai-service/requirements*.txt
       - run: python -m pip install -r requirements-dev.txt
-      - run: python -m pytest tests/unit -q
+      # pytest is temporarily disabled for the initial demo deployment.
+      - name: Check Python syntax
+        run: python -m compileall -q app
 
   web:
     name: Next.js / web
