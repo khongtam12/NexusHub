@@ -12,7 +12,7 @@ Tất cả nằm trên nhánh `feat/knowledge-gap-fixes` (mỗi giai đoạn m�
 | 2 | Gap: job chạy định kỳ, khoá theo tenant, Run now | ✅ Xong code + unit test · ⏳ chưa test đầu-cuối | `24838d7b` |
 | 3 | Gap: gom theo nghĩa, impact 0–100, chống trùng, V9 | ✅ Xong code + unit test · ⏳ chưa chạy V9 trên Postgres, chưa hiệu chỉnh ngưỡng | `ecab0d9e` |
 | 4 | Gap: UI (chi tiết, sắp xếp, bulk dismiss, restore, folder, badge) | ✅ Xong code · ⏳ chưa xem trên trình duyệt | `2ba3aec5` |
-| 5 | Analytics (khoảng thời gian, Not cited, tổng quan, Copilot citation) | ✅ Xong code + unit test · ⏳ chưa xem trên trình duyệt; còn phần Help Center (chờ GĐ6) | `feat(knowledge): Analytics …` (commit kế tiếp) |
+| 5 | Analytics (khoảng thời gian, Not cited, tổng quan, Copilot citation) | ✅ Xong code + unit test · ⏳ chưa xem trên trình duyệt; còn phần Help Center (chờ GĐ6) | `f9a2f87a` |
 | 6 | Help Center: tìm kiếm server, lượt xem, 👍/👎 | ⬜ Chưa làm | — |
 | 7 | Rà soát Content & Sources | ⬜ Chưa làm | — |
 
