@@ -3,23 +3,24 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException, Response
+from fastapi import APIRouter, Header, HTTPException, Query, Response
 from app.api.contracts.knowledge_ai import (
     ContentCitationAnalyticsResponse,
     CopilotSuggestRequest,
     CopilotSuggestResponse,
     GapDetectionRunResponse,
+    KnowledgeAnalyticsOverviewResponse,
     RetrievalDebugChunkResponse,
     RetrievalDebugRequest,
     RetrievalDebugResponse,
+    UncitedContentResponse,
 )
 from app.api.dependencies import require_tenant_id
-from app.application.analytics import gap_detection_jobs
+from app.application.analytics import gap_detection_jobs, knowledge_analytics
 from app.application.knowledge import copilot
 from app.application.knowledge.seed import content_document_id
 from app.application.pipeline import retrieval
 from app.infrastructure.http import knowledge_gateway
-from app.infrastructure.persistence import analytics_store
 from app.domain.pipeline.contracts import RetrievalInput
 
 router = APIRouter(prefix="/api/v1/knowledge/ai", tags=["knowledge-ai"])
@@ -29,19 +30,32 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+# days bỏ trống = toàn bộ thời gian.
+_DAYS = Query(default=None, ge=1, le=365)
+
+
 @router.get("/analytics/content-citations", response_model=list[ContentCitationAnalyticsResponse])
 async def content_citations(
+    days: int | None = _DAYS,
     x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
 ) -> list[dict]:
-    tenant_id = require_tenant_id(x_tenant_id)
-    rows = await analytics_store.aggregate_citations_by_document(tenant_id)
-    contents = await knowledge_gateway.list_contents(str(tenant_id))
-    by_document_id = {str(content_document_id(content["id"])): content for content in contents}
-    for row in rows:
-        matched = by_document_id.get(str(row["documentId"]))
-        row["contentId"] = matched["id"] if matched else None
-        row["title"] = matched["title"] if matched else None
-    return rows
+    return await knowledge_analytics.content_citations(require_tenant_id(x_tenant_id), days)
+
+
+@router.get("/analytics/uncited-contents", response_model=list[UncitedContentResponse])
+async def uncited_contents(
+    days: int | None = _DAYS,
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+) -> list[dict]:
+    return await knowledge_analytics.uncited_contents(require_tenant_id(x_tenant_id), days)
+
+
+@router.get("/analytics/overview", response_model=KnowledgeAnalyticsOverviewResponse)
+async def analytics_overview(
+    days: int | None = _DAYS,
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+) -> dict:
+    return await knowledge_analytics.overview(require_tenant_id(x_tenant_id), days)
 
 
 def _run_response(run) -> GapDetectionRunResponse:

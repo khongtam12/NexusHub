@@ -12,6 +12,8 @@ def test_existing_http_contracts_are_preserved():
         ("/internal/jobs/gap-detection", "POST"),
         ("/internal/jobs/knowledge-resync", "POST"),
         ("/api/v1/knowledge/ai/analytics/content-citations", "GET"),
+        ("/api/v1/knowledge/ai/analytics/uncited-contents", "GET"),
+        ("/api/v1/knowledge/ai/analytics/overview", "GET"),
         ("/api/v1/knowledge/ai/copilot/suggest", "POST"),
         ("/api/v1/knowledge/ai/debug/retrieval", "POST"),
         ("/api/v1/knowledge/ai/gap-detection/run", "POST"),

@@ -67,9 +67,22 @@ async def mark_handoff_processed(handoff_id: UUID) -> None:
     await _handoffs.update_one({"id": str(handoff_id)}, {"$set": {"processed": True}})
 
 
-async def aggregate_citations_by_document(tenant_id: UUID) -> list[dict]:
+def _since_filter(since: datetime | None) -> dict:
+    """`created_at` lưu dạng chuỗi ISO (model_dump mode="json") nên ngưỡng
+    được serialize bằng cùng adapter để so sánh chuỗi khớp định dạng."""
+    if since is None:
+        return {}
+    return {"created_at": {"$gte": _DATETIME_JSON.dump_python(since, mode="json")}}
+
+
+# Bản ghi trước khi có trường `source` đều là của Fin.
+_IS_COPILOT = {"$eq": ["$source", "COPILOT"]}
+_FIN_ONLY = {"source": {"$ne": "COPILOT"}}
+
+
+async def aggregate_citations_by_document(tenant_id: UUID, since: datetime | None = None) -> list[dict]:
     pipeline = [
-        {"$match": {"tenant_id": str(tenant_id)}},
+        {"$match": {"tenant_id": str(tenant_id), **_since_filter(since)}},
         {
             "$group": {
                 "_id": "$document_id",
@@ -83,6 +96,7 @@ async def aggregate_citations_by_document(tenant_id: UUID) -> list[dict]:
                 "conflictingCount": {
                     "$sum": {"$cond": [{"$eq": ["$verifier_verdict", "CONFLICTING"]}, 1, 0]}
                 },
+                "copilotCount": {"$sum": {"$cond": [_IS_COPILOT, 1, 0]}},
             }
         },
     ]
@@ -94,9 +108,41 @@ async def aggregate_citations_by_document(tenant_id: UUID) -> list[dict]:
             {
                 "documentId": row["_id"],
                 "totalCitations": total,
+                "finCitations": total - row["copilotCount"],
+                "copilotCitations": row["copilotCount"],
                 "supportedRatio": (row["supportedCount"] / total) if total else 0.0,
                 "unsupportedCount": row["unsupportedCount"],
                 "conflictingCount": row["conflictingCount"],
             }
         )
     return results
+
+
+async def count_handoffs(tenant_id: UUID, since: datetime | None = None) -> int:
+    return await _handoffs.count_documents({"tenant_id": str(tenant_id), **_since_filter(since)})
+
+
+async def _count_distinct(match: dict, field: str) -> int:
+    cursor = await _citations.aggregate([
+        {"$match": match},
+        {"$group": {"_id": f"${field}"}},
+        {"$count": "n"},
+    ])
+    async for row in cursor:
+        return row["n"]
+    return 0
+
+
+async def count_fin_answered_turns(tenant_id: UUID, since: datetime | None = None) -> int:
+    """Số turn Fin trả lời xong (task DONE) có trích dẫn kho tri thức."""
+    return await _count_distinct(
+        {"tenant_id": str(tenant_id), "task_status": "DONE", **_FIN_ONLY, **_since_filter(since)},
+        "turn_id",
+    )
+
+
+async def count_copilot_suggestions(tenant_id: UUID, since: datetime | None = None) -> int:
+    return await _count_distinct(
+        {"tenant_id": str(tenant_id), "source": "COPILOT", **_since_filter(since)},
+        "task_id",
+    )

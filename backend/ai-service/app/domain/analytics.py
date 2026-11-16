@@ -35,7 +35,8 @@ class GapDetectionRun(BaseModel):
 
 class CitationRecord(BaseModel):
     id: UUID
-    turn_id: UUID
+    # Copilot không có turn của Fin → None; task_id là id của lần gợi ý.
+    turn_id: UUID | None = None
     task_id: UUID
     tenant_id: UUID
     query: str
@@ -44,4 +45,6 @@ class CitationRecord(BaseModel):
     verifier_verdict: str
     task_status: str
     created_at: datetime
+    # FIN | COPILOT. Bản ghi cũ không có trường này được coi là FIN.
+    source: str = "FIN"
 

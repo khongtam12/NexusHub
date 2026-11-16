@@ -50,6 +50,14 @@ class ActionPermissionRegistryTest {
     }
 
     @Test
+    void protectsKnowledgeAnalyticsWithViewAnalytics() {
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/ai/analytics/overview"))
+                .contains("knowledge:view_analytics");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/ai/analytics/content-citations"))
+                .contains("knowledge:view_analytics");
+    }
+
+    @Test
     void leavesUnclassifiedReadEndpointToModuleFallback() {
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/contents/abc"))
                 .isEmpty();

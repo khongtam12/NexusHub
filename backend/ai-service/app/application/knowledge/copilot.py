@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import datetime, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field
 
@@ -12,6 +13,8 @@ from app.application.pipeline import generation, retrieval, verification
 from app.domain.pipeline import guardrail_mid
 from app.domain.evaluation.models import VerifierVerdict
 from app.domain.channels import KnowledgeAudience
+from app.domain.analytics import CitationRecord
+from app.infrastructure.persistence import analytics_store
 from app.domain.pipeline.contracts import (
     DraftGenerationInput,
     DraftSentenceWithCitations,
@@ -24,6 +27,9 @@ from app.domain.pipeline.contracts import (
     VerifyCInput,
 )
 from seed_data.confidence_thresholds import CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE
+
+
+logger = logging.getLogger(__name__)
 
 
 class CopilotCitation(BaseModel):
@@ -148,4 +154,32 @@ async def suggest(query: str, tenant_id: UUID) -> CopilotSuggestion:
         for cid in s.cited_chunk_ids
         if cid in chunks_by_id
     ]
+    await _record_citations(query, tenant_id, supported, chunks_by_id)
     return CopilotSuggestion(confident=True, suggestion=text, citations=citations)
+
+
+async def _record_citations(query: str, tenant_id: UUID, supported, chunks_by_id) -> None:
+    """Ghi citation của gợi ý Copilot vào analytics (docs/knowledge-completion-plan.md
+    GĐ5). Lỗi ghi không được làm hỏng gợi ý đã tạo xong."""
+    suggestion_id = uuid4()
+    now = datetime.now(timezone.utc)
+    try:
+        for sentence, verdict in supported:
+            for cid in sentence.cited_chunk_ids:
+                chunk = chunks_by_id.get(cid)
+                if chunk is None:
+                    continue
+                await analytics_store.record_citation(CitationRecord(
+                    id=uuid4(),
+                    task_id=suggestion_id,
+                    tenant_id=tenant_id,
+                    query=query,
+                    chunk_id=cid,
+                    document_id=chunk.document_id,
+                    verifier_verdict=verdict.verdict.value,
+                    task_status="SUGGESTED",
+                    created_at=now,
+                    source="COPILOT",
+                ))
+    except Exception:
+        logger.warning("Failed to record Copilot citations tenant=%s", tenant_id, exc_info=True)

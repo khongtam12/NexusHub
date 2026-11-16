@@ -5,19 +5,60 @@ export interface ContentCitationRow {
   contentId: string | null;
   title: string | null;
   totalCitations: number;
+  finCitations: number;
+  copilotCitations: number;
   supportedRatio: number;
   unsupportedCount: number;
   conflictingCount: number;
 }
 
-// Khớp backend/ai-service/app/main.py::content_citations -- route MỚI qua
-// api-gateway (/api/v1/knowledge/ai/**, xem application.properties), KHÔNG
-// phải path "/internal/**" cũ (chưa từng lộ ra ngoài, giờ đổi tên hẳn vì
-// không có caller nào khác dùng, xem knowledge-frontend-plan-v0.1.md §1.1).
+export interface UncitedContentRow {
+  contentId: string;
+  title: string | null;
+  finEnabled: boolean;
+  copilotEnabled: boolean;
+  publishedAt: string | null;
+  updatedAt: string | null;
+}
+
+export interface KnowledgeAnalyticsOverview {
+  finAnsweredTurns: number;
+  handoffs: number;
+  handoffRate: number | null;
+  copilotSuggestions: number;
+  newGapSuggestions: number;
+}
+
+// days bỏ trống = toàn bộ thời gian.
+function rangeParams(days?: number | null) {
+  return days ? { params: { days } } : undefined;
+}
+
+// Khớp backend/ai-service/app/api/routers/knowledge_ai.py -- route qua
+// api-gateway (/api/v1/knowledge/ai/**), cần quyền knowledge:view_analytics.
 class KnowledgeAnalyticsService {
-  async getContentCitations(): Promise<ContentCitationRow[]> {
-    const response = await apiClient.get<ContentCitationRow[]>("/knowledge/ai/analytics/content-citations");
+  async getContentCitations(days?: number | null): Promise<ContentCitationRow[]> {
+    const response = await apiClient.get<ContentCitationRow[]>(
+      "/knowledge/ai/analytics/content-citations",
+      rangeParams(days)
+    );
     return response.data || [];
+  }
+
+  async getUncitedContents(days?: number | null): Promise<UncitedContentRow[]> {
+    const response = await apiClient.get<UncitedContentRow[]>(
+      "/knowledge/ai/analytics/uncited-contents",
+      rangeParams(days)
+    );
+    return response.data || [];
+  }
+
+  async getOverview(days?: number | null): Promise<KnowledgeAnalyticsOverview> {
+    const response = await apiClient.get<KnowledgeAnalyticsOverview>(
+      "/knowledge/ai/analytics/overview",
+      rangeParams(days)
+    );
+    return response.data;
   }
 }
 

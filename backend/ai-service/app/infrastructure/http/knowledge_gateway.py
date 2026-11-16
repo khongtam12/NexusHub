@@ -92,6 +92,17 @@ async def merge_gap_suggestion(
     return response.json()
 
 
+async def count_gap_suggestions(tenant_id: str, status: str) -> int:
+    response = await client.get(
+        f"{settings.knowledge_service_base_url}{KNOWLEDGE_GAP_SUGGESTION_LIST}/count",
+        headers={"X-Tenant-Id": tenant_id},
+        params={"status": status},
+        timeout=_TIMEOUT,
+    )
+    response.raise_for_status()
+    return int(response.json()["count"])
+
+
 async def list_gap_suggestions(tenant_id: str, status: str) -> list[dict]:
     response = await client.get(
         f"{settings.knowledge_service_base_url}{KNOWLEDGE_GAP_SUGGESTION_LIST}",

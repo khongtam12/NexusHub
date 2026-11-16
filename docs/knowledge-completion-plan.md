@@ -2,6 +2,42 @@
 
 > Ngày lập: 2026-11-16 · Nhánh gốc: `dev` · Phạm vi: `frontend/web/src/features/dashboard/knowledge/`, `features/help-center/`, `backend/knowledge-service`, phần knowledge/analytics của `backend/ai-service`.
 
+## 0. Tình trạng (cập nhật 2026-11-16)
+
+Tất cả nằm trên nhánh `feat/knowledge-gap-fixes` (mỗi giai đoạn một commit, chưa merge vào `dev`).
+
+| GĐ | Nội dung | Trạng thái | Commit |
+|---|---|---|---|
+| 1 | Gap: sửa lỗi nhanh (tab All, handoff bị mất, mô tả) | ✅ Xong code + unit test | `a5da4d17` |
+| 2 | Gap: job chạy định kỳ, khoá theo tenant, Run now | ✅ Xong code + unit test · ⏳ chưa test đầu-cuối | `24838d7b` |
+| 3 | Gap: gom theo nghĩa, impact 0–100, chống trùng, V9 | ✅ Xong code + unit test · ⏳ chưa chạy V9 trên Postgres, chưa hiệu chỉnh ngưỡng | `ecab0d9e` |
+| 4 | Gap: UI (chi tiết, sắp xếp, bulk dismiss, restore, folder, badge) | ✅ Xong code · ⏳ chưa xem trên trình duyệt | `2ba3aec5` |
+| 5 | Analytics (khoảng thời gian, Not cited, tổng quan, Copilot citation) | ✅ Xong code + unit test · ⏳ chưa xem trên trình duyệt; còn phần Help Center (chờ GĐ6) | `feat(knowledge): Analytics …` (commit kế tiếp) |
+| 6 | Help Center: tìm kiếm server, lượt xem, 👍/👎 | ⬜ Chưa làm | — |
+| 7 | Rà soát Content & Sources | ⬜ Chưa làm | — |
+
+Ngoài kế hoạch, đã vá thêm 3 lỗ hổng phân quyền ở gateway: dismiss/promote gợi ý không kiểm tra quyền (GĐ2), mọi `/api/v1/*/internal/**` gọi được từ ngoài (GĐ3), API analytics chỉ được FE kiểm tra quyền (GĐ5).
+
+### Việc còn lại
+
+**Chưa làm**
+- [ ] GĐ6 — tìm kiếm Help Center phía server, đếm lượt xem, 👍/👎 có rate limit.
+- [ ] GĐ5 (bước cuối) — đưa lượt xem / tỷ lệ hữu ích của Help Center vào trang Analytics (sau GĐ6).
+- [ ] GĐ7 — chạy thử từng luồng Content & Sources, thêm nút Delete cho một bài, ghi lỗi tìm được.
+
+**Cần Docker để kiểm thử**
+- [ ] Chạy migration `V9__gap_suggestion_question_count.sql` trên Postgres thật.
+- [ ] Đầu-cuối Gap: handoff → nhân viên trả lời → Run detection → gợi ý hiện trên UI (tạm hạ `REPLY_GRACE` khi test).
+- [ ] Khoá Mongo (`gap_detection_locks`) với nhiều lần chạy đồng thời; gateway chuyển `X-User-Id` sang ai-service.
+- [ ] Hiệu chỉnh `GAP_CLUSTER_SIMILARITY_THRESHOLD` (0.85) với model embedding thật.
+- [ ] Xem giao diện trang Gap suggestions, sidebar badge, trang Analytics, trang AI Agent (người không có `knowledge:view_analytics`).
+
+**Nợ kỹ thuật có từ trước (chưa sửa)**
+- [ ] Test `@DataJpaTest` của knowledge-service hỏng vì Flyway chạy `V1__baseline.sql` (Postgres) trên H2 — đang phải chạy với `-Dspring.flyway.enabled=false`.
+- [ ] `ai-service/tests/unit/test_orchestrator.py` treo khi không có Mongo (không mock `analytics_store.record_citation`).
+- [ ] Chưa có test cho kiểm tra folder thuộc tenant trong `KnowledgeContentService.createFromGapSuggestion`.
+- [ ] `knowledgeContentService.deleteContent` ở FE không được dùng (thuộc GĐ7).
+
 ## 1. Hiện trạng
 
 ### 1.1 Đã hoạt động (đã đối chiếu FE ↔ BE)
@@ -63,7 +99,7 @@ Mới đối chiếu ở mức endpoint ↔ service ↔ component; chưa chạy 
 
 ## 3. Kế hoạch theo giai đoạn
 
-Mỗi giai đoạn = 1 nhánh / 1 PR, merge vào `dev` rồi mới sang giai đoạn sau.
+Dự kiến ban đầu: mỗi giai đoạn = 1 nhánh / 1 PR. Thực tế: GĐ1–5 làm trên cùng nhánh `feat/knowledge-gap-fixes`, mỗi giai đoạn một commit (xem mục 0).
 
 ### Giai đoạn 1 — Gap suggestions: sửa lỗi nhanh (nhỏ)
 
@@ -108,11 +144,15 @@ Mỗi giai đoạn = 1 nhánh / 1 PR, merge vào `dev` rồi mới sang giai đo
 
 ### Giai đoạn 5 — Analytics
 
-- [ ] Bộ lọc khoảng thời gian (7 / 30 / 90 ngày) cho `aggregate_citations_by_document` (`$match created_at`).
-- [ ] Tab **Chưa được trích dẫn**: bài PUBLISHED không có citation trong khoảng thời gian (ghép danh sách content với kết quả aggregate).
-- [ ] Thẻ tổng quan: số câu hỏi Fin trả lời có citation, số handoff, tỷ lệ; số gợi ý gap mới.
-- [ ] Copilot ghi citation (D6) — xác minh luồng `/copilot/suggest` trước.
-- [ ] Từ dòng bài viết có `unsupported`/`conflicting` cao → link mở editor.
+- [x] Bộ lọc khoảng thời gian 7 / 30 / 90 ngày / toàn bộ (`?days=` cho mọi API analytics; lọc `created_at` ngay trong Mongo).
+- [x] Tab **Not cited**: bài PUBLISHED đang bật cho Fin hoặc Copilot mà không được trích dẫn trong khoảng thời gian (`GET /knowledge/ai/analytics/uncited-contents`).
+- [x] Thẻ tổng quan (`GET /knowledge/ai/analytics/overview`): số turn Fin trả lời xong có citation, số handoff, tỷ lệ handoff = handoff ÷ (trả lời có citation + handoff), số gợi ý Copilot, số gợi ý gap NEW (không theo khoảng thời gian, bấm để sang trang Gap suggestions).
+- [x] Copilot ghi citation (D6): `CitationRecord` thêm `source` (FIN | COPILOT, bản ghi cũ = FIN), `turn_id` có thể rỗng; chỉ ghi khi gợi ý đủ tin cậy, lỗi ghi không làm hỏng gợi ý. Bảng citation có cột Fin / Copilot.
+- [x] Dòng có unsupported/conflicting > 0 hoặc supported < 50% gắn tag **Needs review**; tên bài là link mở editor (đã có sẵn).
+- [x] Gateway: `GET /knowledge/ai/analytics/**` cần `knowledge:view_analytics` (trước chỉ FE kiểm tra). Trang AI Agent cũng gọi content-citations → chỉ gọi khi có quyền để không làm hỏng cả khối dữ liệu.
+- [x] Test: `test_knowledge_analytics.py` (7), `test_api_contract.py`, `ActionPermissionRegistryTest` (14); ESLint + tsc sạch.
+- Ghi chú: `tests/unit/test_orchestrator.py` treo khi không có Mongo (luồng Fin ghi citation thật, test không mock `analytics_store`) — có từ trước.
+- [ ] Lượt xem / phản hồi Help Center trên trang Analytics — làm ở cuối giai đoạn 6.
 
 ### Giai đoạn 6 — Help Center: tìm kiếm và phản hồi
 

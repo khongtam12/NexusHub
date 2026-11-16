@@ -53,6 +53,7 @@ export function AIAgentPageFeature({
   const canManageAgent = can(PERMISSIONS.automation.manageAgent);
   const canReleaseAgent = can(PERMISSIONS.automation.releaseAgent);
   const canViewQuality = can(PERMISSIONS.automation.viewQuality);
+  const canViewKnowledgeAnalytics = can(PERMISSIONS.knowledge.viewAnalytics);
 
   // Navigation & Mode States
   const [activeTab, setActiveTab] = useState<AgentTab>(initialTab);
@@ -82,7 +83,10 @@ export function AIAgentPageFeature({
     Promise.all([
       knowledgeSourceService.searchSources({ page: 0, size: 1 }),
       knowledgeGapSuggestionService.listSuggestions("NEW"),
-      knowledgeAnalyticsService.getContentCitations(),
+      // Gateway yêu cầu knowledge:view_analytics; không có quyền thì bỏ qua thay vì làm hỏng cả khối dữ liệu.
+      canViewKnowledgeAnalytics
+        ? knowledgeAnalyticsService.getContentCitations()
+        : Promise.resolve<ContentCitationRow[]>([]),
     ])
       .then(([nextSourceSummary, nextGaps, nextCitations]) => {
         if (cancelled) return;
@@ -98,7 +102,7 @@ export function AIAgentPageFeature({
     return () => {
       cancelled = true;
     };
-  }, [activeWorkspaceId]);
+  }, [activeWorkspaceId, canViewKnowledgeAnalytics]);
 
   useEffect(() => {
     if (!activeWorkspaceId) return;

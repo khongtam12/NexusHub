@@ -63,6 +63,8 @@ class ContentCitationAnalyticsResponse(BaseModel):
     content_id: str | None = Field(default=None, alias="contentId")
     title: str | None = None
     total_citations: int = Field(alias="totalCitations")
+    fin_citations: int = Field(default=0, alias="finCitations")
+    copilot_citations: int = Field(default=0, alias="copilotCitations")
     supported_ratio: float = Field(alias="supportedRatio")
     unsupported_count: int = Field(alias="unsupportedCount")
     conflicting_count: int = Field(alias="conflictingCount")
@@ -82,3 +84,24 @@ class GapDetectionRunResponse(BaseModel):
     suggestions_created: int = Field(alias="suggestionsCreated")
     suggestions_merged: int = Field(default=0, alias="suggestionsMerged")
     error: str | None = None
+
+
+class UncitedContentResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    content_id: str = Field(alias="contentId")
+    title: str | None = None
+    fin_enabled: bool = Field(alias="finEnabled")
+    copilot_enabled: bool = Field(alias="copilotEnabled")
+    published_at: datetime | None = Field(default=None, alias="publishedAt")
+    updated_at: datetime | None = Field(default=None, alias="updatedAt")
+
+
+class KnowledgeAnalyticsOverviewResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    fin_answered_turns: int = Field(alias="finAnsweredTurns")
+    handoffs: int
+    handoff_rate: float | None = Field(default=None, alias="handoffRate")
+    copilot_suggestions: int = Field(alias="copilotSuggestions")
+    new_gap_suggestions: int = Field(alias="newGapSuggestions")
