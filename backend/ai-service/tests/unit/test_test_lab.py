@@ -265,7 +265,7 @@ async def test_golden_case_list_is_cursor_paginated(monkeypatch):
 
 async def test_golden_suite_summary_requires_approved_case_and_no_drafts(monkeypatch):
     async def fake_bot_id(_tenant_id): return uuid4()
-    async def fake_gate(*_args):
+    async def fake_gate(*_args, **_kwargs):
         return {
             "total": 3, "draft": 0, "approved": 3,
             "suite_ready": True, "release_ready": False,
@@ -276,7 +276,7 @@ async def test_golden_suite_summary_requires_approved_case_and_no_drafts(monkeyp
     monkeypatch.setattr(test_lab.evaluation_release_gate, "status", fake_gate)
 
     summary = await test_lab.get_golden_suite_summary(
-        x_tenant_id=str(TENANT), x_user_role="ADMIN"
+        candidate_prompt_version_id=None, x_tenant_id=str(TENANT), x_user_role="ADMIN"
     )
 
     assert summary.total == 3

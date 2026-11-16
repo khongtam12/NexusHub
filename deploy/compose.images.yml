@@ -1,0 +1,44 @@
+# Registry image overlay. Use only with the base and production Compose files.
+# GHCR_NAMESPACE example: ghcr.io/your-github-owner (lowercase).
+# IMAGE_TAG example: sha-<the full 40-character git commit SHA>.
+# Runtime credentials and application environment remain on the host.
+services:
+  api-gateway:
+    build: !reset null
+    image: ${GHCR_NAMESPACE:?Set the lowercase registry namespace}/nexushub-api-gateway:${IMAGE_TAG:?Set the approved image tag}
+  identity-service:
+    build: !reset null
+    image: ${GHCR_NAMESPACE:?Set the lowercase registry namespace}/nexushub-identity-service:${IMAGE_TAG:?Set the approved image tag}
+  workspace-service:
+    build: !reset null
+    image: ${GHCR_NAMESPACE:?Set the lowercase registry namespace}/nexushub-workspace-service:${IMAGE_TAG:?Set the approved image tag}
+  membership-service:
+    build: !reset null
+    image: ${GHCR_NAMESPACE:?Set the lowercase registry namespace}/nexushub-membership-service:${IMAGE_TAG:?Set the approved image tag}
+  channel-service:
+    build: !reset null
+    image: ${GHCR_NAMESPACE:?Set the lowercase registry namespace}/nexushub-channel-service:${IMAGE_TAG:?Set the approved image tag}
+  notification-service:
+    build: !reset null
+    image: ${GHCR_NAMESPACE:?Set the lowercase registry namespace}/nexushub-notification-service:${IMAGE_TAG:?Set the approved image tag}
+  conversation-service:
+    build: !reset null
+    image: ${GHCR_NAMESPACE:?Set the lowercase registry namespace}/nexushub-conversation-service:${IMAGE_TAG:?Set the approved image tag}
+  message-service:
+    build: !reset null
+    image: ${GHCR_NAMESPACE:?Set the lowercase registry namespace}/nexushub-message-service:${IMAGE_TAG:?Set the approved image tag}
+  storage-service:
+    build: !reset null
+    image: ${GHCR_NAMESPACE:?Set the lowercase registry namespace}/nexushub-storage-service:${IMAGE_TAG:?Set the approved image tag}
+  contact-service:
+    build: !reset null
+    image: ${GHCR_NAMESPACE:?Set the lowercase registry namespace}/nexushub-contact-service:${IMAGE_TAG:?Set the approved image tag}
+  taxonomy-service:
+    build: !reset null
+    image: ${GHCR_NAMESPACE:?Set the lowercase registry namespace}/nexushub-taxonomy-service:${IMAGE_TAG:?Set the approved image tag}
+  knowledge-service:
+    build: !reset null
+    image: ${GHCR_NAMESPACE:?Set the lowercase registry namespace}/nexushub-knowledge-service:${IMAGE_TAG:?Set the approved image tag}
+  ai-service:
+    build: !reset null
+    image: ${GHCR_NAMESPACE:?Set the lowercase registry namespace}/nexushub-ai-service:${IMAGE_TAG:?Set the approved image tag}

@@ -8,17 +8,27 @@ import { useAuthStore } from "@/stores/auth-store";
  * và reload dữ liệu ngay lập tức khi người dùng chuyển đổi Workspace (Tenant)
  */
 export function useActiveWorkspace(): string {
-  const lastActiveTenantId = useAuthStore((state) => state.user?.lastActiveTenantId);
+  const lastActiveTenantId = useAuthStore(
+    (state) => state.user?.lastActiveTenantId,
+  );
 
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(lastActiveTenantId || "");
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      return (
+        localStorage.getItem("activeWorkspaceId") || lastActiveTenantId || ""
+      );
+    }
+    return lastActiveTenantId || "";
+  });
 
   useEffect(() => {
     const syncWorkspace = () => {
       const storedId =
         localStorage.getItem("activeWorkspaceId") ||
-        useAuthStore.getState().user?.lastActiveTenantId;
+        useAuthStore.getState().user?.lastActiveTenantId ||
+        "";
 
-      if (storedId && storedId !== activeWorkspaceId) {
+      if (storedId !== activeWorkspaceId) {
         setActiveWorkspaceId(storedId);
       }
     };
@@ -30,7 +40,7 @@ export function useActiveWorkspace(): string {
       window.removeEventListener("workspace-changed", syncWorkspace);
       window.removeEventListener("storage", syncWorkspace);
     };
-  }, [lastActiveTenantId]);
+  }, [activeWorkspaceId, lastActiveTenantId]);
 
   return activeWorkspaceId;
 }

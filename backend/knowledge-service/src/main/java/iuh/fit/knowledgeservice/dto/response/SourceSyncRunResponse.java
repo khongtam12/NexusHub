@@ -29,6 +29,11 @@ public class SourceSyncRunResponse {
     private LocalDateTime startedAt;
     private LocalDateTime finishedAt;
     private String lastError;
+    public String getLastError() {
+        return lastError == null || lastError.isBlank() ? null
+                : "The source could not be synchronized. Please try again or contact support.";
+    }
+    private String publicErrorCode;
     private String triggeredBy;
     private LocalDateTime createdAt;
 }

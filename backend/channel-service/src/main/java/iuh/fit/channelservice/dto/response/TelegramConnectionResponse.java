@@ -49,6 +49,10 @@ public class TelegramConnectionResponse {
      * biết gì về loại lỗi này - đây là chỗ duy nhất nhìn thấy nó.
      */
     private String lastInboundErrorMessage;
+    public String getLastInboundErrorMessage() {
+        return lastInboundErrorMessage == null || lastInboundErrorMessage.isBlank() ? null
+                : "The channel could not process an incoming message. Please check the connection or contact support.";
+    }
 
     /** Unix time (giây) của lỗi xử lý nói trên. */
     private Long lastInboundErrorAt;

@@ -85,7 +85,8 @@ public class SubscriptionService {
                 usage.put("MAX_AGENTS", activeAgents);
             }
         } catch (Exception e) {
-            log.warn("Could not fetch teammates count for subscription summary tenantId={}: {}", tenantId, e.getMessage());
+            log.warn("Could not fetch teammates count for subscription summary tenantId={}: {}", tenantId,
+                    e.getMessage());
         }
 
         return new SubscriptionSummaryResponse(overview, scheduled, usage);
@@ -380,7 +381,7 @@ public class SubscriptionService {
 
     private TenantSubscription requireOrStartTrial(String tenantId) {
         return subscriptionRepository.findByTenantId(tenantId).orElseGet(() -> {
-            Tenant tenant = tenantRepository.findById(tenantId)
+            Tenant tenant = tenantRepository.findByIdForUpdate(tenantId)
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Workspace not found"));
             return startDefaultTrial(tenant);
         });

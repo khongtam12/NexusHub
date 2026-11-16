@@ -123,6 +123,11 @@ class TenantServiceTest {
 
     static class FakeMembershipClient implements MembershipClient {
         @Override
+        public String getAgentId(String userId, String tenantId) {
+            return "agent-" + userId;
+        }
+
+        @Override
         public MemberRoleResponse getMemberRole(String tenantId, String userId) {
             throw new UnsupportedOperationException();
         }

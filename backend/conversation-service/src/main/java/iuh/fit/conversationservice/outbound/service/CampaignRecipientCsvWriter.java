@@ -26,7 +26,7 @@ public final class CampaignRecipientCsvWriter {
                     CsvRows.text(recipient.getAddress()),
                     recipient.getStatus() != null ? recipient.getStatus().name() : "",
                     recipient.getSkipReason() != null ? recipient.getSkipReason().name() : "",
-                    CsvRows.text(recipient.getError()),
+                    CsvRows.text(RecipientPublicError.message(recipient.getError())),
                     CsvRows.text(recipient.getConversationId()),
                     dateTime(recipient.getDispatchedAt(), zone),
                     dateTime(recipient.getSentAt(), zone),

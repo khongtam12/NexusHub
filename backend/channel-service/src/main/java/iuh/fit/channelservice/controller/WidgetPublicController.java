@@ -11,6 +11,7 @@ import iuh.fit.channelservice.service.TenantStatusGuard;
 import iuh.fit.channelservice.service.WidgetPublicService;
 import iuh.fit.channelservice.util.WidgetOriginPolicy;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.CacheControl;
@@ -18,11 +19,13 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping("/api/v1/public/widget")
 @RequiredArgsConstructor
+@Slf4j
 public class WidgetPublicController {
 
     private final ChannelService channelService;
@@ -65,9 +68,9 @@ public class WidgetPublicController {
             WidgetMessageResponse response = widgetPublicService.processWidgetMessage(request);
             return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
         } catch (IllegalStateException | IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return publicError(HttpStatus.BAD_REQUEST, "WIDGET_MESSAGE_REJECTED", "The widget message could not be processed.");
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().body("Lỗi hệ thống: " + e.getMessage());
+            return internalError("receive widget message", e);
         }
     }
 
@@ -85,9 +88,9 @@ public class WidgetPublicController {
             Object response = widgetPublicService.getWidgetMessages(channelId, guestId, limit, beforeId);
             return ResponseEntity.ok(response);
         } catch (IllegalStateException | IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return publicError(HttpStatus.BAD_REQUEST, "WIDGET_HISTORY_REJECTED", "The widget history request is invalid.");
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().body("Lỗi hệ thống: " + e.getMessage());
+            return internalError("load widget messages", e);
         }
     }
 
@@ -97,7 +100,7 @@ public class WidgetPublicController {
             Object response = widgetPublicService.toggleReaction(messageId, request);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().body("Lỗi thả cảm xúc: " + e.getMessage());
+            return internalError("toggle widget reaction", e);
         }
     }
 
@@ -114,9 +117,9 @@ public class WidgetPublicController {
                     .cacheControl(CacheControl.maxAge(5, TimeUnit.MINUTES).cachePrivate())
                     .body(media.bytes());
         } catch (IllegalStateException | IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
+            return publicError(HttpStatus.NOT_FOUND, "WIDGET_MEDIA_NOT_FOUND", "The requested media is unavailable.");
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().body("Could not load media");
+            return internalError("load widget media", e);
         }
     }
 
@@ -131,9 +134,25 @@ public class WidgetPublicController {
             Map<String, Object> response = widgetPublicService.generateWidgetPresignedUrl(request);
             return ResponseEntity.ok(response);
         } catch (IllegalStateException | IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return publicError(HttpStatus.BAD_REQUEST, "WIDGET_UPLOAD_REJECTED", "The upload request is invalid.");
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().body("Lỗi hệ thống khi tạo Presigned URL: " + e.getMessage());
+            return internalError("create widget upload URL", e);
         }
+    }
+
+    private ResponseEntity<Map<String, String>> internalError(String operation, Exception error) {
+        String traceId = UUID.randomUUID().toString();
+        log.error("Widget operation failed operation={} traceId={}", operation, traceId, error);
+        return ResponseEntity.internalServerError().body(Map.of(
+                "code", "INTERNAL_ERROR",
+                "message", "An unexpected error occurred. Please try again.",
+                "traceId", traceId));
+    }
+
+    private ResponseEntity<Map<String, String>> publicError(HttpStatus status, String code, String message) {
+        return ResponseEntity.status(status).body(Map.of(
+                "code", code,
+                "message", message,
+                "traceId", UUID.randomUUID().toString()));
     }
 }

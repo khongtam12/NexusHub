@@ -83,6 +83,8 @@ class AuthorizationFilterTest {
 
         assertThat(chainCalled).isFalse();
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(exchange.getResponse().getBodyAsString().block())
+                .contains("\"code\":\"TENANT_MEMBERSHIP_REQUIRED\"", "\"message\":", "\"traceId\":");
     }
 
     @Test
@@ -108,6 +110,8 @@ class AuthorizationFilterTest {
 
         assertThat(chainCalled).isFalse();
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(exchange.getResponse().getBodyAsString().block())
+                .contains("\"code\":\"TENANT_ID_REQUIRED\"", "\"message\":", "\"traceId\":");
     }
 
     @Test
@@ -126,12 +130,16 @@ class AuthorizationFilterTest {
         MockServerWebExchange exchange = MockServerWebExchange.from(
                 MockServerHttpRequest.get("/api/v1/member/tenant/tenant-b")
                         .header("X-Tenant-Id", "tenant-a")
+                        .header("X-Trace-Id", "untrusted-value")
                         .build());
 
         filter.filter(withPrincipal(exchange, "user-1", "SCOPE_USER"), chain).block();
 
         assertThat(chainCalled).isFalse();
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(exchange.getResponse().getBodyAsString().block())
+                .contains("\"code\":\"TENANT_MISMATCH\"", "\"traceId\":")
+                .doesNotContain("untrusted-value");
         verifyNoInteractions(redisTemplate);
     }
 

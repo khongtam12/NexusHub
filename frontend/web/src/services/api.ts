@@ -22,13 +22,64 @@ export interface ApiResponse<T> {
 export class ApiError extends Error {
   status: number;
   data: unknown;
+  code: string;
+  traceId: string | null;
 
-  constructor(status: number, message: string, data?: unknown) {
+  constructor(
+    status: number,
+    message: string,
+    data?: unknown,
+    code = "REQUEST_FAILED",
+    traceId: string | null = null,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.data = data;
+    this.code = code;
+    this.traceId = traceId;
   }
+}
+
+function readErrorMetadata(data: unknown): { code: string; traceId: string | null } {
+  if (!data || typeof data !== "object") {
+    return { code: "REQUEST_FAILED", traceId: null };
+  }
+  const body = data as { code?: unknown; error?: unknown; traceId?: unknown };
+  const code =
+    typeof body.code === "string"
+      ? body.code
+      : typeof body.error === "string"
+        ? body.error
+        : "REQUEST_FAILED";
+  return {
+    code,
+    traceId: typeof body.traceId === "string" ? body.traceId : null,
+  };
+}
+
+const TECHNICAL_ERROR_PATTERNS = [
+  /\b(?:SQLSTATE|JDBC|Hibernate|PSQLException|DataIntegrityViolationException)\b/i,
+  /\b(?:SELECT|INSERT\s+INTO|UPDATE\s+\S+\s+SET|DELETE\s+FROM)\b/i,
+  /\b(?:duplicate key|constraint\s+["']|relation\s+["']?.+does not exist)\b/i,
+  /\b(?:java\.|org\.springframework|pymongo|MongoServer|AutoReconnect)\b/i,
+  /Traceback \(most recent call last\)|Caused by:|stack trace/i,
+  /\bat\s+[\w.$]+\([^)]*\.(?:java|kt):\d+\)/i,
+  /\b(?:node_modules|ECONNREFUSED|SSL handshake failed|Zone Allocation failed)\b/i,
+];
+
+export function sanitizeApiMessage(
+  message: string,
+  code = "REQUEST_FAILED",
+  traceId: string | null = null,
+): string {
+  const technical =
+    code === "INTERNAL_ERROR" ||
+    TECHNICAL_ERROR_PATTERNS.some((pattern) => pattern.test(message));
+  if (!technical) return message;
+  return traceId
+    ? `An unexpected error occurred. Please try again. Reference: ${traceId}`
+    : "An unexpected error occurred. Please try again.";
 }
 
 // ─── Trích xuất message thô từ backend response ───
@@ -266,13 +317,19 @@ apiClient.interceptors.response.use(
         data,
         error.message || "Request failed",
       );
-      const message = humanizeApiMessage(rawMessage);
+      const metadata = readErrorMetadata(data);
+      const message = sanitizeApiMessage(
+        humanizeApiMessage(rawMessage),
+        metadata.code,
+        metadata.traceId,
+      );
 
       const isTenantLocked =
         status === 403 &&
         !!data &&
         typeof data === "object" &&
-        (data as { error?: unknown }).error === "TENANT_LOCKED";
+        ((data as { code?: unknown }).code === "TENANT_LOCKED" ||
+          (data as { error?: unknown }).error === "TENANT_LOCKED");
       const blockedPlanRequirement = planRequirement(data, rawMessage);
 
       if (isTenantLocked && typeof window !== "undefined") {
@@ -313,7 +370,9 @@ apiClient.interceptors.response.use(
         }
       }
 
-      return Promise.reject(new ApiError(status, message, data));
+      return Promise.reject(
+        new ApiError(status, message, data, metadata.code, metadata.traceId),
+      );
     }
 
     // Nếu đang có request khác refresh → xếp hàng đợi

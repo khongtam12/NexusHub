@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.domain.channels import ChannelType
 from app.domain.context import ConversationMessage
@@ -283,6 +283,14 @@ class GoldenCaseEvaluationResponse(BaseModel):
     ndcg_at_k: float | None = Field(default=None, alias="ndcgAtK")
     reason: str | None = None
 
+    @model_validator(mode="after")
+    def hide_internal_errors(self):
+        if self.status is GoldenEvaluationStatus.ERROR and self.reason:
+            self.reason = "This question could not be evaluated. Please try again."
+        if self.judge is not None and self.judge.error:
+            self.judge = self.judge.model_copy(update={"error": None})
+        return self
+
 
 class GoldenSuiteRunResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
@@ -307,6 +315,14 @@ class GoldenSuiteRunResponse(BaseModel):
     recovery_enqueued_at: datetime | None = Field(default=None, alias="recoveryEnqueuedAt")
     cancel_requested: bool = Field(default=False, alias="cancelRequested")
     error: str | None = None
+
+    @field_validator("error", mode="before")
+    @classmethod
+    def safe_run_error(cls, value: object) -> str | None:
+        if value is None or value == "":
+            return None
+        return "The test could not be completed. Please try again or contact support."
+
     created_by: str = Field(alias="createdBy")
     created_at: datetime = Field(alias="createdAt")
     started_at: datetime | None = Field(default=None, alias="startedAt")
