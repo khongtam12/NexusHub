@@ -51,8 +51,11 @@ export interface UpdateWorkspaceSettingsPayload {
 }
 class WorkspaceService {
     async createWorkspace(workspace: WorkspaceRequest): Promise<WorkspaceResponse> {
-        const response = await apiClient.post<WorkspaceResponse>("/tenant", workspace);
-        return response.data;
+        const response = await apiClient.post<{ data: WorkspaceResponse }>("/tenant", workspace);
+        if (!response.data?.data?.id) {
+            throw new Error("Workspace đã được tạo nhưng máy chủ không trả về ID hợp lệ. Hãy kiểm tra danh sách workspace trước khi thử lại.");
+        }
+        return response.data.data;
     }
 
     async getWorkspacesByUserId(userId: string): Promise<WorkspaceResponse[]> {
