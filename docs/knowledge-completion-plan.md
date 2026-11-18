@@ -13,31 +13,42 @@ Tất cả nằm trên nhánh `feat/knowledge-gap-fixes` (mỗi giai đoạn m�
 | 3 | Gap: gom theo nghĩa, impact 0–100, chống trùng, V9 | ✅ Xong code + unit test · ⏳ chưa chạy V9 trên Postgres, chưa hiệu chỉnh ngưỡng | `ecab0d9e` |
 | 4 | Gap: UI (chi tiết, sắp xếp, bulk dismiss, restore, folder, badge) | ✅ Xong code · ⏳ chưa xem trên trình duyệt | `2ba3aec5` |
 | 5 | Analytics (khoảng thời gian, Not cited, tổng quan, Copilot citation) | ✅ Xong code + unit test (tab Help Center làm cùng GĐ6) · ⏳ chưa xem trên trình duyệt | `f9a2f87a` + GĐ6 |
-| 6 | Help Center: tìm kiếm server, lượt xem, 👍/👎 | ✅ Xong code + unit test · ⏳ chưa chạy V10 trên Postgres, chưa xem trên trình duyệt | (chưa commit) |
-| 7 | Rà soát Content & Sources | ⬜ Chưa làm | — |
+| 6 | Help Center: tìm kiếm server, lượt xem, 👍/👎 | ✅ Xong code + unit test · ⏳ chưa chạy V10 trên Postgres, chưa xem trên trình duyệt | `071d40ed` |
+| 7 | Rà soát Content & Sources | ✅ Rà bằng đọc code, thêm Delete, sửa B1/B4/B7 · ⏳ chưa chạy thử thật; B2/B3/B6 chuyển sang GĐ8 | `PHASE7` |
 
-Ngoài kế hoạch, đã vá thêm 3 lỗ hổng phân quyền ở gateway: dismiss/promote gợi ý không kiểm tra quyền (GĐ2), mọi `/api/v1/*/internal/**` gọi được từ ngoài (GĐ3), API analytics chỉ được FE kiểm tra quyền (GĐ5).
+Ngoài kế hoạch, đã vá thêm 4 lỗ hổng phân quyền ở gateway: dismiss/promote gợi ý không kiểm tra quyền (GĐ2), mọi `/api/v1/*/internal/**` gọi được từ ngoài (GĐ3), API analytics chỉ được FE kiểm tra quyền (GĐ5), tag / translation / GitHub chỉ cần quyền vào module (GĐ7, B7).
 
-### Việc còn lại
+### Vấn đề còn tồn tại
 
-**Chưa làm**
-- [ ] GĐ7 — chạy thử từng luồng Content & Sources, thêm nút Delete cho một bài, ghi lỗi tìm được.
+| # | Mức | Vấn đề | Chi tiết |
+|---|---|---|---|
+| B2 | **Cao** | `POST /contents/bulk` chỉ cần `knowledge:manage_content` cho mọi action → người không có `delete_content` / `publish_articles` vẫn xoá / publish được bằng cách gọi API trực tiếp (FE chỉ ẩn nút). | Mục 1.5 |
+| B3 | Trung bình | Archive là một chiều: bài archived không sửa / publish / restore được, chỉ còn cách xoá. | Mục 1.5 |
+| B6 | Thấp | Tạo translation không chặn locale trùng (kể cả trùng bài gốc). | Mục 1.5 |
+| B8 | Thấp, chưa xác minh | Xoá source khi đang sync có thể để lại bài trỏ tới source đã xoá. | Mục 1.5 |
+| — | Lưu ý vận hành | Rate limit Help Center lấy IP là phần tử **cuối** của `X-Forwarded-For` (gateway nối vào). Đặt thêm reverse proxy trước gateway thì phải sửa `ClientIp`. Bộ đếm rate limit và lượt xem nằm trong bộ nhớ từng instance (mất tối đa ~1 phút lượt xem nếu instance chết). | GĐ6 |
+| — | Chưa kiểm chứng | Mọi giai đoạn mới có unit test; **chưa chạy đầu-cuối** trên Docker (migration V9/V10, Mongo, embedding thật, giao diện). | GĐ9 |
 
-**Cần Docker để kiểm thử**
-- [ ] Chạy migration `V9__gap_suggestion_question_count.sql` trên Postgres thật.
-- [ ] Chạy migration `V10__help_center_views_and_feedback.sql`; kiểm tra upsert `ON CONFLICT` cộng dồn lượt xem (H2 không chạy được câu này nên chưa có test).
-- [ ] Help Center đầu-cuối: tìm kiếm (cả tiếng Việt có dấu), xem bài → sau ~1 phút lượt xem hiện ở Analytics › Help Center, 👍/👎 đổi phiếu, bấm liên tục → 429.
-- [ ] Rate limit lấy IP là phần tử **cuối** của `X-Forwarded-For` (gateway nối vào). Nếu sau này đặt thêm reverse proxy trước gateway thì phải sửa `ClientIp`.
-- [ ] Đầu-cuối Gap: handoff → nhân viên trả lời → Run detection → gợi ý hiện trên UI (tạm hạ `REPLY_GRACE` khi test).
-- [ ] Khoá Mongo (`gap_detection_locks`) với nhiều lần chạy đồng thời; gateway chuyển `X-User-Id` sang ai-service.
-- [ ] Hiệu chỉnh `GAP_CLUSTER_SIMILARITY_THRESHOLD` (0.85) với model embedding thật.
-- [ ] Xem giao diện trang Gap suggestions, sidebar badge, trang Analytics, trang AI Agent (người không có `knowledge:view_analytics`).
+### Các giai đoạn cần làm tiếp
 
-**Nợ kỹ thuật có từ trước (chưa sửa)**
-- [ ] Test `@DataJpaTest` của knowledge-service hỏng vì Flyway chạy `V1__baseline.sql` (Postgres) trên H2 — đang phải chạy với `-Dspring.flyway.enabled=false`.
+**GĐ8 — Sửa các lỗi còn lại của Content (cần chốt trước khi làm)**
+- [ ] B2: tách bulk theo action trên URL (`POST /contents/bulk/{action}`), gateway thêm rule riêng cho từng action (`publish` → `publish_articles`, `delete` → `delete_content`, `archive` → `publish_articles`, `move` / `set-*` → `draft_articles`); FE `bulkAction` đổi đường dẫn; test registry + service.
+- [ ] B3: thêm `POST /contents/{id}/unarchive` (ARCHIVED → DRAFT, lưu version, cần `publish_articles`); nút "Restore to draft" trong editor cho bài archived.
+- [ ] B6: `createTranslation` trả 409 khi locale đã có trong nhóm (hoặc trùng bài gốc); FE lọc locale đã dùng.
+
+**GĐ9 — Kiểm thử đầu-cuối bằng Docker**
+- [ ] Chạy migration `V9__gap_suggestion_question_count.sql` và `V10__help_center_views_and_feedback.sql` trên Postgres thật; kiểm tra upsert `ON CONFLICT` cộng dồn lượt xem (H2 không chạy được câu này nên chưa có test).
+- [ ] Gap: handoff → nhân viên trả lời → Run detection → gợi ý hiện trên UI (tạm hạ `REPLY_GRACE` khi test); khoá Mongo (`gap_detection_locks`) với nhiều lần chạy đồng thời; gateway chuyển `X-User-Id` sang ai-service; hiệu chỉnh `GAP_CLUSTER_SIMILARITY_THRESHOLD` (0.85) với model embedding thật.
+- [ ] Help Center: tìm kiếm (cả tiếng Việt có dấu), xem bài → sau ~1 phút lượt xem hiện ở Analytics › Help Center, 👍/👎 đổi phiếu, bấm liên tục → 429.
+- [ ] Content & Sources (GĐ7 mới rà bằng đọc code): tạo / sửa / publish / archive / restore version / translation / tag / bulk / saved view / delete; crawl, PDF, GitHub gồm sync lại và xoá; xác minh B8.
+- [ ] Giao diện: Gap suggestions, sidebar badge, Analytics (cả tab Help Center), AI Agent với người không có `knowledge:view_analytics`, Help Center public, nút Delete / Restore trong editor.
+
+**GĐ10 — Nợ kỹ thuật có từ trước**
+- [ ] Test `@DataJpaTest` của knowledge-service hỏng vì Flyway chạy `V1__baseline.sql` (Postgres) trên H2 — đang phải chạy với `-Dspring.flyway.enabled=false`; nên tắt Flyway trong `application-test.properties`.
+- [ ] 35 test lỗi sẵn trên HEAD (thiếu bean `PlanEntitlementGuard` / `MediaMirrorService` trong context test): `HelpCenterSettingsControllerTest`, `ContentChildrenLinkTest`, `KnowledgeContentTranslationTest`, `KnowledgeSourceFolderLinkTest`, `SourceSyncRunServiceLinkTest`.
 - [ ] `ai-service/tests/unit/test_orchestrator.py` treo khi không có Mongo (không mock `analytics_store.record_citation`).
 - [ ] Chưa có test cho kiểm tra folder thuộc tenant trong `KnowledgeContentService.createFromGapSuggestion`.
-- [ ] `knowledgeContentService.deleteContent` ở FE không được dùng (thuộc GĐ7).
+- [ ] Lỗi ESLint `react-hooks/set-state-in-effect` có sẵn ở `help-center-detail-page.tsx` và `content-versions-panel.tsx`.
 
 ## 1. Hiện trạng
 
@@ -82,7 +93,20 @@ Ngoài kế hoạch, đã vá thêm 3 lỗ hổng phân quyền ở gateway: dis
 
 ### 1.5 Content / Sources — chưa rà kỹ
 
-Mới đối chiếu ở mức endpoint ↔ service ↔ component; chưa chạy thử từng luồng. Một điểm đã thấy: `knowledgeContentService.deleteContent` không được component nào gọi (chỉ xoá qua bulk).
+GĐ7 (2026-11-18) rà bằng đọc code FE ↔ gateway ↔ service (chưa có Docker để chạy thử).
+
+| # | Mức | Vấn đề | Trạng thái |
+|---|---|---|---|
+| B1 | Cao | Source **auto-publish**: bài import đã archive mà trang gốc đổi → upserter gọi `updateContent` lên bài archived → 409 → trang bị tính lỗi ở **mọi** lần sync. | ✅ Sửa: bỏ qua bài archived (`SourceContentUpserter`), test `SourceContentUpserterArchivedTest` |
+| B2 | Cao | `POST /contents/bulk` ở gateway chỉ cần `knowledge:manage_content` cho mọi action → người không có `delete_content` / `publish_articles` vẫn xoá / publish được nếu gọi API trực tiếp (FE chỉ ẩn nút). Gateway không đọc body nên không phân biệt được action. | ⬜ Đề xuất: tách theo action trên URL (`POST /contents/bulk/{action}`) và thêm rule gateway cho từng action |
+| B3 | Trung bình | Archive là một chiều: backend chặn sửa / publish / restore bài archived, FE ẩn mọi nút → bài chỉ còn cách xoá. | ⬜ Đề xuất: thêm "Restore to draft" (ARCHIVED → DRAFT, cần `publish_articles`) |
+| B4 | Thấp | Tab History hiện nút Restore cho cả người không có `publish_articles` (gateway 403) và bài archived (409). | ✅ Sửa: chỉ hiện khi có quyền và bài chưa archive |
+| B5 | Thấp | Thiếu Delete cho một bài (`deleteContent` ở FE không ai gọi). | ✅ Nút Delete trong editor (cần `knowledge:delete_content`); bài import từ source được cảnh báo là sync sau sẽ tạo lại, khuyên Archive |
+| B6 | Thấp | Tạo translation không kiểm tra locale trùng (kể cả trùng locale bài gốc), cả FE lẫn BE. | ⬜ Đề xuất: 409 khi locale đã có trong nhóm; FE lọc locale đã dùng |
+| B7 | Trung bình | Gateway thiếu rule cho gán / bỏ tag, tạo translation, GitHub callback, ngắt GitHub → chỉ cần quyền vào module Knowledge. | ✅ Sửa: tag + translation cần `draft_articles`, GitHub cần `manage_sources` (khớp FE) |
+| B8 | Thấp, chưa xác minh | Xoá source khi đang sync có thể để lại bài trỏ tới source đã xoá (sync ghi sau khi xoá). | ⬜ Kiểm tra khi có Docker |
+
+Ghi chú: xoá bài không xoá số liệu Help Center (GĐ6) của bài đó; tab Help Center hiện dòng "Not live" không tên trong khoảng thời gian còn số liệu — chấp nhận được.
 
 ## 2. Quyết định (đã chốt 2026-11-16)
 
@@ -168,9 +192,10 @@ Dự kiến ban đầu: mỗi giai đoạn = 1 nhánh / 1 PR. Thực tế: GĐ1�
 
 ### Giai đoạn 7 — Rà soát Content & Sources
 
-- [ ] Chạy thử từng luồng: tạo / sửa / publish / archive / restore version / translation / tag / bulk / saved view; từng loại source (crawl, PDF, GitHub) gồm sync lại và xoá.
-- [ ] Thêm Delete cho một bài trong editor hoặc menu dòng (`deleteContent` đang không dùng).
-- [ ] Ghi lỗi tìm được vào mục 1.5 rồi tách thành việc nhỏ.
+- [~] Chạy thử từng luồng: mới rà bằng đọc code (FE ↔ gateway ↔ service), chưa chạy thật — chờ Docker.
+- [x] Thêm Delete cho một bài trong editor (B5).
+- [x] Ghi lỗi tìm được vào mục 1.5 (B1–B8). Đã sửa B1, B4, B5, B7; B2, B3, B6 chờ chốt cách làm.
+- [x] Test: `SourceContentUpserterArchivedTest` (2), `ActionPermissionRegistryTest` (16); tsc sạch.
 
 ## 4. Thứ tự đề xuất
 

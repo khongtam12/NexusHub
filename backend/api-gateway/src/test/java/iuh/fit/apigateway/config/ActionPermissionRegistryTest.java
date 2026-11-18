@@ -34,6 +34,22 @@ class ActionPermissionRegistryTest {
     }
 
     @Test
+    void protectsContentTagsTranslationsAndGithubConnection() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/contents/abc/tags/t-1"))
+                .contains("knowledge:draft_articles");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/knowledge/contents/abc/tags/t-1"))
+                .contains("knowledge:draft_articles");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/contents/abc/translations"))
+                .contains("knowledge:draft_articles");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/github/callback"))
+                .contains("knowledge:manage_sources");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/knowledge/github/connection"))
+                .contains("knowledge:manage_sources");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/contents/abc/translations"))
+                .isEmpty();
+    }
+
+    @Test
     void protectsGapSuggestionActionsWithManageContent() {
         assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/abc/dismiss"))
                 .contains("knowledge:manage_content");

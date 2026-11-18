@@ -92,6 +92,15 @@ public class SourceContentUpserter {
             return PageOutcome.SKIPPED_UNCHANGED;
         }
 
+        // Bài đã bị archive: tôn trọng quyết định của người dùng, không ghi đè. Trước đây nhánh
+        // auto-publish gọi updateContent lên bài archived -> 409 -> trang bị tính lỗi ở mọi lần sync.
+        if (content.getStatus() == ContentStatus.ARCHIVED) {
+            if (backfilled) {
+                contentRepository.save(content);
+            }
+            return PageOutcome.SKIPPED_ALREADY_PUBLISHED;
+        }
+
         if (content.getStatus() != ContentStatus.DRAFT) {
             if (source.isAutoPublish()) {
                 content.setExternalHash(hash);

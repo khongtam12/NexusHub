@@ -11,11 +11,13 @@ import { knowledgeContentService, type ContentVersionResponse } from "@/services
 interface ContentVersionsPanelProps {
   contentId: string;
   onRestored: () => void;
+  // Restore cần knowledge:publish_articles và bài chưa archive (backend trả 409 cho bài archived).
+  canRestore: boolean;
 }
 
 const TRIGGER_LABELS: Record<string, string> = { PUBLISH: "Published", EDIT: "Edited", RESTORE: "Restored" };
 
-export function ContentVersionsPanel({ contentId, onRestored }: ContentVersionsPanelProps) {
+export function ContentVersionsPanel({ contentId, onRestored, canRestore }: ContentVersionsPanelProps) {
   const { modal } = App.useApp();
   const [versions, setVersions] = useState<ContentVersionResponse[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -80,8 +82,7 @@ export function ContentVersionsPanel({ contentId, onRestored }: ContentVersionsP
                 {TRIGGER_LABELS[v.triggerType ?? "PUBLISH"]} {formatServerTime(v.createdAt)} by{" "}
                 {v.editedBy}
               </span>
-              {}
-              {index > 0 && (
+              {canRestore && index > 0 && (
                 <Button
                   size="small"
                   icon={<HistoryOutlined />}
