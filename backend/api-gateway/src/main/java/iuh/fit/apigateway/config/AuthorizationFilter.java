@@ -377,7 +377,9 @@ public class AuthorizationFilter implements WebFilter {
         if (separator <= 0) {
             return false;
         }
-        String moduleKey = permission.substring(0, separator);
+        String permissionPrefix = permission.substring(0, separator);
+        // Membership stores data:* permissions under data_security, not data.
+        String moduleKey = "data".equals(permissionPrefix) ? "data_security" : permissionPrefix;
 
         try {
             JsonNode module = objectMapper.readTree(jsonPermissions).path(moduleKey);
