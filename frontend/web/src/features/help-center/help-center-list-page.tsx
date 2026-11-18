@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Empty, Skeleton } from "antd";
+import { Empty, Skeleton, Spin } from "antd";
 import { FolderOutlined, RightOutlined } from "@ant-design/icons";
 import {
   knowledgePublicService,
@@ -13,6 +13,9 @@ import { HelpCenterShell } from "./help-center-shell";
 import { HelpCenterByline } from "./help-center-byline";
 import { ArticleRows } from "./help-center-article-rows";
 import { UUID_RE, articleCountLabel, collectionHref, sortByPublishedDesc } from "./help-center-shared";
+
+const MIN_SEARCH_LENGTH = 2;
+const SEARCH_DEBOUNCE_MS = 300;
 
 interface HelpCenterListPageProps {
   tenantId: string;
@@ -26,6 +29,9 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
   const error = invalidTenant || fetchFailed;
   const [categories, setCategories] = useState<HelpCenterCategory[] | null>(null);
   const [searchTerm, setSearchTerm] = useState(initialQuery);
+  // Kết quả của từ khoá đã gửi lên server; null = đang chờ kết quả đầu tiên.
+  const [searchResults, setSearchResults] = useState<{ term: string; items: PublicContentSummary[] } | null>(null);
+  const [searchFailed, setSearchFailed] = useState(false);
 
   useEffect(() => {
     if (invalidTenant) return;
@@ -40,12 +46,36 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
       });
   }, [tenantId, invalidTenant]);
 
-  const filteredContents = useMemo(() => {
-    if (!contents) return [];
-    const term = searchTerm.trim().toLowerCase();
-    if (!term) return contents;
-    return contents.filter((c) => c.title.toLowerCase().includes(term));
-  }, [contents, searchTerm]);
+  const trimmedTerm = searchTerm.trim();
+  const isSearching = trimmedTerm.length > 0;
+  const tooShort = isSearching && trimmedTerm.length < MIN_SEARCH_LENGTH;
+
+  // Tìm phía server (tiêu đề + nội dung), debounce để không gọi API mỗi lần gõ phím.
+  useEffect(() => {
+    if (invalidTenant || trimmedTerm.length < MIN_SEARCH_LENGTH) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      knowledgePublicService
+        .searchContents(tenantId, trimmedTerm, controller.signal)
+        .then((items) => {
+          setSearchResults({ term: trimmedTerm, items });
+          setSearchFailed(false);
+        })
+        .catch((err) => {
+          if (controller.signal.aborted) return;
+          console.error("Help center search failed", err);
+          setSearchFailed(true);
+        });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [tenantId, invalidTenant, trimmedTerm]);
+
+  const resultsForTerm = searchResults?.term === trimmedTerm ? searchResults.items : null;
+  const resultsStale = isSearching && !tooShort && resultsForTerm === null && !searchFailed;
+  const visibleResults = resultsForTerm ?? searchResults?.items ?? [];
 
   if (error) {
     return (
@@ -58,8 +88,6 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
     );
   }
 
-  const isSearching = searchTerm.trim().length > 0;
-
   return (
     <HelpCenterShell
       tenantId={tenantId}
@@ -71,17 +99,26 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
         {contents === null ? (
           <Skeleton active paragraph={{ rows: 6 }} />
         ) : isSearching ? (
-          <>
-            <p className="mb-4 text-sm text-slate-500">
-              {filteredContents.length} {filteredContents.length === 1 ? "result" : "results"} for
-              &ldquo;{searchTerm.trim()}&rdquo;
-            </p>
-            {filteredContents.length === 0 ? (
-              <Empty description="No articles match your search" />
-            ) : (
-              <ArticleRows tenantId={tenantId} items={sortByPublishedDesc(filteredContents)} />
-            )}
-          </>
+          tooShort ? (
+            <p className="text-sm text-slate-500">Type at least {MIN_SEARCH_LENGTH} characters to search.</p>
+          ) : searchFailed ? (
+            <Empty description="Search is unavailable right now. Please try again." />
+          ) : searchResults === null ? (
+            <Skeleton active paragraph={{ rows: 4 }} />
+          ) : (
+            <>
+              <p className="mb-4 flex items-center gap-2 text-sm text-slate-500">
+                {visibleResults.length} {visibleResults.length === 1 ? "result" : "results"} for
+                &ldquo;{searchResults.term}&rdquo;
+                {resultsStale && <Spin size="small" />}
+              </p>
+              {visibleResults.length === 0 ? (
+                <Empty description="No articles match your search" />
+              ) : (
+                <ArticleRows tenantId={tenantId} items={visibleResults} showSnippet />
+              )}
+            </>
+          )
         ) : contents.length === 0 ? (
           <Empty description="No articles yet" />
         ) : categories === null ? (

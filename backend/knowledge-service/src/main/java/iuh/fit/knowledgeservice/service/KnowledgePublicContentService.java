@@ -10,6 +10,7 @@ import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.model.KnowledgeFolder;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -25,6 +27,11 @@ import java.util.stream.Collectors;
 @Service
 public class KnowledgePublicContentService {
     private static final String UNCATEGORIZED_KEY = "";
+    static final int MIN_QUERY_LENGTH = 2;
+    static final int MAX_QUERY_LENGTH = 100;
+    static final int MAX_SEARCH_RESULTS = 50;
+    private static final int SNIPPET_BEFORE = 60;
+    private static final int SNIPPET_AFTER = 120;
 
     private final KnowledgeContentRepository contentRepository;
     private final KnowledgeFolderRepository folderRepository;
@@ -49,6 +56,67 @@ public class KnowledgePublicContentService {
         return contents.stream()
                 .map(c -> withAuthor(mapper.toPublicContentSummaryResponse(c), c, teammates))
                 .toList();
+    }
+
+    /**
+     * Tìm bài công khai theo tiêu đề + nội dung. Từ khoá ngắn hơn {@value #MIN_QUERY_LENGTH}
+     * ký tự trả rỗng; tối đa {@value #MAX_SEARCH_RESULTS} kết quả, khớp tiêu đề xếp trước.
+     */
+    @Transactional(readOnly = true)
+    public List<PublicContentResponse> searchPublicContent(String tenantId, String query) {
+        String term = normalizeQuery(query);
+        if (term.length() < MIN_QUERY_LENGTH) {
+            return List.of();
+        }
+        List<KnowledgeContent> contents = contentRepository.searchPublicHelpCenter(
+                tenantId, "%" + escapeLike(term) + "%", PageRequest.of(0, MAX_SEARCH_RESULTS));
+        if (contents.isEmpty()) {
+            return List.of();
+        }
+        Map<String, TeammateDirectory.Teammate> teammates = teammateDirectory.forTenant(tenantId);
+        return contents.stream()
+                .map(c -> {
+                    PublicContentResponse response = withAuthor(mapper.toPublicContentSummaryResponse(c), c, teammates);
+                    response.setSnippet(snippet(c.getBody(), term));
+                    return response;
+                })
+                .toList();
+    }
+
+    static String normalizeQuery(String query) {
+        if (query == null) {
+            return "";
+        }
+        String term = query.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        return term.length() > MAX_QUERY_LENGTH ? term.substring(0, MAX_QUERY_LENGTH) : term;
+    }
+
+    static String escapeLike(String term) {
+        return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    /** Đoạn văn bản thuần (bỏ cú pháp Markdown) quanh lần khớp đầu tiên của từ khoá trong nội dung. */
+    static String snippet(String markdownBody, String term) {
+        if (markdownBody == null || markdownBody.isBlank()) {
+            return null;
+        }
+        String text = markdownBody
+                .replaceAll("```[a-zA-Z0-9_-]*", " ")
+                .replaceAll("!\\[[^\\]]*]\\([^)]*\\)", " ")
+                .replaceAll("\\[([^\\]]*)]\\([^)]*\\)", "$1")
+                .replaceAll("[#*_>`|~]", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        int hit = text.toLowerCase(Locale.ROOT).indexOf(term);
+        int start = hit < 0 ? 0 : Math.max(0, hit - SNIPPET_BEFORE);
+        int end = Math.min(text.length(), (hit < 0 ? 0 : hit) + term.length() + SNIPPET_AFTER);
+        if (hit < 0) {
+            end = Math.min(text.length(), SNIPPET_BEFORE + SNIPPET_AFTER);
+        }
+        return (start > 0 ? "…" : "") + text.substring(start, end).trim() + (end < text.length() ? "…" : "");
     }
 
     @Transactional(readOnly = true)

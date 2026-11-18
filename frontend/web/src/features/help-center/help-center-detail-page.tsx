@@ -15,6 +15,7 @@ import { HelpCenterShell } from "./help-center-shell";
 import { HelpCenterBreadcrumb, type Crumb } from "./help-center-breadcrumb";
 import { HelpCenterByline } from "./help-center-byline";
 import { UUID_RE, collectionHref } from "./help-center-shared";
+import { HelpCenterFeedback, useRecordHelpCenterView } from "./help-center-feedback";
 
 interface HelpCenterDetailPageProps {
   tenantId: string;
@@ -41,6 +42,9 @@ export function HelpCenterDetailPage({ tenantId, contentId }: HelpCenterDetailPa
       .catch(() => {
       });
   }, [tenantId, contentId, invalidParams]);
+
+  // Chỉ đếm khi bài tải được (bài không tồn tại / đã gỡ thì server cũng trả 404).
+  useRecordHelpCenterView(tenantId, contentId, content !== null);
 
   useEffect(() => {
     setRelativeUpdatedAt(fromNowServer(content?.updatedAt));
@@ -109,6 +113,8 @@ export function HelpCenterDetailPage({ tenantId, contentId }: HelpCenterDetailPa
             {content.body}
           </ReactMarkdown>
         </article>
+
+        <HelpCenterFeedback tenantId={tenantId} contentId={contentId} />
       </div>
     </HelpCenterShell>
   );

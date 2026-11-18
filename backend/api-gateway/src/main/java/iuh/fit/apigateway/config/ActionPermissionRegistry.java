@@ -179,6 +179,7 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/knowledge/ai/gap-detection/run", "knowledge:manage_content"),
             rule(HttpMethod.GET, "/api/v1/knowledge/ai/gap-detection/last-run", "knowledge:manage_content"),
             rule(HttpMethod.GET, "/api/v1/knowledge/ai/analytics/**", "knowledge:view_analytics"),
+            rule(HttpMethod.GET, "/api/v1/knowledge/analytics/**", "knowledge:view_analytics"),
 
             // Fin AI authoring, quality and release
             rule(HttpMethod.GET, "/api/v1/fin-ai/quality/**", "automation:view_quality"),

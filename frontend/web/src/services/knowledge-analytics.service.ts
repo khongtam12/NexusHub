@@ -29,6 +29,25 @@ export interface KnowledgeAnalyticsOverview {
   newGapSuggestions: number;
 }
 
+export interface HelpCenterArticleStats {
+  contentId: string;
+  title: string | null;
+  // false: bài đã gỡ khỏi Help Center nhưng còn số liệu trong khoảng thời gian.
+  live: boolean;
+  views: number;
+  helpfulCount: number;
+  notHelpfulCount: number;
+  helpfulRatio: number | null;
+}
+
+export interface HelpCenterAnalytics {
+  totalViews: number;
+  totalHelpful: number;
+  totalNotHelpful: number;
+  helpfulRatio: number | null;
+  articles: HelpCenterArticleStats[];
+}
+
 // days bỏ trống = toàn bộ thời gian.
 function rangeParams(days?: number | null) {
   return days ? { params: { days } } : undefined;
@@ -58,6 +77,12 @@ class KnowledgeAnalyticsService {
       "/knowledge/ai/analytics/overview",
       rangeParams(days)
     );
+    return response.data;
+  }
+
+  // knowledge-service (không qua ai-service): lượt xem + 👍/👎 của bài Help Center.
+  async getHelpCenter(days?: number | null): Promise<HelpCenterAnalytics> {
+    const response = await apiClient.get<HelpCenterAnalytics>("/knowledge/analytics/help-center", rangeParams(days));
     return response.data;
   }
 }

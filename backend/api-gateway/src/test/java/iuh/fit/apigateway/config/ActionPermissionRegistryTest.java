@@ -55,6 +55,16 @@ class ActionPermissionRegistryTest {
                 .contains("knowledge:view_analytics");
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/ai/analytics/content-citations"))
                 .contains("knowledge:view_analytics");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/analytics/help-center"))
+                .contains("knowledge:view_analytics");
+    }
+
+    @Test
+    void leavesPublicHelpCenterEndpointsUnclassified() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/public/t-1/contents/abc/view"))
+                .isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/public/t-1/contents/abc/feedback"))
+                .isEmpty();
     }
 
     @Test

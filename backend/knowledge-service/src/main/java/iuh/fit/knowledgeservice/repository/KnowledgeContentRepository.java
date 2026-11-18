@@ -3,6 +3,7 @@ package iuh.fit.knowledgeservice.repository;
 import iuh.fit.knowledgeservice.model.ContentStatus;
 import iuh.fit.knowledgeservice.model.ContentType;
 import iuh.fit.knowledgeservice.model.KnowledgeContent;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -32,6 +33,27 @@ public interface KnowledgeContentRepository extends JpaRepository<KnowledgeConte
 
     Optional<KnowledgeContent> findByIdAndTenantIdAndTypeAndStatusAndHelpcenterEnabledTrue(
             String id, String tenantId, ContentType type, ContentStatus status);
+
+    boolean existsByIdAndTenantIdAndTypeAndStatusAndHelpcenterEnabledTrue(
+            String id, String tenantId, ContentType type, ContentStatus status);
+
+    /**
+     * Tìm bài Help Center công khai theo tiêu đề hoặc nội dung (không phân biệt hoa thường).
+     * {@code pattern} đã được escape và bọc %...%, ký tự escape là '\'.
+     * Khớp tiêu đề xếp trước khớp nội dung, sau đó bài mới publish trước.
+     */
+    @Query("""
+            SELECT c FROM KnowledgeContent c
+            WHERE c.tenantId = :tenantId
+              AND c.type = iuh.fit.knowledgeservice.model.ContentType.PUBLIC_ARTICLE
+              AND c.status = iuh.fit.knowledgeservice.model.ContentStatus.PUBLISHED
+              AND c.helpcenterEnabled = true
+              AND (LOWER(c.title) LIKE :pattern ESCAPE '\\' OR LOWER(c.body) LIKE :pattern ESCAPE '\\')
+            ORDER BY CASE WHEN LOWER(c.title) LIKE :pattern ESCAPE '\\' THEN 0 ELSE 1 END,
+                     c.publishedAt DESC
+            """)
+    List<KnowledgeContent> searchPublicHelpCenter(@Param("tenantId") String tenantId,
+            @Param("pattern") String pattern, Pageable pageable);
 
     List<KnowledgeContent> findByTenantIdAndSourceId(String tenantId, String sourceId);
 

@@ -9,6 +9,8 @@ import { formatServerTime } from "@/lib/datetime";
 import {
   knowledgeAnalyticsService,
   type ContentCitationRow,
+  type HelpCenterAnalytics,
+  type HelpCenterArticleStats,
   type KnowledgeAnalyticsOverview,
   type UncitedContentRow,
 } from "@/services/knowledge-analytics.service";
@@ -28,6 +30,11 @@ function rangeDays(range: RangeKey): number | null {
 
 function needsReview(row: ContentCitationRow): boolean {
   return row.unsupportedCount > 0 || row.conflictingCount > 0 || row.supportedRatio < 0.5;
+}
+
+// Đủ phiếu để kết luận (>= 5) mà dưới một nửa thấy hữu ích.
+function lowHelpfulness(row: HelpCenterArticleStats): boolean {
+  return row.helpfulRatio !== null && row.helpfulCount + row.notHelpfulCount >= 5 && row.helpfulRatio < 0.5;
 }
 
 function StatCard({ label, value, hint, href }: { label: string; value: string; hint?: string; href?: string }) {
@@ -53,6 +60,8 @@ export function AnalyticsPage() {
   const [overview, setOverview] = useState<KnowledgeAnalyticsOverview | null>(null);
   const [rows, setRows] = useState<ContentCitationRow[]>([]);
   const [uncited, setUncited] = useState<UncitedContentRow[]>([]);
+  // Số liệu Help Center đến từ knowledge-service; lỗi riêng phần này không làm hỏng cả trang.
+  const [helpCenter, setHelpCenter] = useState<HelpCenterAnalytics | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
 
@@ -60,11 +69,16 @@ export function AnalyticsPage() {
     setIsLoading(true);
     const days = rangeDays(range);
     try {
-      const [nextOverview, nextRows, nextUncited] = await Promise.all([
+      const [nextOverview, nextRows, nextUncited, nextHelpCenter] = await Promise.all([
         knowledgeAnalyticsService.getOverview(days),
         knowledgeAnalyticsService.getContentCitations(days),
         knowledgeAnalyticsService.getUncitedContents(days),
+        knowledgeAnalyticsService.getHelpCenter(days).catch((err) => {
+          console.error("Failed to load help center analytics", err);
+          return null;
+        }),
       ]);
+      setHelpCenter(nextHelpCenter);
       setOverview(nextOverview);
       setRows(nextRows.sort((a, b) => b.totalCitations - a.totalCitations));
       setUncited(nextUncited);
@@ -182,6 +196,69 @@ export function AnalyticsPage() {
     },
   ];
 
+  const helpCenterColumns: ColumnsType<HelpCenterArticleStats> = [
+    {
+      title: "Article",
+      key: "title",
+      render: (_, row) => (
+        <div className="flex items-center gap-2">
+          {row.title ? (
+            <Button type="link" className="px-0" onClick={() => openContent(row.contentId)}>
+              {row.title}
+            </Button>
+          ) : (
+            <span className="text-slate-500">{row.contentId}</span>
+          )}
+          {!row.live && (
+            <Tooltip title="No longer shown on the Help Center (unpublished, hidden or deleted)">
+              <Tag>Not live</Tag>
+            </Tooltip>
+          )}
+          {lowHelpfulness(row) && <Tag color="red">Needs review</Tag>}
+        </div>
+      ),
+    },
+    {
+      title: "Views",
+      dataIndex: "views",
+      key: "views",
+      defaultSortOrder: "descend",
+      sorter: (a, b) => a.views - b.views,
+    },
+    {
+      title: "👍",
+      dataIndex: "helpfulCount",
+      key: "helpfulCount",
+      sorter: (a, b) => a.helpfulCount - b.helpfulCount,
+    },
+    {
+      title: "👎",
+      dataIndex: "notHelpfulCount",
+      key: "notHelpfulCount",
+      sorter: (a, b) => a.notHelpfulCount - b.notHelpfulCount,
+    },
+    {
+      title: "Helpful",
+      key: "helpfulRatio",
+      sorter: (a, b) => (a.helpfulRatio ?? -1) - (b.helpfulRatio ?? -1),
+      render: (_, row) =>
+        row.helpfulRatio === null ? (
+          <span className="text-slate-500">—</span>
+        ) : (
+          <Progress
+            percent={Math.round(row.helpfulRatio * 100)}
+            size="small"
+            status={lowHelpfulness(row) ? "exception" : undefined}
+          />
+        ),
+    },
+  ];
+
+  const helpCenterRatio =
+    helpCenter?.helpfulRatio === null || helpCenter?.helpfulRatio === undefined
+      ? "—"
+      : `${Math.round(helpCenter.helpfulRatio * 100)}%`;
+
   const handoffRate =
     overview?.handoffRate === null || overview?.handoffRate === undefined
       ? "—"
@@ -259,6 +336,38 @@ export function AnalyticsPage() {
                         columns={uncitedColumns}
                         dataSource={uncited}
                         pagination={uncited.length > 20 ? { pageSize: 20, showSizeChanger: false } : false}
+                      />
+                    )}
+                  </>
+                ),
+              },
+              {
+                key: "help-center",
+                label: helpCenter ? `Help Center (${helpCenter.articles.length})` : "Help Center",
+                children: !helpCenter ? (
+                  <Empty description="Failed to load Help Center statistics">
+                    <Button onClick={load}>Retry</Button>
+                  </Empty>
+                ) : (
+                  <>
+                    <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                      <StatCard label="Article views" value={String(helpCenter.totalViews)} />
+                      <StatCard label="Helpful votes" value={String(helpCenter.totalHelpful)} />
+                      <StatCard label="Not helpful votes" value={String(helpCenter.totalNotHelpful)} />
+                      <StatCard label="Helpful rate" value={helpCenterRatio} hint="👍 ÷ all votes" />
+                    </div>
+                    <p className="mb-3 text-xs text-slate-500">
+                      Views are counted once per visitor session and saved every minute, so the latest views can take
+                      a moment to appear. Articles with at least 5 votes and under 50% helpful are marked for review.
+                    </p>
+                    {helpCenter.articles.length === 0 ? (
+                      <Empty description="No articles are published to the Help Center" />
+                    ) : (
+                      <Table
+                        rowKey="contentId"
+                        columns={helpCenterColumns}
+                        dataSource={helpCenter.articles}
+                        pagination={helpCenter.articles.length > 20 ? { pageSize: 20, showSizeChanger: false } : false}
                       />
                     )}
                   </>

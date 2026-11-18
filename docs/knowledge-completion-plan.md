@@ -2,7 +2,7 @@
 
 > Ngày lập: 2026-11-16 · Nhánh gốc: `dev` · Phạm vi: `frontend/web/src/features/dashboard/knowledge/`, `features/help-center/`, `backend/knowledge-service`, phần knowledge/analytics của `backend/ai-service`.
 
-## 0. Tình trạng (cập nhật 2026-11-16)
+## 0. Tình trạng (cập nhật 2026-11-18)
 
 Tất cả nằm trên nhánh `feat/knowledge-gap-fixes` (mỗi giai đoạn một commit, chưa merge vào `dev`).
 
@@ -12,8 +12,8 @@ Tất cả nằm trên nhánh `feat/knowledge-gap-fixes` (mỗi giai đoạn m�
 | 2 | Gap: job chạy định kỳ, khoá theo tenant, Run now | ✅ Xong code + unit test · ⏳ chưa test đầu-cuối | `24838d7b` |
 | 3 | Gap: gom theo nghĩa, impact 0–100, chống trùng, V9 | ✅ Xong code + unit test · ⏳ chưa chạy V9 trên Postgres, chưa hiệu chỉnh ngưỡng | `ecab0d9e` |
 | 4 | Gap: UI (chi tiết, sắp xếp, bulk dismiss, restore, folder, badge) | ✅ Xong code · ⏳ chưa xem trên trình duyệt | `2ba3aec5` |
-| 5 | Analytics (khoảng thời gian, Not cited, tổng quan, Copilot citation) | ✅ Xong code + unit test · ⏳ chưa xem trên trình duyệt; còn phần Help Center (chờ GĐ6) | `f9a2f87a` |
-| 6 | Help Center: tìm kiếm server, lượt xem, 👍/👎 | ⬜ Chưa làm | — |
+| 5 | Analytics (khoảng thời gian, Not cited, tổng quan, Copilot citation) | ✅ Xong code + unit test (tab Help Center làm cùng GĐ6) · ⏳ chưa xem trên trình duyệt | `f9a2f87a` + GĐ6 |
+| 6 | Help Center: tìm kiếm server, lượt xem, 👍/👎 | ✅ Xong code + unit test · ⏳ chưa chạy V10 trên Postgres, chưa xem trên trình duyệt | (chưa commit) |
 | 7 | Rà soát Content & Sources | ⬜ Chưa làm | — |
 
 Ngoài kế hoạch, đã vá thêm 3 lỗ hổng phân quyền ở gateway: dismiss/promote gợi ý không kiểm tra quyền (GĐ2), mọi `/api/v1/*/internal/**` gọi được từ ngoài (GĐ3), API analytics chỉ được FE kiểm tra quyền (GĐ5).
@@ -21,12 +21,13 @@ Ngoài kế hoạch, đã vá thêm 3 lỗ hổng phân quyền ở gateway: dis
 ### Việc còn lại
 
 **Chưa làm**
-- [ ] GĐ6 — tìm kiếm Help Center phía server, đếm lượt xem, 👍/👎 có rate limit.
-- [ ] GĐ5 (bước cuối) — đưa lượt xem / tỷ lệ hữu ích của Help Center vào trang Analytics (sau GĐ6).
 - [ ] GĐ7 — chạy thử từng luồng Content & Sources, thêm nút Delete cho một bài, ghi lỗi tìm được.
 
 **Cần Docker để kiểm thử**
 - [ ] Chạy migration `V9__gap_suggestion_question_count.sql` trên Postgres thật.
+- [ ] Chạy migration `V10__help_center_views_and_feedback.sql`; kiểm tra upsert `ON CONFLICT` cộng dồn lượt xem (H2 không chạy được câu này nên chưa có test).
+- [ ] Help Center đầu-cuối: tìm kiếm (cả tiếng Việt có dấu), xem bài → sau ~1 phút lượt xem hiện ở Analytics › Help Center, 👍/👎 đổi phiếu, bấm liên tục → 429.
+- [ ] Rate limit lấy IP là phần tử **cuối** của `X-Forwarded-For` (gateway nối vào). Nếu sau này đặt thêm reverse proxy trước gateway thì phải sửa `ClientIp`.
 - [ ] Đầu-cuối Gap: handoff → nhân viên trả lời → Run detection → gợi ý hiện trên UI (tạm hạ `REPLY_GRACE` khi test).
 - [ ] Khoá Mongo (`gap_detection_locks`) với nhiều lần chạy đồng thời; gateway chuyển `X-User-Id` sang ai-service.
 - [ ] Hiệu chỉnh `GAP_CLUSTER_SIMILARITY_THRESHOLD` (0.85) với model embedding thật.
@@ -152,14 +153,18 @@ Dự kiến ban đầu: mỗi giai đoạn = 1 nhánh / 1 PR. Thực tế: GĐ1�
 - [x] Gateway: `GET /knowledge/ai/analytics/**` cần `knowledge:view_analytics` (trước chỉ FE kiểm tra). Trang AI Agent cũng gọi content-citations → chỉ gọi khi có quyền để không làm hỏng cả khối dữ liệu.
 - [x] Test: `test_knowledge_analytics.py` (7), `test_api_contract.py`, `ActionPermissionRegistryTest` (14); ESLint + tsc sạch.
 - Ghi chú: `tests/unit/test_orchestrator.py` treo khi không có Mongo (luồng Fin ghi citation thật, test không mock `analytics_store`) — có từ trước.
-- [ ] Lượt xem / phản hồi Help Center trên trang Analytics — làm ở cuối giai đoạn 6.
+- [x] Lượt xem / phản hồi Help Center trên trang Analytics — tab **Help Center** (làm cùng GĐ6).
 
 ### Giai đoạn 6 — Help Center: tìm kiếm và phản hồi
 
-- [ ] Tìm kiếm phía server: `GET /knowledge/public/{tenantId}/contents?q=` (full-text title + body, chỉ PUBLISHED + PUBLIC); FE debounce.
-- [ ] Đếm lượt xem bài (ghi gộp theo ngày, không ghi mỗi request vào bảng chính).
-- [ ] 👍/👎 cuối bài (D7) + API công khai có rate limit.
-- [ ] Đưa lượt xem và tỷ lệ hữu ích vào trang Analytics (cột mới hoặc tab "Help Center").
+- [x] Tìm kiếm phía server: `GET /knowledge/public/{tenantId}/contents?q=` — `LOWER(..) LIKE` trên title + body (body là Markdown), escape `%`/`_`, chỉ bài PUBLIC_ARTICLE + PUBLISHED + bật Help Center; khớp tiêu đề xếp trước rồi bài mới; tối đa 50 kết quả, từ khoá ≥ 2 ký tự; trả kèm `snippet` (đoạn văn quanh chỗ khớp, đã bỏ cú pháp Markdown). FE debounce 300 ms, huỷ request cũ, hiện snippet.
+  - Ghi chú: dùng LIKE thay vì `tsvector` của Postgres để chạy được cả trên H2 trong test và không phụ thuộc cấu hình ngôn ngữ (tiếng Việt). Cần nhanh hơn khi rất nhiều bài thì thêm index `pg_trgm` sau.
+- [x] Lượt xem: `POST .../contents/{id}/view` → `HelpCenterViewCounter` đếm trong bộ nhớ, mỗi 60 s (`knowledge.help-center.view-flush-ms`) upsert cộng dồn vào `help_center_article_daily_views` (một dòng / bài / ngày UTC); ghi lỗi thì giữ lại số đếm cho lần sau; flush khi tắt service. FE chỉ gọi một lần mỗi bài mỗi phiên (`sessionStorage`).
+- [x] 👍/👎 (D7): `POST .../contents/{id}/feedback` `{visitorId, helpful}` → bảng `help_center_article_feedback`, unique (bài, khách); bấm lại thì đổi phiếu. `visitorId` sinh ở trình duyệt, giữ trong `localStorage`.
+- [x] Rate limit theo IP (`PublicRequestRateLimiter`, Caffeine có sẵn, cửa sổ cố định, đếm theo từng instance): view 120/phút, feedback 20/10 phút → 429. Bài không còn công khai → 404.
+- [x] Analytics: `GET /api/v1/knowledge/analytics/help-center?days=` (knowledge-service; gateway yêu cầu `knowledge:view_analytics`) — lượt xem, 👍, 👎, tỷ lệ theo bài, gồm cả bài chưa có lượt xem và bài đã gỡ còn số liệu. FE: tab **Help Center** trên trang Analytics, tag Needs review khi ≥ 5 phiếu và < 50% hữu ích.
+- [x] Test: `HelpCenterSearchRepositoryTest` (4, H2), `KnowledgePublicContentSearchTest` (6), `HelpCenterEngagementServiceTest` (8), `HelpCenterViewCounterTest` (4), `PublicRequestRateLimiterTest` (2), `ActionPermissionRegistryTest` (15); tsc sạch.
+- Ghi chú: 35 lỗi ở `HelpCenterSettingsControllerTest`, `ContentChildrenLinkTest`, `KnowledgeContentTranslationTest`, `KnowledgeSourceFolderLinkTest`, `SourceSyncRunServiceLinkTest` có sẵn trên HEAD (thiếu bean `PlanEntitlementGuard` / `MediaMirrorService` trong context test) — không do GĐ6.
 
 ### Giai đoạn 7 — Rà soát Content & Sources
 
