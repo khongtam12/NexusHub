@@ -14,7 +14,7 @@ Tất cả nằm trên nhánh `feat/knowledge-gap-fixes` (mỗi giai đoạn m�
 | 4 | Gap: UI (chi tiết, sắp xếp, bulk dismiss, restore, folder, badge) | ✅ Xong code · ⏳ chưa xem trên trình duyệt | `2ba3aec5` |
 | 5 | Analytics (khoảng thời gian, Not cited, tổng quan, Copilot citation) | ✅ Xong code + unit test (tab Help Center làm cùng GĐ6) · ⏳ chưa xem trên trình duyệt | `f9a2f87a` + GĐ6 |
 | 6 | Help Center: tìm kiếm server, lượt xem, 👍/👎 | ✅ Xong code + unit test · ⏳ chưa chạy V10 trên Postgres, chưa xem trên trình duyệt | `071d40ed` |
-| 7 | Rà soát Content & Sources | ✅ Rà bằng đọc code, thêm Delete, sửa B1/B4/B7 · ⏳ chưa chạy thử thật; B2/B3/B6 chuyển sang GĐ8 | `PHASE7` |
+| 7 | Rà soát Content & Sources | ✅ Rà bằng đọc code, thêm Delete, sửa B1/B4/B7 · ⏳ chưa chạy thử thật; B2/B3/B6 chuyển sang GĐ8 | `9975a975` |
 
 Ngoài kế hoạch, đã vá thêm 4 lỗ hổng phân quyền ở gateway: dismiss/promote gợi ý không kiểm tra quyền (GĐ2), mọi `/api/v1/*/internal/**` gọi được từ ngoài (GĐ3), API analytics chỉ được FE kiểm tra quyền (GĐ5), tag / translation / GitHub chỉ cần quyền vào module (GĐ7, B7).
 
