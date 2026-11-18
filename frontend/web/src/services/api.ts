@@ -186,12 +186,16 @@ function planRequirement(data: unknown, message: string): string | null {
 }
 
 function getApiBaseURL(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL;
+  }
+
   if (typeof window !== "undefined") {
     const protocol = window.location.protocol === "https:" ? "https:" : "http:";
     return `${protocol}//${window.location.hostname}:8080/api/v1`;
   }
 
-  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
+  return "http://localhost:8080/api/v1";
 }
 
 // ─── Axios Instance ───
