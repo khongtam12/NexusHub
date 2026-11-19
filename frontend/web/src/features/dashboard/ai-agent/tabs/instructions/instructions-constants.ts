@@ -27,22 +27,22 @@ export interface PersonaPreset {
 
 export const PERSONA_PRESETS: PersonaPreset[] = [
   {
-    label: "Standard Customer Support",
+    label: "Customer Support",
     persona: "Dedicated, friendly, and patient customer support assistant providing prompt and empathetic guidance.",
     desc: "Ideal for general customer service, FAQ inquiries, and daily support.",
   },
   {
-    label: "Sales & Lead Qualification",
+    label: "Sales & Onboarding",
     persona: "Knowledgeable, proactive sales advisor who highlights key product benefits and recommends ideal solutions.",
     desc: "Focused on highlighting product advantages and qualifying leads.",
   },
   {
-    label: "Technical Support Specialist",
-    persona: "Precise, analytical technical engineer providing step-by-step diagnostic and troubleshooting guidance.",
-    desc: "Best for software troubleshooting, error diagnostics, and setup guides.",
+    label: "Product & Tech Help",
+    persona: "Precise, patient support specialist providing clear step-by-step troubleshooting guidance.",
+    desc: "Best for product troubleshooting, error help, and setup guides.",
   },
   {
-    label: "Financial & Compliance Advisory",
+    label: "Billing & Compliance",
     persona: "Professional, prudent financial services assistant with strict adherence to data privacy and regulatory standards.",
     desc: "Best for banking, invoices, fintech, and payment security.",
   },

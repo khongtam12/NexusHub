@@ -27,6 +27,10 @@ class Settings(BaseSettings):
 
     port: int = 8090
 
+    policy_semantic_shadow_enabled: bool = Field(
+        default=False, validation_alias="POLICY_SEMANTIC_SHADOW_ENABLED"
+    )
+
     redis_addr: str = "redis:6379"
     verified_answer_cache_enabled: bool = Field(
         default=False, validation_alias="VERIFIED_ANSWER_CACHE_ENABLED"

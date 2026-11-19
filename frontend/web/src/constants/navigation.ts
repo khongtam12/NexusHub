@@ -1,4 +1,5 @@
 export const primaryNav = [
+  { label: "Home", href: "/dashboard", icon: "home" },
   { label: "Inbox", href: "/dashboard/inbox", icon: "inbox" },
   { label: "Fin AI Agent", href: "/dashboard/ai-agent", icon: "grid" },
   { label: "Knowledge", href: "/dashboard/knowledge", icon: "book" },

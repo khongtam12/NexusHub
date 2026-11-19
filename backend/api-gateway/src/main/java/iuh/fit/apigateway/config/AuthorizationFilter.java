@@ -577,7 +577,8 @@ public class AuthorizationFilter implements WebFilter {
     private boolean isPublicPath(String path) {
         return path.startsWith("/api/v1/auth") ||
                 path.startsWith("/api/v1/member/invitation/accept") ||
-                path.startsWith("/api/v1/permissions");
+                path.startsWith("/api/v1/permissions") ||
+                path.equals("/api/v1/subscription/plans");
     }
 
     private boolean isForbiddenPath(String path, String jsonPermissions) {

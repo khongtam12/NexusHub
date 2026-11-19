@@ -1,6 +1,8 @@
 
 from __future__ import annotations
 
+from app.domain.knowledge.access import KnowledgeScope
+
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -45,7 +47,7 @@ async def _oracle_check(query: str, tenant_id: UUID) -> bool:
         RetrievalInput(
             query=query,
             tenant_id=tenant_id,
-            visibility_allowed=["PUBLIC", "INTERNAL"],
+            visibility_allowed=KnowledgeScope.CUSTOMER_FIN.visibility,
             owner_id=None,
             now_ts=_now().isoformat(),
             max_reformulate=0,

@@ -1,17 +1,17 @@
 "use client";
 
 import React, { useState } from "react";
-import { Input, Select, Tag, Tooltip, Alert } from "antd";
+import { Select, Tooltip, Alert } from "antd";
 import {
-  GlobalOutlined,
-  MessageOutlined,
-  SendOutlined,
-  MailOutlined,
-  BranchesOutlined,
-  SlidersOutlined,
-  DownOutlined,
-  SearchOutlined,
-} from "@ant-design/icons";
+  ChevronDown,
+  Globe,
+  Mail,
+  MessageCircle,
+  Search,
+  Send,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 
 import type { ReleaseMode } from "../../types";
 import type { FinAiChannel } from "@/services/fin-ai-deployment.service";
@@ -30,16 +30,16 @@ interface EndpointRoutingTableProps {
 }
 
 const CHANNEL_ICONS: Record<string, React.ReactNode> = {
-  WEB_WIDGET: <GlobalOutlined />,
-  FB_MESSENGER: <MessageOutlined />,
-  TELEGRAM: <SendOutlined />,
-  EMAIL: <MailOutlined />,
+  WEB_WIDGET: <Globe className="h-4 w-4" />,
+  FB_MESSENGER: <MessageCircle className="h-4 w-4" />,
+  TELEGRAM: <Send className="h-4 w-4" />,
+  EMAIL: <Mail className="h-4 w-4" />,
 };
 
 function formatChannelTypeName(type: string): string {
   switch (type) {
     case "WEB_WIDGET":
-      return "Web widget";
+      return "Web chat";
     case "FB_MESSENGER":
       return "Messenger";
     case "TELEGRAM":
@@ -49,6 +49,12 @@ function formatChannelTypeName(type: string): string {
     default:
       return type.replace(/_/g, " ").toLowerCase();
   }
+}
+
+function formatModeLabel(mode: ReleaseMode): string {
+  if (mode === "LIVE") return "Live";
+  if (mode === "SHADOW") return "Internal preview";
+  return "Paused";
 }
 
 export function EndpointRoutingTable({
@@ -73,59 +79,67 @@ export function EndpointRoutingTable({
     const q = endpointSearch.toLowerCase();
     return (
       ch.displayName.toLowerCase().includes(q) ||
-      ch.channelType.toLowerCase().includes(q)
+      ch.channelType.toLowerCase().includes(q) ||
+      formatChannelTypeName(ch.channelType).toLowerCase().includes(q)
     );
   });
 
   return (
-    <section className="rounded-lg border border-[#242A35] bg-[#141820] p-6 space-y-5">
+    <section className="rounded-xl border border-white/[0.07] bg-[#12151C] p-5 sm:p-6 space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <BranchesOutlined className="text-[#DCE6F2]" />
-            <h2 className="text-base font-semibold text-[#F5F6F8]">
-              Entrypoint routing & configuration
-            </h2>
-          </div>
-          <p className="mt-1 text-xs text-[#B5BBC5]">
-            Manage how each communication entrypoint routes incoming customer conversations.
+          <h2 className="text-sm sm:text-base font-medium text-[#F5F6F8]">Channel settings</h2>
+          <p className="mt-1 text-xs text-[#8B93A1]">
+            Choose whether each support channel follows your workspace default or uses its own mode.
           </p>
         </div>
         <div className="flex items-center gap-3 self-start sm:self-auto">
-          <Input
-            prefix={<SearchOutlined className="text-xs text-[#8B93A1] mr-1.5" />}
-            placeholder="Search endpoints..."
-            value={endpointSearch}
-            onChange={(e) => setEndpointSearch(e.target.value)}
-            allowClear
-            className="w-48 sm:w-56 h-9! bg-[#0B0D12]! border-[#242A35]! text-xs! rounded-lg! text-[#F5F6F8] placeholder:text-[#8B93A1] hover:border-[#343D4C]! focus:border-[#DCE6F2]! [&_.ant-input]:bg-transparent! [&_.ant-input]:text-xs!"
-          />
-          <div className="text-xs text-[#8B93A1] shrink-0">
+          <div className="relative w-48 sm:w-56">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-[#8B93A1]" />
+            <input
+              type="text"
+              placeholder="Search channels..."
+              value={endpointSearch}
+              onChange={(e) => setEndpointSearch(e.target.value)}
+              className="h-9 w-full rounded-lg border border-white/[0.08] bg-[#0B0D12] pl-9 pr-8 text-xs text-[#F5F6F8] outline-none placeholder:text-[#687181] focus:border-[#DCE6F2]"
+            />
+            {endpointSearch && (
+              <button
+                type="button"
+                onClick={() => setEndpointSearch("")}
+                className="absolute right-2.5 top-2.5 text-[#8B93A1] hover:text-[#F5F6F8] cursor-pointer"
+                aria-label="Clear channel search"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+          <div className="text-xs text-[#8B93A1] shrink-0 tabular-nums">
             <span>{channels.length} connected</span>
             {customOverrideCount > 0 && (
-              <span className="ml-2 font-medium text-[#DCE6F2]">
-                ({customOverrideCount} {customOverrideCount === 1 ? "override" : "overrides"})
+              <span className="ml-2 font-medium text-[#D1D7E0]">
+                ({customOverrideCount} custom)
               </span>
             )}
           </div>
         </div>
       </div>
 
-      {/* Channel Type Defaults Toolbar */}
+      {/* Defaults by Channel Type */}
       {availableChannelTypes.length > 0 && (
-        <div className="rounded-lg border border-[#242A35] bg-[#0B0D12] p-3.5 space-y-2">
+        <div className="rounded-xl border border-white/[0.06] bg-[#161922]/60 p-3.5 space-y-2.5">
           <div className="flex items-center gap-2 text-xs font-medium text-[#8B93A1]">
-            <SlidersOutlined />
-            <span>Channel type defaults (fallback for unconfigured endpoints)</span>
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span>Defaults by channel type</span>
           </div>
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
             {availableChannelTypes.map((channelType) => {
               const configuredTypeMode = channelTypeModes[channelType];
-              const Icon = CHANNEL_ICONS[channelType] || <GlobalOutlined />;
+              const Icon = CHANNEL_ICONS[channelType] || <Globe className="h-4 w-4" />;
               return (
                 <div
                   key={channelType}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-[#242A35] bg-[#141820] px-3 py-1.5 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.07] bg-[#12151C] px-3 py-2 text-xs"
                 >
                   <div className="flex items-center gap-2 truncate">
                     <span className="text-[#8B93A1]">{Icon}</span>
@@ -140,15 +154,15 @@ export function EndpointRoutingTable({
                     onChange={(val: string) =>
                       onChangeChannelTypeMode(channelType, val === "INHERIT" ? null : (val as ReleaseMode))
                     }
-                    suffixIcon={<DownOutlined className="text-[10px] text-[#8B93A1]" />}
-                    className="w-36 text-xs h-8.5! [&_.ant-select-selector]:h-8.5! [&_.ant-select-selector]:min-h-8.5! [&_.ant-select-selector]:rounded-lg! [&_.ant-select-selector]:border-[#242A35]! [&_.ant-select-selector]:bg-[#0B0D12]! hover:[&_.ant-select-selector]:border-[#343D4C]! focus-within:[&_.ant-select-selector]:border-[#DCE6F2]! [&_.ant-select-selection-item]:leading-8! [&_.ant-select-arrow]:text-[#8B93A1]!"
+                    suffixIcon={<ChevronDown className="h-3 w-3 text-[#8B93A1]" />}
+                    className="w-38 text-xs h-8.5! [&_.ant-select-selector]:h-8.5! [&_.ant-select-selector]:min-h-8.5! [&_.ant-select-selector]:rounded-lg! [&_.ant-select-selector]:border-white/[0.08]! [&_.ant-select-selector]:bg-[#0B0D12]! hover:[&_.ant-select-selector]:border-white/[0.18]! focus-within:[&_.ant-select-selector]:border-[#DCE6F2]! [&_.ant-select-selection-item]:leading-8! [&_.ant-select-arrow]:text-[#8B93A1]!"
                     options={[
                       {
                         value: "INHERIT",
-                        label: `Inherit (${releaseMode.toLowerCase()})`,
+                        label: `Default (${formatModeLabel(releaseMode)})`,
                       },
-                      { value: "OFF", label: "Off" },
-                      { value: "SHADOW", label: "Shadow" },
+                      { value: "OFF", label: "Paused" },
+                      { value: "SHADOW", label: "Internal preview" },
                       { value: "LIVE", label: "Live" },
                     ]}
                   />
@@ -159,37 +173,37 @@ export function EndpointRoutingTable({
         </div>
       )}
 
-      {/* Endpoints Data Table */}
+      {/* Channel List Table */}
       {channelsLoadFailed ? (
         <Alert
           type="warning"
           showIcon
-          title="Channel Synchronization Alert"
-          description="Connected channels could not be loaded. Per-channel controls are temporarily unavailable."
-          className="rounded-lg! border-amber-500/30! bg-amber-500/10! text-amber-200!"
+          title="Could not load connected channels"
+          description="Per-channel controls are temporarily unavailable. Try refreshing the page."
+          className="rounded-xl! border-amber-500/25! bg-amber-500/10! text-amber-200!"
         />
       ) : channels.length === 0 ? (
-        <div className="rounded-lg border border-[#242A35] bg-[#0B0D12] p-8 text-center text-xs text-[#8B93A1]">
-          No communication channels have been connected to this workspace yet.
+        <div className="rounded-xl border border-white/[0.07] bg-[#0B0D12]/60 p-8 text-center text-xs text-[#8B93A1]">
+          No support channels have been connected to this workspace yet.
         </div>
       ) : filteredChannels.length === 0 ? (
-        <div className="rounded-lg border border-[#242A35] bg-[#0B0D12] p-8 text-center text-xs text-[#8B93A1]">
-          No endpoints matching &quot;{endpointSearch}&quot;.
+        <div className="rounded-xl border border-white/[0.07] bg-[#0B0D12]/60 p-8 text-center text-xs text-[#8B93A1]">
+          No channels matching &quot;{endpointSearch}&quot;.
         </div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="border-b border-[#242A35] text-xs font-semibold text-[#8B93A1]">
-                <th className="pb-3 pl-2">Endpoint</th>
-                <th className="pb-3 px-3">Channel Type</th>
-                <th className="pb-3 px-3">Configuration</th>
-                <th className="pb-3 pr-2 text-right">Effective Runtime</th>
+              <tr className="border-b border-white/[0.06] text-xs font-medium text-[#8B93A1]">
+                <th className="pb-3 pl-2 font-medium">Channel</th>
+                <th className="pb-3 px-3 font-medium">Type</th>
+                <th className="pb-3 px-3 font-medium">Fin AI mode</th>
+                <th className="pb-3 pr-2 text-right font-medium">Current status</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#242A35]">
+            <tbody className="divide-y divide-white/[0.06]">
               {filteredChannels.map((channel) => {
-                const Icon = CHANNEL_ICONS[channel.channelType] || <GlobalOutlined />;
+                const Icon = CHANNEL_ICONS[channel.channelType] || <Globe className="h-4 w-4" />;
                 const configuredMode = channelModes[channel.id];
                 const inheritedMode = channelTypeModes[channel.channelType] ?? releaseMode;
                 const effectiveMode = configuredMode ?? inheritedMode;
@@ -197,12 +211,12 @@ export function EndpointRoutingTable({
                 return (
                   <tr
                     key={channel.id}
-                    className="hover:bg-[#191E28] transition-colors duration-150 ease-out group"
+                    className="hover:bg-[#161922] transition-colors duration-150 ease-out group"
                   >
-                    {/* Endpoint Name & Connection Status */}
-                    <td className="py-3 pl-2">
+                    {/* Channel Name & Connection Status */}
+                    <td className="py-3.5 pl-2">
                       <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#242A35] bg-[#0B0D12] text-[#8B93A1]">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-[#161922] text-[#8B93A1]">
                           {Icon}
                         </div>
                         <div>
@@ -212,22 +226,22 @@ export function EndpointRoutingTable({
                           <div className="flex items-center gap-1.5 mt-0.5 text-[11px] text-[#8B93A1]">
                             <span
                               className={`inline-block h-1.5 w-1.5 rounded-full ${
-                                channel.isActive ? "bg-[#2CC9A1]" : "bg-zinc-600"
+                                channel.isActive ? "bg-emerald-400" : "bg-zinc-600"
                               }`}
                             />
-                            <span>{channel.isActive ? "Connected" : "Offline"}</span>
+                            <span>{channel.isActive ? "Connected" : "Inactive"}</span>
                           </div>
                         </div>
                       </div>
                     </td>
 
                     {/* Channel Type */}
-                    <td className="py-3 px-3 text-[#B5BBC5]">
+                    <td className="py-3.5 px-3 text-[#B5BBC5]">
                       {formatChannelTypeName(channel.channelType)}
                     </td>
 
-                    {/* Configuration Select */}
-                    <td className="py-3 px-3">
+                    {/* Mode Select */}
+                    <td className="py-3.5 px-3">
                       <div className="flex items-center gap-2">
                         <Select
                           disabled={disabled}
@@ -235,21 +249,21 @@ export function EndpointRoutingTable({
                           onChange={(val: string) =>
                             onChangeChannelMode(channel.id, val === "INHERIT" ? null : (val as ReleaseMode))
                           }
-                          suffixIcon={<DownOutlined className="text-[10px] text-[#8B93A1]" />}
-                          className="w-44 text-xs h-9! [&_.ant-select-selector]:h-9! [&_.ant-select-selector]:min-h-9! [&_.ant-select-selector]:rounded-lg! [&_.ant-select-selector]:border-[#242A35]! [&_.ant-select-selector]:bg-[#0B0D12]! hover:[&_.ant-select-selector]:border-[#343D4C]! focus-within:[&_.ant-select-selector]:border-[#DCE6F2]! [&_.ant-select-selection-item]:leading-8.5! [&_.ant-select-arrow]:text-[#8B93A1]!"
+                          suffixIcon={<ChevronDown className="h-3 w-3 text-[#8B93A1]" />}
+                          className="w-48 text-xs h-9! [&_.ant-select-selector]:h-9! [&_.ant-select-selector]:min-h-9! [&_.ant-select-selector]:rounded-lg! [&_.ant-select-selector]:border-white/[0.08]! [&_.ant-select-selector]:bg-[#0B0D12]! hover:[&_.ant-select-selector]:border-white/[0.18]! focus-within:[&_.ant-select-selector]:border-[#DCE6F2]! [&_.ant-select-selection-item]:leading-8.5! [&_.ant-select-arrow]:text-[#8B93A1]!"
                           options={[
                             {
                               value: "INHERIT",
-                              label: `Inherit (${inheritedMode.toLowerCase()})`,
+                              label: `Follow default (${formatModeLabel(inheritedMode)})`,
                             },
-                            { value: "OFF", label: "Off" },
-                            { value: "SHADOW", label: "Shadow" },
+                            { value: "OFF", label: "Paused" },
+                            { value: "SHADOW", label: "Internal preview" },
                             { value: "LIVE", label: "Live" },
                           ]}
                         />
                         {configuredMode && (
-                          <Tooltip title="Custom override applied for this specific endpoint">
-                            <span className="text-[10px] text-[#DCE6F2] font-medium bg-[#191E28] border border-[#343D4C] px-1.5 py-0.5 rounded">
+                          <Tooltip title="Custom setting applied only to this channel">
+                            <span className="text-[10px] text-[#D1D7E0] font-medium bg-[#161922] border border-white/[0.1] px-2 py-0.5 rounded-full">
                               Custom
                             </span>
                           </Tooltip>
@@ -257,28 +271,35 @@ export function EndpointRoutingTable({
                       </div>
                     </td>
 
-                    {/* Effective Mode */}
-                    <td className="py-3 pr-2 text-right">
+                    {/* Effective Status */}
+                    <td className="py-3.5 pr-2 text-right">
                       <div className="inline-flex flex-col items-end">
-                        {effectiveMode === "LIVE" ? (
-                          <Tag color="#2CC9A1" className="m-0! font-semibold text-xs border-none text-[#0B0D12]">
-                            Live
-                          </Tag>
-                        ) : effectiveMode === "SHADOW" ? (
-                          <span className="m-0! font-semibold text-xs rounded border border-[#343D4C] bg-[#191E28] px-2 py-0.5 text-[#DCE6F2]">
-                            Shadow
-                          </span>
-                        ) : (
-                          <Tag color="#4B5563" className="m-0! font-semibold text-xs border-none text-white">
-                            Off
-                          </Tag>
-                        )}
-                        <span className="text-[10px] text-[#8B93A1] mt-0.5">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                            effectiveMode === "LIVE"
+                              ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-300"
+                              : effectiveMode === "SHADOW"
+                              ? "border-amber-500/20 bg-amber-500/10 text-amber-200"
+                              : "border-white/[0.08] bg-[#161922] text-[#9BA3B2]"
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              effectiveMode === "LIVE"
+                                ? "bg-emerald-400"
+                                : effectiveMode === "SHADOW"
+                                ? "bg-amber-400"
+                                : "bg-[#8B93A1]"
+                            }`}
+                          />
+                          {formatModeLabel(effectiveMode)}
+                        </span>
+                        <span className="text-[10px] text-[#8B93A1] mt-1">
                           {configuredMode
-                            ? "override"
+                            ? "Custom setting"
                             : channelTypeModes[channel.channelType]
-                            ? "via channel type"
-                            : "via tenant"}
+                            ? "From channel type"
+                            : "Workspace default"}
                         </span>
                       </div>
                     </td>

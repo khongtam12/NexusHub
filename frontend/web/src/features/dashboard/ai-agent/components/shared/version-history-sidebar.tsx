@@ -48,15 +48,15 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
   }, [versions, filter, search]);
 
   return (
-    <aside className="rounded-xl border border-[#242A35] bg-[#141820] p-4 flex flex-col h-fit">
+    <aside className="rounded-xl border border-white/[0.07] bg-[#12151C] p-4 flex flex-col h-fit">
       {/* Header */}
-      <div className="flex items-center justify-between border-b border-[#242A35] pb-3">
+      <div className="flex items-center justify-between border-b border-white/[0.06] pb-3">
         <div className="flex items-center gap-2">
-          <Clock3 className="h-4 w-4 text-[#B5BBC5]" />
-          <h2 className="text-sm font-bold text-[#F5F6F8] tracking-tight">{title}</h2>
+          <Clock3 className="h-4 w-4 text-[#8B93A1]" />
+          <h2 className="text-sm font-medium text-[#F5F6F8] tracking-tight">{title}</h2>
         </div>
-        <span className="rounded-md border border-[#242A35] bg-[#0B0D12] px-2 py-0.5 text-[11px] font-medium text-[#8B93A1]">
-          {versions.length} versions
+        <span className="rounded-full border border-white/[0.08] bg-[#0B0D12] px-2.5 py-0.5 text-[11px] font-medium text-[#8B93A1]">
+          {versions.length} saved
         </span>
       </div>
 
@@ -67,13 +67,13 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search v1, note..."
-          className="w-full rounded-lg border border-[#242A35] bg-[#0B0D12] pl-8.5 pr-3 py-1.5 text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none focus:border-[#343D4C] focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12] transition-colors duration-150 ease-out"
+          placeholder="Search version or note..."
+          className="w-full rounded-lg border border-white/[0.08] bg-[#0B0D12] pl-8.5 pr-3 py-1.5 text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none focus:border-white/[0.18] focus-visible:ring-2 focus-visible:ring-[#DCE6F2] transition-colors duration-150 ease-out"
         />
       </div>
 
       {/* Version Filter Tabs */}
-      <div className="mt-2.5 flex rounded-lg border border-[#242A35] bg-[#0B0D12] p-0.5 text-xs">
+      <div className="mt-2.5 flex rounded-lg border border-white/[0.07] bg-[#0B0D12] p-0.5 text-xs">
         {(["ALL", "PUBLISHED", "DRAFT"] as const).map((vf) => (
           <button
             key={vf}
@@ -81,7 +81,7 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
             onClick={() => setFilter(vf)}
             className={`flex-1 rounded-md py-1 text-center font-medium whitespace-nowrap shrink-0 transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] ${
               filter === vf
-                ? "bg-[#191E28] text-[#F5F6F8] font-semibold border border-[#343D4C]"
+                ? "bg-[#191E28] text-[#F5F6F8] border border-white/[0.1]"
                 : "text-[#8B93A1] hover:text-[#F5F6F8] hover:bg-[#191E28]/40 border border-transparent"
             }`}
           >
@@ -93,7 +93,7 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
       {/* Versions List */}
       <div className="mt-3.5 space-y-2 max-h-150 overflow-y-auto no-scrollbar">
         {loading ? (
-          <p className="py-8 text-center text-xs text-[#8B93A1]">Loading version history…</p>
+          <p className="py-8 text-center text-xs text-[#8B93A1]">Loading history…</p>
         ) : filteredVersions.length === 0 ? (
           <p className="py-8 text-center text-xs text-[#8B93A1]">No matching versions found.</p>
         ) : (
@@ -109,8 +109,8 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
                 tabIndex={0}
                 className={`rounded-xl border p-3.5 transition-colors duration-150 ease-out text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] ${
                   isSelected
-                    ? "border-[#DCE6F2]/40 bg-[#191E28] ring-1 ring-[#DCE6F2]/30"
-                    : "border-[#242A35] bg-[#0B0D12] hover:border-[#343D4C] hover:bg-[#191E28]/50"
+                    ? "border-white/[0.2] bg-[#161922]"
+                    : "border-white/[0.06] bg-[#0B0D12]/70 hover:border-white/[0.12] hover:bg-[#161922]/60"
                 }`}
                 onClick={() => onSelect(version)}
                 onKeyDown={(e) => {
@@ -122,17 +122,17 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-bold text-[#F5F6F8] tracking-tight">
+                    <span className="text-xs font-semibold text-[#F5F6F8] tracking-tight">
                       v{version.version}
                     </span>
                     {isLive && (
-                      <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.2 text-[9px] font-semibold text-emerald-400">
-                        LIVE
+                      <span className="rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.2 text-[10px] font-medium text-emerald-300">
+                        Live
                       </span>
                     )}
                     {isDraft && (
-                      <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.2 text-[9px] font-semibold text-amber-400">
-                        DRAFT
+                      <span className="rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.2 text-[10px] font-medium text-amber-200">
+                        Draft
                       </span>
                     )}
                   </div>
@@ -152,14 +152,14 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
                   renderSubtitle(version)
                 ) : (
                   <p className="mt-1.5 line-clamp-2 text-xs text-[#B5BBC5] leading-relaxed">
-                    {version.note || "No audit note"}
+                    {version.note || "No change note"}
                   </p>
                 )}
 
-                <div className="mt-2.5 flex items-center justify-between border-t border-[#242A35] pt-2 text-[11px] text-[#8B93A1]">
+                <div className="mt-2.5 flex items-center justify-between border-t border-white/[0.06] pt-2 text-[11px] text-[#8B93A1]">
                   {renderExtraMeta ? renderExtraMeta(version) : <span>Details</span>}
 
-                  {/* Rollback button */}
+                  {/* Restore as draft button */}
                   {!isDraft && onRollback && (
                     <button
                       type="button"
@@ -169,10 +169,10 @@ export function VersionHistorySidebar<T extends VersionSidebarItem>({
                         onRollback(version);
                       }}
                       className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 text-[#B5BBC5] hover:text-[#F5F6F8] font-medium transition-colors duration-150 ease-out cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
-                      title="Create a new draft inherited from this version"
+                      title="Create a new editable draft based on this version"
                     >
                       <RotateCcw className="h-3 w-3" />
-                      <span>{rollingBackId === version.id ? "Processing…" : "Rollback"}</span>
+                      <span>{rollingBackId === version.id ? "Processing…" : "Restore draft"}</span>
                     </button>
                   )}
                 </div>

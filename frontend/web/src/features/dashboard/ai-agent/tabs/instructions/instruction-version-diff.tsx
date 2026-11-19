@@ -41,21 +41,21 @@ export function InstructionVersionDiff({ open, fromLabel, toLabel, before, after
       width={900}
       centered
       title={(
-        <div className="flex items-center gap-2.5 text-base font-semibold text-[#F5F6F8]">
-          <GitCompare className="h-4 w-4 text-[#DCE6F2]" />
+        <div className="flex items-center gap-2.5 text-base font-medium text-[#F5F6F8]">
+          <GitCompare className="h-4 w-4 text-[#8B93A1]" />
           <div>
-            <span>Compare instruction versions</span>
+            <span>Compare instructions</span>
             <p className="mt-1 text-xs font-normal text-[#8B93A1]">{fromLabel} → {toLabel}</p>
           </div>
         </div>
       )}
       footer={(
-        <Button onClick={onClose} className="h-9! rounded-lg! border-[#242A35]! bg-transparent! px-4! text-xs text-[#B5BBC5]! hover:border-[#343D4C]! hover:text-[#F5F6F8]!">
+        <Button onClick={onClose} className="h-9! rounded-lg! border-white/[0.08]! bg-transparent! px-4! text-xs text-[#B5BBC5]! hover:border-white/[0.16]! hover:text-[#F5F6F8]!">
           Close
         </Button>
       )}
     >
-      <div className="mt-3 max-h-[65vh] overflow-auto rounded-lg border border-[#242A35] bg-[#0B0D12] p-3 font-mono text-xs leading-6">
+      <div className="mt-3 max-h-[65vh] overflow-auto rounded-lg border border-white/[0.07] bg-[#0B0D12] p-3 font-sans text-xs leading-6">
         {rows.map((row, index) => (
           <div key={`${index}-${row.text}`} className={`whitespace-pre-wrap px-3 ${row.type === "added" ? "bg-emerald-500/10 text-emerald-300" : row.type === "removed" ? "bg-rose-500/10 text-rose-300 line-through" : "text-[#8B93A1]"}`}>
             <span className="mr-3 select-none">{row.type === "added" ? "+" : row.type === "removed" ? "−" : " "}</span>{row.text || " "}

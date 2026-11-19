@@ -2,12 +2,13 @@ package iuh.fit.identityservice.exception;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.Objects;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -52,19 +53,47 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(value = MethodArgumentNotValidException.class)
-    ResponseEntity<Map<String, String>> handlingValidation(MethodArgumentNotValidException exception) {
-        String enumKey = Objects.requireNonNull(exception.getFieldError()).getDefaultMessage();
-        ErrorCode errorCode = ErrorCode.INVALID_KEY;
-        try {
-            errorCode = ErrorCode.valueOf(enumKey);
-        } catch (IllegalArgumentException e) {
-            // keep default
+    ResponseEntity<Map<String, Object>> handlingValidation(MethodArgumentNotValidException exception) {
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        ErrorCode firstErrorCode = null;
+        String firstMessage = null;
+
+        for (FieldError fieldError : exception.getBindingResult().getFieldErrors()) {
+            String rawKey = fieldError.getDefaultMessage();
+            ErrorCode resolved = resolveErrorCode(rawKey);
+            String message = resolved != null
+                    ? resolved.getMessage()
+                    : (rawKey != null && !rawKey.isBlank() ? rawKey : ErrorCode.INVALID_REQUEST.getMessage());
+
+            if (firstErrorCode == null) {
+                firstErrorCode = resolved != null ? resolved : ErrorCode.INVALID_KEY;
+                firstMessage = message;
+            }
+            fieldErrors.putIfAbsent(fieldError.getField(), message);
+        }
+
+        if (firstErrorCode == null) {
+            firstErrorCode = ErrorCode.INVALID_REQUEST;
+            firstMessage = firstErrorCode.getMessage();
         }
 
         String traceId = UUID.randomUUID().toString();
-        return ResponseEntity.badRequest().body(Map.of(
-                "code", errorCode.name(),
-                "message", errorCode.getMessage(),
-                "traceId", traceId));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("code", firstErrorCode.name());
+        body.put("message", firstMessage);
+        body.put("fieldErrors", fieldErrors);
+        body.put("traceId", traceId);
+        return ResponseEntity.badRequest().body(body);
+    }
+
+    private ErrorCode resolveErrorCode(String enumKey) {
+        if (enumKey == null || enumKey.isBlank()) {
+            return null;
+        }
+        try {
+            return ErrorCode.valueOf(enumKey);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 }

@@ -31,7 +31,7 @@ public class AuthController {
 
 
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody AuthenticationRequest request,
+    public ResponseEntity<?> login(@Valid @RequestBody AuthenticationRequest request,
                                    HttpServletRequest httpRequest,
                                    HttpServletResponse response) {
         try {
@@ -119,7 +119,7 @@ public class AuthController {
     public ResponseEntity<ApiResponse<String>> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         passwordResetService.requestReset(request.getEmail());
         return ResponseEntity.ok(ApiResponse.success(
-                "Nếu email này đã đăng ký tài khoản, mã đặt lại mật khẩu đã được gửi tới hộp thư."));
+                "If this email address is registered, a password reset code has been sent."));
     }
 
     @PostMapping("/reset-password")
@@ -127,7 +127,7 @@ public class AuthController {
                                                              HttpServletResponse response) {
         passwordResetService.resetPassword(request);
         cookieUtil.clearAuthCookies(response);
-        return ResponseEntity.ok(ApiResponse.success("Đặt lại mật khẩu thành công. Hãy đăng nhập bằng mật khẩu mới."));
+        return ResponseEntity.ok(ApiResponse.success("Password reset successfully. Sign in with your new password."));
     }
 
     @GetMapping("/me")
@@ -137,7 +137,7 @@ public class AuthController {
 
         String token = CookieUtil.extractToken(cookieToken, authHeader);
         if (token == null) {
-            return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Không tìm thấy token xác thực");
+            return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Authentication token not found.");
         }
 
         try {
@@ -159,7 +159,7 @@ public class AuthController {
 
         String token = CookieUtil.extractToken(cookieToken, authHeader);
         if (token == null) {
-            return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Không tìm thấy token xác thực");
+            return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Authentication token not found.");
         }
 
         try {
@@ -179,7 +179,7 @@ public class AuthController {
             HttpServletResponse response) {
 
         if (refreshToken == null || refreshToken.isBlank()) {
-            return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Refresh token không tồn tại");
+            return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Refresh token not found.");
         }
 
         try {
@@ -208,7 +208,7 @@ public class AuthController {
             authService.logout(refreshToken);
         }
         cookieUtil.clearAuthCookies(response);
-        return ResponseEntity.ok(ApiResponse.success("Đăng xuất thành công"));
+        return ResponseEntity.ok(ApiResponse.success("Signed out successfully."));
     }
 
 
@@ -221,13 +221,13 @@ public class AuthController {
 
         String token = CookieUtil.extractToken(cookieToken, authHeader);
         if (token == null) {
-            return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Không tìm thấy token xác thực");
+            return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Authentication token not found.");
         }
 
         try {
             authService.changePassword(token, request);
             cookieUtil.clearAuthCookies(response);
-            return ResponseEntity.ok(ApiResponse.success("Đổi mật khẩu thành công"));
+            return ResponseEntity.ok(ApiResponse.success("Password changed successfully."));
         } catch (AppException e) {
             boolean clientError = e.getErrorCode() == ErrorCode.PASSWORD_INCORRECT
                     || e.getErrorCode() == ErrorCode.PASSWORD_UNCHANGED;
@@ -246,7 +246,7 @@ public class AuthController {
 
         String token = CookieUtil.extractToken(cookieToken, authHeader);
         if (token == null) {
-            return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Không tìm thấy token xác thực");
+            return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED, "Authentication token not found.");
         }
 
         String tenantId = requestBody.get("tenantId");
@@ -258,7 +258,7 @@ public class AuthController {
 
         try {
             authService.updateLastActiveTenant(token, tenantId);
-            return ResponseEntity.ok(ApiResponse.success("Cập nhật workspace thành công"));
+            return ResponseEntity.ok(ApiResponse.success("Workspace updated successfully."));
         } catch (AppException e) {
             return error(HttpStatus.UNAUTHORIZED, e.getErrorCode(), e.getErrorCode().getMessage());
         } catch (Exception e) {

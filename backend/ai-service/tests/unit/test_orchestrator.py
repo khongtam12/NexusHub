@@ -180,6 +180,7 @@ def _patch_happy_info_pipeline(monkeypatch, chunk_id):
         return PolicyCheckOutput(action=PolicyAction.ALLOW)
 
     async def fake_retrieval_run(data):
+        assert [v.value for v in data.visibility_allowed] == ["PUBLIC"]
         chunk = RetrievedChunk(
             chunk_id=chunk_id, document_id=uuid4(), content="Gói Pro giá 490.000đ/tháng.",
             rerank_score=0.92, authority_level="OFFICIAL_POLICY",
@@ -445,6 +446,65 @@ async def test_no_supported_sentences_requests_clarification(monkeypatch):
     assert len(recorder.sent_messages) == 1
     assert recorder.sent_messages[0]["direction"] == "OUTBOUND"
     assert "chưa tìm được câu trả lời chính xác" in recorder.sent_messages[0]["content"].lower()
+
+
+async def test_mixed_escalation_prioritizes_safety_handoff(monkeypatch):
+    from app.application.conversations.models import TaskOutcome
+    from app.domain.pipeline.contracts import TaskResultForAssembly
+
+    recorder = _Recorder()
+    _patch_conversation_and_contact(monkeypatch, recorder)
+    _patch_happy_info_pipeline(monkeypatch, uuid4())
+    monkeypatch.setattr(orchestrator, "get_active_bot_version", lambda tenant_id: _bot_version())
+
+    async def fake_route(data):
+        tasks = [RoutedTask(id=str(i), task=None, query=str(i), track=Track.INFO,
+                            tier=None, params=None, depends_on=[], confidence=0.9)
+                 for i in range(2)]
+        return RouteResult(tasks=tasks, signals=Signals(sentiment=0.0, urgency=Urgency.LOW))
+
+    async def fake_process(task, task_id, *args, **kwargs):
+        reason = "no_supported_sentences" if task.query == "0" else "all_chunks_flagged_injection"
+        return TaskOutcome(result=TaskResultForAssembly(task_id=task_id, status="ESCALATED",
+                           result_or_hedge="", citations=[]), reason=reason, sources=[])
+
+    monkeypatch.setattr(pipeline_runner.router, "route", fake_route)
+    monkeypatch.setattr(pipeline_runner, "_process_info_task", fake_process)
+    await orchestrator.handle_turn("conv-1", "msg-1", "two requests", str(DEMO_TENANT_ID))
+    assert len(recorder.status_updates) == 1
+    assert recorder.status_updates[0][1]["reason"] == "all_chunks_flagged_injection"
+    assert not any("chưa tìm được câu trả lời chính xác" in m["content"].lower()
+                   for m in recorder.sent_messages)
+
+
+async def test_successful_task_does_not_hide_policy_escalation(monkeypatch):
+    from app.application.conversations.models import TaskOutcome
+    from app.domain.pipeline.contracts import TaskResultForAssembly
+
+    recorder = _Recorder()
+    _patch_conversation_and_contact(monkeypatch, recorder)
+    _patch_happy_info_pipeline(monkeypatch, uuid4())
+    monkeypatch.setattr(orchestrator, "get_active_bot_version", lambda tenant_id: _bot_version())
+
+    async def fake_route(data):
+        tasks = [RoutedTask(id=str(i), task=None, query=str(i), track=Track.INFO,
+                            tier=None, params=None, depends_on=[], confidence=0.9)
+                 for i in range(2)]
+        return RouteResult(tasks=tasks, signals=Signals(sentiment=0.0, urgency=Urgency.LOW))
+
+    async def fake_process(task, task_id, *args, **kwargs):
+        blocked = task.query == "1"
+        return TaskOutcome(result=TaskResultForAssembly(task_id=task_id,
+                           status="ESCALATED" if blocked else "DONE",
+                           result_or_hedge="" if blocked else "verified answer", citations=[]),
+                           reason="policy_pre_DENY:rule" if blocked else None, sources=[])
+
+    monkeypatch.setattr(pipeline_runner.router, "route", fake_route)
+    monkeypatch.setattr(pipeline_runner, "_process_info_task", fake_process)
+    await orchestrator.handle_turn("conv-1", "msg-1", "two requests", str(DEMO_TENANT_ID))
+    assert len(recorder.status_updates) == 1
+    assert recorder.status_updates[0][1]["reason"] == "policy_pre_DENY:rule"
+    assert not any(m["content"] == "verified answer" for m in recorder.sent_messages)
 
 
 async def test_partial_support_keeps_verified_sentences_with_caveat(monkeypatch):

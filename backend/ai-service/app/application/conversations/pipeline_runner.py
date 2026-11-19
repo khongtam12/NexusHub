@@ -276,7 +276,14 @@ async def run_pipeline(
         )
         clarifiable_reasons = {"no_supported_sentences", "empty_draft", "tier_a_failed", "unanswerable", "missing_tool_params"}
 
-        if dominant_reason in clarifiable_reasons:
+        # Do not let a clarifiable task hide a policy or safety failure in a
+        # different task. Clarification is safe only when every task qualifies.
+        non_clarifiable = next(
+            (s.get("reason") or "all_tasks_escalated" for s in task_summaries
+             if s.get("reason") not in clarifiable_reasons),
+            None,
+        )
+        if task_summaries and all(s.get("reason") in clarifiable_reasons for s in task_summaries):
             clarified = await _ask_clarification(
                 conversation_id=conversation_id,
                 bot_version=bot_version,
@@ -318,10 +325,34 @@ async def run_pipeline(
                 bot_version=bot_version,
                 conversation_id=conversation_id,
                 turn_raw_text=turn_raw_text,
-                reason=dominant_reason or "all_tasks_escalated",
+                reason=non_clarifiable or dominant_reason or "all_tasks_escalated",
                 task_summaries=task_summaries,
                 deployment=deployment,
             )
+        return
+
+    # A successful task must not conceal a safety or policy escalation from
+    # another task in the same turn. Ordinary missing evidence can still be
+    # assembled as a partial answer.
+    safety_reason = next(
+        (reason for summary in task_summaries
+         if summary["status"] == TaskStatus.ESCALATED.value
+         and (reason := summary.get("reason"))
+         and (reason.startswith(("policy_pre_", "policy_post_"))
+              or reason in {"all_chunks_flagged_injection", "conflicting_claim"})),
+        None,
+    )
+    if safety_reason:
+        await _handoff(
+            turn_id=turn_id,
+            tenant_id=tenant_id,
+            bot_version=bot_version,
+            conversation_id=conversation_id,
+            turn_raw_text=turn_raw_text,
+            reason=safety_reason,
+            task_summaries=task_summaries,
+            deployment=deployment,
+        )
         return
 
     assembler_input = AssemblerInput(

@@ -114,7 +114,7 @@ class AuthService {
 
     const user = await this.getCurrentUser();
     if (!user) {
-      throw new ApiError(401, "Không lấy được thông tin người dùng");
+      throw new ApiError(401, "Unable to load your account profile.");
     }
 
     return user;

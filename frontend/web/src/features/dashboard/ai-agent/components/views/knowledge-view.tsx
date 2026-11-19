@@ -11,7 +11,7 @@ import {
   ExternalLink,
   CircleHelp,
   CheckCircle2,
-  GitCommitHorizontal,
+  Clock,
   History,
   Loader2,
   RotateCcw,
@@ -266,14 +266,14 @@ export function KnowledgeView({
       await finAiKnowledgeGenerationService.activate(rollbackTarget.id, rollbackReason.trim());
       toast.success(
         rollbackTarget.status === "RETIRED"
-          ? "Previous knowledge version restored."
-          : "Knowledge version is now active.",
+          ? "Previous content snapshot restored."
+          : "Content snapshot is now active.",
       );
       setRollbackTarget(null);
       setRollbackReason("");
       await loadGenerations();
     } catch {
-      toast.error("The knowledge version could not be activated.");
+      toast.error("Could not activate this snapshot. Please try again.");
     } finally {
       setRollbackSaving(false);
     }
@@ -286,18 +286,18 @@ export function KnowledgeView({
       setKnowledgeSyncStatus(result.status);
       if (result.failures.length > 0) {
         toast.error(
-          `${result.failures.length} ${result.failures.length === 1 ? "source could" : "sources could"} not be synced. Review the source content and try again.`,
+          `${result.failures.length} ${result.failures.length === 1 ? "source could" : "sources could"} not be synced. Review the content and try again.`,
         );
       } else if (result.attempted === 0) {
-        toast.success("AI knowledge is already current.");
+        toast.success("Fin's help content is already up to date.");
       } else {
         toast.success(
-          `${result.succeeded} knowledge ${result.succeeded === 1 ? "update was" : "updates were"} synced.`,
+          `${result.succeeded} content ${result.succeeded === 1 ? "update was" : "updates were"} synced.`,
         );
       }
       await loadGenerations();
     } catch {
-      toast.error("AI knowledge could not be synced. Try again or review the source status.");
+      toast.error("Could not sync help content right now. Try again or check source status.");
     } finally {
       setKnowledgeSyncing(false);
     }
@@ -314,7 +314,7 @@ export function KnowledgeView({
       setGenerationNextCursor(page.nextCursor ?? null);
       setGenerationHasMore(page.hasMore);
     } catch {
-      toast.error("Older knowledge versions could not be loaded.");
+      toast.error("Older content snapshots could not be loaded.");
     } finally {
       setGenerationLoadingMore(false);
     }
@@ -331,82 +331,93 @@ export function KnowledgeView({
     cited: source.defaultFinEnabled ? "Enabled" : "Disabled",
   }));
 
+  const readyCount = knowledgeSyncStatus?.readySourceCount ?? sourcePage?.readySourceCount ?? 0;
+  const expectedCount = knowledgeSyncStatus?.expectedSourceCount ?? sourcePage?.allSourceCount ?? 0;
+
   return (
     <div className="space-y-6 p-6 sm:p-8 max-w-7xl font-sans text-[#B5BBC5]">
       {/* Page Heading via Standard AgentTabHeader */}
       <AgentTabHeader
-        badgeText="Knowledge Readiness"
-        title="Agent Knowledge Sources"
-        description="Monitor ground-truth source quality and detected knowledge gaps. The agent relies exclusively on verified documents."
+        badgeText="Train Fin"
+        title="Help content Fin uses"
+        description="Manage the help articles, guides, and files Fin references when answering customer questions."
         extraActions={
           <Link
             href="/dashboard/knowledge"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3.5 text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:border-[#343D4C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] cursor-pointer"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#12151C] px-3.5 text-xs font-medium text-[#D1D7E0] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] cursor-pointer"
           >
             <span>Knowledge Hub</span>
             <ExternalLink className="h-3.5 w-3.5 text-[#8B93A1]" />
           </Link>
         }
         primaryAction={{
-          label: "Add Source",
+          label: "Add content",
           icon: <Plus className="h-3.5 w-3.5" />,
           onClick: () => router.push("/dashboard/knowledge/sources/manage"),
         }}
       />
 
       {dataLoadFailed && (
-        <div className="flex items-center gap-2.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-xs text-amber-300">
-          <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
-          <span>Realtime knowledge backend unreachable. Displaying cached demonstration metrics.</span>
+        <div className="flex items-center gap-2.5 rounded-xl border border-amber-500/20 bg-amber-500/[0.06] px-4 py-3 text-xs text-amber-200">
+          <AlertTriangle className="h-4 w-4 text-amber-300 shrink-0" />
+          <span>Unable to refresh live numbers right now. Showing the latest available data.</span>
         </div>
       )}
 
-      {/* Metric Cards - Informational / Static Cards */}
+      {/* Summary Cards */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-lg border border-[#242A35] bg-[#141820] p-5">
-          <div className="text-xs font-medium text-[#8B93A1]">Ready Sources</div>
-          <div className="mt-2 text-2xl font-bold tracking-tight text-[#F5F6F8]">
-            {knowledgeSyncStatus?.readySourceCount ?? sourcePage?.readySourceCount ?? 0}{" "}
+        <div className="rounded-xl border border-white/[0.07] bg-[#12151C] p-5">
+          <div className="text-xs text-[#8B93A1]">Active help sources</div>
+          <div className="mt-2 text-2xl font-semibold tracking-tight text-[#F5F6F8] tabular-nums">
+            {readyCount}{" "}
             <span className="text-xs font-normal text-[#8B93A1]">
-              / {knowledgeSyncStatus?.expectedSourceCount ?? sourcePage?.allSourceCount ?? 0} sources
+              / {expectedCount} {expectedCount === 1 ? "source" : "sources"}
             </span>
           </div>
-          <div className={`mt-2 text-xs font-medium ${knowledgeSyncStatus && !knowledgeSyncStatus.freshnessVerified ? "text-amber-400" : "text-emerald-400"}`}>
+          <div className={`mt-2 text-xs ${knowledgeSyncStatus && !knowledgeSyncStatus.freshnessVerified ? "text-amber-300" : "text-emerald-400/90"}`}>
             {knowledgeSyncStatus && !knowledgeSyncStatus.freshnessVerified
-              ? "Some published sources need to be synced"
-              : "Indexed and ready for grounding"}
+              ? "Some updated content is waiting to sync"
+              : "Up to date for customer replies"}
           </div>
         </div>
 
-        <div className="rounded-lg border border-[#242A35] bg-[#141820] p-5">
-          <div className="text-xs font-medium text-[#8B93A1]">Citation Groundedness</div>
-          <div className="mt-2 text-2xl font-bold tracking-tight text-[#F5F6F8]">{citationCoverage}%</div>
-          <div className="mt-2 text-xs text-[#8B93A1]">Responses backed by primary reference</div>
+        <div className="rounded-xl border border-white/[0.07] bg-[#12151C] p-5">
+          <div className="text-xs text-[#8B93A1]">Cited replies</div>
+          <div className="mt-2 text-2xl font-semibold tracking-tight text-[#F5F6F8] tabular-nums">
+            {citationCoverage}%
+          </div>
+          <div className="mt-2 text-xs text-[#8B93A1]">Answers supported by your help articles</div>
         </div>
 
-        <div className="rounded-lg border border-[#242A35] bg-[#141820] p-5">
-          <div className="text-xs font-medium text-[#8B93A1]">Knowledge Gaps</div>
-          <div className="mt-2 text-2xl font-bold tracking-tight text-[#F5F6F8]">{gapCount}</div>
-          <div className="mt-2 text-xs font-medium text-amber-400">Missing content topics detected</div>
+        <div className="rounded-xl border border-white/[0.07] bg-[#12151C] p-5">
+          <div className="text-xs text-[#8B93A1]">Unanswered questions</div>
+          <div className="mt-2 text-2xl font-semibold tracking-tight text-[#F5F6F8] tabular-nums">
+            {gapCount}
+          </div>
+          <div className={`mt-2 text-xs ${gapCount > 0 ? "text-amber-300" : "text-emerald-400/90"}`}>
+            {gapCount > 0
+              ? "Customer topics needing extra help content"
+              : "All recent customer topics are covered"}
+          </div>
         </div>
       </div>
 
-      {/* Tenant-facing knowledge versions */}
-      <section className="overflow-hidden rounded-lg border border-[#242A35] bg-[#141820]">
-        <div className="flex flex-col gap-3 border-b border-[#242A35] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+      {/* Published Content Snapshots */}
+      <section className="overflow-hidden rounded-xl border border-white/[0.07] bg-[#12151C]">
+        <div className="flex flex-col gap-3 border-b border-white/[0.06] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#F5F6F8]">
-              <History className="h-4 w-4 text-[#DCE6F2]" />
-              <span>AI knowledge versions</span>
+            <div className="flex items-center gap-2 text-sm font-medium text-[#F5F6F8]">
+              <History className="h-4 w-4 text-[#8B93A1]" />
+              <span>Published content snapshots</span>
             </div>
             <p className="mt-1 text-xs text-[#8B93A1]">
-              See which sources the AI currently uses and restore an earlier set if a content update causes problems.
+              See which help content Fin is currently using and restore an earlier snapshot anytime.
             </p>
           </div>
           {activeGeneration && (
-            <div className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-400">
+            <div className="inline-flex w-fit items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              AI is using {sourceCount(activeGeneration)} {sourceCount(activeGeneration) === 1 ? "source" : "sources"}
+              Fin is using {sourceCount(activeGeneration)} {sourceCount(activeGeneration) === 1 ? "source" : "sources"}
             </div>
           )}
         </div>
@@ -422,33 +433,33 @@ export function KnowledgeView({
           <div className="px-5 py-10 text-center">
             <CircleHelp className="mx-auto h-5 w-5 text-[#8B93A1]" />
             <p className="mt-2 text-sm font-medium text-[#F5F6F8]">Select a workspace</p>
-            <p className="mt-1 text-xs text-[#8B93A1]">Knowledge versions belong to a workspace and cannot be loaded without one.</p>
+            <p className="mt-1 text-xs text-[#8B93A1]">Content snapshots belong to a workspace and cannot be loaded without one.</p>
           </div>
         ) : isGenerationLoading ? (
           <div className="flex items-center justify-center gap-2 px-5 py-12 text-xs text-[#8B93A1]">
-            <Loader2 className="h-4 w-4 animate-spin text-[#DCE6F2]" /> Loading release history…
+            <Loader2 className="h-4 w-4 animate-spin text-[#DCE6F2]" /> Loading content history…
           </div>
         ) : generationLoadFailed ? (
           <div className="flex items-center justify-between gap-4 px-5 py-8">
-            <div className="flex items-center gap-2 text-xs text-amber-300">
-              <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" /> Release history is temporarily unavailable.
+            <div className="flex items-center gap-2 text-xs text-amber-200">
+              <AlertTriangle className="h-4 w-4 text-amber-300 shrink-0" /> Content history is temporarily unavailable.
             </div>
             <button
               type="button"
               onClick={() => void loadGenerations()}
-              className="rounded-lg border border-[#242A35] bg-[#141820] px-3 py-1.5 text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:border-[#343D4C] hover:bg-[#191E28] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
+              className="rounded-lg border border-white/[0.08] bg-[#161922] px-3 py-1.5 text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:border-white/[0.16] hover:bg-[#191E28] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
             >
               Try again
             </button>
           </div>
         ) : visibleGenerations.length === 0 ? (
           <div className="px-5 py-10 text-center">
-            <GitCommitHorizontal className="mx-auto h-5 w-5 text-[#8B93A1]" />
-            <p className="mt-2 text-sm font-medium text-[#F5F6F8]">No knowledge version yet</p>
-            <p className="mt-1 text-xs text-[#8B93A1]">Publish a knowledge source to create the first version used by AI.</p>
+            <Clock className="mx-auto h-5 w-5 text-[#8B93A1]" />
+            <p className="mt-2 text-sm font-medium text-[#F5F6F8]">No content snapshots yet</p>
+            <p className="mt-1 text-xs text-[#8B93A1]">Publish a help source to create Fin&apos;s first active snapshot.</p>
           </div>
         ) : (
-          <div className="divide-y divide-[#242A35]">
+          <div className="divide-y divide-white/[0.06]">
             {orderedGenerations.map((generation, index) => {
               const isActive = generation.status === "ACTIVE";
               const canActivate = generation.status === "RETIRED" || generation.status === "VALIDATED";
@@ -458,25 +469,25 @@ export function KnowledgeView({
                   key={generation.id}
                   className={`group grid grid-cols-[24px_1fr] gap-3 px-5 py-4 transition-colors duration-150 ease-out sm:grid-cols-[28px_1fr_auto] sm:items-center ${
                     isActive
-                      ? "bg-[#191E28] ring-1 ring-inset ring-emerald-500/20"
-                      : "hover:bg-[#191E28]"
+                      ? "bg-[#161922]"
+                      : "hover:bg-[#161922]/60"
                   }`}
                 >
                   <div className="relative flex h-full min-h-12 justify-center">
                     {index < orderedGenerations.length - 1 && (
-                      <span className="absolute top-6 -bottom-7 w-px bg-[#242A35]" />
+                      <span className="absolute top-6 -bottom-7 w-px bg-white/[0.07]" />
                     )}
                     <span
                       className={`relative z-10 mt-1 flex h-5 w-5 items-center justify-center rounded-full border ${
                         isActive
-                          ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
-                          : "border-[#343D4C] bg-[#141820] text-[#8B93A1]"
+                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                          : "border-white/[0.1] bg-[#12151C] text-[#8B93A1]"
                       }`}
                     >
                       {isActive ? (
                         <CheckCircle2 className="h-3 w-3 text-emerald-400" />
                       ) : (
-                        <GitCommitHorizontal className="h-3 w-3 text-[#8B93A1]" />
+                        <Clock className="h-3 w-3 text-[#8B93A1]" />
                       )}
                     </span>
                   </div>
@@ -486,24 +497,24 @@ export function KnowledgeView({
                       <button
                         type="button"
                         onClick={() => setDetailGeneration(generation)}
-                        className="rounded text-left text-sm font-semibold text-[#F5F6F8] transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
-                        aria-label={`View audit details for ${isActive ? "current knowledge" : "previous knowledge version"}`}
+                        className="rounded text-left text-sm font-medium text-[#F5F6F8] transition-colors hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
+                        aria-label={`View details for ${isActive ? "current help content" : "earlier snapshot"}`}
                       >
-                        {isActive ? "Current knowledge" : "Previous knowledge version"}
+                        {isActive ? "Current help content" : "Earlier snapshot"}
                       </button>
                       <span
-                        className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold tracking-wide ${
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
                           isActive
-                            ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-400"
+                            ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-300"
                             : generation.status === "FAILED"
-                            ? "border-rose-500/25 bg-rose-500/10 text-rose-400"
-                            : "border-[#242A35] bg-[#141820] text-[#8B93A1]"
+                            ? "border-rose-500/20 bg-rose-500/10 text-rose-300"
+                            : "border-white/[0.08] bg-[#12151C] text-[#9BA3B2]"
                         }`}
                       >
-                        {isActive ? "IN USE" : generation.status === "FAILED" ? "FAILED" : "AVAILABLE TO RESTORE"}
+                        {isActive ? "Active" : generation.status === "FAILED" ? "Needs attention" : "Saved"}
                       </span>
                       <span className="text-[11px] text-[#8B93A1]">
-                        {sourceCount(generation)} {sourceCount(generation) === 1 ? "knowledge source" : "knowledge sources"}
+                        {sourceCount(generation)} {sourceCount(generation) === 1 ? "source" : "sources"}
                       </span>
                     </div>
 
@@ -520,27 +531,27 @@ export function KnowledgeView({
                               key={source.documentId}
                               href={`/dashboard/knowledge/contents/${source.sourceContentId}`}
                               title={`Open ${source.title}`}
-                              className="max-w-56 truncate rounded-md border border-[#242A35] bg-[#0B0D12] px-2 py-1 text-[11px] text-[#B5BBC5] transition-colors duration-150 ease-out hover:border-[#343D4C] hover:bg-[#191E28] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-1 focus-visible:ring-offset-[#141820]"
+                              className="max-w-56 truncate rounded-md border border-white/[0.07] bg-[#0B0D12] px-2.5 py-1 text-[11px] text-[#B5BBC5] transition-colors duration-150 ease-out hover:border-white/[0.15] hover:bg-[#191E28] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
                             >
                               {source.title}
                             </Link>
                           ) : (
                             <span
                               key={source.documentId}
-                              className="max-w-56 truncate rounded-md border border-[#242A35] bg-[#0B0D12] px-2 py-1 text-[11px] text-[#8B93A1]"
+                              className="max-w-56 truncate rounded-md border border-white/[0.07] bg-[#0B0D12] px-2.5 py-1 text-[11px] text-[#8B93A1]"
                             >
                               {source.title}
                             </span>
                           ),
                         )}
                         {snapshots.length > 3 && (
-                          <span className="rounded-md border border-[#242A35] bg-[#0B0D12] px-2 py-1 text-[11px] text-[#8B93A1]">
+                          <span className="rounded-md border border-white/[0.07] bg-[#0B0D12] px-2.5 py-1 text-[11px] text-[#8B93A1]">
                             +{snapshots.length - 3} more
                           </span>
                         )}
                       </div>
                     ) : (
-                      <p className="mt-2 text-[11px] text-[#8B93A1]">Source names were not recorded for this earlier version.</p>
+                      <p className="mt-2 text-[11px] text-[#8B93A1]">Source titles were not saved for this earlier snapshot.</p>
                     )}
                   </div>
 
@@ -551,10 +562,10 @@ export function KnowledgeView({
                         setRollbackTarget(generation);
                         setRollbackReason("");
                       }}
-                      className="col-start-2 mt-2 inline-flex h-8 w-fit items-center gap-1.5 rounded-lg border border-[#242A35] bg-[#141820] px-3 text-xs font-medium text-[#F5F6F8] transition-colors duration-150 ease-out hover:border-[#343D4C] hover:bg-[#191E28] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-1 focus-visible:ring-offset-[#141820] sm:col-start-3 sm:row-start-1 sm:mt-0"
+                      className="col-start-2 mt-2 inline-flex h-8 w-fit items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#12151C] px-3 text-xs font-medium text-[#D1D7E0] transition-colors duration-150 ease-out hover:border-white/[0.16] hover:bg-[#191E28] hover:text-[#F5F6F8] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] sm:col-start-3 sm:row-start-1 sm:mt-0"
                     >
                       <RotateCcw className="h-3.5 w-3.5 text-[#8B93A1]" />
-                      <span>{generation.status === "RETIRED" ? "Restore version" : "Use this version"}</span>
+                      <span>{generation.status === "RETIRED" ? "Restore snapshot" : "Use snapshot"}</span>
                     </button>
                   )}
                 </article>
@@ -566,10 +577,10 @@ export function KnowledgeView({
                   type="button"
                   onClick={() => void loadMoreGenerations()}
                   disabled={generationLoadingMore}
-                  className="inline-flex h-8 items-center gap-2 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 text-xs font-medium text-[#B5BBC5] transition-colors duration-150 ease-out hover:border-[#343D4C] hover:text-[#F5F6F8] disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
+                  className="inline-flex h-8 items-center gap-2 rounded-lg border border-white/[0.08] bg-[#0B0D12] px-3 text-xs font-medium text-[#B5BBC5] transition-colors duration-150 ease-out hover:border-white/[0.16] hover:text-[#F5F6F8] disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
                 >
                   {generationLoadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  Load older versions
+                  Show older snapshots
                 </button>
               </div>
             )}
@@ -578,16 +589,16 @@ export function KnowledgeView({
       </section>
 
       {/* Sources Table */}
-      <section className="overflow-hidden rounded-lg border border-[#242A35] bg-[#141820]">
-        <div className="flex flex-col gap-3 border-b border-[#242A35] p-4 sm:flex-row sm:items-center sm:justify-between bg-[#141820]">
+      <section className="overflow-hidden rounded-xl border border-white/[0.07] bg-[#12151C]">
+        <div className="flex flex-col gap-3 border-b border-white/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
-            <FileText className="h-4 w-4 text-[#DCE6F2]" />
-            <h2 className="text-sm font-semibold text-[#F5F6F8]">Connected Sources</h2>
+            <FileText className="h-4 w-4 text-[#8B93A1]" />
+            <h2 className="text-sm font-medium text-[#F5F6F8]">Connected sources</h2>
             <span className="text-xs text-[#8B93A1]">({sourcePage?.totalElements ?? 0})</span>
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="flex h-9 items-center gap-2 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 text-xs text-[#B5BBC5] transition-colors duration-150 ease-out focus-within:border-[#343D4C] focus-within:ring-1 focus-within:ring-[#DCE6F2]/30">
+            <div className="flex h-9 items-center gap-2 rounded-lg border border-white/[0.08] bg-[#0B0D12] px-3 text-xs text-[#B5BBC5] transition-colors duration-150 ease-out focus-within:border-white/[0.18]">
               <Search className="h-3.5 w-3.5 text-[#8B93A1] shrink-0" />
               <input
                 type="text"
@@ -605,51 +616,59 @@ export function KnowledgeView({
                 setStatusFilter(e.target.value);
               }}
               aria-label="Filter status"
-              className="h-9 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 text-xs text-[#F5F6F8] outline-none cursor-pointer transition-colors duration-150 ease-out hover:border-[#343D4C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
+              className="h-9 rounded-lg border border-white/[0.08] bg-[#0B0D12] px-3 text-xs text-[#F5F6F8] outline-none cursor-pointer transition-colors duration-150 ease-out hover:border-white/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
             >
-              <option value="ALL" className="bg-[#141820] text-[#F5F6F8]">All statuses</option>
-              <option value="READY" className="bg-[#141820] text-[#F5F6F8]">Ready</option>
-              <option value="Syncing" className="bg-[#141820] text-[#F5F6F8]">Syncing</option>
-              <option value="Warning" className="bg-[#141820] text-[#F5F6F8]">Warning</option>
+              <option value="ALL" className="bg-[#12151C] text-[#F5F6F8]">All statuses</option>
+              <option value="READY" className="bg-[#12151C] text-[#F5F6F8]">Ready</option>
+              <option value="Syncing" className="bg-[#12151C] text-[#F5F6F8]">Updating</option>
+              <option value="Warning" className="bg-[#12151C] text-[#F5F6F8]">Needs attention</option>
             </select>
           </div>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-180 text-left text-xs sm:text-sm">
-            <thead className="bg-[#0B0D12] text-xs font-semibold text-[#8B93A1] border-b border-[#242A35]">
+            <thead className="bg-[#0B0D12]/80 text-xs text-[#8B93A1] border-b border-white/[0.06]">
               <tr>
                 <th className="px-5 py-3 font-medium">Source</th>
-                <th className="px-4 py-3 font-medium">Last Synced</th>
-                <th className="px-4 py-3 font-medium">Pending Chunks</th>
+                <th className="px-4 py-3 font-medium">Last updated</th>
+                <th className="px-4 py-3 font-medium">Pending updates</th>
                 <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Usage</th>
+                <th className="px-4 py-3 font-medium">Used by Fin</th>
                 <th className="px-5 py-3 text-right font-medium" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#242A35]">
+            <tbody className="divide-y divide-white/[0.06]">
               {sourceRows.map((source) => (
-                <tr key={source.id} className="hover:bg-[#191E28] transition-colors duration-150 ease-out">
+                <tr key={source.id} className="hover:bg-[#161922] transition-colors duration-150 ease-out">
                   <td className="px-5 py-3.5">
                     <div className="font-medium text-[#F5F6F8] text-xs sm:text-sm">{source.name}</div>
                     <div className="mt-0.5 text-xs text-[#8B93A1]">{source.type}</div>
                   </td>
                   <td className="px-4 py-3.5 text-[#B5BBC5] text-xs">{source.updated}</td>
-                  <td className="px-4 py-3.5 text-[#B5BBC5] font-mono text-xs">{source.chunks}</td>
+                  <td className="px-4 py-3.5 text-[#8B93A1] text-xs tabular-nums">
+                    {source.chunks > 0 ? `${source.chunks} waiting` : "Up to date"}
+                  </td>
                   <td className="px-4 py-3.5">
                     <span
-                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
                         source.status === "Ready"
-                          ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-400"
+                          ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-300"
                           : source.status === "Warning"
-                          ? "border-rose-500/25 bg-rose-500/10 text-rose-400"
-                          : "border-amber-500/25 bg-amber-500/10 text-amber-400"
+                          ? "border-rose-500/20 bg-rose-500/10 text-rose-300"
+                          : "border-amber-500/20 bg-amber-500/10 text-amber-200"
                       }`}
                     >
-                      {source.status}
+                      {source.status === "Ready"
+                        ? "Ready"
+                        : source.status === "Warning"
+                        ? "Needs attention"
+                        : "Updating"}
                     </span>
                   </td>
-                  <td className="px-4 py-3.5 text-[#B5BBC5] text-xs">{source.cited}</td>
+                  <td className="px-4 py-3.5 text-[#B5BBC5] text-xs">
+                    {source.cited === "Enabled" ? "Active" : "Paused"}
+                  </td>
                   <td className="px-5 py-3.5 text-right">
                     <Link
                       href={source.contentId ? `/dashboard/knowledge/contents/${source.contentId}` : "/dashboard/knowledge/sources"}
@@ -663,7 +682,7 @@ export function KnowledgeView({
               {!sourceLoading && !sourceLoadFailed && sourceRows.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-5 py-10 text-center text-xs text-[#8B93A1]">
-                    No knowledge sources match these filters.
+                    No help sources match these filters.
                   </td>
                 </tr>
               )}
@@ -678,7 +697,7 @@ export function KnowledgeView({
               )}
               {sourceLoadFailed && !sourceLoading && (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-xs text-amber-300">
+                  <td colSpan={6} className="px-5 py-10 text-center text-xs text-amber-200">
                     Connected sources are temporarily unavailable.
                   </td>
                 </tr>
@@ -687,7 +706,7 @@ export function KnowledgeView({
           </table>
         </div>
         {(sourcePage?.totalPages ?? 0) > 1 && (
-          <div className="flex items-center justify-between border-t border-[#242A35] px-5 py-3 text-xs text-[#8B93A1]">
+          <div className="flex items-center justify-between border-t border-white/[0.06] px-5 py-3 text-xs text-[#8B93A1]">
             <span>
               Page {(sourcePage?.page ?? 0) + 1} of {sourcePage?.totalPages ?? 1}
             </span>
@@ -696,7 +715,7 @@ export function KnowledgeView({
                 type="button"
                 disabled={sourcePageIndex === 0 || sourceLoading}
                 onClick={() => setSourcePageIndex((page) => Math.max(0, page - 1))}
-                className="h-8 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 font-medium text-[#B5BBC5] hover:border-[#343D4C] hover:text-[#F5F6F8] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
+                className="h-8 rounded-lg border border-white/[0.08] bg-[#0B0D12] px-3 font-medium text-[#B5BBC5] hover:border-white/[0.16] hover:text-[#F5F6F8] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
               >
                 Previous
               </button>
@@ -704,7 +723,7 @@ export function KnowledgeView({
                 type="button"
                 disabled={sourcePageIndex + 1 >= (sourcePage?.totalPages ?? 0) || sourceLoading}
                 onClick={() => setSourcePageIndex((page) => page + 1)}
-                className="h-8 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 font-medium text-[#B5BBC5] hover:border-[#343D4C] hover:text-[#F5F6F8] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
+                className="h-8 rounded-lg border border-white/[0.08] bg-[#0B0D12] px-3 font-medium text-[#B5BBC5] hover:border-white/[0.16] hover:text-[#F5F6F8] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
               >
                 Next
               </button>
@@ -713,23 +732,23 @@ export function KnowledgeView({
         )}
       </section>
 
-      {/* Knowledge Gaps Section */}
-      <section className="rounded-lg border border-[#242A35] bg-[#141820] p-5 sm:p-6">
+      {/* Unanswered Customer Questions */}
+      <section className="rounded-xl border border-white/[0.07] bg-[#12151C] p-5 sm:p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#F5F6F8]">
-              <CircleHelp className="h-4 w-4 text-amber-400" />
-              <span>Unanswered Query Gaps</span>
+            <div className="flex items-center gap-2 text-sm font-medium text-[#F5F6F8]">
+              <CircleHelp className="h-4 w-4 text-[#8B93A1]" />
+              <span>Questions Fin couldn&apos;t answer</span>
             </div>
             <p className="mt-1 text-xs text-[#8B93A1]">
-              Customer queries where the model did not find reliable primary references.
+              Topics customers asked about where Fin did not have enough help content to reply.
             </p>
           </div>
           <Link
             href="/dashboard/knowledge/gap-suggestions"
-            className="text-xs font-medium text-[#B5BBC5] hover:text-[#F5F6F8] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] rounded px-1.5 py-1"
+            className="text-xs font-medium text-[#B5BBC5] hover:text-[#F5F6F8] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] rounded px-1.5 py-1 shrink-0"
           >
-            View all gaps
+            View all topics
           </Link>
         </div>
 
@@ -737,21 +756,23 @@ export function KnowledgeView({
           {gapRows.map((gap) => (
             <div
               key={gap.topic}
-              className="rounded-lg border border-[#242A35] bg-[#0B0D12] p-4 flex flex-col justify-between transition-colors duration-150 ease-out hover:border-[#343D4C] hover:bg-[#191E28]"
+              className="rounded-lg border border-white/[0.06] bg-[#161922]/70 p-4 flex flex-col justify-between transition-colors duration-150 ease-out hover:border-white/[0.12] hover:bg-[#161922]"
             >
               <div>
-                <span className="inline-flex items-center rounded-md border border-amber-500/25 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-400">
+                <span className="inline-flex items-center rounded-full border border-amber-500/20 bg-amber-500/10 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
                   {gap.impact}
                 </span>
-                <div className="mt-2.5 text-xs sm:text-sm font-semibold text-[#F5F6F8]">{gap.topic}</div>
-                <div className="mt-1 text-xs text-[#8B93A1]">{gap.queries} recorded sample queries</div>
+                <div className="mt-2.5 text-xs sm:text-sm font-medium text-[#F5F6F8]">{gap.topic}</div>
+                <div className="mt-1 text-xs text-[#8B93A1]">
+                  {gap.queries} customer {gap.queries === 1 ? "question" : "questions"}
+                </div>
               </div>
 
               <Link
                 href="/dashboard/knowledge/contents"
                 className="mt-3 text-xs font-medium text-[#B5BBC5] hover:text-[#F5F6F8] transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] rounded text-left"
               >
-                Draft article →
+                Write help article →
               </Link>
             </div>
           ))}
@@ -766,26 +787,26 @@ export function KnowledgeView({
           setRollbackReason("");
         }}
         onConfirm={() => void activateGeneration()}
-        title={rollbackTarget?.status === "RETIRED" ? "Restore previous knowledge" : "Use this knowledge version"}
+        title={rollbackTarget?.status === "RETIRED" ? "Restore earlier snapshot" : "Use this content snapshot"}
         description={
           <p>
-            New AI conversations will use {rollbackTarget ? sourceCount(rollbackTarget) : 0} knowledge sources from this version. The current version will remain available if you need to restore it later.
+            Fin will use {rollbackTarget ? sourceCount(rollbackTarget) : 0} help sources from this snapshot for new customer conversations. Your current snapshot will stay saved in history.
           </p>
         }
         type="warning"
-        confirmText={rollbackTarget?.status === "RETIRED" ? "Restore version" : "Use this version"}
+        confirmText={rollbackTarget?.status === "RETIRED" ? "Restore snapshot" : "Use snapshot"}
         loading={rollbackSaving}
         disabled={!rollbackReason.trim()}
         extraContent={
           <label className="block">
-            <span className="mb-1.5 block text-xs font-semibold text-[#DCE6F2]">Reason for this change</span>
+            <span className="mb-1.5 block text-xs font-medium text-[#DCE6F2]">Note for your team</span>
             <textarea
               value={rollbackReason}
               onChange={(event) => setRollbackReason(event.target.value)}
               maxLength={500}
               rows={3}
-              placeholder="Example: Restore the version before the pricing policy update"
-              className="w-full resize-none rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 py-2 text-xs text-[#F5F6F8] outline-none transition-colors duration-150 ease-out placeholder:text-[#8B93A1] hover:border-[#343D4C] focus-visible:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#191E28]"
+              placeholder="Example: Switched back before updating our return policy"
+              className="w-full resize-none rounded-lg border border-white/[0.08] bg-[#0B0D12] px-3 py-2 text-xs text-[#F5F6F8] outline-none transition-colors duration-150 ease-out placeholder:text-[#8B93A1] hover:border-white/[0.16] focus-visible:border-[#DCE6F2] focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
             />
           </label>
         }
@@ -801,108 +822,114 @@ export function KnowledgeView({
             if (event.target === event.currentTarget) setDetailGeneration(null);
           }}
         >
-          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[#343D4C] bg-[#141820] shadow-2xl">
-            <div className="sticky top-0 flex items-start justify-between gap-4 border-b border-[#242A35] bg-[#141820] px-5 py-4">
+          <div className="max-h-[85vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-white/[0.1] bg-[#12151C] shadow-2xl">
+            <div className="sticky top-0 flex items-start justify-between gap-4 border-b border-white/[0.06] bg-[#12151C] px-5 py-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <History className="h-4 w-4 text-[#DCE6F2]" />
-                  <h2 id="knowledge-version-detail-title" className="text-base font-semibold text-[#F5F6F8]">
-                    Knowledge change details
+                  <History className="h-4 w-4 text-[#8B93A1]" />
+                  <h2 id="knowledge-version-detail-title" className="text-base font-medium text-[#F5F6F8]">
+                    Snapshot details
                   </h2>
                 </div>
                 <p className="mt-1 text-xs text-[#8B93A1]">
-                  Audit information for this immutable AI knowledge version.
+                  Review which help articles changed and what Fin used in this snapshot.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setDetailGeneration(null)}
-                aria-label="Close knowledge version details"
-                className="rounded-lg p-1.5 text-[#8B93A1] hover:bg-[#191E28] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
+                aria-label="Close snapshot details"
+                className="rounded-lg p-1.5 text-[#8B93A1] hover:bg-[#191E28] hover:text-[#F5F6F8] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div className="space-y-5 p-5">
-              <dl className="grid gap-3 rounded-lg border border-[#242A35] bg-[#0B0D12] p-4 sm:grid-cols-2">
+              <dl className="grid gap-3 rounded-lg border border-white/[0.07] bg-[#0B0D12] p-4 sm:grid-cols-2">
                 <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-wide text-[#8B93A1]">Status</dt>
+                  <dt className="text-[11px] font-medium text-[#8B93A1]">Status</dt>
                   <dd className="mt-1 text-sm font-medium text-[#F5F6F8]">
-                    {detailGeneration.status === "ACTIVE" ? "Currently in use" : detailGeneration.status}
+                    {detailGeneration.status === "ACTIVE"
+                      ? "Currently active"
+                      : detailGeneration.status === "RETIRED"
+                      ? "Saved earlier snapshot"
+                      : detailGeneration.status === "VALIDATED"
+                      ? "Ready to use"
+                      : "Needs attention"}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-wide text-[#8B93A1]">Changed at</dt>
+                  <dt className="text-[11px] font-medium text-[#8B93A1]">Updated at</dt>
                   <dd className="mt-1 text-sm text-[#F5F6F8]">
                     {new Date(detailGeneration.activatedAt || detailGeneration.createdAt).toLocaleString()}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-wide text-[#8B93A1]">Changed by</dt>
+                  <dt className="text-[11px] font-medium text-[#8B93A1]">Updated by</dt>
                   <dd className="mt-1 text-sm text-[#F5F6F8]">
                     {friendlyActor(detailGeneration.activatedBy || detailGeneration.createdBy)}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[11px] font-medium uppercase tracking-wide text-[#8B93A1]">Sources in this version</dt>
+                  <dt className="text-[11px] font-medium text-[#8B93A1]">Sources included</dt>
                   <dd className="mt-1 text-sm text-[#F5F6F8]">{sourceCount(detailGeneration)}</dd>
                 </div>
               </dl>
 
               <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-[#8B93A1]">Reason</h3>
-                <p className="mt-2 rounded-lg border border-[#242A35] bg-[#0B0D12] p-3 text-sm text-[#DCE6F2]">
-                  {detailGeneration.reason?.trim() || "No reason was recorded for this automatic update."}
+                <h3 className="text-xs font-medium text-[#8B93A1]">Team note</h3>
+                <p className="mt-2 rounded-lg border border-white/[0.07] bg-[#0B0D12] p-3 text-sm text-[#DCE6F2]">
+                  {detailGeneration.reason?.trim() || "No note was recorded for this automatic update."}
                 </p>
               </div>
 
               <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-[#8B93A1]">What changed</h3>
+                <h3 className="text-xs font-medium text-[#8B93A1]">What changed</h3>
                 <div className="mt-2 space-y-2">
                   {(detailGeneration.changes ?? []).length > 0 ? (
                     detailGeneration.changes.map((change) => (
                       <div
                         key={`${change.documentId}-${change.action}`}
-                        className="flex items-center justify-between gap-3 rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 py-2.5"
+                        className="flex items-center justify-between gap-3 rounded-lg border border-white/[0.07] bg-[#0B0D12] px-3 py-2.5"
                       >
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium text-[#F5F6F8]">{change.title}</p>
-                          <p className="mt-0.5 text-xs text-[#8B93A1]">Knowledge document</p>
+                          <p className="mt-0.5 text-xs text-[#8B93A1]">Help source</p>
                         </div>
-                        <span className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
+                        <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
                           change.action === "ADDED"
-                            ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-400"
+                            ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-300"
                             : change.action === "REMOVED"
-                              ? "border-rose-500/25 bg-rose-500/10 text-rose-400"
-                              : "border-amber-500/25 bg-amber-500/10 text-amber-400"
+                              ? "border-rose-500/20 bg-rose-500/10 text-rose-300"
+                              : "border-amber-500/20 bg-amber-500/10 text-amber-300"
                         }`}>
-                          {change.action}
+                          {change.action === "ADDED" ? "Added" : change.action === "REMOVED" ? "Removed" : "Updated"}
                         </span>
                       </div>
                     ))
                   ) : (
-                    <p className="rounded-lg border border-[#242A35] bg-[#0B0D12] p-3 text-xs text-[#8B93A1]">
-                      Detailed changes were not recorded for this earlier version.
+                    <p className="rounded-lg border border-white/[0.07] bg-[#0B0D12] p-3 text-xs text-[#8B93A1]">
+                      Detailed changes were not saved for this earlier snapshot.
                     </p>
                   )}
                 </div>
               </div>
 
               <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-[#8B93A1]">Knowledge sources</h3>
+                <h3 className="text-xs font-medium text-[#8B93A1]">Help sources</h3>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {Object.values(detailGeneration.sourceSnapshots ?? {}).map((source) =>
                     source.sourceContentId ? (
                       <Link
                         key={source.documentId}
                         href={`/dashboard/knowledge/contents/${source.sourceContentId}`}
-                        className="rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 py-2 text-xs text-[#B5BBC5] hover:border-[#343D4C] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
+                        className="rounded-lg border border-white/[0.07] bg-[#0B0D12] px-3 py-2 text-xs text-[#B5BBC5] hover:border-white/[0.15] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
                       >
                         {source.title} ↗
                       </Link>
                     ) : (
-                      <span key={source.documentId} className="rounded-lg border border-[#242A35] bg-[#0B0D12] px-3 py-2 text-xs text-[#8B93A1]">
+                      <span key={source.documentId} className="rounded-lg border border-white/[0.07] bg-[#0B0D12] px-3 py-2 text-xs text-[#8B93A1]">
                         {source.title}
                       </span>
                     ),

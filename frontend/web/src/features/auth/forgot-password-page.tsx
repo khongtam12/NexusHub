@@ -1,8 +1,19 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+} from "lucide-react";
 
+import { NexusHubMark } from "@/components/shell/marketing-shell";
 import { authService } from "@/services/auth.service";
 import { ApiError } from "@/services/api";
 
@@ -18,15 +29,15 @@ function errorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
-const inputClass =
-  "w-full rounded-lg border border-slate-350 bg-white px-3.5 py-3 text-[14px] text-slate-900 placeholder-slate-400 outline-none transition focus:border-slate-800";
+const inputBaseClass =
+  "nexushub-light-input w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10";
 
 function primaryButtonClass(enabled: boolean): string {
   return [
-    "mt-2 w-full cursor-pointer rounded-full py-4 text-[14px] font-semibold transition",
+    "mt-2 flex w-full items-center justify-center gap-2 rounded-full px-5 py-3.5 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950",
     enabled
-      ? "bg-[#111111] text-white hover:bg-[#222222] active:bg-black"
-      : "cursor-not-allowed bg-[#f2f2f2] text-[#a3a3a3]",
+      ? "cursor-pointer bg-[#0B0D12] text-white shadow-xs hover:bg-[#1C222E] active:bg-black"
+      : "cursor-not-allowed bg-slate-200 text-slate-500",
   ].join(" ");
 }
 
@@ -49,14 +60,19 @@ function ForgotPasswordForm() {
     if (step !== "reset" || resendTimer === 0) {
       return;
     }
-    const interval = setInterval(() => setResendTimer((prev) => Math.max(prev - 1, 0)), 1000);
+    const interval = setInterval(
+      () => setResendTimer((prev) => Math.max(prev - 1, 0)),
+      1000,
+    );
     return () => clearInterval(interval);
   }, [step, resendTimer]);
 
   const emailValid = email.includes("@");
   const passwordsMatch = newPassword === confirmPassword;
   const resetValid =
-    /^\d{6}$/.test(otpCode) && newPassword.length >= MIN_PASSWORD_LENGTH && passwordsMatch;
+    /^\d{6}$/.test(otpCode) &&
+    newPassword.length >= MIN_PASSWORD_LENGTH &&
+    passwordsMatch;
 
   const sendCode = async () => {
     setLoading(true);
@@ -66,7 +82,9 @@ function ForgotPasswordForm() {
       await authService.requestPasswordReset(email.trim());
       setStep("reset");
       setResendTimer(RESEND_COOLDOWN_SECONDS);
-      setInfo(`If ${email.trim()} has an account, a 6-digit code is on its way. It expires in 10 minutes.`);
+      setInfo(
+        `If ${email.trim()} has an account, a 6-digit code is on its way. It expires in 10 minutes.`,
+      );
     } catch (err: unknown) {
       setError(errorMessage(err, "Could not send the code. Please try again."));
     } finally {
@@ -93,10 +111,16 @@ function ForgotPasswordForm() {
     setLoading(true);
     setError("");
     try {
-      await authService.resetPassword({ email: email.trim(), otpCode, newPassword });
+      await authService.resetPassword({
+        email: email.trim(),
+        otpCode,
+        newPassword,
+      });
       router.replace("/login?reason=password-reset");
     } catch (err: unknown) {
-      setError(errorMessage(err, "Could not reset the password. Please try again."));
+      setError(
+        errorMessage(err, "Could not reset the password. Please try again."),
+      );
       setLoading(false);
     }
   };
@@ -112,92 +136,158 @@ function ForgotPasswordForm() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-white font-sans antialiased text-slate-800">
-      <header className="flex w-full items-center justify-between px-6 py-5 md:px-[60px]">
-        <div
-          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg bg-black text-white"
-          aria-label="Home"
-          onClick={() => router.push("/")}
-        >
-          <svg viewBox="0 0 32 32" className="h-6 w-6 fill-current">
-            <path d="M6 8h2v16H6zm4-3h2v22h-2zm4 6h2v10h-2zm4-3h2v16h-2zm4 6h2v10h-2zm4-3h2v22h-2z" />
-          </svg>
+    <div className="flex min-h-screen flex-col justify-between bg-[#FAF9F6] px-5 py-6 font-sans antialiased text-stone-900 sm:px-10">
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-between">
+        <div className="flex items-center gap-4">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2.5 rounded-lg text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+          >
+            <NexusHubMark />
+            <span>
+              <span className="block text-sm font-semibold tracking-tight text-stone-950">
+                NexusHub
+              </span>
+              <span className="block text-[11px] text-stone-500">
+                Customer support workspace
+              </span>
+            </span>
+          </Link>
+          <Link
+            href="/"
+            className="hidden items-center gap-1.5 rounded-md border-l border-stone-200 pl-4 text-xs font-medium text-stone-500 transition hover:text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-stone-900 sm:inline-flex"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Back to home
+          </Link>
         </div>
+
+        <Link
+          href="/login"
+          className="rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-stone-900 shadow-xs transition hover:border-stone-400 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+        >
+          Sign in
+        </Link>
       </header>
 
-      <main className="flex flex-1 flex-col items-center justify-center px-4 pb-20">
-        <div className="w-full max-w-[430px]">
-          <div className="relative rounded-[20px] border border-slate-100 bg-white p-8 px-9 shadow-[0_8px_40px_rgba(0,0,0,0.03)]">
-            <h1
-              className="mb-3 text-center font-serif text-[32px] font-normal tracking-tight text-[#111111]"
-              style={{ fontFamily: "var(--app-font-serif)" }}
-            >
-              Reset your password
-            </h1>
-            <p className="mb-8 text-center text-[13px] text-slate-500">
-              {step === "email"
-                ? "Enter the email you sign in with. We will send you a 6-digit code."
-                : "Enter the code from your email and choose a new password."}
-            </p>
+      <main className="my-auto flex w-full justify-center py-8">
+        <div className="w-full max-w-[420px] rounded-2xl border border-stone-200/90 bg-white p-7 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_rgba(15,23,42,0.04)] sm:p-9">
+            <div className="mb-6">
+              <div className="mb-3 inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+                <KeyRound
+                  className="h-3 w-3 text-slate-500"
+                  aria-hidden="true"
+                />
+                <span>
+                  {step === "email"
+                    ? "Step 1 of 2 · Account lookup"
+                    : "Step 2 of 2 · Verify & reset"}
+                </span>
+              </div>
+              <h1 className="text-[26px] font-semibold tracking-tight text-slate-950">
+                Reset your password
+              </h1>
+              <p className="mt-1.5 text-sm text-slate-500">
+                {step === "email"
+                  ? "Enter the work email you sign in with. We will send you a 6-digit code."
+                  : "Enter the 6-digit code from your email and choose a new password."}
+              </p>
+            </div>
 
             {info && !error && (
-              <div className="mb-5 rounded-xl bg-emerald-50 p-3.5 text-xs font-medium leading-5 text-emerald-700">
-                {info}
+              <div
+                role="status"
+                className="mb-5 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs leading-5 font-medium text-emerald-800"
+              >
+                <CheckCircle2
+                  className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"
+                  aria-hidden="true"
+                />
+                <span>{info}</span>
               </div>
             )}
 
             {error && (
-              <div className="mb-5 rounded-xl bg-red-50 p-3.5 text-xs font-medium leading-5 text-red-650">
-                {error}
+              <div
+                role="alert"
+                className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs leading-5 font-medium text-red-700"
+              >
+                <AlertCircle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
+                  aria-hidden="true"
+                />
+                <span>{error}</span>
               </div>
             )}
 
             {step === "email" ? (
-              <form onSubmit={handleEmailSubmit} className="space-y-5">
+              <form onSubmit={handleEmailSubmit} className="space-y-4">
                 <div>
-                  <label htmlFor="email" className="mb-2 block text-[13px] font-semibold text-slate-500">
-                    Your work email
+                  <label
+                    htmlFor="email"
+                    className="mb-1.5 block text-[13px] font-medium text-slate-700"
+                  >
+                    Work email
                   </label>
                   <input
                     id="email"
+                    name="email"
                     type="email"
+                    inputMode="email"
+                    autoComplete="email"
                     required
                     autoFocus
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@yourcompany.com"
-                    className={inputClass}
+                    placeholder="name@company.com"
+                    className={inputBaseClass}
                     disabled={loading}
                   />
                 </div>
 
-                <button type="submit" disabled={!emailValid || loading} className={primaryButtonClass(emailValid)}>
-                  {loading ? "Sending..." : "Send code"}
+                <button
+                  type="submit"
+                  disabled={!emailValid || loading}
+                  className={primaryButtonClass(emailValid && !loading)}
+                >
+                  {loading && (
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{loading ? "Sending..." : "Send code"}</span>
                 </button>
               </form>
             ) : (
-              <form onSubmit={handleResetSubmit} className="space-y-5">
+              <form onSubmit={handleResetSubmit} className="space-y-4">
                 <div>
-                  <label htmlFor="otp" className="mb-2 block text-[13px] font-semibold text-slate-500">
-                    6-digit code
+                  <label
+                    htmlFor="otp"
+                    className="mb-1.5 block text-[13px] font-medium text-slate-700"
+                  >
+                    6-digit verification code
                   </label>
                   <input
                     id="otp"
+                    name="otpCode"
                     inputMode="numeric"
                     autoComplete="one-time-code"
                     autoFocus
                     maxLength={6}
                     value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    placeholder="123456"
-                    className={`${inputClass} text-center tracking-[0.5em]`}
+                    onChange={(e) =>
+                      setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                    }
+                    placeholder="000000"
+                    className={`${inputBaseClass} text-center font-mono text-base font-semibold tracking-[0.45em]`}
                     disabled={loading}
                   />
-                  <div className="mt-2 flex items-center justify-between text-[12px]">
+                  <div className="mt-2 flex items-center justify-between text-xs">
                     <button
                       type="button"
                       onClick={switchEmail}
-                      className="text-slate-400 hover:text-slate-700"
+                      className="cursor-pointer font-medium text-slate-600 hover:text-slate-900 hover:underline disabled:opacity-50"
                       disabled={loading}
                     >
                       Use another email
@@ -206,85 +296,139 @@ function ForgotPasswordForm() {
                       type="button"
                       onClick={handleResend}
                       disabled={resendTimer > 0 || loading}
-                      className={resendTimer > 0 ? "cursor-not-allowed text-slate-300" : "text-slate-500 hover:text-slate-800"}
+                      className={
+                        resendTimer > 0
+                          ? "cursor-not-allowed text-slate-400"
+                          : "cursor-pointer font-medium text-slate-700 hover:text-slate-950 hover:underline"
+                      }
                     >
-                      {resendTimer > 0 ? `Resend code in ${resendTimer}s` : "Resend code"}
+                      {resendTimer > 0
+                        ? `Resend code in ${resendTimer}s`
+                        : "Resend code"}
                     </button>
                   </div>
                 </div>
 
                 <div>
-                  <label htmlFor="new-pass" className="mb-2 block text-[13px] font-semibold text-slate-500">
+                  <label
+                    htmlFor="new-pass"
+                    className="mb-1.5 block text-[13px] font-medium text-slate-700"
+                  >
                     New password
                   </label>
                   <div className="relative">
                     <input
                       id="new-pass"
+                      name="newPassword"
                       type={showPassword ? "text" : "password"}
                       autoComplete="new-password"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder={`At least ${MIN_PASSWORD_LENGTH} characters`}
-                      className={`${inputClass} pr-16`}
+                      className={`${inputBaseClass} pr-11`}
                       disabled={loading}
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[12px] text-slate-400 hover:text-slate-700"
+                      aria-label={
+                        showPassword ? "Hide password" : "Show password"
+                      }
+                      aria-pressed={showPassword}
+                      disabled={loading}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-slate-400 transition hover:text-slate-700"
                     >
-                      {showPassword ? "Hide" : "Show"}
+                      {showPassword ? (
+                        <EyeOff className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="h-4 w-4" aria-hidden="true" />
+                      )}
                     </button>
                   </div>
+                  <p className="mt-1.5 text-xs text-slate-500">
+                    Minimum {MIN_PASSWORD_LENGTH} characters.
+                  </p>
                 </div>
 
                 <div>
-                  <label htmlFor="confirm-pass" className="mb-2 block text-[13px] font-semibold text-slate-500">
+                  <label
+                    htmlFor="confirm-pass"
+                    className="mb-1.5 block text-[13px] font-medium text-slate-700"
+                  >
                     Confirm new password
                   </label>
                   <input
                     id="confirm-pass"
+                    name="confirmPassword"
                     type={showPassword ? "text" : "password"}
                     autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Repeat the new password"
-                    className={inputClass}
+                    aria-invalid={Boolean(confirmPassword && !passwordsMatch)}
+                    className={[
+                      inputBaseClass,
+                      confirmPassword && !passwordsMatch
+                        ? "border-red-500 focus:border-red-600 focus:ring-red-500/15"
+                        : "",
+                    ].join(" ")}
                     disabled={loading}
                   />
                   {confirmPassword && !passwordsMatch && (
-                    <span className="mt-2 block text-[11px] text-red-500">Passwords do not match.</span>
+                    <p
+                      role="alert"
+                      className="mt-1.5 text-xs font-medium text-red-600"
+                    >
+                      Passwords do not match.
+                    </p>
                   )}
                 </div>
 
-                <button type="submit" disabled={!resetValid || loading} className={primaryButtonClass(resetValid)}>
-                  {loading ? "Resetting..." : "Reset password"}
+                <button
+                  type="submit"
+                  disabled={!resetValid || loading}
+                  className={primaryButtonClass(resetValid && !loading)}
+                >
+                  {loading && (
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{loading ? "Resetting..." : "Reset password"}</span>
                 </button>
               </form>
             )}
 
-            <div className="mt-6 text-center">
-              <a
+            <p className="mt-6 text-center text-xs text-slate-500">
+              Remembered your password?{" "}
+              <Link
                 href="/login"
-                onClick={(e) => {
-                  e.preventDefault();
-                  router.push("/login");
-                }}
-                className="text-xs text-slate-400 hover:text-slate-700 hover:underline"
+                className="font-semibold text-slate-900 underline-offset-2 hover:underline"
               >
                 Back to sign in
-              </a>
-            </div>
+              </Link>
+            </p>
           </div>
-        </div>
       </main>
+
+      <footer className="mx-auto flex w-full max-w-5xl items-center justify-between text-xs text-stone-400">
+        <span>&copy; {new Date().getFullYear()} NexusHub</span>
+        <span>Verification codes expire after 10 minutes.</span>
+      </footer>
     </div>
   );
 }
 
 export function ForgotPasswordPage() {
   return (
-    <Suspense fallback={<div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>Đang tải...</div>}>
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#FAF9F6] text-sm font-medium text-stone-600">
+          Loading password reset...
+        </div>
+      }
+    >
       <ForgotPasswordForm />
     </Suspense>
   );
