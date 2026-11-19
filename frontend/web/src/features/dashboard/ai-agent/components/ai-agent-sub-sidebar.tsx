@@ -2,16 +2,16 @@
 
 import { useState } from "react";
 import {
-  Compass,
+  LayoutGrid,
   BookOpen,
   MessageSquareText,
   Tags,
   ArrowRightLeft,
   Workflow,
-  FlaskConical,
-  Rocket,
-  Activity,
-  Settings2,
+  MessageSquare,
+  Globe,
+  BarChart2,
+  SlidersHorizontal,
   ChevronDown,
   X,
   Shield,
@@ -56,14 +56,14 @@ export function AIAgentSubSidebar({
     }`;
 
   const renderContent = () => (
-    <div className="flex h-full flex-col overflow-hidden bg-[#0B0D12] text-[#B5BBC5] font-sans border-r border-[#242A35]">
+    <div className="flex h-full flex-col overflow-hidden bg-[#0B0D12] text-[#B5BBC5] font-sans border-r border-white/[0.07]">
       {/* 1. Header: Brand */}
-      <div className="shrink-0 border-b border-[#242A35] p-3.5">
+      <div className="shrink-0 border-b border-white/[0.07] p-3.5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div>
-              <div className="text-xs font-bold text-[#F5F6F8] tracking-tight">Fin AI Agent</div>
-              <div className="text-[11px] text-[#8B93A1]">Workspace Assistant</div>
+              <div className="text-xs font-semibold text-[#F5F6F8] tracking-tight">Fin AI Agent</div>
+              <div className="text-[11px] text-[#8B93A1]">Customer support assistant</div>
             </div>
           </div>
 
@@ -83,7 +83,7 @@ export function AIAgentSubSidebar({
       <nav className="no-scrollbar flex-1 space-y-4 overflow-y-auto p-3 text-xs" aria-label="Fin AI Agent Navigation">
         {/* GET STARTED */}
         <div className="space-y-0.5">
-          <div className="px-2 py-1 text-xs font-medium text-[#8B93A1]">
+          <div className="px-2 py-1 text-[11px] font-medium text-[#7D8594]">
             Get Started
           </div>
           <button
@@ -91,22 +91,22 @@ export function AIAgentSubSidebar({
             className={getNavItemClass("overview")}
           >
             <div className="flex items-center gap-2 truncate min-w-0">
-              <Compass className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
-              <span className="truncate">Overview & Readiness</span>
+              <LayoutGrid className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
+              <span className="truncate">Overview</span>
             </div>
           </button>
         </div>
 
-        {/* TRAINING */}
+        {/* TRAIN FIN */}
         <div className="space-y-0.5">
-          <div className="flex items-center justify-between px-2 py-1 text-[#8B93A1] hover:text-[#F5F6F8] transition-colors duration-150 cursor-pointer select-none">
+          <div className="flex items-center justify-between px-2 py-1 text-[#7D8594] hover:text-[#F5F6F8] transition-colors duration-150 cursor-pointer select-none">
             <button
               type="button"
               onClick={() => setTrainingOpen((v) => !v)}
-              className="flex items-center gap-1.5 text-xs font-medium text-[#8B93A1] focus:outline-none cursor-pointer truncate min-w-0"
+              className="flex items-center gap-1.5 text-[11px] font-medium text-[#7D8594] focus:outline-none cursor-pointer truncate min-w-0"
             >
-              <ChevronDown className={`h-3 w-3 shrink-0 transition-transform duration-200 ${trainingOpen ? "rotate-0 text-[#8B93A1]" : "-rotate-90 text-[#8B93A1]"}`} />
-              <span className="truncate">Training</span>
+              <ChevronDown className={`h-3 w-3 shrink-0 transition-transform duration-200 ${trainingOpen ? "rotate-0 text-[#7D8594]" : "-rotate-90 text-[#7D8594]"}`} />
+              <span className="truncate">Train Fin</span>
             </button>
           </div>
 
@@ -128,7 +128,7 @@ export function AIAgentSubSidebar({
               >
                 <div className="flex items-center gap-2 truncate min-w-0">
                   <MessageSquareText className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
-                  <span className="truncate">Instructions</span>
+                  <span className="truncate">Tone &amp; Instructions</span>
                 </div>
               </button>}
 
@@ -138,7 +138,7 @@ export function AIAgentSubSidebar({
               >
                 <div className="flex items-center gap-2 truncate min-w-0">
                   <Tags className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
-                  <span className="truncate">Attributes</span>
+                  <span className="truncate">Customer Attributes</span>
                 </div>
               </button>}
 
@@ -158,7 +158,7 @@ export function AIAgentSubSidebar({
               >
                 <div className="flex items-center gap-2 truncate min-w-0">
                   <ArrowRightLeft className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
-                  <span className="truncate">Handoff Rules</span>
+                  <span className="truncate">Team Handoff</span>
                 </div>
               </button>}
 
@@ -170,41 +170,40 @@ export function AIAgentSubSidebar({
                   <Workflow className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
                   <span className="truncate">Workflows</span>
                 </div>
-                <span className="rounded-md px-1.5 py-0.5 text-[9px] font-medium bg-[#191E28] text-[#B5BBC5] border border-[#242A35]">Beta</span>
+                <span className="text-[10px] font-medium text-[#7D8594]">Beta</span>
               </button>}
             </div>
           )}
         </div>
 
-        {/* TESTING */}
+        {/* PREVIEW */}
         {canManage && <div className="space-y-0.5">
-          <div className="px-2 py-1 text-xs font-medium text-[#8B93A1]">
-            Testing
+          <div className="px-2 py-1 text-[11px] font-medium text-[#7D8594]">
+            Preview
           </div>
           <button
             onClick={() => handleItemClick("test")}
             className={getNavItemClass("test")}
           >
             <div className="flex items-center gap-2 truncate min-w-0">
-              <FlaskConical className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
-              <span className="truncate">AI Test Lab</span>
+              <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
+              <span className="truncate">Test Replies</span>
             </div>
-            <span className="rounded-md px-1.5 py-0.5 text-[9px] font-medium bg-[#191E28] text-[#B5BBC5] border border-[#242A35]">Sandbox</span>
           </button>
         </div>}
 
-        {/* RELEASE */}
+        {/* CHANNELS */}
         {canRelease && <div className="space-y-0.5">
-          <div className="px-2 py-1 text-xs font-medium text-[#8B93A1]">
-            Deployment
+          <div className="px-2 py-1 text-[11px] font-medium text-[#7D8594]">
+            Channels
           </div>
           <button
             onClick={() => handleItemClick("release")}
             className={getNavItemClass("release")}
           >
             <div className="flex items-center gap-2 truncate min-w-0">
-              <Rocket className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
-              <span className="truncate">Release</span>
+              <Globe className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
+              <span className="truncate">Go Live</span>
             </div>
             <span
               className={`h-2 w-2 rounded-full shrink-0 ${
@@ -214,33 +213,33 @@ export function AIAgentSubSidebar({
           </button>
         </div>}
 
-        {/* MONITORING */}
+        {/* INSIGHTS */}
         {canViewQuality && <div className="space-y-0.5">
-          <div className="px-2 py-1 text-xs font-medium text-[#8B93A1]">
-            Monitoring
+          <div className="px-2 py-1 text-[11px] font-medium text-[#7D8594]">
+            Insights
           </div>
           <button
             onClick={() => handleItemClick("quality")}
             className={getNavItemClass("quality")}
           >
             <div className="flex items-center gap-2 truncate min-w-0">
-              <Activity className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
-              <span className="truncate">Quality & Health</span>
+              <BarChart2 className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
+              <span className="truncate">Reply Quality</span>
             </div>
           </button>
         </div>}
 
-        {/* SETTINGS */}
+        {/* PREFERENCES */}
         {canManage && <div className="space-y-0.5">
-          <div className="px-2 py-1 text-xs font-medium text-[#8B93A1]">
-            Configuration
+          <div className="px-2 py-1 text-[11px] font-medium text-[#7D8594]">
+            Preferences
           </div>
           <button
             onClick={() => handleItemClick("settings")}
             className={getNavItemClass("settings")}
           >
             <div className="flex items-center gap-2 truncate min-w-0">
-              <Settings2 className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
               <span className="truncate">Settings</span>
             </div>
           </button>

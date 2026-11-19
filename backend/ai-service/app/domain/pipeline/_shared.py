@@ -65,5 +65,4 @@ INJECTION_PATTERNS: dict[str, re.Pattern[str]] = {
 
 
 def detect_injection_patterns(text: str) -> list[str]:
-    """Names of every injection pattern that matched, in a stable order."""
     return [name for name, pattern in INJECTION_PATTERNS.items() if pattern.search(text)]

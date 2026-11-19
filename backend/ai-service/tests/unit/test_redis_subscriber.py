@@ -107,11 +107,11 @@ async def test_manual_flush_bypasses_and_cancels_the_timer():
     debouncer = Debouncer(on_flush, window_seconds=10.0)
     debouncer.on_event(_event("c1", "m1", "hi"))
 
-    await debouncer.flush("c1")
+    await debouncer.flush("00000000-0000-0000-0000-000000000001", "c1")
 
     assert len(flushed) == 1
 
-    await debouncer.flush("c1")
+    await debouncer.flush("00000000-0000-0000-0000-000000000001", "c1")
     assert len(flushed) == 1
 
 

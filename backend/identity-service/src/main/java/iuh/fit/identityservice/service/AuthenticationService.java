@@ -104,7 +104,8 @@ public class AuthenticationService {
 
         String sessionId = UUID.randomUUID().toString();
         String accessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES, sessionId);
-        String refreshToken = generateRefreshTokenAndSave(user, sessionId, LocalDateTime.now(ZoneOffset.UTC), client);
+        String refreshToken = generateRefreshTokenAndSave(
+                user, sessionId, LocalDateTime.now(ZoneOffset.UTC), client);
 
         return AuthenticationResponse.builder()
                 .userId(user.getId())
@@ -263,7 +264,8 @@ public class AuthenticationService {
 
         String sessionId = UUID.randomUUID().toString();
         String accessToken = generateToken(user, ACCESS_TOKEN_MINUTES, ChronoUnit.MINUTES, sessionId);
-        String refreshToken = generateRefreshTokenAndSave(user, sessionId, LocalDateTime.now(ZoneOffset.UTC), client);
+        String refreshToken = generateRefreshTokenAndSave(
+                user, sessionId, LocalDateTime.now(ZoneOffset.UTC), client);
 
         return AuthenticationResponse.builder()
                 .userId(user.getId())

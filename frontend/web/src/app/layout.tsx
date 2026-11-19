@@ -5,8 +5,9 @@ import { SystemAnnouncementBanner } from "@/components/common/system-announcemen
 import { AuthBootstrap } from "@/components/auth/auth-bootstrap";
 
 export const metadata: Metadata = {
-  title: "Nexus Hub",
-  description: "NexusHub-style AI support workspace",
+  title: "NexusHub — Omnichannel Support & Grounded AI Workspace",
+  description:
+    "Shared team inbox, knowledge base, Help Center, and citation-grounded Fin AI Agent in one multi-tenant workspace.",
 };
 
 export default function RootLayout({

@@ -9,9 +9,9 @@ export interface SessionNotice {
 }
 
 const NOTICES: Record<SessionNoticeReason, SessionNotice> = {
-  "session-ended": { message: "Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại.", tone: "error" },
+  "session-ended": { message: "Your session has ended. Please sign in again.", tone: "error" },
   "account-suspended": {
-    message: "Tài khoản của bạn đã bị tạm khoá. Vui lòng liên hệ quản trị viên để được hỗ trợ.",
+    message: "Your account has been suspended. Please contact your workspace administrator.",
     tone: "error",
   },
   "password-changed": { message: "Password changed. Please sign in again.", tone: "success" },

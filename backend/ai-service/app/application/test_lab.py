@@ -1,6 +1,8 @@
 
 from __future__ import annotations
 
+from app.domain.knowledge.access import KnowledgeScope
+
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -110,7 +112,7 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
         return _response(_policy_outcome(policy_pre.action), reason=f"policy_pre_{policy_pre.action.value}:{policy_pre.matched_rule_code}", **base)
 
     found = await retrieval.run(RetrievalInput(
-        query=task.query or pre.redacted_text, tenant_id=tenant_id, visibility_allowed=["PUBLIC", "INTERNAL"],
+        query=task.query or pre.redacted_text, tenant_id=tenant_id, visibility_allowed=KnowledgeScope.CUSTOMER_FIN.visibility,
         now_ts=_now(), max_reformulate=0, audience=KnowledgeAudience.FIN,
         knowledge_generation_id=request.knowledge_generation_id,
     ))

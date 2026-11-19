@@ -8,6 +8,7 @@ from app.domain.pipeline.contracts import RetrievalOutput, RetrievedChunk
 
 def test_retrieval_debug_endpoint_returns_chunk_metadata(monkeypatch):
     async def fake_retrieval_run(data):
+        assert [value.value for value in data.visibility_allowed] == ["PUBLIC"]
         return RetrievalOutput(
             chunks=[
                 RetrievedChunk(

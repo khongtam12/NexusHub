@@ -26,6 +26,11 @@ async def _handoff_settings(tenant_id: UUID, bot_version_id: UUID):
         return HandoffSettings(tenant_id=tenant_id, bot_version_id=bot_version_id)
 
 REASONS = {
+    "protected_tool_params": "Yêu cầu cần dữ liệu đã được che; chuyển nhân viên, không yêu cầu khách gửi lại.",
+    "missing_tool_params": "Chưa đủ thông tin để xác định yêu cầu.",
+    "unknown_tool": "Không có công cụ phù hợp với yêu cầu.",
+    "router_output_invalid": "Không xác thực được kế hoạch xử lý.",
+    "coverage_output_invalid": "Không xác định được các ý đã được bao phủ.",
     "unanswerable": "Không tìm thấy câu trả lời đáng tin cậy trong tài liệu.",
     "no_chunks_retrieved": "Không tìm thấy tài liệu liên quan đến câu hỏi.",
     "guardrail_pre_blocked": "Câu hỏi bị chặn bởi bộ lọc an toàn đầu vào.",

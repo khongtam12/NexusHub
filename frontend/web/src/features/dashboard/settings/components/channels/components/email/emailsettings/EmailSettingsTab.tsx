@@ -276,13 +276,13 @@ export function EmailSettingsTab() {
         <SettingRow
           title="Ignored addresses"
           description="Prevent your email addresses from being incorrectly added to conversations as users."
-          control={<LinkAction label="Configure ignored addresses" onClick={() => alert("Configure ignored addresses")} />}
+          control={<LinkAction label="Configure ignored addresses" onClick={() => toast.info("Ignored address configuration will be available soon.")} />}
         />
 
         <SettingRow
           title="Trusted senders"
           description="Emails from these addresses or domains will not be marked as spam."
-          control={<LinkAction label="Configure trusted senders" onClick={() => alert("Configure trusted senders")} />}
+          control={<LinkAction label="Configure trusted senders" onClick={() => toast.info("Trusted sender configuration will be available soon.")} />}
         />
       </SettingSection>
 
@@ -291,7 +291,7 @@ export function EmailSettingsTab() {
         <SettingRow
           title="Email signatures"
           description="Customize the email signature for your business. This signature will be applied to all support emails written by your team inbox, including replies. Learn more."
-          control={<LinkAction label="Customize default signature" onClick={() => alert("Customize signature")} />}
+          control={<LinkAction label="Customize default signature" onClick={() => toast.info("Email signature customization will be available soon.")} />}
         />
       </SettingSection>
 
@@ -300,7 +300,7 @@ export function EmailSettingsTab() {
         <SettingRow
           title="Deliverability notifications"
           description="Control which teammates are notified about email deliverability issues."
-          control={<LinkAction label="Configure deliverability notifications" onClick={() => alert("Deliverability notifications")} />}
+          control={<LinkAction label="Configure deliverability notifications" onClick={() => toast.info("Deliverability notification settings will be available soon.")} />}
         />
 
         <SettingRow

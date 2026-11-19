@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from app.domain.knowledge.access import KnowledgeScope
+
 import asyncio
 from datetime import datetime, timezone
 from uuid import UUID
@@ -46,7 +48,7 @@ async def suggest(query: str, tenant_id: UUID) -> CopilotSuggestion:
         RetrievalInput(
             query=query,
             tenant_id=tenant_id,
-            visibility_allowed=["PUBLIC", "INTERNAL"],
+            visibility_allowed=KnowledgeScope.STAFF_COPILOT.visibility,
             owner_id=None,
             now_ts=datetime.now(timezone.utc).isoformat(),
             max_reformulate=0,

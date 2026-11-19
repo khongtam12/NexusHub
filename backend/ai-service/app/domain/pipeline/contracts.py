@@ -40,6 +40,7 @@ class GuardrailPreOutput(BaseModel):
 class OpenTask(BaseModel):
     id: UUID
     status: TaskStatus
+    summary: str = ""
 
 
 class RouterExample(BaseModel):
@@ -57,19 +58,14 @@ class RouterInput(BaseModel):
 
 
     tool_param_schemas: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    tool_tracks: dict[str, str] = Field(default_factory=dict)
+    tool_descriptions: dict[str, str] = Field(default_factory=dict)
 
 
 class RoutedTask(BaseModel):
+    missing_params: list[str] = Field(default_factory=list)
     id: str
     task: str | None = None
-
-
-
-
-
-
-
-
     query: str | None = None
     track: Track
     tier: int | None = None
