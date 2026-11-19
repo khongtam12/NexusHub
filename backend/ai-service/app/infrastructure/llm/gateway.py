@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import random
 from contextvars import ContextVar
 from dataclasses import dataclass
 from time import perf_counter
@@ -55,6 +56,11 @@ _RERANKERS = rerankers()
 _RETRIABLE_STATUS = {429, 500, 502, 503, 504}
 _MAX_RETRIES_PER_PROVIDER = 2
 _RETRY_DELAY_SECONDS = 1.0
+
+
+def _retry_delay(attempt: int) -> float:
+    return random.uniform(0, min(4.0, _RETRY_DELAY_SECONDS * 2 ** (attempt - 1)))
+
 _to_gemini_schema = gemini.to_schema
 
 
@@ -171,7 +177,7 @@ async def _structured_call_with_fallback(role: Role, prompt: str, schema: dict) 
                     round((perf_counter() - started_at) * 1000),
                 )
             if attempt < _MAX_RETRIES_PER_PROVIDER:
-                await asyncio.sleep(_RETRY_DELAY_SECONDS * (2 ** (attempt - 1)))
+                await asyncio.sleep(_retry_delay(attempt))
         logger.warning(
             "llm route exhausted role=%s provider=%s model=%s",
             role.value,
@@ -250,5 +256,5 @@ async def score_pairs(query: str, documents: list[str]) -> list[float]:
             exc_info=True,
         )
         if attempt < _MAX_RETRIES_PER_PROVIDER:
-            await asyncio.sleep(_RETRY_DELAY_SECONDS * (2 ** (attempt - 1)))
+            await asyncio.sleep(_retry_delay(attempt))
     raise last_error or RuntimeError("Reranker failed without an exception")

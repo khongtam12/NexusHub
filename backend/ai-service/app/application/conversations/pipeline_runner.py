@@ -103,10 +103,14 @@ async def run_pipeline(
     )
     router_input = RouterInput(
         redacted_text=gp_output.redacted_text,
-        open_tasks=[OpenTask(id=task.id, status=task.status) for task in persisted_open_tasks],
+        open_tasks=[OpenTask(id=task.id, status=task.status,
+                             summary=guardrail_pre.redact_pii(task.query or task.task_code or "")[0][:200])
+                    for task in persisted_open_tasks],
         bot_version_id=bot_version.id,
         router_examples=router_examples,
         tool_param_schemas=tool_param_schemas,
+        tool_tracks={code: tool["track"] for code, tool in TOOL_MOCK_DATA.items()},
+        tool_descriptions={code: tool["description"] for code, tool in TOOL_MOCK_DATA.items()},
     )
     router_provider, router_model = llm_gateway.ROLE_CONFIG[Role.ROUTER]
     route_result = await _traced(
@@ -171,7 +175,6 @@ async def run_pipeline(
                 params=task.params or {},
                 depends_on=[task_ids[item] for item in task.depends_on if item in task_ids],
                 confidence_raw={"router": task.confidence},
-                confidence_calibrated=task.confidence,
                 created_at=task_started_at,
                 updated_at=task_started_at,
             ))
@@ -186,7 +189,7 @@ async def run_pipeline(
                     query=task.query,
                     params=task.params or {},
                     confidence_raw={"router": task.confidence},
-                    confidence_calibrated=task.confidence,
+                    confidence_calibrated=None,
                 ),
             )
         logger.info(
@@ -219,7 +222,10 @@ async def run_pipeline(
                     sources=[],
                 )
         else:
-            reason = f"track_{task.track.value.lower()}_not_implemented_v0.1"
+            reason = ("protected_tool_params" if task.missing_params and gp_output.pii_flags else
+                      "missing_tool_params" if task.missing_params else
+                      "unknown_tool" if task.task == "unknown" else
+                      f"track_{task.track.value.lower()}_not_implemented_v0.1")
             logger.info("task %s (%s) escalated: %s", task_id, task.track.value, reason)
             outcome = _TaskOutcome(
                 result=TaskResultForAssembly(
@@ -268,7 +274,7 @@ async def run_pipeline(
                 "all_tasks_escalated",
             )
         )
-        clarifiable_reasons = {"no_supported_sentences", "empty_draft", "tier_a_failed", "unanswerable"}
+        clarifiable_reasons = {"no_supported_sentences", "empty_draft", "tier_a_failed", "unanswerable", "missing_tool_params"}
 
         if dominant_reason in clarifiable_reasons:
             clarified = await _ask_clarification(
