@@ -13,7 +13,6 @@ from app.api.contracts.prompt_versions import (
 from app.application import evaluation_release_gate
 from app.application.prompt_validation import validate_prompt
 from app.api.dependencies import require_tenant_id
-from app.bot_version import get_active_bot_version
 from app.domain.prompt_versions import PromptVersion
 from app.infrastructure.persistence import prompt_store
 from app.infrastructure.persistence.versioning import DraftRevisionConflictError
@@ -32,10 +31,6 @@ def _require_editor(raw: str | None) -> None:
         raise HTTPException(status_code=403, detail="Owner or Admin role is required")
 
 
-async def _bot_id(tenant_id: UUID) -> UUID:
-    return (await get_active_bot_version(tenant_id)).id
-
-
 @router.get("", response_model=list[PromptVersionResponse])
 async def list_prompt_versions(
     x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
@@ -43,7 +38,7 @@ async def list_prompt_versions(
 ) -> list[PromptVersion]:
     _require_editor(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
-    versions = await prompt_store.list_versions(tenant_id, await _bot_id(tenant_id))
+    versions = await prompt_store.list_versions(tenant_id)
     return versions
 
 
@@ -51,7 +46,7 @@ async def list_prompt_versions(
 async def create_prompt_draft(request: CreatePromptVersionRequest, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_id: str | None = Header(default=None, alias="X-User-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")) -> PromptVersion:
     tenant_id = require_tenant_id(x_tenant_id)
     _require_editor(x_user_role)
-    draft = await prompt_store.create_draft(tenant_id, await _bot_id(tenant_id), request.persona, request.instructions, _actor(x_user_id), request.note)
+    draft = await prompt_store.create_draft(tenant_id, None, request.persona, request.instructions, _actor(x_user_id), request.note)
     return draft
 
 
@@ -72,7 +67,7 @@ async def replace_prompt_draft(prompt_version_id: UUID, request: ReplacePromptGu
     _require_editor(x_user_role)
     try:
         updated = await prompt_store.replace_draft(
-            tenant_id, await _bot_id(tenant_id), prompt_version_id,
+            tenant_id, None, prompt_version_id,
             request.persona, request.instructions, request.note, _actor(x_user_id),
         )
     except DraftRevisionConflictError as exc:
@@ -86,8 +81,7 @@ async def replace_prompt_draft(prompt_version_id: UUID, request: ReplacePromptGu
 async def publish_prompt_version(prompt_version_id: UUID, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_id: str | None = Header(default=None, alias="X-User-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")) -> PromptVersion:
     tenant_id = require_tenant_id(x_tenant_id)
     _require_editor(x_user_role)
-    bot_version_id = await _bot_id(tenant_id)
-    draft = await prompt_store.get_version(tenant_id, bot_version_id, prompt_version_id)
+    draft = await prompt_store.get_version(tenant_id, None, prompt_version_id)
     if draft is None or draft.status.value != "DRAFT":
         raise HTTPException(status_code=404, detail="Draft prompt version not found")
     validation = validate_prompt(draft.persona, draft.instructions)
@@ -97,7 +91,7 @@ async def publish_prompt_version(prompt_version_id: UUID, x_tenant_id: str | Non
             "message": "Fix the instruction checks before publishing.",
             "validation": validation,
         })
-    published = await prompt_store.publish(tenant_id, bot_version_id, prompt_version_id, _actor(x_user_id))
+    published = await prompt_store.publish(tenant_id, None, prompt_version_id, _actor(x_user_id))
     if published is None:
         raise HTTPException(status_code=404, detail="Draft prompt version not found")
     return published
@@ -111,13 +105,12 @@ async def get_prompt_release_evidence(
 ) -> dict[str, object]:
     tenant_id = require_tenant_id(x_tenant_id)
     _require_editor(x_user_role)
-    bot_version_id = await _bot_id(tenant_id)
-    version = await prompt_store.get_version(tenant_id, bot_version_id, prompt_version_id)
+    version = await prompt_store.get_version(tenant_id, None, prompt_version_id)
     if version is None:
         raise HTTPException(status_code=404, detail="Prompt version not found")
     evidence = await evaluation_release_gate.status(
         tenant_id,
-        bot_version_id,
+        None,
         candidate_prompt_version_id=prompt_version_id,
     )
     return {
@@ -137,9 +130,8 @@ async def get_prompt_release_evidence(
 async def rollback_to_prompt_version(prompt_version_id: UUID, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_id: str | None = Header(default=None, alias="X-User-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")) -> PromptVersion:
     tenant_id = require_tenant_id(x_tenant_id)
     _require_editor(x_user_role)
-    bot_version_id = await _bot_id(tenant_id)
-    source = await prompt_store.get_version(tenant_id, bot_version_id, prompt_version_id)
+    source = await prompt_store.get_version(tenant_id, None, prompt_version_id)
     if source is None:
         raise HTTPException(status_code=404, detail="Prompt version not found")
-    draft = await prompt_store.create_draft(tenant_id, bot_version_id, source.persona, source.instructions, _actor(x_user_id), f"Rollback draft from v{source.version}", source.id)
+    draft = await prompt_store.create_draft(tenant_id, None, source.persona, source.instructions, _actor(x_user_id), f"Rollback draft from v{source.version}", source.id)
     return draft

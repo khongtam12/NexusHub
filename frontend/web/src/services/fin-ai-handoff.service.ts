@@ -2,7 +2,6 @@ import { apiClient } from "@/services/api";
 
 export interface FinAiHandoffSettings {
   tenant_id: string;
-  bot_version_id: string;
   configured: boolean;
   max_clarification_attempts: number;
   attach_conversation_summary: boolean;

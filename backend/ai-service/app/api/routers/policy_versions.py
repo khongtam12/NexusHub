@@ -11,7 +11,6 @@ from app.api.contracts.policy_versions import (
     PolicySimulationResponse,
 )
 from app.api.dependencies import require_tenant_id
-from app.bot_version import get_active_bot_version
 from app.domain.policy import PolicyVersion
 from app.infrastructure.persistence import policy_store
 from app.infrastructure.persistence.versioning import DraftRevisionConflictError
@@ -31,10 +30,6 @@ def _require_policy_editor(raw_role: str | None) -> None:
         raise HTTPException(status_code=403, detail="Owner or Admin role is required")
 
 
-async def _bot_id(tenant_id: UUID) -> UUID:
-    return (await get_active_bot_version(tenant_id)).id
-
-
 @router.get("", response_model=list[PolicyVersionResponse])
 async def list_policy_versions(
     x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
@@ -42,7 +37,7 @@ async def list_policy_versions(
 ) -> list[PolicyVersion]:
     _require_policy_editor(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
-    versions = await policy_store.list_versions(tenant_id, await _bot_id(tenant_id))
+    versions = await policy_store.list_versions(tenant_id)
     return versions
 
 
@@ -57,7 +52,7 @@ async def create_policy_draft(
     _require_policy_editor(x_user_role)
     draft = await policy_store.create_draft(
         tenant_id,
-        await _bot_id(tenant_id),
+        None,
         [rule.to_domain() for rule in request.rules],
         _actor(x_user_id),
         request.note,
@@ -77,7 +72,7 @@ async def replace_policy_draft(
     try:
         updated = await policy_store.replace_draft(
             tenant_id,
-            await _bot_id(tenant_id),
+            None,
             policy_version_id,
             [rule.to_domain() for rule in request.rules],
             request.note,
@@ -99,7 +94,7 @@ async def publish_policy_version(
 ) -> PolicyVersion:
     tenant_id = require_tenant_id(x_tenant_id)
     _require_policy_editor(x_user_role)
-    published = await policy_store.publish(tenant_id, await _bot_id(tenant_id), policy_version_id, _actor(x_user_id))
+    published = await policy_store.publish(tenant_id, None, policy_version_id, _actor(x_user_id))
     if published is None:
         raise HTTPException(status_code=404, detail="Draft policy version not found")
     return published
@@ -115,7 +110,7 @@ async def simulate_policy_version(
     tenant_id = require_tenant_id(x_tenant_id)
     _require_policy_editor(x_user_role)
     version = await policy_store.get_version(
-        tenant_id, await _bot_id(tenant_id), policy_version_id
+        tenant_id, None, policy_version_id
     )
     if version is None:
         raise HTTPException(status_code=404, detail="Policy version not found")
@@ -133,12 +128,11 @@ async def rollback_to_policy_version(
 ) -> PolicyVersion:
     tenant_id = require_tenant_id(x_tenant_id)
     _require_policy_editor(x_user_role)
-    bot_version_id = await _bot_id(tenant_id)
-    source = await policy_store.get_version(tenant_id, bot_version_id, policy_version_id)
+    source = await policy_store.get_version(tenant_id, None, policy_version_id)
     if source is None:
         raise HTTPException(status_code=404, detail="Policy version not found")
     draft = await policy_store.create_draft(
-        tenant_id, bot_version_id, source.rules, _actor(x_user_id),
+        tenant_id, None, source.rules, _actor(x_user_id),
         note=f"Rollback draft from v{source.version}", rollback_of=source.id,
     )
     return draft

@@ -481,7 +481,7 @@ async def prepare(
         knowledge_sources=knowledge_sources,
     )
     run = GoldenSuiteRun(
-        id=uuid4(), tenant_id=tenant_id, bot_version_id=bot_version_id,
+        id=uuid4(), tenant_id=tenant_id,
         total=len(cases), passed=0, failed=0, errored=0,
         status=GoldenSuiteRunStatus.PENDING,
         snapshot=snapshot,
@@ -539,7 +539,7 @@ async def execute(run: GoldenSuiteRun, cases: list[GoldenCase]) -> GoldenSuiteRu
         tasks = [asyncio.create_task(bounded(case)) for case in remaining_cases]
         for completed_task in asyncio.as_completed(tasks):
             results.append(await completed_task)
-            stored = await test_lab_store.get_suite_run(run.tenant_id, run.bot_version_id, run.id)
+            stored = await test_lab_store.get_suite_run(run.tenant_id, None, run.id)
             if stored and stored.cancel_requested:
                 for task in tasks:
                     task.cancel()

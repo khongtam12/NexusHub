@@ -34,7 +34,6 @@ class RuntimeDeploymentContext(BaseModel):
 
 class DeploymentSettings(BaseModel):
     tenant_id: UUID
-    bot_version_id: UUID
     mode: DeploymentMode = DeploymentMode.OFF
     channel_type_modes: dict[ChannelType, DeploymentMode] = Field(default_factory=dict)
     channel_modes: dict[str, DeploymentMode] = Field(default_factory=dict)

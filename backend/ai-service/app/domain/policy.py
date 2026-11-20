@@ -45,7 +45,6 @@ class PolicyRule(BaseModel):
 class PolicyVersion(BaseModel):
     id: UUID
     tenant_id: UUID
-    bot_version_id: UUID
     version: int
     status: PolicyVersionStatus
     rules: list[PolicyRule]

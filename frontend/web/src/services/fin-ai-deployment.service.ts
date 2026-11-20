@@ -5,7 +5,6 @@ export type FinAiChannel = "WEB_WIDGET" | "FB_MESSENGER" | "TELEGRAM" | "EMAIL";
 
 export interface FinAiDeploymentSettings {
   tenant_id: string;
-  bot_version_id: string;
   mode: ReleaseMode;
   channel_type_modes: Partial<Record<FinAiChannel, ReleaseMode>>;
   channel_modes: Record<string, ReleaseMode>;

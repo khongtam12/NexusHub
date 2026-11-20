@@ -11,6 +11,7 @@ class ReleaseGateResponse(BaseModel):
     code: str
     title: str
     passed: bool
+    blocking: bool = True
     detail: str
     action_tab: str = Field(alias="actionTab")
     evidence: dict[str, Any] = Field(default_factory=dict)

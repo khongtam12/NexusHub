@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from pydantic import BaseModel
 
 from app.domain.policy import PolicyRule
-from app.infrastructure.persistence import bot_version_store, policy_store, prompt_store
+from app.infrastructure.persistence import policy_store, prompt_store
 from seed_data.demo_bot_version import (
     DEMO_POLICY_RULES,
     DEMO_RUNTIME_LIMITS,
@@ -28,6 +28,15 @@ class RuntimeLimits(BaseModel):
     rate_limit_per_tenant_hour: int
 
 
+class RuntimeConfigSnapshot(BaseModel):
+    engine_version: str
+    model_profile_id: str
+    embedding_profile_id: str
+    core_system_prompt_version: str
+    prompt_version_id: UUID | None = None
+    policy_version_id: UUID | None = None
+
+
 class BotVersionConfig(BaseModel):
     id: UUID
     tenant_id: UUID
@@ -37,17 +46,41 @@ class BotVersionConfig(BaseModel):
     prompt_persona: str | None = None
     prompt_instructions: str | None = None
     prompt_version_id: UUID | None = None
+    runtime_snapshot: RuntimeConfigSnapshot | None = None
+
+
+ENGINE_VERSION = "1.0.0"
+
+
+def _build_runtime_snapshot(
+    *,
+    prompt_version_id: UUID | None,
+    policy_version_id: UUID | None,
+) -> RuntimeConfigSnapshot | None:
+    try:
+        from app.application.pipeline.context_compiler import CORE_SYSTEM_PROMPT_VERSION
+        from app.infrastructure.llm.routing import EMBEDDING_PROFILE, ROLE_ROUTES
+        from app.infrastructure.llm.types import Role
+
+        generator_route = ROLE_ROUTES[Role.GENERATOR][0]
+        return RuntimeConfigSnapshot(
+            engine_version=ENGINE_VERSION,
+            model_profile_id=f"{generator_route.provider.value}:{generator_route.model}",
+            embedding_profile_id=EMBEDDING_PROFILE.profile_id,
+            core_system_prompt_version=CORE_SYSTEM_PROMPT_VERSION,
+            prompt_version_id=prompt_version_id,
+            policy_version_id=policy_version_id,
+        )
+    except Exception:
+        return None
+
+def default_bot_version_id(tenant_id: UUID) -> UUID:
+    """Return a deterministic bot identifier unique to the tenant."""
+    return uuid5(NAMESPACE_URL, f"nexushub:fin-ai:{tenant_id}:version:1")
+
 
 async def get_active_bot_version(tenant_id: UUID) -> BotVersionConfig:
-    try:
-        record = await bot_version_store.get_or_create_active(tenant_id)
-        bot_version_id = record.id
-    except Exception:
-        logger.exception(
-            "cannot load bot-version registry; using stable tenant fallback tenant_id=%s",
-            tenant_id,
-        )
-        bot_version_id = bot_version_store.default_bot_version_id(tenant_id)
+    bot_version_id = default_bot_version_id(tenant_id)
 
     policy_rules = DEMO_POLICY_RULES
     policy_version_id = None
@@ -65,6 +98,7 @@ async def get_active_bot_version(tenant_id: UUID) -> BotVersionConfig:
         policy_rules = policy_version.rules
         policy_version_id = policy_version.id
 
+    prompt_version_id = prompt_version.id if prompt_version else None
     return BotVersionConfig(
         id=bot_version_id,
         tenant_id=tenant_id,
@@ -73,5 +107,9 @@ async def get_active_bot_version(tenant_id: UUID) -> BotVersionConfig:
         policy_version_id=policy_version_id,
         prompt_persona=prompt_version.persona if prompt_version else None,
         prompt_instructions=prompt_version.instructions if prompt_version else None,
-        prompt_version_id=prompt_version.id if prompt_version else None,
+        prompt_version_id=prompt_version_id,
+        runtime_snapshot=_build_runtime_snapshot(
+            prompt_version_id=prompt_version_id,
+            policy_version_id=policy_version_id,
+        ),
     )

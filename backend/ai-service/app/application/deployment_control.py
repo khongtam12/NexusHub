@@ -21,13 +21,13 @@ class UnknownChannelIdsError(ValueError):
         super().__init__(f"Unknown channels for tenant: {', '.join(sorted(channel_ids))}")
 
 
-async def get_settings(tenant_id: UUID, bot_version_id: UUID) -> DeploymentSettings:
+async def get_settings(tenant_id: UUID, bot_version_id: UUID | None = None) -> DeploymentSettings:
     return await deployment_store.get(tenant_id, bot_version_id)
 
 
 async def resolve_mode(
     tenant_id: UUID,
-    bot_version_id: UUID,
+    bot_version_id: UUID | None,
     channel_type: ChannelType | str | None,
     channel_id: str | None = None,
 ) -> DeploymentMode:
@@ -67,7 +67,7 @@ async def resolve_context(
 
 async def update_settings(
     tenant_id: UUID,
-    bot_version_id: UUID,
+    bot_version_id: UUID | None,
     mode: DeploymentMode,
     channel_type_modes: dict[ChannelType, DeploymentMode],
     channel_modes: dict[str, DeploymentMode],

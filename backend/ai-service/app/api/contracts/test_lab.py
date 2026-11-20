@@ -171,7 +171,6 @@ class TestLabRunCreatedResponse(BaseModel):
 class TestLabRunRecordResponse(BaseModel):
     id: UUID
     tenant_id: UUID
-    bot_version_id: UUID
     created_by: str
     created_at: datetime
     request: TestLabRunSpec
@@ -185,7 +184,6 @@ class TestLabRunRecordResponse(BaseModel):
 class GoldenCaseResponse(BaseModel):
     id: UUID
     tenant_id: UUID
-    bot_version_id: UUID
     source_run_id: UUID | None = None
     source_trace_id: UUID | None = None
     question: str

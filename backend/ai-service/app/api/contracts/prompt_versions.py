@@ -40,7 +40,6 @@ class ReplacePromptGuidanceRequest(PromptGuidanceRequest):
 class PromptVersionResponse(BaseModel):
     id: UUID
     tenant_id: UUID
-    bot_version_id: UUID
     version: int
     status: PromptVersionStatus
     persona: str

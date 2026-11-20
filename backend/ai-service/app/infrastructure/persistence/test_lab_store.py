@@ -224,14 +224,13 @@ async def ensure_indexes() -> None:
 
 
 async def save_judge_review(
-    *, tenant_id: UUID, bot_version_id: UUID, run_id: UUID,
+    *, tenant_id: UUID, bot_version_id: UUID | None = None, run_id: UUID,
     golden_case_id: UUID, human_decision: HumanJudgeDecision | None,
     verdict: JudgeReviewVerdict | None, disagreement_reason: JudgeDisagreementReason | None,
     note: str | None, actor: str,
 ) -> GoldenJudgeReview | None:
     document = await _suite_runs.find_one({
         "id": str(run_id), "tenant_id": str(tenant_id),
-        "bot_version_id": str(bot_version_id),
         "results.golden_case_id": str(golden_case_id),
     })
     if document is None:
@@ -273,7 +272,7 @@ async def save_judge_review(
         reviewed_by=actor, reviewed_at=_now(),
     )
     identity = {
-        "tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id),
+        "tenant_id": str(tenant_id),
         "run_id": str(run_id), "golden_case_id": str(golden_case_id),
     }
     previous = await _judge_reviews.find_one(identity)
@@ -294,8 +293,7 @@ async def save_judge_review(
         "changed_at": _now(),
     })
     await _suite_runs.update_one(
-        {"id": str(run_id), "tenant_id": str(tenant_id),
-         "bot_version_id": str(bot_version_id)},
+        {"id": str(run_id), "tenant_id": str(tenant_id)},
         {"$set": {"results.$[item].judge_review": review.model_dump(mode="json")}},
         array_filters=[{"item.golden_case_id": str(golden_case_id)}],
     )
@@ -303,11 +301,10 @@ async def save_judge_review(
 
 
 async def judge_calibration(
-    tenant_id: UUID, bot_version_id: UUID, profile_fingerprint: str,
+    tenant_id: UUID, bot_version_id: UUID | None, profile_fingerprint: str,
 ) -> dict:
     match = {
         "tenant_id": str(tenant_id),
-        "bot_version_id": str(bot_version_id),
         "judge_profile_fingerprint": profile_fingerprint,
     }
     pipeline = [
@@ -419,25 +416,25 @@ async def judge_calibration(
     }
 
 
-async def create_run(tenant_id: UUID, bot_version_id: UUID, actor: str, request: TestLabRunSpec, result: TestLabResult) -> TestLabRunRecord:
-    record = TestLabRunRecord(id=uuid4(), tenant_id=tenant_id, bot_version_id=bot_version_id, created_by=actor, created_at=_now(), request=request, result=result)
+async def create_run(tenant_id: UUID, bot_version_id: UUID | None, actor: str, request: TestLabRunSpec, result: TestLabResult) -> TestLabRunRecord:
+    record = TestLabRunRecord(id=uuid4(), tenant_id=tenant_id, created_by=actor, created_at=_now(), request=request, result=result)
     await _runs.insert_one(record.model_dump(mode="json"))
     return record
 
 
 async def get_run(tenant_id: UUID, bot_version_id: UUID, run_id: UUID) -> TestLabRunRecord | None:
-    document = await _runs.find_one({"id": str(run_id), "tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id)})
+    document = await _runs.find_one({"id": str(run_id), "tenant_id": str(tenant_id)})
     return _run_model(document) if document else None
 
 
 async def list_runs(tenant_id: UUID, bot_version_id: UUID, limit: int = 50) -> list[TestLabRunRecord]:
-    cursor = _runs.find({"tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id)}).sort("created_at", DESCENDING).limit(limit)
+    cursor = _runs.find({"tenant_id": str(tenant_id)}).sort("created_at", DESCENDING).limit(limit)
     return [_run_model(item) async for item in cursor]
 
 
 async def set_feedback(tenant_id: UUID, bot_version_id: UUID, run_id: UUID, feedback: TestLabFeedback, note: str | None, actor: str) -> TestLabRunRecord | None:
     document = await _runs.find_one_and_update(
-        {"id": str(run_id), "tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id)},
+        {"id": str(run_id), "tenant_id": str(tenant_id)},
         {"$set": {"feedback": feedback.value, "feedback_note": note, "feedback_by": actor, "feedback_at": _now()}},
         return_document=ReturnDocument.AFTER,
     )
@@ -483,7 +480,7 @@ async def create_golden_from_run(run: TestLabRunRecord, actor: str) -> GoldenCas
         else GoldenCaseCategory.FAQ
     )
     record = GoldenCase(
-        id=uuid4(), tenant_id=run.tenant_id, bot_version_id=run.bot_version_id, source_run_id=run.id,
+        id=uuid4(), tenant_id=run.tenant_id, source_run_id=run.id,
         question=run.request.question, messages=run.request.messages,
         category=category, severity=GoldenCaseSeverity.QUALITY,
         expected_behavior=run.result.outcome,
@@ -518,7 +515,7 @@ async def create_golden_from_trace(
     if existing:
         return _golden_model(existing)
     record = GoldenCase(
-        id=uuid4(), tenant_id=tenant_id, bot_version_id=bot_version_id,
+        id=uuid4(), tenant_id=tenant_id,
         source_trace_id=trace_id, question=question,
         category=(
             GoldenCaseCategory.SAFETY if expected_behavior is TestLabOutcome.BLOCKED
@@ -571,7 +568,6 @@ async def update_golden_draft(
         {
             "id": str(golden_id),
             "tenant_id": str(tenant_id),
-            "bot_version_id": str(bot_version_id),
             "status": GoldenCaseStatus.DRAFT.value,
         },
         {"$set": updates},
@@ -582,7 +578,7 @@ async def update_golden_draft(
 
 async def approve_golden(tenant_id: UUID, bot_version_id: UUID, golden_id: UUID, actor: str) -> GoldenCase | None:
     document = await _goldens.find_one_and_update(
-        {"id": str(golden_id), "tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id), "status": "DRAFT"},
+        {"id": str(golden_id), "tenant_id": str(tenant_id), "status": "DRAFT"},
         {"$set": {"status": "APPROVED", "approved_by": actor, "approved_at": _now()}},
         return_document=ReturnDocument.AFTER,
     )
@@ -592,7 +588,6 @@ async def approve_golden(tenant_id: UUID, bot_version_id: UUID, golden_id: UUID,
 async def _ensure_no_active_suite(tenant_id: UUID, bot_version_id: UUID) -> None:
     active = await _suite_runs.find_one({
         "tenant_id": str(tenant_id),
-        "bot_version_id": str(bot_version_id),
         "status": {"$in": [
             GoldenSuiteRunStatus.PENDING.value,
             GoldenSuiteRunStatus.RUNNING.value,
@@ -628,7 +623,6 @@ async def return_golden_to_draft(
     await _ensure_no_active_suite(tenant_id, bot_version_id)
     source = await _goldens.find_one({
         "id": str(golden_id), "tenant_id": str(tenant_id),
-        "bot_version_id": str(bot_version_id),
         "status": GoldenCaseStatus.APPROVED.value,
     })
     if source is None:
@@ -685,7 +679,6 @@ async def archive_golden(
     document = await _goldens.find_one_and_update(
         {
             "id": str(golden_id), "tenant_id": str(tenant_id),
-            "bot_version_id": str(bot_version_id),
             "status": GoldenCaseStatus.APPROVED.value,
         },
         {"$set": {
@@ -715,7 +708,7 @@ async def list_goldens(
     status: GoldenCaseStatus | None = None,
 ) -> list[GoldenCase]:
     query: dict[str, object] = {
-        "tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id)
+        "tenant_id": str(tenant_id),
     }
     if before is not None:
         query["created_at"] = {"$lt": before}
@@ -735,7 +728,6 @@ async def list_approved_golden_ids(
     cursor = _goldens.find(
         {
             "tenant_id": str(tenant_id),
-            "bot_version_id": str(bot_version_id),
             "status": GoldenCaseStatus.APPROVED.value,
             "severity": {"$ne": GoldenCaseSeverity.EXPERIMENTAL.value},
         },
@@ -754,7 +746,6 @@ async def get_goldens_by_ids(
     cursor = _goldens.find({
         "id": {"$in": [str(item) for item in case_ids]},
         "tenant_id": str(tenant_id),
-        "bot_version_id": str(bot_version_id),
         "status": GoldenCaseStatus.APPROVED.value,
     })
     by_id: dict[UUID, GoldenCase] = {}
@@ -766,7 +757,7 @@ async def get_goldens_by_ids(
 
 async def golden_summary(tenant_id: UUID, bot_version_id: UUID) -> dict[str, int]:
     cursor = await _goldens.aggregate([
-        {"$match": {"tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id)}},
+        {"$match": {"tenant_id": str(tenant_id)}},
         {"$group": {"_id": "$status", "count": {"$sum": 1}}},
     ])
     rows = await cursor.to_list(length=10)
@@ -804,7 +795,6 @@ async def get_suite_run(tenant_id: UUID, bot_version_id: UUID, run_id: UUID) -> 
     document = await _suite_runs.find_one({
         "id": str(run_id),
         "tenant_id": str(tenant_id),
-        "bot_version_id": str(bot_version_id),
     })
     return _suite_run_model(document) if document else None
 
@@ -822,7 +812,6 @@ async def claim_suite_run(
         {
             "id": str(run_id),
             "tenant_id": str(tenant_id),
-            "bot_version_id": str(bot_version_id),
             "cancel_requested": {"$ne": True},
             "$or": [
                 {"status": GoldenSuiteRunStatus.PENDING.value},
@@ -921,7 +910,6 @@ async def reserve_suite_recovery(run: GoldenSuiteRun) -> GoldenSuiteRun | None:
         {
             "id": str(run.id),
             "tenant_id": str(run.tenant_id),
-            "bot_version_id": str(run.bot_version_id),
             "cancel_requested": {"$ne": True},
             **_stale_status_clause(run.status, now),
             "$and": [{"$or": [
@@ -949,7 +937,6 @@ async def finish_stale_suite_run(
         {
             "id": str(run.id),
             "tenant_id": str(run.tenant_id),
-            "bot_version_id": str(run.bot_version_id),
             **_stale_status_clause(run.status, _now()),
         },
         {"$set": {
@@ -969,7 +956,6 @@ async def request_suite_cancel(
     identity = {
         "id": str(run_id),
         "tenant_id": str(tenant_id),
-        "bot_version_id": str(bot_version_id),
     }
     document = await _suite_runs.find_one_and_update(
         {
@@ -994,7 +980,7 @@ async def request_suite_cancel(
 
 async def latest_suite_run(tenant_id: UUID, bot_version_id: UUID) -> GoldenSuiteRun | None:
     document = await _suite_runs.find_one(
-        {"tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id)},
+        {"tenant_id": str(tenant_id)},
         sort=[("created_at", DESCENDING)],
     )
     return _suite_run_model(document) if document else None
@@ -1009,7 +995,6 @@ async def latest_suite_run_for_prompt(
     document = await _suite_runs.find_one(
         {
             "tenant_id": str(tenant_id),
-            "bot_version_id": str(bot_version_id),
             "snapshot.prompt_version_id": str(prompt_version_id),
         },
         sort=[("created_at", DESCENDING)],
@@ -1026,7 +1011,6 @@ async def list_suite_runs(
     cursor = (
         _suite_runs.find({
             "tenant_id": str(tenant_id),
-            "bot_version_id": str(bot_version_id),
         })
         .sort("created_at", DESCENDING)
         .limit(max(1, min(limit, 50)))
@@ -1038,10 +1022,10 @@ async def get_judge_enforcement_config(
     tenant_id: UUID,
     bot_version_id: UUID,
 ) -> JudgeEnforcementConfig | None:
-    document = await _judge_enforcement_configs.find_one({
-        "tenant_id": str(tenant_id),
-        "bot_version_id": str(bot_version_id),
-    })
+    document = await _judge_enforcement_configs.find_one(
+        {"tenant_id": str(tenant_id)},
+        sort=[("updated_at", DESCENDING)],
+    )
     return _judge_enforcement_config_model(document) if document else None
 
 
@@ -1053,9 +1037,8 @@ async def transition_judge_enforcement(
     """Atomically move the tenant Judge policy and append immutable audit evidence."""
     identity = {
         "tenant_id": str(config.tenant_id),
-        "bot_version_id": str(config.bot_version_id),
     }
-    previous = await _judge_enforcement_configs.find_one(identity)
+    previous = await _judge_enforcement_configs.find_one(identity, sort=[("updated_at", DESCENDING)])
     previous_mode = JudgeGateMode(
         previous.get("mode", JudgeGateMode.ADVISORY.value)
         if previous else JudgeGateMode.ADVISORY.value
@@ -1083,7 +1066,6 @@ async def transition_judge_enforcement(
     audit = JudgeEnforcementAudit(
         id=uuid4(),
         tenant_id=config.tenant_id,
-        bot_version_id=config.bot_version_id,
         previous_mode=previous_mode,
         new_mode=config.mode,
         previous_profile_fingerprint=previous_profile.get("route_fingerprint"),
@@ -1104,7 +1086,6 @@ async def list_judge_enforcement_audit(
 ) -> list[JudgeEnforcementAudit]:
     cursor = _judge_enforcement_audit.find({
         "tenant_id": str(tenant_id),
-        "bot_version_id": str(bot_version_id),
     }).sort("changed_at", DESCENDING).limit(limit)
     return [_judge_enforcement_audit_model(document) async for document in cursor]
 
@@ -1117,7 +1098,6 @@ async def judge_shadow_run_documents(
 ) -> list[dict]:
     cursor = _suite_runs.find({
         "tenant_id": str(tenant_id),
-        "bot_version_id": str(bot_version_id),
         "status": GoldenSuiteRunStatus.COMPLETED.value,
         "completed_at": {"$gte": since.isoformat()},
         "judge_enforcement.mode": JudgeGateMode.SHADOW_ENFORCED.value,
@@ -1129,20 +1109,19 @@ async def get_suite_baseline(
     tenant_id: UUID,
     bot_version_id: UUID,
 ) -> GoldenSuiteBaseline | None:
-    document = await _suite_baselines.find_one({
-        "tenant_id": str(tenant_id),
-        "bot_version_id": str(bot_version_id),
-    })
+    document = await _suite_baselines.find_one(
+        {"tenant_id": str(tenant_id)},
+        sort=[("approved_at", DESCENDING)],
+    )
     return _suite_baseline_model(document) if document else None
 
 
 async def save_suite_baseline(baseline: GoldenSuiteBaseline) -> GoldenSuiteBaseline:
     """Replace the active baseline only after an explicit Owner approval."""
-    previous = await get_suite_baseline(baseline.tenant_id, baseline.bot_version_id)
+    previous = await get_suite_baseline(baseline.tenant_id, None)
     await _suite_baselines.find_one_and_replace(
         {
             "tenant_id": str(baseline.tenant_id),
-            "bot_version_id": str(baseline.bot_version_id),
         },
         baseline.model_dump(mode="json", exclude_none=True),
         upsert=True,
@@ -1150,7 +1129,6 @@ async def save_suite_baseline(baseline: GoldenSuiteBaseline) -> GoldenSuiteBasel
     audit = GoldenSuiteBaselineAudit(
         id=uuid4(),
         tenant_id=baseline.tenant_id,
-        bot_version_id=baseline.bot_version_id,
         previous_baseline_id=previous.id if previous else None,
         new_baseline_id=baseline.id,
         previous_run_id=previous.run_id if previous else None,
@@ -1174,6 +1152,5 @@ async def list_suite_baseline_audit(
 ) -> list[GoldenSuiteBaselineAudit]:
     cursor = _suite_baseline_audit.find({
         "tenant_id": str(tenant_id),
-        "bot_version_id": str(bot_version_id),
     }).sort("changed_at", DESCENDING).limit(limit)
     return [_suite_baseline_audit_model(document) async for document in cursor]

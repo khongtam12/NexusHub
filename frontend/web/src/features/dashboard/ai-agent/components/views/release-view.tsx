@@ -85,6 +85,8 @@ export function ReleaseView({
 
   const customOverrideCount = Object.keys(channelModes).length;
   const releaseReady = preflight?.ready ?? false;
+  const isBlockingGate = (gate: FinAiReleasePreflight["gates"][number]) =>
+    gate.blocking !== false && gate.code !== "EVALUATION_PASSED";
 
   const handleSelectMode = (targetMode: ReleaseMode) => {
     if (disabled || targetMode === releaseMode) return;
@@ -104,8 +106,10 @@ export function ReleaseView({
 
   const confirmLiveRelease = () => {
     setIsLiveGateModalOpen(false);
-    const firstFailedGate = preflight?.gates.find((gate) => !gate.passed);
-    onOpenGate(firstFailedGate?.actionTab ?? "test");
+    const firstFailedGate =
+      preflight?.gates.find((gate) => !gate.passed && isBlockingGate(gate)) ??
+      preflight?.gates.find((gate) => !gate.passed);
+    onOpenGate(firstFailedGate?.actionTab ?? "knowledge");
   };
 
   const confirmEmergencyHalt = () => {
@@ -229,12 +233,17 @@ export function ReleaseView({
       <ConfirmationModal
         open={isLiveGateModalOpen}
         type="warning"
-        title="Some checks need attention before Live"
+        title="Some required checks need attention before Live"
         description={
+          preflight?.gates
+            .filter((gate) => !gate.passed && isBlockingGate(gate))
+            .map((gate) => gate.detail)
+            .join(" ") ||
           preflight?.gates
             .filter((gate) => !gate.passed)
             .map((gate) => gate.detail)
-            .join(" ") || "Go-live checks could not be completed right now."
+            .join(" ") ||
+          "Go-live checks could not be completed right now."
         }
         extraContent={
           <div className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/20 p-3 rounded-lg leading-relaxed">
