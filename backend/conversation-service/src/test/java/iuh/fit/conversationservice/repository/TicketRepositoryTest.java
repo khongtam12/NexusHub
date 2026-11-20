@@ -67,12 +67,14 @@ class TicketRepositoryTest {
     }
 
     private Ticket ticket(String tenant, String conversationId, long number, String typeId) {
+        entityManager.createNativeQuery("insert into conversations(id,tenant_id,unread_count,version) values (:id,:tenant,0,0) on conflict (id) do nothing")
+                .setParameter("id", conversationId).setParameter("tenant", tenant).executeUpdate();
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("f_1", "A");
         values.put("f_2", 12.5);
         values.put("f_3", true);
         Instant now = Instant.parse("2026-11-02T03:00:00Z");
-        return Ticket.builder().tenantId(tenant).conversationId(conversationId).number(number).typeId(typeId)
+        return Ticket.builder().tenantId(tenant).conversation(entityManager.getReference(Conversation.class, conversationId)).number(number).type(entityManager.getReference(TicketType.class, typeId))
                 .title("Hoàn tiền").status(TicketStatus.SUBMITTED).fieldValues(values)
                 .source(TicketSource.AGENT).createdAt(now).updatedAt(now).build();
     }
@@ -139,7 +141,7 @@ class TicketRepositoryTest {
             t.setUpdatedAt(base.plusSeconds(60L * (Integer) row[4]));
             ticketRepository.save(t);
         }
-        ticketRepository.save(ticket("t-2", "c-other-tenant", 1, refund.getId()));
+        ticketRepository.save(ticket("t-2", "c-other-tenant", 1, type("t-2", "Refund").getId()));
         entityManager.flush();
 
         List<TicketStatus> open = List.of(TicketStatus.SUBMITTED, TicketStatus.IN_PROGRESS, TicketStatus.WAITING_ON_CUSTOMER);

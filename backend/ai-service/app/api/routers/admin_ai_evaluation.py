@@ -16,7 +16,6 @@ from app.api.contracts.test_lab import (
     JudgeEnforcementReadinessResponse,
 )
 from app.application import independent_judge, judge_enforcement
-from app.bot_version import get_active_bot_version
 from app.infrastructure.persistence import test_lab_store
 
 
@@ -40,10 +39,6 @@ def _actor(user_id: str | None) -> str:
     return user_id.strip()
 
 
-async def _bot_id(tenant_id: UUID) -> UUID:
-    return (await get_active_bot_version(tenant_id)).id
-
-
 @router.get("/judge-calibration", response_model=JudgeCalibrationResponse)
 async def get_judge_calibration(
     tenant_id: UUID = Query(alias="tenantId"),
@@ -54,7 +49,7 @@ async def get_judge_calibration(
     current_profile = independent_judge.configured_profile()
     result = await test_lab_store.judge_calibration(
         tenant_id,
-        await _bot_id(tenant_id),
+        None,
         profile_fingerprint or current_profile.route_fingerprint,
     )
     if result.get("profile") is None and profile_fingerprint is None:
@@ -68,7 +63,7 @@ async def get_judge_enforcement(
     x_system_role: str | None = Header(default=None, alias="X-System-Role"),
 ):
     _require_system_admin(x_system_role)
-    state = await judge_enforcement.readiness(tenant_id, await _bot_id(tenant_id))
+    state = await judge_enforcement.readiness(tenant_id, None)
     return JudgeEnforcementReadinessResponse.model_validate(state.model_dump())
 
 
@@ -83,7 +78,7 @@ async def list_judge_enforcement_audit(
 ):
     _require_system_admin(x_system_role)
     items = await test_lab_store.list_judge_enforcement_audit(
-        tenant_id, await _bot_id(tenant_id), limit=limit,
+        tenant_id, None, limit=limit,
     )
     return [
         JudgeEnforcementAuditResponse.model_validate(item.model_dump())
@@ -104,7 +99,7 @@ async def promote_judge_enforcement(
     try:
         state = await judge_enforcement.promote(
             tenant_id,
-            await _bot_id(tenant_id),
+            None,
             target_mode=request.target_mode,
             actor=_actor(x_user_id),
             reason=request.reason.strip(),
@@ -126,7 +121,7 @@ async def rollback_judge_enforcement(
     try:
         state = await judge_enforcement.rollback(
             tenant_id,
-            await _bot_id(tenant_id),
+            None,
             actor=_actor(x_user_id),
             reason=request.reason.strip(),
         )

@@ -14,6 +14,7 @@ import java.util.List;
 
 public interface ConversationSlaTargetRepository extends JpaRepository<ConversationSlaTarget, String> {
 
+    @Query("select t from ConversationSlaTarget t where t.sla.conversationId = ?1 order by t.startedAt")
     List<ConversationSlaTarget> findByConversationIdOrderByStartedAtAsc(String conversationId);
 
     /** Mục tiêu đang chạy đã quá hạn, cũ nhất trước (job đánh dấu trễ hạn xử lý theo lô). */
@@ -23,7 +24,7 @@ public interface ConversationSlaTargetRepository extends JpaRepository<Conversat
     /** Mục tiêu chưa kết thúc (đang chạy, hoặc đã trễ nhưng chưa hoàn thành) của nhiều hội thoại. */
     @Query("""
             select t from ConversationSlaTarget t
-            where t.conversationId in :conversationIds and t.completedAt is null
+            where t.sla.conversationId in :conversationIds and t.completedAt is null
               and t.status in (iuh.fit.conversationservice.model.SlaTargetStatus.ACTIVE,
                                iuh.fit.conversationservice.model.SlaTargetStatus.BREACHED)
             """)
@@ -34,18 +35,18 @@ public interface ConversationSlaTargetRepository extends JpaRepository<Conversat
      * sắp theo hạn sớm nhất. Dùng cho view SLA Warning.
      */
     @Query(value = """
-            select t.conversationId from ConversationSlaTarget t, Conversation c
-            where c.id = t.conversationId and t.tenantId = :tenantId
+            select t.sla.conversationId from ConversationSlaTarget t, Conversation c
+            where c.id = t.sla.conversationId and t.tenantId = :tenantId
               and c.status <> iuh.fit.conversationservice.model.ConversationStatus.RESOLVED
               and t.completedAt is null
               and (t.status = iuh.fit.conversationservice.model.SlaTargetStatus.BREACHED
                    or (t.status = iuh.fit.conversationservice.model.SlaTargetStatus.ACTIVE and t.warnAt <= :now))
-            group by t.conversationId
+            group by t.sla.conversationId
             order by min(t.dueAt) asc
             """,
             countQuery = """
-            select count(distinct t.conversationId) from ConversationSlaTarget t, Conversation c
-            where c.id = t.conversationId and t.tenantId = :tenantId
+            select count(distinct t.sla.conversationId) from ConversationSlaTarget t, Conversation c
+            where c.id = t.sla.conversationId and t.tenantId = :tenantId
               and c.status <> iuh.fit.conversationservice.model.ConversationStatus.RESOLVED
               and t.completedAt is null
               and (t.status = iuh.fit.conversationservice.model.SlaTargetStatus.BREACHED

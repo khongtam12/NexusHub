@@ -162,7 +162,7 @@ public class TicketService {
             throw new AppException(ErrorCode.TICKET_TYPE_INACTIVE);
         }
         ticket.setFieldValues(fieldValidator.mapValues(current.getFields(), ticket.getFieldValues(), target.getFields()));
-        ticket.setTypeId(target.getId());
+        ticket.setType(target);
         ticket.setUpdatedAt(clock.instant());
         ticketRepository.save(ticket);
         presenter.publish(ticket);
@@ -179,9 +179,9 @@ public class TicketService {
         Instant now = clock.instant();
         Ticket ticket = Ticket.builder()
                 .tenantId(conversation.getTenantId())
-                .conversationId(conversation.getId())
+                .conversation(conversation)
                 .number(counterRepository.nextNumber(conversation.getTenantId()))
-                .typeId(type.getId())
+                .type(type)
                 .title(title)
                 .description(description)
                 .priority(priority)

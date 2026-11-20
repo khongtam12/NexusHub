@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bot, FlaskConical, Play, X } from "lucide-react";
+import { Bot, MessageSquareText, Play, X } from "lucide-react";
 import { toast } from "sonner";
 import { usePermissions } from "@/hooks/use-permissions";
 import { ApiError } from "@/services/api";
@@ -245,11 +245,11 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
         if (["COMPLETED", "FAILED", "CANCELLED"].includes(updated.status)) {
           setGoldenSummary(await finAiTestLabService.goldenSummary(candidatePromptId || undefined));
           if (updated.status === "COMPLETED" && updated.gate.passed) {
-            toast.success("Evaluation suite passed release quality gates.");
+            toast.success("All saved questions passed.");
           } else if (updated.status === "CANCELLED") {
-            toast.info("Evaluation suite cancelled.");
+            toast.info("Test run cancelled.");
           } else {
-            toast.warning("Evaluation suite has cases that require review.");
+            toast.warning("Test run finished. Some answers need review.");
           }
         }
       } catch {
@@ -732,10 +732,10 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
                   </>
                 ) : !result ? (
                   <div className="mx-auto mt-20 max-w-sm text-center">
-                    <FlaskConical className="mx-auto h-8 w-8 text-[#DCE6F2]" />
-                    <h2 className="mt-3 text-sm font-semibold text-[#F5F6F8]">New Conversation</h2>
+                    <MessageSquareText className="mx-auto h-7 w-7 text-[#8B93A1]" />
+                    <h2 className="mt-3 text-sm font-semibold text-[#F5F6F8]">Try a customer question</h2>
                     <p className="mt-1 text-xs leading-relaxed text-[#8B93A1]">
-                      Enter a question customers commonly ask. This preview never sends a message to a customer.
+                      Ask a question your customers commonly send. This preview never sends a message to a real customer.
                     </p>
                   </div>
                 ) : null}

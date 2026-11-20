@@ -55,6 +55,7 @@ class MacroServiceTest {
 
     @BeforeEach
     void setUp() {
+        when(teamInboxRepository.getReferenceById(org.mockito.ArgumentMatchers.anyString())).thenAnswer(inv -> new TeamInbox(inv.<String>getArgument(0)));
         when(teamInboxRepository.findByTenantIdAndIsArchivedFalse(TENANT))
                 .thenReturn(List.of(inbox(INBOX_A), inbox(INBOX_B)));
         when(macroRepository.save(any(Macro.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -394,7 +395,7 @@ class MacroServiceTest {
                 .body("body")
                 .visibility(visibility)
                 .ownerId(ownerId)
-                .inboxIds(new LinkedHashSet<>(inboxIds))
+                .inboxes(new LinkedHashSet<>(inboxIds.stream().map(TeamInbox::new).toList()))
                 .build();
     }
 

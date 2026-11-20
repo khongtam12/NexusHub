@@ -61,7 +61,7 @@ class SlaControllersTest {
 
         mvc.perform(get("/api/v1/sla-policies/nope").header("X-Tenant-Id", "t-1"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.status").value(ErrorCode.SLA_POLICY_NOT_FOUND.getCode()));
+                .andExpect(jsonPath("$.code").value(ErrorCode.SLA_POLICY_NOT_FOUND.name()));
     }
 
     @Test

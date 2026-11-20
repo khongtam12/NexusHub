@@ -51,11 +51,17 @@ public class SlaPolicy {
     @Builder.Default
     private boolean active = true;
 
-    @ElementCollection(fetch = FetchType.LAZY)
-    @CollectionTable(name = "sla_policy_team_inboxes", joinColumns = @JoinColumn(name = "policy_id"))
-    @Column(name = "inbox_id", nullable = false, length = 36)
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "sla_policy_team_inboxes", joinColumns = @JoinColumn(name = "policy_id"),
+            inverseJoinColumns = @JoinColumn(name = "inbox_id", nullable = false),
+            inverseForeignKey = @ForeignKey(name = "fk_sla_policy_team_inboxes_inbox"))
     @Builder.Default
-    private Set<String> inboxIds = new LinkedHashSet<>();
+    private Set<TeamInbox> inboxes = new LinkedHashSet<>();
+
+    public Set<String> getInboxIds() {
+        return inboxes.stream().map(TeamInbox::getId)
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+    }
 
     @Column(name = "created_by")
     private String createdBy;

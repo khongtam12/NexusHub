@@ -101,7 +101,7 @@ class MacroControllerTest {
                         .header("X-Tenant-Id", "t-1")
                         .header("X-User-Id", "u-1"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.status").value(ErrorCode.MACRO_NOT_FOUND.getCode()));
+                .andExpect(jsonPath("$.code").value(ErrorCode.MACRO_NOT_FOUND.name()));
     }
 
     @Test

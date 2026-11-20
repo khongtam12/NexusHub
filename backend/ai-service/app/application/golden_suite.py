@@ -417,7 +417,7 @@ def _run_integrity_error(run: GoldenSuiteRun) -> str | None:
 
 async def prepare(
     tenant_id: UUID,
-    bot_version_id: UUID,
+    bot_version_id: UUID | None,
     actor: str,
     *,
     prompt_version_id: UUID | None = None,
@@ -435,7 +435,7 @@ async def prepare(
     if len(cases) > MAX_SUITE_CASES:
         raise ValueError(f"Golden suite exceeds the {MAX_SUITE_CASES}-case limit")
     bot = await get_active_bot_version(tenant_id)
-    if bot.id != bot_version_id:
+    if bot_version_id is not None and bot.id != bot_version_id:
         raise ValueError("Active bot version changed while preparing the Golden suite")
     selected_prompt_id = prompt_version_id or bot.prompt_version_id
     selected_policy_id = policy_version_id or bot.policy_version_id
@@ -481,7 +481,7 @@ async def prepare(
         knowledge_sources=knowledge_sources,
     )
     run = GoldenSuiteRun(
-        id=uuid4(), tenant_id=tenant_id, bot_version_id=bot_version_id,
+        id=uuid4(), tenant_id=tenant_id,
         total=len(cases), passed=0, failed=0, errored=0,
         status=GoldenSuiteRunStatus.PENDING,
         snapshot=snapshot,
@@ -539,7 +539,7 @@ async def execute(run: GoldenSuiteRun, cases: list[GoldenCase]) -> GoldenSuiteRu
         tasks = [asyncio.create_task(bounded(case)) for case in remaining_cases]
         for completed_task in asyncio.as_completed(tasks):
             results.append(await completed_task)
-            stored = await test_lab_store.get_suite_run(run.tenant_id, run.bot_version_id, run.id)
+            stored = await test_lab_store.get_suite_run(run.tenant_id, None, run.id)
             if stored and stored.cancel_requested:
                 for task in tasks:
                     task.cancel()

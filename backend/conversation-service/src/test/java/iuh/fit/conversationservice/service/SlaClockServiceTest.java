@@ -49,6 +49,7 @@ class SlaClockServiceTest {
         when(slaRepository.findById(anyString())).thenAnswer(inv -> Optional.ofNullable(slas.get(inv.<String>getArgument(0))));
         when(slaRepository.save(any())).thenAnswer(inv -> {
             ConversationSla sla = inv.getArgument(0);
+            if (sla.getConversationId() == null) sla.setConversationId(sla.getConversation().getId());
             slas.put(sla.getConversationId(), sla);
             return sla;
         });
@@ -96,7 +97,7 @@ class SlaClockServiceTest {
         SlaPolicy policy = SlaPolicy.builder().id(id).tenantId(TENANT).name("Policy " + id)
                 .firstResponseMinutes(frt).nextResponseMinutes(nrt).resolutionMinutes(ttr)
                 .defaultPolicy(isDefault).active(true)
-                .inboxIds(new LinkedHashSet<>(List.of(inboxIds))).build();
+                .inboxes(new LinkedHashSet<>(List.of(inboxIds).stream().map(TeamInbox::new).toList())).build();
         policies.add(policy);
         return policy;
     }

@@ -5,6 +5,7 @@ export interface FinAiReleaseGate {
   code: string;
   title: string;
   passed: boolean;
+  blocking?: boolean;
   detail: string;
   actionTab: AgentTab;
   evidence: Record<string, unknown>;

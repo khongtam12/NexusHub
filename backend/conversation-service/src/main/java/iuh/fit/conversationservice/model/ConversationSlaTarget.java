@@ -27,8 +27,14 @@ public class ConversationSlaTarget {
     @Column(name = "tenant_id", nullable = false)
     private String tenantId;
 
-    @Column(name = "conversation_id", nullable = false, length = 36)
-    private String conversationId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "conversation_id", nullable = false,
+            foreignKey = @ForeignKey(name = "fk_conversationslatarget_conversation_id"))
+    private ConversationSla sla;
+
+    public String getConversationId() {
+        return sla == null ? null : sla.getConversationId();
+    }
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

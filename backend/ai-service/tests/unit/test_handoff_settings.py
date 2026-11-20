@@ -14,20 +14,19 @@ from app.infrastructure.http import process_event_gateway
 
 @pytest.mark.asyncio
 async def test_owner_can_save_handoff_settings(monkeypatch):
-    tenant_id, bot_id = uuid4(), uuid4()
+    tenant_id = uuid4()
 
-    async def ids(_raw): return tenant_id, bot_id
     async def update(*args, **kwargs):
+        assert args[0] == tenant_id
         assert args[2] == 1
         assert args[3] is False
         assert args[4] == "owner-1"
         assert kwargs["customer_message_enabled"] is True
         return HandoffSettings(
-            tenant_id=tenant_id, bot_version_id=bot_id, configured=True,
+            tenant_id=tenant_id, configured=True,
             max_clarification_attempts=1, attach_conversation_summary=False,
         )
 
-    monkeypatch.setattr(handoff, "_ids", ids)
     monkeypatch.setattr(handoff.handoff_store, "update", update)
 
     result = await handoff.update_handoff_settings(

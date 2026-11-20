@@ -18,26 +18,35 @@ from app.infrastructure.persistence import knowledge_generation_store, test_lab_
 
 QUALITY_MIN_PASS_RATE = 0.9
 
-_SNAPSHOT_FIELDS: tuple[tuple[str, str], ...] = (
+_TENANT_SNAPSHOT_FIELDS: tuple[tuple[str, str], ...] = (
     ("prompt_version_id", "Instructions"),
     ("policy_version_id", "Policies"),
     ("knowledge_generation_id", "Knowledge"),
+)
+
+_PLATFORM_SNAPSHOT_FIELDS: tuple[tuple[str, str], ...] = (
     ("embedding_profile_id", "Embedding settings"),
     ("model_profile_id", "AI model"),
     ("system_prompt_version", "System prompt"),
+)
+
+_SNAPSHOT_FIELDS: tuple[tuple[str, str], ...] = (
+    *_TENANT_SNAPSHOT_FIELDS,
+    *_PLATFORM_SNAPSHOT_FIELDS,
 )
 
 
 def _snapshot_changes(
     evaluated: GoldenSuiteSnapshot | None,
     active: GoldenSuiteSnapshot,
+    fields: tuple[tuple[str, str], ...] = _SNAPSHOT_FIELDS,
 ) -> list[str]:
     """Return release-affecting changes, ignoring display-only source titles."""
     if evaluated is None:
         return ["Evaluation snapshot"]
     return [
         label
-        for field, label in _SNAPSHOT_FIELDS
+        for field, label in fields
         if getattr(evaluated, field) != getattr(active, field)
     ]
 
@@ -126,6 +135,12 @@ async def status(
         else None
     )
     snapshot_changes = _snapshot_changes(latest.snapshot if latest else None, active_snapshot)
+    tenant_snapshot_changes = _snapshot_changes(
+        latest.snapshot if latest else None, active_snapshot, _TENANT_SNAPSHOT_FIELDS
+    )
+    platform_snapshot_changes = _snapshot_changes(
+        latest.snapshot if latest else None, active_snapshot, _PLATFORM_SNAPSHOT_FIELDS
+    )
     snapshot_matches_active = bool(latest and not snapshot_changes)
     latest_release_case_ids = (
         {
@@ -188,6 +203,8 @@ async def status(
         "regression": regression,
         "snapshot_matches_active": snapshot_matches_active,
         "snapshot_changes": snapshot_changes,
+        "tenant_snapshot_changes": tenant_snapshot_changes,
+        "platform_snapshot_changes": platform_snapshot_changes,
         "case_set_matches_current": case_set_matches_current,
         "gate_violations": violations,
     }

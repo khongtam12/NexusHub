@@ -14,25 +14,28 @@ interface Props {
   onCompare: () => void;
 }
 
-function businessMessage(message: string) {
+function businessMessage(message: string): string | null {
   const value = message.toLowerCase();
-  if (value.includes("owner-approved") || value.includes("baseline is required")) {
-    return "Your team has not saved an approved reply benchmark yet.";
+  // Ignore platform/benchmark/snapshot-only notices so CS owners aren't alarmed by non-blocking rules.
+  if (
+    value.includes("owner-approved") ||
+    value.includes("baseline") ||
+    value.includes("case set changed") ||
+    value.includes("changed after the latest evaluation") ||
+    value.includes("recall") ||
+    value.includes("mrr") ||
+    value.includes("ndcg") ||
+    value.includes("snapshot") ||
+    value.includes("embedding") ||
+    value.includes("model")
+  ) {
+    return null;
   }
   if (value.includes("critical") || value.includes("absolute golden suite")) {
     return "Some priority customer questions still need review.";
   }
   if (value.includes("quality pass rate") || value.includes("regression")) {
-    return "Sample reply quality was slightly lower than your team's target.";
-  }
-  if (value.includes("case set changed")) {
-    return "Your sample question list was updated after the last benchmark.";
-  }
-  if (value.includes("changed after the latest evaluation")) {
-    return "Instructions or help content changed after the last test run.";
-  }
-  if (value.includes("recall") || value.includes("mrr") || value.includes("ndcg")) {
-    return "Fin referenced different help articles than expected on a few sample questions.";
+    return "Some saved customer questions did not match the expected reply.";
   }
   return message;
 }
@@ -48,9 +51,24 @@ export function InstructionDeploymentStatus({
   onCompare,
 }: Props) {
   const editingDraft = !selected || selected.status === "DRAFT";
-  const hasExactTest = Boolean(evidence?.latest_run_id);
-  const ready = Boolean(evidence?.ready);
-  const summaryNotes = evidence ? [...new Set(evidence.violations.map(businessMessage))] : [];
+  const hasTestRun = Boolean(evidence && evidence.last_run_total > 0);
+  const allQuestionsPassed = Boolean(
+    evidence &&
+      (evidence.ready ||
+        (evidence.last_run_total > 0 && evidence.last_run_passed >= evidence.last_run_total)),
+  );
+  const hasFailedQuestions = Boolean(
+    evidence && evidence.last_run_total > 0 && evidence.last_run_passed < evidence.last_run_total,
+  );
+  const summaryNotes = evidence && hasFailedQuestions
+    ? [
+        ...new Set(
+          evidence.violations
+            .map(businessMessage)
+            .filter((item): item is string => Boolean(item)),
+        ),
+      ]
+    : [];
 
   return (
     <section className="rounded-xl border border-white/[0.07] bg-[#12151C] p-4 sm:p-5">
@@ -109,11 +127,11 @@ export function InstructionDeploymentStatus({
       {selected?.status === "DRAFT" && !dirty && (
         <div
           className={`mt-4 flex flex-col gap-3 border-t border-white/[0.06] pt-4 sm:flex-row sm:items-start sm:justify-between ${
-            ready ? "text-emerald-300" : "text-[#B5BBC5]"
+            allQuestionsPassed ? "text-emerald-300" : "text-[#B5BBC5]"
           }`}
         >
           <div className="flex min-w-0 gap-2.5">
-            {ready ? (
+            {allQuestionsPassed ? (
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
             ) : (
               <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-[#8B93A1]" />
@@ -122,22 +140,24 @@ export function InstructionDeploymentStatus({
               <p className="text-xs font-medium text-[#F5F6F8]">
                 {evidenceLoading
                   ? "Checking your latest reply test…"
-                  : ready
+                  : allQuestionsPassed
                   ? `Test replies passed (${evidence?.last_run_passed ?? 0}/${evidence?.last_run_total ?? 0})`
-                  : hasExactTest
-                  ? "Suggested review before publishing"
+                  : hasFailedQuestions
+                  ? `Some test replies need review (${evidence?.last_run_passed ?? 0}/${evidence?.last_run_total ?? 0} passed)`
+                  : hasTestRun
+                  ? "Optional reply check available"
                   : "Testing is optional for small updates"}
               </p>
               <p className="mt-1 max-w-2xl text-[11px] leading-4 text-[#8B93A1]">
-                {ready
-                  ? "This draft passed your saved customer question checks and is ready to publish."
-                  : hasExactTest
-                  ? "You can publish anytime, or check the test notes below if these changes affect key customer workflows."
+                {allQuestionsPassed
+                  ? "Your saved customer questions passed. You can publish this draft whenever you're ready."
+                  : hasFailedQuestions
+                  ? "You can still publish anytime, or review the failed sample replies below first."
                   : "Publish right away for wording tweaks, or try sample customer questions if you changed policies or handoff rules."}
               </p>
             </div>
           </div>
-          {!ready && (
+          {!allQuestionsPassed && (
             <button
               type="button"
               onClick={onTest}
@@ -150,7 +170,7 @@ export function InstructionDeploymentStatus({
         </div>
       )}
 
-      {selected?.status === "DRAFT" && !dirty && evidence && !evidence.ready && summaryNotes.length > 0 && (
+      {selected?.status === "DRAFT" && !dirty && hasFailedQuestions && summaryNotes.length > 0 && (
         <div className="mt-3.5 rounded-lg border border-amber-500/20 bg-amber-500/[0.05] p-3.5">
           <div className="flex items-center gap-2 text-xs font-medium text-amber-200">
             <CircleAlert className="h-3.5 w-3.5 shrink-0" />

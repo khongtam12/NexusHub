@@ -38,8 +38,11 @@ async def close() -> None:
 
 async def ensure_indexes() -> None:
     await _collection.create_index(
-        [("tenant_id", ASCENDING), ("bot_version_id", ASCENDING), ("version", DESCENDING)],
+        [("tenant_id", ASCENDING), ("version", DESCENDING)],
         unique=True,
+    )
+    await _collection.create_index(
+        [("tenant_id", ASCENDING), ("status", ASCENDING), ("version", DESCENDING)]
     )
     await _audit.create_index(
         [("tenant_id", ASCENDING), ("created_at", DESCENDING)]
@@ -47,35 +50,35 @@ async def ensure_indexes() -> None:
 
 
 async def _record_audit(
-    *, tenant_id: UUID, bot_version_id: UUID, action: str,
+    *, tenant_id: UUID, action: str,
     resource_id: UUID, actor: str, reason: str | None = None,
     previous_id: str | None = None,
 ) -> None:
     await _audit.insert_one({
         "id": str(uuid4()), "tenant_id": str(tenant_id),
-        "bot_version_id": str(bot_version_id), "action": action,
+        "action": action,
         "resource_id": str(resource_id), "previous_id": previous_id,
         "actor": actor, "reason": reason, "created_at": _now(),
     })
 
 
-async def list_versions(tenant_id: UUID, bot_version_id: UUID) -> list[PolicyVersion]:
+async def list_versions(tenant_id: UUID, bot_version_id: UUID | None = None) -> list[PolicyVersion]:
     cursor = _collection.find(
-        {"tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id)}
+        {"tenant_id": str(tenant_id)}
     ).sort("version", DESCENDING)
     return [_model(document) async for document in cursor]
 
 
-async def get_version(tenant_id: UUID, bot_version_id: UUID, policy_version_id: UUID) -> PolicyVersion | None:
+async def get_version(tenant_id: UUID, bot_version_id: UUID | None, policy_version_id: UUID) -> PolicyVersion | None:
     document = await _collection.find_one(
-        {"id": str(policy_version_id), "tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id)}
+        {"id": str(policy_version_id), "tenant_id": str(tenant_id)}
     )
     return _model(document) if document else None
 
 
 async def create_draft(
     tenant_id: UUID,
-    bot_version_id: UUID,
+    bot_version_id: UUID | None,
     rules: list[PolicyRule],
     created_by: str,
     note: str | None = None,
@@ -83,11 +86,11 @@ async def create_draft(
     revision_of: UUID | None = None,
 ) -> PolicyVersion:
     latest = await _collection.find_one(
-        {"tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id)}, sort=[("version", DESCENDING)]
+        {"tenant_id": str(tenant_id)}, sort=[("version", DESCENDING)]
     )
     now = _now()
     record = PolicyVersion(
-        id=uuid4(), tenant_id=tenant_id, bot_version_id=bot_version_id,
+        id=uuid4(), tenant_id=tenant_id,
         version=(int(latest["version"]) + 1) if latest else 1,
         status=PolicyVersionStatus.DRAFT, rules=rules, note=note,
         created_by=created_by, updated_by=created_by, created_at=now, updated_at=now,
@@ -95,7 +98,7 @@ async def create_draft(
     )
     await _collection.insert_one(record.model_dump(mode="json"))
     await _record_audit(
-        tenant_id=tenant_id, bot_version_id=bot_version_id,
+        tenant_id=tenant_id,
         action=(
             "ROLLBACK_DRAFT_CREATED" if rollback_of
             else "DRAFT_REVISED" if revision_of
@@ -108,11 +111,10 @@ async def create_draft(
 
 
 async def replace_draft(
-    tenant_id: UUID, bot_version_id: UUID, policy_version_id: UUID, rules: list[PolicyRule], note: str | None, updated_by: str,
+    tenant_id: UUID, bot_version_id: UUID | None, policy_version_id: UUID, rules: list[PolicyRule], note: str | None, updated_by: str,
 ) -> PolicyVersion | None:
     source = await _collection.find_one({
-        "id": str(policy_version_id), "tenant_id": str(tenant_id),
-        "bot_version_id": str(bot_version_id), "status": "DRAFT",
+        "id": str(policy_version_id), "tenant_id": str(tenant_id), "status": "DRAFT",
     })
     if source is None:
         return None
@@ -122,8 +124,7 @@ async def replace_draft(
     )
     result = await _collection.update_one(
         {
-            "id": str(policy_version_id), "tenant_id": str(tenant_id),
-            "bot_version_id": str(bot_version_id), "status": "DRAFT",
+            "id": str(policy_version_id), "tenant_id": str(tenant_id), "status": "DRAFT",
         },
         {"$set": {
             "status": PolicyVersionStatus.ARCHIVED.value,
@@ -141,19 +142,19 @@ async def replace_draft(
     return revision
 
 
-async def publish(tenant_id: UUID, bot_version_id: UUID, policy_version_id: UUID, actor: str) -> PolicyVersion | None:
+async def publish(tenant_id: UUID, bot_version_id: UUID | None, policy_version_id: UUID, actor: str) -> PolicyVersion | None:
     draft = await _collection.find_one(
-        {"id": str(policy_version_id), "tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id), "status": "DRAFT"}
+        {"id": str(policy_version_id), "tenant_id": str(tenant_id), "status": "DRAFT"}
     )
     if not draft:
         return None
     now = _now()
     previous = await _collection.find_one(
-        {"tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id), "status": "PUBLISHED"},
+        {"tenant_id": str(tenant_id), "status": "PUBLISHED"},
         projection={"id": 1},
     )
     await _collection.update_many(
-        {"tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id), "status": "PUBLISHED"},
+        {"tenant_id": str(tenant_id), "status": "PUBLISHED"},
         {"$set": {"status": "ARCHIVED", "updated_at": now}},
     )
     await _collection.update_one(
@@ -161,22 +162,22 @@ async def publish(tenant_id: UUID, bot_version_id: UUID, policy_version_id: UUID
         {"$set": {"status": "PUBLISHED", "published_at": now, "published_by": actor, "updated_by": actor, "updated_at": now}},
     )
     await _record_audit(
-        tenant_id=tenant_id, bot_version_id=bot_version_id, action="PUBLISHED",
+        tenant_id=tenant_id, action="PUBLISHED",
         resource_id=policy_version_id, actor=actor,
         previous_id=previous.get("id") if previous else None,
     )
     return await get_version(tenant_id, bot_version_id, policy_version_id)
 
 
-async def published(tenant_id: UUID, bot_version_id: UUID) -> PolicyVersion | None:
+async def published(tenant_id: UUID, bot_version_id: UUID | None = None) -> PolicyVersion | None:
     document = await _collection.find_one(
-        {"tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id), "status": "PUBLISHED"},
+        {"tenant_id": str(tenant_id), "status": "PUBLISHED"},
         sort=[("version", DESCENDING)],
     )
     return _model(document) if document else None
 
 
-async def published_rules(tenant_id: UUID, bot_version_id: UUID) -> list[PolicyRule] | None:
+async def published_rules(tenant_id: UUID, bot_version_id: UUID | None = None) -> list[PolicyRule] | None:
     """Return None when no published policy exists; callers may safely fallback."""
     try:
         version = await published(tenant_id, bot_version_id)
