@@ -19,13 +19,13 @@ public class CookieUtil {
     // Dev mặc định: secure=false, sameSite=Lax, domain trống (host-only cookie).
     // Production: set qua env COOKIE_SECURE / COOKIE_SAME_SITE / COOKIE_DOMAIN — không cần sửa code.
     @Value("${app.cookie.secure:false}")
-    private boolean cookieSecure;
+    private boolean cookieSecure = false;
 
     @Value("${app.cookie.same-site:Lax}")
-    private String cookieSameSite;
+    private String cookieSameSite = "Lax";
 
     @Value("${app.cookie.domain:}")
-    private String cookieDomain;
+    private String cookieDomain = "";
 
     /**
      * Ghi access_token và refresh_token vào HttpOnly Cookie.

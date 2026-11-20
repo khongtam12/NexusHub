@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Button, Alert } from "antd";
-import { StopOutlined, AlertOutlined } from "@ant-design/icons";
+import { Alert, Button } from "antd";
+import { PauseCircle } from "lucide-react";
 
 import type { AgentTab, ReleaseMode } from "../../types";
 import type { FinAiChannel } from "@/services/fin-ai-deployment.service";
@@ -11,11 +11,9 @@ import { finAiReleaseService, type FinAiReleasePreflight } from "@/services/fin-
 
 import { ConfirmationModal } from "../shared/confirmation-modal";
 import {
-  DeploymentHeroCockpit,
   RuntimePostureSelector,
   ReleaseGatesChecklist,
   EndpointRoutingTable,
-  ProductionSafeguards,
 } from "../release";
 
 interface ReleaseViewProps {
@@ -51,7 +49,6 @@ export function ReleaseView({
 }: ReleaseViewProps) {
   const disabled = loading || saving || !globalEnabled;
 
-  // Modals state for safety gates
   const [isHaltModalOpen, setIsHaltModalOpen] = useState(false);
   const [isLiveGateModalOpen, setIsLiveGateModalOpen] = useState(false);
   const [preflight, setPreflight] = useState<FinAiReleasePreflight | null>(null);
@@ -60,7 +57,8 @@ export function ReleaseView({
   const loadPreflight = () => {
     if (!workspaceId) return;
     setPreflightLoading(true);
-    finAiReleaseService.preflight()
+    finAiReleaseService
+      .preflight()
       .then(setPreflight)
       .catch(() => setPreflight(null))
       .finally(() => setPreflightLoading(false));
@@ -69,21 +67,25 @@ export function ReleaseView({
   useEffect(() => {
     if (!workspaceId) return;
     let cancelled = false;
-    finAiReleaseService.preflight()
-      .then((result) => { if (!cancelled) setPreflight(result); })
-      .catch(() => { if (!cancelled) setPreflight(null); })
-      .finally(() => { if (!cancelled) setPreflightLoading(false); });
-    return () => { cancelled = true; };
+    finAiReleaseService
+      .preflight()
+      .then((result) => {
+        if (!cancelled) setPreflight(result);
+      })
+      .catch(() => {
+        if (!cancelled) setPreflight(null);
+      })
+      .finally(() => {
+        if (!cancelled) setPreflightLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [workspaceId]);
 
   const customOverrideCount = Object.keys(channelModes).length;
-  const evaluationGate = preflight?.gates.find((gate) => gate.code === "EVALUATION_PASSED");
-  const benchmarkTotal = Number(evaluationGate?.evidence.last_run_total ?? 0);
-  const benchmarkPassed = Number(evaluationGate?.evidence.last_run_passed ?? 0);
-  const benchmarkPending = Math.max(0, benchmarkTotal - benchmarkPassed);
   const releaseReady = preflight?.ready ?? false;
 
-  // Handle mode selection with pre-flight check
   const handleSelectMode = (targetMode: ReleaseMode) => {
     if (disabled || targetMode === releaseMode) return;
 
@@ -113,63 +115,83 @@ export function ReleaseView({
 
   return (
     <div className="space-y-6 p-6 sm:p-8 max-w-7xl font-sans text-[#B5BBC5]">
-      {/* 1. Header & Emergency Action */}
-      <div className="flex flex-col gap-4 border-b border-[#242A35] pb-5 sm:flex-row sm:items-start sm:justify-between">
+      {/* Page Header */}
+      <div className="flex flex-col gap-4 border-b border-white/[0.07] pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[#F5F6F8]">
-            Release Management
-          </h1>
-          <p className="mt-1 max-w-2xl text-sm leading-relaxed text-[#B5BBC5]">
-            Manage how your Fin AI agent handles customer conversations across all entrypoints.
+          <div className="text-xs text-[#8B93A1]">Channels</div>
+          <div className="mt-1 flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight text-[#F5F6F8] sm:text-2xl">
+              Go live &amp; channel status
+            </h1>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                !globalEnabled
+                  ? "border-rose-500/25 bg-rose-500/10 text-rose-300"
+                  : releaseMode === "LIVE"
+                  ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-300"
+                  : releaseMode === "SHADOW"
+                  ? "border-amber-500/20 bg-amber-500/10 text-amber-200"
+                  : "border-white/[0.08] bg-[#161922] text-[#9BA3B2]"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  !globalEnabled
+                    ? "bg-rose-400"
+                    : releaseMode === "LIVE"
+                    ? "bg-emerald-400"
+                    : releaseMode === "SHADOW"
+                    ? "bg-amber-400"
+                    : "bg-[#8B93A1]"
+                }`}
+              />
+              {!globalEnabled
+                ? "Platform paused"
+                : releaseMode === "LIVE"
+                ? "Live for customers"
+                : releaseMode === "SHADOW"
+                ? "Internal preview"
+                : "Paused"}
+            </span>
+          </div>
+          <p className="mt-1.5 max-w-2xl text-xs sm:text-sm leading-relaxed text-[#8B93A1]">
+            Choose how Fin handles customer messages across your workspace and customize settings per channel.
           </p>
         </div>
 
         <div className="flex items-center gap-3 shrink-0">
           <Button
             danger
-            type="primary"
-            icon={<StopOutlined />}
             loading={saving}
             disabled={disabled || releaseMode === "OFF"}
             onClick={() => setIsHaltModalOpen(true)}
-            className="font-medium h-9! px-4! rounded-lg! transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
+            className="inline-flex! items-center! gap-1.5! h-9! px-3.5! rounded-lg! text-xs! font-medium! border-rose-500/25! bg-rose-500/10! text-rose-200! hover:bg-rose-500/20! hover:border-rose-500/40! disabled:opacity-45! disabled:bg-[#12151C]! disabled:border-white/[0.08]! disabled:text-[#8B93A1]! cursor-pointer"
           >
-            {releaseMode === "OFF" ? "Agent Halted" : "Emergency Halt"}
+            <PauseCircle className="h-3.5 w-3.5" />
+            <span>{releaseMode === "OFF" ? "Fin is paused" : "Pause Fin"}</span>
           </Button>
         </div>
       </div>
 
-      {/* Global Kill Switch Alert */}
+      {/* Global Pause Notice */}
       {!globalEnabled && (
         <Alert
           type="error"
           showIcon
-          icon={<AlertOutlined className="text-red-400" />}
-          title="Service-level kill switch is active."
-          description="All AI conversation processing is currently blocked across all workspaces. Settings remain intact and will resume immediately once released."
-          className="rounded-lg! border-red-500/30! bg-red-500/10! text-red-200!"
+          title="Fin is temporarily paused across the platform."
+          description="AI replies are currently disabled workspace-wide. Your saved content and settings remain intact."
+          className="rounded-xl! border-rose-500/25! bg-rose-500/10! text-rose-200!"
         />
       )}
 
-      {/* 2. Hero Deployment Cockpit */}
-      <DeploymentHeroCockpit
-        releaseMode={releaseMode}
-        globalEnabled={globalEnabled}
-        channelCount={channels.length}
-        customOverrideCount={customOverrideCount}
-        benchmarkPassed={benchmarkPassed}
-        benchmarkTotal={benchmarkTotal}
-        benchmarkPending={benchmarkPending}
-      />
-
-      {/* 3. Runtime Posture Selection */}
+      {/* 1. Workspace Default Mode */}
       <RuntimePostureSelector
         releaseMode={releaseMode}
         disabled={disabled}
         onSelectMode={handleSelectMode}
       />
 
-      {/* 4. Pre-flight Release Readiness Gates */}
+      {/* 2. Go-live Checklist */}
       <ReleaseGatesChecklist
         preflight={preflight}
         loading={preflightLoading}
@@ -177,7 +199,7 @@ export function ReleaseView({
         onOpenGate={onOpenGate}
       />
 
-      {/* 5. Full Width Endpoint Routing & Configuration */}
+      {/* 3. Per-channel Settings */}
       <EndpointRoutingTable
         channels={channels}
         releaseMode={releaseMode}
@@ -190,34 +212,36 @@ export function ReleaseView({
         onChangeChannelMode={onChangeChannelMode}
       />
 
-      {/* 6. Production Safeguards */}
-      <ProductionSafeguards />
-
-      {/* 7. Modal Xác Nhận Emergency Halt (Dùng ConfirmationModal dùng chung) */}
+      {/* Pause Confirmation Modal */}
       <ConfirmationModal
         open={isHaltModalOpen}
         type="danger"
-        title="Confirm Emergency Halt"
-        description="This will immediately set the runtime posture to Disabled (Off). All AI responses across all connected channels will cease immediately, and customer conversations will queue directly to human inboxes."
-        confirmText="Halt Agent Immediately"
+        title="Pause Fin across all channels?"
+        description="Fin will stop sending automatic replies immediately. Incoming customer conversations will go directly to your support team inboxes."
+        confirmText="Pause Fin"
         cancelText="Cancel"
         loading={saving}
         onConfirm={confirmEmergencyHalt}
         onCancel={() => setIsHaltModalOpen(false)}
       />
 
-      {/* 8. Modal Cảnh Báo Khi Chuyển Sang Live Mà Còn Test Pending (Dùng ConfirmationModal dùng chung) */}
+      {/* Checklist Reminder Modal when switching to Live */}
       <ConfirmationModal
         open={isLiveGateModalOpen}
         type="warning"
-        title="Release Checks Are Not Ready"
-        description={preflight?.gates.filter((gate) => !gate.passed).map((gate) => gate.detail).join(" ") || "Release readiness could not be verified."}
+        title="Some checks need attention before Live"
+        description={
+          preflight?.gates
+            .filter((gate) => !gate.passed)
+            .map((gate) => gate.detail)
+            .join(" ") || "Go-live checks could not be completed right now."
+        }
         extraContent={
-          <div className="text-xs text-amber-300/90 bg-amber-500/10 border border-amber-500/20 p-2.5 rounded-lg">
-            Live mode can send messages to real customers. Resolve every failed gate before enabling it.
+          <div className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/20 p-3 rounded-lg leading-relaxed">
+            In Live mode, Fin replies directly to real customers. Complete the remaining checklist item first to ensure consistent answers.
           </div>
         }
-        confirmText="Fix first failed check"
+        confirmText="Review checklist item"
         cancelText="Cancel"
         onConfirm={confirmLiveRelease}
         onCancel={() => setIsLiveGateModalOpen(false)}

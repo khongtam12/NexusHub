@@ -42,6 +42,43 @@ const statusClass: Record<string, string> = {
   BLOCKED: "border-rose-500/30 bg-rose-500/10 text-rose-400",
 };
 
+const outcomeLabel: Record<TestLabResult["outcome"], string> = {
+  ANSWER: "Đã trả lời",
+  HANDOFF: "Cần chuyển nhân viên (mô phỏng)",
+  BLOCKED: "Bị chặn (mô phỏng)",
+};
+
+function testResultMessage(result: TestLabResult): string {
+  if (result.answer) return result.answer;
+  if (result.reason === "no_chunks_retrieved") {
+    return "Không tìm thấy tài liệu phù hợp với câu hỏi. Hãy kiểm tra nguồn kiến thức hoặc thử diễn đạt cụ thể hơn.";
+  }
+  if (result.reason === "no_safe_retrieval_context") {
+    return result.retrieved_count > 0
+      ? "Đã tìm thấy tài liệu nhưng không có đoạn nội dung phù hợp để sử dụng an toàn. Hãy kiểm tra các đoạn bị bộ lọc đánh dấu trong kết quả kiểm thử."
+      : "Không tìm thấy tài liệu phù hợp với câu hỏi. Hãy kiểm tra nguồn kiến thức hoặc thử diễn đạt cụ thể hơn.";
+  }
+  if (result.reason === "empty_draft") {
+    return "AI chưa tạo được bản nháp từ tài liệu đã tìm thấy. Hãy kiểm tra tài liệu và cấu hình tạo câu trả lời.";
+  }
+  if (result.reason === "verification_a_failed" || result.reason === "tier_a_failed") {
+    return "Bản nháp không vượt qua kiểm tra nguồn trích dẫn, số liệu hoặc thời gian hiệu lực. Hãy xem chi tiết kiểm chứng để xác định điều kiện không đạt.";
+  }
+  if (result.reason === "no_supported_sentences") {
+    return "Không có câu trả lời nào được nguồn tài liệu xác nhận đầy đủ. Hãy kiểm tra nguồn kiến thức và kết quả kiểm chứng.";
+  }
+  if (result.reason === "all_chunks_flagged_injection") {
+    return "Nội dung tìm thấy bị bộ lọc an toàn đánh dấu. Hãy kiểm tra tài liệu trước khi cho phép AI sử dụng.";
+  }
+  if (result.reason?.startsWith("policy_pre_")) {
+    return "Câu hỏi không thể tiếp tục xử lý theo policy đã chọn. Hãy kiểm tra quyết định policy ở bước đầu vào.";
+  }
+  if (result.reason?.startsWith("policy_post_")) {
+    return "Bản nháp không thể được sử dụng theo policy đã chọn. Hãy kiểm tra quyết định policy sau khi tạo câu trả lời.";
+  }
+  return "Không thể tạo câu trả lời cho lần kiểm thử này. Xem mã kỹ thuật bên dưới để kiểm tra nguyên nhân.";
+}
+
 function versionLabel(value: VersionOption) {
   return `v${value.version} · ${value.status.toLowerCase()}`;
 }
@@ -637,16 +674,26 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
                       <Bot className="h-4 w-4 text-[#DCE6F2]" />
                       <span className="font-semibold text-[#F5F6F8]">Fin AI Agent</span>
                       <span className={`rounded-md border px-2 py-0.5 text-[10px] font-semibold ${statusClass[result.outcome]}`}>
-                        {result.outcome}
+                        {outcomeLabel[result.outcome]}
                       </span>
                     </div>
                     <div className="group relative select-text whitespace-pre-wrap rounded-2xl border border-[#242A35] bg-[#141820] p-4 pr-12 text-xs leading-relaxed text-[#F5F6F8]">
-                      {result.answer || result.reason || "Agent did not produce an answer."}
+                      {testResultMessage(result)}
                       <TestLabCopyButton
-                        text={result.answer || result.reason || "Agent did not produce an answer."}
+                        text={testResultMessage(result)}
                         className="absolute right-2 top-2"
                       />
                     </div>
+                    {result.outcome === "HANDOFF" && (
+                      <p className="mt-1.5 text-[10px] text-[#8B93A1]">
+                        Đây là kết quả kiểm thử; chưa có cuộc hội thoại nào được chuyển cho nhân viên.
+                      </p>
+                    )}
+                    {!result.answer && result.reason && (
+                      <p className="mt-1.5 break-all text-[10px] text-[#8B93A1]">
+                        Mã kỹ thuật: {result.reason}
+                      </p>
+                    )}
                     <KnowledgeMediaGallery
                       media={(result.media ?? []).map((item) => ({
                         assetId: item.asset_id,

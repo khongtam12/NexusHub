@@ -6,6 +6,7 @@ and tool_param_schemas — same data the demo tenant would actually have.
 """
 
 from uuid import uuid4
+import pytest
 
 from app.application.pipeline.router import check_coverage, route
 from app.domain.conversation.models import CoverageStatus, Track
@@ -28,6 +29,7 @@ def _router_input(text: str) -> RouterInput:
         bot_version_id=_BOT_VERSION_ID,
         router_examples=examples,
         tool_param_schemas=param_schemas,
+        tool_tracks={code: tool["track"] for code, tool in TOOL_MOCK_DATA.items()},
     )
 
 
@@ -89,3 +91,14 @@ async def test_coverage_check_reports_complete_when_nothing_missed():
 
     assert coverage.status is CoverageStatus.COMPLETE
     assert coverage.uncovered_spans == []
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Shop cho mình hỏi gói nào có báo cáo?", {(Track.INFO, None)}),
+    ("Chào shop, tài khoản của tôi đang dùng gói gì?", {(Track.READ, "get_subscription")}),
+    ("Gói của tôi gia hạn khi nào, và gửi lại link đặt mật khẩu giúp tôi.",
+     {(Track.READ, "get_subscription"), (Track.ACTION, "send_password_reset_link")}),
+])
+async def test_labelled_vietnamese_intents(text, expected):
+    result = await route(_router_input(text))
+    assert {(task.track, task.task) for task in result.tasks} == expected

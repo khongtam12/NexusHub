@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 import httpx
 from app.application.conversations.escalation_service import handoff
 from app.application.conversations.pipeline_runner import run_pipeline
+from app.application.pipeline.router_validation import InvalidModelOutput
 from app.application.conversations.runtime_routing import ensure_mode_ownership
 from app.application import deployment_control
 from app.bot_version import get_active_bot_version
@@ -18,7 +19,6 @@ from app.infrastructure.observability import trace_store as trace
 from app.infrastructure.persistence import conversation_state_store
 from app.infrastructure.persistence.patches import TurnPatch
 from app.application.conversations.tracing import now
-from seed_data.demo_tenant import DEMO_TENANT_ID
 
 logger = logging.getLogger(__name__)
 
@@ -54,14 +54,12 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
 
 
 
-    if not tenant_id_str:
-        tenant_id_str = str(DEMO_TENANT_ID)
     try:
-        from uuid import UUID as _UUID
-        tenant_id = _UUID(tenant_id_str)
+        tenant_id = UUID(str(tenant_id_str))
     except ValueError:
-        tenant_id = DEMO_TENANT_ID
-        tenant_id_str = str(DEMO_TENANT_ID)
+        logger.warning("turn rejected: invalid tenant, conversation=%s", conversation_id)
+        return
+    tenant_id_str = str(tenant_id)
     try:
         conversation_resp = await external_services.get_conversation(conversation_id, tenant_id_str)
     except httpx.HTTPError:
@@ -71,14 +69,9 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
 
 
 
-    real_tenant_id_str = conversation.get("tenantId")
-    if real_tenant_id_str and real_tenant_id_str != tenant_id_str:
-        tenant_id_str = real_tenant_id_str
-        try:
-            from uuid import UUID as _UUID
-            tenant_id = _UUID(real_tenant_id_str)
-        except ValueError:
-            pass
+    if str(conversation.get("tenantId")).lower() != tenant_id_str:
+        logger.warning("turn rejected: conversation tenant mismatch, conversation=%s", conversation_id)
+        return
     bot_version = await _resolve_active_bot_version(tenant_id)
     channel_id = conversation.get("channelId")
     channel_type = conversation.get("channelType") or "WEB_WIDGET"
@@ -164,11 +157,13 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
             deployment=deployment,
             recent_messages=recent_messages,
         )
-    except Exception:
+    except Exception as exc:
+        reason = exc.reason if isinstance(exc, InvalidModelOutput) else "unexpected_error"
         logger.exception(
             "unexpected error running pipeline for turn_id=%s conversation_id=%s", turn_id, conversation_id
         )
-        await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": "system_error"})
+        await emit_event(conversation_id, ProcessEventType.FAILED,
+                         data={"reason": reason if isinstance(exc, InvalidModelOutput) else "system_error"})
         await conversation_state_store.update_turn(
             turn_id,
             tenant_id,
@@ -182,7 +177,7 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
                 bot_version=bot_version,
                 conversation_id=conversation_id,
                 turn_raw_text=turn_raw_text,
-                reason="unexpected_error",
+                reason=reason,
                 task_summaries=[],
                 deployment=deployment,
             )

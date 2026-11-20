@@ -16,8 +16,8 @@ import java.time.LocalDateTime;
 //
 // B1.0 (knowledge-b1-backend-prep-plan-v0.1.md §11.5) -- không có `visibility`
 // ở đây nữa: nó suy từ `type` lúc tạo và không đổi được sau đó (đổi `type`
-// cũng không cho phép -- coi như tạo mới). Cổng thật chặn/cho phép Fin dùng
-// nội dung trả lời khách là `finEnabled`, không phải `visibility`.
+// cũng không cho phép -- coi như tạo mới). Fin chỉ trả lời khách bằng nội dung
+// PUBLIC đã bật finEnabled. Bật finEnabled không công khai tài liệu INTERNAL.
 @Getter
 @Setter
 @Builder

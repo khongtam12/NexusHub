@@ -19,6 +19,8 @@ from app.application.pipeline import retrieval
 from app.infrastructure.http import knowledge_gateway
 from app.infrastructure.persistence import analytics_store
 from app.domain.pipeline.contracts import RetrievalInput
+from app.domain.channels import KnowledgeAudience
+from app.domain.knowledge.access import KnowledgeScope
 
 router = APIRouter(prefix="/api/v1/knowledge/ai", tags=["knowledge-ai"])
 
@@ -56,11 +58,14 @@ async def retrieval_debug_endpoint(
 ) -> RetrievalDebugResponse:
     tenant_id = require_tenant_id(x_tenant_id)
     now = request.now or _now()
+    # Simulate the selected surface, even when an employee inspects FIN.
+    # Request filters may narrow that surface, never extend it.
+    scope = KnowledgeScope.STAFF_COPILOT if request.audience == KnowledgeAudience.COPILOT else KnowledgeScope.CUSTOMER_FIN
     output = await retrieval.run(
         RetrievalInput(
             query=request.query,
             tenant_id=tenant_id,
-            visibility_allowed=request.visibility_allowed,
+            visibility_allowed=[value for value in scope.visibility if value.value in request.visibility_allowed],
             owner_id=request.owner_id,
             now_ts=now.isoformat(),
             max_reformulate=0,

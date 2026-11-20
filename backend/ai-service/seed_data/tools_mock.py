@@ -24,6 +24,7 @@ DEMO_END_USER_ID = "demo-end-user-1"
 
 TOOL_MOCK_DATA: dict[str, dict] = {
     "get_invoices": {
+        "track": "read",
         "description": "Tra hoá đơn / lịch sử thanh toán",
         "tier": 0,
         "connector_kind": "MOCK",
@@ -53,6 +54,7 @@ TOOL_MOCK_DATA: dict[str, dict] = {
         ],
     },
     "get_subscription": {
+        "track": "read",
         "description": "Tra gói hiện tại + ngày gia hạn",
         "tier": 0,
         "connector_kind": "MOCK",
@@ -69,6 +71,7 @@ TOOL_MOCK_DATA: dict[str, dict] = {
         },
     },
     "get_account_status": {
+        "track": "read",
         "description": "Tra trạng thái tài khoản",
         "tier": 0,
         "connector_kind": "MOCK",
@@ -82,6 +85,7 @@ TOOL_MOCK_DATA: dict[str, dict] = {
         },
     },
     "update_notification_email": {
+        "track": "action",
         "description": "Đổi email nhận thông báo (không phải email đăng nhập — xem scope-v0.1.md §3.3 điểm cố ý)",
         "tier": 1,
         "connector_kind": "MOCK",
@@ -99,6 +103,7 @@ TOOL_MOCK_DATA: dict[str, dict] = {
         },
     },
     "send_password_reset_link": {
+        "track": "action",
         "description": "Gửi lại link đặt lại mật khẩu qua kênh đã xác thực sẵn — không tự đổi mật khẩu",
         "tier": 1,
         "connector_kind": "MOCK",

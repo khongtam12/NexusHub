@@ -4,11 +4,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from datetime import datetime, timezone
 
 from app.application.ports.pipeline import EmbeddingTask, get_pipeline_dependencies
 from app.application.knowledge.indexer import SEARCH_INDEX_NAME, VECTOR_COLLECTION_NAME
 from app.domain.pipeline.contracts import RetrievalInput, RetrievalOutput, RetrievedChunk
 from app.domain.knowledge.models import MediaReference
+from app.domain.knowledge.access import KnowledgeScope
+from app.domain.channels import KnowledgeAudience
 from app.domain.pipeline.query_rewrite import build_retrieval_queries
 
 RRF_K = 60
@@ -40,12 +43,10 @@ def _rrf_fuse(*ranked_lists: list[dict]) -> list[dict]:
 
 
 def _authority_bonus(authority_level: str | None) -> float:
-    """Prefer governed knowledge when relevance is otherwise close."""
     return AUTHORITY_BONUS.get(authority_level or "", 0.0)
 
 
 def _rank_candidates(candidates: list[dict], raw_scores: list[float]) -> list[tuple[dict, float, float]]:
-    """Sort reranked candidates using a small, auditable authority preference."""
     ranked = [
         (candidate, raw_score, raw_score + _authority_bonus(candidate.get("authority_level")))
         for candidate, raw_score in zip(candidates, raw_scores, strict=True)
@@ -58,7 +59,6 @@ def _content_terms(content: str) -> set[str]:
 
 
 def _lexical_similarity(left: str, right: str) -> float:
-    """Jaccard similarity used as a lightweight duplicate penalty for MMR."""
     left_terms = _content_terms(left)
     right_terms = _content_terms(right)
     union = left_terms | right_terms
@@ -68,7 +68,6 @@ def _lexical_similarity(left: str, right: str) -> float:
 def _select_diverse_candidates(
     ranked: list[tuple[dict, float, float]], limit: int
 ) -> list[tuple[dict, float, float]]:
-    """Apply MMR-style selection to avoid redundant chunks in LLM context."""
     remaining = list(ranked)
     selected: list[tuple[dict, float, float]] = []
 
@@ -96,7 +95,6 @@ def _select_diverse_candidates(
 def _eligible_section_context(
     primary: list[tuple[dict, float, float]], fetched: list[dict], limit: int
 ) -> list[tuple[dict, float, str]]:
-    """Keep only neighbouring chunks from the same document and section."""
     by_id = {item["id"]: item for item in fetched}
     primary_ids = {item[0]["id"] for item in primary}
     seen_ids = set(primary_ids)
@@ -121,7 +119,40 @@ def _eligible_section_context(
     return context
 
 
-async def _expand_section_context(primary: list[tuple[dict, float, float]]) -> list[tuple[dict, float, str]]:
+def _context_allowed(item: dict, data: RetrievalInput, profile: str | None, versions: dict[str, str] | None) -> bool:
+    if item.get("tenant_id") != str(data.tenant_id):
+        return False
+    if item.get("visibility") not in {v.value for v in data.visibility_allowed}:
+        return False
+    if data.owner_id is not None and item.get("owner_id") != str(data.owner_id):
+        return False
+    if data.audience is not None and item.get(f"{data.audience.value}_enabled") is not True:
+        return False
+    if profile is not None and item.get("embedding_profile_id") != profile:
+        return False
+    if versions is not None:
+        if versions.get(str(item.get("document_id"))) != item.get("index_version") or str(item.get("document_id")) not in versions:
+            return False
+    elif item.get("is_active") is False:
+        return False
+    try:
+        now = data.now_ts
+        if now.tzinfo is None:
+            now = now.replace(tzinfo=timezone.utc)
+        for field, future in (("effective_from", True), ("effective_to", False)):
+            value = item.get(field)
+            if value:
+                date = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+                if date.tzinfo is None:
+                    date = date.replace(tzinfo=timezone.utc)
+                if (future and date > now) or (not future and date < now):
+                    return False
+    except (TypeError, ValueError):
+        return False
+    return True
+
+
+async def _expand_section_context(primary: list[tuple[dict, float, float]], data: RetrievalInput, profile: str | None, versions: dict[str, str] | None) -> list[tuple[dict, float, str]]:
     neighbour_ids = [
         neighbour_id
         for item, _raw_score, _score in primary
@@ -137,10 +168,18 @@ async def _expand_section_context(primary: list[tuple[dict, float, float]]) -> l
     except Exception:
         logger.warning("context expansion skipped because neighbour lookup failed", exc_info=True)
         return []
-    return _eligible_section_context(primary, fetched, CONTEXT_EXPANSION_LIMIT)
+    return _eligible_section_context(primary, [item for item in fetched if _context_allowed(item, data, profile, versions)], CONTEXT_EXPANSION_LIMIT)
 
 
 async def run(data: RetrievalInput) -> RetrievalOutput:
+    # Even a misconfigured caller cannot turn fin_enabled into permission
+    # to send internal material to a customer. Apply before both search paths.
+    if data.audience == KnowledgeAudience.FIN:
+        data = data.model_copy(update={"visibility_allowed": [
+            v for v in data.visibility_allowed if v in KnowledgeScope.CUSTOMER_FIN.visibility
+        ]})
+    if not data.visibility_allowed:
+        return RetrievalOutput(chunks=[], reformulate_count=0, knowledge_generation_id=data.knowledge_generation_id)
     dependencies = get_pipeline_dependencies()
     generation = None
     if dependencies.knowledge_generations is not None:
@@ -188,11 +227,20 @@ async def run(data: RetrievalInput) -> RetrievalOutput:
     )
 
     candidates = _rrf_fuse(*(ranked for pair in search_results for ranked in pair))[:RERANK_CANDIDATES]
+    if not candidates:
+        # Both the original and any permitted rewrite have already been
+        # searched. Do not call a reranker with an empty document list or
+        # repeat identical retrieval requests as a synthetic retry.
+        return RetrievalOutput(
+            chunks=[],
+            reformulate_count=len(retrieval_queries) - 1,
+            knowledge_generation_id=generation.id if generation else None,
+        )
     scores = await dependencies.llm.score_pairs(data.query, [c["content"] for c in candidates])
 
     reranked = _rank_candidates(candidates, scores)
     top = _select_diverse_candidates(reranked, RESULT_LIMIT)
-    context = await _expand_section_context(top)
+    context = await _expand_section_context(top, data, dependencies.embedding_profile_id, document_versions)
 
     result_items = [
         (item, score, False, None)

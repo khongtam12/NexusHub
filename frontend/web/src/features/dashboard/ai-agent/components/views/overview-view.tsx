@@ -2,11 +2,13 @@
 
 import {
   ArrowRight,
-  Check,
-  Sparkles,
-  AlertTriangle,
+  ArrowRightLeft,
+  BookOpen,
+  CheckCircle2,
+  ChevronRight,
+  Circle,
+  MessageSquare,
 } from "lucide-react";
-import { Progress } from "antd";
 import type { AgentTab, ReadinessItem, ReleaseMode } from "../../types";
 
 interface OverviewViewProps {
@@ -15,6 +17,10 @@ interface OverviewViewProps {
   readiness: number;
   readinessItems: ReadinessItem[];
   readySourceCount: number;
+  activeChannelCount?: number;
+  totalChannelCount?: number;
+  channelsLoading?: boolean;
+  openGapCount?: number | null;
 }
 
 export function OverviewView({
@@ -23,199 +29,263 @@ export function OverviewView({
   readiness,
   readinessItems,
   readySourceCount,
+  activeChannelCount,
+  totalChannelCount,
+  channelsLoading = false,
+  openGapCount = null,
 }: OverviewViewProps) {
   const readyCount = readinessItems.filter((i) => i.state === "ready").length;
+  const clampedReadiness = Math.min(100, Math.max(0, readiness));
+
+  const getItemDetail = (item: ReadinessItem) => {
+    if (item.id === "knowledge") {
+      return readySourceCount > 0
+        ? `${readySourceCount} help source${readySourceCount === 1 ? "" : "s"} active`
+        : "Add help articles or files for Fin to reference";
+    }
+    if (item.id === "release" && !channelsLoading && totalChannelCount !== undefined) {
+      if (activeChannelCount && activeChannelCount > 0) {
+        return `${activeChannelCount} of ${totalChannelCount} support channel${totalChannelCount === 1 ? "" : "s"} active`;
+      }
+      if (totalChannelCount > 0) {
+        return `${totalChannelCount} support channel${totalChannelCount === 1 ? "" : "s"} connected`;
+      }
+    }
+    return item.detail;
+  };
+
+  const headline =
+    releaseMode === "LIVE"
+      ? "Fin is helping customers across your channels"
+      : releaseMode === "SHADOW"
+      ? "Fin is ready for internal team preview"
+      : "Get Fin ready for your support team";
 
   return (
     <div className="space-y-6 p-6 sm:p-8 max-w-7xl font-sans text-[#B5BBC5]">
       {/* Page Heading */}
-      <div className="flex flex-col gap-4 border-b border-[#1f212e] pb-5 lg:flex-row lg:items-end lg:justify-between">
+      <div className="flex flex-col gap-4 border-b border-white/[0.07] pb-6 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <div className="text-xs font-medium text-[#8B93A1]">
-            Agent Readiness & Overview
-          </div>
-          <h1 className="mt-1.5 text-xl font-bold tracking-tight text-[#F5F6F8] sm:text-2xl">
-            Agent is almost ready to serve customers
+          <div className="text-xs text-[#8B93A1]">Fin AI Assistant</div>
+          <h1 className="mt-1 text-xl font-semibold tracking-tight text-[#F5F6F8] sm:text-2xl">
+            {headline}
           </h1>
-          <p className="mt-1.5 max-w-2xl text-xs sm:text-sm leading-relaxed text-[#B5BBC5]">
-            Complete the remaining setup checklist, validate model responses in Sandbox, and publish when confident in model outputs.
+          <p className="mt-1.5 max-w-2xl text-xs sm:text-sm leading-relaxed text-[#8B93A1]">
+            Keep your help articles accurate, customize Fin&apos;s tone, try sample conversations, and choose where Fin replies.
           </p>
         </div>
 
         <button
+          type="button"
           onClick={() => onSelectTab("test")}
-          className="inline-flex h-9 items-center justify-center gap-2 rounded-lg bg-[#DCE6F2] px-4 text-xs font-semibold text-[#090a0d] transition-colors duration-150 ease-out hover:bg-[#EBF1F7] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
+          className="inline-flex h-9 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#F5F6F8] px-4 text-xs font-medium text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
         >
-          <span>Test Agent</span>
-          <ArrowRight className="h-4 w-4" />
+          <span>Try a test chat</span>
+          <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </div>
 
-      {/* Main Grid: Readiness Card + Status & Review Cards */}
-      <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr]">
-        {/* Readiness Checklist Card */}
-        <section className="rounded-xl border border-[#242A35] bg-[#141820] p-5 sm:p-6">
+      {/* Main Grid: Setup Checklist + Status & Next Steps */}
+      <div className="grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">
+        {/* Setup Checklist Card */}
+        <section className="rounded-xl border border-white/[0.07] bg-[#12151C] p-5 sm:p-6">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <div className="text-sm font-semibold text-[#F5F6F8]">Deployment Readiness</div>
-              <div className="mt-1 text-xs text-[#8B93A1]">
-                Completed {readyCount} of {readinessItems.length} required configuration prerequisites
-              </div>
+              <h2 className="text-sm font-medium text-[#F5F6F8]">Setup checklist</h2>
+              <p className="mt-1 text-xs text-[#8B93A1]">
+                {readyCount} of {readinessItems.length} core areas configured
+              </p>
             </div>
-            <div className="text-3xl font-bold tracking-tight text-[#F5F6F8]">{readiness}%</div>
+            <span className="rounded-full border border-white/[0.08] bg-[#161922] px-2.5 py-1 text-[11px] font-medium text-[#D1D7E0] shrink-0">
+              {clampedReadiness}% complete
+            </span>
           </div>
 
-          {/* Progress Bar */}
-          <div className="mt-5">
-            <Progress
-              percent={readiness}
-              showInfo={false}
-              strokeColor="#DCE6F2"
-              railColor="#242A35"
-              size={{ height: 8 }}
+          <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+            <div
+              className="h-full rounded-full bg-[#DCE6F2] transition-all duration-300"
+              style={{ width: `${clampedReadiness}%` }}
             />
           </div>
 
-          {/* Checklist Items */}
-          <div className="mt-6 divide-y divide-[#242A35]">
+          <div className="mt-5 space-y-2">
             {readinessItems.map((item) => (
-              <div key={item.id} className="flex items-center gap-3 py-3">
-                <span
-                  className={`h-2.5 w-2.5 shrink-0 rounded-full ${
-                    item.state === "ready"
-                      ? "bg-emerald-400"
-                      : item.state === "review"
-                      ? "bg-amber-400"
-                      : "bg-rose-400"
-                  }`}
-                />
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => item.targetTab && onSelectTab(item.targetTab)}
+                className="group flex w-full items-center gap-3.5 rounded-lg border border-white/[0.06] bg-[#161922]/70 px-3.5 py-3 text-left transition-colors duration-150 ease-out hover:border-white/[0.12] hover:bg-[#161922] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
+              >
+                {item.state === "ready" ? (
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                ) : (
+                  <Circle className="h-4 w-4 shrink-0 text-[#8B93A1]" />
+                )}
+
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs sm:text-sm font-medium text-[#F5F6F8]">{item.label}</div>
-                  <div className="truncate text-xs text-[#8B93A1]">
-                    {item.id === "knowledge" ? `${readySourceCount} sources ready for agent ground truth` : item.detail}
+                  <div className="text-xs sm:text-[13px] font-medium text-[#F5F6F8]">
+                    {item.label}
+                  </div>
+                  <div className="mt-0.5 truncate text-xs text-[#8B93A1]">
+                    {getItemDetail(item)}
                   </div>
                 </div>
 
                 {item.state === "ready" ? (
-                  <Check className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8B93A1] transition-colors group-hover:text-[#F5F6F8] shrink-0">
+                    Manage
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </span>
                 ) : (
-                  <button
-                    onClick={() => item.targetTab && onSelectTab(item.targetTab)}
-                    className="inline-flex items-center rounded-md border border-[#242A35] bg-[#191E28] px-2.5 py-1 text-xs font-medium text-[#F5F6F8] hover:bg-[#242A35] hover:border-[#343D4C] transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
-                  >
+                  <span className="inline-flex items-center rounded-md border border-white/[0.08] bg-[#12151C] px-2.5 py-1 text-[11px] font-medium text-[#E2E8F0] transition-colors group-hover:border-white/[0.16] shrink-0">
                     Review
-                  </button>
+                  </span>
                 )}
-              </div>
+              </button>
             ))}
           </div>
         </section>
 
-        {/* Right Column: Mode Card + Attention Card */}
+        {/* Right Column: Customer Reply Status + Helpful Next Steps */}
         <div className="flex flex-col gap-5">
-          {/* Operating Mode Card */}
-          <section className="rounded-xl border border-[#242A35] bg-[#141820] p-5">
+          {/* Customer Reply Status Card */}
+          <section className="rounded-xl border border-white/[0.07] bg-[#12151C] p-5">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-sm font-semibold text-[#F5F6F8]">Current Runtime Mode</div>
-                <div className="mt-1 text-xs leading-5 text-[#B5BBC5]">
+                <h2 className="text-sm font-medium text-[#F5F6F8]">Customer reply status</h2>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#8B93A1]">
                   {releaseMode === "LIVE"
-                    ? "Agent is actively responding to customer messages across enabled channels."
+                    ? "Fin is automatically answering customer inquiries on your enabled support channels."
                     : releaseMode === "SHADOW"
-                    ? "Agent generates responses internally for evaluation. Customer messages are not dispatched."
-                    : "Agent is currently disabled and not processing inbound conversations."}
-                </div>
+                    ? "Fin drafts replies internally for your team to review before turning on customer channels."
+                    : "Fin is paused. Customer conversations go directly to your support team."}
+                </p>
               </div>
               <span
-                className={`inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-medium shrink-0 ${
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium shrink-0 ${
                   releaseMode === "LIVE"
-                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400"
+                    ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-300"
                     : releaseMode === "SHADOW"
-                    ? "border-amber-500/30 bg-amber-500/10 text-amber-400"
-                    : "border-[#242A35] bg-[#191E28] text-[#8B93A1]"
+                    ? "border-amber-500/20 bg-amber-500/10 text-amber-200"
+                    : "border-white/[0.08] bg-[#161922] text-[#9BA3B2]"
                 }`}
               >
-                {releaseMode}
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    releaseMode === "LIVE"
+                      ? "bg-emerald-400"
+                      : releaseMode === "SHADOW"
+                      ? "bg-amber-400"
+                      : "bg-[#8B93A1]"
+                  }`}
+                />
+                {releaseMode === "LIVE"
+                  ? "Live for customers"
+                  : releaseMode === "SHADOW"
+                  ? "Internal preview"
+                  : "Paused"}
               </span>
             </div>
 
             <button
+              type="button"
               onClick={() => onSelectTab("release")}
-              className="mt-4 inline-flex items-center text-xs font-medium text-[#DCE6F2] hover:text-white transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
+              className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-[#E2E8F0] hover:text-white transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
             >
-              Manage release mode →
+              <span>Manage channels &amp; status</span>
+              <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </section>
 
-          {/* Attention Card */}
-          <section className="rounded-xl border border-[#242A35] bg-[#141820] p-5">
-            <div className="flex items-center gap-2 text-sm font-semibold text-[#F5F6F8]">
-              <AlertTriangle className="h-4 w-4 text-amber-400" />
-              <span>Needs Attention Before Live</span>
-            </div>
+          {/* Helpful Next Steps Card */}
+          <section className="rounded-xl border border-white/[0.07] bg-[#12151C] p-5">
+            <h2 className="text-sm font-medium text-[#F5F6F8]">Helpful next steps</h2>
+            <p className="mt-1 text-xs text-[#8B93A1]">
+              Quick ways to keep Fin&apos;s replies accurate and on-brand
+            </p>
 
-            <div className="mt-3 space-y-2.5 text-xs text-[#B5BBC5]">
+            <div className="mt-3.5 space-y-2">
               <button
+                type="button"
                 onClick={() => onSelectTab("knowledge")}
-                className="flex w-full items-start gap-2.5 text-left hover:text-[#F5F6F8] transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
+                className="flex w-full items-center gap-2.5 rounded-lg border border-white/[0.06] bg-[#161922]/70 px-3 py-2.5 text-left text-xs text-[#D1D7E0] transition-colors duration-150 ease-out hover:border-white/[0.12] hover:bg-[#161922] hover:text-[#F5F6F8] cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
               >
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
-                <span>2 knowledge sources require synchronization or updates</span>
+                <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
+                <span className="flex-1">
+                  {openGapCount !== null && openGapCount > 0
+                    ? `Review ${openGapCount} unanswered customer topic${openGapCount === 1 ? "" : "s"} in Knowledge`
+                    : "Keep your Help Center articles and FAQs up to date"}
+                </span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#6F7785]" />
               </button>
 
               <button
+                type="button"
                 onClick={() => onSelectTab("test")}
-                className="flex w-full items-start gap-2.5 text-left hover:text-[#F5F6F8] transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
+                className="flex w-full items-center gap-2.5 rounded-lg border border-white/[0.06] bg-[#161922]/70 px-3 py-2.5 text-left text-xs text-[#D1D7E0] transition-colors duration-150 ease-out hover:border-white/[0.12] hover:bg-[#161922] hover:text-[#F5F6F8] cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
               >
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
-                <span>6 test cases are currently below benchmark confidence threshold</span>
+                <MessageSquare className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
+                <span className="flex-1">Preview replies to common customer questions</span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#6F7785]" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onSelectTab("handoff")}
+                className="flex w-full items-center gap-2.5 rounded-lg border border-white/[0.06] bg-[#161922]/70 px-3 py-2.5 text-left text-xs text-[#D1D7E0] transition-colors duration-150 ease-out hover:border-white/[0.12] hover:bg-[#161922] hover:text-[#F5F6F8] cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
+              >
+                <ArrowRightLeft className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
+                <span className="flex-1">Set rules for handing conversations over to teammates</span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#6F7785]" />
               </button>
             </div>
           </section>
         </div>
       </div>
 
-      {/* Suggested 3-step action roadmap */}
-      <section className="overflow-hidden rounded-xl border border-[#242A35] bg-[#141820]">
-        <div className="flex items-center justify-between border-b border-[#242A35] px-5 py-4">
-          <div>
-            <div className="text-sm font-semibold text-[#F5F6F8]">Suggested Rollout Roadmap</div>
-            <div className="mt-0.5 text-xs text-[#8B93A1]">Shortest path to safe, reliable deployment</div>
-          </div>
-          <Sparkles className="h-4.5 w-4.5 text-[#DCE6F2]" />
+      {/* 3-step Support Team Workflow */}
+      <section className="overflow-hidden rounded-xl border border-white/[0.07] bg-[#12151C]">
+        <div className="border-b border-white/[0.06] px-5 py-4">
+          <h2 className="text-sm font-medium text-[#F5F6F8]">How your team gets the best out of Fin</h2>
+          <p className="mt-0.5 text-xs text-[#8B93A1]">
+            A simple three-step rhythm to keep support quality high
+          </p>
         </div>
 
-        <div className="grid divide-y divide-[#242A35] md:grid-cols-3 md:divide-x md:divide-y-0">
+        <div className="grid divide-y divide-white/[0.06] md:grid-cols-3 md:divide-x md:divide-y-0">
           <button
+            type="button"
             onClick={() => onSelectTab("knowledge")}
-            className="p-5 text-left hover:bg-[#191E28] transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
+            className="p-5 text-left hover:bg-[#161922] transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
           >
-            <div className="text-xs font-semibold text-[#8B93A1]">01</div>
-            <div className="mt-2 text-sm font-semibold text-[#F5F6F8]">Audit Knowledge</div>
-            <div className="mt-1 text-xs leading-5 text-[#B5BBC5]">
-              Synchronize documents, resolve identified gaps, and verify citations.
+            <div className="text-[11px] font-medium text-[#8B93A1]">Step 1</div>
+            <div className="mt-1.5 text-sm font-medium text-[#F5F6F8]">Add your help content</div>
+            <div className="mt-1 text-xs leading-relaxed text-[#8B93A1]">
+              Connect Help Center articles, policies, and FAQs so Fin gives accurate customer answers.
             </div>
           </button>
 
           <button
+            type="button"
             onClick={() => onSelectTab("test")}
-            className="p-5 text-left hover:bg-[#191E28] transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
+            className="p-5 text-left hover:bg-[#161922] transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
           >
-            <div className="text-xs font-semibold text-[#8B93A1]">02</div>
-            <div className="mt-2 text-sm font-semibold text-[#F5F6F8]">Run Sandbox Tests</div>
-            <div className="mt-1 text-xs leading-5 text-[#B5BBC5]">
-              Validate generated answers, confidence scores, and safety rules.
+            <div className="text-[11px] font-medium text-[#8B93A1]">Step 2</div>
+            <div className="mt-1.5 text-sm font-medium text-[#F5F6F8]">Preview sample chats</div>
+            <div className="mt-1 text-xs leading-relaxed text-[#8B93A1]">
+              Ask everyday customer questions, check Fin&apos;s tone, and verify handoff rules.
             </div>
           </button>
 
           <button
+            type="button"
             onClick={() => onSelectTab("release")}
-            className="p-5 text-left hover:bg-[#191E28] transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
+            className="p-5 text-left hover:bg-[#161922] transition-colors duration-150 ease-out cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#DCE6F2]"
           >
-            <div className="text-xs font-semibold text-[#8B93A1]">03</div>
-            <div className="mt-2 text-sm font-semibold text-[#F5F6F8]">Controlled Release</div>
-            <div className="mt-1 text-xs leading-5 text-[#B5BBC5]">
-              Choose Shadow or Live deployment per customer communication channel.
+            <div className="text-[11px] font-medium text-[#8B93A1]">Step 3</div>
+            <div className="mt-1.5 text-sm font-medium text-[#F5F6F8]">Turn on for channels</div>
+            <div className="mt-1 text-xs leading-relaxed text-[#8B93A1]">
+              Start with internal preview or let Fin reply across Web Chat, Email, and social channels.
             </div>
           </button>
         </div>

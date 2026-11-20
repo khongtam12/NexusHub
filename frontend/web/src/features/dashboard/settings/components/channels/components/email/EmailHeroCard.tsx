@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { BookOpen, X } from "lucide-react";
+import { toast } from "@/components/ui/toast";
 import { InboxMockupPreview } from "./InboxMockupPreview";
 
 interface EmailHeroCardProps {
@@ -49,7 +50,7 @@ export function EmailHeroCard({ onConnectClick }: EmailHeroCardProps) {
 
             <button
               type="button"
-              onClick={() => alert("Fin AI Agent integration deployment guide clicked")}
+              onClick={() => toast.info("Open Fin AI Agent → Channels to enable AI replies on your email channel.")}
               className="flex items-center gap-2 text-[14px] font-medium text-white hover:text-orange-400 transition cursor-pointer"
             >
               <BookOpen className="w-4 h-4 text-white" />
