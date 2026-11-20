@@ -107,7 +107,7 @@ class OutboundCampaignRunnerTest {
 
         verify(dispatcher).dispatch(eq(campaign), eq(second), any());
         assertThat(first.getStatus()).isEqualTo(RecipientStatus.FAILED);
-        assertThat(first.getError()).isEqualTo("smtp down");
+        assertThat(first.getError()).isEqualTo("DELIVERY_FAILED");
         assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.SENDING);
     }
 

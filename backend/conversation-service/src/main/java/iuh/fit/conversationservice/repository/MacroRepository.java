@@ -15,7 +15,7 @@ import java.util.Optional;
 public interface MacroRepository extends JpaRepository<Macro, String> {
 
     /** Toàn bộ macro shared và macro personal của một người trong tenant. */
-    @EntityGraph(attributePaths = "inboxIds")
+    @EntityGraph(attributePaths = "inboxes")
     @Query("""
             select m from Macro m
             where m.tenantId = :tenantId
@@ -26,7 +26,7 @@ public interface MacroRepository extends JpaRepository<Macro, String> {
             """)
     List<Macro> findAccessible(@Param("tenantId") String tenantId, @Param("userId") String userId);
 
-    @EntityGraph(attributePaths = "inboxIds")
+    @EntityGraph(attributePaths = "inboxes")
     Optional<Macro> findByIdAndTenantId(String id, String tenantId);
 
     @Query("""

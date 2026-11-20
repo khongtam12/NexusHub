@@ -53,11 +53,17 @@ public class Macro {
     private List<MacroActionDto> actions = new ArrayList<>();
 
     /** Phạm vi team inbox của macro SHARED. Rỗng nghĩa là dùng được ở mọi inbox. */
-    @ElementCollection(fetch = FetchType.LAZY)
-    @CollectionTable(name = "macro_team_inboxes", joinColumns = @JoinColumn(name = "macro_id"))
-    @Column(name = "inbox_id", nullable = false, length = 36)
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "macro_team_inboxes", joinColumns = @JoinColumn(name = "macro_id"),
+            inverseJoinColumns = @JoinColumn(name = "inbox_id", nullable = false),
+            inverseForeignKey = @ForeignKey(name = "fk_macro_team_inboxes_inbox"))
     @Builder.Default
-    private Set<String> inboxIds = new LinkedHashSet<>();
+    private Set<TeamInbox> inboxes = new LinkedHashSet<>();
+
+    public Set<String> getInboxIds() {
+        return inboxes.stream().map(TeamInbox::getId)
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+    }
 
     @Column(name = "usage_count", nullable = false)
     @Builder.Default

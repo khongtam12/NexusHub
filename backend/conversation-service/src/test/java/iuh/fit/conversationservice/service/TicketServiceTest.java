@@ -39,7 +39,7 @@ class TicketServiceTest {
     private final ConversationService conversationService = mock(ConversationService.class);
     private final ConversationRealtimeOutbox outbox = mock(ConversationRealtimeOutbox.class);
     private final TicketFieldValidator validator = new TicketFieldValidator();
-    private final TicketPresenter presenter = new TicketPresenter(typeRepository, validator, outbox);
+    private final TicketPresenter presenter = new TicketPresenter(validator, outbox);
     private final TicketTypeService typeService =
             new TicketTypeService(typeRepository, ticketRepository, validator, presenter);
     private final TicketService service = new TicketService(ticketRepository, counterRepository, typeService,
@@ -65,7 +65,6 @@ class TicketServiceTest {
         when(conversationRepository.findByIdAndTenantId("c-1", "t-1")).thenReturn(Optional.of(conversation));
         for (TicketType type : List.of(refund, bug)) {
             when(typeRepository.findByIdAndTenantId(type.getId(), "t-1")).thenReturn(Optional.of(type));
-            when(typeRepository.findById(type.getId())).thenReturn(Optional.of(type));
         }
         when(ticketRepository.findByConversationId("c-1")).thenReturn(Optional.empty());
         when(counterRepository.nextNumber("t-1")).thenReturn(1024L);
@@ -91,8 +90,8 @@ class TicketServiceTest {
     }
 
     private Ticket existing(TicketStatus status) {
-        Ticket ticket = Ticket.builder().id("k-1").tenantId("t-1").conversationId("c-1").number(1024)
-                .typeId("tt-refund").title("Hoàn tiền").status(status).source(TicketSource.AGENT)
+        Ticket ticket = Ticket.builder().id("k-1").tenantId("t-1").conversation(Conversation.builder().id("c-1").build()).number(1024)
+                .type(refund).title("Hoàn tiền").status(status).source(TicketSource.AGENT)
                 .fieldValues(new LinkedHashMap<>(Map.of("f_order", "A123", "f_amount", 5))).build();
         when(ticketRepository.findByIdAndTenantId("k-1", "t-1")).thenReturn(Optional.of(ticket));
         return ticket;

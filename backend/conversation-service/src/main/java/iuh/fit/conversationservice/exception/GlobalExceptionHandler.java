@@ -6,6 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.ServletRequestBindingException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -25,6 +26,16 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
                 "code", "INTERNAL_ERROR",
                 "message", "An unexpected error occurred. Please try again.",
+                "traceId", traceId));
+    }
+
+    @ExceptionHandler(value = ServletRequestBindingException.class)
+    ResponseEntity<Map<String, String>> handlingRequestBindingException(ServletRequestBindingException exception) {
+        String traceId = UUID.randomUUID().toString();
+        log.warn("Missing or invalid request binding traceId={} reason={}", traceId, exception.getMessage());
+        return ResponseEntity.badRequest().body(Map.of(
+                "code", ErrorCode.INVALID_KEY.name(),
+                "message", ErrorCode.INVALID_KEY.getMessage(),
                 "traceId", traceId));
     }
 

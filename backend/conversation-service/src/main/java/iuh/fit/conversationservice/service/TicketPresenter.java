@@ -4,7 +4,6 @@ import iuh.fit.conversationservice.dto.response.TicketResponse;
 import iuh.fit.conversationservice.dto.response.TicketTypeResponse;
 import iuh.fit.conversationservice.model.Ticket;
 import iuh.fit.conversationservice.model.TicketType;
-import iuh.fit.conversationservice.repository.TicketTypeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -20,12 +19,11 @@ public class TicketPresenter {
 
     static final String EVENT_NAME = "ticket.updated";
 
-    private final TicketTypeRepository typeRepository;
     private final TicketFieldValidator fieldValidator;
     private final ConversationRealtimeOutbox realtimeOutbox;
 
     public TicketResponse toResponse(Ticket ticket) {
-        return toResponse(ticket, typeRepository.findById(ticket.getTypeId()).orElse(null));
+        return toResponse(ticket, ticket.getType());
     }
 
     public TicketResponse toResponse(Ticket ticket, TicketType type) {

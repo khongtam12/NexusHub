@@ -29,7 +29,7 @@ class TicketAutomationServiceTest {
     @BeforeEach
     void setUp() {
         conversation = Conversation.builder().id("c1").tenantId("t1").status(ConversationStatus.PENDING_AGENT).build();
-        ticket = Ticket.builder().id("k1").conversationId("c1").tenantId("t1").number(7).status(TicketStatus.SUBMITTED).build();
+        ticket = Ticket.builder().id("k1").conversation(Conversation.builder().id("c1").build()).tenantId("t1").number(7).status(TicketStatus.SUBMITTED).build();
         when(ticketRepository.findByConversationId("c1")).thenReturn(Optional.of(ticket));
     }
 
