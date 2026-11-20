@@ -54,7 +54,7 @@ _LIMITS = RuntimeLimits(
 def _bot_version() -> BotVersionConfig:
     return BotVersionConfig(
         id=DEMO_BOT_VERSION_ID, tenant_id=DEMO_TENANT_ID,
-        runtime_limits=_LIMITS, policy_rules=[],
+        runtime_limits=_LIMITS, policy_rules=[], policy_version_id=uuid4(),
     )
 
 

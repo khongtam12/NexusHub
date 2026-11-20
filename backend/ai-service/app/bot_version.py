@@ -43,6 +43,7 @@ class BotVersionConfig(BaseModel):
     runtime_limits: RuntimeLimits
     policy_rules: list[PolicyRule]
     policy_version_id: UUID | None = None
+    policy_unavailable: bool = False
     prompt_persona: str | None = None
     prompt_instructions: str | None = None
     prompt_version_id: UUID | None = None
@@ -50,6 +51,12 @@ class BotVersionConfig(BaseModel):
 
 
 ENGINE_VERSION = "1.0.0"
+_LAST_VERIFIED_POLICY: dict[UUID, tuple[UUID, list[PolicyRule]]] = {}
+
+
+def remember_verified_policy(tenant_id: UUID, policy_version_id: UUID, rules: list[PolicyRule]) -> None:
+    """Update the in-memory last-known-good published policy for transient Mongo outage fallback."""
+    _LAST_VERIFIED_POLICY[tenant_id] = (policy_version_id, list(rules))
 
 
 def _build_runtime_snapshot(
@@ -84,19 +91,25 @@ async def get_active_bot_version(tenant_id: UUID) -> BotVersionConfig:
 
     policy_rules = DEMO_POLICY_RULES
     policy_version_id = None
+    policy_unavailable = False
     try:
         policy_version, prompt_version = await asyncio.gather(
             policy_store.published(tenant_id, bot_version_id),
             prompt_store.published(tenant_id, bot_version_id),
         )
     except Exception:
-        # Config storage must not turn a transient Mongo outage into a chat outage.
-        logger.exception("cannot load published policy; using demo fallback tenant_id=%s", tenant_id)
+        logger.exception("cannot load published policy/prompt tenant_id=%s", tenant_id)
+        cached_policy = _LAST_VERIFIED_POLICY.get(tenant_id)
+        if cached_policy is not None:
+            policy_version_id, policy_rules = cached_policy
+        else:
+            policy_unavailable = True
         policy_version = None
         prompt_version = None
     if policy_version is not None:
         policy_rules = policy_version.rules
         policy_version_id = policy_version.id
+        _LAST_VERIFIED_POLICY[tenant_id] = (policy_version.id, list(policy_version.rules))
 
     prompt_version_id = prompt_version.id if prompt_version else None
     return BotVersionConfig(
@@ -105,6 +118,7 @@ async def get_active_bot_version(tenant_id: UUID) -> BotVersionConfig:
         runtime_limits=RuntimeLimits(**DEMO_RUNTIME_LIMITS),
         policy_rules=policy_rules,
         policy_version_id=policy_version_id,
+        policy_unavailable=policy_unavailable,
         prompt_persona=prompt_version.persona if prompt_version else None,
         prompt_instructions=prompt_version.instructions if prompt_version else None,
         prompt_version_id=prompt_version_id,

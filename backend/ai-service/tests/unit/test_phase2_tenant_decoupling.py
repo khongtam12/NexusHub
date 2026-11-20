@@ -241,3 +241,215 @@ async def test_active_bot_version_includes_runtime_snapshot(monkeypatch):
     assert config.runtime_snapshot.engine_version == bot_version.ENGINE_VERSION
     assert config.runtime_snapshot.embedding_profile_id
     assert config.runtime_snapshot.model_profile_id
+
+
+@pytest.mark.asyncio
+async def test_run_golden_suite_endpoint_executes_real_prepare_without_409(monkeypatch):
+    from types import SimpleNamespace
+    from app.api.routers import test_lab as test_lab_router
+    from app.application import golden_suite
+    from app.domain.evaluation.test_lab import (
+        GoldenCase,
+        GoldenCaseStatus,
+        GoldenSuiteRunStatus,
+        JudgeEnforcementSnapshot,
+        TestLabOutcome,
+    )
+
+    tenant_id = uuid4()
+    now = datetime.now(timezone.utc)
+    approved_cases = [
+        GoldenCase(
+            id=uuid4(),
+            tenant_id=tenant_id,
+            question=f"Question {idx}",
+            expected_behavior=TestLabOutcome.ANSWER,
+            status=GoldenCaseStatus.APPROVED,
+            created_by="owner-1",
+            created_at=now,
+        )
+        for idx in range(5)
+    ]
+    published_events = []
+
+    async def fake_latest(*_args):
+        return None
+
+    async def fake_list_goldens(*_args, **_kwargs):
+        return approved_cases
+
+    async def fake_create_suite_run(run):
+        return run
+
+    async def fake_judge_snapshot(*_args):
+        return JudgeEnforcementSnapshot()
+
+    async def fake_bot(_tenant_id):
+        return SimpleNamespace(
+            id=bot_version.default_bot_version_id(_tenant_id),
+            prompt_version_id=None,
+            policy_version_id=None,
+        )
+
+    async def fake_generation(*_args):
+        return None
+
+    async def fake_publish(event):
+        published_events.append(event)
+
+    monkeypatch.setattr(golden_suite.test_lab_store, "latest_suite_run", fake_latest)
+    monkeypatch.setattr(golden_suite.test_lab_store, "list_goldens", fake_list_goldens)
+    monkeypatch.setattr(golden_suite.test_lab_store, "create_suite_run", fake_create_suite_run)
+    monkeypatch.setattr(golden_suite.judge_enforcement, "snapshot", fake_judge_snapshot)
+    monkeypatch.setattr(golden_suite, "get_active_bot_version", fake_bot)
+    monkeypatch.setattr(golden_suite.knowledge_generation_store, "get_active", fake_generation)
+    monkeypatch.setattr(test_lab_router.golden_suite_worker, "publish", fake_publish)
+
+    response = await test_lab_router.run_golden_suite(
+        request=None,
+        x_tenant_id=str(tenant_id),
+        x_user_id="owner-1",
+        x_user_role="OWNER",
+    )
+
+    assert response.status is GoldenSuiteRunStatus.PENDING
+    assert response.total == 5
+    assert len(published_events) == 1
+    assert published_events[0].tenant_id == str(tenant_id)
+
+
+@pytest.mark.asyncio
+async def test_bot_version_uses_last_verified_policy_and_flags_unavailable_when_empty(monkeypatch):
+    from app.domain.policy import PolicyRule, PolicyRuleAction, PolicyStage, PolicyVersion, PolicyVersionStatus
+
+    tenant_uncached = uuid4()
+    tenant_cached = uuid4()
+    now = datetime.now(timezone.utc)
+    bot_version._LAST_VERIFIED_POLICY.pop(tenant_uncached, None)
+    bot_version._LAST_VERIFIED_POLICY.pop(tenant_cached, None)
+
+    custom_rule = PolicyRule(
+        code="block-secret",
+        stage=PolicyStage.PRE,
+        action=PolicyRuleAction.BLOCK,
+        phrases=["secret phrase"],
+    )
+    published_policy = PolicyVersion(
+        id=uuid4(),
+        tenant_id=tenant_cached,
+        version=2,
+        status=PolicyVersionStatus.PUBLISHED,
+        rules=[custom_rule],
+        created_by="owner-1",
+        updated_by="owner-1",
+        created_at=now,
+        updated_at=now,
+    )
+
+    async def fake_ok_policy(tid, *_args):
+        return published_policy if tid == tenant_cached else None
+
+    async def fake_none(*_args):
+        return None
+
+    async def broken_store(*_args):
+        raise RuntimeError("mongo timeout")
+
+    monkeypatch.setattr(bot_version.policy_store, "published", fake_ok_policy)
+    monkeypatch.setattr(bot_version.prompt_store, "published", fake_none)
+    first = await bot_version.get_active_bot_version(tenant_cached)
+    assert first.policy_version_id == published_policy.id
+    assert first.policy_unavailable is False
+
+    # Now simulate a MongoDB outage
+    monkeypatch.setattr(bot_version.policy_store, "published", broken_store)
+    monkeypatch.setattr(bot_version.prompt_store, "published", broken_store)
+
+    recovered = await bot_version.get_active_bot_version(tenant_cached)
+    assert recovered.policy_unavailable is False
+    assert recovered.policy_version_id == published_policy.id
+    assert [r.code for r in recovered.policy_rules] == ["block-secret"]
+
+    uncached = await bot_version.get_active_bot_version(tenant_uncached)
+    assert uncached.policy_unavailable is True
+    assert uncached.policy_version_id is None
+
+
+@pytest.mark.asyncio
+async def test_live_turn_fails_closed_when_tenant_has_no_published_policy(monkeypatch):
+    from app.application.conversations import turn_handler
+    from app.domain.channels import ChannelType
+    from app.domain.deployment import RuntimeDeploymentContext
+    from seed_data.demo_bot_version import DEMO_RUNTIME_LIMITS
+
+    tenant_id = uuid4()
+    bot_id = bot_version.default_bot_version_id(tenant_id)
+    handoff_calls = []
+
+    async def fake_get_conversation(conversation_id, _tenant_id):
+        return {
+            "data": {
+                "id": conversation_id,
+                "tenantId": str(tenant_id),
+                "contactId": "contact-1",
+                "channelId": "chan-1",
+                "channelType": "WEB_WIDGET",
+                "status": "BOT_HANDLED",
+            }
+        }
+
+    async def fake_bot(_tenant_id):
+        return bot_version.BotVersionConfig(
+            id=bot_id,
+            tenant_id=tenant_id,
+            runtime_limits=bot_version.RuntimeLimits(**DEMO_RUNTIME_LIMITS),
+            policy_rules=[],
+            policy_version_id=None,
+            policy_unavailable=False,
+        )
+
+    async def fake_resolve_context(*_args):
+        return RuntimeDeploymentContext(
+            tenant_id=tenant_id,
+            bot_version_id=bot_id,
+            channel_id="chan-1",
+            channel_type=ChannelType.WEB_WIDGET,
+            mode=DeploymentMode.LIVE,
+        )
+
+    async def fake_ownership(*_args):
+        return True
+
+    async def fake_emit(*_args, **_kwargs):
+        return None
+
+    async def fake_contact(*_args):
+        return {"id": "contact-1", "tenantId": str(tenant_id)}
+
+    async def fake_messages(*_args, **_kwargs):
+        return []
+
+    async def fake_create_turn(*_args):
+        return None
+
+    async def fake_handoff(**kwargs):
+        handoff_calls.append(kwargs)
+
+    async def must_not_run_pipeline(*_args, **_kwargs):
+        raise AssertionError("Live turn must not run pipeline without a verified published policy")
+
+    monkeypatch.setattr(turn_handler.external_services, "get_conversation", fake_get_conversation)
+    monkeypatch.setattr(turn_handler, "_resolve_active_bot_version", fake_bot)
+    monkeypatch.setattr(turn_handler.deployment_control, "resolve_context", fake_resolve_context)
+    monkeypatch.setattr(turn_handler, "ensure_mode_ownership", fake_ownership)
+    monkeypatch.setattr(turn_handler, "emit_event", fake_emit)
+    monkeypatch.setattr(turn_handler.external_services, "get_contact", fake_contact)
+    monkeypatch.setattr(turn_handler.external_services, "list_recent_messages", fake_messages)
+    monkeypatch.setattr(turn_handler.conversation_state_store, "create_turn", fake_create_turn)
+    monkeypatch.setattr(turn_handler, "handoff", fake_handoff)
+    monkeypatch.setattr(turn_handler, "run_pipeline", must_not_run_pipeline)
+
+    await turn_handler.handle_turn("conv-1", "msg-1", "Hello", str(tenant_id))
+
+    assert len(handoff_calls) == 1
+    assert handoff_calls[0]["reason"] == "policy_unavailable"

@@ -97,6 +97,9 @@ async def publish_policy_version(
     published = await policy_store.publish(tenant_id, None, policy_version_id, _actor(x_user_id))
     if published is None:
         raise HTTPException(status_code=404, detail="Draft policy version not found")
+    from app.bot_version import remember_verified_policy
+
+    remember_verified_policy(tenant_id, published.id, published.rules)
     return published
 
 

@@ -40,6 +40,7 @@ REASONS = {
     "no_supported_sentences": "Bản nháp không được tài liệu nguồn hỗ trợ.",
     "conflicting_claim": "Tài liệu nguồn chứa thông tin mâu thuẫn.",
     "all_tasks_escalated": "Tất cả tác vụ cần chuyển tiếp cho nhân viên.",
+    "policy_unavailable": "Không thể xác minh chính sách an toàn của doanh nghiệp; chuyển tiếp cho nhân viên hỗ trợ.",
 }
 
 

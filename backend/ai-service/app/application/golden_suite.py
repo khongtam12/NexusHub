@@ -417,7 +417,7 @@ def _run_integrity_error(run: GoldenSuiteRun) -> str | None:
 
 async def prepare(
     tenant_id: UUID,
-    bot_version_id: UUID,
+    bot_version_id: UUID | None,
     actor: str,
     *,
     prompt_version_id: UUID | None = None,
@@ -435,7 +435,7 @@ async def prepare(
     if len(cases) > MAX_SUITE_CASES:
         raise ValueError(f"Golden suite exceeds the {MAX_SUITE_CASES}-case limit")
     bot = await get_active_bot_version(tenant_id)
-    if bot.id != bot_version_id:
+    if bot_version_id is not None and bot.id != bot_version_id:
         raise ValueError("Active bot version changed while preparing the Golden suite")
     selected_prompt_id = prompt_version_id or bot.prompt_version_id
     selected_policy_id = policy_version_id or bot.policy_version_id

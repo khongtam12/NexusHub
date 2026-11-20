@@ -164,61 +164,57 @@ async def ensure_indexes() -> None:
         [("tenant_id", ASCENDING), ("source_run_id", ASCENDING)],
         partialFilterExpression={"source_run_id": {"$type": "string"}},
     )
-    await _suite_runs.create_index(
-        [("tenant_id", ASCENDING), ("bot_version_id", ASCENDING), ("created_at", DESCENDING)]
-    )
     await _goldens.create_index(
         [("tenant_id", ASCENDING), ("source_trace_id", ASCENDING)],
         unique=True,
         partialFilterExpression={"source_trace_id": {"$type": "string"}},
     )
     await _goldens.create_index([
-        ("tenant_id", ASCENDING), ("bot_version_id", ASCENDING),
+        ("tenant_id", ASCENDING),
         ("severity", ASCENDING), ("category", ASCENDING), ("created_at", DESCENDING),
     ])
     await _suite_runs.create_index([
-        ("tenant_id", ASCENDING), ("bot_version_id", ASCENDING), ("created_at", DESCENDING),
+        ("tenant_id", ASCENDING), ("created_at", DESCENDING),
     ])
     await _suite_runs.create_index([
-        ("tenant_id", ASCENDING), ("bot_version_id", ASCENDING), ("status", ASCENDING),
+        ("tenant_id", ASCENDING), ("status", ASCENDING),
     ])
     await _suite_runs.create_index([
         ("status", ASCENDING), ("lease_expires_at", ASCENDING),
         ("recovery_enqueued_at", ASCENDING),
     ])
     await _suite_baselines.create_index(
-        [("tenant_id", ASCENDING), ("bot_version_id", ASCENDING)],
+        [("tenant_id", ASCENDING)],
         unique=True,
     )
     await _suite_baseline_audit.create_index(
-        [("tenant_id", ASCENDING), ("bot_version_id", ASCENDING), ("changed_at", DESCENDING)]
+        [("tenant_id", ASCENDING), ("changed_at", DESCENDING)]
     )
     await _golden_audit.create_index(
         [("tenant_id", ASCENDING), ("golden_case_id", ASCENDING), ("created_at", DESCENDING)]
     )
     await _judge_reviews.create_index(
-        [("tenant_id", ASCENDING), ("bot_version_id", ASCENDING),
-         ("run_id", ASCENDING), ("golden_case_id", ASCENDING)],
+        [("tenant_id", ASCENDING), ("run_id", ASCENDING), ("golden_case_id", ASCENDING)],
         unique=True,
     )
     await _judge_reviews.create_index(
         [("tenant_id", ASCENDING), ("reviewed_at", DESCENDING)]
     )
     await _judge_reviews.create_index([
-        ("tenant_id", ASCENDING), ("bot_version_id", ASCENDING),
+        ("tenant_id", ASCENDING),
         ("judge_profile_fingerprint", ASCENDING), ("reviewed_at", DESCENDING),
     ])
     await _judge_review_audit.create_index([
-        ("tenant_id", ASCENDING), ("bot_version_id", ASCENDING),
+        ("tenant_id", ASCENDING),
         ("run_id", ASCENDING), ("golden_case_id", ASCENDING),
         ("changed_at", DESCENDING),
     ])
     await _judge_enforcement_configs.create_index(
-        [("tenant_id", ASCENDING), ("bot_version_id", ASCENDING)],
+        [("tenant_id", ASCENDING)],
         unique=True,
     )
     await _judge_enforcement_audit.create_index([
-        ("tenant_id", ASCENDING), ("bot_version_id", ASCENDING),
+        ("tenant_id", ASCENDING),
         ("changed_at", DESCENDING),
     ])
 

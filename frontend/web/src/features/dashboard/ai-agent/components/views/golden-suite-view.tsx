@@ -291,14 +291,22 @@ export function GoldenSuiteView({
               ) : (
                 <button
                   onClick={onRun}
-                  disabled={!summary?.suiteReady}
+                  disabled={(summary?.approved ?? 0) === 0}
                   className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#F5F6F8] px-3.5 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12] cursor-pointer"
                 >
-                  <Play className="h-3.5 w-3.5 fill-current" /> Test all ready questions
+                  <Play className="h-3.5 w-3.5 fill-current" />{" "}
+                  {summary?.approved
+                    ? `Test ${summary.approved} ready question${summary.approved === 1 ? "" : "s"}`
+                    : "Test all ready questions"}
                 </button>
                 )}
               </div>
             </div>
+            {(summary?.approved ?? 0) > 0 && (summary?.draft ?? 0) > 0 && (
+              <p className="mt-2.5 text-[11px] text-[#8B93A1]">
+                {summary!.draft} draft question{summary!.draft === 1 ? "" : "s"} won&apos;t be included until approved.
+              </p>
+            )}
             {summary?.lastRunAt && (
               <p className={`mt-3 text-xs ${summary.lastRunTotal > 0 && summary.lastRunPassed === summary.lastRunTotal ? "text-emerald-300" : "text-[#9BA3B2]"}`}>
                 Latest check: {summary.lastRunPassed}/{summary.lastRunTotal} passed · {new Date(summary.lastRunAt).toLocaleString("vi-VN")}

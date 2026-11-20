@@ -151,6 +151,27 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
         )
     )
 
+    if deployment.customer_visible and (
+        getattr(bot_version, "policy_unavailable", False)
+        or getattr(bot_version, "policy_version_id", None) is None
+    ):
+        logger.warning(
+            "Live turn failed closed because no verified published tenant policy is available tenant_id=%s conversation_id=%s",
+            tenant_id,
+            conversation_id,
+        )
+        await handoff(
+            turn_id=turn_id,
+            tenant_id=tenant_id,
+            bot_version=bot_version,
+            conversation_id=conversation_id,
+            turn_raw_text=turn_raw_text,
+            reason="policy_unavailable",
+            task_summaries=[],
+            deployment=deployment,
+        )
+        return
+
     try:
         await run_pipeline(
             turn_id, tenant_id, bot_version, conversation_id, contact_id, turn_raw_text,
