@@ -12,17 +12,17 @@ import java.util.Optional;
 
 public interface SlaPolicyRepository extends JpaRepository<SlaPolicy, String> {
 
-    @EntityGraph(attributePaths = "inboxIds")
+    @EntityGraph(attributePaths = "inboxes")
     @Query("select p from SlaPolicy p where p.tenantId = :tenantId order by p.defaultPolicy desc, lower(p.name) asc")
     List<SlaPolicy> findAllForTenant(@Param("tenantId") String tenantId);
 
-    @EntityGraph(attributePaths = "inboxIds")
+    @EntityGraph(attributePaths = "inboxes")
     Optional<SlaPolicy> findByIdAndTenantId(String id, String tenantId);
 
     /** Policy đang bật gắn riêng cho team inbox. */
     @Query("""
-            select p from SlaPolicy p join p.inboxIds i
-            where p.tenantId = :tenantId and i = :inboxId and p.active = true
+            select p from SlaPolicy p join p.inboxes i
+            where p.tenantId = :tenantId and i.id = :inboxId and p.active = true
             """)
     List<SlaPolicy> findActiveForInbox(@Param("tenantId") String tenantId, @Param("inboxId") String inboxId);
 
@@ -41,8 +41,8 @@ public interface SlaPolicyRepository extends JpaRepository<SlaPolicy, String> {
 
     /** Team inbox nào trong danh sách đã thuộc policy khác. */
     @Query("""
-            select distinct i from SlaPolicy p join p.inboxIds i
-            where p.tenantId = :tenantId and i in :inboxIds
+            select distinct i.id from SlaPolicy p join p.inboxes i
+            where p.tenantId = :tenantId and i.id in :inboxIds
               and (:excludeId is null or p.id <> :excludeId)
             """)
     List<String> findInboxesTakenByOtherPolicies(@Param("tenantId") String tenantId,

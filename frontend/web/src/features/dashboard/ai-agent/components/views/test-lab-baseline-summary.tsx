@@ -52,7 +52,7 @@ export function ApprovedBaselineSummary({ baseline }: { baseline: GoldenSuiteBas
         <p className="truncate text-[#8B93A1]">
           {new Date(baseline.approvedAt).toLocaleString("vi-VN")}
         </p>
-        <p className="truncate text-[#697386]">Used to compare future test results before release.</p>
+        <p className="truncate text-[#697386]">Used as an optional benchmark to compare future test runs.</p>
       </div>
     </div>
   );

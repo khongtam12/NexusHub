@@ -67,7 +67,7 @@ class ConversationControllerSlaTest {
     void slaWarningRejectsOtherTenantInPath() throws Exception {
         mvc.perform(get("/api/v1/conversations/tenant/t-2/sla-warning").header("X-Tenant-Id", "t-1"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.status").value(ErrorCode.TENANT_ACCESS_DENIED.getCode()));
+                .andExpect(jsonPath("$.code").value(ErrorCode.TENANT_ACCESS_DENIED.name()));
 
         verifyNoInteractions(slaSummaryService);
     }
@@ -145,7 +145,7 @@ class ConversationControllerSlaTest {
         mvc.perform(get("/api/v1/conversations/channel-view/phone")
                         .param("agentId", "a-1").header("X-Tenant-Id", "t-1"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(ErrorCode.INBOX_VIEW_INVALID.getCode()));
+                .andExpect(jsonPath("$.code").value(ErrorCode.INBOX_VIEW_INVALID.name()));
     }
 
     @Test
@@ -179,7 +179,7 @@ class ConversationControllerSlaTest {
 
         mvc.perform(patch("/api/v1/conversations/c-1/status").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"toStatus\":\"RESOLVED\",\"trigger\":\"AGENT_RESOLVE\"}"))
-                .andExpect(jsonPath("$.status").value(ErrorCode.CONVERSATION_STATE_OUTDATED.getCode()));
+                .andExpect(jsonPath("$.code").value(ErrorCode.CONVERSATION_STATE_OUTDATED.name()));
 
         verify(conversationService, times(3)).updateStatus(eq("c-1"), any(UpdateConversationStatusRequest.class));
     }

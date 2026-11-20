@@ -24,7 +24,7 @@ class TicketSummaryServiceTest {
 
     @Test
     void attachesSummaryToPageListAndDetail() {
-        Ticket ticket = Ticket.builder().id("k-1").conversationId("c-1").number(1024).typeId("tt-1").title("Hoàn tiền")
+        Ticket ticket = Ticket.builder().id("k-1").conversation(Conversation.builder().id("c-1").build()).number(1024).type(TicketType.builder().id("tt-1").build()).title("Hoàn tiền")
                 .status(TicketStatus.WAITING_ON_CUSTOMER).priority(TicketPriority.HIGH).build();
         when(ticketRepository.findByConversationIdIn(anyCollection())).thenReturn(List.of(ticket));
         when(typeRepository.findAllById(Set.of("tt-1")))

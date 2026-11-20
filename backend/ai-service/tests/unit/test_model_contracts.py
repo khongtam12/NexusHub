@@ -5,7 +5,7 @@ from app.domain.channels import ChannelType
 from app.domain.deployment import DeploymentMode
 from app.domain.conversation.models import CoverageStatus, Turn, TurnStatus, UncoveredSpan
 from app.domain.policy import PolicyRuleAction, PolicyStage
-from app.infrastructure.persistence.bot_version_store import default_bot_version_id
+from app.bot_version import default_bot_version_id
 from app.domain.pipeline.contracts import Coverage, GuardrailPreOutput
 from app.api.contracts.policy_versions import PolicyRuleInput
 from app.domain.policy import PolicyVersion, PolicyVersionStatus

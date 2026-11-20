@@ -31,14 +31,26 @@ public class Ticket {
     @Column(name = "tenant_id", nullable = false)
     private String tenantId;
 
-    @Column(name = "conversation_id", nullable = false, length = 36)
-    private String conversationId;
+    @OneToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "conversation_id", nullable = false,
+            foreignKey = @ForeignKey(name = "fk_ticket_conversation_id"))
+    private Conversation conversation;
+
+    public String getConversationId() {
+        return conversation == null ? null : conversation.getId();
+    }
 
     @Column(nullable = false)
     private long number;
 
-    @Column(name = "type_id", nullable = false, length = 36)
-    private String typeId;
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "type_id", nullable = false,
+            foreignKey = @ForeignKey(name = "fk_ticket_type_id"))
+    private TicketType type;
+
+    public String getTypeId() {
+        return type == null ? null : type.getId();
+    }
 
     @Column(nullable = false, length = 200)
     private String title;

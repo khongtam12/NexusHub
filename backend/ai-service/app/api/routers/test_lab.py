@@ -29,7 +29,6 @@ from app.application import (
     test_lab,
 )
 from app.application import evaluation_release_gate
-from app.bot_version import get_active_bot_version
 from app.infrastructure.persistence import test_lab_store
 from app.infrastructure.persistence.test_lab_store import JudgeReviewNotAllowedError
 from app.infrastructure.persistence.versioning import GoldenCaseLifecycleConflictError
@@ -65,10 +64,6 @@ def _actor(user_id: str | None) -> str:
     return user_id.strip()
 
 
-async def _bot_id(tenant_id: UUID) -> UUID:
-    return (await get_active_bot_version(tenant_id)).id
-
-
 async def _with_current_regression(run):
     if run.status is not GoldenSuiteRunStatus.COMPLETED:
         return run
@@ -101,7 +96,7 @@ async def run_test_lab(request: TestLabRunRequest, x_tenant_id: str | None = Hea
         raise HTTPException(status_code=404, detail=str(exc)) from None
     except test_lab.TestLabConfigurationConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
-    run = await test_lab_store.create_run(tenant_id, await _bot_id(tenant_id), _actor(x_user_id), spec, result)
+    run = await test_lab_store.create_run(tenant_id, None, _actor(x_user_id), spec, result)
     return TestLabRunCreatedResponse(run_id=run.id, result=result)
 
 
@@ -109,7 +104,7 @@ async def run_test_lab(request: TestLabRunRequest, x_tenant_id: str | None = Hea
 async def list_test_lab_runs(x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")) -> list:
     _require_tester(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
-    runs = await test_lab_store.list_runs(tenant_id, await _bot_id(tenant_id))
+    runs = await test_lab_store.list_runs(tenant_id, None)
     return runs
 
 
@@ -117,7 +112,7 @@ async def list_test_lab_runs(x_tenant_id: str | None = Header(default=None, alia
 async def get_test_lab_run(run_id: UUID, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")):
     _require_tester(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
-    run = await test_lab_store.get_run(tenant_id, await _bot_id(tenant_id), run_id)
+    run = await test_lab_store.get_run(tenant_id, None, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Test run not found")
     return run
@@ -127,7 +122,7 @@ async def get_test_lab_run(run_id: UUID, x_tenant_id: str | None = Header(defaul
 async def submit_test_lab_feedback(run_id: UUID, request: SubmitTestLabFeedbackRequest, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_id: str | None = Header(default=None, alias="X-User-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")):
     _require_tester(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
-    run = await test_lab_store.set_feedback(tenant_id, await _bot_id(tenant_id), run_id, request.feedback, request.note, _actor(x_user_id))
+    run = await test_lab_store.set_feedback(tenant_id, None, run_id, request.feedback, request.note, _actor(x_user_id))
     if run is None:
         raise HTTPException(status_code=404, detail="Test run not found")
     return run
@@ -137,7 +132,7 @@ async def submit_test_lab_feedback(run_id: UUID, request: SubmitTestLabFeedbackR
 async def create_golden_from_run(run_id: UUID, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_id: str | None = Header(default=None, alias="X-User-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")):
     _require_tester(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
-    run = await test_lab_store.get_run(tenant_id, await _bot_id(tenant_id), run_id)
+    run = await test_lab_store.get_run(tenant_id, None, run_id)
     if run is None:
         raise HTTPException(status_code=404, detail="Test run not found")
     if run.feedback is not TestLabFeedback.CORRECT:
@@ -153,7 +148,7 @@ async def create_golden_from_run(run_id: UUID, x_tenant_id: str | None = Header(
 async def approve_golden_case(golden_id: UUID, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"), x_user_id: str | None = Header(default=None, alias="X-User-Id"), x_user_role: str | None = Header(default=None, alias="X-User-Role")):
     _require_approver(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
-    golden = await test_lab_store.approve_golden(tenant_id, await _bot_id(tenant_id), golden_id, _actor(x_user_id))
+    golden = await test_lab_store.approve_golden(tenant_id, None, golden_id, _actor(x_user_id))
     if golden is None:
         raise HTTPException(status_code=404, detail="Draft golden case not found")
     return golden
@@ -171,7 +166,7 @@ async def return_golden_case_to_draft(
     tenant_id = require_tenant_id(x_tenant_id)
     try:
         draft = await test_lab_store.return_golden_to_draft(
-            tenant_id, await _bot_id(tenant_id), golden_id,
+            tenant_id, None, golden_id,
             _actor(x_user_id), request.reason.strip(),
         )
     except GoldenCaseLifecycleConflictError as exc:
@@ -193,7 +188,7 @@ async def archive_golden_case(
     tenant_id = require_tenant_id(x_tenant_id)
     try:
         archived = await test_lab_store.archive_golden(
-            tenant_id, await _bot_id(tenant_id), golden_id,
+            tenant_id, None, golden_id,
             _actor(x_user_id), request.reason.strip(),
         )
     except GoldenCaseLifecycleConflictError as exc:
@@ -215,7 +210,7 @@ async def update_golden_case(
     tenant_id = require_tenant_id(x_tenant_id)
     golden = await test_lab_store.update_golden_draft(
         tenant_id=tenant_id,
-        bot_version_id=await _bot_id(tenant_id),
+        bot_version_id=None,
         golden_id=golden_id,
         category=request.category,
         severity=request.severity,
@@ -240,7 +235,7 @@ async def list_golden_cases(
     tenant_id = require_tenant_id(x_tenant_id)
     bounded_limit = max(1, min(limit, 100))
     items = await test_lab_store.list_goldens(
-        tenant_id, await _bot_id(tenant_id), limit=bounded_limit + 1,
+        tenant_id, None, limit=bounded_limit + 1,
         before=_decode_cursor(cursor), status=status,
     )
     has_more = len(items) > bounded_limit
@@ -265,7 +260,7 @@ async def get_golden_suite_summary(
     tenant_id = require_tenant_id(x_tenant_id)
     gate = await evaluation_release_gate.status(
         tenant_id,
-        await _bot_id(tenant_id),
+        None,
         candidate_prompt_version_id=candidate_prompt_version_id,
     )
     return GoldenSuiteSummaryResponse(
@@ -294,7 +289,7 @@ async def get_golden_suite_baseline(
 ):
     _require_tester(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
-    baseline = await test_lab_store.get_suite_baseline(tenant_id, await _bot_id(tenant_id))
+    baseline = await test_lab_store.get_suite_baseline(tenant_id, None)
     return GoldenSuiteBaselineResponse.model_validate(baseline.model_dump()) if baseline else None
 
 
@@ -309,7 +304,7 @@ async def get_golden_suite_baseline_history(
     _require_tester(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
     records = await test_lab_store.list_suite_baseline_audit(
-        tenant_id, await _bot_id(tenant_id)
+        tenant_id, None
     )
     return [
         GoldenSuiteBaselineAuditResponse.model_validate(record.model_dump())
@@ -330,7 +325,7 @@ async def run_golden_suite(
     try:
         result, _cases = await golden_suite.prepare(
             tenant_id,
-            await _bot_id(tenant_id),
+            None,
             _actor(x_user_id),
             prompt_version_id=candidate.prompt_version_id,
             policy_version_id=candidate.policy_version_id,
@@ -341,7 +336,6 @@ async def run_golden_suite(
     try:
         await golden_suite_worker.publish(golden_suite_worker.GoldenSuiteRunEvent(
             run_id=str(result.id), tenant_id=str(result.tenant_id),
-            bot_version_id=str(result.bot_version_id),
         ))
     except Exception as exc:
         failed = result.model_copy(update={
@@ -367,7 +361,7 @@ async def list_golden_suite_runs(
     tenant_id = require_tenant_id(x_tenant_id)
     runs = await test_lab_store.list_suite_runs(
         tenant_id,
-        await _bot_id(tenant_id),
+        None,
         limit=max(1, min(limit, 50)),
     )
     return [GoldenSuiteRunResponse.model_validate(run.model_dump()) for run in runs]
@@ -381,7 +375,7 @@ async def get_golden_suite_run(
 ):
     _require_tester(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
-    result = await test_lab_store.get_suite_run(tenant_id, await _bot_id(tenant_id), run_id)
+    result = await test_lab_store.get_suite_run(tenant_id, None, run_id)
     if result is None:
         raise HTTPException(status_code=404, detail="Golden suite run not found")
     result = await _with_current_regression(result)
@@ -404,7 +398,7 @@ async def approve_golden_suite_baseline(
     try:
         baseline, _run = await baseline_regression.approve(
             tenant_id=tenant_id,
-            bot_version_id=await _bot_id(tenant_id),
+            bot_version_id=None,
             run_id=run_id,
             actor=_actor(x_user_id),
             tolerance=request.tolerance,
@@ -426,7 +420,7 @@ async def cancel_golden_suite_run(
     _require_approver(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
     result = await test_lab_store.request_suite_cancel(
-        tenant_id, await _bot_id(tenant_id), run_id,
+        tenant_id, None, run_id,
     )
     if result is None:
         raise HTTPException(status_code=409, detail="Golden Suite run cannot be cancelled")
@@ -440,7 +434,7 @@ async def get_latest_golden_suite_run(
 ):
     _require_tester(x_user_role)
     tenant_id = require_tenant_id(x_tenant_id)
-    result = await test_lab_store.latest_suite_run(tenant_id, await _bot_id(tenant_id))
+    result = await test_lab_store.latest_suite_run(tenant_id, None)
     if result is None:
         raise HTTPException(status_code=404, detail="No Golden suite run exists")
     result = await _with_current_regression(result)
@@ -464,7 +458,7 @@ async def submit_judge_review(
     try:
         review = await test_lab_store.save_judge_review(
             tenant_id=tenant_id,
-            bot_version_id=await _bot_id(tenant_id),
+            bot_version_id=None,
             run_id=run_id,
             golden_case_id=golden_case_id,
             human_decision=request.human_decision,

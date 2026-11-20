@@ -57,8 +57,7 @@ async def test_golden_summary_awaits_aggregate_before_reading_cursor(monkeypatch
 
     class Collection:
         async def aggregate(self, pipeline):
-            assert pipeline[0]["$match"]["tenant_id"] == str(TENANT)
-            assert pipeline[0]["$match"]["bot_version_id"] == str(bot_id)
+            assert pipeline[0]["$match"] == {"tenant_id": str(TENANT)}
             return Cursor()
 
     monkeypatch.setattr(test_lab_store, "_goldens", Collection())
@@ -97,7 +96,7 @@ async def test_judge_calibration_awaits_aggregate_before_reading_cursor(monkeypa
         async def aggregate(self, pipeline):
             match = pipeline[0]["$match"]
             assert match["tenant_id"] == str(TENANT)
-            assert match["bot_version_id"] == str(bot_id)
+            assert "bot_version_id" not in match
             assert match["judge_profile_fingerprint"] == profile_fingerprint
             return Cursor()
 
@@ -168,18 +167,14 @@ async def test_reviewer_can_run_sandbox_without_delivery(monkeypatch):
         captured["question"] = request.question
         return LabRunResponse(outcome=LabOutcome.ANSWER, answer="Giá gói Pro là 490k.")
 
-    async def fake_bot_id(tenant_id):
-        return UUID("00000000-0000-0000-0000-0000000000b1")
-
     async def fake_create_run(tenant_id, bot_version_id, actor, request, result):
         assert actor == "reviewer-1"
         return LabRunRecord(
-            id=uuid4(), tenant_id=tenant_id, bot_version_id=bot_version_id, created_by=actor,
+            id=uuid4(), tenant_id=tenant_id, created_by=actor,
             created_at=datetime.now(timezone.utc), request=request, result=result,
         )
 
     monkeypatch.setattr(test_lab.test_lab, "run", fake_run)
-    monkeypatch.setattr(test_lab, "_bot_id", fake_bot_id)
     monkeypatch.setattr(test_lab.test_lab_store, "create_run", fake_create_run)
     response = await test_lab.run_test_lab(
         LabRunRequest(question="Giá gói Pro?"), x_tenant_id=str(TENANT), x_user_id="reviewer-1", x_user_role="REVIEWER",
@@ -196,19 +191,16 @@ async def test_test_lab_rejects_non_review_role():
 
 
 async def test_golden_case_requires_correct_sandbox_feedback(monkeypatch):
-    bot_id = uuid4()
     run = LabRunRecord(
-        id=uuid4(), tenant_id=TENANT, bot_version_id=bot_id,
+        id=uuid4(), tenant_id=TENANT,
         created_by="reviewer-1", created_at=datetime.now(timezone.utc),
         request=LabRunSpec(question="How do I deploy?"),
         result=LabRunResponse(outcome=LabOutcome.ANSWER, answer="Use the release pipeline."),
         feedback=Feedback.NEEDS_REVIEW,
     )
 
-    async def fake_bot_id(_tenant_id): return bot_id
     async def fake_get_run(*_args): return run
 
-    monkeypatch.setattr(test_lab, "_bot_id", fake_bot_id)
     monkeypatch.setattr(test_lab.test_lab_store, "get_run", fake_get_run)
 
     with pytest.raises(HTTPException) as exc_info:
@@ -237,11 +229,10 @@ def test_policy_actions_map_to_safe_test_lab_outcomes():
 
 
 async def test_golden_case_list_is_cursor_paginated(monkeypatch):
-    bot_id = uuid4()
     now = datetime.now(timezone.utc)
     cases = [
         GoldenCase(
-            id=uuid4(), tenant_id=TENANT, bot_version_id=bot_id,
+            id=uuid4(), tenant_id=TENANT,
             source_trace_id=uuid4(), question=f"Question {index}",
             expected_behavior=LabOutcome.ANSWER,
             status=GoldenCaseStatus.DRAFT, created_by="owner-1", created_at=now,
@@ -249,9 +240,7 @@ async def test_golden_case_list_is_cursor_paginated(monkeypatch):
         for index in range(2)
     ]
 
-    async def fake_bot_id(_tenant_id): return bot_id
     async def fake_list(*_args, **_kwargs): return cases
-    monkeypatch.setattr(test_lab, "_bot_id", fake_bot_id)
     monkeypatch.setattr(test_lab.test_lab_store, "list_goldens", fake_list)
 
     page = await test_lab.list_golden_cases(
@@ -264,7 +253,6 @@ async def test_golden_case_list_is_cursor_paginated(monkeypatch):
 
 
 async def test_golden_suite_summary_requires_approved_case_and_no_drafts(monkeypatch):
-    async def fake_bot_id(_tenant_id): return uuid4()
     async def fake_gate(*_args, **_kwargs):
         return {
             "total": 3, "draft": 0, "approved": 3,
@@ -272,7 +260,6 @@ async def test_golden_suite_summary_requires_approved_case_and_no_drafts(monkeyp
             "last_run_total": 0, "last_run_passed": 0,
             "last_run_failed": 0, "last_run_at": None,
         }
-    monkeypatch.setattr(test_lab, "_bot_id", fake_bot_id)
     monkeypatch.setattr(test_lab.evaluation_release_gate, "status", fake_gate)
 
     summary = await test_lab.get_golden_suite_summary(
@@ -306,11 +293,15 @@ async def test_golden_suite_compares_behavior_and_source_documents(monkeypatch):
             )],
         )
     async def fake_save(run): return run
+    async def fake_none(*_args): return None
     async def fake_bot(_tenant_id):
         return SimpleNamespace(id=bot_id, prompt_version_id=None, policy_version_id=None)
     async def fake_generation(*_args): return None
     monkeypatch.setattr(golden_suite.test_lab_store, "list_goldens", fake_list)
     monkeypatch.setattr(golden_suite.test_lab, "run", fake_run)
+    monkeypatch.setattr(golden_suite.test_lab_store, "latest_suite_run", fake_none)
+    monkeypatch.setattr(golden_suite.test_lab_store, "create_suite_run", fake_save)
+    monkeypatch.setattr(golden_suite.test_lab_store, "replace_suite_run", fake_save)
     monkeypatch.setattr(golden_suite.test_lab_store, "save_suite_run", fake_save)
     monkeypatch.setattr(golden_suite, "get_active_bot_version", fake_bot)
     monkeypatch.setattr(golden_suite.knowledge_generation_store, "get_active", fake_generation)
@@ -561,6 +552,7 @@ async def test_golden_suite_checks_version_page_media_and_preserves_history(monk
             )],
         )
     async def fake_save(run): return run
+    async def fake_none(*_args): return None
     async def fake_bot(_tenant_id):
         return SimpleNamespace(
             id=bot_id, prompt_version_id=prompt_id, policy_version_id=policy_id,
@@ -569,6 +561,9 @@ async def test_golden_suite_checks_version_page_media_and_preserves_history(monk
         return SimpleNamespace(id=generation_id)
     monkeypatch.setattr(golden_suite.test_lab_store, "list_goldens", fake_list)
     monkeypatch.setattr(golden_suite.test_lab, "run", fake_run)
+    monkeypatch.setattr(golden_suite.test_lab_store, "latest_suite_run", fake_none)
+    monkeypatch.setattr(golden_suite.test_lab_store, "create_suite_run", fake_save)
+    monkeypatch.setattr(golden_suite.test_lab_store, "replace_suite_run", fake_save)
     monkeypatch.setattr(golden_suite.test_lab_store, "save_suite_run", fake_save)
     monkeypatch.setattr(golden_suite, "get_active_bot_version", fake_bot)
     monkeypatch.setattr(golden_suite.knowledge_generation_store, "get_active", fake_generation)
@@ -726,5 +721,5 @@ async def test_duplicate_event_is_acknowledged_while_another_worker_owns_lease(m
     monkeypatch.setattr(golden_suite.test_lab_store, "get_suite_run", fake_get)
 
     await golden_suite.handle_queued_run(
-        active.id, active.tenant_id, active.bot_version_id, "worker-duplicate"
+        active.id, active.tenant_id, None, "worker-duplicate"
     )

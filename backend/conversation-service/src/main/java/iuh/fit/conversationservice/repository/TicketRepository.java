@@ -15,19 +15,22 @@ import java.util.Optional;
 
 public interface TicketRepository extends JpaRepository<Ticket, String> {
 
+    @Query("select t from Ticket t where t.conversation.id = ?1")
     Optional<Ticket> findByConversationId(String conversationId);
 
     Optional<Ticket> findByIdAndTenantId(String id, String tenantId);
 
+    @Query("select count(t) > 0 from Ticket t where t.type.id = ?1")
     boolean existsByTypeId(String typeId);
 
+    @Query("select t from Ticket t where t.conversation.id in ?1")
     List<Ticket> findByConversationIdIn(Collection<String> conversationIds);
 
     @Query(value = """
-            select t.conversationId from Ticket t
+            select t.conversation.id from Ticket t
             where t.tenantId = :tenantId
               and t.status in :statuses
-              and (:typeId is null or t.typeId = :typeId)
+              and (:typeId is null or t.type.id = :typeId)
               and (:priority is null or t.priority = :priority)
             order by case t.priority
                        when iuh.fit.conversationservice.model.TicketPriority.URGENT then 0
@@ -40,7 +43,7 @@ public interface TicketRepository extends JpaRepository<Ticket, String> {
             select count(t) from Ticket t
             where t.tenantId = :tenantId
               and t.status in :statuses
-              and (:typeId is null or t.typeId = :typeId)
+              and (:typeId is null or t.type.id = :typeId)
               and (:priority is null or t.priority = :priority)
             """)
     Page<String> findConversationIds(@Param("tenantId") String tenantId,

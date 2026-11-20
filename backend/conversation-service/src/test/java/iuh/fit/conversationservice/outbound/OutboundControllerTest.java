@@ -11,6 +11,7 @@ import iuh.fit.conversationservice.outbound.model.CampaignStatus;
 import iuh.fit.conversationservice.outbound.service.CampaignUnsubscribeService;
 import iuh.fit.conversationservice.outbound.service.OutboundAccessService;
 import iuh.fit.conversationservice.outbound.service.OutboundCampaignService;
+import iuh.fit.conversationservice.service.PlanEntitlementGuard;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -55,6 +56,8 @@ class OutboundControllerTest {
     private CampaignUnsubscribeService unsubscribeService;
     @MockitoBean
     private OutboundAccessService accessService;
+    @MockitoBean
+    private PlanEntitlementGuard planEntitlementGuard;
 
     @Test
     void recipientExportChecksPermissionAndUsesZone() throws Exception {
@@ -79,7 +82,7 @@ class OutboundControllerTest {
         mvc.perform(get("/api/v1/outbound/campaigns/camp-1/recipients.csv")
                         .header("X-Tenant-Id", "t-1").header("X-User-Id", "u-2"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.status").value(ErrorCode.OUTBOUND_ACCESS_DENIED.getCode()));
+                .andExpect(jsonPath("$.code").value(ErrorCode.OUTBOUND_ACCESS_DENIED.name()));
 
         verify(campaignService, never()).exportRecipientsCsv(anyString(), anyString(), any());
     }
@@ -114,7 +117,7 @@ class OutboundControllerTest {
         mvc.perform(post("/api/v1/outbound/campaigns/camp-1/schedule").header("X-Tenant-Id", "t-1")
                         .header("X-User-Id", "u-1"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.status").value(ErrorCode.CAMPAIGN_NOT_EDITABLE.getCode()));
+                .andExpect(jsonPath("$.code").value(ErrorCode.CAMPAIGN_NOT_EDITABLE.name()));
     }
 
     @Test
@@ -152,7 +155,7 @@ class OutboundControllerTest {
 
         mvc.perform(request.header("X-Tenant-Id", "t-1").header("X-User-Id", "u-2"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.status").value(ErrorCode.OUTBOUND_ACCESS_DENIED.getCode()));
+                .andExpect(jsonPath("$.code").value(ErrorCode.OUTBOUND_ACCESS_DENIED.name()));
 
         verifyNoInteractions(campaignService);
     }

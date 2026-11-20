@@ -230,11 +230,17 @@ export function InstructionsView({ onOpenTestLab, onDirtyChange }: InstructionsV
     <InstructionVersionDiff open={diffOpen} fromLabel={live ? `Live · v${live.version}` : "No live version"} toLabel={selected ? `${selected.status === "DRAFT" ? "Draft" : "Version"} v${selected.version}` : "New draft"} before={live ? combined(live.persona, live.instructions) : ""} after={combined(persona, instructions)} onClose={() => setDiffOpen(false)} />
     <ConfirmationModal
       open={publishConfirmationOpen}
-      type={currentEvidence?.ready ? "success" : "warning"}
+      type={
+        currentEvidence && currentEvidence.last_run_total > 0 && currentEvidence.last_run_passed < currentEvidence.last_run_total
+          ? "warning"
+          : "success"
+      }
       title={`Publish instructions v${selected?.version ?? ""}?`}
-      description={currentEvidence?.ready
-        ? "This draft passed your latest reply test. New customer replies will follow it as soon as it is published."
-        : "New customer replies will follow these updated instructions immediately. Try testing sample replies first if you changed important customer policies or handoff rules."}
+      description={
+        currentEvidence && currentEvidence.last_run_total > 0 && currentEvidence.last_run_passed >= currentEvidence.last_run_total
+          ? "Your saved sample questions passed. New customer replies will follow these instructions as soon as they are published."
+          : "New customer replies will follow these updated instructions immediately. You can also test sample replies anytime in Test Replies."
+      }
       confirmText="Publish for customers"
       cancelText="Keep editing"
       loading={publishing}

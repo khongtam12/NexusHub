@@ -16,7 +16,6 @@ class PromptVersionStatus(str, Enum):
 class PromptVersion(BaseModel):
     id: UUID
     tenant_id: UUID
-    bot_version_id: UUID
     version: int
     status: PromptVersionStatus
     persona: str

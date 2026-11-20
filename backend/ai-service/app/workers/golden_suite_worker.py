@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 class GoldenSuiteRunEvent:
     run_id: str
     tenant_id: str
-    bot_version_id: str
+    bot_version_id: str | None = None
 
 
 Handler = Callable[[GoldenSuiteRunEvent], Awaitable[None]]
@@ -36,7 +36,7 @@ def _parse(body: bytes) -> GoldenSuiteRunEvent | None:
         return GoldenSuiteRunEvent(
             run_id=value["runId"],
             tenant_id=value["tenantId"],
-            bot_version_id=value["botVersionId"],
+            bot_version_id=value.get("botVersionId"),
         )
     except (KeyError, TypeError, json.JSONDecodeError):
         logger.warning("Malformed Golden Suite event: %r", body)
@@ -48,11 +48,13 @@ async def publish(event: GoldenSuiteRunEvent) -> None:
     try:
         channel = await connection.channel(publisher_confirms=True)
         queue = await channel.declare_queue(settings.golden_suite_queue_name, durable=True)
-        body = json.dumps({
+        payload: dict[str, str] = {
             "runId": event.run_id,
             "tenantId": event.tenant_id,
-            "botVersionId": event.bot_version_id,
-        }).encode()
+        }
+        if event.bot_version_id:
+            payload["botVersionId"] = event.bot_version_id
+        body = json.dumps(payload).encode()
         await channel.default_exchange.publish(
             aio_pika.Message(
                 body=body,

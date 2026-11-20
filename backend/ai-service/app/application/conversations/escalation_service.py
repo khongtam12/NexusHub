@@ -17,13 +17,13 @@ from app.domain.analytics import HandoffRecord
 
 logger = logging.getLogger(__name__)
 
-async def _handoff_settings(tenant_id: UUID, bot_version_id: UUID):
+async def _handoff_settings(tenant_id: UUID, bot_version_id: UUID | None = None):
     try:
         return await handoff_store.get(tenant_id, bot_version_id)
     except Exception:
         logger.exception("cannot load handoff settings; using safe runtime defaults tenant_id=%s", tenant_id)
         from app.domain.handoff import HandoffSettings
-        return HandoffSettings(tenant_id=tenant_id, bot_version_id=bot_version_id)
+        return HandoffSettings(tenant_id=tenant_id)
 
 REASONS = {
     "protected_tool_params": "Yêu cầu cần dữ liệu đã được che; chuyển nhân viên, không yêu cầu khách gửi lại.",
@@ -40,6 +40,7 @@ REASONS = {
     "no_supported_sentences": "Bản nháp không được tài liệu nguồn hỗ trợ.",
     "conflicting_claim": "Tài liệu nguồn chứa thông tin mâu thuẫn.",
     "all_tasks_escalated": "Tất cả tác vụ cần chuyển tiếp cho nhân viên.",
+    "policy_unavailable": "Không thể xác minh chính sách an toàn của doanh nghiệp; chuyển tiếp cho nhân viên hỗ trợ.",
 }
 
 

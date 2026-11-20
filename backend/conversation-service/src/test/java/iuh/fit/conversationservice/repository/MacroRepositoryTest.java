@@ -60,6 +60,10 @@ class MacroRepositoryTest {
 
     @Test
     void persistsActionsAsJsonbAndInboxScope() {
+        var a = iuh.fit.conversationservice.model.TeamInbox.builder().tenantId(TENANT).name("A").build();
+        var b = iuh.fit.conversationservice.model.TeamInbox.builder().tenantId(TENANT).name("B").build();
+        entityManager.persist(a);
+        entityManager.persist(b);
         Macro saved = repository.save(Macro.builder()
                 .tenantId(TENANT)
                 .name("Refund")
@@ -68,7 +72,7 @@ class MacroRepositoryTest {
                 .actions(List.of(
                         MacroActionDto.builder().type(MacroActionType.ADD_TAG).params(Map.of("tagId", "t1")).build(),
                         MacroActionDto.builder().type(MacroActionType.SET_STATUS).params(Map.of("status", "RESOLVED")).build()))
-                .inboxIds(new LinkedHashSet<>(List.of("inbox-a", "inbox-b")))
+                .inboxes(new LinkedHashSet<>(List.of(a, b)))
                 .build());
         flushAndClear();
 
@@ -77,7 +81,7 @@ class MacroRepositoryTest {
         assertThat(loaded.getActions()).extracting(MacroActionDto::getType)
                 .containsExactly(MacroActionType.ADD_TAG, MacroActionType.SET_STATUS);
         assertThat(loaded.getActions().get(0).getParams()).containsEntry("tagId", "t1");
-        assertThat(loaded.getInboxIds()).containsExactlyInAnyOrder("inbox-a", "inbox-b");
+        assertThat(loaded.getInboxIds()).containsExactlyInAnyOrder(a.getId(), b.getId());
         assertThat(loaded.getCreatedAt()).isNotNull();
         assertThat(repository.findByIdAndTenantId(saved.getId(), "other-tenant")).isEmpty();
     }
