@@ -191,6 +191,10 @@ function InboxPageContent() {
         />
 
         <ChatStream
+          onStatusChanged={(id, status) => {
+            setSelectedConversation(prev => prev?.id === id ? { ...prev, status } : prev);
+            setRealConversations(prev => prev.map(item => item.id === id ? { ...item, status } : item));
+          }}
           onAssignAgent={handleAssignAgent}
           onChangeTeamInbox={handleChangeTeamInbox}
           selectedCard={selectedCard}

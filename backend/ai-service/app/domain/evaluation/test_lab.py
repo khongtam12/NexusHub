@@ -269,6 +269,7 @@ class GoldenSuiteRunStatus(str, Enum):
 
 
 class TestLabRunSpec(BaseModel):
+    ticket_status_fixture: bool = False
     question: str = ""
     messages: list[ConversationMessage] = Field(default_factory=list)
     prompt_version_id: UUID | None = None

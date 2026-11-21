@@ -290,9 +290,15 @@ export function SubscriptionSettings() {
   );
   const currentStatus = effectiveStatus(overview);
 
+  function hasActivePriceForCycle(plan: SubscriptionPlan): boolean {
+    return plan.prices.some((item) => item.billingCycle === billingCycle);
+  }
+
   function canInspectPlan(plan: SubscriptionPlan): boolean {
     if (!overview) return false;
     const samePlan = plan.code === overview.planCode;
+    const isResumeCanceled = samePlan && currentStatus === "ACTIVE" && overview.cancelAtPeriodEnd;
+    if (!hasActivePriceForCycle(plan) && !isResumeCanceled) return false;
     if (!samePlan) {
       if (currentStatus === "PAST_DUE" || currentStatus === "SUSPENDED")
         return false;
@@ -312,6 +318,12 @@ export function SubscriptionSettings() {
   function planActionLabel(plan: SubscriptionPlan): string {
     if (!overview) return "Review plan";
     const samePlan = plan.code === overview.planCode;
+    if (samePlan && currentStatus === "ACTIVE" && overview.cancelAtPeriodEnd)
+      return "Resume subscription";
+    if (!hasActivePriceForCycle(plan))
+      return billingCycle === "ANNUAL"
+        ? "Annual billing unavailable"
+        : "Monthly billing unavailable";
     if (samePlan && currentStatus === "TRIAL") return "Continue with paid plan";
     if (
       samePlan &&
@@ -404,9 +416,6 @@ export function SubscriptionSettings() {
 
   async function startCheckout() {
     if (!tenantId || !selectedPlan || !preview) return;
-    const providerWindow = preview.checkoutRequired
-      ? window.open("about:blank", "nexushub-secure-payment")
-      : null;
     setSimulatingPayment(true);
     setError(null);
     try {
@@ -440,18 +449,14 @@ export function SubscriptionSettings() {
           throw new Error(paidOrder.fulfillmentError);
         }
       } else if (
-        order.latestPayment?.checkoutUrl &&
-        /^https?:\/\//i.test(order.latestPayment.checkoutUrl)
+        order.latestPayment?.qrUrl ||
+        (order.latestPayment?.checkoutUrl &&
+          /^https?:\/\//i.test(order.latestPayment.checkoutUrl))
       ) {
         setActivePaymentOrder(order);
         setPreview(null);
-        if (providerWindow) {
-          providerWindow.opener = null;
-          providerWindow.location.replace(order.latestPayment.checkoutUrl);
-        }
         return;
       }
-      providerWindow?.close();
       setPreview(null);
       toast.success(
         preview.effectiveImmediately
@@ -460,7 +465,6 @@ export function SubscriptionSettings() {
       );
       await Promise.all([load(), refreshEntitlements()]);
     } catch (checkoutError) {
-      providerWindow?.close();
       const msg = getBillingErrorMessage(checkoutError, "The payment order could not be created. Try again.");
       setError(msg);
       toast.error(msg);
@@ -491,11 +495,6 @@ export function SubscriptionSettings() {
 
   function resumePayment(order: BillingOrder) {
     setActivePaymentOrder(order);
-    const checkoutUrl = order.latestPayment?.checkoutUrl;
-    if (checkoutUrl && /^https?:\/\//i.test(checkoutUrl)) {
-      const providerWindow = window.open(checkoutUrl, "_blank");
-      if (providerWindow) providerWindow.opener = null;
-    }
   }
 
   async function retryOrder(orderId: string) {
@@ -505,12 +504,11 @@ export function SubscriptionSettings() {
     try {
       const order = await subscriptionService.retryOrder(tenantId, orderId);
       if (
-        order.latestPayment?.checkoutUrl &&
-        /^https?:\/\//i.test(order.latestPayment.checkoutUrl)
+        order.latestPayment?.qrUrl ||
+        (order.latestPayment?.checkoutUrl &&
+          /^https?:\/\//i.test(order.latestPayment.checkoutUrl))
       ) {
         setActivePaymentOrder(order);
-        const providerWindow = window.open(order.latestPayment.checkoutUrl, "_blank");
-        if (providerWindow) providerWindow.opener = null;
         return;
       }
       toast.success("A new payment attempt is ready.");
@@ -910,11 +908,12 @@ export function SubscriptionSettings() {
                       </p>
                     ) : (
                       <div>
-                        <p className="text-xs font-semibold text-slate-200">
-                          Catalog pricing
+                        <p className="text-xs font-semibold text-slate-300">
+                          Not available for{" "}
+                          {billingCycle === "ANNUAL" ? "annual" : "monthly"} billing
                         </p>
                         <p className="mt-0.5 text-[11px] text-slate-500">
-                          Contact workspace owner or admin to publish rates.
+                          Switch billing cycle to view available pricing.
                         </p>
                       </div>
                     )}
@@ -1218,7 +1217,7 @@ export function SubscriptionSettings() {
                   </div>
                   <p className="mt-0.5 text-xl font-bold tracking-tight text-white">
                     {formatPrice(detailPlan, billingCycle) ??
-                      "Standard pricing"}
+                      "Unavailable for this cycle"}
                   </p>
                 </div>
                 <button

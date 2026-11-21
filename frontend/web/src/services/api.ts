@@ -66,20 +66,20 @@ const TECHNICAL_ERROR_PATTERNS = [
   /Traceback \(most recent call last\)|Caused by:|stack trace/i,
   /\bat\s+[\w.$]+\([^)]*\.(?:java|kt):\d+\)/i,
   /\b(?:node_modules|ECONNREFUSED|SSL handshake failed|Zone Allocation failed)\b/i,
+  /An unexpected error occurred|Request failed with status code \d+|Network Error|\bReference:\s*[0-9a-f-]{8,}/i,
 ];
 
 export function sanitizeApiMessage(
   message: string,
   code = "REQUEST_FAILED",
-  traceId: string | null = null,
+  status?: number,
 ): string {
   const technical =
     code === "INTERNAL_ERROR" ||
+    (status !== undefined && status >= 500) ||
     TECHNICAL_ERROR_PATTERNS.some((pattern) => pattern.test(message));
   if (!technical) return message;
-  return traceId
-    ? `An unexpected error occurred. Please try again. Reference: ${traceId}`
-    : "An unexpected error occurred. Please try again.";
+  return "Hệ thống đang gặp sự cố tạm thời. Vui lòng thử lại sau ít phút.";
 }
 
 // ─── Trích xuất message thô từ backend response ───
@@ -288,7 +288,12 @@ export function handleUnauthorized(reason: SessionEndReason = "session-ended") {
     currentPath.startsWith("/login") ||
     currentPath.startsWith("/register") ||
     currentPath.startsWith("/admin/login");
-  if (!isAuthPage) {
+  const isProtectedRoute =
+    currentPath.startsWith("/dashboard") ||
+    currentPath.startsWith("/workspace") ||
+    (isAdminArea && !currentPath.startsWith("/admin/login"));
+
+  if (!isAuthPage && isProtectedRoute) {
     const currentUrl = window.location.pathname + window.location.search;
     window.location.href = `${loginPath}?redirect=${encodeURIComponent(currentUrl)}&reason=${reason}`;
   }
@@ -325,7 +330,7 @@ apiClient.interceptors.response.use(
       const message = sanitizeApiMessage(
         humanizeApiMessage(rawMessage),
         metadata.code,
-        metadata.traceId,
+        status,
       );
 
       const isTenantLocked =

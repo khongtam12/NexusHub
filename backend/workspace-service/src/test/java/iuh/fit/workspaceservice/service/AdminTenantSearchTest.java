@@ -36,12 +36,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Không dùng Mockito (chưa có sẵn trên classpath test của workspace-service) — MembershipClient
- * và AdminAuditClient thật đều là FeignClient (đòi hỏi hạ tầng Feign mà @DataJpaTest không
- * dựng), nên không thể chỉ @Import thêm bean giả: Spring vẫn cố khởi tạo bean Feign thật và lỗi
- * ngay từ đầu. Dùng @TestBean (Spring 7, không cần Mockito) để THAY THẾ hẳn bean gốc bằng fake,
- * thay vì thêm một bean cạnh tranh. AdminAuditRecorder không phải FeignClient (chỉ phụ thuộc
- * một cái) nên @Import bình thường được, miễn AdminAuditClient nó cần đã được thay thế trước.
+ * KhÃ´ng dÃ¹ng Mockito (chÆ°a cÃ³ sáºµn trÃªn classpath test cá»§a workspace-service) â€” MembershipClient
+ * vÃ  AdminAuditClient tháº­t Ä‘á»u lÃ  FeignClient (Ä‘Ã²i há»i háº¡ táº§ng Feign mÃ  @DataJpaTest khÃ´ng
+ * dá»±ng), nÃªn khÃ´ng thá»ƒ chá»‰ @Import thÃªm bean giáº£: Spring váº«n cá»‘ khá»Ÿi táº¡o bean Feign tháº­t vÃ  lá»—i
+ * ngay tá»« Ä‘áº§u. DÃ¹ng @TestBean (Spring 7, khÃ´ng cáº§n Mockito) Ä‘á»ƒ THAY THáº¾ háº³n bean gá»‘c báº±ng fake,
+ * thay vÃ¬ thÃªm má»™t bean cáº¡nh tranh. AdminAuditRecorder khÃ´ng pháº£i FeignClient (chá»‰ phá»¥ thuá»™c
+ * má»™t cÃ¡i) nÃªn @Import bÃ¬nh thÆ°á»ng Ä‘Æ°á»£c, miá»…n AdminAuditClient nÃ³ cáº§n Ä‘Ã£ Ä‘Æ°á»£c thay tháº¿ trÆ°á»›c.
  */
 @DataJpaTest
 @Import({AdminTenantService.class, BrandService.class, TenantService.class, AdminAuditRecorder.class,
@@ -148,7 +148,7 @@ class AdminTenantSearchTest {
         assertThat(detail.membersUnavailable()).isTrue();
         assertThat(detail.members()).isEmpty();
         assertThat(detail.owner()).isNull();
-        // Tenant vẫn phải trả về đúng dù membership-service chết — không để cả endpoint hỏng theo.
+        // Tenant váº«n pháº£i tráº£ vá» Ä‘Ãºng dÃ¹ membership-service cháº¿t â€” khÃ´ng Ä‘á»ƒ cáº£ endpoint há»ng theo.
         assertThat(detail.tenant().id()).isEqualTo(activeAlpha.getId());
     }
 
@@ -164,9 +164,6 @@ class AdminTenantSearchTest {
                 .slug(slug + "-" + UUID.randomUUID())
                 .status(status)
                 .activeMode(TenantMode.RAG_MODE)
-                .maxAgents(5)
-                .maxChannels(10)
-                .maxKbSizeMb(1024)
                 .build());
     }
 

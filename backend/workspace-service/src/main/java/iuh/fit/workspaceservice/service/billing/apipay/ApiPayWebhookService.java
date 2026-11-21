@@ -23,11 +23,17 @@ import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.HexFormat;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class ApiPayWebhookService {
+    private static final Pattern ORDER_NUMBER_PATTERN =
+            Pattern.compile("(?i)(?<![A-Z0-9])ORD-?(\\d{8})-?([A-Z0-9]{8,12})(?![A-Z0-9])");
+
     private final ObjectMapper objectMapper;
     private final BillingOrderRepository orderRepository;
     private final PaymentTransactionRepository transactionRepository;
@@ -91,8 +97,14 @@ public class ApiPayWebhookService {
             return;
         }
 
-        String orderNumber = text(data, "content");
-        BillingOrder order = orderRepository.findByOrderNumberForUpdate(orderNumber).orElse(null);
+        String rawContent = text(data, "content");
+        String orderNumber = extractOrderNumber(rawContent);
+        BillingOrder order = orderNumber == null
+                ? null
+                : orderRepository.findByOrderNumberForUpdate(orderNumber).orElse(null);
+        if (order == null && rawContent != null && !rawContent.equals(orderNumber)) {
+            order = orderRepository.findByOrderNumberForUpdate(rawContent).orElse(null);
+        }
         if (order == null) {
             finish(event, PaymentWebhookStatus.REJECTED, "No order matches the payment content");
             return;
@@ -280,5 +292,16 @@ public class ApiPayWebhookService {
     private String limit(String value) {
         if (value == null) return null;
         return value.length() <= 1000 ? value : value.substring(0, 1000);
+    }
+
+    static String extractOrderNumber(String content) {
+        if (content == null || content.isBlank()) {
+            return null;
+        }
+        Matcher matcher = ORDER_NUMBER_PATTERN.matcher(content);
+        if (matcher.find()) {
+            return ("ORD-" + matcher.group(1) + "-" + matcher.group(2)).toUpperCase(Locale.ROOT);
+        }
+        return content.trim();
     }
 }

@@ -168,7 +168,7 @@ class AdminTenantStatusChangeTest {
         TestTransaction.start();
 
         assertThat(tenantRepository.findById(tenant.getId()).orElseThrow().getStatus())
-                .as("tenant không được đổi trạng thái khi ghi audit thất bại")
+                .as("tenant khÃ´ng Ä‘Æ°á»£c Ä‘á»•i tráº¡ng thÃ¡i khi ghi audit tháº¥t báº¡i")
                 .isEqualTo(TenantStatus.ACTIVE);
     }
 
@@ -178,9 +178,6 @@ class AdminTenantStatusChangeTest {
                 .slug(name.toLowerCase().replace(" ", "-") + "-" + UUID.randomUUID())
                 .status(status)
                 .activeMode(TenantMode.RAG_MODE)
-                .maxAgents(5)
-                .maxChannels(10)
-                .maxKbSizeMb(1024)
                 .build());
     }
 

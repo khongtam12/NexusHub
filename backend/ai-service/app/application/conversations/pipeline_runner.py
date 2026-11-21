@@ -18,6 +18,7 @@ from app.domain.observability.models import SpanType
 from app.domain.context import ConversationMessage
 from app.application.pipeline import router
 from app.domain.pipeline import assembler, guardrail_pre
+from app.domain.pipeline import policy
 from app.domain.pipeline.assembler import AssemblerConsistencyError
 from app.infrastructure.http import platform_gateway as external_services
 from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
@@ -33,7 +34,6 @@ from app.domain.pipeline.contracts import (
     VerifyAInput, VerifyBInput, VerifyCInput,
 )
 from seed_data.confidence_thresholds import CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE
-from seed_data.tools_mock import ROUTER_EXAMPLES, TOOL_MOCK_DATA
 from app.application.conversations.escalation_service import ask_clarification, handoff
 from app.application.conversations.runtime_routing import ensure_mode_ownership
 from app.application import deployment_control
@@ -47,6 +47,7 @@ _traced = traced
 _TaskOutcome = TaskOutcome
 
 from app.application.conversations.info_task_processor import process_info_task
+from app.application.conversations import read_task_processor as ticket_read
 
 _process_info_task = process_info_task
 _ask_clarification = ask_clarification
@@ -62,6 +63,7 @@ async def run_pipeline(
     *,
     deployment: RuntimeDeploymentContext,
     recent_messages: list[ConversationMessage] | None = None,
+    read_verified: bool = False,
 ) -> None:
 
 
@@ -92,12 +94,17 @@ async def run_pipeline(
         )
         return
 
+    tools = {}
+    examples = {}
+    if settings.fin_ticket_read_enabled:
+        tools[ticket_read.CODE] = ticket_read.TOOL
+        examples[ticket_read.CODE] = ticket_read.EXAMPLES
     router_examples = [
         RouterExample(bot_version_id=bot_version.id, tool_code=code, sample_text=text)
-        for code, texts in ROUTER_EXAMPLES.items()
+        for code, texts in examples.items()
         for text in texts
     ]
-    tool_param_schemas = {code: data["param_schema"] for code, data in TOOL_MOCK_DATA.items()}
+    tool_param_schemas = {code: data["param_schema"] for code, data in tools.items()}
     persisted_open_tasks = await conversation_state_store.list_open_tasks(
         tenant_id, conversation_id
     )
@@ -109,8 +116,8 @@ async def run_pipeline(
         bot_version_id=bot_version.id,
         router_examples=router_examples,
         tool_param_schemas=tool_param_schemas,
-        tool_tracks={code: tool["track"] for code, tool in TOOL_MOCK_DATA.items()},
-        tool_descriptions={code: tool["description"] for code, tool in TOOL_MOCK_DATA.items()},
+        tool_tracks={code: tool["track"] for code, tool in tools.items()},
+        tool_descriptions={code: tool["description"] for code, tool in tools.items()},
     )
     router_provider, router_model = llm_gateway.ROLE_CONFIG[Role.ROUTER]
     route_result = await _traced(
@@ -221,6 +228,35 @@ async def run_pipeline(
                     reason="unexpected_error",
                     sources=[],
                 )
+        elif task.track == Track.READ and task.task == ticket_read.CODE:
+            message = ticket_read.UNAVAILABLE
+
+            async def execute_read():
+                nonlocal message
+                pre = await policy.check_pre(PolicyCheckPreInput(
+                    task=task.model_copy(update={"query": gp_output.redacted_text}),
+                    policy_rules=bot_version.policy_rules))
+                if pre.action != PolicyAction.ALLOW:
+                    return {"outcome": "policy_pre_" + pre.action.value}
+                if ticket_read.broad_request(turn_raw_text):
+                    message = ticket_read.CLARIFY
+                    return {"outcome": "clarify"}
+                state, message = await ticket_read.lookup(
+                    tenant_id, conversation_id, contact_id, verified=read_verified,
+                    live=deployment.mode == DeploymentMode.LIVE and deployment.tenant_id == tenant_id,
+                    params=task.params or task.missing_params)
+                post = await policy.check_post(PolicyCheckPostInput(draft_segment=message, policy_rules=bot_version.policy_rules))
+                return {"outcome": state if post.action == PolicyAction.ALLOW else "policy_post_" + post.action.value}
+
+            summary = await _traced(execute_read, turn_id=turn_id, tenant_id=tenant_id,
+                                    bot_version_id=bot_version.id, task_id=task_id,
+                                    span_type=SpanType.TOOL_CALL, input_obj={"tool": ticket_read.CODE})
+            failed = summary["outcome"] == "unavailable"
+            blocked = summary["outcome"].startswith("policy_")
+            outcome = _TaskOutcome(result=TaskResultForAssembly(task_id=task_id,
+                                   status=(TaskStatus.ESCALATED if blocked else TaskStatus.FAILED if failed else TaskStatus.DONE).value,
+                                   result_or_hedge="" if blocked else message, citations=[]),
+                                   reason=summary["outcome"] if blocked else "ticket_read_unavailable" if failed else None, sources=[])
         else:
             reason = ("protected_tool_params" if task.missing_params and gp_output.pii_flags else
                       "missing_tool_params" if task.missing_params else
@@ -392,6 +428,11 @@ async def run_pipeline(
     )
     latest_conversation = await external_services.get_conversation(conversation_id, str(tenant_id))
     latest_data = latest_conversation.get("data") or {}
+    if any(t.track == Track.READ and t.task == ticket_read.CODE for t in route_result.tasks) and (
+            latest_data.get("tenantId") != str(tenant_id) or latest_data.get("contactId") != contact_id):
+        await conversation_state_store.update_turn(turn_id, tenant_id,
+                                                  TurnPatch(status=TurnStatus.CANCELLED, ended_at=_now()))
+        return
     if current_mode is not deployment.mode:
         if current_mode is not DeploymentMode.LIVE:
             await ensure_mode_ownership(conversation_id, latest_data, current_mode)
@@ -436,6 +477,7 @@ async def run_pipeline(
     ]
     message_response = await external_services.send_message(
         {
+            "tenant_id": str(tenant_id),
             "conversation_id": conversation_id,
             "direction": direction,
             "sender_type": "BOT",

@@ -59,6 +59,58 @@ class TicketRepositoryTest {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Test
+    void finReadsOnlyTheCurrentContactsTicket() {
+        var endpoint = new iuh.fit.conversationservice.controller.InternalTicketStatusController(jdbc, "test-only");
+        var type = type("a", "Support");
+        ticketRepository.saveAndFlush(ticket("a", "chat", 7, type.getId()));
+        jdbc.update("update conversations set contact_id=? where id=?", "alice", "chat");
+        jdbc.update("insert into conversations(id,tenant_id,contact_id,version,unread_count) values ('empty','a','alice',0,0)");
+        assertThat(endpoint.read("test-only", "a", "chat", "alice").getBody().ticketNumber()).isEqualTo(7);
+        assertThat(endpoint.read("test-only", "a", "empty", "alice").getStatusCode().value()).isEqualTo(204);
+        assertThat(endpoint.read("test-only", "a", "chat", "bob").getStatusCode().value()).isEqualTo(404);
+        assertThat(endpoint.read("test-only", "b", "chat", "alice").getStatusCode().value()).isEqualTo(404);
+        assertThat(endpoint.read("", "a", "chat", "alice").getStatusCode().value()).isEqualTo(403);
+    }
+
+    @Test
+    void copilotReadsOnlyAuthorizedStaffProjection() {
+        var members = org.mockito.Mockito.mock(iuh.fit.conversationservice.service.access.MemberPermissionResolver.class);
+        var endpoint = new iuh.fit.conversationservice.controller.CopilotTicketController(members, jdbc);
+        var perms = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode();
+        perms.putObject("copilot").put("access", "ALL");
+        var scope = perms.putObject("conversation_access").put("access", "ASSIGNED_TO_THEM_ONLY");
+        var member = new iuh.fit.conversationservice.service.access.MemberPermissions("agent-1", "AGENT", perms);
+        org.mockito.Mockito.when(members.resolveActive("a", "user")).thenReturn(java.util.Optional.of(member));
+        var type = type("a", "Support");
+        ticketRepository.saveAndFlush(ticket("a", "staff-chat", 7, type.getId()));
+        jdbc.update("update conversations set assigned_agent_id=? where id=?", "agent-1", "staff-chat");
+        assertThat(endpoint.read("a", "user", "staff-chat").getBody().number()).isEqualTo(7);
+        assertThat(endpoint.read("a", "other", "staff-chat").getStatusCode().value()).isEqualTo(403);
+        jdbc.update("update conversations set assigned_agent_id=? where id=?", "agent-2", "staff-chat");
+        assertThat(endpoint.read("a", "user", "staff-chat").getStatusCode().value()).isEqualTo(404);
+        scope.put("access", "MENTIONS_OR_URL_ONLY");
+        assertThat(endpoint.read("a", "user", "staff-chat").getStatusCode().value()).isEqualTo(404);
+        jdbc.update("""
+                insert into conversation_mentions(id,tenant_id,conversation_id,message_id,mentioned_agent_id,is_internal,is_read,created_at)
+                values ('mention','a','staff-chat','message','agent-1',true,false,now())
+                """);
+        assertThat(endpoint.read("a", "user", "staff-chat").getStatusCode().value()).isEqualTo(200);
+        jdbc.update("update conversation_mentions set mentioned_agent_id='user' where id='mention'");
+        assertThat(endpoint.read("a", "user", "staff-chat").getStatusCode().value()).isEqualTo(200);
+        jdbc.update("update conversation_mentions set tenant_id='b' where id='mention'");
+        assertThat(endpoint.read("a", "user", "staff-chat").getStatusCode().value()).isEqualTo(404);
+        scope.put("access", "ALL_CONVERSATIONS");
+        jdbc.update("insert into conversations(id,tenant_id,version,unread_count) values ('foreign','b',0,0),('empty','a',0,0)");
+        assertThat(endpoint.read("a", "user", "foreign").getStatusCode().value()).isEqualTo(404);
+        assertThat(endpoint.read("a", "user", "empty").getStatusCode().value()).isEqualTo(204);
+        perms.putObject("copilot").put("access","OFF");
+        assertThat(endpoint.read("a", "user", "staff-chat").getStatusCode().value()).isEqualTo(403);
+    }
+
     private TicketType type(String tenant, String name) {
         return typeRepository.save(TicketType.builder().tenantId(tenant).name(name)
                 .fields(List.of(TicketFieldDefinition.builder().key("f_1").label("Mã đơn")

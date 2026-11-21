@@ -44,6 +44,25 @@ from app.domain.pipeline.contracts import PolicyAction
 TENANT = UUID("00000000-0000-0000-0000-000000000001")
 
 
+async def test_ticket_fixture_never_reads_customer_data(monkeypatch):
+    from app.application import test_lab as runner
+    from app.application.conversations import read_task_processor as read
+    from app.domain.pipeline.contracts import GuardrailPreOutput
+
+    async def selected(*args):
+        return [], uuid4(), None, [], uuid4()
+    async def pre(data):
+        return GuardrailPreOutput(passed=True, redacted_text=data.turn_raw_text, pii_flags=[], injection_flags=[])
+    async def forbidden(*args, **kwargs):
+        pytest.fail("Test Lab must not read a live ticket")
+    monkeypatch.setattr(runner, "_selected_configuration", selected)
+    monkeypatch.setattr(runner.guardrail_pre, "run", pre)
+    monkeypatch.setattr(read.client, "get", forbidden)
+    spec = LabRunRequest(question=read.EXAMPLES[0], ticket_status_fixture=True).to_spec()
+    result = await runner.run(TENANT, spec)
+    assert result.outcome == LabOutcome.ANSWER and "#101" in result.answer
+
+
 async def test_golden_summary_awaits_aggregate_before_reading_cursor(monkeypatch):
     bot_id = uuid4()
 

@@ -5,6 +5,7 @@ import { DashboardSidebar } from "./dashboard/dashboard-sidebar";
 import { TenantLockBanner } from "./dashboard/tenant-lock-banner";
 import { NexusHubMark } from "./marketing-shell";
 import { SystemAnnouncementBanner } from "@/components/common/system-announcement-banner";
+import { SystemAnnouncementBell } from "@/components/common/system-announcement-bell";
 
 export function DashboardShell({ children }: { children: ReactNode }) {
   return (
@@ -28,6 +29,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             <Link href="/dashboard/settings" className="rounded-lg px-2.5 py-1.5 hover:bg-white/8 hover:text-white">
               Settings
             </Link>
+            <SystemAnnouncementBell placement="mobile" />
           </nav>
         </header>
         <DashboardSidebar />

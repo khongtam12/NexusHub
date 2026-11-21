@@ -29,7 +29,10 @@ export type AdminAuditAction =
   | "DELETE_TENANT"
   | "RESTORE_TENANT"
   | "UPDATE_TENANT_QUOTA"
-  | "SEND_PASSWORD_RESET";
+  | "SEND_PASSWORD_RESET"
+  | "UPSERT_SYSTEM_ANNOUNCEMENT"
+  | "DELETE_SYSTEM_ANNOUNCEMENT"
+  | "UPDATE_SUBSCRIPTION_PLAN";
 export type AdminAuditOutcome = "SUCCESS" | "DENIED" | "FAILED";
 
 export interface AdminUserResponse {
@@ -93,7 +96,9 @@ export interface ListAdminUsersParams {
 }
 
 export interface ListAdminAuditLogsParams {
+  query?: string;
   actorUserId?: string;
+  targetId?: string;
   action?: AdminAuditAction;
   from?: string;
   to?: string;
@@ -198,7 +203,9 @@ class AdminService {
     params: ListAdminAuditLogsParams = {}
   ): Promise<AdminPageResponse<AdminAuditLogResponse>> {
     const qs = toQueryString({
+      query: params.query,
       actorUserId: params.actorUserId,
+      targetId: params.targetId,
       action: params.action,
       from: params.from,
       to: params.to,

@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     )
 
     port: int = 8090
+    fin_ticket_read_enabled: bool = False
+    fin_ticket_read_secret: SecretStr = SecretStr("")
+    fin_ticket_ingress_secret: SecretStr = SecretStr("")
 
     policy_semantic_shadow_enabled: bool = Field(
         default=False, validation_alias="POLICY_SEMANTIC_SHADOW_ENABLED"

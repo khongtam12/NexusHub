@@ -34,7 +34,6 @@ from app.domain.pipeline.contracts import (
     VerifyAInput, VerifyBInput, VerifyCInput,
 )
 from seed_data.confidence_thresholds import CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE
-from seed_data.tools_mock import ROUTER_EXAMPLES, TOOL_MOCK_DATA
 from app.application.conversations.escalation_service import ask_clarification, handoff
 from app.application.conversations.models import TaskOutcome
 from app.application.conversations.tracing import now, summarize, traced

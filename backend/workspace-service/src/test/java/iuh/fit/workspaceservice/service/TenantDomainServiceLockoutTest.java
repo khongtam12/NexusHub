@@ -27,10 +27,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Widget công khai không được hoạt động cho tenant bị khoá, dù domain đã verify hay appId
- * đúng. TenantDomainService phụ thuộc TenantService
- * (chỉ dùng ở getAppIdByTenantId, không liên quan tới test này) nên phải dựng đủ đồ chơi của nó
- * (MembershipClient, Redis, Jackson) để @DataJpaTest tạo được bean, dù không dùng tới.
+ * Widget cÃ´ng khai khÃ´ng Ä‘Æ°á»£c hoáº¡t Ä‘á»™ng cho tenant bá»‹ khoÃ¡, dÃ¹ domain Ä‘Ã£ verify hay appId
+ * Ä‘Ãºng. TenantDomainService phá»¥ thuá»™c TenantService
+ * (chá»‰ dÃ¹ng á»Ÿ getAppIdByTenantId, khÃ´ng liÃªn quan tá»›i test nÃ y) nÃªn pháº£i dá»±ng Ä‘á»§ Ä‘á»“ chÆ¡i cá»§a nÃ³
+ * (MembershipClient, Redis, Jackson) Ä‘á»ƒ @DataJpaTest táº¡o Ä‘Æ°á»£c bean, dÃ¹ khÃ´ng dÃ¹ng tá»›i.
  */
 @DataJpaTest
 @Import({TenantDomainService.class, TenantService.class, BrandService.class, TenantCacheEvictor.class,
@@ -100,9 +100,6 @@ class TenantDomainServiceLockoutTest {
                 .appId(appId)
                 .status(status)
                 .activeMode(TenantMode.RAG_MODE)
-                .maxAgents(5)
-                .maxChannels(10)
-                .maxKbSizeMb(1024)
                 .build());
     }
 
