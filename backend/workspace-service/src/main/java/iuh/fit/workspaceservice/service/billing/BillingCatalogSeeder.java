@@ -141,12 +141,16 @@ public class BillingCatalogSeeder implements ApplicationRunner {
                                 .collect(java.util.stream.Collectors.toMap(
                                                 grant -> grant.getFeature().getFeatureKey(), grant -> grant));
 
-                FEATURES.keySet().forEach(key -> featureGrantRepository.save(PlanFeatureGrant.builder()
-                                .id(currentByKey.containsKey(key) ? currentByKey.get(key).getId() : null)
-                                .planVersion(version)
-                                .feature(features.get(key))
-                                .enabled(grants.getOrDefault(key, false))
-                                .build()));
+                FEATURES.keySet().forEach(key -> {
+                        if (currentByKey.containsKey(key)) {
+                                return;
+                        }
+                        featureGrantRepository.save(PlanFeatureGrant.builder()
+                                        .planVersion(version)
+                                        .feature(features.get(key))
+                                        .enabled(grants.getOrDefault(key, false))
+                                        .build());
+                });
         }
 
         private void syncQuotaLimits(PlanVersion version, Map<String, Long> limits,
@@ -162,11 +166,16 @@ public class BillingCatalogSeeder implements ApplicationRunner {
                                 .filter(limit -> !obsoleteLimits.contains(limit))
                                 .collect(java.util.stream.Collectors.toMap(
                                                 limit -> limit.getQuota().getQuotaKey(), limit -> limit));
-                limits.forEach((key, value) -> quotaLimitRepository.save(PlanQuotaLimit.builder()
-                                .id(currentByKey.containsKey(key) ? currentByKey.get(key).getId() : null)
-                                .planVersion(version).quota(quotas.get(key))
-                                .unlimited(value == Long.MAX_VALUE).limitValue(value == Long.MAX_VALUE ? null : value)
-                                .build()));
+                limits.forEach((key, value) -> {
+                        if (currentByKey.containsKey(key)) {
+                                return;
+                        }
+                        quotaLimitRepository.save(PlanQuotaLimit.builder()
+                                        .planVersion(version).quota(quotas.get(key))
+                                        .unlimited(value == Long.MAX_VALUE)
+                                        .limitValue(value == Long.MAX_VALUE ? null : value)
+                                        .build());
+                });
         }
 
         private record Definition(String name, String owner) {

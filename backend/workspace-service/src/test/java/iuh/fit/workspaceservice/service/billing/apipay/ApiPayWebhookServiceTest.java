@@ -120,6 +120,18 @@ class ApiPayWebhookServiceTest {
         verifyNoInteractions(orderRepository, transactionRepository, subscriptionService);
     }
 
+    @Test
+    void extractsOrderNumberFromRealBankTransferContentWithoutHyphens() {
+        assertThat(ApiPayWebhookService.extractOrderNumber(
+                "TKP#TGE61115220522VCB#6325MSCBDL1UZ4Q7.ORD2026112160C64C7F72.20261121.180258.0347624338.KHONG VAN TAM.970422"))
+                .isEqualTo("ORD-20261121-60C64C7F72");
+        assertThat(ApiPayWebhookService.extractOrderNumber(
+                "TKP#TGE61115220522VCB#020097042211211805362026LI23312001.11617.180537.ORD2026112160C64C7F72"))
+                .isEqualTo("ORD-20261121-60C64C7F72");
+        assertThat(ApiPayWebhookService.extractOrderNumber("ORD-20261121-60C64C7F72"))
+                .isEqualTo("ORD-20261121-60C64C7F72");
+    }
+
     private String payload(boolean sandbox, boolean liveTest) {
         return """
                 {"event":"transaction.in","sandbox":%s,"liveTest":%s,"data":{

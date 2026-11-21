@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 
 import jakarta.persistence.LockModeType;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface TenantSubscriptionRepository extends JpaRepository<TenantSubscription, String> {
@@ -18,4 +19,9 @@ public interface TenantSubscriptionRepository extends JpaRepository<TenantSubscr
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from TenantSubscription s join fetch s.tenant where s.tenant.id = :tenantId")
     Optional<TenantSubscription> findByTenantIdForUpdate(@Param("tenantId") String tenantId);
+
+    long countByCurrentPlanVersion_Plan_Id(String planId);
+
+    @Query("select distinct s.tenant.id from TenantSubscription s where s.currentPlanVersion.plan.id = :planId")
+    List<String> findTenantIdsByPlanId(@Param("planId") String planId);
 }

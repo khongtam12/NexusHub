@@ -16,8 +16,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Phase 5 — TenantPurgeScheduler chỉ đổi status, KHÔNG xoá bản ghi, KHÔNG động tới tenant
- * chưa quá hạn hoặc không ở trạng thái DELETING.
+ * Phase 5 â€” TenantPurgeScheduler chá»‰ Ä‘á»•i status, KHÃ”NG xoÃ¡ báº£n ghi, KHÃ”NG Ä‘á»™ng tá»›i tenant
+ * chÆ°a quÃ¡ háº¡n hoáº·c khÃ´ng á»Ÿ tráº¡ng thÃ¡i DELETING.
  */
 @DataJpaTest
 @Import(TenantPurgeScheduler.class)
@@ -61,9 +61,6 @@ class TenantPurgeSchedulerTest {
                 .status(status)
                 .deletedAt(deletedAt)
                 .activeMode(TenantMode.RAG_MODE)
-                .maxAgents(5)
-                .maxChannels(10)
-                .maxKbSizeMb(1024)
                 .build());
     }
 }

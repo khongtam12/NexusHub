@@ -115,6 +115,8 @@ def _build_route_prompt(data: RouterInput, grouped_examples: dict[str, list[str]
         'trong danh sách dưới, hoặc "unknown" nếu không khớp tool nào.\n'
         "- track=action: yêu cầu thay đổi dữ liệu cá nhân của khách. Bắt buộc map đúng 1 "
         'tool, hoặc "unknown".\n'
+        'Hỏi cách thực hiện (ví dụ "Làm sao để đổi mật khẩu?") là info; '
+        'yêu cầu thực hiện thay (ví dụ "Đổi mật khẩu giúp tôi") là action.\n'
         'Phân biệt rõ: câu hỏi SO SÁNH/CHUNG (vd "gói Pro với Team khác gì") là info; câu hỏi '
         'TRA CỨU CỦA CHÍNH KHÁCH (vd "tôi đang dùng gói gì") là read.\n\n'
         f"Danh sách tool (track read/action):\n{tools_block}\n\n"

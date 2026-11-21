@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 import httpx
 from app.application.conversations.escalation_service import handoff
 from app.application.conversations.pipeline_runner import run_pipeline
+from app.application.conversations.read_task_processor import verified_message
 from app.application.pipeline.router_validation import InvalidModelOutput
 from app.application.conversations.runtime_routing import ensure_mode_ownership
 from app.application import deployment_control
@@ -49,7 +50,8 @@ async def _resolve_active_bot_version(tenant_id: UUID):
     result = get_active_bot_version(tenant_id)
     return await result if inspect.isawaitable(result) else result
 
-async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_text: str, tenant_id_str: str = "") -> None:
+async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_text: str, tenant_id_str: str = "",
+                      *, event_sender_id: str | None = None) -> None:
     turn_id = uuid4()
 
 
@@ -118,12 +120,17 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
         )
         return
 
+    read_verified = False
     try:
         raw_messages = await external_services.list_recent_messages(
             conversation_id,
             limit=settings.generator_recent_message_limit + 1,
         )
         recent_messages = _recent_conversation_messages(raw_messages, inbound_message_id)
+        read_verified = (event_sender_id == contact_id and bool(channel_id)
+                         and contact.get("id") == contact_id
+                         and verified_message(raw_messages, inbound_message_id, tenant_id_str,
+                                              conversation_id, contact_id, turn_raw_text, channel_id))
     except httpx.HTTPError:
         logger.warning(
             "recent conversation history unavailable conversation_id=%s",
@@ -177,6 +184,7 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
             turn_id, tenant_id, bot_version, conversation_id, contact_id, turn_raw_text,
             deployment=deployment,
             recent_messages=recent_messages,
+            read_verified=read_verified,
         )
     except Exception as exc:
         reason = exc.reason if isinstance(exc, InvalidModelOutput) else "unexpected_error"

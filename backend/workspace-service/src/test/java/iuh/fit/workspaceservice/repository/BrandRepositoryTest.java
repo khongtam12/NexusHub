@@ -36,9 +36,6 @@ class BrandRepositoryTest {
                 .slug("brand-" + UUID.randomUUID())
                 .status(TenantStatus.ACTIVE)
                 .activeMode(TenantMode.RAG_MODE)
-                .maxAgents(5)
-                .maxChannels(10)
-                .maxKbSizeMb(1024)
                 .build());
     }
 

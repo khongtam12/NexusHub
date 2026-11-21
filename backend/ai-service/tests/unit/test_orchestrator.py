@@ -11,6 +11,7 @@ here.
 from __future__ import annotations
 
 from uuid import uuid4
+import pytest
 
 import app.application.conversations.turn_handler as orchestrator
 from app.application.conversations import escalation_service, info_task_processor, pipeline_runner
@@ -240,9 +241,60 @@ async def test_happy_path_sends_outbound_answer_in_live_mode(monkeypatch):
     sent = recorder.sent_messages[0]
     assert sent["direction"] == "OUTBOUND"
     assert sent["conversation_id"] == "conv-1"
+    assert sent["tenant_id"] == str(DEMO_TENANT_ID)
     assert "Gói Pro giá 490.000đ/tháng." in sent["content"]
     assert recorder.status_updates == []
     assert len(recorder.spans) > 0
+
+
+@pytest.mark.parametrize("mixed_timeout", [False, True])
+async def test_verified_customer_ticket_turn(monkeypatch, mixed_timeout):
+    import httpx
+    from pydantic import SecretStr
+    from app.application.conversations import read_task_processor as read
+
+    recorder = _Recorder()
+    _patch_conversation_and_contact(monkeypatch, recorder)
+    assemble = pipeline_runner.assembler.run
+    _patch_happy_info_pipeline(monkeypatch, uuid4())
+    monkeypatch.setattr(pipeline_runner.assembler, "run", assemble)
+    tenant = str(DEMO_TENANT_ID)
+    question = read.EXAMPLES[0] + (" Và giá gói Pro là bao nhiêu?" if mixed_timeout else "")
+    import hmac, base64
+    claim = "\n".join(("fin-ticket-v1", tenant, "widget-main", "conv-1", "contact-1", "facebook:widget-main:mid", question))
+    proof = base64.urlsafe_b64encode(hmac.digest(b"ingress", claim.encode(), "sha256")).decode().rstrip("=")
+    monkeypatch.setattr(read.settings, "fin_ticket_ingress_secret", SecretStr("ingress"))
+    async def history(*args, **kwargs):
+        return [dict(id="msg-1", content=question, sender_id="contact-1", sender_type="CUSTOMER",
+                     conversation_id="conv-1", tenant_id=tenant, direction="INBOUND", is_internal=False,
+                     channel_message_id="facebook:widget-main:mid", payload={"finTicketProof": proof})]
+    async def route(data):
+        assert set(data.tool_tracks) == {read.CODE}
+        tasks = [RoutedTask(id="t1", track=Track.READ, task=read.CODE, confidence=1)]
+        if mixed_timeout:
+            tasks.append(RoutedTask(id="t2", track=Track.INFO, query="giá gói pro", confidence=1))
+        return RouteResult(tasks=tasks,
+                           signals=Signals(sentiment=0, urgency=Urgency.LOW))
+    async def request(url, *, params, headers, timeout):
+        assert params == {"conversation": "conv-1", "tenant": tenant, "contact": "contact-1"}
+        if mixed_timeout:
+            raise httpx.ReadTimeout("timeout")
+        return httpx.Response(200, request=httpx.Request("GET", url), json={
+            "ticketNumber": 123, "status":"IN_PROGRESS", "updatedAt":"2026-01-01T00:00:00Z"})
+    monkeypatch.setattr(read.settings, "fin_ticket_read_enabled", True)
+    monkeypatch.setattr(read.settings, "fin_ticket_read_secret", SecretStr("test-only"))
+    monkeypatch.setattr(read.client, "get", request)
+    monkeypatch.setattr(orchestrator.external_services, "list_recent_messages", history)
+    monkeypatch.setattr(orchestrator, "get_active_bot_version", lambda tenant_id: _bot_version())
+    monkeypatch.setattr(pipeline_runner.router, "route", route)
+    await orchestrator.handle_turn("conv-1", "msg-1", question, tenant, event_sender_id="contact-1")
+    answer = recorder.sent_messages[0]["content"]
+    if mixed_timeout:
+        assert read.UNAVAILABLE in answer and "490.000" in answer
+    else:
+        assert "#123: đang xử lý" in answer and "07:00 01/01/2026 (UTC+7)" in answer
+    span = next(s for s in recorder.spans if s.span_type.value == "TOOL_CALL")
+    assert span.output_summary == {"outcome": "unavailable" if mixed_timeout else "found"}
 
 
 async def test_shadow_mode_sends_internal_and_requires_agent_handled_status(monkeypatch):
@@ -383,6 +435,7 @@ async def test_guardrail_pre_blocked_triggers_handoff_with_status_patch(monkeypa
 
     assert router_called is False
     assert len(recorder.sent_messages) == 2
+    assert all(m["tenant_id"] == str(DEMO_TENANT_ID) for m in recorder.sent_messages)
     assert recorder.sent_messages[0]["direction"] == "INTERNAL"
     assert recorder.sent_messages[1]["direction"] == "OUTBOUND"
     assert "injection_detected" in recorder.sent_messages[0]["content"]

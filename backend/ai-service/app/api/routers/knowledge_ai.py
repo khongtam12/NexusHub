@@ -13,7 +13,7 @@ from app.api.contracts.knowledge_ai import (
     RetrievalDebugResponse,
 )
 from app.api.dependencies import require_tenant_id
-from app.application.knowledge import copilot
+from app.application.knowledge import copilot, copilot_router
 from app.application.knowledge.seed import content_document_id
 from app.application.pipeline import retrieval
 from app.infrastructure.http import knowledge_gateway
@@ -48,7 +48,18 @@ async def content_citations(
 async def copilot_suggest_endpoint(
     request: CopilotSuggestRequest, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id")
 ) -> CopilotSuggestResponse:
-    result = await copilot.suggest(request.query, require_tenant_id(x_tenant_id))
+    tenant = require_tenant_id(x_tenant_id)
+    if request.conversation_id is not None:
+        try:
+            intent = await copilot_router.choose(request.query)
+        except Exception:
+            return CopilotSuggestResponse(confident=False, suggestion="Copilot chưa xác định được yêu cầu. Vui lòng thử lại.")
+        if intent == copilot_router.Intent.DETAILS:
+            # Only a routing decision; the inbox must read via the authenticated gateway.
+            return CopilotSuggestResponse(confident=False, tool=intent.value)
+        if intent == copilot_router.Intent.UNSUPPORTED:
+            return CopilotSuggestResponse(confident=False, suggestion="Copilot chỉ tra được phiếu của cuộc trò chuyện đang mở hoặc hướng dẫn từ tài liệu.")
+    result = await copilot.suggest(request.query, tenant)
     return CopilotSuggestResponse.model_validate(result.model_dump())
 
 

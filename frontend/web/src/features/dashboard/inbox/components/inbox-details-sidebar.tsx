@@ -809,7 +809,8 @@ export function InboxDetailsSidebar({
         </div>
       ) : (
         /* Copilot Tab Content */
-        <InboxCopilotTab />
+        <InboxCopilotTab key={`${tenantId}:${selectedConversation?.id}`} conversationId={selectedConversation?.id}
+          assigneeName={id => teammates.find(t => t.id === id || t.userId === id)?.name} />
       )}
 
       {isEditContactModalOpen && selectedConversation?.contactId && (

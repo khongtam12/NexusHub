@@ -176,9 +176,6 @@ private void cacheConfig(String cacheKey, WorkspaceConfigDto dto) {
         tenantEntity.setStatus(TenantStatus.ACTIVE);
         tenantEntity.setActiveMode(TenantMode.RAG_MODE);
         // Public onboarding input is a recommendation only; subscription entitlements own quotas.
-        tenantEntity.setMaxAgents(5);
-        tenantEntity.setMaxChannels(3);
-        tenantEntity.setMaxKbSizeMb(100);
         tenantEntity.setCompanySizeBand(tenant.getCompanySizeBand());
         tenantEntity.setExpectedAgents(tenant.getExpectedAgents() != null
                 ? tenant.getExpectedAgents() : tenant.getMaxAgents());

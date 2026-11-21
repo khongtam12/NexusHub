@@ -84,7 +84,24 @@ h1,
 h2,
 h3,
 h4 {
-  letter-spacing: -0.04em;
+  letter-spacing: -0.015em;
+}
+
+/* Synchronize Admin portal typography scale & antialiasing with Tenant Dashboard */
+.admin-portal {
+  font-family: var(--app-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.admin-portal .ant-table {
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.admin-portal .ant-table-thead > tr > th {
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
 @keyframes spin {

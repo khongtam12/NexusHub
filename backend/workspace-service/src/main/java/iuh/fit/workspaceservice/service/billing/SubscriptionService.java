@@ -59,7 +59,6 @@ public class SubscriptionService {
                     .tenant(tenant).currentPlanVersion(version).status(SubscriptionStatus.TRIAL)
                     .trialStartedAt(now).trialEndsAt(now.plusDays(DEFAULT_TRIAL_DAYS)).currentPeriodStart(now)
                     .currentPeriodEnd(now.plusDays(DEFAULT_TRIAL_DAYS)).build());
-            applyLegacyQuotaProjection(tenant);
             return subscription;
         });
     }
@@ -232,7 +231,6 @@ public class SubscriptionService {
             }
 
             TenantSubscription saved = subscriptionRepository.save(subscription);
-            applyLegacyQuotaProjection(saved.getTenant());
 
             changeRepository.save(SubscriptionChange.builder()
                     .tenantSubscription(saved)
@@ -369,7 +367,6 @@ public class SubscriptionService {
         change.setFailureReason(null);
         changeRepository.save(change);
 
-        applyLegacyQuotaProjection(saved.getTenant());
         publishEntitlementChanged(saved.getTenant().getId());
         return true;
     }
@@ -425,24 +422,5 @@ public class SubscriptionService {
             return subscriptionRepository.save(subscription);
         }
         return subscription;
-    }
-
-    private void applyLegacyQuotaProjection(Tenant tenant) {
-        var resolved = entitlementService.resolve(tenant.getId());
-        tenant.setMaxAgents(limit(resolved, "MAX_AGENTS", 5));
-        tenant.setMaxChannels(limit(resolved, "MAX_CHANNELS", 3));
-        tenant.setMaxKbSizeMb(limit(resolved, "MAX_KB_SIZE_MB", 100));
-        tenantRepository.save(tenant);
-    }
-
-    private int limit(ResolvedEntitlements resolved, String key, int fallback) {
-        var value = resolved.quotas().get(key);
-        if (value == null)
-            return fallback;
-        if (value.unlimited())
-            return Integer.MAX_VALUE;
-        if (value.limit() == null)
-            return fallback;
-        return Math.toIntExact(value.limit());
     }
 }

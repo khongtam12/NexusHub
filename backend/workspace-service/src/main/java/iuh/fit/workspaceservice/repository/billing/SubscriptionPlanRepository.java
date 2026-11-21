@@ -9,4 +9,5 @@ import java.util.Optional;
 public interface SubscriptionPlanRepository extends JpaRepository<SubscriptionPlan, String> {
     Optional<SubscriptionPlan> findByCodeIgnoreCase(String code);
     List<SubscriptionPlan> findByActiveTrueOrderByTierRankAsc();
+    List<SubscriptionPlan> findAllByOrderByTierRankAsc();
 }
