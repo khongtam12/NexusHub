@@ -13,7 +13,6 @@ export interface TraceLookupItem {
   conversation_id: string;
   inbound_message_id?: string;
   outbound_message_id?: string;
-  input_text: string;
   status: string;
   coverage_status?: string;
   started_at?: string;
@@ -61,19 +60,23 @@ export const adminAiEvaluationService = {
     )).data;
   },
 
-  async triggerKnowledgeResync(tenantId: string): Promise<{ status: string; result: any }> {
-    return (await apiClient.post<{ status: string; result: any }>(
+  async triggerKnowledgeResync(tenantId: string): Promise<{ status: string; result: unknown }> {
+    return (await apiClient.post<{ status: string; result: unknown }>(
       `${basePath}/knowledge-resync`,
       {},
       { params: { tenantId } },
     )).data;
   },
 
-  async getTraceDetails(tenantId: string | undefined, traceId: string): Promise<any[]> {
-    return (await apiClient.get<any[]>(
-      `${basePath}/trace/${traceId}`,
-      { params: tenantId ? { tenantId } : {} },
-    )).data;
+  async getTraceDetails(
+    tenantId: string | undefined,
+    traceId: string,
+    includePayload = false,
+  ): Promise<unknown[]> {
+    const params: Record<string, string | boolean> = {};
+    if (tenantId) params.tenantId = tenantId;
+    if (includePayload) params.includePayload = true;
+    return (await apiClient.get<unknown[]>(`${basePath}/trace/${traceId}`, { params })).data;
   },
 
   async lookupTraces(params: {

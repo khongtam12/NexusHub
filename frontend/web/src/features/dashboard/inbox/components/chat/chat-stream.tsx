@@ -16,6 +16,7 @@ import { useMacroRunner } from "@/features/dashboard/macros/hooks/use-macro-runn
 import type { EmailReplyTarget } from "../../utils/email-reply-target";
 
 interface ChatStreamProps {
+  onStatusChanged: (id: string, status: string) => void;
   selectedCard: string;
   selectedConvId: string;
   selectedConversation: ConversationDetailItem | null;
@@ -109,6 +110,7 @@ function ChannelLockedComposer({
 }
 
 export function ChatStream({
+  onStatusChanged,
   selectedCard,
   selectedConvId,
   selectedConversation,
@@ -268,7 +270,7 @@ export function ChatStream({
       />
 
       {selectedConversation?.status === "RESOLVED" ? (
-        <ResolvedBanner selectedConvId={selectedConvId} />
+        <ResolvedBanner key={selectedConvId} selectedConvId={selectedConvId} onStatusChanged={onStatusChanged} />
       ) : isChannelLocked ? (
         <ChannelLockedComposer
           status={selectedConversation?.channelStatus}

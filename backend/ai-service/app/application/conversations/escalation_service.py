@@ -88,6 +88,7 @@ async def ask_clarification(
         return True
     await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": "clarification_requested"})
     response = await platform_gateway.send_message({
+        "tenant_id": str(tenant_id),
         "conversation_id": conversation_id,
         "direction": (
             "OUTBOUND"
@@ -166,6 +167,7 @@ async def handoff(
     lines.append(f"\n🤖 Bot Version: {bot_version.id}")
 
     response = await platform_gateway.send_message({
+        "tenant_id": str(tenant_id),
         "conversation_id": conversation_id,
         "direction": "INTERNAL",
         "sender_type": "BOT",
@@ -194,6 +196,7 @@ async def handoff(
         )
         if settings.customer_message_enabled:
             await platform_gateway.send_message({
+                "tenant_id": str(tenant_id),
                 "conversation_id": conversation_id,
                 "direction": "OUTBOUND",
                 "sender_type": "BOT",

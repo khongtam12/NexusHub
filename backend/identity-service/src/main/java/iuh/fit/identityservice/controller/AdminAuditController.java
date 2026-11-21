@@ -30,7 +30,9 @@ public class AdminAuditController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<PageResponse<AdminAuditLogResponse>>> search(
+            @RequestParam(required = false) String query,
             @RequestParam(required = false) String actorUserId,
+            @RequestParam(required = false) String targetId,
             @RequestParam(required = false) AdminAuditAction action,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime to,
@@ -42,7 +44,7 @@ public class AdminAuditController {
                 Math.min(Math.max(size, 1), MAX_PAGE_SIZE),
                 Sort.by(Sort.Direction.DESC, "createdAt"));
 
-        Page<AdminAuditLog> result = auditService.search(actorUserId, action, from, to, pageable);
+        Page<AdminAuditLog> result = auditService.search(query, actorUserId, targetId, action, from, to, pageable);
         return ResponseEntity.ok(ApiResponse.success(
                 PageResponse.of(result, AdminAuditLogResponse::from)));
     }

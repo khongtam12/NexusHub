@@ -53,21 +53,11 @@ class SubscriptionServiceTest {
                 eq("ESSENTIAL"), eq(PlanVersionStatus.PUBLISHED)))
                 .thenReturn(Optional.of(essential));
         when(subscriptionRepository.save(any(TenantSubscription.class))).thenAnswer(i -> i.getArgument(0));
-        when(entitlementService.resolve(TENANT_ID)).thenReturn(new ResolvedEntitlements(
-                "ESSENTIAL", 1, java.util.Map.of(), java.util.Map.of(
-                        "MAX_AGENTS", new ResolvedEntitlements.QuotaValue(5L, false),
-                        "MAX_CHANNELS", new ResolvedEntitlements.QuotaValue(null, true),
-                        "MAX_KB_SIZE_MB", new ResolvedEntitlements.QuotaValue(100L, false)
-                )));
-        when(tenantRepository.save(any(Tenant.class))).thenAnswer(i -> i.getArgument(0));
 
         TenantSubscription created = service.startDefaultTrial(tenant);
 
         assertThat(created.getCurrentPlanVersion().getPlan().getCode()).isEqualTo("ESSENTIAL");
         assertThat(created.getStatus()).isEqualTo(SubscriptionStatus.TRIAL);
-        assertThat(tenant.getMaxAgents()).isEqualTo(5);
-        assertThat(tenant.getMaxChannels()).isEqualTo(Integer.MAX_VALUE);
-        assertThat(tenant.getMaxKbSizeMb()).isEqualTo(100);
     }
 
     @Test
@@ -167,9 +157,6 @@ class SubscriptionServiceTest {
         PlanVersion target = version("ADVANCED", 20);
         stub(subscription, target);
         when(subscriptionRepository.save(any(TenantSubscription.class))).thenAnswer(i -> i.getArgument(0));
-        when(entitlementService.resolve(TENANT_ID)).thenReturn(new ResolvedEntitlements(
-                "ADVANCED", 1, java.util.Map.of(), java.util.Map.of()));
-        when(tenantRepository.save(any(Tenant.class))).thenAnswer(i -> i.getArgument(0));
         when(changeRepository.save(any(SubscriptionChange.class))).thenAnswer(i -> i.getArgument(0));
 
         var overview = service.simulateCheckout(TENANT_ID, "owner-1",
@@ -222,9 +209,6 @@ class SubscriptionServiceTest {
                 TENANT_ID, SubscriptionChangeStatus.SCHEDULED))
                 .thenReturn(Optional.of(existingScheduled));
         when(subscriptionRepository.save(any(TenantSubscription.class))).thenAnswer(i -> i.getArgument(0));
-        when(entitlementService.resolve(TENANT_ID)).thenReturn(new ResolvedEntitlements(
-                "EXPERT", 1, java.util.Map.of(), java.util.Map.of()));
-        when(tenantRepository.save(any(Tenant.class))).thenAnswer(i -> i.getArgument(0));
         when(changeRepository.save(any(SubscriptionChange.class))).thenAnswer(i -> i.getArgument(0));
 
         var overview = service.simulateCheckout(TENANT_ID, "owner-1",
@@ -277,9 +261,6 @@ class SubscriptionServiceTest {
         when(changeRepository.findByIdForUpdate("change-1")).thenReturn(Optional.of(change));
         when(subscriptionRepository.save(subscription)).thenReturn(subscription);
         when(changeRepository.save(change)).thenReturn(change);
-        when(entitlementService.resolve(TENANT_ID)).thenReturn(new ResolvedEntitlements(
-                "ADVANCED", 1, java.util.Map.of(), java.util.Map.of()));
-        when(tenantRepository.save(subscription.getTenant())).thenReturn(subscription.getTenant());
 
         boolean applied = service.applyScheduledChange(
                 "change-1", effectiveAt.plusMinutes(2));

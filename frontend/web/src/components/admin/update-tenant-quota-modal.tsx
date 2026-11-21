@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
-import { Form, Input, InputNumber, Modal, Select } from "antd";
-import type { AdminTenantResponse, TenantMode, UpdateTenantQuotaRequest } from "@/services/admin-tenant.service";
+import { Form, Input, Modal, Select } from "antd";
+import type {
+  AdminTenantResponse,
+  TenantMode,
+  UpdateTenantQuotaRequest,
+} from "@/services/admin-tenant.service";
 
 interface UpdateTenantQuotaModalProps {
   open: boolean;
@@ -24,9 +28,6 @@ export function UpdateTenantQuotaModal({
   useEffect(() => {
     if (open) {
       form.setFieldsValue({
-        maxAgents: tenant.maxAgents ?? undefined,
-        maxChannels: tenant.maxChannels ?? undefined,
-        maxKbSizeMb: tenant.maxKbSizeMb ?? undefined,
         activeMode: tenant.activeMode,
         reason: "",
       });
@@ -36,7 +37,10 @@ export function UpdateTenantQuotaModal({
   const handleSubmit = async () => {
     try {
       const values = await form.validateFields();
-      await onConfirm(values);
+      await onConfirm({
+        activeMode: values.activeMode,
+        reason: values.reason.trim(),
+      });
     } catch {
       // validation error
     }
@@ -45,66 +49,82 @@ export function UpdateTenantQuotaModal({
   return (
     <Modal
       open={open}
-      title="Cập nhật Quota & Chế độ hoạt động"
-      okText="Lưu thay đổi"
-      cancelText="Hủy"
-      confirmLoading={loading}
       onCancel={onCancel}
-      onOk={handleSubmit}
-      destroyOnClose
+      footer={null}
+      destroyOnHidden
+      width={480}
+      title={null}
+      styles={{
+        body: { padding: 0 },
+      }}
     >
-      <Form form={form} layout="vertical" className="mt-4">
-        <Form.Item
-          name="activeMode"
-          label="Chế độ hoạt động (Active Mode)"
-          rules={[{ required: true, message: "Vui lòng chọn chế độ hoạt động" }]}
-        >
-          <Select<TenantMode>
-            options={[
-              { label: "RAG Mode (Tích hợp Vector AI Knowledge)", value: "RAG_MODE" },
-              { label: "Webhook Mode (Đẩy sự kiện ra hệ thống ngoài)", value: "WEBHOOK_MODE" },
-            ]}
-          />
-        </Form.Item>
-
-        <div className="grid grid-cols-3 gap-3">
-          <Form.Item
-            name="maxAgents"
-            label="Giới hạn Agent"
-            rules={[{ required: true, message: "Tối thiểu 1" }]}
-          >
-            <InputNumber min={1} max={1000} className="w-full" placeholder="10" />
-          </Form.Item>
-
-          <Form.Item
-            name="maxChannels"
-            label="Giới hạn Kênh"
-            rules={[{ required: true, message: "Tối thiểu 1" }]}
-          >
-            <InputNumber min={1} max={500} className="w-full" placeholder="5" />
-          </Form.Item>
-
-          <Form.Item
-            name="maxKbSizeMb"
-            label="KB tối đa (MB)"
-            rules={[{ required: true, message: "Tối thiểu 1" }]}
-          >
-            <InputNumber min={1} max={50000} className="w-full" placeholder="500" />
-          </Form.Item>
+      <div className="p-6">
+        <div className="mb-5">
+          <h3 className="text-base font-semibold text-[#F5F6F8]">Đổi chế độ hoạt động</h3>
+          <p className="mt-1 text-xs text-[#9BA3B2]">
+            Thay đổi cơ chế xử lý hội thoại cho workspace{" "}
+            <span className="font-medium text-[#E5E7EB]">{tenant.name}</span>. Hạn mức sử dụng
+            (nhân viên, kênh, dung lượng KB) được quản lý tập trung theo gói dịch vụ.
+          </p>
         </div>
 
-        <Form.Item
-          name="reason"
-          label="Lý do điều chỉnh (bắt buộc ghi nhận kiểm toán)"
-          rules={[{ required: true, message: "Vui lòng nhập lý do thay đổi quota" }]}
-        >
-          <Input.TextArea
-            rows={3}
-            placeholder="Ví dụ: Nâng cấp gói Enterprise theo hợp đồng số HD-2026-88"
-          />
-        </Form.Item>
-      </Form>
+        <Form form={form} layout="vertical" requiredMark={false}>
+          <Form.Item
+            name="activeMode"
+            label={<span className="text-xs font-medium text-[#D1D7E0]">Chế độ hoạt động</span>}
+            rules={[{ required: true, message: "Vui lòng chọn chế độ hoạt động" }]}
+          >
+            <Select<TenantMode>
+              options={[
+                { label: "RAG AI — Trả lời bằng kho tri thức vector", value: "RAG_MODE" },
+                { label: "Webhook — Đẩy sự kiện ra hệ thống ngoài", value: "WEBHOOK_MODE" },
+              ]}
+            />
+          </Form.Item>
+
+          <Form.Item
+            name="reason"
+            label={
+              <span className="text-xs font-medium text-[#D1D7E0]">
+                Lý do điều chỉnh <span className="text-rose-400">*</span>
+              </span>
+            }
+            rules={[
+              {
+                validator: (_, value?: string) =>
+                  value && value.trim().length > 0
+                    ? Promise.resolve()
+                    : Promise.reject(new Error("Vui lòng nhập lý do thay đổi")),
+              },
+            ]}
+            className="!mb-0"
+          >
+            <Input.TextArea
+              rows={3}
+              placeholder="Ví dụ: Chuyển sang Webhook Mode để tích hợp hệ thống CRM riêng"
+            />
+          </Form.Item>
+
+          <div className="mt-6 flex items-center justify-end gap-2.5 border-t border-white/[0.08] pt-4">
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={loading}
+              className="rounded-lg border border-white/[0.1] bg-transparent px-4 py-2 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.05] disabled:opacity-50"
+            >
+              Huỷ
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSubmit()}
+              disabled={loading}
+              className="rounded-lg bg-[#F5F6F8] px-4 py-2 text-xs font-semibold text-[#0B0D12] transition hover:bg-white disabled:opacity-50"
+            >
+              {loading ? "Đang lưu..." : "Lưu thay đổi"}
+            </button>
+          </div>
+        </Form>
+      </div>
     </Modal>
   );
 }
-

@@ -40,6 +40,7 @@ from app.domain.evaluation.test_lab import (
 
 
 class TestLabRunRequest(BaseModel):
+    ticket_status_fixture: bool = False
     question: str = Field(default="", max_length=4000)
     messages: list[ConversationMessage] = Field(default_factory=list, max_length=30)
     prompt_version_id: UUID | None = None

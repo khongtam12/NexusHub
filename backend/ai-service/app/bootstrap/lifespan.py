@@ -39,7 +39,8 @@ GOLDEN_SUITE_WORKER_ID = f"ai-service-{uuid4()}"
 
 
 async def _on_turn_flush(turn: redis_turn_worker.CoalescedTurn) -> None:
-    await handle_turn(turn.conversation_id, turn.inbound_message_id, turn.turn_raw_text, turn.tenant_id)
+    await handle_turn(turn.conversation_id, turn.inbound_message_id, turn.turn_raw_text, turn.tenant_id,
+                      event_sender_id=turn.sender_id)
 
 
 async def _on_golden_suite_run(event: golden_suite_worker.GoldenSuiteRunEvent) -> None:

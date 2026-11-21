@@ -54,15 +54,36 @@ public class AdminAuditService {
 
     public Page<AdminAuditLog> search(String actorUserId, AdminAuditAction action,
             LocalDateTime from, LocalDateTime to, Pageable pageable) {
-        return auditLogRepository.findAll(filter(actorUserId, action, from, to), pageable);
+        return search(null, actorUserId, null, action, from, to, pageable);
     }
 
-    private Specification<AdminAuditLog> filter(String actorUserId, AdminAuditAction action,
-            LocalDateTime from, LocalDateTime to) {
+    public Page<AdminAuditLog> search(String actorUserId, String targetId, AdminAuditAction action,
+            LocalDateTime from, LocalDateTime to, Pageable pageable) {
+        return search(null, actorUserId, targetId, action, from, to, pageable);
+    }
+
+    public Page<AdminAuditLog> search(String keyword, String actorUserId, String targetId, AdminAuditAction action,
+            LocalDateTime from, LocalDateTime to, Pageable pageable) {
+        return auditLogRepository.findAll(filter(keyword, actorUserId, targetId, action, from, to), pageable);
+    }
+
+    private Specification<AdminAuditLog> filter(String keyword, String actorUserId, String targetId,
+            AdminAuditAction action, LocalDateTime from, LocalDateTime to) {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
+            if (keyword != null && !keyword.isBlank()) {
+                String pattern = "%" + keyword.trim().toLowerCase() + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(cb.coalesce(root.get("actorEmail"), "")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("targetId"), "")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("reason"), "")), pattern),
+                        cb.like(cb.lower(cb.coalesce(root.get("ipAddress"), "")), pattern)));
+            }
             if (actorUserId != null && !actorUserId.isBlank()) {
                 predicates.add(cb.equal(root.get("actorUserId"), actorUserId));
+            }
+            if (targetId != null && !targetId.isBlank()) {
+                predicates.add(cb.equal(root.get("targetId"), targetId));
             }
             if (action != null) {
                 predicates.add(cb.equal(root.get("action"), action));

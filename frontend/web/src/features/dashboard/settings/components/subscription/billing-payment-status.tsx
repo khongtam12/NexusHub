@@ -138,7 +138,7 @@ export function BillingPaymentStatus({
                     ? "NexusHub confirmed the payment and is applying your plan. Keep this window open for a moment."
                     : failed
                       ? getBillingOrderStatusMessage(order)
-                      : "The secure APIpay page opened in another tab. This window updates automatically once the transfer is confirmed."}
+                      : "Scan the QR code below with your banking app. This window updates automatically once the transfer is confirmed."}
               </p>
             </div>
           </div>
@@ -165,12 +165,12 @@ export function BillingPaymentStatus({
                   Amount and transfer content ({payment.paymentContent || order.orderNumber}) are pre-filled automatically.
                 </p>
               </div>
-              <div className="shrink-0 overflow-hidden rounded-xl border border-white/15 bg-white p-2">
+              <div className="shrink-0 overflow-hidden rounded-xl border border-white/15 bg-white p-2.5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={payment.qrUrl}
                   alt="Bank transfer QR code"
-                  className="h-28 w-28 object-contain"
+                  className="h-36 w-36 object-contain"
                 />
               </div>
             </div>

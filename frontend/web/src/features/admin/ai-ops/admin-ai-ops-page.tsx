@@ -1,154 +1,238 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import {
-  Card,
-  Input,
-  Button,
-  Table,
-  Tag,
-  Select,
-  Typography,
-  Descriptions,
-  Row,
-  Col,
-  Alert,
-  Segmented,
-  Space,
-} from "antd";
-import {
-  SearchOutlined,
-  SyncOutlined,
-  ThunderboltOutlined,
-  EyeOutlined,
-  MessageOutlined,
-} from "@ant-design/icons";
-import { toast } from "sonner";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { Select } from "antd";
+import { ArrowUpRight } from "lucide-react";
+import { toast } from "@/components/ui/toast";
 import {
   adminAiEvaluationService,
   type TraceLookupItem,
 } from "@/services/admin-ai-evaluation.service";
 import { adminTenantService, type AdminTenantResponse } from "@/services/admin-tenant.service";
 import { ApiError } from "@/services/api";
-
-const { Title, Text } = Typography;
+import { useAdminRole } from "@/hooks/use-admin-role";
+import type { SearchMode, TraceSpanItem } from "./ai-ops-utils";
+import { KnowledgeSyncPanel } from "./components/knowledge-sync-panel";
+import { TraceLookupPanel } from "./components/trace-lookup-panel";
+import { RecentTurnsTable } from "./components/recent-turns-table";
+import { TraceSpansPanel } from "./components/trace-spans-panel";
 
 export function AdminAiOpsPage() {
+  const { isSuperAdmin } = useAdminRole();
+  const spansSectionRef = useRef<HTMLElement | null>(null);
+
   const [tenants, setTenants] = useState<AdminTenantResponse[]>([]);
-  const [loadingTenants, setLoadingTenants] = useState(false);
+  const [loadingTenants, setLoadingTenants] = useState(true);
   const [tenantId, setTenantId] = useState<string>("");
 
   const [resyncing, setResyncing] = useState(false);
+  const [lastResyncInfo, setLastResyncInfo] = useState<{ at: string; summary: string } | null>(
+    null,
+  );
 
-  // Trace Lookup state
-  const [searchMode, setSearchMode] = useState<"conversation" | "message" | "trace">("conversation");
+  const [searchMode, setSearchMode] = useState<SearchMode>("conversation");
   const [searchInput, setSearchInput] = useState("");
-  const [searching, setSearching] = useState(false);
-  const [traceLookupResults, setTraceLookupResults] = useState<TraceLookupItem[]>([]);
+  const [isFilteredSearch, setIsFilteredSearch] = useState(false);
+  const [loadingTurns, setLoadingTurns] = useState(false);
+  const [turns, setTurns] = useState<TraceLookupItem[]>([]);
+  const [lookupError, setLookupError] = useState<string | null>(null);
+
   const [selectedTraceId, setSelectedTraceId] = useState<string>("");
-  const [traceSpans, setTraceSpans] = useState<any[]>([]);
-  const [traceError, setTraceError] = useState<string | null>(null);
+  const [selectedTraceTenantId, setSelectedTraceTenantId] = useState<string | undefined>(undefined);
+  const [includePayload, setIncludePayload] = useState(false);
+  const [loadingSpans, setLoadingSpans] = useState(false);
+  const [traceSpans, setTraceSpans] = useState<TraceSpanItem[]>([]);
+  const [spanError, setSpanError] = useState<string | null>(null);
+
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   useEffect(() => {
-    setLoadingTenants(true);
+    let cancelled = false;
     adminTenantService
       .search({ size: 100 })
-      .then((page: any) => {
+      .then((page) => {
+        if (cancelled) return;
         setTenants(page.content);
         if (page.content[0]) {
           setTenantId(page.content[0].id);
         }
       })
       .catch((err: unknown) => {
-        console.error("Failed to load tenants", err);
+        if (!cancelled) {
+          toast.error(err instanceof ApiError ? err.message : "Không tải được danh sách workspace");
+        }
       })
       .finally(() => {
-        setLoadingTenants(false);
+        if (!cancelled) setLoadingTenants(false);
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const handleResync = async () => {
+  const loadRecentTurns = useCallback(async (targetTenantId: string) => {
+    try {
+      setLoadingTurns(true);
+      setLookupError(null);
+      setIsFilteredSearch(false);
+      const results = await adminAiEvaluationService.lookupTraces({
+        tenantId: targetTenantId || undefined,
+      });
+      setTurns(results);
+    } catch (err) {
+      setTurns([]);
+      setLookupError(
+        err instanceof ApiError ? err.message : "Không tải được danh sách lượt xử lý AI gần đây",
+      );
+    } finally {
+      setLoadingTurns(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (loadingTenants) return;
+    const timer = window.setTimeout(() => {
+      void loadRecentTurns(tenantId);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [tenantId, loadingTenants, loadRecentTurns]);
+
+  const handleCopy = (e: React.MouseEvent, key: string, value: string, label: string) => {
+    e.stopPropagation();
+    void navigator.clipboard.writeText(value);
+    setCopiedKey(key);
+    toast.success(`Đã sao chép ${label}`);
+    window.setTimeout(() => {
+      setCopiedKey((prev) => (prev === key ? null : prev));
+    }, 1500);
+  };
+
+  const handleConfirmResync = async () => {
     if (!tenantId) return;
     try {
       setResyncing(true);
-      await adminAiEvaluationService.triggerKnowledgeResync(tenantId);
-      toast.success("Đã kích hoạt đồng bộ lại tri thức cho Workspace thành công!");
+      const res = await adminAiEvaluationService.triggerKnowledgeResync(tenantId);
+      const detail =
+        res.result && typeof res.result === "object"
+          ? JSON.stringify(res.result)
+          : "Đã đưa yêu cầu vào hàng đợi đồng bộ";
+      setLastResyncInfo({
+        at: new Date().toLocaleTimeString("vi-VN"),
+        summary: detail.length > 120 ? `${detail.slice(0, 120)}...` : detail,
+      });
+      toast.success("Đã kích hoạt đồng bộ lại kho tri thức");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "Đồng bộ thất bại, thử lại");
+      toast.error(err instanceof ApiError ? err.message : "Đồng bộ thất bại, vui lòng thử lại");
     } finally {
       setResyncing(false);
     }
   };
 
+  useEffect(() => {
+    if (!selectedTraceId) return;
+    const timer = window.setTimeout(() => {
+      spansSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [selectedTraceId]);
+
+  const fetchTraceDetails = useCallback(
+    async (targetTraceId: string, overrideTenantId?: string, withPayload = false) => {
+      const cleaned = (targetTraceId ?? "").trim();
+      if (!cleaned) {
+        toast.error("Lượt xử lý này chưa có mã Trace ID");
+        return;
+      }
+      const effectiveTenantId = overrideTenantId ?? (tenantId || undefined);
+      setSelectedTraceId(cleaned);
+      setSelectedTraceTenantId(effectiveTenantId);
+      setIncludePayload(withPayload);
+      setSpanError(null);
+      setLoadingSpans(true);
+      try {
+        const spans = (await adminAiEvaluationService.getTraceDetails(
+          effectiveTenantId,
+          cleaned,
+          withPayload,
+        )) as TraceSpanItem[];
+        setTraceSpans(spans);
+        if (!spans.length) {
+          setSpanError("Không tìm thấy bước xử lý nào cho Trace ID này.");
+        }
+      } catch (err) {
+        setTraceSpans([]);
+        setSpanError(err instanceof ApiError ? err.message : "Không tải được chi tiết trace");
+      } finally {
+        setLoadingSpans(false);
+      }
+    },
+    [tenantId],
+  );
+
   const handleSearch = async () => {
     const query = searchInput.trim();
     if (!query) {
-      toast.error("Vui lòng nhập ID để tra cứu");
+      toast.error("Vui lòng nhập mã cần tra cứu");
       return;
     }
 
     if (searchMode === "trace") {
-      fetchTraceDetails(query);
+      await fetchTraceDetails(query);
       return;
     }
 
     try {
-      setSearching(true);
-      setTraceError(null);
+      setLoadingTurns(true);
+      setLookupError(null);
+      setIsFilteredSearch(true);
+      setSelectedTraceId("");
       setTraceSpans([]);
+      setSpanError(null);
       const results = await adminAiEvaluationService.lookupTraces({
         tenantId: tenantId || undefined,
         conversationId: searchMode === "conversation" ? query : undefined,
         messageId: searchMode === "message" ? query : undefined,
       });
-      setTraceLookupResults(results);
+      setTurns(results);
       if (!results.length) {
-        setTraceError(`Không tìm thấy lượt chat nào của AI Fin Agent khớp với ${searchMode === "conversation" ? "Conversation ID" : "Message ID"} này.`);
+        setLookupError(
+          `Không tìm thấy lượt xử lý AI nào khớp với ${
+            searchMode === "conversation" ? "Conversation ID" : "Message ID"
+          } đã nhập.`,
+        );
       }
     } catch (err) {
-      setTraceLookupResults([]);
-      setTraceError(err instanceof ApiError ? err.message : "Lỗi tra cứu");
+      setTurns([]);
+      setLookupError(err instanceof ApiError ? err.message : "Không tra cứu được dữ liệu");
     } finally {
-      setSearching(false);
+      setLoadingTurns(false);
     }
   };
 
-  const fetchTraceDetails = async (targetTraceId: string) => {
-    if (!targetTraceId) return;
-    try {
-      setSearching(true);
-      setTraceError(null);
-      setSelectedTraceId(targetTraceId);
-      const spans = await adminAiEvaluationService.getTraceDetails(tenantId || undefined, targetTraceId);
-      setTraceSpans(spans);
-      if (!spans.length) {
-        setTraceError("Không tìm thấy span nào cho Trace ID này.");
-      }
-    } catch (err) {
-      setTraceSpans([]);
-      setTraceError(err instanceof ApiError ? err.message : "Không tải được trace");
-    } finally {
-      setSearching(false);
-    }
+  const handleResetSearch = () => {
+    setSearchInput("");
+    setSelectedTraceId("");
+    setTraceSpans([]);
+    setSpanError(null);
+    void loadRecentTurns(tenantId);
   };
 
   const currentTenant = tenants.find((t) => t.id === tenantId);
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#27303D] pb-4">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Title level={3} className="!mb-1 !text-white flex items-center gap-2">
-            <ThunderboltOutlined className="text-amber-400" />
-            Vận hành AI & Giám sát Tri thức (AI Ops)
-          </Title>
-          <Text className="text-slate-400">
-            Kích hoạt re-indexing tri thức cho tenant và tra cứu ngược vết xử lý AI từ Conversation ID / Message ID.
-          </Text>
+          <h1 className="text-xl font-semibold tracking-tight text-[#F5F6F8]">Vận hành AI</h1>
+          <p className="mt-0.5 text-xs text-[#9BA3B2]">
+            Đồng bộ kho tri thức và giám sát metadata kỹ thuật các lượt xử lý Fin AI
+          </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-slate-300">Workspace mục tiêu:</span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="text-xs text-[#9BA3B2]">Workspace:</span>
           <Select
             showSearch
             optionFilterProp="label"
@@ -156,244 +240,92 @@ export function AdminAiOpsPage() {
             value={tenantId}
             onChange={(val) => {
               setTenantId(val);
-              setTraceLookupResults([]);
+              setSearchInput("");
+              setSelectedTraceId("");
               setTraceSpans([]);
-              setTraceError(null);
+              setSpanError(null);
+              setLastResyncInfo(null);
             }}
-            placeholder="Chọn Workspace"
-            className="w-72"
+            placeholder="Chọn workspace"
+            className="w-64 sm:!w-72"
             options={[
-              { value: "", label: "🔍 Tất cả Workspace (Tìm kiếm toàn cục)" },
+              { value: "", label: "Tất cả workspace" },
               ...tenants.map((t) => ({ value: t.id, label: `${t.name} (${t.slug})` })),
             ]}
           />
+          {currentTenant && (
+            <Link
+              href={`/admin/tenants/${currentTenant.id}`}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/[0.1] bg-[#141720] px-2.5 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.06]"
+            >
+              Chi tiết tenant
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          )}
         </div>
-      </header>
+      </div>
 
-      {/* Overview Cards */}
-      <Row gutter={[16, 16]}>
-        <Col xs={24} md={10}>
-          <Card title="Đồng bộ Cơ sở tri thức (Knowledge Sync & Pipeline)">
-            <div className="flex flex-col gap-3">
-              <Descriptions size="small" column={1} bordered>
-                <Descriptions.Item label="Workspace hiện tại">
-                  {currentTenant ? <b>{currentTenant.name}</b> : "Chưa chọn"}
-                </Descriptions.Item>
-                <Descriptions.Item label="Chế độ hoạt động">
-                  <Tag color="cyan">{currentTenant?.activeMode || "RAG_MODE"}</Tag>
-                </Descriptions.Item>
-                <Descriptions.Item label="Giới hạn KB">
-                  {currentTenant?.maxKbSizeMb ? `${currentTenant.maxKbSizeMb} MB` : "Không giới hạn"}
-                </Descriptions.Item>
-              </Descriptions>
+      {/* Top 2-column operational panels */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <KnowledgeSyncPanel
+          currentTenant={currentTenant}
+          tenantId={tenantId}
+          isSuperAdmin={isSuperAdmin}
+          resyncing={resyncing}
+          lastResyncInfo={lastResyncInfo}
+          onConfirmResync={handleConfirmResync}
+        />
 
-              <div className="mt-2 flex items-center justify-between rounded-lg bg-white/[0.03] p-3 border border-white/10">
-                <div className="text-xs text-slate-300">
-                  <p className="font-semibold text-white">Buộc đồng bộ lại (Trigger Knowledge Resync)</p>
-                  <p className="text-slate-400">
-                    Chạy lại luồng chunking, embedding và re-index toàn bộ tài liệu active vào Vector DB.
-                  </p>
-                </div>
-                <Button
-                  icon={<SyncOutlined spin={resyncing} />}
-                  type="primary"
-                  loading={resyncing}
-                  disabled={!tenantId}
-                  onClick={handleResync}
-                >
-                  Đồng bộ ngay
-                </Button>
-              </div>
-            </div>
-          </Card>
-        </Col>
+        <TraceLookupPanel
+          searchMode={searchMode}
+          searchInput={searchInput}
+          isFilteredSearch={isFilteredSearch}
+          searching={loadingTurns || loadingSpans}
+          lookupError={lookupError}
+          onModeChange={(mode) => {
+            setSearchMode(mode);
+            setLookupError(null);
+          }}
+          onInputChange={setSearchInput}
+          onSearch={() => void handleSearch()}
+          onReset={handleResetSearch}
+        />
+      </div>
 
-        <Col xs={24} md={14}>
-          <Card title="Tra cứu Trace kiểm toán (Trace Explorer & Reverse Lookup)">
-            <div className="flex flex-col gap-3">
-              <Text className="text-xs text-slate-400">
-                Khách hàng không cần biết Trace ID. Bạn có thể tra cứu nhanh qua <b>Mã cuộc hội thoại (Conversation ID)</b> hoặc <b>Mã tin nhắn (Message ID)</b> để trích xuất các lượt xử lý tương ứng.
-              </Text>
+      <RecentTurnsTable
+        turns={turns}
+        loading={loadingTurns}
+        isFilteredSearch={isFilteredSearch}
+        selectedTraceId={selectedTraceId}
+        copiedKey={copiedKey}
+        onRefresh={() => void loadRecentTurns(tenantId)}
+        onCopy={handleCopy}
+        onSelectTrace={(traceId, rowTenantId) => void fetchTraceDetails(traceId, rowTenantId)}
+      />
 
-              <Segmented
-                value={searchMode}
-                onChange={(val) => {
-                  setSearchMode(val as any);
-                  setTraceLookupResults([]);
-                  setTraceError(null);
-                }}
-                options={[
-                  { label: "Tìm qua Conversation ID", value: "conversation", icon: <MessageOutlined /> },
-                  { label: "Tìm qua Message ID", value: "message" },
-                  { label: "Tìm trực tiếp bằng Trace ID", value: "trace" },
-                ]}
-              />
-
-              <div className="flex gap-2">
-                <Input
-                  placeholder={
-                    searchMode === "conversation"
-                      ? "Nhập Conversation ID (VD: conv-12345)..."
-                      : searchMode === "message"
-                        ? "Nhập Inbound / Outbound Message ID..."
-                        : "Nhập UUID Trace ID..."
-                  }
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  onPressEnter={handleSearch}
-                />
-                <Button
-                  icon={<SearchOutlined />}
-                  type="primary"
-                  loading={searching}
-                  onClick={handleSearch}
-                >
-                  Tra cứu
-                </Button>
-              </div>
-
-              {traceError && <Alert type="warning" showIcon message={traceError} />}
-            </div>
-          </Card>
-        </Col>
-      </Row>
-
-      {/* Conversation / Message Lookup Results */}
-      {traceLookupResults.length > 0 && (
-        <Card title={`Kết quả tìm kiếm lượt chat (${traceLookupResults.length} lượt)`}>
-          <Table
-            rowKey="turn_id"
-            size="small"
-            dataSource={traceLookupResults}
-            pagination={{ pageSize: 5 }}
-            columns={[
-              {
-                title: "Thời điểm",
-                dataIndex: "started_at",
-                key: "started_at",
-                width: 150,
-                render: (val: string) => (val ? new Date(val).toLocaleString("vi-VN") : "—"),
-              },
-              {
-                title: "Câu hỏi người dùng (Input Text)",
-                dataIndex: "input_text",
-                key: "input_text",
-                render: (val: string) => (
-                  <span className="font-mono text-xs text-slate-200 line-clamp-2">{val || "—"}</span>
-                ),
-              },
-              {
-                title: "Trạng thái",
-                dataIndex: "status",
-                key: "status",
-                width: 140,
-                render: (status: string) => {
-                  const color =
-                    status === "DONE"
-                      ? "success"
-                      : status === "HANDOFF_PENDING"
-                        ? "warning"
-                        : status === "FAILED"
-                          ? "error"
-                          : "default";
-                  return <Tag color={color}>{status}</Tag>;
-                },
-              },
-              {
-                title: "Độ trễ",
-                dataIndex: "duration_ms",
-                key: "duration_ms",
-                width: 100,
-                render: (ms?: number) => (ms != null ? `${ms} ms` : "—"),
-              },
-              {
-                title: "Thao tác",
-                key: "actions",
-                width: 130,
-                render: (_, record) => (
-                  <Button
-                    size="small"
-                    type="primary"
-                    ghost
-                    icon={<EyeOutlined />}
-                    onClick={() => fetchTraceDetails(record.trace_id)}
-                  >
-                    Xem Trace
-                  </Button>
-                ),
-              },
-            ]}
-          />
-        </Card>
-      )}
-
-      {/* Trace Details Table */}
-      {traceSpans.length > 0 && (
-        <Card
-          title={
-            <div className="flex items-center justify-between">
-              <span>Chi tiết chuỗi Span thực thi (Trace: {selectedTraceId})</span>
-              <Tag color="purple">{traceSpans.length} Spans</Tag>
-            </div>
-          }
-        >
-          <Table
-            rowKey="id"
-            size="small"
-            dataSource={traceSpans}
-            pagination={false}
-            columns={[
-              {
-                title: "Loại bước (Span Type)",
-                dataIndex: "span_type",
-                key: "span_type",
-                render: (val: string) => <Tag color="blue">{val}</Tag>,
-              },
-              {
-                title: "Mô hình / Provider",
-                key: "model",
-                render: (_, record: any) =>
-                  record.model_used ? `${record.provider_used || ""} / ${record.model_used}` : "—",
-              },
-              {
-                title: "Độ trễ (Latency)",
-                dataIndex: "latency_ms",
-                key: "latency_ms",
-                render: (val?: number) => (val != null ? `${val} ms` : "—"),
-              },
-              {
-                title: "Tokens (In / Out)",
-                key: "tokens",
-                render: (_, r: any) =>
-                  r.input_tokens != null ? `${r.input_tokens} / ${r.output_tokens}` : "—",
-              },
-              {
-                title: "Thời điểm",
-                dataIndex: "started_at",
-                key: "started_at",
-                render: (val: string) => (val ? new Date(val).toLocaleTimeString("vi-VN") : "—"),
-              },
-            ]}
-            expandable={{
-              expandedRowRender: (record: any) => (
-                <div className="grid grid-cols-2 gap-3 p-2 bg-black/40 rounded">
-                  <div>
-                    <span className="text-xs font-semibold text-slate-300 block mb-1">Đầu vào (Input Summary):</span>
-                    <pre className="text-[11px] overflow-auto max-h-48 text-sky-300 font-mono">
-                      {JSON.stringify(record.input_summary, null, 2)}
-                    </pre>
-                  </div>
-                  <div>
-                    <span className="text-xs font-semibold text-slate-300 block mb-1">Đầu ra (Output Summary):</span>
-                    <pre className="text-[11px] overflow-auto max-h-48 text-emerald-300 font-mono">
-                      {JSON.stringify(record.output_summary, null, 2)}
-                    </pre>
-                  </div>
-                </div>
-              ),
-            }}
-          />
-        </Card>
+      {(selectedTraceId || loadingSpans || spanError) && (
+        <TraceSpansPanel
+          ref={spansSectionRef}
+          selectedTraceId={selectedTraceId}
+          spans={traceSpans}
+          loading={loadingSpans}
+          error={spanError}
+          isSuperAdmin={isSuperAdmin}
+          showDebugPayload={includePayload}
+          copiedKey={copiedKey}
+          onCopy={handleCopy}
+          onToggleDebugPayload={() => {
+            if (!selectedTraceId) return;
+            void fetchTraceDetails(selectedTraceId, selectedTraceTenantId, !includePayload);
+          }}
+          onClose={() => {
+            setSelectedTraceId("");
+            setSelectedTraceTenantId(undefined);
+            setIncludePayload(false);
+            setTraceSpans([]);
+            setSpanError(null);
+          }}
+        />
       )}
     </div>
   );

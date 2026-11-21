@@ -85,8 +85,7 @@ public class AdminTenantController {
             @RequestBody UpdateTenantQuotaRequest request,
             @RequestAttribute(TenantAdminAuthenticationFilter.ADMIN_ACTOR_ATTRIBUTE) AdminActor actor) {
         return ResponseEntity.ok(ApiResponse.success(
-                adminTenantService.updateQuota(tenantId, request.maxAgents(), request.maxChannels(),
-                        request.maxKbSizeMb(), request.activeMode(), request.reason(), actor)));
+                adminTenantService.updateQuota(tenantId, request.activeMode(), request.reason(), actor)));
     }
 
     @DeleteMapping("/{tenantId}")

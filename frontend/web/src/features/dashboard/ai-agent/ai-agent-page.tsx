@@ -21,6 +21,10 @@ import {
   type FinAiChannel,
 } from "@/services/fin-ai-deployment.service";
 import {
+  finAiReleaseService,
+  type FinAiReleasePreflight,
+} from "@/services/fin-ai-release.service";
+import {
   channelService,
   type ChannelResponse,
 } from "@/services/channel.service";
@@ -118,6 +122,7 @@ export function AIAgentPageFeature({
   const [gaps, setGaps] = useState<GapSuggestionResponse[] | null>(null);
   const [citations, setCitations] = useState<ContentCitationRow[] | null>(null);
   const [dataLoadFailed, setDataLoadFailed] = useState(false);
+  const [preflight, setPreflight] = useState<FinAiReleasePreflight | null>(null);
 
   useEffect(() => {
     if (!activeWorkspaceId) return;
@@ -143,6 +148,22 @@ export function AIAgentPageFeature({
       cancelled = true;
     };
   }, [activeWorkspaceId]);
+
+  useEffect(() => {
+    if (!activeWorkspaceId) return;
+    let cancelled = false;
+    finAiReleaseService
+      .preflight()
+      .then((nextPreflight) => {
+        if (!cancelled) setPreflight(nextPreflight);
+      })
+      .catch(() => {
+        // Silent: sidebar timeline falls back gracefully when preflight is unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWorkspaceId, activeTab, releaseMode]);
 
   useEffect(() => {
     if (!activeWorkspaceId) return;
@@ -181,6 +202,22 @@ export function AIAgentPageFeature({
       cancelled = true;
     };
   }, [activeWorkspaceId]);
+
+  useEffect(() => {
+    if (!activeWorkspaceId) return;
+    let cancelled = false;
+    finAiReleaseService
+      .preflight()
+      .then((nextPreflight) => {
+        if (!cancelled) setPreflight(nextPreflight);
+      })
+      .catch(() => {
+        // Silent: sidebar timeline falls back gracefully when preflight is unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWorkspaceId, activeTab, releaseMode]);
 
   const saveDeployment = async (
     nextMode: ReleaseMode,
@@ -359,6 +396,8 @@ export function AIAgentPageFeature({
         activeTab={activeTab}
         onSelectTab={selectTab}
         releaseMode={releaseMode}
+        preflight={preflight}
+        readySourceCount={readySourceCount}
         isMobileOpen={isMobileOpen}
         onCloseMobile={() => setIsMobileOpen(false)}
         canManage={canManageAgent}

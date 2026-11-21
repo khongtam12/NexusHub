@@ -9,7 +9,7 @@ from pymongo import ASCENDING, AsyncMongoClient, DESCENDING
 
 from app.config.settings import settings
 from app.domain.prompt_versions import PromptVersion, PromptVersionStatus
-from app.infrastructure.persistence.versioning import DraftRevisionConflictError
+from app.infrastructure.persistence.versioning import DraftRevisionConflictError, ensure_unique_tenant_version
 
 _client = AsyncMongoClient(settings.mongo_uri_trace)
 _collection = _client.get_default_database().get_collection("prompt_versions")
@@ -31,10 +31,7 @@ async def close() -> None:
 
 
 async def ensure_indexes() -> None:
-    await _collection.create_index(
-        [("tenant_id", ASCENDING), ("version", DESCENDING)],
-        unique=True,
-    )
+    await ensure_unique_tenant_version(_collection)
     await _collection.create_index(
         [("tenant_id", ASCENDING), ("status", ASCENDING), ("version", DESCENDING)]
     )
