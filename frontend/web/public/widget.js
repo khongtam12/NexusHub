@@ -14,10 +14,36 @@
   const configuredApiBase = currentScript.getAttribute('data-api-base-url');
   const API_BASE_URL = (configuredApiBase || `${scriptUrl.origin}/api/v1`).replace(/\/$/, '');
 
-  let guestId = localStorage.getItem('nexushub_widget_guest_id');
-  if (!guestId) {
-    guestId = 'guest_' + Math.random().toString(36).substring(2, 11);
-    localStorage.setItem('nexushub_widget_guest_id', guestId);
+  const guestStorageKey = `nexushub_widget_guest_id_${targetId}`;
+  const tokenStorageKey = `nexushub_widget_visitor_token_${targetId}`;
+  let guestId = localStorage.getItem(guestStorageKey) || localStorage.getItem('nexushub_widget_guest_id') || '';
+  let visitorToken = localStorage.getItem(tokenStorageKey) || '';
+
+  async function ensureVisitorSession() {
+    if (guestId && visitorToken) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/public/widget/session/${encodeURIComponent(targetId)}`, {
+        method: 'POST',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.guestId && data.visitorToken) {
+          guestId = data.guestId;
+          visitorToken = data.visitorToken;
+          localStorage.setItem(guestStorageKey, guestId);
+          localStorage.setItem('nexushub_widget_guest_id', guestId);
+          localStorage.setItem(tokenStorageKey, visitorToken);
+          return;
+        }
+      }
+    } catch (e) {
+      console.warn('[NexusHub Widget] Could not obtain signed visitor session:', e);
+    }
+    if (!guestId) {
+      guestId = 'guest_' + Math.random().toString(36).substring(2, 11);
+      localStorage.setItem(guestStorageKey, guestId);
+      localStorage.setItem('nexushub_widget_guest_id', guestId);
+    }
   }
 
   let externalName = currentScript ? currentScript.getAttribute('data-user-name') : null;
@@ -423,7 +449,9 @@
 
       const initialChar = (title || 'W').charAt(0).toUpperCase();
 
-      renderWidget(primaryColor, title, welcomeMsg, logoUrl, initialChar);
+      ensureVisitorSession().finally(() => {
+        renderWidget(primaryColor, title, welcomeMsg, logoUrl, initialChar);
+      });
     })
     .catch((err) => {
       console.error('NexusHub Widget Error:', err.message);
@@ -933,9 +961,18 @@
       replyingTo = null;
       replyContainer.style.display = 'none';
       try {
+        await ensureVisitorSession();
+        messagePayload.guestId = guestId;
+        if (visitorToken) {
+          messagePayload.visitorToken = visitorToken;
+        }
+        const headers = { 'Content-Type': 'application/json' };
+        if (visitorToken) {
+          headers['X-Widget-Visitor-Token'] = visitorToken;
+        }
         const res = await fetch(`${API_BASE_URL}/public/widget/messages`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify(messagePayload)
         });
         if (res.ok) {

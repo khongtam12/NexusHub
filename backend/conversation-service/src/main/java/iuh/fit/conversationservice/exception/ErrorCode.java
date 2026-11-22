@@ -54,6 +54,7 @@ public enum ErrorCode {
     TICKET_FIELD_TYPE_CHANGED(1047, "Không đổi được kiểu của trường đã có; hãy xoá trường và thêm trường mới"),
     TICKET_TYPE_IN_USE(1048, "Loại ticket đang được dùng; hãy tắt loại này thay vì xoá", HttpStatus.CONFLICT),
     TICKET_TYPE_INACTIVE(1049, "Loại ticket đã bị tắt"),
+    FIN_DEFAULT_TICKET_TYPE_HAS_REQUIRED_FIELDS(1055, "Loại ticket mặc định cho Fin AI không được có trường bắt buộc", HttpStatus.CONFLICT),
     TICKET_NOT_FOUND(1050, "Ticket không tồn tại", HttpStatus.NOT_FOUND),
     TICKET_ALREADY_EXISTS(1051, "Hội thoại này đã là ticket", HttpStatus.CONFLICT),
     TICKET_TITLE_REQUIRED(1052, "Tiêu đề ticket không được để trống"),

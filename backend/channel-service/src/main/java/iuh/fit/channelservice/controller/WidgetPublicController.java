@@ -57,12 +57,41 @@ public class WidgetPublicController {
         return ResponseEntity.ok(channel);
     }
 
+    @PostMapping("/session/{channelId}")
+    public ResponseEntity<?> createWidgetSession(
+            @PathVariable String channelId,
+            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin) {
+        if (!widgetPublicService.isOriginAllowed(channelId, origin)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
+        }
+        try {
+            var session = widgetPublicService.createVisitorSession(channelId);
+            return ResponseEntity.ok(Map.of(
+                    "guestId", session.guestId(),
+                    "visitorToken", session.visitorToken(),
+                    "expiresAt", session.expiresAt()));
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            return publicError(HttpStatus.BAD_REQUEST, "WIDGET_SESSION_REJECTED", "The widget session could not be created.");
+        } catch (Exception e) {
+            return internalError("create widget session", e);
+        }
+    }
+
+    public ResponseEntity<?> receiveWidgetMessage(WidgetMessageRequest request, String origin) {
+        return receiveWidgetMessage(request, origin, null);
+    }
+
     @PostMapping("/messages")
     public ResponseEntity<?> receiveWidgetMessage(
             @RequestBody WidgetMessageRequest request,
-            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin) {
+            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin,
+            @RequestHeader(value = "X-Widget-Visitor-Token", required = false) String visitorTokenHeader) {
         if (!widgetPublicService.isOriginAllowed(request.getChannelId(), origin)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
+        }
+        if ((request.getVisitorToken() == null || request.getVisitorToken().isBlank())
+                && visitorTokenHeader != null && !visitorTokenHeader.isBlank()) {
+            request.setVisitorToken(visitorTokenHeader);
         }
         try {
             WidgetMessageResponse response = widgetPublicService.processWidgetMessage(request);

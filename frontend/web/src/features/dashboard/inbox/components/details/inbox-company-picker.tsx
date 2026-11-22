@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Button, Form, Input, Modal, Select, Spin } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { companyService, type CompanyResponse } from "@/services/company.service";
 import { contactService } from "@/services/contact.service";
+import { usePermissions } from "@/hooks/use-permissions";
 import { toast } from "@/components/ui/toast";
 import { CrmAntdProvider } from "@/components/providers/antd-provider";
 
@@ -62,19 +63,29 @@ function CreateCompanyModal({
 }
 
 export function InboxCompanyPicker({ contactId, initialCompanyName }: InboxCompanyPickerProps) {
-  const [value, setValue] = useState<CompanyValue | null>(
-    initialCompanyName ? { id: "initial", name: initialCompanyName } : null
-  );
+  const { hasPermission } = usePermissions();
+  const canAccessContacts = hasPermission("data:access_lists");
+
+  const [loadedCompany, setLoadedCompany] = useState<{
+    contactId: string;
+    company: CompanyValue | null;
+  } | null>(null);
   const [options, setOptions] = useState<CompanyResponse[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
   const [search, setSearch] = useState("");
   const [showCreateModal, setShowCreateModal] = useState(false);
 
-  // Sync when contact or initialCompanyName changes
+  const value: CompanyValue | null =
+    contactId && loadedCompany?.contactId === contactId
+      ? loadedCompany.company
+      : initialCompanyName
+        ? { id: "initial", name: initialCompanyName }
+        : null;
+
+  // Sync when contact changes
   useEffect(() => {
-    if (!contactId) {
-      setValue(initialCompanyName ? { id: "initial", name: initialCompanyName } : null);
+    if (!contactId || !canAccessContacts) {
       return;
     }
     let cancelled = false;
@@ -83,44 +94,48 @@ export function InboxCompanyPicker({ contactId, initialCompanyName }: InboxCompa
       .then((res) => {
         if (cancelled) return;
         if (res?.companyId && res?.companyName) {
-          setValue({ id: res.companyId, name: res.companyName });
+          setLoadedCompany({ contactId, company: { id: res.companyId, name: res.companyName } });
         } else if (initialCompanyName) {
-          setValue({ id: "initial", name: initialCompanyName });
+          setLoadedCompany({ contactId, company: { id: "initial", name: initialCompanyName } });
         } else {
-          setValue(null);
+          setLoadedCompany({ contactId, company: null });
         }
       })
       .catch((err) => {
         console.error("Failed to load contact company", err);
         if (!cancelled && initialCompanyName) {
-          setValue({ id: "initial", name: initialCompanyName });
+          setLoadedCompany({ contactId, company: { id: "initial", name: initialCompanyName } });
         }
       });
 
     return () => {
       cancelled = true;
     };
-  }, [contactId, initialCompanyName]);
+  }, [contactId, initialCompanyName, canAccessContacts]);
 
   // Search companies on input
   useEffect(() => {
+    if (!canAccessContacts) return;
     let cancelled = false;
-    setIsLoading(true);
-    companyService
-      .listCompanies({ q: search || undefined, size: 20 })
-      .then((page) => {
-        if (!cancelled) setOptions(page.content);
-      })
-      .catch((err) => console.error("Failed to search companies", err))
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
-      });
+    const timer = window.setTimeout(() => {
+      setIsLoading(true);
+      companyService
+        .listCompanies({ q: search || undefined, size: 20 })
+        .then((page) => {
+          if (!cancelled) setOptions(page.content);
+        })
+        .catch((err) => console.error("Failed to search companies", err))
+        .finally(() => {
+          if (!cancelled) setIsLoading(false);
+        });
+    }, 0);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
-  }, [search]);
+  }, [search, canAccessContacts]);
 
-  const handleSelectCompany = async (selected: any) => {
+  const handleSelectCompany = async (selected?: { value: string; label: ReactNode }) => {
     if (!contactId) {
       toast.error("No contact associated with this conversation");
       return;
@@ -132,10 +147,10 @@ export function InboxCompanyPicker({ contactId, initialCompanyName }: InboxCompa
       setIsBusy(true);
       await contactService.linkCompany(contactId, newCompanyId);
       if (newCompanyId && newCompanyName) {
-        setValue({ id: newCompanyId, name: newCompanyName });
+        setLoadedCompany({ contactId, company: { id: newCompanyId, name: newCompanyName } });
         toast.success(`Linked company "${newCompanyName}"`);
       } else {
-        setValue(null);
+        setLoadedCompany({ contactId, company: null });
         toast.success("Company unlinked");
       }
     } catch (err) {
@@ -158,7 +173,7 @@ export function InboxCompanyPicker({ contactId, initialCompanyName }: InboxCompa
         website: values.website?.trim() || undefined,
       });
       await contactService.linkCompany(contactId, newCompany.id);
-      setValue({ id: newCompany.id, name: newCompany.name });
+      setLoadedCompany({ contactId, company: { id: newCompany.id, name: newCompany.name } });
       setShowCreateModal(false);
       toast.success(`Created & linked company "${newCompany.name}"`);
     } catch (err) {
@@ -168,6 +183,14 @@ export function InboxCompanyPicker({ contactId, initialCompanyName }: InboxCompa
       setIsBusy(false);
     }
   };
+
+  if (!canAccessContacts) {
+    return (
+      <span className="text-xs text-slate-400">
+        {initialCompanyName || "No company linked"}
+      </span>
+    );
+  }
 
   return (
     <CrmAntdProvider>

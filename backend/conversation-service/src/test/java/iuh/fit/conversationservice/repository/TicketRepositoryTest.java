@@ -61,6 +61,77 @@ class TicketRepositoryTest {
 
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbc;
+    @Autowired
+    private org.springframework.transaction.PlatformTransactionManager transactions;
+    @Autowired
+    private FinTicketDefaultRepository finTicketDefaultRepository;
+    @Autowired
+    private FinActionReceiptRepository finActionReceiptRepository;
+
+    @Test
+    void finWritesOnceAndChecksOwnershipBeforeReturningReceipt() throws Exception {
+        // 001 installs this prerequisite on deployed databases; Hibernate's test schema doesn't.
+        jdbc.execute("alter table ticket_types add constraint uq_ticket_types_tenant_key unique (tenant_id,id)");
+        jdbc.execute(java.nio.file.Files.readString(java.nio.file.Path.of("db/002_fin_ticket_action.sql"))
+                .replace("BEGIN;", "").replace("COMMIT;", ""));
+        var type = typeRepository.saveAndFlush(TicketType.builder().tenantId("acme").name("Fin").build());
+        finTicketDefaultRepository.saveAndFlush(iuh.fit.conversationservice.model.FinTicketDefault.builder()
+                .tenantId("acme").typeId(type.getId()).build());
+        jdbc.update("insert into conversations(id,tenant_id,contact_id,status,version,unread_count) values ('chat','acme','customer','BOT_HANDLED',0,0)");
+        var events = org.mockito.Mockito.mock(iuh.fit.conversationservice.service.TicketPresenter.class);
+        var writer = new iuh.fit.conversationservice.service.FinTicketWriter(jdbc,counterRepository,ticketRepository,
+                typeRepository,finTicketDefaultRepository,finActionReceiptRepository,
+                new iuh.fit.conversationservice.service.TicketFieldValidator(),events);
+        var id = java.util.UUID.randomUUID();
+        assertThat(writer.ready("acme","chat","customer")).isEmpty();
+        var first = writer.create("acme","chat","customer",id,"Hỗ trợ");
+        assertThat(first.created()).isTrue();
+        assertThat(writer.ready("acme","chat","customer")).contains(new iuh.fit.conversationservice.service.FinTicketWriter.Receipt(
+                first.ticketNumber(), first.status(), false));
+        assertThat(writer.create("acme","chat","customer",id," Hỗ trợ ")).isEqualTo(first);
+        assertThatThrownBy(() -> writer.create("acme","chat","customer",id,"Changed"))
+                .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode().value()).isEqualTo(409));
+        jdbc.update("insert into conversations(id,tenant_id,contact_id,status,version,unread_count) values ('fin-other','acme','customer','BOT_HANDLED',0,0)");
+        assertThatThrownBy(() -> writer.create("acme","fin-other","customer",id,"Hỗ trợ"))
+                .isInstanceOfSatisfying(org.springframework.web.server.ResponseStatusException.class,
+                        ex -> assertThat(ex.getStatusCode().value()).isEqualTo(409));
+        assertThat(ticketRepository.findByConversationId("fin-other")).isEmpty();
+        var other = writer.create("acme","chat","customer",java.util.UUID.randomUUID(),"Other");
+        assertThat(other.created()).isFalse();
+        assertThat(other.ticketNumber()).isEqualTo(first.ticketNumber());
+        org.mockito.Mockito.verify(events).publish(org.mockito.ArgumentMatchers.any());
+        assertThatThrownBy(() -> writer.create("acme","chat","stranger",id,"A"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        jdbc.update("update conversations set status='AGENT_HANDLED' where id='chat'");
+        assertThatThrownBy(() -> writer.create("acme","chat","customer",id,"A"))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+
+        // Independent committed transactions on the embedded DB, not two calls sharing a test transaction.
+        jdbc.update("insert into conversations(id,tenant_id,contact_id,status,version,unread_count) values ('race','acme','customer','BOT_HANDLED',0,0)");
+        org.springframework.test.context.transaction.TestTransaction.flagForCommit();
+        org.springframework.test.context.transaction.TestTransaction.end();
+        assertThatThrownBy(() -> jdbc.update("insert into fin_ticket_defaults values (?,?)","other-tenant",type.getId()))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var start = new java.util.concurrent.CyclicBarrier(2);
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        try {
+            java.util.concurrent.Callable<iuh.fit.conversationservice.service.FinTicketWriter.Receipt> call = () -> {
+                start.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                return tx.execute(s -> writer.create("acme","race","customer",java.util.UUID.randomUUID(),"Race"));
+            };
+            var a = pool.submit(call);
+            var b = pool.submit(call);
+            var left = a.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            var right = b.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(left.created()).isNotEqualTo(right.created());
+            assertThat(left.ticketNumber()).isEqualTo(right.ticketNumber());
+            org.mockito.Mockito.verify(events, org.mockito.Mockito.times(2)).publish(org.mockito.ArgumentMatchers.any());
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 
     @Test
     void finReadsOnlyTheCurrentContactsTicket() {
@@ -95,8 +166,8 @@ class TicketRepositoryTest {
         scope.put("access", "MENTIONS_OR_URL_ONLY");
         assertThat(endpoint.read("a", "user", "staff-chat").getStatusCode().value()).isEqualTo(404);
         jdbc.update("""
-                insert into conversation_mentions(id,tenant_id,conversation_id,message_id,mentioned_agent_id,is_internal,is_read,created_at)
-                values ('mention','a','staff-chat','message','agent-1',true,false,now())
+                insert into conversation_mentions(id,tenant_id,conversation_id,message_id,mentioned_agent_id,is_internal,is_read,created_at,updated_at)
+                values ('mention','a','staff-chat','message','agent-1',true,false,now(),now())
                 """);
         assertThat(endpoint.read("a", "user", "staff-chat").getStatusCode().value()).isEqualTo(200);
         jdbc.update("update conversation_mentions set mentioned_agent_id='user' where id='mention'");
