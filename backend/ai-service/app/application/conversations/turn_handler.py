@@ -7,6 +7,7 @@ import httpx
 from app.application.conversations.escalation_service import handoff
 from app.application.conversations.pipeline_runner import run_pipeline
 from app.application.conversations.read_task_processor import verified_message
+from app.application.conversations.ticket_confirmation import redact_codes
 from app.application.pipeline.router_validation import InvalidModelOutput
 from app.application.conversations.runtime_routing import ensure_mode_ownership
 from app.application import deployment_control
@@ -42,7 +43,7 @@ def _recent_conversation_messages(
         sender_type = str(message.get("senderType") or message.get("sender_type") or "").upper()
         direction = str(message.get("direction") or "").upper()
         role = "ASSISTANT" if sender_type == "BOT" or direction == "OUTBOUND" else "USER"
-        normalized.append(ConversationMessage(role=role, content=content))
+        normalized.append(ConversationMessage(role=role, content=redact_codes(content)))
     return normalized[-settings.generator_recent_message_limit:]
 
 
@@ -150,7 +151,7 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
             deployment_mode=deployment.mode,
             channel_type=deployment.channel_type,
             inbound_message_id=inbound_message_id,
-            input_text=turn_raw_text,
+            input_text=redact_codes(turn_raw_text),
             status=TurnStatus.PROCESSING,
             coverage_status=CoverageStatus.PARTIAL,
             started_at=started_at,
@@ -172,7 +173,7 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
             tenant_id=tenant_id,
             bot_version=bot_version,
             conversation_id=conversation_id,
-            turn_raw_text=turn_raw_text,
+            turn_raw_text=redact_codes(turn_raw_text),
             reason="policy_unavailable",
             task_summaries=[],
             deployment=deployment,
@@ -185,6 +186,7 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
             deployment=deployment,
             recent_messages=recent_messages,
             read_verified=read_verified,
+            inbound_message_id=inbound_message_id,
         )
     except Exception as exc:
         reason = exc.reason if isinstance(exc, InvalidModelOutput) else "unexpected_error"
@@ -205,7 +207,7 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
                 tenant_id=tenant_id,
                 bot_version=bot_version,
                 conversation_id=conversation_id,
-                turn_raw_text=turn_raw_text,
+                turn_raw_text=redact_codes(turn_raw_text),
                 reason=reason,
                 task_summaries=[],
                 deployment=deployment,

@@ -408,12 +408,23 @@ export function DashboardSidebar() {
                           key={ws.id}
                           type="button"
                           onClick={() => {
+                            if (ws.id === activeWorkspaceId) {
+                              setWorkspaceSubmenuOpen(false);
+                              return;
+                            }
                             setActiveWorkspaceId(ws.id);
                             localStorage.setItem("activeWorkspaceId", ws.id);
+                            if (cachedUser) {
+                              useAuthStore.getState().setUser({
+                                ...cachedUser,
+                                lastActiveTenantId: ws.id,
+                              });
+                            }
                             setWorkspaceSubmenuOpen(false);
-                            // Persist active workspace to backend & trigger global workspace-changed event
-                            authService.updateActiveTenant(ws.id);
-                            window.dispatchEvent(new Event("workspace-changed"));
+                            // Persist active workspace & refresh permissions before notifying listeners
+                            void authService.updateActiveTenant(ws.id).finally(() => {
+                              window.dispatchEvent(new Event("workspace-changed"));
+                            });
                           }}
                           className="flex w-full items-center justify-between px-4 py-2 text-left text-[14px] text-white hover:bg-white/5 transition"
                         >

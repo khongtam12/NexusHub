@@ -24,7 +24,24 @@ import { DEFAULT_TICKET_FILTERS, type TicketListFilters } from "@/services/ticke
 function InboxPageContent() {
   const { user } = useAuthStore();
   const currentAgentId = user?.agentId || user?.id || "";
-  const tenantId = user?.lastActiveTenantId || (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") || "" : "");
+  const [storedWorkspaceId, setStoredWorkspaceId] = useState<string>(() =>
+    typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") || "" : "",
+  );
+
+  useEffect(() => {
+    const syncWorkspace = () => {
+      setStoredWorkspaceId(localStorage.getItem("activeWorkspaceId") || "");
+    };
+    window.addEventListener("workspace-changed", syncWorkspace);
+    window.addEventListener("storage", syncWorkspace);
+    return () => {
+      window.removeEventListener("workspace-changed", syncWorkspace);
+      window.removeEventListener("storage", syncWorkspace);
+    };
+  }, []);
+
+  // Prefer activeWorkspaceId (same source as X-Tenant-Id header) so URL and header never mismatch
+  const tenantId = storedWorkspaceId || user?.lastActiveTenantId || "";
 
   const { permission, requestPermission } = useBrowserNotification();
 
@@ -38,15 +55,14 @@ function InboxPageContent() {
   // second visit with a different conversationId would otherwise never be picked up.
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [deepLinkConversationId, setDeepLinkConversationId] = useState<string | null>(null);
-  useEffect(() => {
-    const id = searchParams.get("conversationId");
-    if (id) setDeepLinkConversationId(id);
-  }, [searchParams]);
+  const [dismissedDeepLinkId, setDismissedDeepLinkId] = useState<string | null>(null);
+  const rawDeepLinkId = searchParams.get("conversationId");
+  const deepLinkConversationId =
+    rawDeepLinkId && rawDeepLinkId !== dismissedDeepLinkId ? rawDeepLinkId : null;
   const handleDeepLinkApplied = useCallback(() => {
-    setDeepLinkConversationId(null);
+    setDismissedDeepLinkId(rawDeepLinkId);
     router.replace("/dashboard/inbox", { scroll: false });
-  }, [router]);
+  }, [rawDeepLinkId, router]);
 
   // 1. Category & View State
   const { inboxCategory, setInboxCategory } = useInboxCategory();
