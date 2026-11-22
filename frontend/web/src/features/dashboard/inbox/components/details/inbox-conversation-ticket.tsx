@@ -175,6 +175,7 @@ export function InboxConversationTicket({ conversationId, suggestedTitle }: Inbo
             </div>
             <div className="break-words font-semibold text-slate-100">{ticket.title}</div>
           </div>
+          {ticket.source === "FIN_AI" && <span title="Phiếu do Fin tạo sau khi khách xác nhận">Fin AI</span>}
           {ticket.source === "EMAIL_AUTO" && (
             <span className="shrink-0 rounded border border-white/10 px-1.5 py-px text-[10px] text-slate-400" title="Tạo tự động từ email">
               Email

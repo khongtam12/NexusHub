@@ -53,3 +53,24 @@ async def test_lookup_distinguishes_absence_from_failure(monkeypatch, status, ex
     monkeypatch.setattr(read.client, "get", response)
     state, _ = await read.lookup(tenant, "chat", "contact", verified=True, live=True, params={})
     assert state == expected
+
+
+@pytest.mark.parametrize("prefix,allowed", [
+    ("facebook", True),
+    ("telegram", True),
+    ("widget", True),
+    ("email", False),
+])
+def test_verified_message_accepts_signed_facebook_telegram_and_widget_prefixes(monkeypatch, prefix, allowed):
+    import base64, hmac
+    monkeypatch.setattr(read.settings, "fin_ticket_ingress_secret", SecretStr("test-key"))
+    channel_msg_id = f"{prefix}:ch-1:ref-1"
+    claim = "\n".join(("fin-ticket-v1", "tenant-1", "ch-1", "conv-1", "contact-1", channel_msg_id, "Xin chào"))
+    proof = base64.urlsafe_b64encode(hmac.digest(b"test-key", claim.encode(), "sha256")).decode().rstrip("=")
+    msg = {
+        "id": "msg-1", "tenant_id": "tenant-1", "conversation_id": "conv-1",
+        "sender_id": "contact-1", "sender_type": "CUSTOMER", "direction": "INBOUND",
+        "is_internal": False, "content": "Xin chào", "channel_message_id": channel_msg_id,
+        "payload": {"finTicketProof": proof},
+    }
+    assert read.verified_message([msg], "msg-1", "tenant-1", "conv-1", "contact-1", "Xin chào", "ch-1") is allowed

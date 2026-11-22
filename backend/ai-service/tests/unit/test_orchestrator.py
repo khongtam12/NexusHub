@@ -247,6 +247,76 @@ async def test_happy_path_sends_outbound_answer_in_live_mode(monkeypatch):
     assert len(recorder.spans) > 0
 
 
+@pytest.mark.parametrize("verified", [True, False])
+async def test_confirmation_preempts_llm_but_only_verified_turn_executes(monkeypatch, verified):
+    from unittest.mock import AsyncMock
+    from app.domain.deployment import RuntimeDeploymentContext
+    recorder = _Recorder()
+    _patch_conversation_and_contact(monkeypatch, recorder)
+    _patch_happy_info_pipeline(monkeypatch, uuid4())
+    cfg = _bot_version()
+    dep = RuntimeDeploymentContext(tenant_id=DEMO_TENANT_ID, bot_version_id=cfg.id, mode=DeploymentMode.LIVE,
+                                   channel_type="WEB_WIDGET", channel_id="widget-main")
+    action = pipeline_runner.ticket_action
+    monkeypatch.setattr(action.settings, "fin_ticket_write_enabled", True)
+    write = AsyncMock(return_value=("created", "Đã tạo phiếu #12."))
+    monkeypatch.setattr(action, "execute", write)
+    monkeypatch.setattr(action, "current", AsyncMock(return_value=True))
+    route = AsyncMock(side_effect=AssertionError("confirmation reached LLM"))
+    monkeypatch.setattr(pipeline_runner.router, "route", route)
+    await pipeline_runner.run_pipeline(uuid4(), DEMO_TENANT_ID, cfg, "conv-1","contact-1",
+                                       "Xác nhận  123456789A!", deployment=dep, read_verified=verified,
+                                       inbound_message_id="confirmed")
+    route.assert_not_awaited()
+    assert write.await_count == len(recorder.sent_messages) == int(verified)
+    assert "123456789A" not in str(recorder.spans)
+
+
+@pytest.mark.parametrize("case", ["pending", "absent", "redis_error", "agent_takeover"])
+async def test_short_ack_does_not_grant_consent(monkeypatch, case):
+    from unittest.mock import AsyncMock
+    from app.domain.deployment import RuntimeDeploymentContext
+    from app.domain.conversation.models import TurnStatus
+
+    recorder = _Recorder()
+    _patch_conversation_and_contact(monkeypatch, recorder)
+    _patch_happy_info_pipeline(monkeypatch, uuid4())
+    cfg = _bot_version()
+    dep = RuntimeDeploymentContext(tenant_id=DEMO_TENANT_ID, bot_version_id=cfg.id, mode=DeploymentMode.LIVE,
+                                   channel_type="WEB_WIDGET", channel_id="widget-main")
+    action = pipeline_runner.ticket_action
+    monkeypatch.setattr(action.settings, "fin_ticket_write_enabled", True)
+    lookup = AsyncMock(return_value=None if case == "absent" else "BEEF01",
+                       side_effect=action.RedisError() if case == "redis_error" else None)
+    monkeypatch.setattr(action.consent, "pending_code", lookup)
+    title = AsyncMock(return_value=False)
+    monkeypatch.setattr(action, "consume_awaiting_title", title)
+    monkeypatch.setattr(action, "current", AsyncMock(return_value=case != "agent_takeover"))
+    write = AsyncMock(side_effect=AssertionError("ack cannot authorize a write"))
+    monkeypatch.setattr(action, "execute", write)
+    route = AsyncMock(wraps=pipeline_runner.router.route)
+    monkeypatch.setattr(pipeline_runner.router, "route", route)
+    update = AsyncMock()
+    monkeypatch.setattr(pipeline_runner.conversation_state_store, "update_turn", update)
+    await pipeline_runner.run_pipeline(uuid4(), DEMO_TENANT_ID, cfg, "conv-1", "contact-1", "Ừ",
+                                       deployment=dep, read_verified=True, inbound_message_id="ack")
+    lookup.assert_awaited_once()
+    write.assert_not_awaited()
+    assert route.await_count == title.await_count == int(case == "absent")
+    assert "BEEF01" not in str(recorder.spans)
+    if case != "absent":
+        expected = {"pending": TurnStatus.AWAITING_CONFIRM, "redis_error": TurnStatus.FAILED,
+                    "agent_takeover": TurnStatus.CANCELLED}
+        assert update.await_args.args[2].status == expected[case]
+        if case == "agent_takeover":
+            assert not recorder.sent_messages
+        else:
+            assert len(recorder.sent_messages) == 1
+            text = recorder.sent_messages[0]["content"]
+            assert ("Gửi BEEF01" in text) == (case == "pending")
+            assert ("thử lại" in text) == (case == "redis_error")
+
+
 @pytest.mark.parametrize("mixed_timeout", [False, True])
 async def test_verified_customer_ticket_turn(monkeypatch, mixed_timeout):
     import httpx
@@ -282,6 +352,8 @@ async def test_verified_customer_ticket_turn(monkeypatch, mixed_timeout):
         return httpx.Response(200, request=httpx.Request("GET", url), json={
             "ticketNumber": 123, "status":"IN_PROGRESS", "updatedAt":"2026-01-01T00:00:00Z"})
     monkeypatch.setattr(read.settings, "fin_ticket_read_enabled", True)
+    # This fixture asserts a READ-only registry regardless of the developer's .env.
+    monkeypatch.setattr(read.settings, "fin_ticket_write_enabled", False)
     monkeypatch.setattr(read.settings, "fin_ticket_read_secret", SecretStr("test-only"))
     monkeypatch.setattr(read.client, "get", request)
     monkeypatch.setattr(orchestrator.external_services, "list_recent_messages", history)
@@ -642,3 +714,224 @@ async def test_partial_support_keeps_verified_sentences_with_caveat(monkeypatch)
     assert "490.000đ" in sent["content"]
     assert "Hoàn tiền trong 7 ngày" not in sent["content"]
     assert "chưa xác nhận được toàn bộ chi tiết" in sent["content"]
+
+
+async def test_multi_intent_info_plus_policy_blocked_action_forces_handoff(monkeypatch):
+    from unittest.mock import AsyncMock
+    from app.domain.deployment import RuntimeDeploymentContext
+    recorder = _Recorder()
+    _patch_conversation_and_contact(monkeypatch, recorder)
+    _patch_happy_info_pipeline(monkeypatch, uuid4())
+    cfg = _bot_version()
+    dep = RuntimeDeploymentContext(tenant_id=DEMO_TENANT_ID, bot_version_id=cfg.id, mode=DeploymentMode.LIVE,
+                                   channel_type="FACEBOOK", channel_id="widget-main")
+    action = pipeline_runner.ticket_action
+    monkeypatch.setattr(action.settings, "fin_ticket_write_enabled", True)
+    monkeypatch.setattr(action, "consume_awaiting_title", AsyncMock(return_value=False))
+    monkeypatch.setattr(action, "prepare_from_turn", AsyncMock(return_value=("policy_pre_escalate", "", None)))
+    commit = AsyncMock()
+    monkeypatch.setattr(action, "commit_proposal", commit)
+    handoff_spy = AsyncMock()
+    monkeypatch.setattr(pipeline_runner, "_handoff", handoff_spy)
+
+    async def route(_data):
+        return RouteResult(
+            tasks=[
+                RoutedTask(id="t1", track=Track.INFO, query="giá gói pro", confidence=0.95),
+                RoutedTask(id="t2", track=Track.ACTION, task=action.CODE, confidence=0.95),
+            ],
+            signals=Signals(sentiment=0, urgency=Urgency.LOW),
+        )
+
+    monkeypatch.setattr(pipeline_runner.router, "route", route)
+    await pipeline_runner.run_pipeline(
+        uuid4(), DEMO_TENANT_ID, cfg, "conv-1", "contact-1",
+        "Giá gói Pro bao nhiêu và tạo yêu cầu hỗ trợ giúp mình",
+        deployment=dep, read_verified=True, inbound_message_id="msg-multi",
+    )
+    handoff_spy.assert_awaited_once()
+    assert handoff_spy.await_args.kwargs["reason"] == "policy_pre_escalate"
+    assert recorder.sent_messages == []
+    commit.assert_not_awaited()
+
+
+async def test_natural_action_keeps_code_out_of_task_and_trace_and_sets_awaiting_confirm(monkeypatch):
+    from unittest.mock import AsyncMock
+    from app.domain.conversation.models import TurnStatus
+    from app.domain.deployment import RuntimeDeploymentContext
+    from app.application.conversations import ticket_confirmation as consent
+    recorder = _Recorder()
+    _patch_conversation_and_contact(monkeypatch, recorder)
+    assemble = pipeline_runner.assembler.run
+    _patch_happy_info_pipeline(monkeypatch, uuid4())
+    monkeypatch.setattr(pipeline_runner.assembler, "run", assemble)
+    cfg = _bot_version()
+    dep = RuntimeDeploymentContext(tenant_id=DEMO_TENANT_ID, bot_version_id=cfg.id, mode=DeploymentMode.LIVE,
+                                   channel_type="FACEBOOK", channel_id="widget-main")
+    action = pipeline_runner.ticket_action
+    monkeypatch.setattr(action.settings, "fin_ticket_write_enabled", True)
+    monkeypatch.setattr(action, "consume_awaiting_title", AsyncMock(return_value=False))
+    title = "Đơn mình quá hẹn ba ngày rồi, nhờ bên bạn kiểm tra giúp."
+    placeholder = consent.prompt_text(title, consent.CODE_PLACEHOLDER)
+    real_prompt = consent.prompt_text(title, "ABC123")
+    monkeypatch.setattr(action, "prepare_from_turn", AsyncMock(return_value=("needs_confirm", placeholder, title)))
+    monkeypatch.setattr(action, "commit_proposal", AsyncMock(return_value=("needs_confirm", real_prompt)))
+    monkeypatch.setattr(
+        pipeline_runner.external_services,
+        "get_conversation",
+        AsyncMock(return_value={"data": {
+            "id": "conv-1", "tenantId": str(DEMO_TENANT_ID), "contactId": "contact-1",
+            "channelId": "widget-main", "status": "BOT_HANDLED", "assignedAgentId": None,
+        }}),
+    )
+
+    task_patches = []
+    turn_patches = []
+    monkeypatch.setattr(pipeline_runner.conversation_state_store, "update_task",
+                        AsyncMock(side_effect=lambda tid, ten, patch: task_patches.append(patch)))
+    monkeypatch.setattr(pipeline_runner.conversation_state_store, "update_turn",
+                        AsyncMock(side_effect=lambda tid, ten, patch: turn_patches.append(patch)))
+
+    async def route(_data):
+        return RouteResult(
+            tasks=[RoutedTask(id="t1", track=Track.ACTION, task=action.CODE, confidence=0.95)],
+            signals=Signals(sentiment=0, urgency=Urgency.MEDIUM),
+        )
+
+    monkeypatch.setattr(pipeline_runner.router, "route", route)
+    await pipeline_runner.run_pipeline(
+        uuid4(), DEMO_TENANT_ID, cfg, "conv-1", "contact-1", title,
+        deployment=dep, read_verified=True, inbound_message_id="msg-nat",
+    )
+    assert len(recorder.sent_messages) == 1
+    assert "Gửi ABC123" in recorder.sent_messages[0]["content"]
+    assert "ABC123" not in str(recorder.spans)
+    assert "ABC123" not in str(task_patches)
+    assert turn_patches[-1].status == TurnStatus.AWAITING_CONFIRM
+
+
+async def test_action_rechecks_recipient_and_suppresses_without_committing_proposal(monkeypatch):
+    from unittest.mock import AsyncMock
+    from app.domain.conversation.models import TurnStatus
+    from app.domain.deployment import RuntimeDeploymentContext
+    from app.application.conversations import ticket_confirmation as consent
+    recorder = _Recorder()
+    _patch_conversation_and_contact(monkeypatch, recorder)
+    _patch_happy_info_pipeline(monkeypatch, uuid4())
+    cfg = _bot_version()
+    dep = RuntimeDeploymentContext(tenant_id=DEMO_TENANT_ID, bot_version_id=cfg.id, mode=DeploymentMode.LIVE,
+                                   channel_type="FACEBOOK", channel_id="widget-main")
+    action = pipeline_runner.ticket_action
+    monkeypatch.setattr(action.settings, "fin_ticket_write_enabled", True)
+    monkeypatch.setattr(action, "consume_awaiting_title", AsyncMock(return_value=False))
+    title = "Đơn mình quá hẹn ba ngày rồi"
+    monkeypatch.setattr(
+        action, "prepare_from_turn",
+        AsyncMock(return_value=("needs_confirm", consent.prompt_text(title), title)),
+    )
+    commit = AsyncMock()
+    monkeypatch.setattr(action, "commit_proposal", commit)
+    # Recipient/assignment changed before send_message
+    monkeypatch.setattr(
+        pipeline_runner.external_services,
+        "get_conversation",
+        AsyncMock(return_value={"data": {
+            "id": "conv-1", "tenantId": str(DEMO_TENANT_ID), "contactId": "other-contact",
+            "channelId": "widget-main", "status": "BOT_HANDLED", "assignedAgentId": None,
+        }}),
+    )
+    turn_patches = []
+    monkeypatch.setattr(pipeline_runner.conversation_state_store, "update_turn",
+                        AsyncMock(side_effect=lambda tid, ten, patch: turn_patches.append(patch)))
+
+    async def route(_data):
+        return RouteResult(
+            tasks=[RoutedTask(id="t1", track=Track.ACTION, task=action.CODE, confidence=0.95)],
+            signals=Signals(sentiment=0, urgency=Urgency.LOW),
+        )
+
+    monkeypatch.setattr(pipeline_runner.router, "route", route)
+    await pipeline_runner.run_pipeline(
+        uuid4(), DEMO_TENANT_ID, cfg, "conv-1", "contact-1", title,
+        deployment=dep, read_verified=True, inbound_message_id="msg-race",
+    )
+    assert recorder.sent_messages == []
+    commit.assert_not_awaited()
+    assert turn_patches[-1].status == TurnStatus.CANCELLED
+
+
+async def test_vague_help_then_followup_description_bypasses_router_and_sets_statuses(monkeypatch):
+    from unittest.mock import AsyncMock
+    from app.domain.conversation.models import TaskStatus, TurnStatus
+    from app.domain.deployment import RuntimeDeploymentContext
+    from app.application.conversations import ticket_confirmation as consent
+    recorder = _Recorder()
+    _patch_conversation_and_contact(monkeypatch, recorder)
+    assemble = pipeline_runner.assembler.run
+    _patch_happy_info_pipeline(monkeypatch, uuid4())
+    monkeypatch.setattr(pipeline_runner.assembler, "run", assemble)
+    cfg = _bot_version()
+    dep = RuntimeDeploymentContext(tenant_id=DEMO_TENANT_ID, bot_version_id=cfg.id, mode=DeploymentMode.LIVE,
+                                   channel_type="FACEBOOK", channel_id="widget-main")
+    action = pipeline_runner.ticket_action
+    monkeypatch.setattr(action.settings, "fin_ticket_write_enabled", True)
+    monkeypatch.setattr(action, "current", AsyncMock(return_value=True))
+    monkeypatch.setattr(
+        pipeline_runner.external_services,
+        "get_conversation",
+        AsyncMock(return_value={"data": {
+            "id": "conv-1", "tenantId": str(DEMO_TENANT_ID), "contactId": "contact-1",
+            "channelId": "widget-main", "status": "BOT_HANDLED", "assignedAgentId": None,
+        }}),
+    )
+
+    # Turn 1: "Giúp mình với" -> needs_info + mark_awaiting_title + TurnStatus.AWAITING_INFO
+    monkeypatch.setattr(action, "consume_awaiting_title", AsyncMock(return_value=False))
+    mark_await = AsyncMock(return_value=True)
+    monkeypatch.setattr(action, "mark_awaiting_title", mark_await)
+    monkeypatch.setattr(action, "prepare_from_turn", AsyncMock(return_value=("needs_info", action.ASK_TITLE, None)))
+    task_patches = []
+    turn_patches = []
+    monkeypatch.setattr(pipeline_runner.conversation_state_store, "update_task",
+                        AsyncMock(side_effect=lambda tid, ten, patch: task_patches.append(patch)))
+    monkeypatch.setattr(pipeline_runner.conversation_state_store, "update_turn",
+                        AsyncMock(side_effect=lambda tid, ten, patch: turn_patches.append(patch)))
+
+    async def route_turn1(_data):
+        return RouteResult(
+            tasks=[RoutedTask(id="t1", track=Track.ACTION, task=action.CODE, confidence=0.9)],
+            signals=Signals(sentiment=0, urgency=Urgency.LOW),
+        )
+
+    monkeypatch.setattr(pipeline_runner.router, "route", route_turn1)
+    await pipeline_runner.run_pipeline(
+        uuid4(), DEMO_TENANT_ID, cfg, "conv-1", "contact-1", "Giúp mình với",
+        deployment=dep, read_verified=True, inbound_message_id="m1",
+    )
+    mark_await.assert_awaited_once()
+    assert task_patches[-1].status == TaskStatus.NEEDS_INFO
+    assert turn_patches[-1].status == TurnStatus.AWAITING_INFO
+    assert recorder.sent_messages[-1]["content"] == action.ASK_TITLE
+
+    # Turn 2: "Màn hình bị sọc" -> consume_awaiting_title=True -> bypasses router completely
+    monkeypatch.setattr(action, "consume_awaiting_title", AsyncMock(return_value=True))
+    monkeypatch.setattr(
+        action, "prepare_from_turn",
+        AsyncMock(return_value=("needs_confirm", consent.prompt_text("Màn hình bị sọc"), "Màn hình bị sọc")),
+    )
+    monkeypatch.setattr(
+        action, "commit_proposal",
+        AsyncMock(return_value=("needs_confirm", consent.prompt_text("Màn hình bị sọc", "BEEF01"))),
+    )
+    route_turn2 = AsyncMock(side_effect=AssertionError("awaiting_title follow-up must not call router"))
+    monkeypatch.setattr(pipeline_runner.router, "route", route_turn2)
+
+    await pipeline_runner.run_pipeline(
+        uuid4(), DEMO_TENANT_ID, cfg, "conv-1", "contact-1", "Màn hình bị sọc",
+        deployment=dep, read_verified=True, inbound_message_id="m2",
+    )
+    route_turn2.assert_not_awaited()
+    assert "Màn hình bị sọc" in recorder.sent_messages[-1]["content"]
+    assert "Gửi BEEF01" in recorder.sent_messages[-1]["content"]
+    assert "BEEF01" not in str(recorder.spans)
+    assert turn_patches[-1].status == TurnStatus.AWAITING_CONFIRM

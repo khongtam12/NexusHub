@@ -3,7 +3,7 @@ import { apiClient } from "./api";
 export type TicketFieldType = "TEXT" | "NUMBER" | "SELECT" | "DATE" | "BOOLEAN";
 export type TicketStatus = "SUBMITTED" | "IN_PROGRESS" | "WAITING_ON_CUSTOMER" | "RESOLVED";
 export type TicketPriority = "LOW" | "NORMAL" | "HIGH" | "URGENT";
-export type TicketSource = "AGENT" | "EMAIL_AUTO";
+export type TicketSource = "AGENT" | "EMAIL_AUTO" | "FIN_AI";
 
 export interface TicketFieldDefinition {
   key: string;
@@ -112,10 +112,32 @@ function unwrap<T>(responseData: unknown): T {
 
 const typesBase = "/ticket-types";
 
+export interface FinTicketDefaultResponse {
+  typeId: string | null;
+  typeName: string | null;
+  eligible: boolean;
+  warning: string | null;
+}
+
 class TicketService {
   async listTypes(activeOnly = false): Promise<TicketType[]> {
     const response = await apiClient.get(typesBase, { params: activeOnly ? { activeOnly: true } : undefined });
     return unwrap<TicketType[]>(response.data) ?? [];
+  }
+
+  async getFinDefault(): Promise<FinTicketDefaultResponse> {
+    const response = await apiClient.get(`${typesBase}/fin-default`);
+    return unwrap<FinTicketDefaultResponse>(response.data) ?? {
+      typeId: null,
+      typeName: null,
+      eligible: false,
+      warning: null,
+    };
+  }
+
+  async setFinDefault(payload: { typeId?: string | null; createDefault?: boolean }): Promise<FinTicketDefaultResponse> {
+    const response = await apiClient.put(`${typesBase}/fin-default`, payload);
+    return unwrap<FinTicketDefaultResponse>(response.data);
   }
 
   async createType(payload: TicketTypePayload): Promise<TicketType> {

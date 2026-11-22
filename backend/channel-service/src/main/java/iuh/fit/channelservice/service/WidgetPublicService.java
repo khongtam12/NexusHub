@@ -1,6 +1,8 @@
 package iuh.fit.channelservice.service;
 
+import iuh.fit.channelservice.util.FinTicketIngressProof;
 import iuh.fit.channelservice.util.WidgetOriginPolicy;
+import iuh.fit.channelservice.util.WidgetVisitorToken;
 import iuh.fit.channelservice.client.ContactClient;
 import iuh.fit.channelservice.client.ConversationClient;
 import iuh.fit.channelservice.client.MessageClient;
@@ -15,8 +17,9 @@ import iuh.fit.channelservice.dto.response.WidgetMediaResponse;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.client.WorkspaceClient;
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -30,7 +33,7 @@ import static java.util.UUID.randomUUID;
 
 @Service
 @Slf4j
-@AllArgsConstructor
+@RequiredArgsConstructor
 public class WidgetPublicService {
 
         private final TenantChannelRepository tenantChannelRepository;
@@ -43,6 +46,26 @@ public class WidgetPublicService {
         private final StorageClient storageClient;
         private final KnowledgeClient knowledgeClient;
         private final TenantStatusGuard tenantStatusGuard;
+
+        @Value("${fin.ticket.ingress.secret:${FIN_TICKET_INGRESS_SECRET:}}")
+        private String finTicketIngressSecret = "";
+
+        @Value("${widget.visitor.token.secret:${WIDGET_VISITOR_TOKEN_SECRET:${FIN_TICKET_INGRESS_SECRET:}}}")
+        private String widgetVisitorTokenSecret = "";
+
+        public void setFinTicketIngressSecret(String finTicketIngressSecret) {
+                this.finTicketIngressSecret = finTicketIngressSecret;
+        }
+
+        public void setWidgetVisitorTokenSecret(String widgetVisitorTokenSecret) {
+                this.widgetVisitorTokenSecret = widgetVisitorTokenSecret;
+        }
+
+        public WidgetVisitorToken.IssuedSession createVisitorSession(String channelId) {
+                TenantChannel channel = findChannelByIdentifier(channelId);
+                assertChannelAvailable(channel);
+                return WidgetVisitorToken.issue(widgetVisitorTokenSecret, channel.getId());
+        }
 
         private TenantChannel findChannelByIdentifier(String identifier) {
                 TenantChannel channel = tenantChannelRepository.findById(identifier)
@@ -103,6 +126,23 @@ public class WidgetPublicService {
                 String clientMessageId = request.getClientMessageId() != null && !request.getClientMessageId().isBlank()
                                 ? request.getClientMessageId() : randomUUID().toString();
                 String channelMessageId = "widget:" + channel.getId() + ":" + clientMessageId;
+                Map<String, Object> payload = new HashMap<>();
+                payload.put("source", "web_widget");
+                payload.put("channelId", channel.getId());
+                if (WidgetVisitorToken.verify(widgetVisitorTokenSecret, channel.getId(),
+                                request.getGuestId(), request.getVisitorToken())) {
+                        String proof = FinTicketIngressProof.sign(
+                                        finTicketIngressSecret,
+                                        channel.getTenantId(),
+                                        channel.getId(),
+                                        conversationId,
+                                        contactId,
+                                        channelMessageId,
+                                        request.getContent());
+                        if (proof != null) {
+                                payload.put("finTicketProof", proof);
+                        }
+                }
                 SaveMessageRequest msgReq = SaveMessageRequest.builder()
                                 .conversationId(conversationId)
                                 .tenantId(channel.getTenantId())
@@ -114,6 +154,7 @@ public class WidgetPublicService {
                                 .content(request.getContent())
                                 .channelMessageId(channelMessageId)
                                 .sentAt(acceptedAt)
+                                .payload(payload)
                                 .reply(request.getReply())
                                 .attachments(request.getAttachments())
                                 .build();

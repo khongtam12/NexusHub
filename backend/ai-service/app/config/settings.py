@@ -27,6 +27,8 @@ class Settings(BaseSettings):
 
     port: int = 8090
     fin_ticket_read_enabled: bool = False
+    fin_ticket_write_enabled: bool = False
+    fin_ticket_write_secret: SecretStr = SecretStr("")
     fin_ticket_read_secret: SecretStr = SecretStr("")
     fin_ticket_ingress_secret: SecretStr = SecretStr("")
 

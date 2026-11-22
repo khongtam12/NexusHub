@@ -248,9 +248,9 @@ let failedQueue: {
   config: InternalAxiosRequestConfig;
 }[] = [];
 
-// State cho de-duplication toast
-let lastToastTime = 0;
-let lastToastMessage = "";
+// State cho de-duplication toast (chống lặp theo từng nội dung lỗi)
+const recentErrorToasts = new Map<string, number>();
+const ERROR_TOAST_DEDUP_MS = 3500;
 
 /**
  * Sau khi refresh thành công/thất bại, xử lý tất cả requests đang đợi
@@ -369,12 +369,12 @@ apiClient.interceptors.response.use(
               ? message
               : "You do not have permission to access or perform this action!";
 
-          // Chống trùng lặp thông báo trong vòng 1 giây
+          // Chống trùng lặp thông báo theo từng nội dung trong 3.5 giây (tránh spam khi A → B → A → B xen kẽ)
           const now = Date.now();
-          if (now - lastToastTime > 1000 || displayMsg !== lastToastMessage) {
+          const lastShown = recentErrorToasts.get(displayMsg) ?? 0;
+          if (now - lastShown > ERROR_TOAST_DEDUP_MS) {
             toast.error(displayMsg);
-            lastToastTime = now;
-            lastToastMessage = displayMsg;
+            recentErrorToasts.set(displayMsg, now);
           }
         }
       }

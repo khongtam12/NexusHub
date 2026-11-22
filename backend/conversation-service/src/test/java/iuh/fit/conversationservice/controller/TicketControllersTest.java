@@ -32,6 +32,8 @@ class TicketControllersTest {
     @MockitoBean
     private TicketTypeService typeService;
     @MockitoBean
+    private iuh.fit.conversationservice.service.FinTicketDefaultService finDefaultService;
+    @MockitoBean
     private TicketService ticketService;
     @MockitoBean
     private iuh.fit.conversationservice.service.TicketSummaryService ticketSummaryService;
