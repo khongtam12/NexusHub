@@ -15,6 +15,7 @@ interface EntityTagsTabProps {
   assignTag: (id: string, tagId: string, createdBy?: string) => Promise<unknown>;
   unassignTag: (id: string, tagId: string) => Promise<unknown>;
   onChanged?: () => void;
+  compact?: boolean;
 }
 
 interface CreateTagFormValues {
@@ -71,6 +72,7 @@ export function EntityTagsTab({
   assignTag,
   unassignTag,
   onChanged,
+  compact = false,
 }: EntityTagsTabProps) {
   const currentUserId = useAuthStore((state) => state.user?.id);
   const [assignedTags, setAssignedTags] = useState<TagResponse[]>([]);
@@ -162,27 +164,29 @@ export function EntityTagsTab({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-0.5">
-        {assignedTags.length === 0 ? (
-          <span className="text-xs text-slate-500 italic">No tags assigned</span>
-        ) : (
-          assignedTags.map((tag) => (
-            <AntdColorTag
-              key={tag.id}
-              color={tag.color || undefined}
-              closable
-              closeIcon={<CloseOutlined className="text-[10px]" />}
-              className="max-w-[140px] truncate"
-              onClose={(e) => {
-                e.preventDefault();
-                handleRemove(tag.id);
-              }}
-            >
-              {tag.name}
-            </AntdColorTag>
-          ))
-        )}
-      </div>
+      {(!compact || assignedTags.length > 0) && (
+        <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pr-0.5">
+          {assignedTags.length === 0 ? (
+            <span className="text-xs text-slate-500 italic">No tags assigned</span>
+          ) : (
+            assignedTags.map((tag) => (
+              <AntdColorTag
+                key={tag.id}
+                color={tag.color || undefined}
+                closable
+                closeIcon={<CloseOutlined className="text-[10px]" />}
+                className="max-w-[140px] truncate"
+                onClose={(e) => {
+                  e.preventDefault();
+                  handleRemove(tag.id);
+                }}
+              >
+                {tag.name}
+              </AntdColorTag>
+            ))
+          )}
+        </div>
+      )}
 
       <div className="flex items-center gap-1.5">
         <Select
@@ -208,17 +212,19 @@ export function EntityTagsTab({
         />
       </div>
 
-      <div className="flex items-center justify-between pt-0.5">
-        <Link
-          href="/dashboard/settings?tab=tags"
-          className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-400 hover:text-sky-300 transition"
-        >
-          Manage tags
-        </Link>
-        {assignedTags.length > 3 && (
-          <span className="text-[10px] text-slate-500">{assignedTags.length} tags</span>
-        )}
-      </div>
+      {!compact && (
+        <div className="flex items-center justify-between pt-0.5">
+          <Link
+            href="/dashboard/settings?tab=tags"
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-sky-400 hover:text-sky-300 transition"
+          >
+            Manage tags
+          </Link>
+          {assignedTags.length > 3 && (
+            <span className="text-[10px] text-slate-500">{assignedTags.length} tags</span>
+          )}
+        </div>
+      )}
 
       {showCreateModal && (
         <CreateTagModal

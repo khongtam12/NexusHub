@@ -137,6 +137,8 @@ export function EmailComposer({
     const [sending, setSending] = useState(false);
     // const [uploading, setUploading] = useState(false);
     const [editorResetKey, setEditorResetKey] = useState(0);
+    const [isExpanded, setIsExpanded] = useState(false);
+    const composerOpen = isExpanded || Boolean(replyTarget);
 
     useEffect(() => {
         setTo(extractEmailAddress(replyTarget?.from || customerEmail || ""));
@@ -247,14 +249,14 @@ export function EmailComposer({
 
 
     return (
-        <div className="flex flex-col bg-[#0d1017] border-t border-white/5 shrink-0">
+        <div className="flex flex-col bg-[#11151E] border-t border-white/[0.06] shrink-0">
             {/* Header strip */}
             {replyTarget && (
-                <div className="mx-3 mb-2 rounded-lg border border-sky-500/20 bg-sky-500/10 px-3 py-2 text-xs text-sky-100">
+                <div className="mx-3 mt-2 rounded-lg border border-blue-500/25 bg-blue-500/10 px-3 py-2 text-xs text-blue-100">
                     <div className="flex items-start justify-between gap-3">
-                        <div>
-                            <div className="font-semibold">Replying to {replyTarget.from}</div>
-                            <div className="mt-0.5 line-clamp-1 text-sky-200/70">
+                        <div className="min-w-0">
+                            <div className="font-semibold truncate">Replying to {replyTarget.from}</div>
+                            <div className="mt-0.5 line-clamp-1 text-blue-200/70">
                                 {replyTarget.subject || "(no subject)"}
                             </div>
                         </div>
@@ -262,152 +264,189 @@ export function EmailComposer({
                         <button
                             type="button"
                             onClick={onCancelReply}
-                            className="text-sky-200/70 hover:text-white"
+                            className="shrink-0 text-blue-200/70 hover:text-white cursor-pointer"
                         >
                             Cancel
                         </button>
                     </div>
                 </div>
             )}
-            <div className="flex items-center gap-2 px-4 py-2 border-b border-white/5 bg-[#111520]">
-                <span className="text-[11px] font-bold tracking-widest uppercase text-indigo-400 flex items-center gap-1.5">
-                    <span className="text-sm">✉️</span> Compose Email
-                </span>
-                <div className="ml-auto flex items-center gap-1">
-                    <button
-                        onClick={() => setShowCcBcc((v) => !v)}
-                        className={[
-                            "px-2.5 py-0.5 rounded-full text-[10px] font-semibold transition-all duration-150 border",
-                            showCcBcc
-                                ? "bg-indigo-500/20 text-indigo-300 border-indigo-500/30"
-                                : "bg-white/5 text-slate-400 border-white/10 hover:border-white/20 hover:text-white",
-                        ].join(" ")}
-                    >
-                        Cc / Bcc
-                    </button>
-                </div>
-            </div>
-
-            {/* Fields */}
-            <div className="flex flex-col divide-y divide-white/5">
-                <FieldRow
-                    label="To"
-                    value={to}
-                    onChange={setTo}
-                    readOnly
-                    placeholder="recipients"
-                />
-                <div
-                    className={[
-                        "overflow-hidden transition-all duration-200",
-                        showCcBcc ? "max-h-24 opacity-100" : "max-h-0 opacity-0",
-                    ].join(" ")}
+            <div className="flex items-center gap-2 px-4 py-2.5 border-b border-white/[0.06] bg-[#161B26]">
+                <button
+                    type="button"
+                    onClick={() => setIsExpanded((v) => !v)}
+                    className="flex items-center gap-2 text-left min-w-0 cursor-pointer group"
                 >
-                    <FieldRow label="Cc" value={cc} onChange={setCc} placeholder="Optional" />
-                    <FieldRow label="Bcc" value={bcc} onChange={setBcc} placeholder="Optional" />
-                </div>
-                <FieldRow
-                    label="Subject"
-                    value={subject}
-                    onChange={setSubject}
-                    placeholder=" email subject ..."
-                />
-            </div>
-
-            {/* Rich text editor */}
-            <div className="mx-3 mt-2.5 mb-2">
-                <EmailRichEditor
-                    onChange={setHtmlBody}
-                    onImageFile={addPendingImage}
-                    resetKey={editorResetKey}
-                    placeholder="Write your email... (type / for macros, paste images with Ctrl+V)"
-                    extraExtensions={macroSlash.extensions}
-                    onEditorReady={macroSlash.onEditorReady}
-                />
-                {macroSlash.picker}
-                {macro && (
-                    <MacroActionChips
-                        className="mt-2"
-                        actions={macroSession.pendingActions}
-                        describe={macro.describeAction}
-                        onRemove={macroSession.removeAction}
-                    />
-                )}
-            </div>
-
-            {/* Paste image hint */}
-            <div className="mx-3 mb-1 flex items-center gap-1.5 text-[10px] text-slate-600">
-                {macro && (
+                    <span className="text-[11px] font-semibold tracking-wider uppercase text-blue-300 flex items-center gap-1.5 shrink-0">
+                        <span className="text-sm">✉️</span> Compose Email
+                    </span>
+                    {!composerOpen && to && (
+                        <span className="text-xs text-slate-400 truncate group-hover:text-slate-200 transition">
+                            to {to}
+                        </span>
+                    )}
+                </button>
+                <div className="ml-auto flex items-center gap-1.5 shrink-0">
+                    {composerOpen && (
+                        <button
+                            type="button"
+                            onClick={() => setShowCcBcc((v) => !v)}
+                            className={[
+                                "px-2.5 py-1 rounded-md text-[11px] font-medium transition-all duration-150 border cursor-pointer",
+                                showCcBcc
+                                    ? "bg-blue-500/20 text-blue-200 border-blue-500/35"
+                                    : "bg-white/[0.04] text-slate-400 border-white/10 hover:border-white/20 hover:text-white",
+                            ].join(" ")}
+                        >
+                            Cc / Bcc
+                        </button>
+                    )}
                     <button
                         type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={macroSlash.openPicker}
-                        title="Chèn macro (gõ / trong nội dung email)"
-                        className="mr-1 inline-flex items-center gap-1 rounded-md border border-white/10 px-1.5 py-0.5 text-[10px] font-medium text-slate-400 transition hover:border-sky-500/40 hover:text-sky-300"
+                        onClick={() => {
+                            if (replyTarget && composerOpen) {
+                                onCancelReply?.();
+                                setIsExpanded(false);
+                            } else {
+                                setIsExpanded((v) => !v);
+                            }
+                        }}
+                        className={[
+                            "px-2.5 py-1 rounded-md text-[11px] font-medium transition-all duration-150 border cursor-pointer",
+                            composerOpen
+                                ? "bg-white/[0.04] text-slate-300 border-white/10 hover:border-white/20 hover:text-white"
+                                : "bg-blue-600 hover:bg-blue-500 text-white border-blue-500/40",
+                        ].join(" ")}
                     >
-                        <span className="font-mono font-bold">/</span> Macro
+                        {composerOpen ? "Minimize" : "Reply via email"}
                     </button>
-                )}
-                <span>💡</span>
-                <span>Paste images with <kbd className="px-1 py-px rounded bg-white/5 text-slate-400 font-mono text-[9px]">Ctrl+V</kbd> or drag and drop them into the editor. Click an image to resize it.</span>
+                </div>
             </div>
 
-            {/* Attachments list */}
-            <EmailAttachmentList
-                attachments={attachments}
-                onRemove={removeAttachment}
-                className="mx-3 mb-2"
-            />
+            {composerOpen && (
+                <>
+                    {/* Fields */}
+                    <div className="flex flex-col divide-y divide-white/[0.05]">
+                        <FieldRow
+                            label="To"
+                            value={to}
+                            onChange={setTo}
+                            readOnly
+                            placeholder="Recipients"
+                        />
+                        <div
+                            className={[
+                                "overflow-hidden transition-all duration-200",
+                                showCcBcc ? "max-h-24 opacity-100" : "max-h-0 opacity-0",
+                            ].join(" ")}
+                        >
+                            <FieldRow label="Cc" value={cc} onChange={setCc} placeholder="Optional" />
+                            <FieldRow label="Bcc" value={bcc} onChange={setBcc} placeholder="Optional" />
+                        </div>
+                        <FieldRow
+                            label="Subject"
+                            value={subject}
+                            onChange={setSubject}
+                            placeholder="Email subject..."
+                        />
+                    </div>
 
-            {/* Hidden file input */}
-            <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                hidden
-                onChange={handleFilesSelected}
-            />
+                    {/* Rich text editor */}
+                    <div className="mx-3 mt-2.5 mb-2">
+                        <EmailRichEditor
+                            onChange={setHtmlBody}
+                            onImageFile={addPendingImage}
+                            resetKey={editorResetKey}
+                            placeholder="Write your email... (type / for macros, paste images with Ctrl+V)"
+                            extraExtensions={macroSlash.extensions}
+                            onEditorReady={macroSlash.onEditorReady}
+                        />
+                        {macroSlash.picker}
+                        {macro && (
+                            <MacroActionChips
+                                className="mt-2"
+                                actions={macroSession.pendingActions}
+                                describe={macro.describeAction}
+                                onRemove={macroSession.removeAction}
+                            />
+                        )}
+                    </div>
 
-            {/* Toolbar */}
-            <div className="flex items-center gap-2 px-3 pb-3">
-                <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={uploading || sending}
-                    className={[
-                        "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium transition-all duration-150 border",
-                        uploading
-                            ? "bg-white/5 border-white/10 text-slate-500 cursor-wait"
-                            : "bg-white/5 border-white/10 text-slate-400 hover:text-white hover:border-white/20 hover:bg-white/10 cursor-pointer",
-                    ].join(" ")}
-                >
-                    {uploading ? (
-                        <><span className="inline-block animate-spin text-xs">⏳</span> Uploading...</>
-                    ) : (
-                        <><span>📎</span> Attach</>
-                    )}
-                </button>
+                    {/* Paste image hint */}
+                    <div className="mx-3 mb-1.5 flex items-center gap-1.5 text-[10px] text-slate-500">
+                        {macro && (
+                            <button
+                                type="button"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={macroSlash.openPicker}
+                                title="Insert macro (type / in the email body)"
+                                className="mr-1 inline-flex items-center gap-1 rounded-md border border-white/10 px-1.5 py-0.5 text-[10px] font-medium text-slate-400 transition hover:border-blue-500/40 hover:text-blue-300 cursor-pointer"
+                            >
+                                <span className="font-mono font-bold">/</span> Macro
+                            </button>
+                        )}
+                        <span>💡</span>
+                        <span>Paste images with <kbd className="px-1 py-px rounded bg-white/5 text-slate-400 font-mono text-[9px]">Ctrl+V</kbd> or drag and drop them into the editor.</span>
+                    </div>
 
-                <div className="flex-1" />
+                    {/* Attachments list */}
+                    <EmailAttachmentList
+                        attachments={attachments}
+                        onRemove={removeAttachment}
+                        className="mx-3 mb-2"
+                    />
 
-                <button
-                    type="button"
-                    onClick={handleSend}
-                    disabled={!canSend}
-                    className={[
-                        "flex items-center gap-2 px-4 py-1.5 rounded-lg text-[12px] font-bold transition-all duration-150 active:scale-95 shadow-sm",
-                        canSend
-                            ? "bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-500/25 cursor-pointer"
-                            : "bg-white/5 text-slate-500 cursor-not-allowed",
-                    ].join(" ")}
-                >
-                    {sending ? (
-                        <><span className="inline-block animate-spin text-xs">⏳</span> Sending...</>
-                    ) : (
-                        <><span>✉️</span> Send email <span className="text-[10px] opacity-60">➔</span></>
-                    )}
-                </button>
-            </div>
+                    {/* Hidden file input */}
+                    <input
+                        ref={fileInputRef}
+                        type="file"
+                        multiple
+                        hidden
+                        onChange={handleFilesSelected}
+                    />
+
+                    {/* Toolbar */}
+                    <div className="flex items-center gap-2 px-3 pb-3">
+                        <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            disabled={uploading || sending}
+                            className={[
+                                "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium transition-all duration-150 border",
+                                uploading
+                                    ? "bg-white/5 border-white/10 text-slate-500 cursor-wait"
+                                    : "bg-white/[0.04] border-white/10 text-slate-300 hover:text-white hover:border-white/20 hover:bg-white/10 cursor-pointer",
+                            ].join(" ")}
+                        >
+                            {uploading ? (
+                                <><span className="inline-block animate-spin text-xs">⏳</span> Uploading...</>
+                            ) : (
+                                <><span>📎</span> Attach</>
+                            )}
+                        </button>
+
+                        <div className="flex-1" />
+
+                        <button
+                            type="button"
+                            onClick={handleSend}
+                            disabled={!canSend}
+                            className={[
+                                "flex items-center gap-2 px-4 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 active:scale-95 shadow-sm",
+                                canSend
+                                    ? "bg-blue-600 hover:bg-blue-500 text-white shadow-blue-950/50 cursor-pointer"
+                                    : "bg-white/5 text-slate-500 cursor-not-allowed",
+                            ].join(" ")}
+                        >
+                            {sending ? (
+                                <><span className="inline-block animate-spin text-xs">⏳</span> Sending...</>
+                            ) : (
+                                <><span>✉️</span> Send email <span className="text-[10px] opacity-70">➔</span></>
+                            )}
+                        </button>
+                    </div>
+                </>
+            )}
         </div>
     );
 }

@@ -8,7 +8,7 @@ export function TicketBadge({ ticket }: { ticket?: TicketSummary | null }) {
   const title = [
     ticket.typeName ? `${ticket.typeIcon ?? "🎟️"} ${ticket.typeName}` : null,
     ticket.title,
-    `Ưu tiên: ${TICKET_PRIORITY_LABELS[ticket.priority]}`,
+    `Priority: ${TICKET_PRIORITY_LABELS[ticket.priority]}`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -20,7 +20,7 @@ export function TicketBadge({ ticket }: { ticket?: TicketSummary | null }) {
       data-ticket-status={ticket.status}
       data-ticket-priority={ticket.priority}
     >
-      {dot && <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-label={`Ưu tiên ${TICKET_PRIORITY_LABELS[ticket.priority]}`} />}
+      {dot && <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-label={`Priority ${TICKET_PRIORITY_LABELS[ticket.priority]}`} />}
       <span>#{ticket.number}</span>
       <span className="font-normal opacity-90">{TICKET_STATUS_LABELS[ticket.status]}</span>
     </span>

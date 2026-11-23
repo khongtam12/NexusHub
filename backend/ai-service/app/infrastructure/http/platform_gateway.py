@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from urllib.parse import quote
+import httpx
+
 from app.infrastructure.http.client import client
 from app.config.settings import settings
 from app.infrastructure.http.contracts import (
@@ -69,3 +72,22 @@ async def list_recent_messages(conversation_id: str, limit: int = 30) -> list[di
     response.raise_for_status()
     body = response.json()
     return (body.get("data") or {}).get("data") or []
+
+
+async def list_copilot_my_assigned_tickets(tenant_id: str, user_id: str) -> httpx.Response:
+    return await client.get(
+        f"{settings.conversation_service_base_url}/api/v1/conversations/copilot/my-assigned-tickets",
+        headers={"X-Tenant-Id": tenant_id, "X-User-Id": user_id},
+        timeout=_TIMEOUT,
+    )
+
+
+async def get_copilot_conversation_ticket_details(
+    tenant_id: str, user_id: str, conversation_id: str
+) -> httpx.Response:
+    encoded_conversation = quote(conversation_id, safe="")
+    return await client.get(
+        f"{settings.conversation_service_base_url}/api/v1/conversations/{encoded_conversation}/copilot/ticket-details",
+        headers={"X-Tenant-Id": tenant_id, "X-User-Id": user_id},
+        timeout=_TIMEOUT,
+    )
