@@ -24,9 +24,9 @@ export const METRIC_SHORT: Record<SlaMetricKey, string> = {
 };
 
 export const METRIC_LABEL: Record<SlaMetricKey, string> = {
-  FIRST_RESPONSE: "Phản hồi lần đầu",
-  NEXT_RESPONSE: "Phản hồi tiếp theo",
-  RESOLUTION: "Thời gian xử lý",
+  FIRST_RESPONSE: "First response",
+  NEXT_RESPONSE: "Next response",
+  RESOLUTION: "Resolution time",
 };
 
 /** Mục tiêu chưa kết thúc: đang chạy, hoặc đã trễ nhưng chưa hoàn thành. */
@@ -72,6 +72,6 @@ export function slaBadgeText(target: Pick<SlaTargetLike, "metric" | "status" | "
   const remaining = Date.parse(target.dueAt) - nowMs;
   const short = METRIC_SHORT[target.metric];
   return slaTone(target, nowMs) === "breached"
-    ? `${short} trễ ${formatCompactDuration(remaining)}`
+    ? `${short} overdue ${formatCompactDuration(remaining)}`
     : `${short} ${formatCompactDuration(remaining)}`;
 }

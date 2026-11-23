@@ -375,7 +375,7 @@ class TestLabRunRecord(BaseModel):
     created_by: str
     created_at: datetime
     request: TestLabRunSpec
-    result: TestLabResult
+    result: TestLabRunSpec
     feedback: TestLabFeedback | None = None
     feedback_note: str | None = None
     feedback_by: str | None = None
