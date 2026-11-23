@@ -14,25 +14,25 @@ export const TICKET_LIMITS = {
 } as const;
 
 export const TICKET_FIELD_TYPE_LABELS: Record<TicketFieldType, string> = {
-  TEXT: "Chữ",
-  NUMBER: "Số",
-  SELECT: "Chọn một",
-  DATE: "Ngày",
-  BOOLEAN: "Có/không",
+  TEXT: "Text",
+  NUMBER: "Number",
+  SELECT: "Select",
+  DATE: "Date",
+  BOOLEAN: "Yes / No",
 };
 
 export const TICKET_STATUS_LABELS: Record<TicketStatus, string> = {
-  SUBMITTED: "Mới",
-  IN_PROGRESS: "Đang xử lý",
-  WAITING_ON_CUSTOMER: "Chờ khách",
-  RESOLVED: "Đã xử lý",
+  SUBMITTED: "New",
+  IN_PROGRESS: "In progress",
+  WAITING_ON_CUSTOMER: "Waiting",
+  RESOLVED: "Resolved",
 };
 
 export const TICKET_PRIORITY_LABELS: Record<TicketPriority, string> = {
-  LOW: "Thấp",
-  NORMAL: "Bình thường",
-  HIGH: "Cao",
-  URGENT: "Khẩn cấp",
+  LOW: "Low",
+  NORMAL: "Normal",
+  HIGH: "High",
+  URGENT: "Urgent",
 };
 
 export const TICKET_ICON_PRESETS = ["🎟️", "💸", "🐛", "📦", "💳", "🔧", "❓", "⚠️", "📝", "🚚"];

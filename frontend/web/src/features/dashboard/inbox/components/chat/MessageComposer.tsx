@@ -172,7 +172,7 @@ export function MessageComposer({
   };
 
   return (
-    <div className="border-t border-white/5 p-3 bg-[#0d1017] shrink-0 relative">
+    <div className="border-t border-white/[0.06] p-3 bg-[#11151E] shrink-0 relative">
       {/* Active Reply Preview Banner */}
       {replyingToMessage && (
         <div className="flex items-center justify-between p-2 mb-2 rounded-xl bg-[#1c2230] border border-indigo-500/30 text-xs text-white shadow-lg animate-in fade-in duration-150">
@@ -234,10 +234,10 @@ export function MessageComposer({
       {/* Input Card */}
       <div
         className={[
-          "relative flex flex-col rounded-xl bg-[#151923] border transition-all duration-200 p-2 shadow-inner",
+          "relative flex flex-col rounded-xl bg-[#181E2B] border transition-all duration-200 p-2 shadow-inner",
           isInternal
-            ? "border-amber-500/30 focus-within:border-amber-500/50 focus-within:ring-1 focus-within:ring-amber-500/30"
-            : "border-white/10 focus-within:border-sky-500/50 focus-within:ring-1 focus-within:ring-sky-500/30",
+            ? "border-amber-500/35 focus-within:border-amber-500/55 focus-within:ring-1 focus-within:ring-amber-500/25"
+            : "border-white/[0.09] focus-within:border-blue-500/50 focus-within:ring-1 focus-within:ring-blue-500/25",
         ].join(" ")}
       >
         {/* Mention badge */}

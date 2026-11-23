@@ -28,25 +28,25 @@ function TargetRow({ target, now }: { target: ConversationSlaTarget; now: number
   let pill: { text: string; className: string };
   let detail: string;
   if (open && tone === "breached") {
-    pill = { text: "Đã trễ", className: "bg-rose-500/15 text-rose-200 border-rose-500/30" };
-    detail = `Trễ ${formatCompactDuration(remaining)} · hạn ${formatTime(target.dueAt)}`;
+    pill = { text: "Breached", className: "bg-rose-500/15 text-rose-200 border-rose-500/30" };
+    detail = `Overdue by ${formatCompactDuration(remaining)} · due ${formatTime(target.dueAt)}`;
   } else if (open && tone === "warning") {
-    pill = { text: "Sắp trễ", className: "bg-amber-500/15 text-amber-200 border-amber-500/30" };
-    detail = `Còn ${formatCompactDuration(remaining)} · hạn ${formatTime(target.dueAt)}`;
+    pill = { text: "At risk", className: "bg-amber-500/15 text-amber-200 border-amber-500/30" };
+    detail = `Due in ${formatCompactDuration(remaining)} · ${formatTime(target.dueAt)}`;
   } else if (open) {
-    pill = { text: "Đang chạy", className: "bg-white/5 text-slate-300 border-white/10" };
-    detail = `Còn ${formatCompactDuration(remaining)} · hạn ${formatTime(target.dueAt)}`;
+    pill = { text: "Active", className: "bg-white/5 text-slate-300 border-white/10" };
+    detail = `Due in ${formatCompactDuration(remaining)} · ${formatTime(target.dueAt)}`;
   } else if (target.status === "MET") {
-    pill = { text: "Đạt", className: "bg-emerald-500/15 text-emerald-200 border-emerald-500/30" };
-    detail = target.completedAt ? `Hoàn thành ${formatTime(target.completedAt)}` : "";
+    pill = { text: "Met", className: "bg-emerald-500/15 text-emerald-200 border-emerald-500/30" };
+    detail = target.completedAt ? `Completed ${formatTime(target.completedAt)}` : "";
   } else if (target.status === "BREACHED") {
-    pill = { text: "Trễ", className: "bg-rose-500/10 text-rose-300 border-rose-500/20" };
+    pill = { text: "Breached", className: "bg-rose-500/10 text-rose-300 border-rose-500/20" };
     detail = target.completedAt
-      ? `Hoàn thành ${formatTime(target.completedAt)}, trễ ${formatCompactDuration(Date.parse(target.completedAt) - Date.parse(target.dueAt))}`
+      ? `Completed ${formatTime(target.completedAt)}, overdue by ${formatCompactDuration(Date.parse(target.completedAt) - Date.parse(target.dueAt))}`
       : "";
   } else {
-    pill = { text: "Huỷ", className: "bg-white/5 text-slate-500 border-white/10" };
-    detail = "Không còn áp dụng";
+    pill = { text: "Canceled", className: "bg-white/5 text-slate-500 border-white/10" };
+    detail = "No longer applicable";
   }
 
   return (
@@ -98,51 +98,62 @@ export function InboxConversationSla({ conversationId }: { conversationId: strin
     try {
       setRemoving(true);
       setSla(await slaService.removeConversationSla(conversationId));
-      toast.success("Đã gỡ SLA khỏi hội thoại");
+      toast.success("SLA removed from conversation");
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 403)) {
-        toast.error(err instanceof ApiError && err.message ? err.message : "Không gỡ được SLA");
+        toast.error(err instanceof ApiError && err.message ? err.message : "Failed to remove SLA");
       }
     } finally {
       setRemoving(false);
     }
   };
 
-  if (loading) return <div className="text-[11px] text-slate-500">Đang tải SLA...</div>;
-  if (!sla) return <div className="text-[11px] text-slate-500">Hội thoại không có SLA.</div>;
+  if (loading) return <div className="text-[11px] text-slate-500">Loading SLA...</div>;
+  if (!sla) return <div className="text-[11px] text-slate-500">No active SLA</div>;
 
   const targets = [...(Array.isArray(sla.targets) ? sla.targets : [])]
     .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
   const hasOpen = targets.some(isOpenTarget);
 
+  if (targets.length === 0) {
+    return (
+      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+        <span className="truncate" title={sla.policyName ?? undefined}>
+          {sla.policyName ? `${sla.policyName} · No targets` : "No active SLA"}
+        </span>
+        {sla.removed && <span className="shrink-0 text-[10px]">Removed</span>}
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-2.5 text-[11px]">
+    <div className="space-y-2 text-[11px]">
       <div className="flex items-center justify-between gap-2">
         <span className="truncate text-slate-400" title={sla.policyName ?? undefined}>
           Policy: <span className="text-slate-200">{sla.policyName || "—"}</span>
         </span>
-        {sla.removed && <span className="shrink-0 text-[10px] text-slate-500">Đã gỡ</span>}
+        {sla.removed && <span className="shrink-0 text-[10px] text-slate-500">Removed</span>}
       </div>
-      {targets.length === 0 ? (
-        <div className="text-slate-500">Chưa có mục tiêu.</div>
-      ) : (
-        targets.map((target) => <TargetRow key={target.id} target={target} now={now} />)
-      )}
+      {targets.map((target) => (
+        <TargetRow key={target.id} target={target} now={now} />
+      ))}
       {canRemove && !sla.removed && hasOpen && (
-        <CrmAntdProvider>
-          <Popconfirm
-            title="Gỡ SLA khỏi hội thoại này?"
-            description="Các mục tiêu đang chạy sẽ bị huỷ và không tạo mục tiêu mới."
-            okText="Gỡ"
-            cancelText="Huỷ"
-            okButtonProps={{ danger: true, loading: removing }}
-            onConfirm={handleRemove}
-          >
-            <button type="button" className="text-[11px] text-rose-300 hover:text-rose-200 transition">
-              Gỡ SLA
-            </button>
-          </Popconfirm>
-        </CrmAntdProvider>
+        <div className="shrink-0">
+          <CrmAntdProvider>
+            <Popconfirm
+              title="Remove SLA from this conversation?"
+              description="Active targets will be canceled and no new targets will be created."
+              okText="Remove"
+              cancelText="Cancel"
+              okButtonProps={{ danger: true, loading: removing }}
+              onConfirm={handleRemove}
+            >
+              <button type="button" className="text-[11px] text-rose-300 hover:text-rose-200 transition cursor-pointer">
+                Remove SLA
+              </button>
+            </Popconfirm>
+          </CrmAntdProvider>
+        </div>
       )}
     </div>
   );

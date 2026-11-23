@@ -27,10 +27,11 @@ interface CopilotMessage {
 }
 
 const QUICK_PROMPTS = [
-  "Phiếu này ưu tiên mức nào, ai đang phụ trách?",
-  "How to handle customer refund request?",
+  "What is this ticket's priority and who is assigned?",
+  "Which open tickets are assigned to me?",
+  "How to handle a customer refund request?",
   "What is our warranty and return policy?",
-  "Draft a polite apology for service delay",
+  "Draft a polite apology for a service delay",
 ];
 
 function parseKnowledgeMedia(text: string): { cleanText: string; media: KnowledgeMediaItem[] } {
@@ -115,7 +116,7 @@ function CopilotMessageBubble({
         }`}
       >
         {msg.staffRead ? (
-          <p className="text-xs">{msg.text}</p>
+          <p className="text-xs whitespace-pre-wrap break-words">{msg.text}</p>
         ) : msg.sender === "copilot" ? (
           <div className="text-xs leading-relaxed break-words font-normal">
             <ReactMarkdown
@@ -255,7 +256,7 @@ export function InboxCopilotTab({ conversationId, assigneeName }: {
             sender: "copilot",
             text: response.suggestion || "",
             confident: response.confident,
-            staffRead: response.tool === "get_current_conversation_ticket_details",
+            staffRead: Boolean(response.tool),
             citations: response.citations || [],
             timestamp: new Date(),
           },

@@ -25,15 +25,18 @@ export function InboxConversationTopics({ conversationId }: { conversationId: st
   }, [conversationId]);
 
   return (
-    <CrmAntdProvider>
-      <EntityTagsTab
-        key={reloadKey}
-        entityType="CONVERSATION"
-        entityId={conversationId}
-        listAssignedTags={listAssignedTags}
-        assignTag={assignTag}
-        unassignTag={unassignTag}
-      />
-    </CrmAntdProvider>
+    <div className="shrink-0">
+      <CrmAntdProvider>
+        <EntityTagsTab
+          key={reloadKey}
+          entityType="CONVERSATION"
+          entityId={conversationId}
+          listAssignedTags={listAssignedTags}
+          assignTag={assignTag}
+          unassignTag={unassignTag}
+          compact
+        />
+      </CrmAntdProvider>
+    </div>
   );
 }
