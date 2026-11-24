@@ -17,9 +17,9 @@ interface SlaTargetFieldProps {
 }
 
 const UNIT_OPTIONS: Array<{ value: DurationUnit; label: string }> = [
-  { value: "minutes", label: "phút" },
-  { value: "hours", label: "giờ" },
-  { value: "days", label: "ngày" },
+  { value: "minutes", label: "minutes" },
+  { value: "hours", label: "hours" },
+  { value: "days", label: "days" },
 ];
 
 /** Một mục tiêu SLA: bật/tắt và thời lượng (giá trị + đơn vị). */
@@ -41,7 +41,7 @@ export function SlaTargetField({ label, description, value, onChange, error = fa
           value={value.input.value}
           onChange={(next) => onChange({ ...value, input: { ...value.input, value: typeof next === "number" ? next : 0 } })}
           className="w-24"
-          aria-label={`${label}: thời lượng`}
+          aria-label={`${label}: duration`}
         />
         <Select
           disabled={!value.enabled}
@@ -49,7 +49,7 @@ export function SlaTargetField({ label, description, value, onChange, error = fa
           onChange={(unit: DurationUnit) => onChange({ ...value, input: { ...value.input, unit } })}
           options={UNIT_OPTIONS}
           className="w-24"
-          aria-label={`${label}: đơn vị`}
+          aria-label={`${label}: unit`}
         />
       </div>
     </div>

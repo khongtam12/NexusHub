@@ -38,13 +38,13 @@ export function inputToMinutes(input: DurationInput): number | null {
 
 /** Hiển thị gọn, ví dụ 90 -> "1 giờ 30 phút", 1500 -> "1 ngày 1 giờ". */
 export function formatMinutes(minutes: number): string {
-  if (minutes <= 0) return "0 phút";
+  if (minutes <= 0) return "0m";
   const days = Math.floor(minutes / UNIT_MINUTES.days);
   const hours = Math.floor((minutes % UNIT_MINUTES.days) / UNIT_MINUTES.hours);
   const mins = minutes % UNIT_MINUTES.hours;
   const parts: string[] = [];
-  if (days) parts.push(`${days} ngày`);
-  if (hours) parts.push(`${hours} giờ`);
-  if (mins) parts.push(`${mins} phút`);
+  if (days) parts.push(`${days}d`);
+  if (hours) parts.push(`${hours}h`);
+  if (mins) parts.push(`${mins}m`);
   return parts.join(" ");
 }

@@ -20,7 +20,7 @@ export function TicketFieldsEditor() {
         {
           validator: async (_, fields: unknown[] | undefined) => {
             if ((fields?.length ?? 0) > TICKET_LIMITS.fields) {
-              throw new Error(`Tối đa ${TICKET_LIMITS.fields} trường`);
+              throw new Error(`Maximum ${TICKET_LIMITS.fields} fields`);
             }
           },
         },
@@ -30,7 +30,7 @@ export function TicketFieldsEditor() {
         <div className="space-y-2">
           {items.length === 0 && (
             <p className="text-xs text-slate-500">
-              Chưa có trường nào. Thêm trường để agent điền thông tin cần thiết khi tạo ticket, ví dụ mã đơn hàng.
+              No custom fields yet. Add fields for agents to collect details when creating a ticket (e.g. Order ID).
             </p>
           )}
 
@@ -47,30 +47,30 @@ export function TicketFieldsEditor() {
                     className="mb-0 min-w-[180px] flex-1"
                     dependencies={items.filter((other) => other.name !== item.name).map((other) => ["fields", other.name, "label"])}
                     rules={[
-                      { required: true, whitespace: true, message: "Nhập tên trường" },
-                      { max: TICKET_LIMITS.fieldLabel, message: `Tối đa ${TICKET_LIMITS.fieldLabel} ký tự` },
+                      { required: true, whitespace: true, message: "Enter field label" },
+                      { max: TICKET_LIMITS.fieldLabel, message: `Maximum ${TICKET_LIMITS.fieldLabel} characters` },
                       {
                         validator: async (_, value: string | undefined) => {
                           const label = value?.trim().toLowerCase();
                           if (!label) return;
                           const labels: Array<{ label?: string }> = form.getFieldValue("fields") ?? [];
                           const duplicates = labels.filter((f) => f?.label?.trim().toLowerCase() === label).length;
-                          if (duplicates > 1) throw new Error("Tên trường bị trùng");
+                          if (duplicates > 1) throw new Error("Duplicate field label");
                         },
                       },
                     ]}
                   >
-                    <Input placeholder="Tên trường, VD: Mã đơn hàng" aria-label={`Tên trường ${index + 1}`} />
+                    <Input placeholder="Field label, e.g. Order ID" aria-label={`Field label ${index + 1}`} />
                   </Form.Item>
 
-                  <Tooltip title={saved ? "Không đổi được kiểu của trường đã lưu; hãy xoá và thêm trường mới" : undefined}>
+                  <Tooltip title={saved ? "Saved field types cannot be changed; remove and add a new field instead" : undefined}>
                     <Form.Item name={[item.name, "type"]} className="mb-0 w-[130px]">
-                      <Select options={TYPE_OPTIONS} disabled={saved} aria-label={`Kiểu trường ${index + 1}`} />
+                      <Select options={TYPE_OPTIONS} disabled={saved} aria-label={`Field type ${index + 1}`} />
                     </Form.Item>
                   </Tooltip>
 
                   <Form.Item name={[item.name, "required"]} valuePropName="checked" className="mb-0 pt-1">
-                    <Checkbox>Bắt buộc</Checkbox>
+                    <Checkbox>Required</Checkbox>
                   </Form.Item>
 
                   <div className="ml-auto flex">
@@ -79,16 +79,16 @@ export function TicketFieldsEditor() {
                       icon={<ArrowUpOutlined />}
                       disabled={index === 0}
                       onClick={() => move(index, index - 1)}
-                      aria-label="Chuyển lên"
+                      aria-label="Move up"
                     />
                     <Button
                       type="text"
                       icon={<ArrowDownOutlined />}
                       disabled={index === items.length - 1}
                       onClick={() => move(index, index + 1)}
-                      aria-label="Chuyển xuống"
+                      aria-label="Move down"
                     />
-                    <Button type="text" danger icon={<DeleteOutlined />} onClick={() => remove(item.name)} aria-label="Xoá trường" />
+                    <Button type="text" danger icon={<DeleteOutlined />} onClick={() => remove(item.name)} aria-label="Remove field" />
                   </div>
                 </div>
 
@@ -99,12 +99,12 @@ export function TicketFieldsEditor() {
                         name={[item.name, "options"]}
                         className="mb-0 mt-2"
                         rules={[
-                          { required: true, type: "array", min: 1, message: "Thêm ít nhất một lựa chọn" },
-                          { type: "array", max: TICKET_LIMITS.options, message: `Tối đa ${TICKET_LIMITS.options} lựa chọn` },
+                          { required: true, type: "array", min: 1, message: "Add at least one option" },
+                          { type: "array", max: TICKET_LIMITS.options, message: `Maximum ${TICKET_LIMITS.options} options` },
                           {
                             validator: async (_, options: string[] | undefined) => {
                               if (options?.some((o) => o.trim().length > TICKET_LIMITS.optionLength)) {
-                                throw new Error(`Mỗi lựa chọn tối đa ${TICKET_LIMITS.optionLength} ký tự`);
+                                throw new Error(`Each option max ${TICKET_LIMITS.optionLength} characters`);
                               }
                             },
                           },
@@ -115,8 +115,8 @@ export function TicketFieldsEditor() {
                           open={false}
                           suffixIcon={null}
                           tokenSeparators={[","]}
-                          placeholder="Gõ lựa chọn rồi Enter, VD: Hàng lỗi, Giao sai"
-                          aria-label={`Lựa chọn của trường ${index + 1}`}
+                          placeholder="Type an option and press Enter, e.g. Damaged item, Wrong item"
+                          aria-label={`Options for field ${index + 1}`}
                         />
                       </Form.Item>
                     ) : null
@@ -135,7 +135,7 @@ export function TicketFieldsEditor() {
             disabled={items.length >= TICKET_LIMITS.fields}
             onClick={() => add({ key: "", label: "", type: "TEXT", required: false, options: [] })}
           >
-            Thêm trường
+            Add field
           </Button>
         </div>
       )}

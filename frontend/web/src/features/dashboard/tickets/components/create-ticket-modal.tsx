@@ -60,7 +60,7 @@ function CreateTicketDialog({ conversationId, suggestedTitle, onClose, onCreated
         if (list.length === 1) form.setFieldValue("typeId", list[0].id);
       })
       .catch(() => {
-        if (!cancelled) toast.error("Không tải được danh sách loại ticket");
+        if (!cancelled) toast.error("Failed to load ticket types");
       })
       .finally(() => {
         if (!cancelled) setLoadingTypes(false);
@@ -80,12 +80,12 @@ function CreateTicketDialog({ conversationId, suggestedTitle, onClose, onCreated
         priority: values.priority,
         fieldValues: cleanFieldValues(values.fieldValues ?? {}),
       });
-      toast.success(`Đã tạo ticket #${ticket.number}`);
+      toast.success(`Created ticket #${ticket.number}`);
       dispatchTicketUpdated(ticket);
       onCreated(ticket);
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 403)) {
-        toast.error(err instanceof ApiError && err.message ? err.message : "Không tạo được ticket");
+        toast.error(err instanceof ApiError && err.message ? err.message : "Failed to create ticket");
       }
     } finally {
       setSubmitting(false);
@@ -96,13 +96,16 @@ function CreateTicketDialog({ conversationId, suggestedTitle, onClose, onCreated
 
   return (
     <Modal
-      title="Chuyển thành ticket"
+      title="Convert to ticket"
       open
       onCancel={onClose}
       onOk={() => form.submit()}
-      okText="Tạo ticket"
-      cancelText="Huỷ"
-      okButtonProps={{ disabled: noTypes }}
+      okText="Create ticket"
+      cancelText="Cancel"
+      okButtonProps={{
+        disabled: noTypes,
+        className: "!bg-indigo-600 hover:!bg-indigo-500 !border-none !text-white",
+      }}
       confirmLoading={submitting}
       width={560}
       mask={{ closable: false }}
@@ -111,10 +114,10 @@ function CreateTicketDialog({ conversationId, suggestedTitle, onClose, onCreated
         <Alert
           type="warning"
           showIcon
-          message="Chưa có loại ticket nào đang bật."
+          message="No active ticket types available."
           description={
             <span>
-              Người quản trị cần tạo loại ticket ở{" "}
+              An admin needs to create a ticket type in{" "}
               <Link href="/dashboard/settings?tab=tickets" className="text-sky-400">
                 Settings › Tickets
               </Link>
@@ -138,17 +141,17 @@ function CreateTicketDialog({ conversationId, suggestedTitle, onClose, onCreated
           <div className="flex gap-3">
             <Form.Item
               name="typeId"
-              label="Loại ticket"
+              label="Ticket type"
               className="flex-1"
-              rules={[{ required: true, message: "Chọn loại ticket" }]}
+              rules={[{ required: true, message: "Select a ticket type" }]}
             >
               <Select
                 loading={loadingTypes}
-                placeholder="Chọn loại"
+                placeholder="Select type"
                 options={types.map((type) => ({ value: type.id, label: `${type.icon || "🎟️"} ${type.name}` }))}
               />
             </Form.Item>
-            <Form.Item name="priority" label="Mức ưu tiên" className="w-[150px]">
+            <Form.Item name="priority" label="Priority" className="w-[150px]">
               <Select options={PRIORITY_OPTIONS} />
             </Form.Item>
           </div>
@@ -156,10 +159,10 @@ function CreateTicketDialog({ conversationId, suggestedTitle, onClose, onCreated
 
           <Form.Item
             name="title"
-            label="Tiêu đề"
+            label="Title"
             rules={[
-              { required: true, whitespace: true, message: "Nhập tiêu đề" },
-              { max: TICKET_LIMITS.title, message: `Tiêu đề tối đa ${TICKET_LIMITS.title} ký tự` },
+              { required: true, whitespace: true, message: "Enter a title" },
+              { max: TICKET_LIMITS.title, message: `Maximum ${TICKET_LIMITS.title} characters` },
             ]}
           >
             <Input maxLength={TICKET_LIMITS.title} showCount />
@@ -167,10 +170,10 @@ function CreateTicketDialog({ conversationId, suggestedTitle, onClose, onCreated
 
           <Form.Item
             name="description"
-            label="Mô tả"
-            rules={[{ max: TICKET_LIMITS.description, message: `Mô tả tối đa ${TICKET_LIMITS.description} ký tự` }]}
+            label="Description"
+            rules={[{ max: TICKET_LIMITS.description, message: `Maximum ${TICKET_LIMITS.description} characters` }]}
           >
-            <Input.TextArea rows={3} maxLength={TICKET_LIMITS.description} placeholder="Tóm tắt yêu cầu của khách" />
+            <Input.TextArea rows={3} maxLength={TICKET_LIMITS.description} placeholder="Summarize the customer's request" />
           </Form.Item>
 
           {selectedType?.fields.map((field) => (
@@ -178,7 +181,7 @@ function CreateTicketDialog({ conversationId, suggestedTitle, onClose, onCreated
               key={`${selectedType.id}-${field.key}`}
               name={["fieldValues", field.key]}
               label={field.label}
-              rules={field.required ? [{ required: true, message: `Nhập ${field.label}` }] : undefined}
+              rules={field.required ? [{ required: true, message: `Enter ${field.label}` }] : undefined}
             >
               <TicketFieldInput field={field} />
             </Form.Item>
