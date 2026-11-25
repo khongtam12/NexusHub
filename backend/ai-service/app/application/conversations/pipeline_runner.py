@@ -48,6 +48,7 @@ _TaskOutcome = TaskOutcome
 
 from app.application.conversations.info_task_processor import process_info_task
 from app.application.conversations import read_task_processor as ticket_read
+from app.application.conversations import tenant_tools
 from app.application.conversations import ticket_action, ticket_confirmation
 
 _process_info_task = process_info_task
@@ -65,6 +66,7 @@ async def run_pipeline(
     deployment: RuntimeDeploymentContext,
     recent_messages: list[ConversationMessage] | None = None,
     read_verified: bool = False,
+    order_grant: tuple[str, str] | None = None,
     inbound_message_id: str | None = None,
 ) -> None:
 
@@ -98,6 +100,16 @@ async def run_pipeline(
 
     tools = {}
     examples = {}
+    order_scope = (str(tenant_id), deployment.channel_id, conversation_id, contact_id)
+    active_tenant_tools = await tenant_tools.load_active_tools(
+        tenant_id, deployment=deployment, read_verified=read_verified
+    )
+    if active_tenant_tools:
+        dyn_tools, dyn_examples = tenant_tools.build_router_specs(active_tenant_tools)
+        tools.update(dyn_tools)
+        examples.update(dyn_examples)
+    used_tenant_tools: list[tenant_tools.ActiveTenantTool] = []
+    private_tool_data = False
     action_live = (settings.fin_ticket_write_enabled and read_verified and inbound_message_id
                    and deployment.customer_visible and deployment.tenant_id == tenant_id and deployment.channel_id)
     if action_live:
@@ -194,16 +206,50 @@ async def run_pipeline(
     persisted_open_tasks = await conversation_state_store.list_open_tasks(
         tenant_id, conversation_id
     )
+    stored_entity_refs = (
+        await tenant_tools.load_entity_refs(tenant_id, conversation_id)
+        if active_tenant_tools
+        else []
+    )
+    open_task_inputs: list[OpenTask] = []
+    for task in persisted_open_tasks:
+        tool_code = task.tool_code or task.task_code
+        schema = tool_param_schemas.get(tool_code or "", {}) if tool_code else {}
+        safe_params: dict[str, Any] = {}
+        for k, v in (task.params or {}).items():
+            if v is None:
+                continue
+            if isinstance(v, str):
+                redacted_val = guardrail_pre.redact_pii(v)[0].strip()
+                if redacted_val:
+                    safe_params[k] = redacted_val[:128]
+            elif isinstance(v, (int, float, bool)):
+                safe_params[k] = v
+        required_fields = list(schema.get("required") or [])
+        missing_fields = [
+            f for f in required_fields
+            if f not in safe_params or str(safe_params.get(f, "")).strip() == ""
+        ]
+        open_task_inputs.append(
+            OpenTask(
+                id=task.id,
+                status=task.status,
+                summary=guardrail_pre.redact_pii(task.query or task.task_code or "")[0][:200],
+                tool_code=tool_code,
+                collected_params=safe_params,
+                missing_params=missing_fields,
+            )
+        )
     router_input = RouterInput(
         redacted_text=gp_output.redacted_text,
-        open_tasks=[OpenTask(id=task.id, status=task.status,
-                             summary=guardrail_pre.redact_pii(task.query or task.task_code or "")[0][:200])
-                    for task in persisted_open_tasks],
+        open_tasks=open_task_inputs,
         bot_version_id=bot_version.id,
         router_examples=router_examples,
         tool_param_schemas=tool_param_schemas,
         tool_tracks={code: tool["track"] for code, tool in tools.items()},
         tool_descriptions={code: tool["description"] for code, tool in tools.items()},
+        recent_messages=recent_messages or [],
+        entity_refs=stored_entity_refs,
     )
     router_provider, router_model = llm_gateway.ROLE_CONFIG[Role.ROUTER]
     route_result = await _traced(
@@ -244,15 +290,48 @@ async def run_pipeline(
     task_summaries: list[dict[str, Any]] = []
     pending_ticket_proposal: tuple[str, str] | None = None
     pending_ticket_awaiting_title = False
+    pending_tool_needs_info = False
     open_tasks_by_id = {str(task.id): task for task in persisted_open_tasks}
+    open_needs_info_by_tool: dict[str, list[Task]] = {}
+    for open_t in persisted_open_tasks:
+        t_code = open_t.tool_code or open_t.task_code
+        if open_t.track == Track.READ and open_t.status == TaskStatus.NEEDS_INFO and t_code:
+            open_needs_info_by_tool.setdefault(t_code, []).append(open_t)
+
+    matched_open_tasks: dict[str, Task] = {}
+    claimed_open_ids: set[UUID] = set()
+    for task in route_result.tasks:
+        direct = open_tasks_by_id.get(task.id)
+        if direct is not None and direct.id not in claimed_open_ids:
+            matched_open_tasks[task.id] = direct
+            claimed_open_ids.add(direct.id)
+        elif task.track == Track.READ and task.task:
+            candidates = [
+                c for c in open_needs_info_by_tool.get(task.task, [])
+                if c.id not in claimed_open_ids
+            ]
+            if len(candidates) == 1:
+                matched_open_tasks[task.id] = candidates[0]
+                claimed_open_ids.add(candidates[0].id)
+
     task_ids = {
-        task.id: open_tasks_by_id[task.id].id if task.id in open_tasks_by_id else uuid4()
+        task.id: matched_open_tasks[task.id].id if task.id in matched_open_tasks else uuid4()
         for task in route_result.tasks
     }
     for task in route_result.tasks:
         task_id = task_ids[task.id]
         task_started_at = _now()
-        existing_task = open_tasks_by_id.get(task.id)
+        existing_task = matched_open_tasks.get(task.id)
+        effective_params: dict[str, Any] = {}
+        if existing_task is not None and existing_task.params:
+            allowed_keys = set(tool_param_schemas.get(task.task or "", {}).get("properties", {}))
+            for k, v in existing_task.params.items():
+                if v is not None and str(v).strip() != "" and (not allowed_keys or k in allowed_keys):
+                    effective_params[k] = v
+        if task.params:
+            for k, v in task.params.items():
+                if v is not None and str(v).strip() != "":
+                    effective_params[k] = v
         if existing_task is None:
             await conversation_state_store.create_task(Task(
                 id=task_id,
@@ -267,7 +346,7 @@ async def run_pipeline(
                 tool_code=task.task if task.track != Track.INFO else None,
                 tier=task.tier,
                 status=TaskStatus.RUNNING,
-                params=task.params or {},
+                params=effective_params,
                 depends_on=[task_ids[item] for item in task.depends_on if item in task_ids],
                 confidence_raw={"router": task.confidence},
                 created_at=task_started_at,
@@ -282,7 +361,7 @@ async def run_pipeline(
                     status=TaskStatus.RUNNING,
                     task_code=task.task,
                     query=task.query,
-                    params=task.params or {},
+                    params=effective_params,
                     confidence_raw={"router": task.confidence},
                     confidence_calibrated=None,
                 ),
@@ -291,6 +370,7 @@ async def run_pipeline(
             "routing task to _process_info_task: track=%s task=%s query=%r tenant_id=%s",
             task.track, task.task, task.query, tenant_id
         )
+        extracted_task_refs: list[dict[str, str]] = []
         if task.track == Track.INFO:
             try:
                 outcome = await _process_info_task(
@@ -363,35 +443,62 @@ async def run_pipeline(
                                    status=task_status.value,
                                    result_or_hedge=action_msg if ok else "", citations=[]),
                                    reason=reason, sources=[])
-        elif task.track == Track.READ and task.task == ticket_read.CODE:
+        elif task.track == Track.READ and (task.task == ticket_read.CODE or task.task in active_tenant_tools):
             message = ticket_read.UNAVAILABLE
 
             async def execute_read():
-                nonlocal message
+                nonlocal message, private_tool_data
                 pre = await policy.check_pre(PolicyCheckPreInput(
                     task=task.model_copy(update={"query": gp_output.redacted_text}),
                     policy_rules=bot_version.policy_rules))
                 if pre.action != PolicyAction.ALLOW:
                     return {"outcome": "policy_pre_" + pre.action.value}
-                if ticket_read.broad_request(turn_raw_text):
+                if task.task in active_tenant_tools:
+                    entry = active_tenant_tools[task.task]
+                    state, message, is_private = await tenant_tools.lookup(
+                        entry,
+                        grant=order_grant,
+                        scope=order_scope,
+                        params=effective_params,
+                        text=turn_raw_text,
+                        recent_messages=recent_messages,
+                        entity_refs=stored_entity_refs,
+                        sibling_tools=active_tenant_tools,
+                        extracted_refs_out=extracted_task_refs,
+                        resolved_params_out=effective_params,
+                    )
+                    if state == "ok":
+                        used_tenant_tools.append(entry)
+                        private_tool_data |= is_private
+                elif ticket_read.broad_request(turn_raw_text):
                     message = ticket_read.CLARIFY
                     return {"outcome": "clarify"}
-                state, message = await ticket_read.lookup(
+                else:
+                    state, message = await ticket_read.lookup(
                     tenant_id, conversation_id, contact_id, verified=read_verified,
                     live=deployment.mode == DeploymentMode.LIVE and deployment.tenant_id == tenant_id,
-                    params=task.params or task.missing_params)
+                    params=effective_params or task.missing_params)
                 post = await policy.check_post(PolicyCheckPostInput(draft_segment=message, policy_rules=bot_version.policy_rules))
                 return {"outcome": state if post.action == PolicyAction.ALLOW else "policy_post_" + post.action.value}
 
             summary = await _traced(execute_read, turn_id=turn_id, tenant_id=tenant_id,
                                     bot_version_id=bot_version.id, task_id=task_id,
-                                    span_type=SpanType.TOOL_CALL, input_obj={"tool": ticket_read.CODE})
+                                    span_type=SpanType.TOOL_CALL, input_obj={"tool": task.task})
             failed = summary["outcome"] == "unavailable"
             blocked = summary["outcome"].startswith("policy_")
+            clarifying = summary["outcome"] == "clarify"
+            if clarifying:
+                pending_tool_needs_info = True
+            read_task_status = (
+                TaskStatus.ESCALATED if blocked
+                else TaskStatus.FAILED if failed
+                else TaskStatus.NEEDS_INFO if clarifying
+                else TaskStatus.DONE
+            )
             outcome = _TaskOutcome(result=TaskResultForAssembly(task_id=task_id,
-                                   status=(TaskStatus.ESCALATED if blocked else TaskStatus.FAILED if failed else TaskStatus.DONE).value,
+                                   status=read_task_status.value,
                                    result_or_hedge="" if blocked else message, citations=[]),
-                                   reason=summary["outcome"] if blocked else "ticket_read_unavailable" if failed else None, sources=[])
+                                   reason=summary["outcome"] if blocked else "ticket_read_unavailable" if failed else "missing_tool_params" if clarifying else None, sources=[])
         else:
             reason = ("protected_tool_params" if task.missing_params and gp_output.pii_flags else
                       "missing_tool_params" if task.missing_params else
@@ -407,13 +514,21 @@ async def run_pipeline(
             )
         task_results.append(outcome.result)
         persisted_status = TaskStatus(outcome.result.status)
+        persisted_result = outcome.result.model_dump(mode="json")
+        if extracted_task_refs:
+            persisted_result["entity_refs"] = extracted_task_refs[:25]
         await conversation_state_store.update_task(
             task_id,
             tenant_id,
             TaskPatch(
                 status=persisted_status,
-                result=outcome.result.model_dump(mode="json"),
-                needs_info_prompt=(outcome.reason if persisted_status == TaskStatus.NEEDS_INFO else None),
+                params=effective_params,
+                result=persisted_result,
+                needs_info_prompt=(
+                    (outcome.result.result_or_hedge or outcome.reason)
+                    if persisted_status == TaskStatus.NEEDS_INFO
+                    else None
+                ),
                 resolved_at=(
                     _now()
                     if persisted_status
@@ -430,6 +545,20 @@ async def run_pipeline(
                 "sources": outcome.sources,
             }
         )
+
+    # Cancel stale READ NEEDS_INFO tasks from prior turns if the customer switched topics.
+    if any(r.status == TaskStatus.DONE.value for r in task_results):
+        for stale in persisted_open_tasks:
+            if (
+                stale.track == Track.READ
+                and stale.status == TaskStatus.NEEDS_INFO
+                and stale.id not in claimed_open_ids
+            ):
+                await conversation_state_store.update_task(
+                    stale.id,
+                    tenant_id,
+                    TaskPatch(status=TaskStatus.CANCELLED, resolved_at=_now()),
+                )
 
     all_escalated = not task_results or all(
         r.status == TaskStatus.ESCALATED.value for r in task_results
@@ -564,6 +693,19 @@ async def run_pipeline(
     latest_conversation = await external_services.get_conversation(conversation_id, str(tenant_id))
     latest_data = latest_conversation.get("data") or {}
     has_ticket_read = any(t.track == Track.READ and t.task == ticket_read.CODE for t in route_result.tasks)
+    if used_tenant_tools and (
+            current_mode != DeploymentMode.LIVE or latest_data.get("tenantId") != str(tenant_id)
+            or latest_data.get("channelId") != deployment.channel_id or latest_data.get("contactId") != contact_id
+            or latest_data.get("status") != "BOT_HANDLED" or latest_data.get("assignedAgentId")
+            or not await tenant_tools.still_authorized(
+                tenant_id,
+                used_tenant_tools,
+                grant=order_grant,
+                scope=order_scope,
+                has_private_data=private_tool_data,
+            )):
+        await conversation_state_store.update_turn(turn_id, tenant_id, TurnPatch(status=TurnStatus.CANCELLED, ended_at=_now()))
+        return
     has_ticket_action = any(t.track == Track.ACTION and t.task == ticket_action.CODE for t in route_result.tasks)
     if has_ticket_read and (
             latest_data.get("tenantId") != str(tenant_id) or latest_data.get("contactId") != contact_id):
@@ -664,7 +806,7 @@ async def run_pipeline(
     )
     turn_status = (
         TurnStatus.AWAITING_CONFIRM if pending_ticket_proposal is not None
-        else TurnStatus.AWAITING_INFO if pending_ticket_awaiting_title
+        else TurnStatus.AWAITING_INFO if (pending_ticket_awaiting_title or pending_tool_needs_info)
         else TurnStatus.DONE
     )
     await conversation_state_store.update_turn(

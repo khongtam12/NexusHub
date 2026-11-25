@@ -64,6 +64,17 @@ async def test_backend_executes_my_assigned_tickets_tool_internally(monkeypatch)
     knowledge.assert_not_awaited()
 
 
+@pytest.mark.parametrize("payload", [{}, {"totalCount": "0", "items": []}, {"totalCount": 1, "items": []}])
+async def test_invalid_ticket_list_is_not_an_empty_inbox(monkeypatch, payload):
+    monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Intent.MINE))
+    monkeypatch.setattr(copilot_tools.platform_gateway, "list_copilot_my_assigned_tickets",
+                        AsyncMock(return_value=_json_response(200, payload)))
+    result = await knowledge_ai.copilot_suggest_endpoint(
+        CopilotSuggestRequest(query="Các phiếu của tôi?", inbox=True),
+        x_tenant_id=str(uuid4()), x_user_id="user-1")
+    assert not result.confident and not result.tool_data
+
+
 async def test_backend_handles_403_permission_denied_for_my_assigned_tickets(monkeypatch):
     monkeypatch.setattr(copilot_router, "choose", AsyncMock(return_value=copilot_router.Intent.MINE))
     monkeypatch.setattr(

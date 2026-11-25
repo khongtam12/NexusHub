@@ -10,10 +10,10 @@ import { teamInboxOptions } from "../team-inbox-options";
 export const MAX_MACRO_ACTIONS = 10;
 
 const ACTION_LABELS: Record<MacroActionType, string> = {
-  ADD_TAG: "Gắn tag",
-  ASSIGN_TEAM_INBOX: "Chuyển team inbox",
-  ASSIGN_TEAMMATE: "Assign cho teammate",
-  SET_STATUS: "Đóng hội thoại",
+  ADD_TAG: "Add tag",
+  ASSIGN_TEAM_INBOX: "Move to team inbox",
+  ASSIGN_TEAMMATE: "Assign to teammate",
+  SET_STATUS: "Resolve conversation",
 };
 
 const SINGLE_USE: MacroActionType[] = ["ASSIGN_TEAM_INBOX", "ASSIGN_TEAMMATE", "SET_STATUS"];
@@ -62,7 +62,7 @@ export function MacroActionEditor({ value, onChange, showErrors = false }: Macro
             status={status}
             showSearch
             loading={!loaded}
-            placeholder="Chọn tag"
+            placeholder="Select tag"
             optionFilterProp="label"
             value={action.params.tagId || undefined}
             onChange={(tagId: string) => update(index, { tagId })}
@@ -80,7 +80,7 @@ export function MacroActionEditor({ value, onChange, showErrors = false }: Macro
             status={status}
             showSearch
             loading={!loaded}
-            placeholder="Chọn team inbox"
+            placeholder="Select team inbox"
             optionFilterProp="label"
             value={action.params.inboxId || undefined}
             onChange={(inboxId: string) => update(index, { inboxId })}
@@ -97,27 +97,27 @@ export function MacroActionEditor({ value, onChange, showErrors = false }: Macro
             value={action.params.agentId || UNASSIGN}
             onChange={(agentId: string) => update(index, agentId === UNASSIGN ? {} : { agentId })}
             options={[
-              { value: UNASSIGN, label: "Bỏ assign" },
+              { value: UNASSIGN, label: "Unassign" },
               ...teammates.map((t) => ({ value: teammateAgentId(t), label: t.name || t.email })),
             ]}
           />
         );
       case "SET_STATUS":
-        return <span className="flex-1 text-sm text-slate-400">Chuyển hội thoại sang Resolved</span>;
+        return <span className="flex-1 text-sm text-slate-400">Set conversation status to Resolved</span>;
     }
   };
 
   return (
     <div className="space-y-2">
       {value.length === 0 && (
-        <div className="text-xs text-slate-500">Chưa có action. Macro chỉ chèn nội dung trả lời.</div>
+        <div className="text-xs text-slate-500">No actions added. This macro will only insert the reply text.</div>
       )}
 
       {value.map((action, index) => (
         <div key={`${action.type}-${index}`} className="flex items-center gap-2">
           <span className="w-40 shrink-0 text-sm text-slate-300">{ACTION_LABELS[action.type]}</span>
           {renderParam(action, index)}
-          <Button type="text" danger icon={<DeleteOutlined />} onClick={() => remove(index)} aria-label="Xoá action" />
+          <Button type="text" danger icon={<DeleteOutlined />} onClick={() => remove(index)} aria-label="Remove action" />
         </div>
       ))}
 
@@ -130,7 +130,7 @@ export function MacroActionEditor({ value, onChange, showErrors = false }: Macro
         }}
       >
         <Button size="small" icon={<PlusOutlined />}>
-          Thêm action
+          Add action
         </Button>
       </Dropdown>
     </div>

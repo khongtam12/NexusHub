@@ -48,8 +48,8 @@ function MacroEditorDialog({ visibility, macro, teamInboxes, onClose, onSaved }:
   const [showActionErrors, setShowActionErrors] = useState(false);
 
   const validateBody = (value: string, currentActions: MacroAction[] = actions): string | null => {
-    if (!value.trim() && currentActions.length === 0) return "Nhập nội dung trả lời hoặc thêm ít nhất một action";
-    if (value.length > MAX_BODY_LENGTH) return `Nội dung tối đa ${MAX_BODY_LENGTH} ký tự`;
+    if (!value.trim() && currentActions.length === 0) return "Enter a reply body or add at least one action";
+    if (value.length > MAX_BODY_LENGTH) return `Maximum ${MAX_BODY_LENGTH} characters`;
     return null;
   };
 
@@ -72,19 +72,18 @@ function MacroEditorDialog({ visibility, macro, teamInboxes, onClose, onSaved }:
       const saved = macro
         ? await macroService.update(visibility, macro.id, payload)
         : await macroService.create(visibility, payload);
-      toast.success(macro ? "Đã cập nhật macro" : "Đã tạo macro");
+      toast.success(macro ? "Macro updated" : "Macro created");
       onSaved(saved);
     } catch (err) {
-      // 403 đã được api client hiện thông báo.
       if (!(err instanceof ApiError && err.status === 403)) {
-        toast.error(err instanceof ApiError && err.message ? err.message : "Không lưu được macro");
+        toast.error(err instanceof ApiError && err.message ? err.message : "Failed to save macro");
       }
     } finally {
       setSubmitting(false);
     }
   };
 
-  const title = `${macro ? "Sửa" : "Tạo"} macro ${isShared ? "dùng chung" : "cá nhân"}`;
+  const title = `${macro ? "Edit" : "New"} ${isShared ? "shared" : "personal"} macro`;
 
   return (
     <Modal
@@ -92,10 +91,13 @@ function MacroEditorDialog({ visibility, macro, teamInboxes, onClose, onSaved }:
       open
       onCancel={onClose}
       onOk={() => form.submit()}
-      okText={macro ? "Lưu" : "Tạo"}
-      cancelText="Huỷ"
+      okText={macro ? "Save" : "Create"}
+      cancelText="Cancel"
       confirmLoading={submitting}
-      okButtonProps={{ disabled: !variablesLoaded }}
+      okButtonProps={{
+        disabled: !variablesLoaded,
+        className: "!bg-indigo-600 hover:!bg-indigo-500 !border-none !text-white",
+      }}
       width={640}
       mask={{ closable: false }}
     >
@@ -109,24 +111,24 @@ function MacroEditorDialog({ visibility, macro, teamInboxes, onClose, onSaved }:
       >
         <Form.Item
           name="name"
-          label="Tên macro"
-          extra="Agent gõ / trong ô soạn tin rồi tìm theo tên này."
+          label="Macro name"
+          extra="Agents type / in the composer and search by this name."
           rules={[
-            { required: true, whitespace: true, message: "Nhập tên macro" },
-            { max: MAX_NAME_LENGTH, message: `Tên tối đa ${MAX_NAME_LENGTH} ký tự` },
+            { required: true, whitespace: true, message: "Enter a macro name" },
+            { max: MAX_NAME_LENGTH, message: `Maximum ${MAX_NAME_LENGTH} characters` },
           ]}
         >
-          <Input placeholder="VD: Hoàn tiền đã xử lý" maxLength={MAX_NAME_LENGTH} showCount />
+          <Input placeholder="e.g. Refund processed" maxLength={MAX_NAME_LENGTH} showCount />
         </Form.Item>
 
         <Form.Item
-          label="Nội dung"
+          label="Reply content"
           required={actions.length === 0}
           validateStatus={bodyError ? "error" : undefined}
           help={bodyError ?? undefined}
         >
           {variablesError ? (
-            <Alert type="error" showIcon message="Không tải được danh sách biến, hãy thử mở lại." />
+            <Alert type="error" showIcon message="Failed to load variables. Please reopen the dialog." />
           ) : !variablesLoaded ? (
             <div className="flex h-[180px] items-center justify-center rounded-lg border border-white/10">
               <Spin size="small" />
@@ -146,13 +148,13 @@ function MacroEditorDialog({ visibility, macro, teamInboxes, onClose, onSaved }:
         {isShared && (
           <Form.Item
             name="inboxIds"
-            label="Dùng ở team inbox"
-            extra="Để trống thì macro dùng được ở mọi team inbox."
+            label="Available in team inboxes"
+            extra="Leave empty to make this macro available in all team inboxes."
           >
             <Select
               mode="multiple"
               allowClear
-              placeholder="Mọi team inbox"
+              placeholder="All team inboxes"
               optionFilterProp="label"
               options={teamInboxOptions(teamInboxes, macro?.inboxIds)}
             />
@@ -160,10 +162,10 @@ function MacroEditorDialog({ visibility, macro, teamInboxes, onClose, onSaved }:
         )}
 
         <Form.Item
-          label="Action sau khi gửi"
-          extra="Chạy sau khi agent gửi tin có dùng macro. Macro không có nội dung thì action chạy ngay khi chọn."
+          label="Actions after sending"
+          extra="Runs after the agent sends a message using this macro. If there is no reply body, actions run immediately when selected."
           validateStatus={showActionErrors ? "error" : undefined}
-          help={showActionErrors ? "Chọn giá trị cho các action còn trống" : undefined}
+          help={showActionErrors ? "Select values for incomplete actions" : undefined}
         >
           <MacroActionEditor
             value={actions}

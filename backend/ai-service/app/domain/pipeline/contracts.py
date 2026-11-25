@@ -41,6 +41,9 @@ class OpenTask(BaseModel):
     id: UUID
     status: TaskStatus
     summary: str = ""
+    tool_code: str | None = None
+    collected_params: dict[str, Any] = Field(default_factory=dict)
+    missing_params: list[str] = Field(default_factory=list)
 
 
 class RouterExample(BaseModel):
@@ -60,6 +63,8 @@ class RouterInput(BaseModel):
     tool_param_schemas: dict[str, dict[str, Any]] = Field(default_factory=dict)
     tool_tracks: dict[str, str] = Field(default_factory=dict)
     tool_descriptions: dict[str, str] = Field(default_factory=dict)
+    recent_messages: list[ConversationMessage] = Field(default_factory=list)
+    entity_refs: list[dict[str, str]] = Field(default_factory=list)
 
 
 class RoutedTask(BaseModel):

@@ -147,7 +147,7 @@ class WidgetPublicControllerTest {
     void historyIsNotReadFromABlockedOrigin() {
         when(widgetPublicService.isOriginAllowed(CHANNEL_ID, "https://evil.test")).thenReturn(false);
 
-        ResponseEntity<?> response = controller().getWidgetMessages(CHANNEL_ID, "guest-1", null, null, "https://evil.test");
+        ResponseEntity<?> response = controller().getWidgetMessages(CHANNEL_ID, "guest-1", null, null, "https://evil.test", null, null);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
         verify(widgetPublicService, never()).getWidgetMessages(CHANNEL_ID, "guest-1", null, null);

@@ -1,6 +1,6 @@
 import type { TeamInboxItem } from "@/services/conversation.service";
 
-export const ARCHIVED_INBOX_LABEL = "Inbox đã tắt";
+export const ARCHIVED_INBOX_LABEL = "Archived inbox";
 
 export interface TeamInboxOption {
   value: string;

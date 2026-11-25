@@ -5,6 +5,8 @@ import "testing"
 func newTestClient(hub *Hub, guest bool) *Client {
 	client := NewClient(hub, nil, "u", nil)
 	client.guest = guest
+	client.allowedGuestTopic = "conversation:abc"
+	client.guestValid = func() bool { return true }
 	return client
 }
 
@@ -50,6 +52,9 @@ func TestNormalBroadcastReachesGuestsAndStaff(t *testing.T) {
 
 func TestGuestMaySubscribeToExactlyOneConversation(t *testing.T) {
 	guest := newTestClient(NewHub(), true)
+	if guest.subscribeAllowed("conversation:other") {
+		t.Fatal("must reject an unrelated first topic")
+	}
 
 	if !guest.subscribeAllowed("conversation:abc") {
 		t.Fatal("guest must be allowed its own conversation")

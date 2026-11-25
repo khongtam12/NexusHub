@@ -78,14 +78,15 @@ public class WidgetPublicController {
     }
 
     public ResponseEntity<?> receiveWidgetMessage(WidgetMessageRequest request, String origin) {
-        return receiveWidgetMessage(request, origin, null);
+        return receiveWidgetMessage(request, origin, null, null);
     }
 
     @PostMapping("/messages")
     public ResponseEntity<?> receiveWidgetMessage(
             @RequestBody WidgetMessageRequest request,
             @RequestHeader(value = ORIGIN_HEADER, required = false) String origin,
-            @RequestHeader(value = "X-Widget-Visitor-Token", required = false) String visitorTokenHeader) {
+            @RequestHeader(value = "X-Widget-Visitor-Token", required = false) String visitorTokenHeader,
+            @RequestHeader(value = "X-Widget-Session", required = false) UUID session) {
         if (!widgetPublicService.isOriginAllowed(request.getChannelId(), origin)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
         }
@@ -93,8 +94,9 @@ public class WidgetPublicController {
                 && visitorTokenHeader != null && !visitorTokenHeader.isBlank()) {
             request.setVisitorToken(visitorTokenHeader);
         }
+        var access = widgetPublicService.access(request.getChannelId(), origin, request.getGuestId(), request.getVisitorToken(), session);
         try {
-            WidgetMessageResponse response = widgetPublicService.processWidgetMessage(request);
+            WidgetMessageResponse response = widgetPublicService.processWidgetMessage(request, access);
             return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
         } catch (IllegalStateException | IllegalArgumentException e) {
             return publicError(HttpStatus.BAD_REQUEST, "WIDGET_MESSAGE_REJECTED", "The widget message could not be processed.");
@@ -109,18 +111,30 @@ public class WidgetPublicController {
             @PathVariable String guestId,
             @RequestParam(value = "limit", required = false) Integer limit,
             @RequestParam(value = "beforeId", required = false) String beforeId,
-            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin) {
+            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin,
+            @RequestHeader(value = "X-Widget-Visitor-Token", required = false) String visitor,
+            @RequestHeader(value = "X-Widget-Session", required = false) UUID session) {
         if (!widgetPublicService.isOriginAllowed(channelId, origin)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
         }
+        var access = widgetPublicService.access(channelId, origin, guestId, visitor, session);
         try {
-            Object response = widgetPublicService.getWidgetMessages(channelId, guestId, limit, beforeId);
-            return ResponseEntity.ok(response);
+            Object response = widgetPublicService.getWidgetMessages(channelId, access.chatGuest(), limit, beforeId);
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
         } catch (IllegalStateException | IllegalArgumentException e) {
             return publicError(HttpStatus.BAD_REQUEST, "WIDGET_HISTORY_REJECTED", "The widget history request is invalid.");
         } catch (Exception e) {
             return internalError("load widget messages", e);
         }
+    }
+
+    @PostMapping("/socket-ticket/{channelId}/{guestId}")
+    public ResponseEntity<?> socketTicket(@PathVariable String channelId, @PathVariable String guestId,
+            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin,
+            @RequestHeader("X-Widget-Visitor-Token") String visitor,
+            @RequestHeader(value = "X-Widget-Session", required = false) UUID session) {
+        var access = widgetPublicService.access(channelId, origin, guestId, visitor, session);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("ticket", widgetPublicService.socketTicket(channelId, access)));
     }
 
     @PostMapping("/messages/{messageId}/reactions")
@@ -138,12 +152,16 @@ public class WidgetPublicController {
             @PathVariable String messageId,
             @PathVariable String assetId,
             @RequestParam String channelId,
-            @RequestParam String guestId) {
+            @RequestParam String guestId,
+            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin,
+            @RequestHeader("X-Widget-Visitor-Token") String visitor,
+            @RequestHeader(value = "X-Widget-Session", required = false) UUID session) {
+        var access = widgetPublicService.access(channelId, origin, guestId, visitor, session);
         try {
-            WidgetMediaResponse media = widgetPublicService.getKnowledgeMedia(channelId, guestId, messageId, assetId);
+            WidgetMediaResponse media = widgetPublicService.getKnowledgeMedia(channelId, access.chatGuest(), messageId, assetId);
             return ResponseEntity.ok()
                     .contentType(MediaType.parseMediaType(media.contentType()))
-                    .cacheControl(CacheControl.maxAge(5, TimeUnit.MINUTES).cachePrivate())
+                    .cacheControl(CacheControl.noStore())
                     .body(media.bytes());
         } catch (IllegalStateException | IllegalArgumentException e) {
             return publicError(HttpStatus.NOT_FOUND, "WIDGET_MEDIA_NOT_FOUND", "The requested media is unavailable.");
