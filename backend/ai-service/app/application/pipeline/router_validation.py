@@ -67,14 +67,20 @@ def validate_plan(raw: str, data: RouterInput) -> Plan:
             continue
         schema = data.tool_param_schemas.get(step.task)
         if (schema is None or step.task == "NONE"
-                or not any(e.tool_code == step.task and e.bot_version_id == data.bot_version_id for e in data.router_examples)
                 or data.tool_tracks.get(step.task) != step.track):
             raise ValueError("tool not allowed for track")
         seen = set()
         for p in step.params:
             prop = schema.get("properties", {}).get(p.key)
-            if p.key in seen or not prop or prop.get("type") != "string":
+            prop_type = prop.get("type") if isinstance(prop, dict) else None
+            if p.key in seen or not prop or prop_type not in {"string", "integer", "number", "boolean"}:
                 raise ValueError("invalid or duplicate tool param")
+            if prop_type == "integer" and not re.fullmatch(r"-?\d+", p.value):
+                raise ValueError("invalid integer parameter")
+            if prop_type == "number" and not re.fullmatch(r"-?\d+(?:\.\d+)?", p.value):
+                raise ValueError("invalid number parameter")
+            if prop_type == "boolean" and p.value.lower() not in {"true", "false"}:
+                raise ValueError("invalid boolean parameter")
             if prop.get("format") == "email" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", p.value):
                 raise ValueError("invalid email parameter")
             if prop.get("format") == "email" and p.value.casefold() not in data.redacted_text.casefold():

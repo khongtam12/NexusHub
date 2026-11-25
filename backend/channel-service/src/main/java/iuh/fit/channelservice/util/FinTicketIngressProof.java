@@ -37,7 +37,7 @@ public final class FinTicketIngressProof {
         return hmacSha256Base64Url(secret, claim);
     }
 
-    static String hmacSha256Base64Url(String secret, String message) {
+    public static String hmacSha256Base64Url(String secret, String message) {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));

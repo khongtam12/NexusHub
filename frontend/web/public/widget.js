@@ -19,7 +19,15 @@
   let guestId = localStorage.getItem(guestStorageKey) || localStorage.getItem('nexushub_widget_guest_id') || '';
   let visitorToken = localStorage.getItem(tokenStorageKey) || '';
 
-  async function ensureVisitorSession() {
+  let visitorRequest;
+  function ensureVisitorSession() {
+    if (!visitorRequest) {
+      visitorRequest = loadVisitorSession().finally(() => { visitorRequest = null; });
+    }
+    return visitorRequest;
+  }
+
+  async function loadVisitorSession() {
     if (guestId && visitorToken) return;
     try {
       const res = await fetch(`${API_BASE_URL}/public/widget/session/${encodeURIComponent(targetId)}`, {
@@ -65,7 +73,92 @@
   let guestName = externalName || (cmsUser && cmsUser.name) || localStorage.getItem('nexushub_widget_guest_name') || '';
   let guestEmail = externalEmail || (cmsUser && cmsUser.email) || localStorage.getItem('nexushub_widget_guest_email') || '';
 
+  // Separate from display-only identify(). Never copy assertions or sessions into chat messages.
+  const identityUrl = API_BASE_URL + '/public/widget/identity/' + encodeURIComponent(targetId);
+  const revokeKey = 'nexushub_widget_revoke:' + identityUrl;
+  let identityQueue = Promise.resolve();
+  let epoch = 0, activeSession = '', refreshHistory = null, resetPaging = null;
+  const blobUrls = new Set();
+  const resetSignal = 'nexushub_switch:' + identityUrl;
+  const authHeaders = () => ({
+    'X-Widget-Visitor-Token': visitorToken,
+    ...(activeSession ? {'X-Widget-Session': activeSession} : {}),
+  });
+  function clearView() {
+    epoch++;
+    activeSession = '';
+    currentConvId = null;
+    if (ws) {
+      ws.onclose = ws.onmessage = ws.onopen = null;
+      ws.close();
+      ws = null;
+    }
+    clearTimeout(reconnectTimer);
+    clearInterval(pingInterval);
+    replyingTo = null;
+    selectedFilesToUpload = [];
+    resetPaging?.();
+    document.querySelector('#nh-msg-list')?.replaceChildren();
+    for (const id of ['nh-input-field','nh-input-name','nh-input-email']) {
+      const input = document.getElementById(id);
+      if (input) input.value = '';
+    }
+    guestName = guestEmail = '';
+    for (const key of ['nexushub_widget_guest_name','nexushub_widget_guest_email']) localStorage.removeItem(key);
+    document.querySelectorAll('[data-nh-private-overlay]').forEach(el => el.remove());
+    blobUrls.forEach(url => URL.revokeObjectURL(url));
+    blobUrls.clear();
+  }
+  window.addEventListener('storage', e => { if (e.key === resetSignal) clearView(); });
+  function serializeIdentity(operation) {
+    const result = identityQueue.then(operation);
+    identityQueue = result.catch(() => {});
+    return result;
+  }
+
+  async function identityRequest(suffix, body) {
+    const url = new URL(identityUrl + suffix, location.href);
+    if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))) {
+      throw new Error('Widget identity requires HTTPS');
+    }
+    const response = await fetch(url, {
+      method: 'POST', credentials: 'omit', cache: 'no-store', redirect: 'error',
+      headers: { 'Content-Type': 'application/json', 'X-Widget-Visitor-Token': visitorToken },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error('Widget identity request failed (' + response.status + ')');
+    return response;
+  }
+
+  async function logoutCustomer() {
+    clearView();
+    localStorage.setItem(resetSignal, crypto.randomUUID());
+    // Kept in tab storage for revocation after navigation or a temporary network failure.
+    const handle = sessionStorage.getItem(revokeKey);
+    if (!handle) return;
+    await identityRequest('/logout', { guestId, session: handle });
+    sessionStorage.removeItem(revokeKey);
+  }
+
+  async function verifyCustomer(getAssertion) {
+    if (typeof getAssertion !== 'function') throw new Error('Expected a signed assertion provider');
+    await logoutCustomer();
+    await ensureVisitorSession();
+    if (!guestId || !visitorToken) throw new Error('Signed widget visitor session unavailable');
+    const assertion = await getAssertion({ guestId, channelId: targetId });
+    if (typeof assertion !== 'string' || !assertion || assertion.length > 4096) throw new Error('Invalid assertion');
+    const response = await identityRequest('', { guestId, assertion });
+    const { session } = await response.json();
+    if (typeof session !== 'string' || !session) throw new Error('Invalid widget session response');
+    sessionStorage.setItem(revokeKey, session);
+    activeSession = session;
+    epoch++;
+    refreshHistory?.();
+  }
+
   window.NexusHub = function (command, data) {
+    if (command === 'verifyCustomer') return serializeIdentity(() => verifyCustomer(data));
+    if (command === 'logoutCustomer') return serializeIdentity(logoutCustomer);
     if (command === 'identify' && data) {
       const newName = data.name || data.fullName || data.full_name || data.username;
       const newEmail = data.email || data.user_email || data.mail;
@@ -91,7 +184,7 @@
   let replyingTo = null;
   let selectedFilesToUpload = [];
 
-  function initWebSocket(convId) {
+  async function initWebSocket(convId, isReconnect = false) {
     if (!convId) return;
 
     // Nếu đã kết nối đúng phòng thì không tạo kết nối mới
@@ -101,7 +194,7 @@
 
     // Đóng kết nối cũ nếu có trước khi mở kết nối mới
     if (ws) {
-      try { ws.close(); } catch (e) { }
+      try { ws.onclose = ws.onmessage = ws.onopen = null; ws.close(); } catch (e) { }
     }
     if (pingInterval) clearInterval(pingInterval);
     if (reconnectTimer) clearTimeout(reconnectTimer);
@@ -110,9 +203,16 @@
 
     const wsUrl = API_BASE_URL.replace(/^http:/, 'ws:')
       .replace(/^https:/, 'wss:')
-      .replace(/\/api\/v1\/?$/, '') + `/ws/guest?userId=${guestId}`;
-
-    ws = new WebSocket(wsUrl);
+      .replace(/\/api\/v1\/?$/, '') + '/ws/guest';
+    const generation = epoch;
+    try {
+      const r = await fetch(`${API_BASE_URL}/public/widget/socket-ticket/${targetId}/${guestId}`,
+        {method:'POST',headers:authHeaders(),cache:'no-store',redirect:'error'});
+      if (!r.ok) return;
+      const {ticket} = await r.json();
+      if (generation !== epoch || currentConvId !== convId || !ticket) return;
+      ws = new WebSocket(wsUrl, ['nexushub.widget.v1',ticket]);
+    } catch { return; }
 
     ws.onopen = () => {
       console.log('[NexusHub Widget] Đã kết nối Realtime WebSocket');
@@ -123,6 +223,11 @@
         topics: [`conversation:${convId}`]
       }));
 
+      // Nếu là kết nối lại sau khi rớt mạng, đồng bộ lại lịch sử để không sót tin nhắn Bot/Agent
+      if (isReconnect) {
+        refreshHistory?.();
+      }
+
       // Gửi Ping định kỳ giữ connection (Heartbeat)
       pingInterval = setInterval(() => {
         if (ws && ws.readyState === WebSocket.OPEN) {
@@ -132,6 +237,7 @@
     };
 
     ws.onmessage = (event) => {
+      if (generation !== epoch) return;
       try {
         const payload = JSON.parse(event.data);
 
@@ -185,7 +291,7 @@
       // Tự động kết nối lại sau 3 giây
       reconnectTimer = setTimeout(() => {
         if (currentConvId) {
-          initWebSocket(currentConvId);
+          initWebSocket(currentConvId, true);
         }
       }, 3000);
     };
@@ -258,6 +364,7 @@
 
   function openWidgetImage(url) {
     const overlay = document.createElement('div');
+    overlay.dataset.nhPrivateOverlay = '1';
     overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(2,6,23,.92);display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out;';
     const image = document.createElement('img');
     image.src = url;
@@ -349,22 +456,32 @@
       const contentType = media.contentType || media.content_type || 'application/octet-stream';
       if (!assetId) return;
       const mediaUrl = widgetMediaUrl(msgId, assetId);
+      const generation = epoch;
+      const getBlobUrl = async () => {
+        const r = await fetch(mediaUrl,{headers:authHeaders(),cache:'no-store',redirect:'error'});
+        if (!r.ok) throw Error('Media unavailable');
+        const blob = await r.blob();
+        if (generation !== epoch) throw Error('Session changed');
+        const url = URL.createObjectURL(blob);
+        blobUrls.add(url);
+        return url;
+      };
       if (contentType.startsWith('image/')) {
         const button = document.createElement('button');
         button.type = 'button';
         button.style.cssText = 'display:block;width:100%;margin-top:7px;padding:0;border:0;border-radius:10px;overflow:hidden;background:#0f172a;cursor:zoom-in;';
         const image = document.createElement('img');
-        image.src = mediaUrl;
+        getBlobUrl().then(url => { image.src = url; }).catch(() => {});
         image.alt = 'Knowledge source image';
         image.loading = 'lazy';
         image.style.cssText = 'display:block;width:100%;max-height:260px;object-fit:contain;';
         button.appendChild(image);
-        button.addEventListener('click', () => openWidgetImage(mediaUrl));
+        button.addEventListener('click', () => { if (generation === epoch && image.src) openWidgetImage(image.src); });
         msgDiv.appendChild(button);
       } else {
         const link = document.createElement('a');
-        link.href = mediaUrl;
-        link.target = '_blank';
+        link.download = media.label || 'attachment';
+        getBlobUrl().then(url => { link.href = url; }).catch(() => {});
         link.rel = 'noopener noreferrer';
         link.textContent = `📎 ${media.label || 'Source attachment'}`;
         link.style.cssText = 'color:#7dd3fc;text-decoration:underline;font-size:12px;display:block;margin-top:6px;';
@@ -741,6 +858,7 @@
     let isLoadingMore = false;
 
     const loadMessages = async (beforeId = '') => {
+      const generation = epoch;
       if (isLoadingMore) return;
       isLoadingMore = true;
 
@@ -758,12 +876,13 @@
         if (beforeId) {
           url += `&beforeId=${beforeId}`;
         }
-        const res = await fetch(url);
+        const res = await fetch(url,{headers:authHeaders(),cache:'no-store',redirect:'error'});
         if (!res.ok) {
           if (loadingIndicator) loadingIndicator.remove();
           return;
         }
         const result = await res.json();
+        if (generation !== epoch) return;
 
         if (loadingIndicator) {
           loadingIndicator.remove();
@@ -824,10 +943,18 @@
         console.error('Lỗi tải lịch sử tin nhắn:', err);
         if (loadingIndicator) loadingIndicator.remove();
       } finally {
-        isLoadingMore = false;
+        if (generation === epoch) isLoadingMore = false;
       }
     };
 
+    refreshHistory = () => loadMessages();
+    resetPaging = () => {
+      hasMoreMessages = false;
+      nextMessageCursor = '';
+      isLoadingMore = false;
+      replyContainer.style.display = 'none';
+      fileInput.value = '';
+    };
     msgList.onscroll = () => {
       if (msgList.scrollTop <= 5 && hasMoreMessages && !isLoadingMore && nextMessageCursor) {
         loadMessages(nextMessageCursor);
@@ -846,6 +973,7 @@
     closeBtn.onclick = () => { chatBox.style.display = 'none'; };
 
     const sendMessage = async () => {
+      const generation = epoch;
       const inputField = document.getElementById('nh-input-field');
       const text = inputField.value.trim();
       if (!text && selectedFilesToUpload.length === 0) return;
@@ -914,6 +1042,7 @@
         }
       }
 
+      if (generation !== epoch) return;
       selectedFilesToUpload = [];
       fileInput.value = '';
 
@@ -962,11 +1091,12 @@
       replyContainer.style.display = 'none';
       try {
         await ensureVisitorSession();
+        if (generation !== epoch) return;
         messagePayload.guestId = guestId;
         if (visitorToken) {
           messagePayload.visitorToken = visitorToken;
         }
-        const headers = { 'Content-Type': 'application/json' };
+        const headers = { 'Content-Type': 'application/json', ...authHeaders() };
         if (visitorToken) {
           headers['X-Widget-Visitor-Token'] = visitorToken;
         }
@@ -977,6 +1107,7 @@
         });
         if (res.ok) {
           const data = await res.json();
+          if (generation !== epoch) return;
           const realMsgId = data.messageId || data.id;
           if (realMsgId) {
             const tempElem = document.querySelector(`[data-msg-id="${tempId}"]`);

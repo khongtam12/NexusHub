@@ -122,6 +122,7 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
         return
 
     read_verified = False
+    order_grant = None
     try:
         raw_messages = await external_services.list_recent_messages(
             conversation_id,
@@ -132,6 +133,14 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
                          and contact.get("id") == contact_id
                          and verified_message(raw_messages, inbound_message_id, tenant_id_str,
                                               conversation_id, contact_id, turn_raw_text, channel_id))
+        if read_verified and deployment.channel_type == "WEB_WIDGET":
+            for msg in raw_messages:
+                if not isinstance(msg, dict) or msg.get("id") != inbound_message_id:
+                    continue
+                payload = msg.get("payload")
+                external = msg.get("channel_message_id", msg.get("channelMessageId"))
+                if isinstance(payload, dict) and isinstance(payload.get("orderGrant"), str) and isinstance(external, str):
+                    order_grant = (payload["orderGrant"], external)
     except httpx.HTTPError:
         logger.warning(
             "recent conversation history unavailable conversation_id=%s",
@@ -186,6 +195,7 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
             deployment=deployment,
             recent_messages=recent_messages,
             read_verified=read_verified,
+            order_grant=order_grant,
             inbound_message_id=inbound_message_id,
         )
     except Exception as exc:

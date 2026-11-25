@@ -61,7 +61,7 @@ func startServer(t *testing.T, members MemberVerifier) (*httptest.Server, *fakeP
 	hub := realtime.NewHub()
 	go hub.Run()
 	presence := &fakePresence{}
-	NewRealtimeController(router, hub, presence, members)
+	NewRealtimeController(router, hub, presence, members, nil)
 	server := httptest.NewServer(router)
 	t.Cleanup(server.Close)
 	return server, presence

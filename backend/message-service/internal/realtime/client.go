@@ -28,8 +28,10 @@ type Client struct {
 	sessionID string
 	tenantID  string
 
-	guest      bool
-	guestTopic string
+	guest             bool
+	guestTopic        string
+	allowedGuestTopic string
+	guestValid        func() bool
 }
 
 const (
@@ -40,6 +42,7 @@ const (
 )
 
 var upgrader = websocket.Upgrader{
+	Subprotocols: []string{"nexushub.widget.v1"},
 	CheckOrigin: func(r *http.Request) bool {
 		return true
 	},
@@ -56,9 +59,11 @@ func NewClient(hub *Hub, conn *websocket.Conn, userID string, presence PresenceM
 	}
 }
 
-func NewGuestClient(hub *Hub, conn *websocket.Conn, userID string, presence PresenceManager) *Client {
+func NewGuestClient(hub *Hub, conn *websocket.Conn, userID string, presence PresenceManager, topic string, valid func() bool) *Client {
 	client := NewClient(hub, conn, userID, presence)
 	client.guest = true
+	client.allowedGuestTopic = topic
+	client.guestValid = valid
 	return client
 }
 
@@ -71,7 +76,7 @@ func (c *Client) subscribeAllowed(topic string) bool {
 	if !strings.HasPrefix(topic, prefix) || conversationID == "" || strings.Contains(conversationID, ":") {
 		return false
 	}
-	if c.guestTopic != "" && c.guestTopic != topic {
+	if c.allowedGuestTopic != topic || c.guestValid == nil || !c.guestValid() {
 		return false
 	}
 	c.guestTopic = topic
@@ -82,7 +87,7 @@ func (c *Client) typingAllowed(topic string) bool {
 	if !c.guest {
 		return c.hub.isSubscribed(c, topic)
 	}
-	return c.guestTopic != "" && topic == c.guestTopic
+	return c.guestTopic != "" && topic == c.guestTopic && c.guestValid != nil && c.guestValid()
 }
 
 func Upgrade(w http.ResponseWriter, r *http.Request) (*websocket.Conn, error) {
@@ -138,8 +143,12 @@ func (c *Client) ReadPump() {
 				}
 			}
 		case "ping":
+			_ = c.conn.SetReadDeadline(time.Now().Add(pongWait))
 			_ = c.presence.RefreshWsOnline(context.Background(), c.userID)
-			_ = c.conn.WriteMessage(websocket.TextMessage, []byte(`{"type":"pong"}`))
+			select {
+			case c.send <- []byte(`{"type":"pong"}`):
+			default:
+			}
 		case "typing:start":
 			if cmd.Topic != "" && c.typingAllowed(cmd.Topic) {
 				event := map[string]any{
@@ -182,6 +191,9 @@ func (c *Client) WritePump() {
 	for {
 		select {
 		case message, ok := <-c.send:
+			if c.guest && (c.guestValid == nil || !c.guestValid()) {
+				return
+			}
 			_ = c.conn.SetWriteDeadline(time.Now().Add(writeWait))
 			if !ok {
 				_ = c.conn.WriteMessage(websocket.CloseMessage, []byte{})

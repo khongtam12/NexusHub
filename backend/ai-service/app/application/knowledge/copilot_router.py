@@ -15,7 +15,7 @@ ROUTER_TIMEOUT_SECONDS = 20
 
 _DISQUALIFY_TERMS = (
     " và ", " rồi ", " đồng thời ", " sau đó ",
-    "tạo ", "đóng ", "xóa ", "xoá ", "cập nhật", "chuyển ", "giao cho ", "đổi ", "sửa ",
+    "tạo ", "đóng ", "xóa ", "xoá ", "cập nhật", "chuyển ", "đổi ", "sửa ",
     "đã đóng", "đã giải quyết", "đã hoàn tất", "lịch sử", "tất cả", "toàn bộ", "cả workspace",
     "phiếu này", "cuộc trò chuyện này", "hội thoại này", "ai đang phụ trách", "ai phụ trách",
 )

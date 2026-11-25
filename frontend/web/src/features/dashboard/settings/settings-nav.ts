@@ -90,7 +90,12 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
     ],
   },
   { name: "AI & Automation", comingSoon: true },
-  { name: "Integrations", comingSoon: true },
+  {
+    name: "Integrations",
+    items: [
+      { id: "integrations", name: "API & MCP Tools", tabKey: "integrations" },
+    ],
+  },
   {
     name: "Data",
     items: [
