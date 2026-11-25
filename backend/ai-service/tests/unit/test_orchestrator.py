@@ -935,3 +935,197 @@ async def test_vague_help_then_followup_description_bypasses_router_and_sets_sta
     assert "Gửi BEEF01" in recorder.sent_messages[-1]["content"]
     assert "BEEF01" not in str(recorder.spans)
     assert turn_patches[-1].status == TurnStatus.AWAITING_CONFIRM
+
+
+async def test_tenant_tool_missing_params_saves_needs_info_and_merges_followup_turn(monkeypatch):
+    from unittest.mock import AsyncMock
+    from app.application.conversations import tenant_tools
+    from app.domain.conversation.models import Task, TaskStatus, TurnStatus
+    from app.domain.deployment import RuntimeDeploymentContext
+    from app.domain.integrations import (
+        IntegrationAuthType,
+        IntegrationKind,
+        OpenApiExecutionSpec,
+        TenantIntegration,
+        TenantTool,
+        ToolIdentityPolicy,
+    )
+
+    recorder = _Recorder()
+    _patch_conversation_and_contact(monkeypatch, recorder)
+    assemble = pipeline_runner.assembler.run
+    _patch_happy_info_pipeline(monkeypatch, uuid4())
+    monkeypatch.setattr(pipeline_runner.assembler, "run", assemble)
+
+    cfg = _bot_version()
+    dep = RuntimeDeploymentContext(
+        tenant_id=DEMO_TENANT_ID,
+        bot_version_id=cfg.id,
+        mode=DeploymentMode.LIVE,
+        channel_type="WEB_WIDGET",
+        channel_id="widget-main",
+    )
+    integration = TenantIntegration(
+        id=uuid4(),
+        tenant_id=DEMO_TENANT_ID,
+        kind=IntegrationKind.OPENAPI,
+        name="Booking API",
+        base_url="https://api.example.com",
+        auth_type=IntegrationAuthType.NONE,
+        enabled=True,
+    )
+    tool = TenantTool(
+        tenant_id=DEMO_TENANT_ID,
+        integration_id=integration.id,
+        source_kind=IntegrationKind.OPENAPI,
+        code="check_slots",
+        name="Check slots",
+        description="Kiểm tra lịch trống",
+        identity_policy=ToolIdentityPolicy.PUBLIC_READ,
+        router_param_schema={
+            "type": "object",
+            "properties": {
+                "party_size": {"type": "integer"},
+                "booking_date": {"type": "string", "format": "date"},
+            },
+            "required": ["party_size", "booking_date"],
+            "additionalProperties": False,
+        },
+        openapi_spec=OpenApiExecutionSpec(
+            path_template="/slots",
+            path_params=[],
+            query_params=["party_size", "booking_date"],
+        ),
+        enabled=True,
+    )
+    entry = tenant_tools.ActiveTenantTool(integration=integration, tool=tool)
+    monkeypatch.setattr(
+        pipeline_runner.tenant_tools,
+        "load_active_tools",
+        AsyncMock(return_value={"check_slots": entry}),
+    )
+    monkeypatch.setattr(
+        pipeline_runner.tenant_tools,
+        "load_entity_refs",
+        AsyncMock(return_value=[]),
+    )
+    monkeypatch.setattr(
+        pipeline_runner.tenant_tools,
+        "still_authorized",
+        AsyncMock(return_value=True),
+    )
+
+    stored_tasks: dict[str, Task] = {}
+    turn_patches = []
+
+    async def fake_create_task(t: Task):
+        stored_tasks[str(t.id)] = t
+        return t
+
+    async def fake_update_task(tid, ten, patch):
+        existing = stored_tasks.get(str(tid))
+        if existing is not None:
+            updates = patch.model_dump(exclude_unset=True)
+            stored_tasks[str(tid)] = existing.model_copy(update=updates)
+        return stored_tasks.get(str(tid))
+
+    async def fake_list_open_tasks(ten, conv):
+        return [
+            t for t in stored_tasks.values()
+            if t.status not in {TaskStatus.DONE, TaskStatus.FAILED, TaskStatus.CANCELLED, TaskStatus.ESCALATED}
+        ]
+
+    monkeypatch.setattr(pipeline_runner.conversation_state_store, "create_task", fake_create_task)
+    monkeypatch.setattr(pipeline_runner.conversation_state_store, "update_task", fake_update_task)
+    monkeypatch.setattr(pipeline_runner.conversation_state_store, "list_open_tasks", fake_list_open_tasks)
+    monkeypatch.setattr(
+        pipeline_runner.conversation_state_store,
+        "update_turn",
+        AsyncMock(side_effect=lambda tid, ten, patch: turn_patches.append(patch)),
+    )
+
+    # Turn 1: only party_size provided -> clarify -> TaskStatus.NEEDS_INFO & TurnStatus.AWAITING_INFO
+    lookup_calls: list[dict] = []
+
+    async def fake_lookup(active_entry, **kwargs):
+        lookup_calls.append(dict(kwargs.get("params") or {}))
+        if "booking_date" not in (kwargs.get("params") or {}):
+            return "clarify", "Bạn muốn kiểm tra lịch trống vào ngày nào ạ?", False
+        return "ok", "Ngày 2026-12-01 còn trống cho 4 người lúc 19:00.", False
+
+    monkeypatch.setattr(pipeline_runner.tenant_tools, "lookup", fake_lookup)
+
+    async def route_turn1(_data):
+        return RouteResult(
+            tasks=[
+                RoutedTask(
+                    id="t1",
+                    track=Track.READ,
+                    task="check_slots",
+                    query="Kiểm tra lịch trống 4 người",
+                    params={"party_size": "4"},
+                    missing_params=["booking_date"],
+                    confidence=0.8,
+                )
+            ],
+            signals=Signals(sentiment=0.0, urgency=Urgency.LOW),
+        )
+
+    monkeypatch.setattr(pipeline_runner.router, "route", route_turn1)
+    await pipeline_runner.run_pipeline(
+        uuid4(),
+        DEMO_TENANT_ID,
+        cfg,
+        "conv-1",
+        "contact-1",
+        "Còn chỗ cho 4 người không?",
+        deployment=dep,
+    )
+
+    assert len(stored_tasks) == 1
+    open_task = next(iter(stored_tasks.values()))
+    assert open_task.status == TaskStatus.NEEDS_INFO
+    assert open_task.params == {"party_size": "4"}
+    assert turn_patches[-1].status == TurnStatus.AWAITING_INFO
+    assert "ngày nào" in recorder.sent_messages[-1]["content"].lower()
+
+    # Turn 2: customer only supplies booking_date; router returns a fresh id "t2" with only new param
+    seen_router_open_tasks = []
+
+    async def route_turn2(data):
+        seen_router_open_tasks.extend(data.open_tasks)
+        return RouteResult(
+            tasks=[
+                RoutedTask(
+                    id="t2",
+                    track=Track.READ,
+                    task="check_slots",
+                    query="Kiểm tra lịch trống ngày 2026-12-01",
+                    params={"booking_date": "2026-12-01"},
+                    missing_params=[],
+                    confidence=0.9,
+                )
+            ],
+            signals=Signals(sentiment=0.0, urgency=Urgency.LOW),
+        )
+
+    monkeypatch.setattr(pipeline_runner.router, "route", route_turn2)
+    await pipeline_runner.run_pipeline(
+        uuid4(),
+        DEMO_TENANT_ID,
+        cfg,
+        "conv-1",
+        "contact-1",
+        "Ngày 2026-12-01 nhé",
+        deployment=dep,
+    )
+
+    assert len(seen_router_open_tasks) == 1
+    assert seen_router_open_tasks[0].tool_code == "check_slots"
+    assert seen_router_open_tasks[0].collected_params == {"party_size": "4"}
+    assert seen_router_open_tasks[0].missing_params == ["booking_date"]
+    assert lookup_calls[-1] == {"party_size": "4", "booking_date": "2026-12-01"}
+    assert len(stored_tasks) == 1
+    assert stored_tasks[str(open_task.id)].status == TaskStatus.DONE
+    assert turn_patches[-1].status == TurnStatus.DONE
+    assert "19:00" in recorder.sent_messages[-1]["content"]

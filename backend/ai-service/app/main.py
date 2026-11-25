@@ -21,7 +21,7 @@ from pymongo.errors import PyMongoError
 from app.infrastructure.llm.errors import LLMProviderUnavailable
 from app.infrastructure.http.plan_entitlements import PlanEntitlementsUnavailable, require_feature
 
-from app.api.routers import admin_ai_evaluation, context_reconstruction, deployment, handoff, health, internal_jobs, knowledge_ai, knowledge_generations, policy_versions, prompt_versions, quality, release, test_lab
+from app.api.routers import admin_ai_evaluation, context_reconstruction, deployment, handoff, health, integrations, internal_jobs, knowledge_ai, knowledge_generations, policy_versions, prompt_versions, quality, release, test_lab
 from app.bootstrap.lifespan import lifespan
 
 app = FastAPI(title="ai-service", version="0.1.0", lifespan=lifespan)
@@ -215,6 +215,7 @@ app.include_router(deployment.router)
 app.include_router(quality.router)
 app.include_router(release.router)
 app.include_router(handoff.router)
+app.include_router(integrations.router)
 
 
 if __name__ == "__main__":

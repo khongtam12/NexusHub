@@ -3,6 +3,7 @@ package iuh.fit.channelservice.service;
 import iuh.fit.channelservice.util.FinTicketIngressProof;
 import iuh.fit.channelservice.util.WidgetOriginPolicy;
 import iuh.fit.channelservice.util.WidgetVisitorToken;
+import iuh.fit.channelservice.util.WidgetVisitorToken.IssuedSession;
 import iuh.fit.channelservice.client.ContactClient;
 import iuh.fit.channelservice.client.ConversationClient;
 import iuh.fit.channelservice.client.MessageClient;
@@ -20,14 +21,18 @@ import iuh.fit.channelservice.client.WorkspaceClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.server.ResponseStatusException;
 
 import static java.util.UUID.randomUUID;
 
@@ -46,6 +51,18 @@ public class WidgetPublicService {
         private final StorageClient storageClient;
         private final KnowledgeClient knowledgeClient;
         private final TenantStatusGuard tenantStatusGuard;
+        private final WidgetOrderIdentity identities;
+
+        public WidgetOrderIdentity.Access access(String channel, String origin, String guest, String token,
+                        UUID session) {
+                return identities.access(activeIdentityTenant(channel, origin), channel, guest, token, session);
+        }
+
+        public String socketTicket(String channelId, WidgetOrderIdentity.Access access) {
+                var channel = findChannelByIdentifier(channelId);
+                return identities.saveGrant("ws", access, channel.getTenantId(), channelId,
+                                resolveWidgetConversation(channel, access.chatGuest()), "", "", 30);
+        }
 
         @Value("${fin.ticket.ingress.secret:${FIN_TICKET_INGRESS_SECRET:}}")
         private String finTicketIngressSecret = "";
@@ -61,10 +78,18 @@ public class WidgetPublicService {
                 this.widgetVisitorTokenSecret = widgetVisitorTokenSecret;
         }
 
-        public WidgetVisitorToken.IssuedSession createVisitorSession(String channelId) {
+        public IssuedSession createVisitorSession(String channelId) {
                 TenantChannel channel = findChannelByIdentifier(channelId);
                 assertChannelAvailable(channel);
                 return WidgetVisitorToken.issue(widgetVisitorTokenSecret, channel.getId());
+        }
+
+        public String activeIdentityTenant(String channelId, String origin) {
+                TenantChannel channel = findChannelByIdentifier(channelId);
+                assertChannelAvailable(channel);
+                if (!WidgetOriginPolicy.isAllowed(channel.getConfig(), origin))
+                        throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+                return channel.getTenantId();
         }
 
         private TenantChannel findChannelByIdentifier(String identifier) {
@@ -100,6 +125,11 @@ public class WidgetPublicService {
         }
 
         public WidgetMessageResponse processWidgetMessage(WidgetMessageRequest request) {
+                return processWidgetMessage(request, null);
+        }
+
+        public WidgetMessageResponse processWidgetMessage(WidgetMessageRequest request,
+                        WidgetOrderIdentity.Access access) {
                 TenantChannel channel = findChannelByIdentifier(request.getChannelId());
                 assertChannelAvailable(channel);
                 Instant acceptedAt = Instant.now();
@@ -110,7 +140,7 @@ public class WidgetPublicService {
 
                 CreateGuestContactRequest contactReq = CreateGuestContactRequest.builder()
                                 .tenantId(channel.getTenantId())
-                                .guestId(request.getGuestId())
+                                .guestId(access == null ? request.getGuestId() : access.chatGuest())
                                 .name(guestName)
                                 .channelType(channel.getChannelType().name())
                                 .build();
@@ -120,11 +150,11 @@ public class WidgetPublicService {
                                 contactId,
                                 channel.getChannelType().name(),
                                 channel.getTenantId(),
-                                channel.getId()
-                );
+                                channel.getId());
 
                 String clientMessageId = request.getClientMessageId() != null && !request.getClientMessageId().isBlank()
-                                ? request.getClientMessageId() : randomUUID().toString();
+                                ? request.getClientMessageId()
+                                : randomUUID().toString();
                 String channelMessageId = "widget:" + channel.getId() + ":" + clientMessageId;
                 Map<String, Object> payload = new HashMap<>();
                 payload.put("source", "web_widget");
@@ -141,6 +171,11 @@ public class WidgetPublicService {
                                         request.getContent());
                         if (proof != null) {
                                 payload.put("finTicketProof", proof);
+                                if (access != null && !access.sessionKey().isEmpty()) {
+                                        payload.put("orderGrant", identities.saveGrant("order", access,
+                                                        channel.getTenantId(), channel.getId(), conversationId,
+                                                        contactId, channelMessageId, 180));
+                                }
                         }
                 }
                 SaveMessageRequest msgReq = SaveMessageRequest.builder()
@@ -199,7 +234,8 @@ public class WidgetPublicService {
                                 channel.getTenantId(),
                                 channelId);
 
-                Map<String, Object> msgRes = messageClient.getConversationMessagesByContact(conversationId, limit, beforeId);
+                Map<String, Object> msgRes = messageClient.getConversationMessagesByContact(conversationId, limit,
+                                beforeId);
                 Map<String, Object> responseMap = new HashMap<>();
                 if (msgRes != null) {
                         responseMap.putAll(msgRes);
@@ -208,7 +244,8 @@ public class WidgetPublicService {
                 return responseMap;
         }
 
-        public WidgetMediaResponse getKnowledgeMedia(String channelId, String guestId, String messageId, String assetId) {
+        public WidgetMediaResponse getKnowledgeMedia(String channelId, String guestId, String messageId,
+                        String assetId) {
                 TenantChannel channel = findChannelByIdentifier(channelId);
                 assertChannelAvailable(channel);
                 String conversationId = resolveWidgetConversation(channel, guestId);
@@ -229,7 +266,8 @@ public class WidgetPublicService {
                 }
                 MediaType contentType = response.getHeaders().getContentType();
                 return new WidgetMediaResponse(bytes,
-                                contentType != null ? contentType.toString() : MediaType.APPLICATION_OCTET_STREAM_VALUE);
+                                contentType != null ? contentType.toString()
+                                                : MediaType.APPLICATION_OCTET_STREAM_VALUE);
         }
 
         private String resolveWidgetConversation(TenantChannel channel, String guestId) {
@@ -243,15 +281,18 @@ public class WidgetPublicService {
 
         @SuppressWarnings("unchecked")
         private static Map<String, Object> unwrapData(Map<String, Object> response) {
-                if (response == null) return Map.of();
+                if (response == null)
+                        return Map.of();
                 Object data = response.get("data");
                 return data instanceof Map<?, ?> map ? (Map<String, Object>) map : response;
         }
 
         private static boolean containsKnowledgeAsset(Object rawPayload, String assetId) {
-                if (!(rawPayload instanceof Map<?, ?> payload)) return false;
+                if (!(rawPayload instanceof Map<?, ?> payload))
+                        return false;
                 Object rawMedia = payload.get("knowledgeMedia");
-                if (!(rawMedia instanceof List<?> media)) return false;
+                if (!(rawMedia instanceof List<?> media))
+                        return false;
                 return media.stream().anyMatch(item -> item instanceof Map<?, ?> map
                                 && assetId.equals(stringValue(map.get("assetId"))));
         }

@@ -56,9 +56,19 @@ async def _list_my_assigned_tickets(ctx: ToolContext) -> ToolExecutionResult:
             suggestion="Hiện chưa tra cứu được danh sách phiếu. Vui lòng thử lại.",
         )
 
-    data = response.json()
-    total_count = int(data.get("totalCount") or 0)
-    items = data.get("items") or []
+    try:
+        data = response.json()
+        total_count = data["totalCount"]
+        items = data["items"]
+        if (type(total_count) is not int or not isinstance(items, list)
+                or total_count < len(items) or bool(total_count) != bool(items)
+                or any(not isinstance(t, dict) or not all(isinstance(t.get(k), str)
+                       for k in ("title", "status", "priority")) or not isinstance(t.get("number"), (int, str))
+                       for t in items)):
+            raise ValueError("Invalid ticket list")
+    except (KeyError, ValueError, TypeError):
+        return ToolExecutionResult(tool=tool_name, confident=False,
+                                   suggestion="Hiện chưa tra cứu được danh sách phiếu. Vui lòng thử lại.")
     if total_count == 0:
         return ToolExecutionResult(
             tool=tool_name,

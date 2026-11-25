@@ -485,6 +485,8 @@ services:
     container_name: nexushub-ai-service
     restart: always
     mem_limit: ${AI_SERVICE_MEMORY_LIMIT:-1g}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     dns:
       - ${DOCKER_DNS_PRIMARY:-1.1.1.1}
       - ${DOCKER_DNS_SECONDARY:-8.8.8.8}
@@ -497,6 +499,9 @@ services:
       FIN_TICKET_WRITE_SECRET: ${FIN_TICKET_WRITE_SECRET:-}
       FIN_TICKET_INGRESS_SECRET: ${FIN_TICKET_INGRESS_SECRET:-}
       FIN_TICKET_READ_SECRET: ${FIN_TICKET_READ_SECRET:-}
+      INTEGRATION_MASTER_KEY: ${INTEGRATION_MASTER_KEY:-}
+      INTEGRATION_ALLOW_LOCALHOST_DEV: "${INTEGRATION_ALLOW_LOCALHOST_DEV:-false}"
+      INTEGRATION_MAX_ACTIVE_TOOLS_PER_TENANT: ${INTEGRATION_MAX_ACTIVE_TOOLS_PER_TENANT:-10}
       REDIS_ADDR: ${DOCKER_REDIS_ADDR:-redis:6379}
       CONTACT_SERVICE_BASE_URL: http://contact-service:8089
       CONVERSATION_SERVICE_BASE_URL: http://conversation-service:8086

@@ -101,6 +101,8 @@ services:
   # a second file-watcher process and root-owned __pycache__ files on Windows.
   ai-service:
     command: uvicorn app.main:app --host 0.0.0.0 --port 8090
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       PYTHONDONTWRITEBYTECODE: "1"
     develop:

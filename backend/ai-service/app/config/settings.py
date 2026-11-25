@@ -251,5 +251,15 @@ class Settings(BaseSettings):
 
     bypass_verification: bool = Field(default=False, validation_alias="BYPASS_VERIFICATION")
 
+    integration_master_key: SecretStr = Field(
+        default=SecretStr(""), validation_alias="INTEGRATION_MASTER_KEY"
+    )
+    integration_allow_localhost_dev: bool = Field(
+        default=False, validation_alias="INTEGRATION_ALLOW_LOCALHOST_DEV"
+    )
+    integration_max_active_tools_per_tenant: int = Field(
+        default=10, ge=1, le=50, validation_alias="INTEGRATION_MAX_ACTIVE_TOOLS_PER_TENANT"
+    )
+
 
 settings = Settings()

@@ -73,6 +73,13 @@ function isTelegramBrandSyncResult(value: unknown): value is TelegramBrandSyncRe
   return !!value && typeof value === "object" && Array.isArray((value as TelegramBrandSyncResult).errors);
 }
 
+export interface WidgetIdentityKeyStatus {
+  enabled: boolean;
+  keyHint: string | null;
+  rotatedAt: string | null;
+  signingKey?: string | null;
+}
+
 export interface ChannelResponse {
   id: string;
   tenantId: string;
@@ -271,6 +278,19 @@ export class ChannelService {
     smtpStartTlsEnabled?: boolean;
   }): Promise<void> {
     await apiClient.post("/mailboxes/imap/connect", payload);
+  }
+  async getWidgetIdentityKey(channelId: string): Promise<WidgetIdentityKeyStatus> {
+    const response = await apiClient.get<WidgetIdentityKeyStatus>(`/channels/${channelId}/widget-identity`);
+    return response.data;
+  }
+
+  async rotateWidgetIdentityKey(channelId: string): Promise<WidgetIdentityKeyStatus> {
+    const response = await apiClient.post<WidgetIdentityKeyStatus>(`/channels/${channelId}/widget-identity/rotate`);
+    return response.data;
+  }
+
+  async revokeWidgetIdentityKey(channelId: string): Promise<void> {
+    await apiClient.delete(`/channels/${channelId}/widget-identity`);
   }
 }
 

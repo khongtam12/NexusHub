@@ -65,11 +65,11 @@ function TicketTypeDialog({ ticketType, onClose, onSaved }: TicketTypeModalProps
       const saved = ticketType
         ? await ticketService.updateType(ticketType.id, payload)
         : await ticketService.createType(payload);
-      toast.success(ticketType ? "Đã cập nhật loại ticket" : "Đã tạo loại ticket");
+      toast.success(ticketType ? "Ticket type updated" : "Ticket type created");
       onSaved(saved);
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 403)) {
-        toast.error(err instanceof ApiError && err.message ? err.message : "Không lưu được loại ticket");
+        toast.error(err instanceof ApiError && err.message ? err.message : "Failed to save ticket type");
       }
     } finally {
       setSubmitting(false);
@@ -78,13 +78,14 @@ function TicketTypeDialog({ ticketType, onClose, onSaved }: TicketTypeModalProps
 
   return (
     <Modal
-      title={ticketType ? "Sửa loại ticket" : "Tạo loại ticket"}
+      title={ticketType ? "Edit ticket type" : "New ticket type"}
       open
       onCancel={onClose}
       onOk={() => form.submit()}
-      okText={ticketType ? "Lưu" : "Tạo"}
-      cancelText="Huỷ"
+      okText={ticketType ? "Save" : "Create"}
+      cancelText="Cancel"
       confirmLoading={submitting}
+      okButtonProps={{ className: "!bg-indigo-600 hover:!bg-indigo-500 !border-none !text-white" }}
       width={720}
       mask={{ closable: false }}
     >
@@ -107,31 +108,31 @@ function TicketTypeDialog({ ticketType, onClose, onSaved }: TicketTypeModalProps
             name="icon"
             label="Icon"
             className="w-[110px]"
-            rules={[{ max: TICKET_LIMITS.typeIcon, message: "Icon quá dài" }]}
+            rules={[{ max: TICKET_LIMITS.typeIcon, message: "Icon is too long" }]}
           >
             <Input maxLength={TICKET_LIMITS.typeIcon} className="text-center" aria-label="Icon" />
           </Form.Item>
           <Form.Item
             name="name"
-            label="Tên"
+            label="Name"
             className="flex-1"
             rules={[
-              { required: true, whitespace: true, message: "Nhập tên loại ticket" },
-              { max: TICKET_LIMITS.typeName, message: `Tên tối đa ${TICKET_LIMITS.typeName} ký tự` },
+              { required: true, whitespace: true, message: "Enter a ticket type name" },
+              { max: TICKET_LIMITS.typeName, message: `Maximum ${TICKET_LIMITS.typeName} characters` },
             ]}
           >
-            <Input placeholder="VD: Hoàn tiền" maxLength={TICKET_LIMITS.typeName} showCount />
+            <Input placeholder="e.g. Refund request" maxLength={TICKET_LIMITS.typeName} showCount />
           </Form.Item>
         </div>
 
-        <div className="-mt-3 mb-4 flex flex-wrap gap-1" role="group" aria-label="Icon gợi ý">
+        <div className="-mt-3 mb-4 flex flex-wrap gap-1" role="group" aria-label="Preset icons">
           {TICKET_ICON_PRESETS.map((preset) => (
             <button
               key={preset}
               type="button"
               onClick={() => form.setFieldValue("icon", preset)}
-              className={`h-8 w-8 rounded-md text-base hover:bg-slate-700 ${icon === preset ? "bg-slate-700 ring-1 ring-sky-500" : ""}`}
-              aria-label={`Chọn icon ${preset}`}
+              className={`h-8 w-8 rounded-md text-base hover:bg-slate-700 cursor-pointer ${icon === preset ? "bg-slate-700 ring-1 ring-indigo-500" : ""}`}
+              aria-label={`Select icon ${preset}`}
             >
               {preset}
             </button>
@@ -140,26 +141,26 @@ function TicketTypeDialog({ ticketType, onClose, onSaved }: TicketTypeModalProps
 
         <Form.Item
           name="description"
-          label="Mô tả"
-          rules={[{ max: TICKET_LIMITS.typeDescription, message: `Mô tả tối đa ${TICKET_LIMITS.typeDescription} ký tự` }]}
+          label="Description"
+          rules={[{ max: TICKET_LIMITS.typeDescription, message: `Maximum ${TICKET_LIMITS.typeDescription} characters` }]}
         >
           <Input.TextArea
             rows={2}
             maxLength={TICKET_LIMITS.typeDescription}
             showCount
-            placeholder="Khi nào dùng loại ticket này"
+            placeholder="When should agents use this ticket type?"
           />
         </Form.Item>
 
-        <Form.Item label="Trường tuỳ chỉnh" extra="Agent điền khi tạo ticket; trường bắt buộc phải điền mới tạo được ticket.">
+        <Form.Item label="Custom fields" extra="Agents fill these when creating a ticket; required fields must be completed.">
           <TicketFieldsEditor />
         </Form.Item>
 
         <Form.Item
           name="active"
-          label="Bật"
+          label="Active"
           valuePropName="checked"
-          extra="Loại bị tắt không chọn được khi tạo ticket mới; ticket cũ vẫn giữ loại này."
+          extra="Inactive types cannot be selected for new tickets; existing tickets keep their type."
         >
           <Switch />
         </Form.Item>
@@ -168,7 +169,7 @@ function TicketTypeDialog({ ticketType, onClose, onSaved }: TicketTypeModalProps
           <Alert
             type="info"
             showIcon
-            message="Xoá trường không làm mất giá trị đã nhập ở ticket cũ; giá trị chỉ không còn hiển thị."
+            message="Removing a field does not delete values saved on existing tickets; they are simply hidden."
           />
         )}
       </Form>

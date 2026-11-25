@@ -190,5 +190,36 @@ async def list_open_tasks(tenant_id: UUID, conversation_id: str, limit: int = 50
     return [task_from_document(document) async for document in cursor]
 
 
+async def list_recent_entity_refs(
+    tenant_id: UUID | str,
+    conversation_id: str,
+    limit: int = 25,
+) -> list[dict[str, str]]:
+    if not conversation_id:
+        return []
+    cursor = _tasks.find(
+        {
+            "tenant_id": str(tenant_id),
+            "conversation_id": conversation_id,
+            "result.entity_refs": {"$exists": True, "$ne": []},
+        },
+        {"result.entity_refs": 1},
+    ).sort("updated_at", DESCENDING).limit(10)
+    docs = [doc async for doc in cursor]
+    by_id: dict[str, dict[str, str]] = {}
+    # Iterate oldest-to-newest among recent tasks so newer labels win.
+    for doc in reversed(docs):
+        raw_refs = ((doc.get("result") or {}).get("entity_refs")) if isinstance(doc, dict) else None
+        if not isinstance(raw_refs, list):
+            continue
+        for item in raw_refs:
+            if isinstance(item, dict) and item.get("id") and item.get("label"):
+                item_id = str(item["id"]).strip()[:128]
+                item_label = str(item["label"]).strip()[:140]
+                if item_id and item_label:
+                    by_id[item_id] = {"label": item_label, "id": item_id}
+    return list(by_id.values())[-limit:]
+
+
 async def close() -> None:
     await _client.close()

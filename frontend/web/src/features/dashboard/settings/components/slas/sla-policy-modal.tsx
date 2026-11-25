@@ -19,20 +19,20 @@ type TargetKey = "firstResponseMinutes" | "nextResponseMinutes" | "resolutionMin
 const TARGETS: Array<{ key: TargetKey; label: string; description: string; defaultMinutes: number }> = [
   {
     key: "firstResponseMinutes",
-    label: "Phản hồi lần đầu (FRT)",
-    description: "Từ khi hội thoại cần người xử lý tới khi agent trả lời tin đầu tiên.",
+    label: "First response time (FRT)",
+    description: "Time from when a conversation first needs an agent until the first reply.",
     defaultMinutes: 60,
   },
   {
     key: "nextResponseMinutes",
-    label: "Phản hồi các lần sau (NRT)",
-    description: "Từ khi khách nhắn tiếp tới khi agent trả lời.",
+    label: "Next response time (NRT)",
+    description: "Time from each follow-up customer message until an agent replies.",
     defaultMinutes: 60,
   },
   {
     key: "resolutionMinutes",
-    label: "Thời gian xử lý (TTR)",
-    description: "Từ khi hội thoại cần người xử lý (hoặc mở lại) tới khi được đóng.",
+    label: "Time to resolution (TTR)",
+    description: "Time from when a conversation needs an agent (or reopens) until it is resolved.",
     defaultMinutes: 24 * 60,
   },
 ];
@@ -115,11 +115,11 @@ function SlaPolicyDialog({ policy, policies, teamInboxes, onClose, onSaved }: Sl
     try {
       setSubmitting(true);
       const saved = policy ? await slaService.updatePolicy(policy.id, payload) : await slaService.createPolicy(payload);
-      toast.success(policy ? "Đã cập nhật SLA policy" : "Đã tạo SLA policy");
+      toast.success(policy ? "SLA policy updated" : "SLA policy created");
       onSaved(saved);
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 403)) {
-        toast.error(err instanceof ApiError && err.message ? err.message : "Không lưu được SLA policy");
+        toast.error(err instanceof ApiError && err.message ? err.message : "Failed to save SLA policy");
       }
     } finally {
       setSubmitting(false);
@@ -128,13 +128,14 @@ function SlaPolicyDialog({ policy, policies, teamInboxes, onClose, onSaved }: Sl
 
   return (
     <Modal
-      title={policy ? "Sửa SLA policy" : "Tạo SLA policy"}
+      title={policy ? "Edit SLA policy" : "New SLA policy"}
       open
       onCancel={onClose}
       onOk={() => form.submit()}
-      okText={policy ? "Lưu" : "Tạo"}
-      cancelText="Huỷ"
+      okText={policy ? "Save" : "Create"}
+      cancelText="Cancel"
       confirmLoading={submitting}
+      okButtonProps={{ className: "!bg-indigo-600 hover:!bg-indigo-500 !border-none !text-white" }}
       width={640}
       mask={{ closable: false }}
     >
@@ -144,7 +145,6 @@ function SlaPolicyDialog({ policy, policies, teamInboxes, onClose, onSaved }: Sl
         requiredMark={false}
         className="pt-2"
         onFinish={handleSubmit}
-        // Form lỗi ở trường khác thì vẫn hiện lỗi mục tiêu, để người dùng thấy hết lỗi một lần.
         onFinishFailed={() => setShowTargetErrors(true)}
         initialValues={{
           name: policy?.name ?? "",
@@ -156,20 +156,20 @@ function SlaPolicyDialog({ policy, policies, teamInboxes, onClose, onSaved }: Sl
       >
         <Form.Item
           name="name"
-          label="Tên"
+          label="Name"
           rules={[
-            { required: true, whitespace: true, message: "Nhập tên policy" },
-            { max: MAX_NAME_LENGTH, message: `Tên tối đa ${MAX_NAME_LENGTH} ký tự` },
+            { required: true, whitespace: true, message: "Enter a policy name" },
+            { max: MAX_NAME_LENGTH, message: `Maximum ${MAX_NAME_LENGTH} characters` },
           ]}
         >
-          <Input placeholder="VD: Hỗ trợ tiêu chuẩn" maxLength={MAX_NAME_LENGTH} showCount />
+          <Input placeholder="e.g. Standard support" maxLength={MAX_NAME_LENGTH} showCount />
         </Form.Item>
 
-        <Form.Item name="scope" label="Áp dụng cho">
+        <Form.Item name="scope" label="Applies to">
           <Radio.Group
             options={[
-              { value: "default", label: "Mặc định của workspace" },
-              { value: "inboxes", label: "Team inbox cụ thể" },
+              { value: "default", label: "Workspace default" },
+              { value: "inboxes", label: "Specific team inboxes" },
             ]}
           />
         </Form.Item>
@@ -181,8 +181,8 @@ function SlaPolicyDialog({ policy, policies, teamInboxes, onClose, onSaved }: Sl
             showIcon
             message={
               currentDefault
-                ? `Áp dụng cho team inbox không có policy riêng. Policy "${currentDefault.name}" sẽ không còn là mặc định.`
-                : "Áp dụng cho team inbox không có policy riêng."
+                ? `Applies to team inboxes without a dedicated policy. "${currentDefault.name}" will no longer be the default.`
+                : "Applies to team inboxes without a dedicated policy."
             }
           />
         )}
@@ -190,19 +190,19 @@ function SlaPolicyDialog({ policy, policies, teamInboxes, onClose, onSaved }: Sl
         {scope === "inboxes" && (
           <Form.Item
             name="inboxIds"
-            label="Team inbox"
-            rules={[{ required: true, type: "array", min: 1, message: "Chọn ít nhất một team inbox" }]}
-            extra="Mỗi team inbox chỉ thuộc một policy."
+            label="Team inboxes"
+            rules={[{ required: true, type: "array", min: 1, message: "Select at least one team inbox" }]}
+            extra="Each team inbox can belong to only one policy."
           >
             <Select
               mode="multiple"
-              placeholder="Chọn team inbox"
+              placeholder="Select team inboxes"
               optionFilterProp="label"
               options={teamInboxOptions(teamInboxes, policy?.inboxIds).map((option) => {
                 const owner = takenBy.get(option.value);
                 return {
                   ...option,
-                  label: owner ? `${option.label} (thuộc "${owner}")` : option.label,
+                  label: owner ? `${option.label} (assigned to "${owner}")` : option.label,
                   disabled: !!owner,
                 };
               })}
@@ -211,14 +211,14 @@ function SlaPolicyDialog({ policy, policies, teamInboxes, onClose, onSaved }: Sl
         )}
 
         <Form.Item
-          label="Mục tiêu"
+          label="Targets"
           required
           validateStatus={showTargetErrors ? "error" : undefined}
           help={
             showTargetErrors
               ? noTargets
-                ? "Bật ít nhất một mục tiêu"
-                : "Thời lượng phải là số nguyên dương, tối đa 365 ngày"
+                ? "Enable at least one target"
+                : "Duration must be a positive integer, up to 365 days"
               : undefined
           }
         >
@@ -238,13 +238,13 @@ function SlaPolicyDialog({ policy, policies, teamInboxes, onClose, onSaved }: Sl
 
         <Form.Item
           name="businessHoursOnly"
-          label="Chỉ tính trong giờ làm việc"
+          label="Business hours only"
           valuePropName="checked"
           extra={
             <span>
-              Dùng office hours của team inbox của hội thoại; inbox chưa bật office hours thì tính 24/7.{" "}
+              Uses the conversation&apos;s team inbox office hours; inboxes without office hours count 24/7.{" "}
               <Link href="/dashboard/settings?tab=hours" className="text-sky-400">
-                Cấu hình office hours
+                Configure office hours
               </Link>
             </span>
           }
@@ -252,7 +252,7 @@ function SlaPolicyDialog({ policy, policies, teamInboxes, onClose, onSaved }: Sl
           <Switch />
         </Form.Item>
 
-        <Form.Item name="active" label="Bật" valuePropName="checked" extra="Policy tắt không được gắn cho hội thoại mới.">
+        <Form.Item name="active" label="Active" valuePropName="checked" extra="Inactive policies are not applied to new conversations.">
           <Switch />
         </Form.Item>
 
@@ -260,7 +260,7 @@ function SlaPolicyDialog({ policy, policies, teamInboxes, onClose, onSaved }: Sl
           <Alert
             type="warning"
             showIcon
-            message="Thay đổi chỉ áp dụng cho hội thoại được gắn SLA từ bây giờ; hội thoại đang chạy giữ mục tiêu cũ."
+            message="Changes only apply to conversations assigned an SLA from now on; active conversations keep their existing targets."
           />
         )}
       </Form>
