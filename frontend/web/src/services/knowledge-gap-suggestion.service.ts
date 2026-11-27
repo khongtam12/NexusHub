@@ -12,6 +12,7 @@ export interface GapSuggestionResponse {
   promotedContentId?: string | null;
   detectedAt: string;
   questionCount: number;
+  askedSinceDismissed?: number;
   lastSeenAt?: string | null;
   conversationIds: string[];
 }

@@ -453,6 +453,11 @@ export function GapSuggestionsPage() {
                       {item.questionCount} question{item.questionCount === 1 ? "" : "s"}
                     </Tag>
                     <Tag>{item.status}</Tag>
+                    {item.status === "DISMISSED" && (item.askedSinceDismissed ?? 0) > 0 && (
+                      <Tag color="orange">
+                        Asked {item.askedSinceDismissed} time{item.askedSinceDismissed === 1 ? "" : "s"} since dismissed
+                      </Tag>
+                    )}
                   </div>
                 }
                 description={renderDetails(item)}
