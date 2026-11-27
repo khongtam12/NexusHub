@@ -51,6 +51,31 @@ public interface TeamInboxRepository extends JpaRepository<TeamInbox, String> {
             "GROUP BY t.id, t.name")
     List<TenantInboxResponse> findByMemberIdAndIsArchivedFalse(@Param("memberId") String memberId);
 
+    @Query("SELECT new iuh.fit.conversationservice.dto.response.TenantInboxResponse(" +
+            "  t.id, " +
+            "  t.name, " +
+            "  COALESCE(SUM(c.unreadCount), 0L) " +
+            ") " +
+            "FROM TeamInbox t " +
+            "LEFT JOIN Conversation c ON c.inbox = t " +
+            "WHERE t.tenantId = :tenantId AND t.isArchived = false " +
+            "GROUP BY t.id, t.name " +
+            "ORDER BY t.name ASC")
+    List<TenantInboxResponse> findActiveInboxesWithUnreadCountByTenantId(@Param("tenantId") String tenantId);
+
+    interface ActiveInboxMemberRow {
+        String getInboxId();
+        String getInboxName();
+        boolean isArchived();
+        String getMemberId();
+    }
+
+    @Query("SELECT t.id AS inboxId, t.name AS inboxName, t.isArchived AS archived, m.memberId AS memberId " +
+            "FROM TeamInbox t " +
+            "LEFT JOIN t.members m " +
+            "WHERE t.tenantId = :tenantId AND t.isArchived = false")
+    List<ActiveInboxMemberRow> findActiveInboxMemberRows(@Param("tenantId") String tenantId);
+
 
 
 }

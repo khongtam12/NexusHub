@@ -32,8 +32,38 @@ const DEFAULT_TAB_PERMISSIONS: PermissionKey[] = [PERMISSIONS.settings.general];
  * Macros: agent tự quản lý macro cá nhân; người quản lý macro dùng chung cũng vào được.
  */
 const TAB_PERMISSIONS: Record<string, PermissionKey[]> = {
-  macros: [PERMISSIONS.inbox.personalMacros, PERMISSIONS.inbox.manageSharedMacros],
+  // Workspace
+  general: [PERMISSIONS.settings.general],
+  teammates: [PERMISSIONS.settings.teammates],
+  owners: [PERMISSIONS.settings.teammates],
+  hours: [PERMISSIONS.settings.general],
+  brands: [PERMISSIONS.settings.general],
+  security: [PERMISSIONS.settings.general],
+  // Subscription
   subscription: [PERMISSIONS.settings.billing],
+  // Channels
+  "web-widget": [PERMISSIONS.settings.messenger],
+  email: [PERMISSIONS.settings.messenger],
+  whatsapp: [PERMISSIONS.settings.messenger],
+  facebook: [PERMISSIONS.settings.messenger],
+  instagram: [PERMISSIONS.settings.messenger],
+  telegram: [PERMISSIONS.settings.messenger],
+  viber: [PERMISSIONS.settings.messenger],
+  tiktok: [PERMISSIONS.settings.messenger],
+  line: [PERMISSIONS.settings.messenger],
+  wechat: [PERMISSIONS.settings.messenger],
+  // Inbox
+  "team-inbox": [PERMISSIONS.settings.teams],
+  assignments: [PERMISSIONS.inbox.workloadManage, PERMISSIONS.settings.teams],
+  macros: [PERMISSIONS.inbox.personalMacros, PERMISSIONS.inbox.manageSharedMacros],
+  "email-rules": [PERMISSIONS.inbox.manageRules],
+  tickets: [PERMISSIONS.settings.general],
+  slas: [PERMISSIONS.settings.general],
+  // Integrations
+  integrations: [PERMISSIONS.automation.manageAgent, PERMISSIONS.automation.viewSettings],
+  // Data
+  tags: [PERMISSIONS.data.tags],
+  attributes: [PERMISSIONS.data.profiles, PERMISSIONS.data.workspace],
 };
 
 export function permissionsForSettingsTab(tab: string): PermissionKey[] {
@@ -85,6 +115,7 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       { id: "team-inbox", name: "Team Inboxes", tabKey: "team-inbox" },
       { id: "assignments", name: "Assignments", tabKey: "assignments" },
       { id: "macros", name: "Macros", tabKey: "macros" },
+      { id: "email-rules", name: "Email Rules", tabKey: "email-rules" },
       { id: "tickets", name: "Tickets", tabKey: "tickets" },
       { id: "slas", name: "SLAs", tabKey: "slas" },
     ],
@@ -117,10 +148,13 @@ export function canAccessSettingsTab(tab: string, canAny: CanAny): boolean {
  */
 export function visibleSettingsNav(canAny: CanAny): SettingsNavGroup[] {
   return SETTINGS_NAV_GROUPS.flatMap((group) => {
+    if (group.comingSoon) return [];
     if (!group.items) {
       return canAny(DEFAULT_TAB_PERMISSIONS) ? [group] : [];
     }
-    const items = group.items.filter((item) => canAccessSettingsTab(item.tabKey, canAny));
+    const items = group.items.filter(
+      (item) => !item.comingSoon && canAccessSettingsTab(item.tabKey, canAny),
+    );
     return items.length ? [{ ...group, items }] : [];
   });
 }

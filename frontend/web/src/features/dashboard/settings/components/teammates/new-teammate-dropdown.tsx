@@ -6,10 +6,12 @@ import { useRouter } from "next/navigation";
 export function NewTeammateDropdown({
   canInvite = true,
   onLimitReached,
+  onImportCsv,
   blockedLabel = "View plans",
 }: {
   canInvite?: boolean;
   onLimitReached?: () => void;
+  onImportCsv?: () => void;
   blockedLabel?: string;
 }) {
   const router = useRouter();
@@ -65,6 +67,14 @@ export function NewTeammateDropdown({
           </button>
           <button
             type="button"
+            onClick={() => {
+              setOpen(false);
+              if (!canInvite) {
+                onLimitReached?.();
+                return;
+              }
+              onImportCsv?.();
+            }}
             className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-slate-300 hover:bg-white/5 hover:text-white transition"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-4 w-4 text-slate-500">

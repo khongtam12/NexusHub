@@ -14,6 +14,7 @@ import { OfficeHoursSettings } from "@/features/dashboard/settings/components/in
 import { SecuritySettings } from "@/features/dashboard/settings/components/security/security-settings";
 import { WorkspaceOwnersSettings } from "@/features/dashboard/settings/components/workspace-owners/workspace-owners-settings";
 import { MacrosSettings } from "@/features/dashboard/settings/components/macros/macros-settings";
+import { EmailRulesSettings } from "@/features/dashboard/settings/components/inbox/email-rules-settings";
 import { SlasSettings } from "@/features/dashboard/settings/components/slas/slas-settings";
 import { TicketsSettings } from "@/features/dashboard/settings/components/tickets/tickets-settings";
 import { SubscriptionSettings } from "@/features/dashboard/settings/components/subscription/subscription-settings";
@@ -81,6 +82,9 @@ function renderSettingsTab(tab: string) {
   }
   if (tab === "macros") {
     return <MacrosSettings />;
+  }
+  if (tab === "email-rules") {
+    return <EmailRulesSettings />;
   }
   if (tab === "slas") {
     return <SlasSettings />;

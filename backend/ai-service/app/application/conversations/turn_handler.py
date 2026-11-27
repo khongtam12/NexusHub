@@ -28,8 +28,6 @@ logger = logging.getLogger(__name__)
 def _recent_conversation_messages(
     messages: list[dict], current_inbound_message_id: str
 ) -> list[ConversationMessage]:
-    """Normalize Message Service's newest-first payload into chronological context."""
-
     normalized: list[ConversationMessage] = []
     for message in reversed(messages):
         if bool(message.get("isInternal") or message.get("is_internal")):

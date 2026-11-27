@@ -19,6 +19,7 @@ interface InboxUserNotesProps {
 export function InboxUserNotes({ contactId, teammates }: InboxUserNotesProps) {
   const { hasPermission } = usePermissions();
   const canAccessContacts = hasPermission("data:access_lists");
+  const canEditNotes = hasPermission("inbox:edit_notes");
   const { notes, isLoading, isSubmitting, addNote } = useContactNotes(
     canAccessContacts ? contactId : "",
   );
@@ -33,7 +34,7 @@ export function InboxUserNotes({ contactId, teammates }: InboxUserNotesProps) {
   }
 
   const handleSubmit = async () => {
-    if (isSubmitting || !draft.trim()) return;
+    if (!canEditNotes || isSubmitting || !draft.trim()) return;
     if (await addNote(draft.trim())) setDraft("");
   };
 
@@ -42,35 +43,41 @@ export function InboxUserNotes({ contactId, teammates }: InboxUserNotesProps) {
 
   return (
     <div className="space-y-2.5 pt-1 text-[11px]">
-      <div className="space-y-1.5">
-        <textarea
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          placeholder="Write a note about this customer..."
-          rows={2}
-          className="w-full resize-none rounded-lg border border-white/[0.08] bg-white/[0.04] p-2 text-slate-200 text-xs outline-none placeholder:text-slate-500 focus:border-sky-500/50 transition"
-        />
-        <div className="flex justify-end">
-          <button
-            type="button"
-            disabled={!draft.trim() || isSubmitting}
-            onClick={handleSubmit}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600/80 hover:bg-sky-500 px-2.5 py-1 text-xs font-semibold text-white transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer shadow-sm"
-          >
-            {isSubmitting ? (
-              <>
-                <LoadingOutlined className="text-xs" />
-                <span>Saving...</span>
-              </>
-            ) : (
-              <>
-                <PlusOutlined className="text-xs" />
-                <span>Add note</span>
-              </>
-            )}
-          </button>
+      {canEditNotes ? (
+        <div className="space-y-1.5">
+          <textarea
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Write a note about this customer..."
+            rows={2}
+            className="w-full resize-none rounded-lg border border-white/[0.08] bg-white/[0.04] p-2 text-slate-200 text-xs outline-none placeholder:text-slate-500 focus:border-sky-500/50 transition"
+          />
+          <div className="flex justify-end">
+            <button
+              type="button"
+              disabled={!draft.trim() || isSubmitting}
+              onClick={handleSubmit}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-600/80 hover:bg-sky-500 px-2.5 py-1 text-xs font-semibold text-white transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer shadow-sm"
+            >
+              {isSubmitting ? (
+                <>
+                  <LoadingOutlined className="text-xs" />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <>
+                  <PlusOutlined className="text-xs" />
+                  <span>Add note</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-2 text-[11px] text-slate-400">
+          You have read-only access to customer notes.
+        </div>
+      )}
 
       {isLoading ? (
         <div className="py-3 flex items-center justify-center gap-1.5 text-xs text-slate-500">

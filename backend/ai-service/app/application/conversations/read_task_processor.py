@@ -24,7 +24,6 @@ LABELS = {"SUBMITTED": "đã tiếp nhận", "IN_PROGRESS": "đang xử lý",
 
 
 def _history_field(message, snake, camel):
-    """GET history uses snake_case. Reject ambiguous identity data rather than guessing."""
     if snake in message and camel in message:
         if type(message[snake]) is not type(message[camel]) or message[snake] != message[camel]:
             return None

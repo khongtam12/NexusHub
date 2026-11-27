@@ -1,7 +1,10 @@
 package iuh.fit.membershipservice.controller;
 
 import iuh.fit.membershipservice.dto.request.CreateTenantMemberRequest;
+import iuh.fit.membershipservice.dto.request.QuickUpdateTeammateRequest;
+import iuh.fit.membershipservice.dto.request.SyncMemberInboxesRequest;
 import iuh.fit.membershipservice.dto.request.UpdateMemberPermissionsRequest;
+import iuh.fit.membershipservice.dto.response.PagedTeammatesResponse;
 import iuh.fit.membershipservice.dto.response.TeammateResponse;
 import iuh.fit.membershipservice.model.MembershipStatus;
 import iuh.fit.membershipservice.model.SeatType;
@@ -37,8 +40,9 @@ public class MemberController {
     }
 
     @GetMapping("/agent")
-    public ResponseEntity<String> getAgentByUserIdAndTenantId(@RequestParam String userId, @RequestParam String tenantId) {
-            return ResponseEntity.status(HttpStatus.OK).body(memberService.getAgentByUserIdAndTenantId(userId, tenantId));
+    public ResponseEntity<String> getAgentByUserIdAndTenantId(@RequestParam String userId,
+            @RequestParam String tenantId) {
+        return ResponseEntity.status(HttpStatus.OK).body(memberService.getAgentByUserIdAndTenantId(userId, tenantId));
     }
 
     @GetMapping("/user/{userId}")
@@ -54,7 +58,6 @@ public class MemberController {
         TenantMember member = memberService.getMemberByTenantIdAndUserId(tenantId, userId);
         return ResponseEntity.ok(member);
     }
-
 
     @GetMapping("/tenant/{tenantId}")
     public ResponseEntity<List<TeammateResponse>> getTeammatesByTenant(
@@ -79,6 +82,31 @@ public class MemberController {
         return ResponseEntity.ok(teammates);
     }
 
+    @GetMapping("/tenant/{tenantId}/paged")
+    public ResponseEntity<PagedTeammatesResponse> getTeammatesByTenantPaged(
+            @PathVariable String tenantId,
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) MembershipStatus status,
+            @RequestParam(required = false) SeatType seatType,
+            @RequestParam(required = false) String copilotAccess,
+            @RequestParam(required = false) String teamInboxId,
+            @RequestParam(defaultValue = "name") String sortBy,
+            @RequestParam(defaultValue = "asc") String sortDir,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "10") int pageSize) {
+        return ResponseEntity.ok(memberService.getTeammatesByTenantPaged(
+                tenantId, query, status, seatType, copilotAccess, teamInboxId,
+                sortBy, sortDir, page, pageSize));
+    }
+
+    @PatchMapping("/{memberId}/quick-update")
+    public ResponseEntity<TeammateResponse> quickUpdateTeammate(
+            @PathVariable String memberId,
+            @RequestHeader(value = "X-User-Id", required = false) String callerId,
+            @RequestBody QuickUpdateTeammateRequest request) {
+        return ResponseEntity.ok(memberService.quickUpdateTeammate(memberId, callerId, request));
+    }
+
     @PatchMapping("/{memberId}/permissions")
     public ResponseEntity<TenantMember> updatePermissions(
             @PathVariable String memberId,
@@ -88,7 +116,24 @@ public class MemberController {
         return ResponseEntity.ok(updatedMember);
     }
 
-    // Endpoint gọi bởi API Gateway khi Cache Miss để lấy permissions từ DB và nạp vào Redis
+    @PutMapping("/{memberId}/inboxes")
+    public ResponseEntity<TeammateResponse> syncMemberInboxes(
+            @PathVariable String memberId,
+            @RequestHeader(value = "X-User-Id", required = false) String callerId,
+            @RequestBody SyncMemberInboxesRequest request) {
+        return ResponseEntity.ok(memberService.syncMemberInboxes(memberId, callerId, request.getInboxIds()));
+    }
+
+    @DeleteMapping("/{memberId}")
+    public ResponseEntity<Void> removeMember(
+            @PathVariable String memberId,
+            @RequestHeader(value = "X-User-Id", required = false) String callerId) {
+        memberService.removeMember(memberId, callerId);
+        return ResponseEntity.noContent().build();
+    }
+
+    // Endpoint gọi bởi API Gateway khi Cache Miss để lấy permissions từ DB và nạp
+    // vào Redis
     @GetMapping("/permissions/user")
     public ResponseEntity<String> getMemberPermissionsJson(
             @RequestParam String tenantId,

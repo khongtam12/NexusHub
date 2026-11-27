@@ -23,6 +23,36 @@ var ErrNotFound = errors.New("conversation tenant not found")
 
 type Lookup func(ctx context.Context, conversationID string) (string, error)
 
+type Visibility func(context.Context, string, string, string) bool
+
+func NewHTTPVisibility() Visibility {
+	base := strings.TrimRight(os.Getenv("CONVERSATION_SERVICE_URL"), "/")
+	if base == "" {
+		base = "http://localhost:8086"
+	}
+	client := &http.Client{Timeout: lookupTimeout, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	return func(ctx context.Context, tenant, user, conversation string) bool {
+		if tenant == "" || user == "" || conversation == "" {
+			return false
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+			base+"/internal/conversation-visibility/"+url.PathEscape(conversation), nil)
+		if err != nil {
+			return false
+		}
+		req.Header.Set("X-Tenant-Id", tenant)
+		req.Header.Set("X-User-Id", user)
+		res, err := client.Do(req)
+		if err != nil {
+			return false
+		}
+		defer res.Body.Close()
+		return res.StatusCode == http.StatusNoContent
+	}
+}
+
 type entry struct {
 	tenantID string
 	expires  time.Time

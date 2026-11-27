@@ -1,6 +1,8 @@
 package iuh.fit.membershipservice.controller;
 
+import iuh.fit.membershipservice.dto.request.BulkInvitationRequest;
 import iuh.fit.membershipservice.dto.request.InvitationRequest;
+import iuh.fit.membershipservice.dto.response.BulkInvitationResponse;
 import iuh.fit.membershipservice.dto.response.TenantInvitationResponse;
 import iuh.fit.membershipservice.model.TenantInvitation;
 import iuh.fit.membershipservice.service.InvitationService;
@@ -28,6 +30,13 @@ public class InvitationController {
         return ResponseEntity.ok().build();
     }
 
+    @PostMapping("/bulk")
+    public ResponseEntity<BulkInvitationResponse> bulkInviteMembers(
+            @RequestBody BulkInvitationRequest rq,
+            @RequestHeader(value = "X-User-Id", required = false) String callerId) throws NoSuchAlgorithmException {
+        return ResponseEntity.ok(invitationService.bulkSendInvitations(rq, callerId));
+    }
+
     @PostMapping("/accept")
     public ResponseEntity<?> acceptInvitation(
             @RequestParam String token,
@@ -35,20 +44,24 @@ public class InvitationController {
         String tenantId = invitationService.acceptInvitation(token, currentUserId);
         return ResponseEntity.ok(Map.of("tenantId", tenantId));
     }
+
     @GetMapping("/tenant/{tenantId}/pending")
     public ResponseEntity<List<TenantInvitationResponse>> getPendingInvitations(
             @PathVariable String tenantId,
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) String state,
             @RequestHeader(value = "X-User-Id", required = false) String callerId) {
         List<TenantInvitationResponse> list = invitationService
-                .getPendingInvitationsByTenantId(tenantId, callerId);
+                .getPendingInvitationsByTenantId(tenantId, callerId, query, state);
         return ResponseEntity.ok(list);
     }
+
     @PostMapping("/{invitationId}/resend")
-    public ResponseEntity<String> resendInvitation(
+    public ResponseEntity<Map<String, String>> resendInvitation(
             @PathVariable String invitationId,
             @RequestHeader(value = "X-User-Id", required = false) String callerId) throws NoSuchAlgorithmException {
-        invitationService.resendInvitation(invitationId, callerId);
-        return ResponseEntity.ok("Resent successfully");
+        String inviteLink = invitationService.resendInvitation(invitationId, callerId);
+        return ResponseEntity.ok(Map.of("message", "Resent successfully", "inviteLink", inviteLink));
     }
     @DeleteMapping("/{invitationId}")
     public ResponseEntity<String> revokeInvitation(

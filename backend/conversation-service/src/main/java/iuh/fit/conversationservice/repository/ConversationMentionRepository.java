@@ -11,7 +11,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 
-public interface ConversationMentionRepository extends JpaRepository<ConversationMention, String> {
+public interface ConversationMentionRepository extends JpaRepository<ConversationMention, String>,
+        org.springframework.data.jpa.repository.JpaSpecificationExecutor<ConversationMention> {
         Page<ConversationMention> findByTenantIdAndMentionedAgentIdOrderByCreatedAtDesc(
                         String tenantId,
                         String mentionedAgentId,

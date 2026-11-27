@@ -24,6 +24,21 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class SlaSummaryService {
+    public org.springframework.data.jpa.domain.Specification<iuh.fit.conversationservice.model.Conversation> warningScope() {
+        java.time.Instant now = clock.instant();
+        return (c, q, cb) -> {
+            var sub = q.subquery(Integer.class);
+            var target = sub.from(iuh.fit.conversationservice.model.ConversationSlaTarget.class);
+            sub.select(cb.literal(1)).where(cb.equal(target.get("tenantId"), c.get("tenantId")),
+                    cb.equal(target.get("sla").get("conversationId"), c.get("id")),
+                    cb.isNull(target.get("completedAt")),
+                    cb.or(cb.equal(target.get("status"), iuh.fit.conversationservice.model.SlaTargetStatus.BREACHED),
+                            cb.and(cb.equal(target.get("status"), iuh.fit.conversationservice.model.SlaTargetStatus.ACTIVE),
+                                    cb.lessThanOrEqualTo(target.<java.time.Instant>get("warnAt"), now))));
+            return cb.and(cb.exists(sub), cb.notEqual(c.get("status"),
+                    iuh.fit.conversationservice.model.ConversationStatus.RESOLVED));
+        };
+    }
 
     private static final Comparator<ConversationSlaTarget> URGENCY = Comparator
             .comparing((ConversationSlaTarget t) -> t.getStatus() == SlaTargetStatus.BREACHED ? 0 : 1)

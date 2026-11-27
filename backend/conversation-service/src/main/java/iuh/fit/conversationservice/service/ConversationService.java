@@ -364,6 +364,46 @@ public class ConversationService {
                 return conversationRepository.countAssignedByChannelTypes(tenantId, agentId, view.getChannelTypes());
         }
 
+        public ConversationPageResponse scopedPage(org.springframework.data.jpa.domain.Specification<Conversation> filter,
+                        int page, int size) {
+                return toConversationPage(conversationRepository.findAll(filter, PageRequest.of(page, size,
+                        org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Order.desc("lastMessageSentAt").nullsLast(),
+                                org.springframework.data.domain.Sort.Order.desc("createdAt"), org.springframework.data.domain.Sort.Order.desc("id")))));
+        }
+
+        public long scopedCount(org.springframework.data.jpa.domain.Specification<Conversation> filter) {
+                return conversationRepository.count(filter);
+        }
+
+        public ConversationPageResponse scopedRecent(String id,
+                        iuh.fit.conversationservice.service.access.ConversationVisibility.Viewer viewer, int page, int size) {
+                var conversation = conversationRepository.findByIdAndTenantId(id, viewer.tenant())
+                        .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+                return scopedPage(viewer.visible().and((c, q, cb) -> cb.and(
+                        cb.equal(c.get("contactId"), conversation.getContactId()), cb.notEqual(c.get("id"), id),
+                        cb.or(cb.isNull(c.get("isSpam")), cb.isFalse(c.get("isSpam"))))),
+                        page, Math.min(size, MAX_RECENT_CONVERSATIONS_PAGE_SIZE));
+        }
+
+        public void addScopedSidebarMetadata(InboxSidebarSummaryResponse summary,
+                        iuh.fit.conversationservice.service.access.ConversationVisibility.Viewer viewer) {
+                var memberId = viewer.member().memberId();
+                summary.addCount("mentions", Math.toIntExact(scopedUnreadMentions(viewer)));
+                String scope = iuh.fit.conversationservice.service.access.ConversationVisibility.scope(viewer.member());
+                if ("ALL_CONVERSATIONS".equals(scope)) {
+                        summary.setTeamInboxes(teamInboxRepository
+                                        .findActiveInboxesWithUnreadCountByTenantId(viewer.tenant()));
+                } else if ("ASSIGNED_TO_THEIR_TEAMS_ONLY".equals(scope)) {
+                        summary.setTeamInboxes(teamInboxRepository.findByMemberIdAndIsArchivedFalse(memberId));
+                } else {
+                        summary.setTeamInboxes(List.of());
+                }
+        }
+
+        public long scopedUnreadMentions(iuh.fit.conversationservice.service.access.ConversationVisibility.Viewer viewer) {
+                return conversationMentionRepository.count(viewer.mentions().and((m, q, cb) -> cb.isFalse(m.get("isRead"))));
+        }
+
         private ConversationPageResponse toConversationPage(Page<Conversation> conversationPage) {
 
                 Set<String> contactIds = conversationPage.getContent().stream()
@@ -1493,10 +1533,13 @@ public class ConversationService {
                                 LocalDateTime.now());
         }
 
-        public Page<MentionResponse> getMentions(String tenantId, String agentId, int page, int size) {
-                Pageable pageable = PageRequest.of(page, size);
-                Page<ConversationMention> mentionPage = conversationMentionRepository
-                                .findByTenantIdAndMentionedAgentIdOrderByCreatedAtDesc(tenantId, agentId, pageable);
+        @Transactional(readOnly = true)
+        public Page<MentionResponse> getMentions(
+                        iuh.fit.conversationservice.service.access.ConversationVisibility.Viewer viewer, int page, int size) {
+                String agentId = viewer.member().memberId();
+                Pageable pageable = PageRequest.of(page, size,
+                        org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt", "id"));
+                Page<ConversationMention> mentionPage = conversationMentionRepository.findAll(viewer.mentions(), pageable);
 
                 Set<String> contactIds = mentionPage.getContent().stream()
                                 .map(m -> m.getConversation() != null ? m.getConversation().getContactId() : null)

@@ -24,17 +24,23 @@ public class TicketController {
     private final TicketSummaryService ticketSummaryService;
     private final SlaSummaryService slaSummaryService;
     private final ConversationService conversationService;
+    private final iuh.fit.conversationservice.service.access.ConversationVisibility visibility;
 
     @GetMapping
     public ApiResponse<?> list(
             @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String userId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String typeId,
             @RequestParam(required = false) TicketPriority priority,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
-        Object result = conversationService.buildConversationPage(
-                ticketSummaryService.ticketConversationIds(tenantId, status, typeId, priority, page, size));
+        var viewer = visibility.viewer(tenantId, userId);
+        Object result = "ALL_CONVERSATIONS".equals(
+                iuh.fit.conversationservice.service.access.ConversationVisibility.scope(viewer.member()))
+                ? conversationService.buildConversationPage(
+                        ticketSummaryService.ticketConversationIds(tenantId, status, typeId, priority, page, size))
+                : conversationService.scopedPage(viewer.visible().and(ticketSummaryService.ticketScope(status, typeId, priority)), page, size);
         return ApiResponse.success(ticketSummaryService.attach(slaSummaryService.attach(result)));
     }
 

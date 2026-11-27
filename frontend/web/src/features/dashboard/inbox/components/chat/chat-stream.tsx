@@ -14,6 +14,8 @@ import { useMacroValues } from "@/features/dashboard/macros/hooks/use-macro-valu
 import { useMacroLookups } from "@/features/dashboard/macros/hooks/use-macro-lookups";
 import { useMacroRunner } from "@/features/dashboard/macros/hooks/use-macro-runner";
 import type { EmailReplyTarget } from "../../utils/email-reply-target";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 
 interface ChatStreamProps {
   onStatusChanged: (id: string, status: string) => void;
@@ -248,6 +250,9 @@ export function ChatStream({
     .map((id) => composer.mentionableAgents.find((a) => a.id === id))
     .filter(Boolean);
 
+  const { can } = usePermissions();
+  const canReplyConversations = can(PERMISSIONS.inbox.replyConversations);
+
   // ── Trạng thái chưa chọn conversation ──────────────────────────────────────
 
   if (!selectedConvId) {
@@ -315,10 +320,10 @@ export function ChatStream({
         formatTimestamp={formatTimestamp}
         highlightedMessageId={highlightedMessageId}
         currentUserId={currentUserId}
-        onToggleReaction={onToggleReaction}
+        onToggleReaction={canReplyConversations ? onToggleReaction : undefined}
         // onReplyMessage={onReplyMessage}
         onSelectQuotedMessage={onSelectQuotedMessage}
-        onReplyMessage={handleReplyMessage}
+        onReplyMessage={canReplyConversations ? handleReplyMessage : undefined}
       />
 
       {selectedConversation?.status === "RESOLVED" ? (

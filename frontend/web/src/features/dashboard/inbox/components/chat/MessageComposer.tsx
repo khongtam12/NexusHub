@@ -14,6 +14,8 @@ import { findSlashQuery } from "@/features/dashboard/macros/utils/macro-slash";
 import { renderBody } from "@/features/dashboard/macros/utils/macro-tokens";
 import { MentionableAgent } from "../../types/mention.types";
 import { MentionAutocomplete } from "./mention-autocomplete";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 
 const EmojiPicker = dynamic(() => import("emoji-picker-react"), {
   ssr: false,
@@ -91,12 +93,16 @@ export function MessageComposer({
   presenceEnabled = true,
   macro,
 }: MessageComposerProps) {
+  const { can } = usePermissions();
+  const canReplyToCustomer = can(PERMISSIONS.inbox.replyConversations);
+  const replyBlocked = !isInternal && !canReplyToCustomer;
   const slash = useSlashPicker(macro.macros);
   const { onOpen: onMacroPickerOpen } = macro;
   const macroSession = useComposerMacroSession(macro);
 
   /** Gửi tin; thành công thì chạy action của macro đã chèn và ghi nhận lượt dùng. */
   const sendMessage = async () => {
+    if (replyBlocked) return;
     let sent: boolean | void;
     try {
       sent = await handleSend();
@@ -367,14 +373,17 @@ export function MessageComposer({
                 void sendMessage();
               }
             }}
+            disabled={replyBlocked}
             onPaste={handlePaste}
             placeholder={
-              isInternal
-                ? "Write an internal note... (type @ to mention a teammate)"
-                : "Type a reply... (press Enter to send)"
+              replyBlocked
+                ? "You do not have permission to reply to customers. Switch to Internal Note to collaborate with teammates."
+                : isInternal
+                  ? "Write an internal note... (type @ to mention a teammate)"
+                  : "Type a reply... (press Enter to send)"
             }
             rows={2}
-            className="w-full bg-transparent p-1 text-xs placeholder-slate-500 outline-none resize-none text-white leading-relaxed no-scrollbar"
+            className="w-full bg-transparent p-1 text-xs placeholder-slate-500 outline-none resize-none text-white leading-relaxed no-scrollbar disabled:cursor-not-allowed disabled:opacity-60"
           />
 
           <MentionAutocomplete
@@ -438,13 +447,13 @@ export function MessageComposer({
 
           <button
             onClick={() => void sendMessage()}
-            disabled={!replyText.trim() && currentFiles.length === 0}
+            disabled={replyBlocked || (!replyText.trim() && currentFiles.length === 0)}
             className={[
-              "h-7 px-3.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer active:scale-95 shadow-sm",
-              replyText.trim() || currentFiles.length > 0
+              "h-7 px-3.5 rounded-lg text-xs font-bold transition flex items-center gap-1 active:scale-95 shadow-sm",
+              !replyBlocked && (replyText.trim() || currentFiles.length > 0)
                 ? isInternal
-                  ? "bg-amber-500 text-white hover:bg-amber-400 shadow-amber-500/20"
-                  : "bg-sky-500 text-white hover:bg-sky-400 shadow-sky-500/20"
+                  ? "bg-amber-500 text-white hover:bg-amber-400 shadow-amber-500/20 cursor-pointer"
+                  : "bg-sky-500 text-white hover:bg-sky-400 shadow-sky-500/20 cursor-pointer"
                 : "bg-white/5 text-slate-500 cursor-not-allowed",
             ].join(" ")}
           >

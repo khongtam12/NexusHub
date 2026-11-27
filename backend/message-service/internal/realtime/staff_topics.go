@@ -2,9 +2,36 @@ package realtime
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"strings"
 )
+
+func (h *Hub) SetConversationVisibility(check func(context.Context, string, string, string) bool) {
+	h.visibility = check
+}
+
+func (c *Client) SetAuthUserID(user string) {
+	c.authUserID = user
+}
+
+func (c *Client) staffEventAllowed(message []byte) bool {
+	var event struct {
+		Scope   string `json:"scope"`
+		ScopeID string `json:"scopeId"`
+		Data    struct {
+			ConversationID string `json:"conversationId"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(message, &event) != nil {
+		return false
+	}
+	if event.Scope == "conversation" && c.hub.visibility != nil {
+		return c.hub.visibility(context.Background(), c.tenantID, c.authUserID, event.ScopeID)
+	}
+	return event.Data.ConversationID == "" || c.hub.visibility == nil ||
+		c.hub.visibility(context.Background(), c.tenantID, c.authUserID, event.Data.ConversationID)
+}
 
 type ConversationTenants interface {
 	TenantOf(ctx context.Context, conversationID string) (string, error)
@@ -36,6 +63,9 @@ func (c *Client) staffTopicAllowed(topic string) bool {
 	conversationID := strings.TrimPrefix(topic, prefix)
 	if conversationID == "" || strings.Contains(conversationID, ":") || c.hub.tenants == nil {
 		return false
+	}
+	if c.hub.visibility != nil {
+		return c.hub.visibility(context.Background(), c.tenantID, c.authUserID, conversationID)
 	}
 	tenantID, err := c.hub.tenants.TenantOf(context.Background(), conversationID)
 	if err != nil {
