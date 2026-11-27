@@ -461,3 +461,58 @@ async def test_promoted_suggestion_without_a_live_draft_does_not_block_new_sugge
 
     assert result["clustersSkippedAsPromoted"] == 0
     assert result["suggestionsCreated"] == 1
+
+
+async def test_handoffs_of_clusters_written_before_a_failure_are_marked(harness, monkeypatch):
+    refund = _handoff(query="Where is my refund")
+    password = _handoff(query="How do I reset my password")
+    _with_reply(harness, refund, password)
+    created = []
+
+    async def create_failing_on_password(**kwargs):
+        if "password" in kwargs["sample_queries"][0]:
+            raise RuntimeError("knowledge-service down")
+        created.append(kwargs)
+        return {"id": f"new-{len(created)}", **kwargs}
+
+    monkeypatch.setattr(gap_detection.knowledge_service, "create_gap_suggestion", create_failing_on_password)
+
+    with pytest.raises(RuntimeError):
+        await gap_detection.run(TENANT)
+    assert harness["processed"] == {refund.id: "GAP"}
+
+
+async def test_handoff_with_questions_in_several_clusters_waits_for_all_of_them(harness, monkeypatch):
+    handoff = _handoff(query="refund and password", tasks=[
+        HandoffTask(query="Where is my refund", reason="unanswerable"),
+        HandoffTask(query="How do I reset my password", reason="no_chunks_retrieved"),
+    ])
+    _with_reply(harness, handoff)
+    calls = []
+
+    async def create_failing_on_password(**kwargs):
+        calls.append(harness["processed"].copy())
+        if "password" in kwargs["sample_queries"][0]:
+            raise RuntimeError("knowledge-service down")
+        return {"id": f"new-{len(calls)}", **kwargs}
+
+    monkeypatch.setattr(gap_detection.knowledge_service, "create_gap_suggestion", create_failing_on_password)
+
+    with pytest.raises(RuntimeError):
+        await gap_detection.run(TENANT)
+    assert len(calls) == 2
+    assert harness["processed"] == {}
+
+
+async def test_handoff_with_questions_in_several_clusters_is_marked_once(harness):
+    handoff = _handoff(query="refund and password", tasks=[
+        HandoffTask(query="Where is my refund", reason="unanswerable"),
+        HandoffTask(query="How do I reset my password", reason="no_chunks_retrieved"),
+    ])
+    _with_reply(harness, handoff)
+
+    result = await gap_detection.run(TENANT)
+
+    assert result["suggestionsCreated"] == 2
+    assert result["handoffsProcessed"] == 1
+    assert harness["processed"] == {handoff.id: "GAP"}

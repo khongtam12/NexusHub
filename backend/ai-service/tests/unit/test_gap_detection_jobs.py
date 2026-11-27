@@ -100,3 +100,16 @@ async def test_scan_once_skips_locked_tenants_and_counts_failures(harness):
     summary = await gap_detection_jobs.scan_once()
 
     assert summary == {"tenants": 2, "skippedLocked": 1, "failed": 1}
+
+
+async def test_lock_is_released_even_when_saving_the_run_fails(harness, monkeypatch):
+    async def failing_save(run):
+        raise RuntimeError("mongo down")
+
+    monkeypatch.setattr(gap_detection_jobs.gap_detection_store, "save_run", failing_save)
+
+    run = await gap_detection_jobs.run_for_tenant(TENANT_A)
+
+    assert run.status == "SUCCEEDED"
+    assert TENANT_A in harness["released"]
+    assert TENANT_A not in harness["locked"]

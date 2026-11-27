@@ -51,8 +51,12 @@ async def _execute(run: GapDetectionRun) -> GapDetectionRun:
         run.error = str(error)[:500]
     finally:
         run.finished_at = _now()
-        await gap_detection_store.save_run(run)
-        await gap_detection_store.release_lock(run.tenant_id, _OWNER)
+        try:
+            await gap_detection_store.save_run(run)
+        except Exception:
+            logger.exception("Could not save gap detection run=%s tenant=%s", run.id, run.tenant_id)
+        finally:
+            await gap_detection_store.release_lock(run.tenant_id, _OWNER)
     return run
 
 

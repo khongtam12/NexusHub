@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+from collections import Counter
+from collections.abc import Awaitable, Callable
 import json
 import logging
 from datetime import datetime, timedelta, timezone
@@ -9,7 +11,9 @@ from uuid import UUID
 
 import httpx
 
-from app.application.analytics.gap_clustering import GapItem, best_match, cluster, mean_vector, weighted_mean
+from app.application.analytics.gap_clustering import (
+    GapCluster, GapItem, best_match, cluster, mean_vector, weighted_mean,
+)
 from app.config.settings import settings
 from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.persistence import analytics_store, gap_detection_store
@@ -212,16 +216,19 @@ async def run(tenant_id: UUID) -> dict:
             failed += 1
 
     gap_items = [
-        GapItem(query=question, conversation_id=handoff.conversation_id, vector=vector)
+        GapItem(query=question, conversation_id=handoff.conversation_id, vector=vector, handoff_id=str(handoff.id))
         for (handoff, question), vector in zip(pairs, vectors)
         if handoff.id not in embed_errors
     ]
-    summary = await _record_gaps(tenant_id, gap_items)
-    for handoff, _questions in candidates:
-        if handoff.id in embed_errors:
-            continue
-        await analytics_store.mark_handoff_processed(handoff.id, OUTCOME_GAP)
-        processed += 1
+    gap_processed = 0
+
+    async def mark_gap(handoff_id: str) -> None:
+        nonlocal gap_processed
+        await analytics_store.mark_handoff_processed(UUID(handoff_id), OUTCOME_GAP)
+        gap_processed += 1
+
+    summary = await _record_gaps(tenant_id, gap_items, mark_gap)
+    processed += gap_processed
 
     return {
         "handoffsProcessed": processed,
@@ -290,13 +297,20 @@ async def _promoted_drafts(tenant: str) -> list[dict]:
     return [suggestion for suggestion in promoted if suggestion["promotedContentId"] in drafts]
 
 
-async def _record_gaps(tenant_id: UUID, gap_items: list[GapItem]) -> dict:
+async def _record_gaps(
+    tenant_id: UUID,
+    gap_items: list[GapItem],
+    on_handoff_recorded: Callable[[str], Awaitable[None]],
+) -> dict:
     summary = {"created": 0, "merged": 0, "skipped_dismissed": 0, "skipped_promoted": 0}
     if not gap_items:
         return summary
 
     threshold = settings.gap_cluster_similarity_threshold
     clusters = cluster(gap_items, threshold)
+    pending_clusters: Counter[str] = Counter(
+        handoff_id for gap_cluster in clusters for handoff_id in _handoff_ids(gap_cluster)
+    )
 
     tenant = str(tenant_id)
     new_suggestions = await knowledge_service.list_gap_suggestions(tenant, "NEW")
@@ -307,15 +321,13 @@ async def _record_gaps(tenant_id: UUID, gap_items: list[GapItem]) -> dict:
     known = await _existing_vectors(tenant_id, new_suggestions + dismissed + promoted)
     candidates = {suggestion_id: entry["vector"] for suggestion_id, entry in known.items()}
 
-    for gap_cluster in clusters:
+    async def record(gap_cluster: GapCluster) -> str:
         size = len(gap_cluster.items)
         match = best_match(gap_cluster.centroid, candidates, threshold)
         if match and match[0] in dismissed_ids:
-            summary["skipped_dismissed"] += 1
-            continue
+            return "skipped_dismissed"
         if match and match[0] in promoted_ids:
-            summary["skipped_promoted"] += 1
-            continue
+            return "skipped_promoted"
         if match:
             suggestion_id = match[0]
             try:
@@ -325,7 +337,6 @@ async def _record_gaps(tenant_id: UUID, gap_items: list[GapItem]) -> dict:
             except httpx.HTTPStatusError as error:
                 if error.response.status_code != 409:
                     raise
-                # Gợi ý vừa bị dismiss/promote giữa chừng → tạo gợi ý mới.
             else:
                 entry = known[suggestion_id]
                 vector = weighted_mean(entry["vector"], entry["question_count"], gap_cluster.centroid, size)
@@ -333,8 +344,7 @@ async def _record_gaps(tenant_id: UUID, gap_items: list[GapItem]) -> dict:
                 await gap_detection_store.save_suggestion_vector(tenant_id, suggestion_id, vector, count)
                 known[suggestion_id] = {"vector": vector, "question_count": count}
                 candidates[suggestion_id] = vector
-                summary["merged"] += 1
-                continue
+                return "merged"
 
         created = await knowledge_service.create_gap_suggestion(
             tenant_id=tenant,
@@ -344,5 +354,16 @@ async def _record_gaps(tenant_id: UUID, gap_items: list[GapItem]) -> dict:
             conversation_ids=gap_cluster.conversation_ids,
         )
         await gap_detection_store.save_suggestion_vector(tenant_id, created["id"], gap_cluster.centroid, size)
-        summary["created"] += 1
+        return "created"
+
+    for gap_cluster in clusters:
+        summary[await record(gap_cluster)] += 1
+        for handoff_id in _handoff_ids(gap_cluster):
+            pending_clusters[handoff_id] -= 1
+            if pending_clusters[handoff_id] == 0:
+                await on_handoff_recorded(handoff_id)
     return summary
+
+
+def _handoff_ids(gap_cluster: GapCluster) -> set[str]:
+    return {item.handoff_id for item in gap_cluster.items if item.handoff_id}

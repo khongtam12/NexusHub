@@ -15,6 +15,7 @@ class GapItem:
     query: str
     conversation_id: str
     vector: list[float]
+    handoff_id: str | None = None
 
 
 @dataclass
