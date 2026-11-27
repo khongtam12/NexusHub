@@ -50,6 +50,9 @@ public class KnowledgePublicContentController {
     @PostMapping("/contents/{id}/view")
     public ResponseEntity<Void> recordView(@PathVariable String tenantId, @PathVariable String id,
             HttpServletRequest request) {
+        if (BotUserAgent.matches(request)) {
+            return ResponseEntity.noContent().build();
+        }
         if (!rateLimiter.tryAcquire(PublicRequestRateLimiter.Action.VIEW, ClientIp.of(request, trustedProxyHops))) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
         }
