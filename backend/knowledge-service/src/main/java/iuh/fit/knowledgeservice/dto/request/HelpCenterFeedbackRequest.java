@@ -10,4 +10,6 @@ import lombok.*;
 public class HelpCenterFeedbackRequest {
     private String visitorId;
     private Boolean helpful;
+    private String reason;
+    private String comment;
 }

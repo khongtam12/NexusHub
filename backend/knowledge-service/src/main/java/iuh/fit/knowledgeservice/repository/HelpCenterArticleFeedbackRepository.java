@@ -1,6 +1,8 @@
 package iuh.fit.knowledgeservice.repository;
 
 import iuh.fit.knowledgeservice.model.HelpCenterArticleFeedback;
+import iuh.fit.knowledgeservice.model.HelpCenterFeedbackReason;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -28,6 +30,31 @@ public interface HelpCenterArticleFeedbackRepository extends JpaRepository<HelpC
             """)
     List<ContentFeedbackProjection> countByContent(@Param("tenantId") String tenantId,
             @Param("since") LocalDateTime since);
+
+    @Query("""
+            SELECT f.reason AS reason, COUNT(f) AS total
+            FROM HelpCenterArticleFeedback f
+            WHERE f.tenantId = :tenantId AND f.contentId = :contentId
+              AND f.helpful = false AND f.updatedAt >= :since
+            GROUP BY f.reason
+            """)
+    List<ReasonCountProjection> countNotHelpfulByReason(@Param("tenantId") String tenantId,
+            @Param("contentId") String contentId, @Param("since") LocalDateTime since);
+
+    @Query("""
+            SELECT f FROM HelpCenterArticleFeedback f
+            WHERE f.tenantId = :tenantId AND f.contentId = :contentId
+              AND f.helpful = false AND f.comment IS NOT NULL AND f.updatedAt >= :since
+            ORDER BY f.updatedAt DESC
+            """)
+    List<HelpCenterArticleFeedback> findNotHelpfulComments(@Param("tenantId") String tenantId,
+            @Param("contentId") String contentId, @Param("since") LocalDateTime since, Pageable pageable);
+
+    interface ReasonCountProjection {
+        HelpCenterFeedbackReason getReason();
+
+        Long getTotal();
+    }
 
     interface ContentFeedbackProjection {
         String getContentId();

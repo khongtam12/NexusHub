@@ -2,15 +2,18 @@ package iuh.fit.knowledgeservice.service;
 
 import iuh.fit.knowledgeservice.dto.request.HelpCenterFeedbackRequest;
 import iuh.fit.knowledgeservice.dto.response.HelpCenterAnalyticsResponse;
+import iuh.fit.knowledgeservice.dto.response.HelpCenterArticleFeedbackResponse;
 import iuh.fit.knowledgeservice.dto.response.HelpCenterArticleStatsResponse;
 import iuh.fit.knowledgeservice.model.ContentStatus;
 import iuh.fit.knowledgeservice.model.ContentType;
 import iuh.fit.knowledgeservice.model.HelpCenterArticleFeedback;
+import iuh.fit.knowledgeservice.model.HelpCenterFeedbackReason;
 import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.repository.HelpCenterArticleDailyViewsRepository;
 import iuh.fit.knowledgeservice.repository.HelpCenterArticleFeedbackRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +28,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -33,6 +37,8 @@ import java.util.regex.Pattern;
 public class HelpCenterEngagementService {
     private static final Pattern VISITOR_ID = Pattern.compile("^[A-Za-z0-9-]{8,64}$");
     private static final LocalDate ALL_TIME = LocalDate.of(1970, 1, 1);
+    static final int MAX_COMMENT_LENGTH = 500;
+    static final int MAX_COMMENTS = 50;
 
     private final KnowledgeContentRepository contentRepository;
     private final HelpCenterArticleDailyViewsRepository viewsRepository;
@@ -72,18 +78,44 @@ public class HelpCenterEngagementService {
         if (!VISITOR_ID.matcher(visitorId).matches()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "visitorId is invalid");
         }
+        HelpCenterFeedbackReason reason = parseReason(request.getReason());
+        String comment = normalizeComment(request.getComment());
         requireLiveArticle(tenantId, contentId);
 
         boolean helpful = request.getHelpful();
         try {
-            upsertFeedback(tenantId, contentId, visitorId, helpful);
+            upsertFeedback(tenantId, contentId, visitorId, helpful, reason, comment);
         } catch (DataIntegrityViolationException race) {
-            upsertFeedback(tenantId, contentId, visitorId, helpful);
+            upsertFeedback(tenantId, contentId, visitorId, helpful, reason, comment);
         }
     }
 
-    private void upsertFeedback(String tenantId, String contentId, String visitorId, boolean helpful) {
+    private static HelpCenterFeedbackReason parseReason(String reason) {
+        if (reason == null || reason.isBlank()) {
+            return null;
+        }
+        try {
+            return HelpCenterFeedbackReason.valueOf(reason.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "reason is invalid");
+        }
+    }
+
+    static String normalizeComment(String comment) {
+        if (comment == null) {
+            return null;
+        }
+        String trimmed = comment.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        return trimmed.length() > MAX_COMMENT_LENGTH ? trimmed.substring(0, MAX_COMMENT_LENGTH).trim() : trimmed;
+    }
+
+    private void upsertFeedback(String tenantId, String contentId, String visitorId, boolean helpful,
+            HelpCenterFeedbackReason reason, String comment) {
         LocalDateTime now = LocalDateTime.now(clock);
+        boolean hasDetails = reason != null || comment != null;
         HelpCenterArticleFeedback feedback = feedbackRepository.findByContentIdAndVisitorId(contentId, visitorId)
                 .orElseGet(() -> HelpCenterArticleFeedback.builder()
                         .tenantId(tenantId)
@@ -91,21 +123,69 @@ public class HelpCenterEngagementService {
                         .visitorId(visitorId)
                         .createdAt(now)
                         .build());
-        if (feedback.getId() != null && Boolean.valueOf(helpful).equals(feedback.getHelpful())) {
+        if (feedback.getId() != null && Boolean.valueOf(helpful).equals(feedback.getHelpful())
+                && (helpful || !hasDetails)) {
             return;
         }
         feedback.setHelpful(helpful);
+        if (helpful) {
+            feedback.setReason(null);
+            feedback.setComment(null);
+        } else if (hasDetails) {
+            feedback.setReason(reason);
+            feedback.setComment(comment);
+        }
         feedback.setUpdatedAt(now);
         feedbackRepository.saveAndFlush(feedback);
     }
 
     @Transactional(readOnly = true)
-    public HelpCenterAnalyticsResponse analytics(String tenantId, Integer days) {
+    public HelpCenterArticleFeedbackResponse articleFeedback(String tenantId, String contentId, Integer days) {
+        requireValidDays(days);
+        LocalDateTime since = sinceTime(days);
+        List<HelpCenterArticleFeedbackResponse.ReasonCount> reasons = new ArrayList<>();
+        long total = 0;
+        for (HelpCenterArticleFeedbackRepository.ReasonCountProjection row
+                : feedbackRepository.countNotHelpfulByReason(tenantId, contentId, since)) {
+            long count = nullToZero(row.getTotal());
+            total += count;
+            reasons.add(HelpCenterArticleFeedbackResponse.ReasonCount.builder()
+                    .reason(row.getReason())
+                    .count(count)
+                    .build());
+        }
+        reasons.sort(Comparator.comparingLong(HelpCenterArticleFeedbackResponse.ReasonCount::getCount).reversed());
+        List<HelpCenterArticleFeedbackResponse.Comment> comments = feedbackRepository
+                .findNotHelpfulComments(tenantId, contentId, since, PageRequest.of(0, MAX_COMMENTS)).stream()
+                .map(f -> HelpCenterArticleFeedbackResponse.Comment.builder()
+                        .reason(f.getReason())
+                        .comment(f.getComment())
+                        .submittedAt(f.getUpdatedAt())
+                        .build())
+                .toList();
+        return HelpCenterArticleFeedbackResponse.builder()
+                .contentId(contentId)
+                .notHelpfulCount(total)
+                .reasons(reasons)
+                .comments(comments)
+                .build();
+    }
+
+    private static void requireValidDays(Integer days) {
         if (days != null && (days < 1 || days > 365)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "days must be between 1 and 365");
         }
+    }
+
+    private LocalDateTime sinceTime(Integer days) {
+        return days == null ? ALL_TIME.atStartOfDay() : LocalDateTime.now(clock).minusDays(days);
+    }
+
+    @Transactional(readOnly = true)
+    public HelpCenterAnalyticsResponse analytics(String tenantId, Integer days) {
+        requireValidDays(days);
         LocalDate sinceDate = days == null ? ALL_TIME : LocalDate.now(clock).minusDays(days - 1L);
-        LocalDateTime sinceTime = days == null ? ALL_TIME.atStartOfDay() : LocalDateTime.now(clock).minusDays(days);
+        LocalDateTime sinceTime = sinceTime(days);
 
         Map<String, Long> views = new HashMap<>();
         viewsRepository.sumViewsByContent(tenantId, sinceDate)

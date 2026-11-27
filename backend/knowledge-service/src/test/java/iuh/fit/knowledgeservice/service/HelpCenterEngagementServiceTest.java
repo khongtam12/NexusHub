@@ -2,10 +2,12 @@ package iuh.fit.knowledgeservice.service;
 
 import iuh.fit.knowledgeservice.dto.request.HelpCenterFeedbackRequest;
 import iuh.fit.knowledgeservice.dto.response.HelpCenterAnalyticsResponse;
+import iuh.fit.knowledgeservice.dto.response.HelpCenterArticleFeedbackResponse;
 import iuh.fit.knowledgeservice.dto.response.HelpCenterArticleStatsResponse;
 import iuh.fit.knowledgeservice.model.ContentStatus;
 import iuh.fit.knowledgeservice.model.ContentType;
 import iuh.fit.knowledgeservice.model.HelpCenterArticleFeedback;
+import iuh.fit.knowledgeservice.model.HelpCenterFeedbackReason;
 import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.repository.HelpCenterArticleDailyViewsRepository;
 import iuh.fit.knowledgeservice.repository.HelpCenterArticleFeedbackRepository;
@@ -133,6 +135,95 @@ class HelpCenterEngagementServiceTest {
     }
 
     @Test
+    void submitFeedback_notHelpfulWithReasonAndComment_storesThem() {
+        articleIsLive("c1", true);
+        HelpCenterArticleFeedback existing = HelpCenterArticleFeedback.builder()
+                .id("f1").contentId("c1").visitorId(VISITOR).helpful(false).build();
+        when(feedbackRepository.findByContentIdAndVisitorId("c1", VISITOR)).thenReturn(Optional.of(existing));
+
+        service().submitFeedback(TENANT, "c1", HelpCenterFeedbackRequest.builder()
+                .visitorId(VISITOR).helpful(false).reason("outdated").comment("  Prices changed last month  ").build());
+
+        verify(feedbackRepository).saveAndFlush(existing);
+        assertEquals(HelpCenterFeedbackReason.OUTDATED, existing.getReason());
+        assertEquals("Prices changed last month", existing.getComment());
+    }
+
+    @Test
+    void submitFeedback_switchToHelpful_clearsReasonAndComment() {
+        articleIsLive("c1", true);
+        HelpCenterArticleFeedback existing = HelpCenterArticleFeedback.builder()
+                .id("f1").contentId("c1").visitorId(VISITOR).helpful(false)
+                .reason(HelpCenterFeedbackReason.UNCLEAR).comment("Confusing").build();
+        when(feedbackRepository.findByContentIdAndVisitorId("c1", VISITOR)).thenReturn(Optional.of(existing));
+
+        service().submitFeedback(TENANT, "c1",
+                HelpCenterFeedbackRequest.builder().visitorId(VISITOR).helpful(true).build());
+
+        assertTrue(existing.getHelpful());
+        assertNull(existing.getReason());
+        assertNull(existing.getComment());
+    }
+
+    @Test
+    void submitFeedback_notHelpfulAgainWithoutDetails_keepsExistingReason() {
+        articleIsLive("c1", true);
+        HelpCenterArticleFeedback existing = HelpCenterArticleFeedback.builder()
+                .id("f1").contentId("c1").visitorId(VISITOR).helpful(false)
+                .reason(HelpCenterFeedbackReason.UNCLEAR).build();
+        when(feedbackRepository.findByContentIdAndVisitorId("c1", VISITOR)).thenReturn(Optional.of(existing));
+
+        service().submitFeedback(TENANT, "c1",
+                HelpCenterFeedbackRequest.builder().visitorId(VISITOR).helpful(false).comment("   ").build());
+
+        verify(feedbackRepository, never()).saveAndFlush(any());
+        assertEquals(HelpCenterFeedbackReason.UNCLEAR, existing.getReason());
+    }
+
+    @Test
+    void submitFeedback_unknownReason_400BeforeTouchingDb() {
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () -> service().submitFeedback(
+                TENANT, "c1", HelpCenterFeedbackRequest.builder()
+                        .visitorId(VISITOR).helpful(false).reason("SPAM").build()));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        verifyNoInteractions(contentRepository, feedbackRepository);
+    }
+
+    @Test
+    void normalizeComment_trimsAndCapsLength() {
+        assertNull(HelpCenterEngagementService.normalizeComment(null));
+        assertNull(HelpCenterEngagementService.normalizeComment("  \n "));
+        assertEquals(HelpCenterEngagementService.MAX_COMMENT_LENGTH,
+                HelpCenterEngagementService.normalizeComment("x".repeat(800)).length());
+    }
+
+    @Test
+    void articleFeedback_sumsReasonsAndMapsComments() {
+        LocalDateTime since = LocalDateTime.of(2026, 11, 11, 10, 0);
+        when(feedbackRepository.countNotHelpfulByReason(TENANT, "c1", since)).thenReturn(List.of(
+                reasonCount(HelpCenterFeedbackReason.UNCLEAR, 1L),
+                reasonCount(HelpCenterFeedbackReason.OUTDATED, 3L),
+                reasonCount(null, 2L)));
+        when(feedbackRepository.findNotHelpfulComments(any(), any(), any(), any())).thenReturn(List.of(
+                HelpCenterArticleFeedback.builder().reason(HelpCenterFeedbackReason.OUTDATED)
+                        .comment("Old prices").updatedAt(LocalDateTime.of(2026, 11, 17, 9, 0)).build()));
+
+        HelpCenterArticleFeedbackResponse result = service().articleFeedback(TENANT, "c1", 7);
+
+        assertEquals(6, result.getNotHelpfulCount());
+        assertEquals(HelpCenterFeedbackReason.OUTDATED, result.getReasons().get(0).getReason());
+        assertEquals(3, result.getReasons().get(0).getCount());
+        assertEquals(1, result.getComments().size());
+        assertEquals("Old prices", result.getComments().get(0).getComment());
+        assertEquals(LocalDateTime.of(2026, 11, 17, 9, 0), result.getComments().get(0).getSubmittedAt());
+    }
+
+    @Test
+    void articleFeedback_rejectsOutOfRangeDays() {
+        assertThrows(ResponseStatusException.class, () -> service().articleFeedback(TENANT, "c1", 0));
+    }
+
+    @Test
     void analytics_mergesLiveArticlesAndRemovedOnesWithStats() {
         when(viewsRepository.sumViewsByContent(TENANT, LocalDate.of(2026, 11, 12)))
                 .thenReturn(List.of(views("c1", 40L), views("gone", 5L)));
@@ -198,6 +289,19 @@ class HelpCenterEngagementServiceTest {
 
             public Long getViews() {
                 return count;
+            }
+        };
+    }
+
+    private static HelpCenterArticleFeedbackRepository.ReasonCountProjection reasonCount(
+            HelpCenterFeedbackReason reason, Long total) {
+        return new HelpCenterArticleFeedbackRepository.ReasonCountProjection() {
+            public HelpCenterFeedbackReason getReason() {
+                return reason;
+            }
+
+            public Long getTotal() {
+                return total;
             }
         };
     }
