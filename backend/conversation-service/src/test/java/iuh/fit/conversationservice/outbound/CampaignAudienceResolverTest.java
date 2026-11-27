@@ -1,5 +1,6 @@
 package iuh.fit.conversationservice.outbound;
 
+import feign.FeignException;
 import iuh.fit.conversationservice.client.ContactServiceClient;
 import iuh.fit.conversationservice.exception.AppException;
 import iuh.fit.conversationservice.exception.ErrorCode;
@@ -105,5 +106,25 @@ class CampaignAudienceResolverTest {
         assertThatThrownBy(() -> resolver.resolve("t1", CampaignChannel.EMAIL, "ch", "s2"))
                 .isInstanceOf(AppException.class)
                 .extracting(e -> ((AppException) e).getErrorCode()).isEqualTo(ErrorCode.CAMPAIGN_INVALID_SEGMENT);
+    }
+
+    @Test
+    void segmentRemovedWhileLoadingIsReportedAsInvalidSegment() {
+        FeignException notFound = mock(FeignException.class);
+        when(notFound.status()).thenReturn(404);
+        when(contactClient.getSegmentContacts(eq("t1"), eq("s1"), eq(0), anyInt())).thenThrow(notFound);
+
+        assertThatThrownBy(() -> resolver.resolve("t1", CampaignChannel.EMAIL, "ch", "s1"))
+                .isInstanceOf(AppException.class)
+                .extracting(e -> ((AppException) e).getErrorCode()).isEqualTo(ErrorCode.CAMPAIGN_INVALID_SEGMENT);
+    }
+
+    @Test
+    void contactServiceOutageIsRethrownAsTemporaryFailure() {
+        FeignException unavailable = mock(FeignException.class);
+        when(unavailable.status()).thenReturn(503);
+        when(contactClient.getSegmentContacts(eq("t1"), eq("s1"), eq(0), anyInt())).thenThrow(unavailable);
+
+        assertThatThrownBy(() -> resolver.resolve("t1", CampaignChannel.EMAIL, "ch", "s1")).isSameAs(unavailable);
     }
 }

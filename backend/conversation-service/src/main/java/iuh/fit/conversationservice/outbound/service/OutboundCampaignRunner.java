@@ -1,6 +1,7 @@
 package iuh.fit.conversationservice.outbound.service;
 
 import iuh.fit.conversationservice.exception.AppException;
+import iuh.fit.conversationservice.exception.ErrorCode;
 import iuh.fit.conversationservice.model.ConversationStatus;
 import iuh.fit.conversationservice.outbound.model.CampaignChannel;
 import iuh.fit.conversationservice.outbound.model.CampaignStatus;
@@ -19,6 +20,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.EnumMap;
@@ -43,6 +45,7 @@ public class OutboundCampaignRunner {
     private final Clock clock;
     private final int emailPerTick;
     private final int telegramPerTick;
+    private final Duration snapshotTimeout;
 
     public OutboundCampaignRunner(OutboundCampaignRepository campaignRepository,
             OutboundCampaignRecipientRepository recipientRepository,
@@ -53,7 +56,8 @@ public class OutboundCampaignRunner {
             PlatformTransactionManager transactionManager,
             Clock clock,
             @Value("${app.outbound.email.per-tick:10}") int emailPerTick,
-            @Value("${app.outbound.telegram.per-tick:20}") int telegramPerTick) {
+            @Value("${app.outbound.telegram.per-tick:20}") int telegramPerTick,
+            @Value("${app.outbound.snapshot-timeout-minutes:15}") long snapshotTimeoutMinutes) {
         this.campaignRepository = campaignRepository;
         this.recipientRepository = recipientRepository;
         this.conversationRepository = conversationRepository;
@@ -64,6 +68,7 @@ public class OutboundCampaignRunner {
         this.clock = clock;
         this.emailPerTick = emailPerTick;
         this.telegramPerTick = telegramPerTick;
+        this.snapshotTimeout = Duration.ofMinutes(Math.max(1, snapshotTimeoutMinutes));
     }
 
     public boolean claim(String campaignId) {
@@ -83,6 +88,12 @@ public class OutboundCampaignRunner {
                 fail(campaignId, ex.getErrorCode().getMessage());
                 return;
             } catch (RuntimeException ex) {
+                if (snapshotExpired(campaign)) {
+                    log.warn("Bỏ chiến dịch {} vì quá {} phút vẫn không lấy được danh sách người nhận: {}",
+                            campaignId, snapshotTimeout.toMinutes(), ex.getMessage());
+                    fail(campaignId, ErrorCode.CAMPAIGN_AUDIENCE_UNAVAILABLE.getMessage());
+                    return;
+                }
                 log.warn("Chưa lấy được danh sách người nhận của chiến dịch {}: {}", campaignId, ex.getMessage());
                 return;
             }
@@ -208,6 +219,11 @@ public class OutboundCampaignRunner {
                     conversationRepository.delete(conversation);
                     recipientRepository.detachConversation(recipientId);
                 });
+    }
+
+    private boolean snapshotExpired(OutboundCampaign campaign) {
+        Instant startedAt = campaign.getStartedAt();
+        return startedAt != null && !startedAt.plus(snapshotTimeout).isAfter(clock.instant());
     }
 
     private void markFailed(String recipientId, String error) {

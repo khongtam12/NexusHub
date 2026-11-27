@@ -91,7 +91,7 @@ public class CampaignAudienceResolver {
         List<SegmentContact> contacts = new ArrayList<>();
         int page = 0;
         while (true) {
-            SegmentContactPage result = contactServiceClient.getSegmentContacts(tenantId, segmentId, page, PAGE_SIZE);
+            SegmentContactPage result = fetchPage(tenantId, segmentId, page);
             if (result == null || result.getContent() == null) {
                 break;
             }
@@ -110,6 +110,18 @@ public class CampaignAudienceResolver {
             page++;
         }
         return contacts;
+    }
+
+    private SegmentContactPage fetchPage(String tenantId, String segmentId, int page) {
+        try {
+            return contactServiceClient.getSegmentContacts(tenantId, segmentId, page, PAGE_SIZE);
+        } catch (FeignException ex) {
+            int status = ex.status();
+            if (status >= 400 && status < 500 && status != 408 && status != 429) {
+                throw new AppException(ErrorCode.CAMPAIGN_INVALID_SEGMENT);
+            }
+            throw ex;
+        }
     }
 
     private List<Candidate> emailCandidates(List<SegmentContact> contacts) {

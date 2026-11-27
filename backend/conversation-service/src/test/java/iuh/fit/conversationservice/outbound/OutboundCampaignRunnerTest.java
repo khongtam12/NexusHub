@@ -27,6 +27,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -60,7 +61,7 @@ class OutboundCampaignRunnerTest {
         when(dispatcher.channel()).thenReturn(CampaignChannel.EMAIL);
         runner = new OutboundCampaignRunner(campaignRepository, recipientRepository, conversationRepository,
                 audienceResolver, senderValidator, List.of(dispatcher), transactionManager,
-                Clock.fixed(NOW, ZoneOffset.UTC), 10, 20);
+                Clock.fixed(NOW, ZoneOffset.UTC), 10, 20, 15);
         campaign = OutboundCampaign.builder().id("camp-1").tenantId("t1").channel(CampaignChannel.EMAIL)
                 .channelId("ch-1").segmentId("s-1").status(CampaignStatus.SENDING).startedAt(NOW).build();
         when(campaignRepository.findById("camp-1")).thenReturn(Optional.of(campaign));
@@ -249,5 +250,29 @@ class OutboundCampaignRunnerTest {
 
         verify(recipientRepository, never()).claimPending(any(), any());
         verify(dispatcher, never()).prepare(any(), any(), any());
+    }
+
+    @Test
+    void keepsSendingWhileAudienceIsTemporarilyUnavailable() {
+        campaign.setStartedAt(NOW.minus(Duration.ofMinutes(5)));
+        when(recipientRepository.existsByCampaign_Id("camp-1")).thenReturn(false);
+        when(audienceResolver.resolve(any(), any(), any(), any())).thenThrow(new IllegalStateException("503"));
+
+        runner.processTick("camp-1");
+
+        assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.SENDING);
+        verifyNoInteractions(senderValidator);
+    }
+
+    @Test
+    void failsCampaignWhenAudienceStaysUnavailablePastTheTimeout() {
+        campaign.setStartedAt(NOW.minus(Duration.ofMinutes(15)));
+        when(recipientRepository.existsByCampaign_Id("camp-1")).thenReturn(false);
+        when(audienceResolver.resolve(any(), any(), any(), any())).thenThrow(new IllegalStateException("503"));
+
+        runner.processTick("camp-1");
+
+        assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.FAILED);
+        assertThat(campaign.getFailureReason()).isEqualTo(ErrorCode.CAMPAIGN_AUDIENCE_UNAVAILABLE.getMessage());
     }
 }
