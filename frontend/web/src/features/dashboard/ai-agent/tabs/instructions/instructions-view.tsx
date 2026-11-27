@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Bot } from "lucide-react";
+import { MessageSquareText } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/ui/avatar";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
@@ -163,7 +163,7 @@ export function InstructionsView({ onOpenTestLab, onDirtyChange }: InstructionsV
       const refreshed = await finAiTestLabService.listPromptVersions();
       setVersions(refreshed);
       applyVersion(version);
-      toast.success(`Draft v${version.version} saved. You can test it in Sandbox or publish it now.`);
+      toast.success(`Draft v${version.version} saved. You can test replies or publish it now.`);
     } catch { toast.error("Could not save this draft. Owner or Admin access is required."); }
     finally { setSaving(false); }
   };
@@ -181,10 +181,10 @@ export function InstructionsView({ onOpenTestLab, onDirtyChange }: InstructionsV
       setVersions(refreshed);
       applyVersion(version);
       setPublishConfirmationOpen(false);
-      toast.success(`v${version.version} is now used for new customer replies.`);
+      toast.success(`v${version.version} is now live for new customer replies.`);
     } catch (error) {
       const data = error instanceof ApiError ? error.data as { detail?: { message?: string } } : undefined;
-      toast.error(data?.detail?.message ?? "Could not publish this guidance. Review the instruction checks and try again.");
+      toast.error(data?.detail?.message ?? "Could not publish these instructions. Review the checks and try again.");
     } finally { setPublishing(false); }
   };
   const executeRollback = async (version: PromptVersion) => {
@@ -212,29 +212,35 @@ export function InstructionsView({ onOpenTestLab, onDirtyChange }: InstructionsV
   const combined = (p: string, i: string) => `Communication style\n${p}\n\nCustomer response guidance\n${i}`;
 
   return <div className="mx-auto max-w-7xl space-y-5 p-6 font-sans text-[#B5BBC5] sm:p-8">
-    <AgentTabHeader badgeText="Customer response guidance" tagText="Training" title="How your AI should respond" description="Set the tone and practical response guidance your AI follows when helping customers." icon={<Bot className="h-4.5 w-4.5" />} onOpenTestLab={openTest} primaryAction={{ label: "Start a new draft", onClick: newDraft }} />
+    <AgentTabHeader badgeText="Train Fin" title="How Fin replies to customers" description="Choose Fin's tone and write practical instructions for helping customers." icon={<MessageSquareText className="h-4 w-4" />} onOpenTestLab={openTest} primaryAction={{ label: "Start a new draft", onClick: newDraft }} />
     <InstructionDeploymentStatus selected={selected} live={live} dirty={isDirty} evidence={currentEvidence} evidenceLoading={evidenceLoading} onSave={() => void save()} onTest={openTest} onCompare={() => setDiffOpen(true)} />
     <InstructionValidationPanel validation={currentValidation} loading={validationLoading} />
-    {!editable && selected && <PublishedVersionBanner version={selected.version} typeLabel="guidance" onCreateDraftFromCurrent={createDraftFromCurrent} />}
+    {!editable && selected && <PublishedVersionBanner version={selected.version} typeLabel="Instructions" onCreateDraftFromCurrent={createDraftFromCurrent} />}
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_310px]">
       <div className="space-y-5">
         <PersonaStudio persona={persona} editable={editable} onChangePersona={setPersona} />
         <InstructionsEditor instructions={instructions} note={note} editable={editable} saving={saving} publishing={publishing} isDraft={selected?.status === "DRAFT"} dirty={isDirty} canPublish={canPublish} publishBlockedReason={publishBlockedReason} onChangeInstructions={setInstructions} onChangeNote={setNote} onSave={() => void save()} onTest={openTest} onPublish={() => setPublishConfirmationOpen(true)} />
       </div>
-      <VersionHistorySidebar title="Change history" versions={versions} selectedId={selectedId} loading={loading} rollingBackId={rollingBackId} onSelect={selectVersion} onRollback={handleRollback} renderSubtitle={(version) => <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#B5BBC5]">{version.note || "No change summary was provided."}</p>} renderExtraMeta={(version) => {
+      <VersionHistorySidebar title="Change history" versions={versions} selectedId={selectedId} loading={loading} rollingBackId={rollingBackId} onSelect={selectVersion} onRollback={handleRollback} renderSubtitle={(version) => <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#B5BBC5]">{version.note || "No change note was added."}</p>} renderExtraMeta={(version) => {
         const actor = actorFor(version);
         const actorId = (version.status === "PUBLISHED" ? version.published_by : version.updated_by) || version.created_by;
         return <span className="flex min-w-0 items-center gap-1.5"><Avatar src={actor?.avatarUrl} name={actor?.name ?? actorId} seed={actorId} size={20} /><span className="max-w-24 truncate text-[#8B93A1]">{actor?.name ?? actorId?.slice(0, 8) ?? "Unknown"}</span></span>;
       }} />
     </div>
-    <InstructionVersionDiff open={diffOpen} fromLabel={live ? `Customers using v${live.version}` : "No live version"} toLabel={selected ? `${selected.status === "DRAFT" ? "Draft" : "Version"} v${selected.version}` : "New draft"} before={live ? combined(live.persona, live.instructions) : ""} after={combined(persona, instructions)} onClose={() => setDiffOpen(false)} />
+    <InstructionVersionDiff open={diffOpen} fromLabel={live ? `Live · v${live.version}` : "No live version"} toLabel={selected ? `${selected.status === "DRAFT" ? "Draft" : "Version"} v${selected.version}` : "New draft"} before={live ? combined(live.persona, live.instructions) : ""} after={combined(persona, instructions)} onClose={() => setDiffOpen(false)} />
     <ConfirmationModal
       open={publishConfirmationOpen}
-      type={currentEvidence?.ready ? "success" : "warning"}
-      title={`Publish guidance v${selected?.version ?? ""}?`}
-      description={currentEvidence?.ready
-        ? "This exact draft passed the latest Sandbox check. New customer replies will use it as soon as it is published."
-        : "New customer replies will use this guidance immediately. This draft has not passed the latest Sandbox check, so testing it first is recommended for changes to answer behavior or business procedures."}
+      type={
+        currentEvidence && currentEvidence.last_run_total > 0 && currentEvidence.last_run_passed < currentEvidence.last_run_total
+          ? "warning"
+          : "success"
+      }
+      title={`Publish instructions v${selected?.version ?? ""}?`}
+      description={
+        currentEvidence && currentEvidence.last_run_total > 0 && currentEvidence.last_run_passed >= currentEvidence.last_run_total
+          ? "Your saved sample questions passed. New customer replies will follow these instructions as soon as they are published."
+          : "New customer replies will follow these updated instructions immediately. You can also test sample replies anytime in Test Replies."
+      }
       confirmText="Publish for customers"
       cancelText="Keep editing"
       loading={publishing}
@@ -244,7 +250,7 @@ export function InstructionsView({ onOpenTestLab, onDirtyChange }: InstructionsV
     <ConfirmationModal
       open={Boolean(discardAction)}
       type="warning"
-      title="Discard unsaved instruction changes?"
+      title="Discard unsaved changes?"
       description="Your latest edits have not been saved. If you continue, those edits will be lost."
       confirmText="Discard changes"
       cancelText="Keep editing"

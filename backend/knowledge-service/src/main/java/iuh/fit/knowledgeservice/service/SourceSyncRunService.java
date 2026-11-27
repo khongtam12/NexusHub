@@ -40,9 +40,13 @@ public class SourceSyncRunService {
             run.setStatus(SourceSyncRunStatus.FAILED);
             run.setFinishedAt(now);
             run.setLastError(STALE_RUN_ERROR);
+            run.setPublicErrorCode("SYNC_INTERRUPTED");
+            run.setInternalDiagnostic("Run exceeded the active-run timeout and was recovered as stale");
             var source = run.getSource();
             source.setSyncStatus(iuh.fit.knowledgeservice.model.SourceSyncStatus.BROKEN);
             source.setLastError(STALE_RUN_ERROR);
+            source.setPublicErrorCode("SYNC_INTERRUPTED");
+            source.setInternalDiagnostic("Run exceeded the active-run timeout and was recovered as stale");
             sourceRepository.save(source);
         }
         runRepository.saveAll(staleRuns);
@@ -80,7 +84,17 @@ public class SourceSyncRunService {
             counters.applyTo(run);
             run.setStatus(status);
             run.setFinishedAt(LocalDateTime.now());
-            run.setLastError(lastError);
+            if (lastError == null || lastError.isBlank()) {
+                run.setLastError(null);
+                run.setPublicErrorCode(null);
+                run.setInternalDiagnostic(null);
+            } else {
+                run.setPublicErrorCode(status == SourceSyncRunStatus.PARTIAL ? "SYNC_PARTIAL" : "SYNC_FAILED");
+                run.setLastError(status == SourceSyncRunStatus.PARTIAL
+                        ? "Some content could not be synchronized. Review the source and try again."
+                        : "The source could not be synchronized. Check its configuration and try again.");
+                run.setInternalDiagnostic(limit(lastError, 8000));
+            }
             runRepository.save(run);
         });
     }
@@ -129,9 +143,15 @@ public class SourceSyncRunService {
                 .startedAt(run.getStartedAt())
                 .finishedAt(run.getFinishedAt())
                 .lastError(run.getLastError())
+                .publicErrorCode(run.getPublicErrorCode())
                 .triggeredBy(run.getTriggeredBy())
                 .createdAt(run.getCreatedAt())
                 .build();
+    }
+
+    private static String limit(String value, int maxLength) {
+        if (value == null || value.length() <= maxLength) return value;
+        return value.substring(0, maxLength);
     }
 
     public static class RunCounters {

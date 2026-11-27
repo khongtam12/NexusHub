@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/auth/workspace-sessions")
@@ -28,10 +29,9 @@ public class WorkspaceSessionController {
             int signedOut = workspaceSessionService.signOutTeammates(tenantId, userId);
             return ResponseEntity.ok(ApiResponse.success(Map.of("signedOut", signedOut)));
         } catch (AppException e) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ApiResponse.builder()
-                    .status(e.getErrorCode().getCode())
-                    .message(e.getErrorCode().getMessage())
-                    .build());
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of(
+                    "code", e.getErrorCode().name(), "message", e.getErrorCode().getMessage(),
+                    "traceId", UUID.randomUUID().toString()));
         }
     }
 }

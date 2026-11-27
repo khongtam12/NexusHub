@@ -21,15 +21,25 @@ from app.infrastructure.persistence import (
 logger = logging.getLogger(__name__)
 
 
-async def _safe(check: Callable[[], Awaitable[dict[str, object]]], code: str, title: str, action_tab: str) -> dict[str, object]:
+async def _safe(
+    check: Callable[[], Awaitable[dict[str, object]]],
+    code: str,
+    title: str,
+    action_tab: str,
+    *,
+    blocking: bool = True,
+) -> dict[str, object]:
     try:
-        return await check()
+        result = await check()
+        result.setdefault("blocking", blocking)
+        return result
     except Exception:
         logger.exception("release readiness gate failed code=%s", code)
         return {
             "code": code,
             "title": title,
             "passed": False,
+            "blocking": blocking,
             "detail": "Readiness could not be verified. Try again after the dependent service recovers.",
             "action_tab": action_tab,
             "evidence": {},
@@ -60,7 +70,7 @@ def _release_target_channels(
 
 async def status(
     tenant_id: UUID,
-    bot_version_id: UUID,
+    bot_version_id: UUID | None = None,
     proposed_deployment: DeploymentSettings | None = None,
 ) -> dict[str, object]:
     async def knowledge() -> dict[str, object]:
@@ -112,17 +122,25 @@ async def status(
     async def evaluation() -> dict[str, object]:
         result = await evaluation_release_gate.status(tenant_id, bot_version_id)
         passed = bool(result["release_ready"])
-        if result["last_run_total"]:
-            detail = f'{result["last_run_passed"]}/{result["last_run_total"]} approved cases passed the latest run.'
+        total = int(result.get("last_run_total") or 0)
+        passed_count = int(result.get("last_run_passed") or 0)
+        if total:
             snapshot_changes = result.get("snapshot_changes") or []
-            if not passed and snapshot_changes:
-                detail += f' {", ".join(snapshot_changes)} changed afterward, so this result no longer matches the active setup.'
+            if passed:
+                detail = f"{passed_count}/{total} saved questions passed the latest check."
+            elif passed_count == total and snapshot_changes:
+                detail = f"{passed_count}/{total} saved questions passed. Optional: re-run to match your latest setup."
+            elif passed_count == total:
+                detail = f"{passed_count}/{total} saved questions passed (optional check)."
+            else:
+                detail = f"{passed_count}/{total} saved questions passed the latest check (optional)."
         else:
-            detail = "Approve Golden Cases and run the evaluation suite."
+            detail = "Optional: save sample customer questions and test replies anytime."
         return {
             "code": "EVALUATION_PASSED",
-            "title": "Evaluation suite passed",
+            "title": "Sample reply check",
             "passed": passed,
+            "blocking": False,
             "detail": detail,
             "action_tab": "test",
             "evidence": result,
@@ -190,10 +208,13 @@ async def status(
         }
 
     gates = await asyncio.gather(
-        _safe(knowledge, "KNOWLEDGE_SYNCED", "Knowledge is ready", "knowledge"),
-        _safe(prompt, "PROMPT_PUBLISHED", "Instructions are published", "instructions"),
-        _safe(policy, "POLICY_PUBLISHED", "Policies are published", "policies"),
-        _safe(evaluation, "EVALUATION_PASSED", "Evaluation suite passed", "test"),
-        _safe(handoff, "HANDOFF_AVAILABLE", "Human handoff is available", "handoff"),
+        _safe(knowledge, "KNOWLEDGE_SYNCED", "Knowledge is ready", "knowledge", blocking=True),
+        _safe(prompt, "PROMPT_PUBLISHED", "Instructions are published", "instructions", blocking=True),
+        _safe(policy, "POLICY_PUBLISHED", "Policies are published", "policies", blocking=True),
+        _safe(evaluation, "EVALUATION_PASSED", "Sample reply check", "test", blocking=False),
+        _safe(handoff, "HANDOFF_AVAILABLE", "Human handoff is available", "handoff", blocking=True),
     )
-    return {"ready": all(bool(gate["passed"]) for gate in gates), "gates": gates}
+    return {
+        "ready": all(bool(gate["passed"]) for gate in gates if gate.get("blocking", True)),
+        "gates": gates,
+    }

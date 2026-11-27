@@ -14,6 +14,9 @@ export type CardChannel = "messenger" | "email" | "whatsapp" | "phone";
 
 interface ConversationListProps {
   user?: { name?: string } | null;
+  title?: string;
+  isSidebarOpen?: boolean;
+  onToggleSidebar?: () => void;
   selectedCard: CardChannel;
   selectedConvId: string;
   conversations: ConversationListItem[];
@@ -38,6 +41,9 @@ function toCardChannel(channelType?: string): CardChannel {
 
 export function ConversationList({
   user,
+  title,
+  isSidebarOpen = true,
+  onToggleSidebar,
   selectedCard,
   selectedConvId,
   conversations,
@@ -67,30 +73,67 @@ export function ConversationList({
   return (
     <section
       onScroll={handleScroll}
-      className="flex flex-col bg-[#11141b] overflow-y-auto no-scrollbar"
+      className="flex flex-col bg-[#11151E] overflow-y-auto no-scrollbar min-w-0"
     >
-      <div className="flex items-center justify-between border-b border-white/5 px-4 py-3">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-semibold">{user?.name || "Agent"}</span>
+      <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-white/[0.06] bg-[#11151E]/95 backdrop-blur-xs px-3 py-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {!isSidebarOpen && onToggleSidebar && (
+            <button
+              type="button"
+              onClick={onToggleSidebar}
+              title="Show views sidebar"
+              aria-label="Show views sidebar"
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-slate-400 hover:bg-white/[0.07] hover:text-slate-100 transition cursor-pointer"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-3.5 w-3.5">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M9 4v16" />
+              </svg>
+            </button>
+          )}
+          <span className="text-[13px] font-semibold text-slate-100 truncate">
+            {title || user?.name || "Inbox"}
+          </span>
+          {!isLoading && conversations.length > 0 && (
+            <span className="rounded-full bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-medium text-slate-400 tabular-nums shrink-0">
+              {conversations.length}
+            </span>
+          )}
         </div>
-        <div className="flex gap-2">
-          <button className="text-slate-400 hover:text-white text-xs">Last activity ▾</button>
+        <div className="flex shrink-0">
+          <button
+            type="button"
+            className="text-slate-400 hover:text-slate-200 text-[11px] font-medium transition cursor-pointer"
+          >
+            Last activity ▾
+          </button>
         </div>
       </div>
 
-      {headerSlot}
+      {headerSlot && <div className="shrink-0">{headerSlot}</div>}
 
-      <div className="flex-1 divide-y divide-white/5">
+      <div className="flex-1 divide-y divide-white/[0.05]">
         {isLoading ? (
-          <div className="p-4 text-xs text-slate-500 text-center">
-              <span className="animate-spin mr-1">...</span> Loading conversations from API...
+          <div className="p-5 space-y-3">
+            {[0, 1, 2, 3].map((idx) => (
+              <div key={idx} className="flex items-start gap-3 animate-pulse">
+                <div className="h-9 w-9 rounded-xl bg-white/[0.06] shrink-0" />
+                <div className="flex-1 space-y-2 pt-0.5">
+                  <div className="flex justify-between gap-2">
+                    <div className="h-3 w-24 rounded bg-white/[0.07]" />
+                    <div className="h-2.5 w-12 rounded bg-white/[0.05]" />
+                  </div>
+                  <div className="h-2.5 w-4/5 rounded bg-white/[0.05]" />
+                </div>
+              </div>
+            ))}
           </div>
         ) : conversations.length > 0 ? (
           conversations.map((conv) => {
             const isSelected = selectedConvId === conv.id;
             const channel = toCardChannel(conv.channelType);
             const meta = getChannelMeta(conv.channelType);
-                  const contactName = conv.contactName || conv.contactId || "Customer";
+            const contactName = conv.contactName || conv.contactId || "Customer";
             const hasUnread = !!(conv.unreadCount && conv.unreadCount > 0);
 
             return (
@@ -98,12 +141,12 @@ export function ConversationList({
                 key={conv.id}
                 onClick={() => onSelectCard(channel, conv.id)}
                 className={[
-                  "w-full text-left p-3.5 transition-colors flex items-start gap-3 group relative",
+                  "w-full text-left px-3.5 py-3 transition-colors flex items-start gap-3 group relative cursor-pointer",
                   isSelected
-                    ? "bg-white/5 border-l-2 border-sky-500"
+                    ? "bg-blue-500/[0.1] border-l-2 border-blue-400"
                     : hasUnread
-                      ? "bg-sky-950/20 border-l-2 border-sky-400"
-                      : "hover:bg-white/2 border-l-2 border-transparent",
+                      ? "bg-sky-500/[0.04] hover:bg-white/[0.04] border-l-2 border-sky-400/70"
+                      : "hover:bg-white/[0.03] border-l-2 border-transparent",
                 ].join(" ")}
               >
                 {/* 🖼️ Avatar thật (kèm Sub-Badge) hoặc Icon Kênh Thương Hiệu 38x38px */}
@@ -230,18 +273,21 @@ export function ConversationList({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between gap-1 mt-1">
-                    <p
-                      className={[
-                        "text-xs truncate leading-relaxed flex-1",
-                        hasUnread ? "font-semibold text-slate-200" : "text-slate-400",
-                      ].join(" ")}
-                    >
-                      {formatLastMessagePreview(conv.lastMessageContent)}
-                    </p>
-                    <TicketBadge ticket={conv.ticket} />
-                    <SlaBadge sla={conv.sla} now={now} />
-                  </div>
+                  <p
+                    className={[
+                      "text-xs truncate leading-relaxed mt-0.5",
+                      hasUnread ? "font-semibold text-slate-200" : "text-slate-400",
+                    ].join(" ")}
+                  >
+                    {formatLastMessagePreview(conv.lastMessageContent)}
+                  </p>
+
+                  {(conv.ticket || conv.sla) && (
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5 empty:hidden">
+                      <TicketBadge ticket={conv.ticket} />
+                      <SlaBadge sla={conv.sla} now={now} />
+                    </div>
+                  )}
                 </div>
               </button>
             );

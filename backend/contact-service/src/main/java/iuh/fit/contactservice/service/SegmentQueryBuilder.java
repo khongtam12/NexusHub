@@ -152,7 +152,7 @@ public final class SegmentQueryBuilder {
                 default -> throw new IllegalStateException();
             };
         } catch (JacksonException e) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid attribute value: " + e.getMessage());
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid attribute value.", e);
         }
     }
 

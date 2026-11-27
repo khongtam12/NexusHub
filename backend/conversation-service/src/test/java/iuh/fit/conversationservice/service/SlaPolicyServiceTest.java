@@ -45,6 +45,7 @@ class SlaPolicyServiceTest {
 
     @BeforeEach
     void setUp() {
+        when(teamInboxRepository.getReferenceById(org.mockito.ArgumentMatchers.anyString())).thenAnswer(inv -> new TeamInbox(inv.<String>getArgument(0)));
         when(policyRepository.save(any(SlaPolicy.class))).thenAnswer(inv -> inv.getArgument(0));
         when(policyRepository.existsDuplicateName(any(), any(), any())).thenReturn(false);
         when(policyRepository.findInboxesTakenByOtherPolicies(any(), any(), any())).thenReturn(List.of());
@@ -102,7 +103,7 @@ class SlaPolicyServiceTest {
     @Test
     void updatingTheDefaultPolicyKeepsItDefault() {
         SlaPolicy existing = SlaPolicy.builder().id("p1").tenantId(TENANT).name("Mặc định").defaultPolicy(true)
-                .inboxIds(new LinkedHashSet<>()).build();
+                .inboxes(new LinkedHashSet<>()).build();
         when(policyRepository.findByIdAndTenantId("p1", TENANT)).thenReturn(Optional.of(existing));
         when(policyRepository.findByTenantIdAndDefaultPolicyTrue(TENANT)).thenReturn(List.of(existing));
 
@@ -153,7 +154,7 @@ class SlaPolicyServiceTest {
     @Test
     void updateKeepsArchivedInboxAlreadyInPolicy() {
         SlaPolicy existing = SlaPolicy.builder().id("p1").tenantId(TENANT).name("VIP")
-                .inboxIds(new LinkedHashSet<>(Set.of("inbox-archived"))).build();
+                .inboxes(new LinkedHashSet<>(Set.of(new TeamInbox("inbox-archived")))).build();
         when(policyRepository.findByIdAndTenantId("p1", TENANT)).thenReturn(Optional.of(existing));
 
         SlaPolicyResponse res = service.update(TENANT, "admin-1", "p1",
@@ -166,7 +167,7 @@ class SlaPolicyServiceTest {
     @Test
     void updateRejectsArchivedInboxNotYetInPolicy() {
         SlaPolicy existing = SlaPolicy.builder().id("p1").tenantId(TENANT).name("VIP")
-                .inboxIds(new LinkedHashSet<>(Set.of("inbox-a"))).build();
+                .inboxes(new LinkedHashSet<>(Set.of(new TeamInbox("inbox-a")))).build();
         when(policyRepository.findByIdAndTenantId("p1", TENANT)).thenReturn(Optional.of(existing));
 
         assertError(() -> service.update(TENANT, "admin-1", "p1",

@@ -8,13 +8,18 @@ import iuh.fit.workspaceservice.dto.response.AdminTenantStatsResponse;
 import iuh.fit.workspaceservice.model.Tenant;
 import iuh.fit.workspaceservice.model.TenantMode;
 import iuh.fit.workspaceservice.model.TenantStatus;
+import iuh.fit.workspaceservice.model.billing.TenantSubscription;
 import iuh.fit.workspaceservice.repository.TenantRepository;
+import iuh.fit.workspaceservice.repository.billing.TenantSubscriptionRepository;
 import iuh.fit.workspaceservice.security.AdminActor;
 import iuh.fit.workspaceservice.security.AdminAuditRecorder;
 import iuh.fit.workspaceservice.security.TenantAdminAction;
+import iuh.fit.workspaceservice.service.billing.EntitlementService;
+import iuh.fit.workspaceservice.service.billing.ResolvedEntitlements;
 import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -44,6 +49,8 @@ public class AdminTenantService {
     private final AdminAuditRecorder auditRecorder;
     private final TenantService tenantService;
     private final TenantCacheEvictor cacheEvictor;
+    private final ObjectProvider<TenantSubscriptionRepository> subscriptionRepositoryProvider;
+    private final ObjectProvider<EntitlementService> entitlementServiceProvider;
 
     @Transactional(readOnly = true)
     public AdminTenantStatsResponse stats() {
@@ -65,14 +72,14 @@ public class AdminTenantService {
     @Transactional(readOnly = true)
     public Page<AdminTenantResponse> search(String query, TenantStatus status, Pageable pageable) {
         return tenantRepository.findAll(filter(query, status), pageable)
-                .map(AdminTenantResponse::from);
+                .map(this::toResponse);
     }
 
     @Transactional(readOnly = true)
     public AdminTenantDetailResponse getById(String tenantId) {
         Tenant tenant = tenantRepository.findById(tenantId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tenant not found"));
-        AdminTenantResponse response = AdminTenantResponse.from(tenant);
+        AdminTenantResponse response = toResponse(tenant);
 
         try {
             List<AdminTenantMemberResponse> members = membershipClient.getTeammatesByTenant(tenantId);
@@ -123,45 +130,33 @@ public class AdminTenantService {
         cacheEvictor.evictAfterCommit(TenantCacheKeys.CONFIG_PREFIX + tenantId);
         cacheEvictor.evictAfterCommit(TenantCacheKeys.STATUS_PREFIX + tenantId);
 
-        return AdminTenantResponse.from(saved);
+        return toResponse(saved);
     }
 
     @Transactional
-    public AdminTenantResponse updateQuota(String tenantId, Integer maxAgents, Integer maxChannels,
-                                           Integer maxKbSizeMb, TenantMode activeMode, String reason, AdminActor actor) {
+    public AdminTenantResponse updateQuota(String tenantId, TenantMode activeMode, String reason, AdminActor actor) {
         if (reason == null || reason.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "reason is required");
+        }
+        if (activeMode == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "activeMode is required");
         }
 
         Tenant tenant = tenantRepository.findById(tenantId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tenant not found"));
 
-        String valueBefore = String.format("maxAgents=%s,maxChannels=%s,maxKbSizeMb=%s,activeMode=%s",
-                tenant.getMaxAgents(), tenant.getMaxChannels(), tenant.getMaxKbSizeMb(), tenant.getActiveMode());
-
-        if (maxAgents != null) {
-            tenant.setMaxAgents(maxAgents);
-        }
-        if (maxChannels != null) {
-            tenant.setMaxChannels(maxChannels);
-        }
-        if (maxKbSizeMb != null) {
-            tenant.setMaxKbSizeMb(maxKbSizeMb);
-        }
-        if (activeMode != null) {
-            tenant.setActiveMode(activeMode);
-        }
+        String valueBefore = "activeMode=" + tenant.getActiveMode();
+        tenant.setActiveMode(activeMode);
 
         Tenant saved = tenantRepository.save(tenant);
-        String valueAfter = String.format("maxAgents=%s,maxChannels=%s,maxKbSizeMb=%s,activeMode=%s",
-                saved.getMaxAgents(), saved.getMaxChannels(), saved.getMaxKbSizeMb(), saved.getActiveMode());
+        String valueAfter = "activeMode=" + saved.getActiveMode();
 
         auditRecorder.record(actor, TenantAdminAction.UPDATE_TENANT_QUOTA, tenantId,
                 valueBefore, valueAfter, reason);
 
         cacheEvictor.evictAfterCommit(TenantCacheKeys.CONFIG_PREFIX + tenantId);
 
-        return AdminTenantResponse.from(saved);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -175,7 +170,7 @@ public class AdminTenantService {
         auditRecorder.record(actor, TenantAdminAction.DELETE_TENANT, tenantId,
                 result.previousStatus().name(), TenantStatus.DELETING.name(), reason);
 
-        return AdminTenantResponse.from(result.tenant());
+        return toResponse(result.tenant());
     }
 
     @Transactional
@@ -210,7 +205,56 @@ public class AdminTenantService {
         cacheEvictor.evictAfterCommit(TenantCacheKeys.CONFIG_PREFIX + tenantId);
         cacheEvictor.evictAfterCommit(TenantCacheKeys.STATUS_PREFIX + tenantId);
 
-        return AdminTenantResponse.from(saved);
+        return toResponse(saved);
+    }
+
+    private AdminTenantResponse toResponse(Tenant tenant) {
+        TenantSubscriptionRepository subscriptionRepo = subscriptionRepositoryProvider.getIfAvailable();
+        EntitlementService entitlementService = entitlementServiceProvider.getIfAvailable();
+
+        String planCode = null;
+        String planName = null;
+        String subscriptionStatus = null;
+        Integer maxAgents = null;
+        Integer maxChannels = null;
+        Integer maxKbSizeMb = null;
+
+        if (subscriptionRepo != null) {
+            TenantSubscription sub = subscriptionRepo.findByTenantId(tenant.getId()).orElse(null);
+            if (sub != null) {
+                subscriptionStatus = sub.getStatus().name();
+                if (sub.getCurrentPlanVersion() != null && sub.getCurrentPlanVersion().getPlan() != null) {
+                    planCode = sub.getCurrentPlanVersion().getPlan().getCode();
+                    planName = sub.getCurrentPlanVersion().getPlan().getName();
+                }
+                if (entitlementService != null) {
+                    ResolvedEntitlements resolved = entitlementService.resolve(tenant.getId());
+                    if (planCode == null) {
+                        planCode = resolved.planCode();
+                    }
+                    maxAgents = extractLimit(resolved, "MAX_AGENTS");
+                    maxChannels = extractLimit(resolved, "MAX_CHANNELS");
+                    maxKbSizeMb = extractLimit(resolved, "MAX_KB_SIZE_MB");
+                }
+            }
+        }
+
+        return AdminTenantResponse.from(
+                tenant,
+                planCode,
+                planName,
+                subscriptionStatus,
+                maxAgents,
+                maxChannels,
+                maxKbSizeMb);
+    }
+
+    private Integer extractLimit(ResolvedEntitlements resolved, String key) {
+        ResolvedEntitlements.QuotaValue quota = resolved.quotas().get(key);
+        if (quota == null || quota.unlimited() || quota.limit() == null) {
+            return null;
+        }
+        return Math.toIntExact(quota.limit());
     }
 
     private Specification<Tenant> filter(String query, TenantStatus status) {

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpMethod;
 import org.springframework.mock.http.server.reactive.MockServerHttpRequest;
 import org.springframework.mock.web.server.MockServerWebExchange;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -97,6 +98,8 @@ class AuthorizationFilterTest {
 
         assertThat(chainCalled).isFalse();
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(exchange.getResponse().getBodyAsString().block())
+                .contains("\"code\":\"TENANT_MEMBERSHIP_REQUIRED\"", "\"message\":", "\"traceId\":");
     }
 
     @Test
@@ -122,6 +125,8 @@ class AuthorizationFilterTest {
 
         assertThat(chainCalled).isFalse();
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(exchange.getResponse().getBodyAsString().block())
+                .contains("\"code\":\"TENANT_ID_REQUIRED\"", "\"message\":", "\"traceId\":");
     }
 
     @Test
@@ -140,12 +145,16 @@ class AuthorizationFilterTest {
         MockServerWebExchange exchange = MockServerWebExchange.from(
                 MockServerHttpRequest.get("/api/v1/member/tenant/tenant-b")
                         .header("X-Tenant-Id", "tenant-a")
+                        .header("X-Trace-Id", "untrusted-value")
                         .build());
 
         filter.filter(withPrincipal(exchange, "user-1", "SCOPE_USER"), chain).block();
 
         assertThat(chainCalled).isFalse();
         assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(exchange.getResponse().getBodyAsString().block())
+                .contains("\"code\":\"TENANT_MISMATCH\"", "\"traceId\":")
+                .doesNotContain("untrusted-value");
         verifyNoInteractions(redisTemplate);
     }
 
@@ -257,6 +266,59 @@ class AuthorizationFilterTest {
 
         assertThat(chainCalled).isTrue();
         assertThat(exchange.getResponse().getStatusCode()).isNull();
+    }
+
+    @Test
+    void dataSecurityAllAllowsListsExportAndImport() {
+        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce", "enforce");
+        cachedPermissions("{\"data_security\":{\"access\":\"ALL\"}}");
+
+        assertDataRequest(HttpMethod.GET, "/api/v1/tags", true);
+        assertDataRequest(HttpMethod.GET, "/api/v1/companies", true);
+        assertDataRequest(HttpMethod.GET, "/api/v1/contacts/export", true);
+        assertDataRequest(HttpMethod.POST, "/api/v1/contacts/batch", true);
+    }
+
+    @Test
+    void dataSecuritySomeAllowsOnlyExplicitlyGrantedAction() {
+        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce", "enforce");
+        cachedPermissions("{\"data_security\":{\"access\":\"SOME\",\"granted\":[\"data:access_lists\"]}}");
+
+        assertDataRequest(HttpMethod.GET, "/api/v1/tags", true);
+        assertDataRequest(HttpMethod.GET, "/api/v1/companies", true);
+        assertDataRequest(HttpMethod.GET, "/api/v1/contacts/export", false);
+        assertDataRequest(HttpMethod.POST, "/api/v1/contacts/batch", false);
+    }
+
+    @Test
+    void dataSecurityNoneDeniesListsExportAndImport() {
+        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce", "enforce");
+        cachedPermissions("{\"data_security\":{\"access\":\"NONE\"}}");
+
+        assertDataRequest(HttpMethod.GET, "/api/v1/tags", false);
+        assertDataRequest(HttpMethod.GET, "/api/v1/contacts/export", false);
+        assertDataRequest(HttpMethod.POST, "/api/v1/contacts/batch", false);
+    }
+
+    @Test
+    void dataSecuritySomeAllowsExplicitExportAndImportWithoutListAccess() {
+        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083", "http://localhost:8082", "enforce", "enforce");
+        cachedPermissions("{\"data_security\":{\"access\":\"SOME\",\"granted\":[\"data:export\",\"data:import\"]}}");
+
+        assertDataRequest(HttpMethod.GET, "/api/v1/tags", false);
+        assertDataRequest(HttpMethod.GET, "/api/v1/contacts/export", true);
+        assertDataRequest(HttpMethod.POST, "/api/v1/contacts/batch", true);
+    }
+
+    private void assertDataRequest(HttpMethod method, String path, boolean allowed) {
+        chainCalled.set(false);
+        MockServerWebExchange exchange = MockServerWebExchange.from(
+                MockServerHttpRequest.method(method, path).header("X-Tenant-Id", "tenant-1").build());
+        filter.filter(withPrincipal(exchange, "user-1", "SCOPE_USER"), chain).block();
+        assertThat(chainCalled.get()).as("%s %s", method, path).isEqualTo(allowed);
+        if (!allowed) {
+            assertThat(exchange.getResponse().getStatusCode()).isEqualTo(HttpStatus.FORBIDDEN);
+        }
     }
 
     private void cachedPermissions(String json) {

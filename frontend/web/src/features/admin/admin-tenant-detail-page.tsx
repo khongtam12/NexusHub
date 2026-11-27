@@ -1,15 +1,35 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { Alert, Button, Card, Descriptions, Empty, Skeleton, Table, Tag, Typography } from "antd";
-import { ArrowLeftOutlined } from "@ant-design/icons";
+import { Alert, Empty, Skeleton, Table } from "antd";
+import type { TableProps } from "antd";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  Copy,
+  History,
+  Lock,
+  RefreshCw,
+  RotateCcw,
+  SlidersHorizontal,
+  Trash2,
+  Unlock,
+} from "lucide-react";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import {
+  adminService,
+  type AdminAuditLogResponse,
+} from "@/services/admin.service";
+import {
   adminTenantService,
   type AdminTenantDetailResponse,
+  type AdminTenantDiagnosticsResponse,
   type AdminTenantMemberResponse,
+  type TenantMode,
   type TenantStatus,
 } from "@/services/admin-tenant.service";
 import { useAdminRole } from "@/hooks/use-admin-role";
@@ -17,22 +37,66 @@ import { ReasonConfirmModal } from "@/components/admin/reason-confirm-modal";
 import { UpdateTenantQuotaModal } from "@/components/admin/update-tenant-quota-modal";
 import { TenantConnectionHealthCard } from "./tenant-connection-health-card";
 
-const { Title } = Typography;
-
-const STATUS_LABEL: Record<TenantStatus, string> = {
-  ACTIVE: "Đang hoạt động",
-  SUSPENDED: "Đã khoá",
-  TRIAL_EXPIRED: "Hết hạn dùng thử",
-  DELETING: "Đang chờ xoá",
-  DELETED: "Đã xoá",
+const STATUS_META: Record<TenantStatus, { label: string; dot: string; badge: string }> = {
+  ACTIVE: {
+    label: "Đang hoạt động",
+    dot: "bg-emerald-400",
+    badge: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
+  },
+  SUSPENDED: {
+    label: "Đã khoá",
+    dot: "bg-rose-400",
+    badge: "border-rose-500/30 bg-rose-500/10 text-rose-300",
+  },
+  TRIAL_EXPIRED: {
+    label: "Hết hạn dùng thử",
+    dot: "bg-amber-400",
+    badge: "border-amber-500/30 bg-amber-500/10 text-amber-200",
+  },
+  DELETING: {
+    label: "Đang chờ xoá",
+    dot: "bg-orange-400",
+    badge: "border-orange-500/30 bg-orange-500/10 text-orange-300",
+  },
+  DELETED: {
+    label: "Đã xoá",
+    dot: "bg-[#6B7280]",
+    badge: "border-white/[0.1] bg-white/[0.04] text-[#9BA3B2]",
+  },
 };
 
-const STATUS_COLOR: Record<TenantStatus, string> = {
-  ACTIVE: "green",
-  SUSPENDED: "red",
-  TRIAL_EXPIRED: "orange",
-  DELETING: "volcano",
-  DELETED: "default",
+const MODE_LABEL: Record<TenantMode, string> = {
+  RAG_MODE: "RAG AI",
+  WEBHOOK_MODE: "Webhook",
+};
+
+const MEMBER_ROLE_META: Record<string, { label: string; badge: string }> = {
+  OWNER: {
+    label: "Chủ sở hữu",
+    badge: "border-amber-400/30 bg-amber-500/10 text-amber-300",
+  },
+  ADMIN: {
+    label: "Quản trị viên",
+    badge: "border-sky-400/30 bg-sky-500/10 text-sky-300",
+  },
+  AGENT: {
+    label: "Nhân viên",
+    badge: "border-white/[0.1] bg-white/[0.04] text-[#9BA3B2]",
+  },
+};
+
+const MEMBER_STATUS_META: Record<string, { label: string; dot: string; text: string }> = {
+  ACTIVE: { label: "Đang hoạt động", dot: "bg-emerald-400", text: "text-[#D1D7E0]" },
+  INVITED: { label: "Đã mời", dot: "bg-amber-400", text: "text-amber-200" },
+  SUSPENDED: { label: "Đã khoá", dot: "bg-rose-400", text: "text-rose-300" },
+};
+
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  SUSPEND_TENANT: "Khoá tenant",
+  ACTIVATE_TENANT: "Mở khoá tenant",
+  DELETE_TENANT: "Xoá tenant",
+  RESTORE_TENANT: "Khôi phục tenant",
+  UPDATE_TENANT_QUOTA: "Cập nhật quota & chế độ",
 };
 
 const LOCK_TOGGLEABLE_STATUSES: TenantStatus[] = ["ACTIVE", "SUSPENDED"];
@@ -40,7 +104,71 @@ const LOCK_TOGGLEABLE_STATUSES: TenantStatus[] = ["ACTIVE", "SUSPENDED"];
 type ActiveModal = "status" | "delete" | "restore" | "quota" | null;
 
 function formatDate(value: string | null): string {
-  return value ? new Date(value).toLocaleString("vi-VN") : "—";
+  if (!value) return "Chưa ghi nhận";
+  const hasTz = /(?:Z|[+-]\d{2}:?\d{2})$/.test(value);
+  const date = new Date(hasTz ? value : `${value}Z`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("vi-VN");
+}
+
+function getInitials(name: string, fallback: string): string {
+  const source = name.trim() || fallback;
+  const parts = source.split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function QuotaTile({
+  label,
+  used,
+  limit,
+  unit,
+}: {
+  label: string;
+  used?: number | null;
+  limit: number | null;
+  unit?: string;
+}) {
+  const pct =
+    used != null && limit != null && limit > 0
+      ? Math.min(100, Math.round((used / limit) * 100))
+      : null;
+
+  return (
+    <div className="rounded-lg border border-white/[0.06] bg-[#141720] p-3.5">
+      <div className="text-xs text-[#9BA3B2]">{label}</div>
+      <div className="mt-1.5 flex items-baseline gap-1.5 tabular-nums">
+        {used != null ? (
+          <>
+            <span className="text-lg font-semibold text-[#F5F6F8]">
+              {used.toLocaleString("vi-VN")}
+            </span>
+            <span className="text-xs text-[#6B7280]">
+              / {limit != null ? limit.toLocaleString("vi-VN") : "∞"}
+              {unit ? ` ${unit}` : ""}
+            </span>
+          </>
+        ) : (
+          <span className="text-lg font-semibold text-[#F5F6F8]">
+            {limit != null ? limit.toLocaleString("vi-VN") : "Không giới hạn"}
+            {limit != null && unit ? (
+              <span className="ml-1 text-xs font-normal text-[#9BA3B2]">{unit}</span>
+            ) : null}
+          </span>
+        )}
+      </div>
+      {pct != null && (
+        <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-white/[0.07]">
+          <div
+            className={`h-full rounded-full transition-all ${
+              pct >= 90 ? "bg-rose-400" : pct >= 75 ? "bg-amber-400" : "bg-emerald-400/80"
+            }`}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function AdminTenantDetailPage() {
@@ -49,10 +177,13 @@ export function AdminTenantDetailPage() {
   const { isSuperAdmin } = useAdminRole();
 
   const [detail, setDetail] = useState<AdminTenantDetailResponse | null>(null);
+  const [recentAudits, setRecentAudits] = useState<AdminAuditLogResponse[]>([]);
+  const [activeChannelCount, setActiveChannelCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const tenantId = params.tenantId;
 
@@ -60,10 +191,17 @@ export function AdminTenantDetailPage() {
     try {
       setLoading(true);
       setLoadError(null);
-      const result = await adminTenantService.getById(tenantId);
+      const [result, auditPage] = await Promise.all([
+        adminTenantService.getById(tenantId),
+        adminService.listAuditLogs({ targetId: tenantId, page: 0, size: 20 }).catch(() => null),
+      ]);
       setDetail(result);
+      if (auditPage) {
+        setRecentAudits(
+          auditPage.content.filter((item) => item.targetId === tenantId).slice(0, 8),
+        );
+      }
     } catch (err) {
-      console.error("Failed to load admin tenant detail", err);
       setLoadError(err instanceof ApiError ? err.message : "Không tải được thông tin tenant");
     } finally {
       setLoading(false);
@@ -71,8 +209,27 @@ export function AdminTenantDetailPage() {
   }, [tenantId]);
 
   useEffect(() => {
-    loadDetail();
+    const timer = window.setTimeout(() => void loadDetail(), 0);
+    return () => window.clearTimeout(timer);
   }, [loadDetail]);
+
+  const handleDiagnosticsLoaded = useCallback((diag: AdminTenantDiagnosticsResponse) => {
+    if (diag.channelsUnavailable) {
+      setActiveChannelCount(null);
+      return;
+    }
+    const active = diag.channels.filter((c) => !c.deletedAt && c.active).length;
+    setActiveChannelCount(active);
+  }, []);
+
+  const handleCopy = (key: string, value: string, label: string) => {
+    void navigator.clipboard.writeText(value);
+    setCopiedKey(key);
+    toast.success(`Đã sao chép ${label}`);
+    window.setTimeout(() => {
+      setCopiedKey((prev) => (prev === key ? null : prev));
+    }, 1500);
+  };
 
   const closeModal = () => setActiveModal(null);
 
@@ -84,142 +241,512 @@ export function AdminTenantDetailPage() {
       closeModal();
       await loadDetail();
     } catch (err) {
-      console.error("Admin tenant action failed", err);
-      toast.error(err instanceof ApiError ? err.message : "Thao tác thất bại, thử lại");
+      toast.error(err instanceof ApiError ? err.message : "Thao tác thất bại, vui lòng thử lại");
     } finally {
       setSubmitting(false);
     }
   };
 
-  if (loading) {
-    return <Skeleton active paragraph={{ rows: 6 }} />;
+  if (loading && !detail) {
+    return <Skeleton active paragraph={{ rows: 8 }} />;
   }
 
   if (loadError || !detail) {
     return (
       <Alert
         type="error"
-        message="Không tải được thông tin tenant"
+        title="Không tải được thông tin tenant"
         description={loadError || undefined}
         showIcon
         action={
-          <Button size="small" onClick={loadDetail}>
+          <button
+            type="button"
+            onClick={() => void loadDetail()}
+            className="rounded-md border border-white/[0.12] bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-[#F5F6F8] hover:bg-white/[0.1]"
+          >
             Thử lại
-          </Button>
+          </button>
         }
       />
     );
   }
 
   const { tenant, members, owner, membersUnavailable } = detail;
+  const statusMeta = STATUS_META[tenant.status];
   const canToggleLock = LOCK_TOGGLEABLE_STATUSES.includes(tenant.status);
   const canDelete = LOCK_TOGGLEABLE_STATUSES.includes(tenant.status);
   const canRestore = tenant.status === "DELETING";
   const isSuspended = tenant.status === "SUSPENDED";
 
-  const memberColumns = [
-    { title: "User ID", dataIndex: "userId", key: "userId" },
-    { title: "Tên", dataIndex: "name", key: "name" },
-    { title: "Email", dataIndex: "email", key: "email" },
+  const memberColumns: TableProps<AdminTenantMemberResponse>["columns"] = [
+    {
+      title: "Thành viên",
+      key: "member",
+      render: (_: unknown, record) => (
+        <div className="flex items-center gap-3">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/[0.1] bg-[#181C24] text-xs font-semibold text-[#D1D7E0]">
+            {getInitials(record.name, record.email)}
+          </div>
+          <div className="min-w-0">
+            <div className="truncate text-sm font-medium text-[#F5F6F8]">
+              {record.name || "Chưa cập nhật tên"}
+            </div>
+            <div className="truncate text-xs text-[#6B7280]">{record.email}</div>
+          </div>
+        </div>
+      ),
+    },
     {
       title: "Vai trò",
       dataIndex: "role",
       key: "role",
-      render: (role: string) => (role === "OWNER" ? <Tag color="gold">OWNER</Tag> : role),
+      className: "whitespace-nowrap",
+      render: (role: string) => {
+        const meta = MEMBER_ROLE_META[role] ?? {
+          label: role,
+          badge: "border-white/[0.1] bg-white/[0.04] text-[#9BA3B2]",
+        };
+        return (
+          <span
+            className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium ${meta.badge}`}
+          >
+            {meta.label}
+          </span>
+        );
+      },
     },
-    { title: "Trạng thái", dataIndex: "status", key: "status" },
+    {
+      title: "Trạng thái",
+      dataIndex: "status",
+      key: "status",
+      className: "whitespace-nowrap",
+      render: (status: string) => {
+        const meta = MEMBER_STATUS_META[status] ?? {
+          label: status,
+          dot: "bg-[#6B7280]",
+          text: "text-[#9BA3B2]",
+        };
+        return (
+          <span className={`inline-flex items-center gap-1.5 text-xs ${meta.text}`}>
+            <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
+            {meta.label}
+          </span>
+        );
+      },
+    },
     {
       title: "Tham gia lúc",
       dataIndex: "joinedAt",
       key: "joinedAt",
-      render: (joinedAt: string) => formatDate(joinedAt),
+      className: "whitespace-nowrap",
+      render: (joinedAt: string) => (
+        <span className="text-xs text-[#9BA3B2]">{formatDate(joinedAt)}</span>
+      ),
+    },
+    {
+      title: "",
+      key: "action",
+      width: 88,
+      align: "right",
+      className: "whitespace-nowrap",
+      render: () => (
+        <span className="inline-flex items-center gap-1 text-xs font-medium text-[#9BA3B2] transition group-hover:text-[#F5F6F8]">
+          Hồ sơ
+          <ArrowRight className="h-3.5 w-3.5" />
+        </span>
+      ),
     },
   ];
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-3">
-        <Button icon={<ArrowLeftOutlined />} onClick={() => router.push("/admin/tenants")}>
-          Danh sách
-        </Button>
-        <Title level={3} className="!mb-0 !text-white">
-          {tenant.name}
-        </Title>
+    <div className="flex flex-col gap-5">
+      {/* Header */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight text-[#F5F6F8]">{tenant.name}</h1>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium ${statusMeta.badge}`}
+            >
+              <span className={`h-1.5 w-1.5 rounded-full ${statusMeta.dot}`} />
+              {statusMeta.label}
+            </span>
+            <span className="inline-flex items-center rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-xs font-medium text-[#9BA3B2]">
+              {MODE_LABEL[tenant.activeMode] ?? tenant.activeMode}
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[#6B7280]">
+            <button
+              type="button"
+              onClick={() => handleCopy("slug", tenant.slug, "slug")}
+              className="inline-flex items-center gap-1 font-mono transition hover:text-[#D1D7E0]"
+            >
+              slug: {tenant.slug}
+              {copiedKey === "slug" ? (
+                <Check className="h-3 w-3 text-emerald-400" />
+              ) : (
+                <Copy className="h-3 w-3" />
+              )}
+            </button>
+            <span>·</span>
+            <button
+              type="button"
+              onClick={() => handleCopy("id", tenant.id, "Tenant ID")}
+              className="inline-flex items-center gap-1 font-mono transition hover:text-[#D1D7E0]"
+            >
+              ID: {tenant.id}
+              {copiedKey === "id" ? (
+                <Check className="h-3 w-3 text-emerald-400" />
+              ) : (
+                <Copy className="h-3 w-3" />
+              )}
+            </button>
+            {tenant.appId && (
+              <>
+                <span>·</span>
+                <button
+                  type="button"
+                  onClick={() => handleCopy("appId", tenant.appId, "App ID")}
+                  className="inline-flex items-center gap-1 font-mono transition hover:text-[#D1D7E0]"
+                >
+                  App ID: {tenant.appId}
+                  {copiedKey === "appId" ? (
+                    <Check className="h-3 w-3 text-emerald-400" />
+                  ) : (
+                    <Copy className="h-3 w-3" />
+                  )}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void loadDetail()}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#141720] px-3 py-2 text-xs font-medium text-[#D1D7E0] transition hover:bg-white/[0.06] disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          Làm mới
+        </button>
       </div>
 
-      <Card title="Thông tin tenant">
-        <Descriptions column={2} bordered size="small">
-          <Descriptions.Item label="Tên">{tenant.name}</Descriptions.Item>
-          <Descriptions.Item label="Slug">{tenant.slug}</Descriptions.Item>
-          <Descriptions.Item label="App ID">{tenant.appId}</Descriptions.Item>
-          <Descriptions.Item label="Trạng thái">
-            <Tag color={STATUS_COLOR[tenant.status]}>{STATUS_LABEL[tenant.status]}</Tag>
-          </Descriptions.Item>
-          <Descriptions.Item label="Chế độ hoạt động">{tenant.activeMode}</Descriptions.Item>
-          {tenant.status === "DELETING" && (
-            <Descriptions.Item label="Hạn khôi phục">{formatDate(tenant.deletedAt)}</Descriptions.Item>
-          )}
-          <Descriptions.Item label="Giới hạn agent">{tenant.maxAgents ?? "—"}</Descriptions.Item>
-          <Descriptions.Item label="Giới hạn kênh">{tenant.maxChannels ?? "—"}</Descriptions.Item>
-          <Descriptions.Item label="Giới hạn dung lượng KB (MB)">
-            {tenant.maxKbSizeMb ?? "—"}
-          </Descriptions.Item>
-          <Descriptions.Item label="Ngày tạo">{formatDate(tenant.createdAt)}</Descriptions.Item>
-          <Descriptions.Item label="Cập nhật lần cuối">{formatDate(tenant.updatedAt)}</Descriptions.Item>
-        </Descriptions>
-      </Card>
+      {/* Main 2-column grid */}
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {/* Left Column */}
+        <div className="flex flex-col gap-5 lg:col-span-8">
+          {/* Info & Quota */}
+          <section className="rounded-xl border border-white/[0.08] bg-[#111318]">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-5 py-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-semibold text-[#F5F6F8]">Thông tin &amp; Hạn mức</h2>
+                {tenant.planCode && (
+                  <span className="inline-flex items-center rounded-md border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-xs font-medium text-[#D1D7E0]">
+                    Gói {tenant.planName ?? tenant.planCode}
+                  </span>
+                )}
+              </div>
+              <Link
+                href="/admin/plans"
+                className="inline-flex items-center gap-1 text-xs text-[#9BA3B2] transition hover:text-[#F5F6F8]"
+              >
+                Quản lý gói
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+            <div className="flex flex-col gap-5 p-5">
+              {/* Quota tiles */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <QuotaTile
+                  label="Nhân viên (Agents)"
+                  used={!membersUnavailable ? members.length : null}
+                  limit={tenant.maxAgents}
+                />
+                <QuotaTile
+                  label="Kênh đang bật"
+                  used={activeChannelCount}
+                  limit={tenant.maxChannels}
+                />
+                <QuotaTile
+                  label="Dung lượng KB tối đa"
+                  limit={tenant.maxKbSizeMb}
+                  unit="MB"
+                />
+              </div>
 
-      {isSuperAdmin && (
-        <Card title="Thao tác quản trị">
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => setActiveModal("quota")}>
-              Cập nhật Quota & Chế độ
-            </Button>
-            {canToggleLock && (
-              <Button danger={!isSuspended} onClick={() => setActiveModal("status")}>
-                {isSuspended ? "Mở khoá tenant" : "Khoá tenant"}
-              </Button>
-            )}
-            {canDelete && (
-              <Button danger onClick={() => setActiveModal("delete")}>
-                Xoá tenant
-              </Button>
-            )}
-            {canRestore && <Button onClick={() => setActiveModal("restore")}>Khôi phục tenant</Button>}
-          </div>
-        </Card>
-      )}
+              {/* Metadata grid */}
+              <div className="grid grid-cols-1 gap-x-6 gap-y-3 border-t border-white/[0.06] pt-4 text-xs sm:grid-cols-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#6B7280]">Chủ sở hữu</span>
+                  {owner ? (
+                    <Link
+                      href={`/admin/users/${owner.userId}`}
+                      className="inline-flex items-center gap-1 font-medium text-[#E5E7EB] transition hover:text-white"
+                    >
+                      {owner.email}
+                      <ArrowUpRight className="h-3 w-3 text-[#9BA3B2]" />
+                    </Link>
+                  ) : (
+                    <span className="text-[#9BA3B2]">—</span>
+                  )}
+                </div>
 
-      <TenantConnectionHealthCard tenantId={tenant.id} />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#6B7280]">Chế độ hoạt động</span>
+                  <span className="font-medium text-[#D1D7E0]">
+                    {MODE_LABEL[tenant.activeMode] ?? tenant.activeMode}
+                  </span>
+                </div>
 
-      <Card title="Thành viên">
-        {membersUnavailable && (
-          <Alert
-            type="warning"
-            showIcon
-            className="!mb-4"
-            message="Không lấy được danh sách thành viên"
-            description="membership-service không phản hồi. Đây không có nghĩa là tenant không có thành viên nào."
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#6B7280]">Ngày tạo</span>
+                  <span className="text-[#D1D7E0]">{formatDate(tenant.createdAt)}</span>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#6B7280]">Cập nhật lần cuối</span>
+                  <span className="text-[#D1D7E0]">{formatDate(tenant.updatedAt)}</span>
+                </div>
+
+                {tenant.status === "DELETING" && (
+                  <div className="flex items-center justify-between gap-2 sm:col-span-2">
+                    <span className="text-orange-300">Hạn khôi phục</span>
+                    <span className="font-medium text-orange-200">
+                      {formatDate(tenant.deletedAt)}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* Connection Health */}
+          <TenantConnectionHealthCard
+            tenantId={tenant.id}
+            onDiagnosticsLoaded={handleDiagnosticsLoaded}
           />
-        )}
-        {owner && (
-          <p className="!mb-4 text-sm text-white/70">
-            Chủ sở hữu: <span className="font-medium text-white">{owner.email}</span>
-          </p>
-        )}
-        {members.length === 0 && !membersUnavailable ? (
-          <Empty description="Chưa có thành viên nào" />
-        ) : (
-          <Table<AdminTenantMemberResponse>
-            rowKey="id"
-            size="small"
-            pagination={false}
-            columns={memberColumns}
-            dataSource={members}
-          />
-        )}
-      </Card>
 
+          {/* Members */}
+          <section className="rounded-xl border border-white/[0.08] bg-[#111318]">
+            <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold text-[#F5F6F8]">Thành viên</h2>
+                {!membersUnavailable && (
+                  <span className="rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-xs text-[#9BA3B2]">
+                    {members.length}
+                  </span>
+                )}
+              </div>
+              {owner && (
+                <Link
+                  href={`/admin/users/${owner.userId}`}
+                  className="inline-flex items-center gap-1 text-xs text-[#9BA3B2] transition hover:text-[#F5F6F8]"
+                >
+                  Chủ sở hữu: <span className="font-medium text-[#D1D7E0]">{owner.email}</span>
+                  <ArrowUpRight className="h-3 w-3" />
+                </Link>
+              )}
+            </div>
+
+            <div className="p-5">
+              {membersUnavailable && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  className="!mb-4"
+                  title="Tạm thời chưa tải được danh sách thành viên"
+                  description="Dữ liệu thành viên hiện chưa sẵn sàng. Vui lòng bấm Làm mới sau ít phút."
+                />
+              )}
+
+              {members.length === 0 && !membersUnavailable ? (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={
+                    <span className="text-xs text-[#6B7280]">Chưa có thành viên nào</span>
+                  }
+                />
+              ) : (
+                <Table<AdminTenantMemberResponse>
+                  rowKey="id"
+                  size="small"
+                  pagination={false}
+                  scroll={{ x: "max-content" }}
+                  columns={memberColumns}
+                  dataSource={members}
+                  onRow={(record) => ({
+                    onClick: () => router.push(`/admin/users/${record.userId}`),
+                    className: "group cursor-pointer",
+                  })}
+                />
+              )}
+            </div>
+          </section>
+
+          {/* Recent Admin Activity for this Tenant */}
+          <section className="rounded-xl border border-white/[0.08] bg-[#111318]">
+            <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
+              <div className="flex items-center gap-2">
+                <History className="h-4 w-4 text-[#9BA3B2]" />
+                <h2 className="text-sm font-semibold text-[#F5F6F8]">
+                  Hoạt động quản trị gần đây
+                </h2>
+              </div>
+              <Link
+                href="/admin/audit-logs"
+                className="inline-flex items-center gap-1 text-xs text-[#9BA3B2] transition hover:text-[#F5F6F8]"
+              >
+                Xem nhật ký
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+
+            <div className="p-5">
+              {recentAudits.length === 0 ? (
+                <p className="text-xs text-[#6B7280]">
+                  Chưa ghi nhận thao tác quản trị nào lên workspace này.
+                </p>
+              ) : (
+                <div className="divide-y divide-white/[0.06]">
+                  {recentAudits.map((log) => (
+                    <div
+                      key={log.id}
+                      className="flex flex-wrap items-start justify-between gap-2 py-3 first:pt-0 last:pb-0"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-medium text-[#F5F6F8]">
+                            {AUDIT_ACTION_LABELS[log.action] ?? log.action}
+                          </span>
+                          <span className="text-xs text-[#6B7280]">
+                            bởi {log.actorEmail ?? "system"}
+                          </span>
+                        </div>
+                        {log.reason && (
+                          <p className="mt-0.5 text-xs text-[#9BA3B2]">{log.reason}</p>
+                        )}
+                      </div>
+                      <span className="shrink-0 text-[11px] tabular-nums text-[#6B7280]">
+                        {formatDate(log.createdAt)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+
+        {/* Right Sticky Column: Admin Actions */}
+        <aside className="flex flex-col gap-4 lg:sticky lg:top-6 lg:col-span-4">
+          <section className="rounded-xl border border-white/[0.08] bg-[#111318]">
+            <div className="border-b border-white/[0.06] px-5 py-4">
+              <h2 className="text-sm font-semibold text-[#F5F6F8]">Thao tác quản trị</h2>
+            </div>
+
+            {!isSuperAdmin ? (
+              <div className="p-5 text-xs text-[#9BA3B2]">
+                Tài khoản <span className="font-medium text-[#D1D7E0]">SUPPORT_ADMIN</span> chỉ có
+                quyền xem thông tin và chẩn đoán kết nối kênh của tenant.
+              </div>
+            ) : (
+              <div className="flex flex-col gap-4 p-5">
+                {/* Configuration action */}
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveModal("quota")}
+                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-[#F5F6F8] px-3.5 py-2.5 text-xs font-semibold text-[#0B0D12] transition hover:bg-white"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    Đổi chế độ hoạt động
+                  </button>
+                  <p className="mt-1.5 text-[11px] text-[#6B7280]">
+                    Chuyển đổi cơ chế xử lý giữa RAG AI và Webhook. Hạn mức sử dụng được quản lý
+                    theo gói dịch vụ.
+                  </p>
+                </div>
+
+                {/* Danger / lifecycle zone */}
+                {(canToggleLock || canDelete || canRestore) && (
+                  <div className="flex flex-col gap-3 border-t border-white/[0.06] pt-4">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                      Trạng thái vòng đời
+                    </span>
+
+                    {canToggleLock && (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setActiveModal("status")}
+                          className={
+                            isSuspended
+                              ? "flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/15"
+                              : "flex w-full items-center justify-center gap-2 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3.5 py-2 text-xs font-medium text-rose-300 transition hover:bg-rose-500/15"
+                          }
+                        >
+                          {isSuspended ? (
+                            <>
+                              <Unlock className="h-3.5 w-3.5" />
+                              Mở khoá tenant
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="h-3.5 w-3.5" />
+                              Khoá tenant
+                            </>
+                          )}
+                        </button>
+                        <p className="mt-1 text-[11px] text-[#6B7280]">
+                          {isSuspended
+                            ? "Khôi phục quyền truy cập ngay cho toàn bộ thành viên."
+                            : "Chặn tạm thời mọi truy cập vào workspace cho tới khi mở khoá."}
+                        </p>
+                      </div>
+                    )}
+
+                    {canDelete && (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setActiveModal("delete")}
+                          className="flex w-full items-center justify-center gap-2 rounded-lg border border-rose-500/30 bg-transparent px-3.5 py-2 text-xs font-medium text-rose-300 transition hover:bg-rose-500/10"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Xoá tenant
+                        </button>
+                        <p className="mt-1 text-[11px] text-[#6B7280]">
+                          Chuyển sang trạng thái chờ xoá, vẫn có thể khôi phục trong thời hạn.
+                        </p>
+                      </div>
+                    )}
+
+                    {canRestore && (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => setActiveModal("restore")}
+                          className="flex w-full items-center justify-center gap-2 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-2 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/15"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" />
+                          Khôi phục tenant
+                        </button>
+                        <p className="mt-1 text-[11px] text-[#6B7280]">
+                          Huỷ lịch xoá và đưa workspace trở lại trạng thái hoạt động.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        </aside>
+      </div>
+
+      {/* Modals */}
       <ReasonConfirmModal
         open={activeModal === "status"}
         title={isSuspended ? "Mở khoá tenant" : "Khoá tenant"}
@@ -238,7 +765,7 @@ export function AdminTenantDetailPage() {
               adminTenantService
                 .changeStatus(tenant.id, { status: isSuspended ? "ACTIVE" : "SUSPENDED", reason })
                 .then(() => undefined),
-            isSuspended ? "Đã mở khoá tenant" : "Đã khoá tenant"
+            isSuspended ? "Đã mở khoá tenant" : "Đã khoá tenant",
           )
         }
       />
@@ -254,7 +781,7 @@ export function AdminTenantDetailPage() {
         onConfirm={(reason) =>
           runAction(
             () => adminTenantService.delete(tenant.id, reason).then(() => undefined),
-            "Đã lên lịch xoá tenant"
+            "Đã lên lịch xoá tenant",
           )
         }
       />
@@ -269,7 +796,7 @@ export function AdminTenantDetailPage() {
         onConfirm={(reason) =>
           runAction(
             () => adminTenantService.restore(tenant.id, reason).then(() => undefined),
-            "Đã khôi phục tenant"
+            "Đã khôi phục tenant",
           )
         }
       />
@@ -282,7 +809,7 @@ export function AdminTenantDetailPage() {
         onConfirm={(values) =>
           runAction(
             () => adminTenantService.updateQuota(tenant.id, values).then(() => undefined),
-            "Đã cập nhật Quota tenant thành công"
+            "Đã cập nhật chế độ hoạt động",
           )
         }
       />

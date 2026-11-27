@@ -39,11 +39,6 @@ async def next_rung(
     max_clarification_turns: int = DEFAULT_MAX_CLARIFICATION_TURNS,
 ) -> LadderAction:
     missing_slot = gate_result.reason == MISSING_SLOT_REASON
-
-
-
-
-
     if current_rung is LadderAction.CLARIFY and _applicable(
         LadderAction.CLARIFY, track, clarification_count, missing_slot, max_clarification_turns
     ):

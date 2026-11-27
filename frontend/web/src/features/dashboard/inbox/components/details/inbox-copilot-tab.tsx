@@ -21,14 +21,17 @@ interface CopilotMessage {
   sender: "agent" | "copilot";
   text: string;
   confident?: boolean;
+  staffRead?: boolean;
   citations?: CopilotCitation[];
   timestamp: Date;
 }
 
 const QUICK_PROMPTS = [
-  "How to handle customer refund request?",
+  "What is this ticket's priority and who is assigned?",
+  "Which open tickets are assigned to me?",
+  "How to handle a customer refund request?",
   "What is our warranty and return policy?",
-  "Draft a polite apology for service delay",
+  "Draft a polite apology for a service delay",
 ];
 
 function parseKnowledgeMedia(text: string): { cleanText: string; media: KnowledgeMediaItem[] } {
@@ -112,7 +115,9 @@ function CopilotMessageBubble({
             : "bg-[#181924] border border-white/10 text-slate-200"
         }`}
       >
-        {msg.sender === "copilot" ? (
+        {msg.staffRead ? (
+          <p className="text-xs whitespace-pre-wrap break-words">{msg.text}</p>
+        ) : msg.sender === "copilot" ? (
           <div className="text-xs leading-relaxed break-words font-normal">
             <ReactMarkdown
               components={{
@@ -179,7 +184,7 @@ function CopilotMessageBubble({
         )}
 
         {/* Copilot Action buttons */}
-        {msg.sender === "copilot" && msg.confident !== false && (
+        {msg.sender === "copilot" && !msg.staffRead && msg.confident !== false && (
           <div className="mt-2 pt-1.5 border-t border-white/[0.06] flex items-center justify-end">
             <button
               type="button"
@@ -206,7 +211,9 @@ function CopilotMessageBubble({
   );
 }
 
-export function InboxCopilotTab() {
+export function InboxCopilotTab({ conversationId, assigneeName }: {
+  conversationId?: string; assigneeName: (id: string) => string | undefined;
+}) {
   const [messages, setMessages] = useState<CopilotMessage[]>([]);
   const [query, setQuery] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -238,7 +245,7 @@ export function InboxCopilotTab() {
     setIsLoading(true);
 
     try {
-      const response = await knowledgeCopilotService.suggest(textToSend);
+      const response = await knowledgeCopilotService.suggest(textToSend, conversationId, assigneeName);
       const copilotMessageId = `copilot-${Date.now()}`;
 
       if (response && response.suggestion) {
@@ -249,6 +256,7 @@ export function InboxCopilotTab() {
             sender: "copilot",
             text: response.suggestion || "",
             confident: response.confident,
+            staffRead: Boolean(response.tool),
             citations: response.citations || [],
             timestamp: new Date(),
           },

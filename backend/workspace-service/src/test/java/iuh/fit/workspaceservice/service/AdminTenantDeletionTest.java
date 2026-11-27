@@ -125,7 +125,7 @@ class AdminTenantDeletionTest {
 
         Tenant reloaded = tenantRepository.findById(tenant.getId()).orElseThrow();
         assertThat(reloaded.getStatus())
-                .as("scheduleForDeletion() ở TenantService phải rollback cùng transaction với audit")
+                .as("scheduleForDeletion() á»Ÿ TenantService pháº£i rollback cÃ¹ng transaction vá»›i audit")
                 .isEqualTo(TenantStatus.ACTIVE);
         assertThat(reloaded.isDeleted()).isFalse();
     }
@@ -204,13 +204,15 @@ class AdminTenantDeletionTest {
                 .slug(name.toLowerCase().replace(" ", "-") + "-" + UUID.randomUUID())
                 .status(status)
                 .activeMode(TenantMode.RAG_MODE)
-                .maxAgents(5)
-                .maxChannels(10)
-                .maxKbSizeMb(1024)
                 .build());
     }
 
     static class FakeMembershipClient implements MembershipClient {
+        @Override
+        public String getAgentId(String userId, String tenantId) {
+            return "agent-" + userId;
+        }
+
         @Override
         public MemberRoleResponse getMemberRole(String tenantId, String userId) {
             throw new UnsupportedOperationException();

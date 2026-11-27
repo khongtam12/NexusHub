@@ -224,3 +224,89 @@ async def test_preflight_endpoint_is_owner_admin_only():
         await release.read_preflight(x_tenant_id=str(uuid4()), x_user_role="MEMBER")
 
     assert exc_info.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_preflight_is_ready_when_only_advisory_evaluation_gate_is_not_passed(monkeypatch):
+    from app.api.contracts.release import ReleasePreflightResponse
+
+    tenant_id, bot_id = uuid4(), uuid4()
+    document_id = content_document_id("content-1")
+    source_version = "2026-10-27T10:15:00"
+
+    async def active(*_args):
+        return SimpleNamespace(
+            id=uuid4(),
+            source_snapshots={
+                str(document_id): KnowledgeSourceSnapshot(
+                    document_id=document_id,
+                    source_content_id="content-1",
+                    title="Returns",
+                    source_version=source_version,
+                    index_version="index-v1",
+                )
+            },
+            activated_at=None,
+        )
+
+    async def contents(*_args):
+        return [{
+            "id": "content-1",
+            "status": "PUBLISHED",
+            "finEnabled": True,
+            "copilotEnabled": False,
+            "updatedAt": source_version,
+        }]
+
+    async def enriched(generation):
+        return generation
+
+    async def published(*_args):
+        return SimpleNamespace(
+            id=uuid4(), version=3, instructions="Use verified sources.", published_at=None,
+        )
+
+    async def published_policy(*_args):
+        return SimpleNamespace(id=uuid4(), version=2, rules=[])
+
+    async def evaluation(*_args):
+        return {
+            "release_ready": False,
+            "last_run_total": 0,
+            "last_run_passed": 0,
+            "last_run_failed": 0,
+            "approved": 0,
+            "draft": 0,
+            "suite_ready": False,
+            "last_run_at": None,
+        }
+
+    async def handoff_settings(*_args):
+        return HandoffSettings(tenant_id=tenant_id, bot_version_id=bot_id, configured=True)
+
+    class Directory:
+        async def list_channels(self, _tenant_id):
+            return [ChannelIdentity(
+                id="web-1", channel_type="WEB_WIDGET", display_name="Website",
+                active=True, target_inbox_id="support-inbox",
+            )]
+
+    monkeypatch.setattr(release_preflight.knowledge_generation_store, "get_active", active)
+    monkeypatch.setattr(release_preflight.knowledge_gateway, "list_contents", contents)
+    monkeypatch.setattr(release_preflight.generation_registry, "enrich_active_source_snapshots", enriched)
+    monkeypatch.setattr(release_preflight.prompt_store, "published", published)
+    monkeypatch.setattr(release_preflight.policy_store, "published", published_policy)
+    monkeypatch.setattr(release_preflight.evaluation_release_gate, "status", evaluation)
+    monkeypatch.setattr(release_preflight.handoff_store, "get", handoff_settings)
+    monkeypatch.setattr(release_preflight, "get_channel_directory", lambda: Directory())
+
+    result = await release_preflight.status(tenant_id, bot_id)
+    validated = ReleasePreflightResponse.model_validate(result)
+
+    assert validated.ready is True
+    by_code = {gate.code: gate for gate in validated.gates}
+    assert by_code["EVALUATION_PASSED"].passed is False
+    assert by_code["EVALUATION_PASSED"].blocking is False
+    for code in ("KNOWLEDGE_SYNCED", "PROMPT_PUBLISHED", "POLICY_PUBLISHED", "HANDOFF_AVAILABLE"):
+        assert by_code[code].passed is True
+        assert by_code[code].blocking is True

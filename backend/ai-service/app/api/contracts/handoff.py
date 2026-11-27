@@ -19,7 +19,6 @@ class UpdateHandoffSettingsRequest(BaseModel):
 
 class HandoffSettingsResponse(BaseModel):
     tenant_id: UUID
-    bot_version_id: UUID
     configured: bool
     max_clarification_attempts: int
     attach_conversation_summary: bool

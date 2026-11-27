@@ -168,7 +168,6 @@ class JudgeEnforcementSnapshot(BaseModel):
 class JudgeEnforcementConfig(BaseModel):
     id: UUID
     tenant_id: UUID
-    bot_version_id: UUID
     mode: JudgeGateMode = JudgeGateMode.ADVISORY
     pinned_profile: JudgeProfileSnapshot | None = None
     shadow_started_at: datetime | None = None
@@ -187,7 +186,6 @@ class JudgeEnforcementConfig(BaseModel):
 class JudgeEnforcementAudit(BaseModel):
     id: UUID
     tenant_id: UUID
-    bot_version_id: UUID
     previous_mode: JudgeGateMode
     new_mode: JudgeGateMode
     previous_profile_fingerprint: str | None = None
@@ -271,6 +269,7 @@ class GoldenSuiteRunStatus(str, Enum):
 
 
 class TestLabRunSpec(BaseModel):
+    ticket_status_fixture: bool = False
     question: str = ""
     messages: list[ConversationMessage] = Field(default_factory=list)
     prompt_version_id: UUID | None = None
@@ -373,11 +372,10 @@ class TestLabResult(BaseModel):
 class TestLabRunRecord(BaseModel):
     id: UUID
     tenant_id: UUID
-    bot_version_id: UUID
     created_by: str
     created_at: datetime
     request: TestLabRunSpec
-    result: TestLabResult
+    result: TestLabRunSpec
     feedback: TestLabFeedback | None = None
     feedback_note: str | None = None
     feedback_by: str | None = None
@@ -387,7 +385,6 @@ class TestLabRunRecord(BaseModel):
 class GoldenCase(BaseModel):
     id: UUID
     tenant_id: UUID
-    bot_version_id: UUID
     source_run_id: UUID | None = None
     source_trace_id: UUID | None = None
     question: str = ""
@@ -541,7 +538,6 @@ class GoldenSuiteBaseline(BaseModel):
 
     id: UUID
     tenant_id: UUID
-    bot_version_id: UUID
     run_id: UUID
     case_ids: list[UUID] = Field(default_factory=list)
     snapshot: GoldenSuiteSnapshot
@@ -556,7 +552,6 @@ class GoldenSuiteBaseline(BaseModel):
 class GoldenSuiteBaselineAudit(BaseModel):
     id: UUID
     tenant_id: UUID
-    bot_version_id: UUID
     previous_baseline_id: UUID | None = None
     new_baseline_id: UUID
     previous_run_id: UUID | None = None
@@ -571,7 +566,6 @@ class GoldenSuiteBaselineAudit(BaseModel):
 class GoldenSuiteRun(BaseModel):
     id: UUID
     tenant_id: UUID
-    bot_version_id: UUID
     total: int
     passed: int
     failed: int

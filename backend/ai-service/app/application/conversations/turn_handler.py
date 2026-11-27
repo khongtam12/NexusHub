@@ -6,6 +6,9 @@ from uuid import UUID, uuid4
 import httpx
 from app.application.conversations.escalation_service import handoff
 from app.application.conversations.pipeline_runner import run_pipeline
+from app.application.conversations.read_task_processor import verified_message
+from app.application.conversations.ticket_confirmation import redact_codes
+from app.application.pipeline.router_validation import InvalidModelOutput
 from app.application.conversations.runtime_routing import ensure_mode_ownership
 from app.application import deployment_control
 from app.bot_version import get_active_bot_version
@@ -18,7 +21,6 @@ from app.infrastructure.observability import trace_store as trace
 from app.infrastructure.persistence import conversation_state_store
 from app.infrastructure.persistence.patches import TurnPatch
 from app.application.conversations.tracing import now
-from seed_data.demo_tenant import DEMO_TENANT_ID
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +43,7 @@ def _recent_conversation_messages(
         sender_type = str(message.get("senderType") or message.get("sender_type") or "").upper()
         direction = str(message.get("direction") or "").upper()
         role = "ASSISTANT" if sender_type == "BOT" or direction == "OUTBOUND" else "USER"
-        normalized.append(ConversationMessage(role=role, content=content))
+        normalized.append(ConversationMessage(role=role, content=redact_codes(content)))
     return normalized[-settings.generator_recent_message_limit:]
 
 
@@ -49,19 +51,18 @@ async def _resolve_active_bot_version(tenant_id: UUID):
     result = get_active_bot_version(tenant_id)
     return await result if inspect.isawaitable(result) else result
 
-async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_text: str, tenant_id_str: str = "") -> None:
+async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_text: str, tenant_id_str: str = "",
+                      *, event_sender_id: str | None = None) -> None:
     turn_id = uuid4()
 
 
 
-    if not tenant_id_str:
-        tenant_id_str = str(DEMO_TENANT_ID)
     try:
-        from uuid import UUID as _UUID
-        tenant_id = _UUID(tenant_id_str)
+        tenant_id = UUID(str(tenant_id_str))
     except ValueError:
-        tenant_id = DEMO_TENANT_ID
-        tenant_id_str = str(DEMO_TENANT_ID)
+        logger.warning("turn rejected: invalid tenant, conversation=%s", conversation_id)
+        return
+    tenant_id_str = str(tenant_id)
     try:
         conversation_resp = await external_services.get_conversation(conversation_id, tenant_id_str)
     except httpx.HTTPError:
@@ -71,14 +72,9 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
 
 
 
-    real_tenant_id_str = conversation.get("tenantId")
-    if real_tenant_id_str and real_tenant_id_str != tenant_id_str:
-        tenant_id_str = real_tenant_id_str
-        try:
-            from uuid import UUID as _UUID
-            tenant_id = _UUID(real_tenant_id_str)
-        except ValueError:
-            pass
+    if str(conversation.get("tenantId")).lower() != tenant_id_str:
+        logger.warning("turn rejected: conversation tenant mismatch, conversation=%s", conversation_id)
+        return
     bot_version = await _resolve_active_bot_version(tenant_id)
     channel_id = conversation.get("channelId")
     channel_type = conversation.get("channelType") or "WEB_WIDGET"
@@ -125,12 +121,26 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
         )
         return
 
+    read_verified = False
+    order_grant = None
     try:
         raw_messages = await external_services.list_recent_messages(
             conversation_id,
             limit=settings.generator_recent_message_limit + 1,
         )
         recent_messages = _recent_conversation_messages(raw_messages, inbound_message_id)
+        read_verified = (event_sender_id == contact_id and bool(channel_id)
+                         and contact.get("id") == contact_id
+                         and verified_message(raw_messages, inbound_message_id, tenant_id_str,
+                                              conversation_id, contact_id, turn_raw_text, channel_id))
+        if read_verified and deployment.channel_type == "WEB_WIDGET":
+            for msg in raw_messages:
+                if not isinstance(msg, dict) or msg.get("id") != inbound_message_id:
+                    continue
+                payload = msg.get("payload")
+                external = msg.get("channel_message_id", msg.get("channelMessageId"))
+                if isinstance(payload, dict) and isinstance(payload.get("orderGrant"), str) and isinstance(external, str):
+                    order_grant = (payload["orderGrant"], external)
     except httpx.HTTPError:
         logger.warning(
             "recent conversation history unavailable conversation_id=%s",
@@ -150,7 +160,7 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
             deployment_mode=deployment.mode,
             channel_type=deployment.channel_type,
             inbound_message_id=inbound_message_id,
-            input_text=turn_raw_text,
+            input_text=redact_codes(turn_raw_text),
             status=TurnStatus.PROCESSING,
             coverage_status=CoverageStatus.PARTIAL,
             started_at=started_at,
@@ -158,17 +168,43 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
         )
     )
 
+    if deployment.customer_visible and (
+        getattr(bot_version, "policy_unavailable", False)
+        or getattr(bot_version, "policy_version_id", None) is None
+    ):
+        logger.warning(
+            "Live turn failed closed because no verified published tenant policy is available tenant_id=%s conversation_id=%s",
+            tenant_id,
+            conversation_id,
+        )
+        await handoff(
+            turn_id=turn_id,
+            tenant_id=tenant_id,
+            bot_version=bot_version,
+            conversation_id=conversation_id,
+            turn_raw_text=redact_codes(turn_raw_text),
+            reason="policy_unavailable",
+            task_summaries=[],
+            deployment=deployment,
+        )
+        return
+
     try:
         await run_pipeline(
             turn_id, tenant_id, bot_version, conversation_id, contact_id, turn_raw_text,
             deployment=deployment,
             recent_messages=recent_messages,
+            read_verified=read_verified,
+            order_grant=order_grant,
+            inbound_message_id=inbound_message_id,
         )
-    except Exception:
+    except Exception as exc:
+        reason = exc.reason if isinstance(exc, InvalidModelOutput) else "unexpected_error"
         logger.exception(
             "unexpected error running pipeline for turn_id=%s conversation_id=%s", turn_id, conversation_id
         )
-        await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": "system_error"})
+        await emit_event(conversation_id, ProcessEventType.FAILED,
+                         data={"reason": reason if isinstance(exc, InvalidModelOutput) else "system_error"})
         await conversation_state_store.update_turn(
             turn_id,
             tenant_id,
@@ -181,8 +217,8 @@ async def handle_turn(conversation_id: str, inbound_message_id: str, turn_raw_te
                 tenant_id=tenant_id,
                 bot_version=bot_version,
                 conversation_id=conversation_id,
-                turn_raw_text=turn_raw_text,
-                reason="unexpected_error",
+                turn_raw_text=redact_codes(turn_raw_text),
+                reason=reason,
                 task_summaries=[],
                 deployment=deployment,
             )

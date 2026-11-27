@@ -2,6 +2,7 @@
 
 from datetime import datetime, timezone
 from uuid import UUID
+import asyncio
 
 from fastapi import APIRouter, Header, HTTPException, Query, Response
 from app.api.contracts.knowledge_ai import (
@@ -17,11 +18,15 @@ from app.api.contracts.knowledge_ai import (
 )
 from app.api.dependencies import require_tenant_id
 from app.application.analytics import gap_detection_jobs, knowledge_analytics
-from app.application.knowledge import copilot
+from app.application.knowledge import copilot, copilot_router
+from app.application.tools import ToolContext, copilot_tool_registry
 from app.application.knowledge.seed import content_document_id
 from app.application.pipeline import retrieval
 from app.infrastructure.http import knowledge_gateway
 from app.domain.pipeline.contracts import RetrievalInput
+from app.domain.channels import KnowledgeAudience
+from app.domain.knowledge.access import KnowledgeScope
+from app.infrastructure.llm.errors import LLMProviderUnavailable
 
 router = APIRouter(prefix="/api/v1/knowledge/ai", tags=["knowledge-ai"])
 
@@ -87,9 +92,41 @@ async def last_gap_detection_run(
 
 @router.post("/copilot/suggest", response_model=CopilotSuggestResponse)
 async def copilot_suggest_endpoint(
-    request: CopilotSuggestRequest, x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id")
+    request: CopilotSuggestRequest,
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_id: str | None = Header(default=None, alias="X-User-Id"),
 ) -> CopilotSuggestResponse:
-    result = await copilot.suggest(request.query, require_tenant_id(x_tenant_id))
+    tenant = require_tenant_id(x_tenant_id)
+    if request.inbox or request.conversation_id is not None:
+        try:
+            intent = await copilot_router.choose(request.query)
+        except (asyncio.TimeoutError, LLMProviderUnavailable):
+            return CopilotSuggestResponse(
+                confident=False,
+                suggestion="Hệ thống AI đang tạm thời quá tải hoặc phản hồi chậm, vui lòng thử lại sau giây lát.",
+            )
+        except Exception:
+            return CopilotSuggestResponse(confident=False, suggestion="Copilot chưa xác định được yêu cầu. Vui lòng thử lại.")
+        intent_name = intent.value if isinstance(intent, copilot_router.Intent) else str(intent)
+        if copilot_tool_registry.has(intent_name):
+            # Execute READ/ACTION tools centrally inside Backend using gateway-verified identity headers.
+            tool_result = await copilot_tool_registry.execute(
+                intent_name,
+                ToolContext(
+                    tenant_id=tenant,
+                    user_id=x_user_id,
+                    conversation_id=request.conversation_id,
+                ),
+            )
+            return CopilotSuggestResponse(
+                tool=tool_result.tool,
+                confident=tool_result.confident,
+                suggestion=tool_result.suggestion,
+                tool_data=tool_result.data,
+            )
+        if intent_name == copilot_router.Intent.UNSUPPORTED.value:
+            return CopilotSuggestResponse(confident=False, suggestion="Copilot có thể tra phiếu đang mở, liệt kê phiếu bạn đang phụ trách hoặc tìm hướng dẫn từ tài liệu.")
+    result = await copilot.suggest(request.query, tenant)
     return CopilotSuggestResponse.model_validate(result.model_dump())
 
 
@@ -99,11 +136,14 @@ async def retrieval_debug_endpoint(
 ) -> RetrievalDebugResponse:
     tenant_id = require_tenant_id(x_tenant_id)
     now = request.now or _now()
+    # Simulate the selected surface, even when an employee inspects FIN.
+    # Request filters may narrow that surface, never extend it.
+    scope = KnowledgeScope.STAFF_COPILOT if request.audience == KnowledgeAudience.COPILOT else KnowledgeScope.CUSTOMER_FIN
     output = await retrieval.run(
         RetrievalInput(
             query=request.query,
             tenant_id=tenant_id,
-            visibility_allowed=request.visibility_allowed,
+            visibility_allowed=[value for value in scope.visibility if value.value in request.visibility_allowed],
             owner_id=request.owner_id,
             now_ts=now.isoformat(),
             max_reformulate=0,

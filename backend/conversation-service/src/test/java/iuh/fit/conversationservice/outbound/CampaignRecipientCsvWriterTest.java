@@ -42,6 +42,7 @@ class CampaignRecipientCsvWriterTest {
         assertThat(lines[1]).isEqualTo("c-1,\"'=Nguyễn, An\",an@mail.test,SENT,,,conv-1,"
                 + "2026-11-07 00:00:00,2026-11-07 00:00:05,2026-11-07 08:00:00,");
         assertThat(lines[2]).isEqualTo("c-2,Bình,,SKIPPED,NO_EMAIL,,,,,,");
-        assertThat(lines[3]).isEqualTo("c-3,,'@cmd,FAILED,,\"SMTP \"\"550\"\"\",,,,,");
+        assertThat(lines[3]).isEqualTo("c-3,,'@cmd,FAILED,,Delivery failed. Please check the channel and try again.,,,,,");
+        assertThat(text).doesNotContain("SMTP");
     }
 }

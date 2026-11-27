@@ -278,6 +278,7 @@ async def _evaluate(
             if attempt < MAX_ATTEMPTS and _is_retryable(exc):
                 await asyncio.sleep(0.25 * (2 ** (attempt - 1)))
                 continue
+            logger.exception("Golden case evaluation failed case_id=%s tenant_id=%s", case.id, tenant_id)
             return GoldenCaseEvaluation(
                 golden_case_id=case.id, status=GoldenEvaluationStatus.ERROR,
                 expected_behavior=case.expected_behavior, category=case.category,
@@ -285,7 +286,7 @@ async def _evaluate(
                 expected_media_asset_ids=case.expected_media_asset_ids,
                 expected_document_ids=case.expected_document_ids,
                 expected_policy=case.expected_policy,
-                reason=f"{type(exc).__name__}: {exc}",
+                reason="This question could not be evaluated. Please try again.",
             )
     raise AssertionError("evaluation retry loop exhausted")
 
@@ -416,7 +417,7 @@ def _run_integrity_error(run: GoldenSuiteRun) -> str | None:
 
 async def prepare(
     tenant_id: UUID,
-    bot_version_id: UUID,
+    bot_version_id: UUID | None,
     actor: str,
     *,
     prompt_version_id: UUID | None = None,
@@ -434,7 +435,7 @@ async def prepare(
     if len(cases) > MAX_SUITE_CASES:
         raise ValueError(f"Golden suite exceeds the {MAX_SUITE_CASES}-case limit")
     bot = await get_active_bot_version(tenant_id)
-    if bot.id != bot_version_id:
+    if bot_version_id is not None and bot.id != bot_version_id:
         raise ValueError("Active bot version changed while preparing the Golden suite")
     selected_prompt_id = prompt_version_id or bot.prompt_version_id
     selected_policy_id = policy_version_id or bot.policy_version_id
@@ -480,7 +481,7 @@ async def prepare(
         knowledge_sources=knowledge_sources,
     )
     run = GoldenSuiteRun(
-        id=uuid4(), tenant_id=tenant_id, bot_version_id=bot_version_id,
+        id=uuid4(), tenant_id=tenant_id,
         total=len(cases), passed=0, failed=0, errored=0,
         status=GoldenSuiteRunStatus.PENDING,
         snapshot=snapshot,
@@ -538,7 +539,7 @@ async def execute(run: GoldenSuiteRun, cases: list[GoldenCase]) -> GoldenSuiteRu
         tasks = [asyncio.create_task(bounded(case)) for case in remaining_cases]
         for completed_task in asyncio.as_completed(tasks):
             results.append(await completed_task)
-            stored = await test_lab_store.get_suite_run(run.tenant_id, run.bot_version_id, run.id)
+            stored = await test_lab_store.get_suite_run(run.tenant_id, None, run.id)
             if stored and stored.cancel_requested:
                 for task in tasks:
                     task.cancel()
@@ -562,10 +563,11 @@ async def execute(run: GoldenSuiteRun, cases: list[GoldenCase]) -> GoldenSuiteRu
         current = current.model_copy(update={
             "regression": await baseline_regression.compare_with_active_baseline(current),
         })
-    except Exception as exc:
+    except Exception:
+        logger.exception("Golden Suite execution failed run_id=%s tenant_id=%s", run.id, run.tenant_id)
         current = _with_progress(
             current, results, status=GoldenSuiteRunStatus.FAILED,
-            error=f"{type(exc).__name__}: {exc}", completed_at=_now(),
+            error="The test could not be completed. Please try again or contact support.", completed_at=_now(),
         )
     finally:
         if heartbeat_task is not None:

@@ -115,8 +115,8 @@ public class SlaPolicyService {
         if (request.getActive() != null) {
             policy.setActive(request.getActive());
         }
-        policy.getInboxIds().clear();
-        policy.getInboxIds().addAll(inboxIds);
+        policy.getInboxes().clear();
+        policy.getInboxes().addAll(inboxIds.stream().map(teamInboxRepository::getReferenceById).toList());
     }
 
     private static String normalizeName(String raw) {

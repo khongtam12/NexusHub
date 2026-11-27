@@ -22,6 +22,11 @@ public class ConversationSla {
     @Column(name = "conversation_id", nullable = false, updatable = false, length = 36)
     private String conversationId;
 
+    @MapsId
+    @OneToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "conversation_id", foreignKey = @ForeignKey(name = "fk_sla_conversation"))
+    private Conversation conversation;
+
     @Column(name = "tenant_id", nullable = false)
     private String tenantId;
 

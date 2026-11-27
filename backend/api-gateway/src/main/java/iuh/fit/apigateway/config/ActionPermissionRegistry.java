@@ -31,6 +31,12 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/subscription/change-preview", "settings:billing"),
             rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/subscription/simulate-checkout", "settings:billing"),
             rule(HttpMethod.GET, "/api/v1/tenant/{tenantId}/subscription/changes/current", "settings:billing"),
+            rule(HttpMethod.GET, "/api/v1/tenant/{tenantId}/billing/orders", "settings:billing"),
+            rule(HttpMethod.GET, "/api/v1/tenant/{tenantId}/billing/orders/{orderId}", "settings:billing"),
+            rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/billing/orders", "settings:billing"),
+            rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/billing/orders/{orderId}/retry", "settings:billing"),
+            rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/billing/orders/{orderId}/cancel", "settings:billing"),
+            rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/billing/orders/{orderId}/mock-confirm", "settings:billing"),
 
             // Membership and role management
             rule(HttpMethod.PATCH, "/api/v1/member/{memberId}/permissions", "settings:teammates"),

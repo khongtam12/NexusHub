@@ -19,6 +19,14 @@ public class MemberPermissionResolver {
     private final ObjectMapper objectMapper;
 
     public Optional<MemberPermissions> resolve(String tenantId, String userId) {
+        return resolve(tenantId, userId, false);
+    }
+
+    public Optional<MemberPermissions> resolveActive(String tenantId, String userId) {
+        return resolve(tenantId, userId, true);
+    }
+
+    private Optional<MemberPermissions> resolve(String tenantId, String userId, boolean requireActive) {
         if (isBlank(tenantId) || isBlank(userId)) {
             return Optional.empty();
         }
@@ -27,6 +35,10 @@ public class MemberPermissionResolver {
         String permissionsJson;
         try {
             member = membershipClient.getMemberDetail(tenantId, userId);
+            if (requireActive && (member == null || !"ACTIVE".equals(member.get("status"))
+                    || !tenantId.equals(member.get("tenantId")) || !userId.equals(member.get("userId")))) {
+                return Optional.empty();
+            }
             permissionsJson = membershipClient.getMemberPermissionsJson(tenantId, userId);
         } catch (Exception e) {
             log.error("Failed to resolve member permissions for tenantId={}, userId={}", tenantId, userId, e);

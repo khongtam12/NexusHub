@@ -52,7 +52,7 @@ export function MessageList({
   return (
     <div
       ref={scrollContainerRef}
-      className="flex-1 p-6 overflow-y-auto space-y-4 no-scrollbar"
+      className="flex-1 px-5 py-4 overflow-y-auto space-y-4 no-scrollbar"
     >
       {/* Sentinel ở đầu: IntersectionObserver theo dõi div này để load thêm */}
       <div ref={topSentinelRef} className="h-1" />

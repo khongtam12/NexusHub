@@ -17,14 +17,41 @@ import { useInboxConversations } from "./hooks/use-inbox-conversations";
 import { useInboxMessages } from "./hooks/use-inbox-messages";
 import { useInboxRealtime } from "./hooks/use-inbox-realtime";
 
-import { getInboxCategoryInfo, formatTimestamp, toCardChannel } from "./utils/inbox-helpers";
+import {
+  getInboxCategoryInfo,
+  getInboxCategoryLabel,
+  formatTimestamp,
+  toCardChannel,
+} from "./utils/inbox-helpers";
 import { TicketFilters } from "@/features/dashboard/tickets/components/ticket-filters";
-import { DEFAULT_TICKET_FILTERS, type TicketListFilters } from "@/services/ticket.service";
+import {
+  DEFAULT_TICKET_FILTERS,
+  type TicketListFilters,
+} from "@/services/ticket.service";
 
 function InboxPageContent() {
   const { user } = useAuthStore();
   const currentAgentId = user?.agentId || user?.id || "";
-  const tenantId = user?.lastActiveTenantId || (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") || "" : "");
+  const [storedWorkspaceId, setStoredWorkspaceId] = useState<string>(() =>
+    typeof window !== "undefined"
+      ? localStorage.getItem("activeWorkspaceId") || ""
+      : "",
+  );
+
+  useEffect(() => {
+    const syncWorkspace = () => {
+      setStoredWorkspaceId(localStorage.getItem("activeWorkspaceId") || "");
+    };
+    window.addEventListener("workspace-changed", syncWorkspace);
+    window.addEventListener("storage", syncWorkspace);
+    return () => {
+      window.removeEventListener("workspace-changed", syncWorkspace);
+      window.removeEventListener("storage", syncWorkspace);
+    };
+  }, []);
+
+  // Prefer activeWorkspaceId (same source as X-Tenant-Id header) so URL and header never mismatch
+  const tenantId = storedWorkspaceId || user?.lastActiveTenantId || "";
 
   const { permission, requestPermission } = useBrowserNotification();
 
@@ -38,20 +65,28 @@ function InboxPageContent() {
   // second visit with a different conversationId would otherwise never be picked up.
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [deepLinkConversationId, setDeepLinkConversationId] = useState<string | null>(null);
-  useEffect(() => {
-    const id = searchParams.get("conversationId");
-    if (id) setDeepLinkConversationId(id);
-  }, [searchParams]);
+  const [dismissedDeepLinkId, setDismissedDeepLinkId] = useState<string | null>(
+    null,
+  );
+  const rawDeepLinkId = searchParams.get("conversationId");
+  const deepLinkConversationId =
+    rawDeepLinkId && rawDeepLinkId !== dismissedDeepLinkId
+      ? rawDeepLinkId
+      : null;
   const handleDeepLinkApplied = useCallback(() => {
-    setDeepLinkConversationId(null);
+    setDismissedDeepLinkId(rawDeepLinkId);
     router.replace("/dashboard/inbox", { scroll: false });
-  }, [router]);
+  }, [rawDeepLinkId, router]);
 
   // 1. Category & View State
   const { inboxCategory, setInboxCategory } = useInboxCategory();
-  const inboxView = useMemo(() => getInboxCategoryInfo(inboxCategory), [inboxCategory]);
-  const [ticketFilters, setTicketFilters] = useState<TicketListFilters>(DEFAULT_TICKET_FILTERS);
+  const inboxView = useMemo(
+    () => getInboxCategoryInfo(inboxCategory),
+    [inboxCategory],
+  );
+  const [ticketFilters, setTicketFilters] = useState<TicketListFilters>(
+    DEFAULT_TICKET_FILTERS,
+  );
 
   // 2. Conversations State & Logic
   const {
@@ -74,7 +109,6 @@ function InboxPageContent() {
     handleLoadMoreConversations,
     handleAssignAgent,
     handleChangeTeamInbox,
-
   } = useInboxConversations({
     inboxCategory,
     inboxView,
@@ -106,7 +140,6 @@ function InboxPageContent() {
     emailReplyTarget,
     onReplyEmailMessage,
     onCancelEmailReply,
-
   } = useInboxMessages({
     selectedConvId,
     selectedConversation,
@@ -114,7 +147,7 @@ function InboxPageContent() {
     currentAgentId,
     setRealConversations,
     setSelectedConversation,
-    setSelectedConvId
+    setSelectedConvId,
   });
 
   const { viewers, typers, sendCommand, aiProcessingStep } = useInboxRealtime({
@@ -131,11 +164,30 @@ function InboxPageContent() {
     presenceEnabled: activeConversation?.presenceEnabled ?? true,
   });
 
-
-  // 5. UI Layout States (Resize & Modals)
-  const [detailsTab, setDetailsTab] = useState<"details" | "copilot">("details");
-  const [detailsWidth, setDetailsWidth] = useState<number>(280);
+  // 5. UI Layout States (Resize & Panel Toggles)
+  const [detailsTab, setDetailsTab] = useState<"details" | "copilot">(
+    "details",
+  );
+  const [detailsWidth, setDetailsWidth] = useState<number>(268);
   const [isResizingDetails, setIsResizingDetails] = useState<boolean>(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
+  const [isDetailsOpen, setIsDetailsOpen] = useState<boolean>(true);
+  const inboxViewTitle = useMemo(
+    () => getInboxCategoryLabel(inboxCategory),
+    [inboxCategory],
+  );
+  const gridTemplateColumns = useMemo(
+    () =>
+      [
+        isSidebarOpen ? "200px" : null,
+        "248px",
+        "1fr",
+        isDetailsOpen ? `${detailsWidth}px` : null,
+      ]
+        .filter(Boolean)
+        .join(" "),
+    [isSidebarOpen, isDetailsOpen, detailsWidth],
+  );
   const handleMouseDownDetailsResize = (e: React.MouseEvent) => {
     e.preventDefault();
     setIsResizingDetails(true);
@@ -157,23 +209,33 @@ function InboxPageContent() {
   };
 
   return (
-    <div className="flex flex-col h-full w-full overflow-hidden bg-[#090a0d] text-white">
-      <NotificationBanner permission={permission} onRequestPermission={requestPermission} />
+    <div className="flex flex-col h-full w-full overflow-hidden bg-[#0D1017] text-slate-100">
+      <NotificationBanner
+        permission={permission}
+        onRequestPermission={requestPermission}
+      />
 
       <div
-        className={`grid h-full min-h-0 w-full flex-1 divide-x divide-white/5 overflow-hidden ${isResizingDetails ? "select-none cursor-col-resize" : ""
-          }`}
-        style={{ gridTemplateColumns: `240px 250px 1fr ${detailsWidth}px` }}
+        className={`grid h-full min-h-0 w-full flex-1 divide-x divide-white/[0.06] overflow-hidden ${
+          isResizingDetails ? "select-none cursor-col-resize" : ""
+        }`}
+        style={{ gridTemplateColumns }}
       >
-        <InboxSidebar
-          inboxCategory={inboxCategory}
-          onSelectCategory={setInboxCategory}
-          user={user || undefined}
-          realtimeRefreshKey={realtimeRefreshKey}
-        />
+        {isSidebarOpen && (
+          <InboxSidebar
+            inboxCategory={inboxCategory}
+            onSelectCategory={setInboxCategory}
+            user={user || undefined}
+            realtimeRefreshKey={realtimeRefreshKey}
+            onCollapse={() => setIsSidebarOpen(false)}
+          />
+        )}
 
         <ConversationList
           user={user}
+          title={inboxViewTitle}
+          isSidebarOpen={isSidebarOpen}
+          onToggleSidebar={() => setIsSidebarOpen((v) => !v)}
           selectedCard={selectedCard}
           selectedConvId={selectedConvId}
           conversations={realConversations}
@@ -186,13 +248,28 @@ function InboxPageContent() {
           onMarkAsUnread={handleMarkAsUnread}
           formatTimestamp={formatTimestamp}
           headerSlot={
-            inboxView.isTickets ? <TicketFilters value={ticketFilters} onChange={setTicketFilters} /> : undefined
+            inboxView.isTickets ? (
+              <TicketFilters
+                value={ticketFilters}
+                onChange={setTicketFilters}
+              />
+            ) : undefined
           }
         />
 
         <ChatStream
+          onStatusChanged={(id, status) => {
+            setSelectedConversation((prev) =>
+              prev?.id === id ? { ...prev, status } : prev,
+            );
+            setRealConversations((prev) =>
+              prev.map((item) => (item.id === id ? { ...item, status } : item)),
+            );
+          }}
           onAssignAgent={handleAssignAgent}
           onChangeTeamInbox={handleChangeTeamInbox}
+          isDetailsOpen={isDetailsOpen}
+          onToggleDetails={() => setIsDetailsOpen((v) => !v)}
           selectedCard={selectedCard}
           selectedConvId={selectedConvId}
           selectedConversation={activeConversation}
@@ -224,24 +301,27 @@ function InboxPageContent() {
           emailReplyTarget={emailReplyTarget}
           onReplyEmailMessage={onReplyEmailMessage}
           onCancelEmailReply={onCancelEmailReply}
-
         />
 
-        <InboxDetailsSidebar
-          detailsTab={detailsTab}
-          onSelectTab={setDetailsTab}
-          selectedConversation={activeConversation}
-          currentUserId={user?.id || currentAgentId}
-          tenantId={tenantId}
-          onAssignAgent={handleAssignAgent}
-          onChangeTeamInbox={handleChangeTeamInbox}
-          onSelectConversation={(conversation) =>
-            handleSelectCard(toCardChannel(conversation.channelType), conversation.id)
-          }
-          onMouseDownResize={handleMouseDownDetailsResize}
-          style={{ width: `${detailsWidth}px` }}
-        />
-
+        {isDetailsOpen && (
+          <InboxDetailsSidebar
+            detailsTab={detailsTab}
+            onSelectTab={setDetailsTab}
+            selectedConversation={activeConversation}
+            currentUserId={user?.id || currentAgentId}
+            tenantId={tenantId}
+            onAssignAgent={handleAssignAgent}
+            onChangeTeamInbox={handleChangeTeamInbox}
+            onSelectConversation={(conversation) =>
+              handleSelectCard(
+                toCardChannel(conversation.channelType),
+                conversation.id,
+              )
+            }
+            onMouseDownResize={handleMouseDownDetailsResize}
+            style={{ width: `${detailsWidth}px` }}
+          />
+        )}
       </div>
     </div>
   );

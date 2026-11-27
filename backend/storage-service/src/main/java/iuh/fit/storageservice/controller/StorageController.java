@@ -5,6 +5,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
 import java.nio.charset.StandardCharsets;
@@ -39,8 +40,7 @@ public class StorageController {
                     "uploadUrl", url,
                     "fileUrl", fileUrl));
         } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.status(500).body(e.getMessage());
+            throw new IllegalStateException("Could not create upload URL", e);
         }
 
     }
@@ -53,7 +53,8 @@ public class StorageController {
         try {
             return ResponseEntity.ok(s3Service.createClientUpload(folder, fileName, contentType));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "INVALID_UPLOAD_REQUEST: The upload request is invalid", e);
         }
     }
 
@@ -77,7 +78,8 @@ public class StorageController {
                     "sizeBytes", metadata.contentLength(),
                     "contentType", metadata.contentType() == null ? "application/octet-stream" : metadata.contentType()));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "INVALID_STORAGE_KEY: The storage key is invalid", e);
         } catch (S3Exception e) {
             if (e.statusCode() == 404) {
                 return ResponseEntity.notFound().build();
@@ -105,8 +107,7 @@ public class StorageController {
                     "message", "Upload success",
                     "data", res));
         } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.status(500).body(Map.of("message", e.getMessage()));
+            throw new IllegalStateException("Could not upload file", e);
         }
     }
     @GetMapping("/download")

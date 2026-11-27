@@ -99,6 +99,53 @@ export interface SubscriptionSummary {
   usage: Record<string, number>;
 }
 
+export type BillingOrderStatus =
+  | "PENDING_PAYMENT"
+  | "PROCESSING"
+  | "PAID"
+  | "PAYMENT_FAILED"
+  | "EXPIRED"
+  | "CANCELED"
+  | "NEEDS_REVIEW"
+  | "REFUNDED";
+
+export interface PaymentAttempt {
+  id: string;
+  attemptNumber: number;
+  provider: "MOCK" | "APIPAY" | "STRIPE" | "VNPAY" | "MOMO" | "PAYPAL";
+  status: "CREATED" | "PENDING" | "SUCCEEDED" | "FAILED" | "CANCELED" | "EXPIRED";
+  checkoutUrl: string | null;
+  qrUrl: string | null;
+  paymentContent: string | null;
+  bankPublicId: string | null;
+  failureCode: string | null;
+  failureMessage: string | null;
+  createdAt: string;
+  succeededAt: string | null;
+}
+
+export interface BillingOrder {
+  id: string;
+  orderNumber: string;
+  type: string;
+  status: BillingOrderStatus;
+  targetPlanCode: string;
+  targetPlanName: string;
+  billingCycle: BillingCycle;
+  totalMinor: number;
+  currency: string;
+  requestedByUserId: string;
+  requestedByAgentId: string | null;
+  expiresAt: string;
+  paidAt: string | null;
+  canceledAt: string | null;
+  fulfilledAt: string | null;
+  publicErrorCode: string | null;
+  fulfillmentError: string | null;
+  createdAt: string;
+  latestPayment: PaymentAttempt | null;
+}
+
 class SubscriptionService {
   async listPlans(): Promise<SubscriptionPlan[]> {
     const response = await apiClient.get<ApiResponse<SubscriptionPlan[]>>(
@@ -165,6 +212,63 @@ class SubscriptionService {
     const response = await apiClient.post<ApiResponse<SubscriptionOverview>>(
       `/tenant/${tenantId}/subscription/simulate-checkout`,
       { targetPlanCode, billingCycle, renewEarly, applyImmediately },
+    );
+    return response.data.data;
+  }
+
+  async createOrder(
+    tenantId: string,
+    targetPlanCode: string,
+    billingCycle: BillingCycle,
+    renewEarly = false,
+    applyImmediately = true,
+    idempotencyKey = crypto.randomUUID(),
+  ): Promise<BillingOrder> {
+    const response = await apiClient.post<ApiResponse<BillingOrder>>(
+      `/tenant/${tenantId}/billing/orders`,
+      {
+        targetPlanCode,
+        billingCycle,
+        currency: "VND",
+        idempotencyKey,
+        renewEarly,
+        applyImmediately,
+      },
+    );
+    return response.data.data;
+  }
+
+  async listOrders(tenantId: string): Promise<BillingOrder[]> {
+    const response = await apiClient.get<ApiResponse<BillingOrder[]>>(
+      `/tenant/${tenantId}/billing/orders`,
+    );
+    return response.data.data;
+  }
+
+  async getOrder(tenantId: string, orderId: string): Promise<BillingOrder> {
+    const response = await apiClient.get<ApiResponse<BillingOrder>>(
+      `/tenant/${tenantId}/billing/orders/${orderId}`,
+    );
+    return response.data.data;
+  }
+
+  async confirmMockPayment(tenantId: string, orderId: string): Promise<BillingOrder> {
+    const response = await apiClient.post<ApiResponse<BillingOrder>>(
+      `/tenant/${tenantId}/billing/orders/${orderId}/mock-confirm`,
+    );
+    return response.data.data;
+  }
+
+  async retryOrder(tenantId: string, orderId: string): Promise<BillingOrder> {
+    const response = await apiClient.post<ApiResponse<BillingOrder>>(
+      `/tenant/${tenantId}/billing/orders/${orderId}/retry`,
+    );
+    return response.data.data;
+  }
+
+  async cancelOrder(tenantId: string, orderId: string): Promise<BillingOrder> {
+    const response = await apiClient.post<ApiResponse<BillingOrder>>(
+      `/tenant/${tenantId}/billing/orders/${orderId}/cancel`,
     );
     return response.data.data;
   }

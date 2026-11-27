@@ -51,14 +51,6 @@ public class Tenant {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private TenantMode activeMode;
-    @Column(nullable = false)
-    private Integer maxAgents;
-
-    @Column(nullable = false)
-    private Integer maxChannels;
-
-    @Column(nullable = false)
-    private Integer maxKbSizeMb;
 
     @Column(name = "company_size_band", length = 64)
     private String companySizeBand;

@@ -19,6 +19,7 @@ from app.infrastructure.http import knowledge_gateway as knowledge_service
 from app.application.pipeline import retrieval
 from app.domain.pipeline._shared import parse_ts
 from app.domain.pipeline.contracts import RetrievalInput
+from app.domain.knowledge.access import KnowledgeScope
 from seed_data.confidence_thresholds import CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE
 
 logger = logging.getLogger(__name__)
@@ -72,7 +73,7 @@ async def _oracle_check(query: str, tenant_id: UUID) -> bool:
         RetrievalInput(
             query=query,
             tenant_id=tenant_id,
-            visibility_allowed=["PUBLIC", "INTERNAL"],
+            visibility_allowed=KnowledgeScope.CUSTOMER_FIN.visibility,
             owner_id=None,
             now_ts=_now().isoformat(),
             max_reformulate=0,

@@ -27,7 +27,7 @@ from app.infrastructure.http import process_event_gateway
 from app.infrastructure.observability import trace_store
 from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.llm.routing import EMBEDDING_PROFILE
-from app.infrastructure.persistence import analytics_store, bot_version_store, gap_detection_store, conversation_state_store, deployment_store, handoff_store, knowledge_generation_store, policy_store, prompt_store, quality_review_store, test_lab_store
+from app.infrastructure.persistence import analytics_store, conversation_state_store, deployment_store, gap_detection_store, handoff_store, integration_store, knowledge_generation_store, policy_store, prompt_store, quality_review_store, test_lab_store
 from app.infrastructure.search import opensearch
 from app.infrastructure.vector_store import qdrant
 from app.infrastructure.adapters.pipeline import build_pipeline_dependencies
@@ -40,12 +40,15 @@ GOLDEN_SUITE_WORKER_ID = f"ai-service-{uuid4()}"
 
 
 async def _on_turn_flush(turn: redis_turn_worker.CoalescedTurn) -> None:
-    await handle_turn(turn.conversation_id, turn.inbound_message_id, turn.turn_raw_text, turn.tenant_id)
+    await handle_turn(turn.conversation_id, turn.inbound_message_id, turn.turn_raw_text, turn.tenant_id,
+                      event_sender_id=turn.sender_id)
 
 
 async def _on_golden_suite_run(event: golden_suite_worker.GoldenSuiteRunEvent) -> None:
     await golden_suite.handle_queued_run(
-        UUID(event.run_id), UUID(event.tenant_id), UUID(event.bot_version_id),
+        UUID(event.run_id),
+        UUID(event.tenant_id),
+        UUID(event.bot_version_id) if event.bot_version_id else None,
         GOLDEN_SUITE_WORKER_ID,
     )
 
@@ -54,7 +57,6 @@ async def _publish_recovered_golden_suite(run) -> None:
     await golden_suite_worker.publish(golden_suite_worker.GoldenSuiteRunEvent(
         run_id=str(run.id),
         tenant_id=str(run.tenant_id),
-        bot_version_id=str(run.bot_version_id),
     ))
 
 
@@ -88,8 +90,8 @@ async def lifespan(app: FastAPI):
     configure_pipeline_dependencies(build_pipeline_dependencies())
     configure_channel_directory(HttpChannelDirectoryAdapter())
     llm_gateway.validate_configuration()
-    await bot_version_store.ensure_indexes()
     await conversation_state_store.ensure_indexes()
+    await deployment_store.ensure_indexes()
     await knowledge_generation_store.ensure_indexes()
     await trace_store.ensure_indexes()
     await quality_review_store.ensure_indexes()
@@ -98,6 +100,7 @@ async def lifespan(app: FastAPI):
     await prompt_store.ensure_indexes()
     await policy_store.ensure_indexes()
     await gap_detection_store.ensure_indexes()
+    await integration_store.ensure_indexes()
     await qdrant.ensure_collection(VECTOR_COLLECTION_NAME, EMBEDDING_PROFILE.dimension)
     await opensearch.ensure_index(SEARCH_INDEX_NAME)
     redis_task = asyncio.create_task(redis_turn_worker.run(_on_turn_flush))
@@ -133,11 +136,11 @@ async def lifespan(app: FastAPI):
         await gap_detection_store.close()
         await policy_store.close()
         await prompt_store.close()
+        await integration_store.close()
         await test_lab_store.close()
         await quality_review_store.close()
         await handoff_store.close()
         await deployment_store.close()
         await knowledge_generation_store.close()
-        await bot_version_store.close()
         await conversation_state_store.close()
         await process_event_gateway.close()

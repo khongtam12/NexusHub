@@ -17,6 +17,7 @@ import { MacrosSettings } from "@/features/dashboard/settings/components/macros/
 import { SlasSettings } from "@/features/dashboard/settings/components/slas/slas-settings";
 import { TicketsSettings } from "@/features/dashboard/settings/components/tickets/tickets-settings";
 import { SubscriptionSettings } from "@/features/dashboard/settings/components/subscription/subscription-settings";
+import { IntegrationsSettings } from "@/features/dashboard/settings/components/integrations/integrations-settings";
 import { SettingsTabGuard } from "@/features/dashboard/settings/components/settings-tab-guard";
 
 
@@ -108,6 +109,9 @@ function renderSettingsTab(tab: string) {
   }
   if (tab === "subscription") {
     return <SubscriptionSettings />;
+  }
+  if (tab === "integrations") {
+    return <IntegrationsSettings />;
   }
 
 

@@ -84,11 +84,44 @@ h1,
 h2,
 h3,
 h4 {
-  letter-spacing: -0.04em;
+  letter-spacing: -0.015em;
+}
+
+/* Synchronize Admin portal typography scale & antialiasing with Tenant Dashboard */
+.admin-portal {
+  font-family: var(--app-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.admin-portal .ant-table {
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.admin-portal .ant-table-thead > tr > th {
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
 @keyframes spin {
   to { transform: rotate(360deg); }
+}
+
+@keyframes onAutoFillStart {
+  from { opacity: 0.999; }
+  to { opacity: 1; }
+}
+
+.nexushub-light-input:-webkit-autofill,
+.nexushub-light-input:-webkit-autofill:hover,
+.nexushub-light-input:-webkit-autofill:focus {
+  animation-name: onAutoFillStart;
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset;
+  box-shadow: 0 0 0 1000px #ffffff inset;
+  -webkit-text-fill-color: #0f172a;
+  caret-color: #0f172a;
+  transition: background-color 5000s ease-in-out 0s;
 }
 
 /* ── Modern Ultra-Thin & Dark Matching Scrollbars ─────────────────────── */

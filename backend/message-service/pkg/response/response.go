@@ -1,6 +1,9 @@
 package response
 
 import (
+	"crypto/rand"
+	"encoding/hex"
+	"log"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -11,6 +14,12 @@ type Response struct {
 	Message string      `json:"message"`
 	Data    interface{} `json:"data,omitempty"`
 	Error   string      `json:"error,omitempty"`
+}
+
+type ErrorResponse struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	TraceID string `json:"traceId"`
 }
 
 // Success returns 200 OK
@@ -33,13 +42,27 @@ func Created(c *gin.Context, data interface{}) {
 
 // Error returns specified HTTP status code with error message
 func Error(c *gin.Context, statusCode int, message string, err error) {
-	errStr := ""
+	traceID := newTraceID()
 	if err != nil {
-		errStr = err.Error()
+		log.Printf("request failed traceId=%s status=%d path=%s error=%v", traceID, statusCode, c.Request.URL.Path, err)
 	}
-	c.JSON(statusCode, Response{
-		Code:    statusCode,
+	code := "REQUEST_REJECTED"
+	if statusCode >= http.StatusInternalServerError {
+		code = "INTERNAL_ERROR"
+		message = "An unexpected error occurred. Please try again."
+	}
+	c.Header("X-Trace-Id", traceID)
+	c.JSON(statusCode, ErrorResponse{
+		Code:    code,
 		Message: message,
-		Error:   errStr,
+		TraceID: traceID,
 	})
+}
+
+func newTraceID() string {
+	bytes := make([]byte, 16)
+	if _, err := rand.Read(bytes); err != nil {
+		return "trace-unavailable"
+	}
+	return hex.EncodeToString(bytes)
 }

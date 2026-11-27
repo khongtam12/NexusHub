@@ -163,8 +163,8 @@ public class MacroService {
         macro.setName(name);
         macro.setBody(body);
         macro.setActions(new ArrayList<>(actions));
-        macro.getInboxIds().clear();
-        macro.getInboxIds().addAll(inboxIds);
+        macro.getInboxes().clear();
+        macro.getInboxes().addAll(inboxIds.stream().map(teamInboxRepository::getReferenceById).toList());
     }
 
     private static Set<String> referencedInboxIds(Macro macro) {

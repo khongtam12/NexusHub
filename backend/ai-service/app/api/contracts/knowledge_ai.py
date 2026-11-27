@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from uuid import UUID
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -10,6 +11,8 @@ from app.domain.channels import KnowledgeAudience
 
 class CopilotSuggestRequest(BaseModel):
     query: str = Field(min_length=1, max_length=4000)
+    conversation_id: UUID | None = None
+    inbox: bool = False
 
 
 class CopilotCitationResponse(BaseModel):
@@ -18,9 +21,11 @@ class CopilotCitationResponse(BaseModel):
 
 
 class CopilotSuggestResponse(BaseModel):
+    tool: str | None = None
     confident: bool
     suggestion: str | None = None
     citations: list[CopilotCitationResponse] = Field(default_factory=list)
+    tool_data: dict[str, Any] | None = None
 
 
 class RetrievalDebugRequest(BaseModel):

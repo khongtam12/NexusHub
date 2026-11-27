@@ -126,6 +126,7 @@ class FacebookServiceTest {
 
     @Test
     void handleInbound_luuMessageVoiChannelMessageIdDeMessageServiceBroadcastRealtime() {
+        ReflectionTestUtils.setField(facebookService, "finTicketIngressSecret", "test-key");
         when(tenantChannelRepository.findById("fb-1")).thenReturn(Optional.of(channel()));
         when(deliveryTracker.claimInboundEvent("fb-1", "mid-1")).thenReturn(true);
         when(contactClient.getOrCreateGuestContact(org.mockito.ArgumentMatchers.any())).thenReturn("contact-1");
@@ -165,6 +166,7 @@ class FacebookServiceTest {
         assertThat(request.getSenderName()).isEqualTo("Van Chuong");
         assertThat(request.getDirection()).isEqualTo("INBOUND");
         assertThat(request.getContent()).isEqualTo("Xin chào");
+        assertThat(request.getPayload()).containsEntry("finTicketProof", "PtUsawgV9MzZ5syGOgsRSCfMPo0r7vQr1XLAyBxxNMQ");
         assertThat(request.getChannelMessageId()).isEqualTo("facebook:fb-1:mid-1");
         assertThat(request.getSentAt()).isEqualTo(java.time.Instant.ofEpochMilli(1791120000000L));
         assertThat(request.getPayload())

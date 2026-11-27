@@ -145,8 +145,8 @@ public class OutboundCampaignRunner {
             });
             return Boolean.TRUE.equals(proceed);
         } catch (RuntimeException ex) {
-            log.warn("Gửi chiến dịch {} cho người nhận {} thất bại: {}", campaignId, recipientId, ex.getMessage());
-            markFailed(recipientId, ex.getMessage());
+            log.warn("Gửi chiến dịch {} cho người nhận {} thất bại", campaignId, recipientId, ex);
+            markFailed(recipientId, "DELIVERY_FAILED");
             return true;
         }
     }

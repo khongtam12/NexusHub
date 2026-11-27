@@ -159,7 +159,7 @@ public class SlaClockService {
         }
         SlaPolicy p = policy.get();
         ConversationSla sla = slaRepository.save(ConversationSla.builder()
-                .conversationId(conversation.getId())
+                .conversation(conversation)
                 .tenantId(conversation.getTenantId())
                 .policyId(p.getId())
                 .policyName(p.getName())
@@ -195,7 +195,7 @@ public class SlaClockService {
         TeamInbox inbox = sla.isBusinessHoursOnly() ? conversation.getInbox() : null;
         targetRepository.save(ConversationSlaTarget.builder()
                 .tenantId(conversation.getTenantId())
-                .conversationId(conversation.getId())
+                .sla(sla)
                 .metric(metric)
                 .targetMinutes(minutes)
                 .businessHoursOnly(sla.isBusinessHoursOnly())

@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowRight,
   ArrowUpRight,
   Check,
   Clock3,
@@ -18,10 +17,11 @@ import { SettingsIcon } from "../ui/settings-icon";
 import { toast } from "@/components/ui/toast";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
-import { ApiError } from "@/services/api";
+import { getBillingErrorMessage } from "@/lib/billing-error";
 import {
   subscriptionService,
   type BillingCycle,
+  type BillingOrder,
   type SubscriptionChangePreview,
   type SubscriptionOverview,
   type SubscriptionPlan,
@@ -38,6 +38,8 @@ import {
   PLAN_TIER_CONFIGS,
   formatQuotaHuman,
 } from "@/constants/plan-features";
+import { BillingCheckoutReview } from "./billing-checkout-review";
+import { BillingPaymentStatus } from "./billing-payment-status";
 
 const QUOTA_LABELS: Record<string, string> = {
   MAX_AGENTS: "Active teammates",
@@ -98,28 +100,6 @@ function formatPrice(
   }).format(price.amountMinor / divisor);
 }
 
-function formatQuotaValue(
-  quota: { limit: number | null; unlimited: boolean; unit: string },
-  key?: string,
-): string {
-  if (key) return formatQuotaHuman(key, quota);
-  if (quota.unlimited) return "Unlimited";
-  if (quota.limit === null) return "N/A";
-  if (quota.unit === "MB" && quota.limit >= 1024) {
-    const gb = quota.limit / 1024;
-    return `${Number.isInteger(gb) ? gb : gb.toFixed(1)} GB`;
-  }
-  return quota.unit
-    ? `${quota.limit} ${quota.unit.toLowerCase()}`
-    : `${quota.limit}`;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError && error.message
-    ? error.message
-    : "Subscription details could not be loaded.";
-}
-
 function effectiveStatus(
   overview: SubscriptionOverview | null,
 ): SubscriptionOverview["status"] | null {
@@ -135,6 +115,7 @@ function effectiveStatus(
 }
 
 export function SubscriptionSettings() {
+  const [renderedAt] = useState(Date.now);
   const tenantId = useActiveWorkspace();
   const {
     plans,
@@ -162,6 +143,14 @@ export function SubscriptionSettings() {
   const [usage, setUsage] = useState<Record<string, number>>({});
   const [scheduledChange, setScheduledChange] =
     useState<ScheduledSubscriptionChange | null>(null);
+  const [orders, setOrders] = useState<BillingOrder[]>([]);
+  const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
+  const [activePaymentOrder, setActivePaymentOrder] =
+    useState<BillingOrder | null>(null);
+  const [checkingPayment, setCheckingPayment] = useState(false);
+  const [checkoutIdempotencyKey, setCheckoutIdempotencyKey] = useState(() =>
+    crypto.randomUUID(),
+  );
 
   const load = useCallback(async () => {
     if (!tenantId) return;
@@ -177,13 +166,19 @@ export function SubscriptionSettings() {
         inboxesResult,
         teammatesResult,
         kbStorageResult,
+        ordersResult,
       ] = await Promise.allSettled([
         subscriptionService.getSummary(tenantId),
         channelService.getChannelsByTenant(tenantId),
         conversationService.getDetailedInboxesByTenant(tenantId),
         membershipService.getTeammates(tenantId),
         knowledgeStatsService.storageUsage(),
+        subscriptionService.listOrders(tenantId),
       ]);
+
+      if (ordersResult.status === "fulfilled") {
+        setOrders(ordersResult.value);
+      }
 
       let resolvedScheduled: ScheduledSubscriptionChange | null = null;
       let summaryUsage: Record<string, number> = {};
@@ -240,11 +235,46 @@ export function SubscriptionSettings() {
         MAX_KB_SIZE_MB: kbUsedMb,
       });
     } catch (loadError) {
-      setError(errorMessage(loadError));
+      setError(getBillingErrorMessage(loadError, "Subscription details could not be loaded."));
     } finally {
       setLoading(false);
     }
   }, [tenantId]);
+
+  const refreshPaymentOrder = useCallback(async () => {
+    if (!tenantId || !activePaymentOrder) return;
+    setCheckingPayment(true);
+    try {
+      const nextOrder = await subscriptionService.getOrder(
+        tenantId,
+        activePaymentOrder.id,
+      );
+      setActivePaymentOrder(nextOrder);
+      setOrders((current) => [
+        nextOrder,
+        ...current.filter((order) => order.id !== nextOrder.id),
+      ]);
+      if (nextOrder.status === "PAID" && nextOrder.fulfilledAt) {
+        toast.success(`${nextOrder.targetPlanName} is now active.`);
+        await Promise.all([load(), refreshEntitlements()]);
+      }
+    } catch (paymentError) {
+      console.error("Could not refresh billing order", paymentError);
+    } finally {
+      setCheckingPayment(false);
+    }
+  }, [activePaymentOrder, load, refreshEntitlements, tenantId]);
+
+  useEffect(() => {
+    if (
+      !activePaymentOrder ||
+      !["PENDING_PAYMENT", "PROCESSING"].includes(activePaymentOrder.status)
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => void refreshPaymentOrder(), 3_000);
+    return () => window.clearInterval(timer);
+  }, [activePaymentOrder, refreshPaymentOrder]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
@@ -260,9 +290,15 @@ export function SubscriptionSettings() {
   );
   const currentStatus = effectiveStatus(overview);
 
+  function hasActivePriceForCycle(plan: SubscriptionPlan): boolean {
+    return plan.prices.some((item) => item.billingCycle === billingCycle);
+  }
+
   function canInspectPlan(plan: SubscriptionPlan): boolean {
     if (!overview) return false;
     const samePlan = plan.code === overview.planCode;
+    const isResumeCanceled = samePlan && currentStatus === "ACTIVE" && overview.cancelAtPeriodEnd;
+    if (!hasActivePriceForCycle(plan) && !isResumeCanceled) return false;
     if (!samePlan) {
       if (currentStatus === "PAST_DUE" || currentStatus === "SUSPENDED")
         return false;
@@ -282,6 +318,12 @@ export function SubscriptionSettings() {
   function planActionLabel(plan: SubscriptionPlan): string {
     if (!overview) return "Review plan";
     const samePlan = plan.code === overview.planCode;
+    if (samePlan && currentStatus === "ACTIVE" && overview.cancelAtPeriodEnd)
+      return "Resume subscription";
+    if (!hasActivePriceForCycle(plan))
+      return billingCycle === "ANNUAL"
+        ? "Annual billing unavailable"
+        : "Monthly billing unavailable";
     if (samePlan && currentStatus === "TRIAL") return "Continue with paid plan";
     if (
       samePlan &&
@@ -333,9 +375,10 @@ export function SubscriptionSettings() {
       setSelectedPlan(plan);
       setPreviewRenewEarly(renewEarly);
       setApplyImmediately(true);
+      setCheckoutIdempotencyKey(crypto.randomUUID());
       setPreview(change);
     } catch (previewError) {
-      setError(errorMessage(previewError));
+      setError(getBillingErrorMessage(previewError, "This plan change could not be reviewed."));
     } finally {
       setPreviewing(null);
     }
@@ -360,9 +403,10 @@ export function SubscriptionSettings() {
         nextApplyImmediately,
       );
       setApplyImmediately(nextApplyImmediately);
+      setCheckoutIdempotencyKey(crypto.randomUUID());
       setPreview(change);
     } catch (previewError) {
-      const msg = errorMessage(previewError);
+      const msg = getBillingErrorMessage(previewError, "The billing timing could not be changed.");
       setError(msg);
       toast.error(msg);
     } finally {
@@ -370,31 +414,111 @@ export function SubscriptionSettings() {
     }
   }
 
-  async function confirmSimulatedPayment() {
+  async function startCheckout() {
     if (!tenantId || !selectedPlan || !preview) return;
     setSimulatingPayment(true);
     setError(null);
     try {
-      await subscriptionService.simulateCheckout(
+      if (!preview.checkoutRequired) {
+        await subscriptionService.simulateCheckout(
+          tenantId,
+          selectedPlan.code,
+          preview.billingCycle,
+          previewRenewEarly,
+          applyImmediately,
+        );
+        setPreview(null);
+        toast.success(`${selectedPlan.name} was updated successfully.`);
+        await Promise.all([load(), refreshEntitlements()]);
+        return;
+      }
+      const order = await subscriptionService.createOrder(
         tenantId,
         selectedPlan.code,
         preview.billingCycle,
         previewRenewEarly,
         applyImmediately,
+        checkoutIdempotencyKey,
       );
+      if (order.latestPayment?.provider === "MOCK") {
+        const paidOrder = await subscriptionService.confirmMockPayment(
+          tenantId,
+          order.id,
+        );
+        if (paidOrder.fulfillmentError) {
+          throw new Error(paidOrder.fulfillmentError);
+        }
+      } else if (
+        order.latestPayment?.qrUrl ||
+        (order.latestPayment?.checkoutUrl &&
+          /^https?:\/\//i.test(order.latestPayment.checkoutUrl))
+      ) {
+        setActivePaymentOrder(order);
+        setPreview(null);
+        return;
+      }
       setPreview(null);
       toast.success(
         preview.effectiveImmediately
-          ? `Payment succeeded. ${selectedPlan.name} plan is now active.`
-          : `Payment succeeded. ${selectedPlan.name} plan is scheduled for the next period.`,
+          ? `Payment confirmed. ${selectedPlan.name} is now active.`
+          : `Payment confirmed. ${selectedPlan.name} is scheduled for the next period.`,
       );
       await Promise.all([load(), refreshEntitlements()]);
     } catch (checkoutError) {
-      const msg = errorMessage(checkoutError);
+      const msg = getBillingErrorMessage(checkoutError, "The payment order could not be created. Try again.");
       setError(msg);
       toast.error(msg);
     } finally {
       setSimulatingPayment(false);
+    }
+  }
+
+  async function cancelOrder(orderId: string) {
+    if (!tenantId || updatingOrderId) return;
+    setUpdatingOrderId(orderId);
+    setError(null);
+    try {
+      await subscriptionService.cancelOrder(tenantId, orderId);
+      if (activePaymentOrder?.id === orderId) {
+        setActivePaymentOrder(null);
+      }
+      toast.success("The unpaid order was canceled.");
+      await load();
+    } catch (cancelError) {
+      const msg = getBillingErrorMessage(cancelError, "The unpaid order could not be canceled.");
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setUpdatingOrderId(null);
+    }
+  }
+
+  function resumePayment(order: BillingOrder) {
+    setActivePaymentOrder(order);
+  }
+
+  async function retryOrder(orderId: string) {
+    if (!tenantId || updatingOrderId) return;
+    setUpdatingOrderId(orderId);
+    setError(null);
+    try {
+      const order = await subscriptionService.retryOrder(tenantId, orderId);
+      if (
+        order.latestPayment?.qrUrl ||
+        (order.latestPayment?.checkoutUrl &&
+          /^https?:\/\//i.test(order.latestPayment.checkoutUrl))
+      ) {
+        setActivePaymentOrder(order);
+        return;
+      }
+      toast.success("A new payment attempt is ready.");
+      await load();
+    } catch (retryError) {
+      const msg = getBillingErrorMessage(retryError, "A new payment attempt could not be created.");
+      setError(msg);
+      toast.error(msg);
+    } finally {
+      setUpdatingOrderId(null);
     }
   }
 
@@ -550,7 +674,7 @@ export function SubscriptionSettings() {
                             0,
                             Math.ceil(
                               (new Date(overview.trialEndsAt).getTime() -
-                                Date.now()) /
+                                renderedAt) /
                                 86_400_000,
                             ),
                           );
@@ -582,6 +706,96 @@ export function SubscriptionSettings() {
                 </div>
               </div>
             )}
+          </section>
+        )}
+
+        {orders.length > 0 && (
+          <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 shadow-sm">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-white">Recent orders</h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Payment and plan-fulfillment status for this workspace.
+                </p>
+              </div>
+              <span className="text-[11px] text-slate-500">
+                Latest {Math.min(orders.length, 5)}
+              </span>
+            </div>
+            <div className="mt-4 divide-y divide-white/5 overflow-hidden rounded-xl border border-white/10">
+              {orders.slice(0, 5).map((order) => (
+                <div
+                  key={order.id}
+                  className="grid gap-3 bg-[#161822] px-4 py-3 text-xs sm:grid-cols-[1.4fr_1fr_1fr_auto] sm:items-center"
+                >
+                  <div>
+                    <p className="font-semibold text-white">{order.targetPlanName}</p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {order.orderNumber} · {readableDate(order.createdAt)}
+                    </p>
+                  </div>
+                  <p className="text-slate-300">
+                    {order.billingCycle === "ANNUAL" ? "Annual" : "Monthly"}
+                  </p>
+                  <p className="font-semibold text-white">
+                    {new Intl.NumberFormat("vi-VN", {
+                      style: "currency",
+                      currency: order.currency,
+                      maximumFractionDigits: 0,
+                    }).format(order.totalMinor)}
+                  </p>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <span
+                      className={`w-fit rounded-full border px-2 py-1 text-[10px] font-semibold ${
+                        order.status === "PAID" && order.fulfilledAt
+                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                          : order.status === "PAID"
+                            ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                            : "border-white/10 bg-white/5 text-slate-300"
+                      }`}
+                    >
+                      {order.status === "PAID" && !order.fulfilledAt
+                        ? "PAID · NEEDS REVIEW"
+                        : order.status.replaceAll("_", " ")}
+                    </span>
+                    {(order.status === "PENDING_PAYMENT" ||
+                      order.status === "PAYMENT_FAILED") && (
+                      order.status === "PENDING_PAYMENT" ? (
+                        <button
+                          type="button"
+                          onClick={() => resumePayment(order)}
+                          className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-white/10 cursor-pointer"
+                        >
+                          Continue payment
+                        </button>
+                      ) : null
+                    )}
+                    {(order.status === "PENDING_PAYMENT" ||
+                      order.status === "PAYMENT_FAILED") && (
+                      <button
+                        type="button"
+                        disabled={updatingOrderId === order.id}
+                        onClick={() => void cancelOrder(order.id)}
+                        className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50 cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                    {(order.status === "EXPIRED" ||
+                      order.status === "PAYMENT_FAILED") && (
+                      <button
+                        type="button"
+                        disabled={updatingOrderId === order.id}
+                        onClick={() => void retryOrder(order.id)}
+                        className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-white/10 disabled:opacity-50 cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
           </section>
         )}
 
@@ -694,11 +908,12 @@ export function SubscriptionSettings() {
                       </p>
                     ) : (
                       <div>
-                        <p className="text-xs font-semibold text-slate-200">
-                          Catalog pricing
+                        <p className="text-xs font-semibold text-slate-300">
+                          Not available for{" "}
+                          {billingCycle === "ANNUAL" ? "annual" : "monthly"} billing
                         </p>
                         <p className="mt-0.5 text-[11px] text-slate-500">
-                          Contact workspace owner or admin to publish rates.
+                          Switch billing cycle to view available pricing.
                         </p>
                       </div>
                     )}
@@ -912,135 +1127,32 @@ export function SubscriptionSettings() {
       </div>
 
       {preview && selectedPlan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="plan-change-title"
-            className="w-full max-w-lg rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 shadow-2xl"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <span className="inline-flex rounded-full border border-indigo-500/30 bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-300">
-                  {preview.action.replaceAll("_", " ")}
-                </span>
-                <h2
-                  id="plan-change-title"
-                  className="mt-2 text-lg font-bold text-white"
-                >
-                  Review {selectedPlan.name}
-                </h2>
-              </div>
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => setPreview(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white transition"
-              >
-                <X className="h-4 w-4 text-white" />
-              </button>
-            </div>
+        <BillingCheckoutReview
+          currentPlan={currentPlan}
+          currentBillingCycle={overview?.billingCycle ?? null}
+          currentStatus={currentStatus}
+          currentPeriodEnd={overview?.currentPeriodEnd ?? null}
+          plan={selectedPlan}
+          preview={preview}
+          applyImmediately={applyImmediately}
+          switchingTiming={switchingTiming}
+          submitting={simulatingPayment}
+          scheduledChange={scheduledChange}
+          onBack={() => setPreview(null)}
+          onChangeTiming={(next) => void switchUpgradeTiming(next)}
+          onContinue={() => void startCheckout()}
+        />
+      )}
 
-            <div className="mt-4 flex items-center gap-3 rounded-xl border border-white/10 bg-[#161822] p-4 text-sm">
-              <span className="font-semibold text-slate-200">
-                {overview?.planName}
-              </span>
-              <ArrowRight className="h-4 w-4 text-white" />
-              <span className="font-semibold text-indigo-300">
-                {selectedPlan.name}
-              </span>
-            </div>
-
-            {preview.action === "UPGRADE" && currentStatus === "ACTIVE" && (
-              <div className="mt-4 space-y-2">
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
-                  When should this upgrade take effect?
-                </p>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    disabled={switchingTiming || simulatingPayment}
-                    onClick={() => void switchUpgradeTiming(true)}
-                    className={`rounded-xl border p-3 text-left transition cursor-pointer ${
-                      applyImmediately
-                        ? "border-indigo-500/50 bg-indigo-500/10 text-white"
-                        : "border-white/10 bg-[#161822] text-slate-300 hover:border-white/20"
-                    }`}
-                  >
-                    <p className="text-xs font-semibold">Apply immediately</p>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
-                      Unlock features &amp; new cycle today.
-                    </p>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={
-                      switchingTiming ||
-                      simulatingPayment ||
-                      Boolean(scheduledChange)
-                    }
-                    onClick={() => void switchUpgradeTiming(false)}
-                    className={`rounded-xl border p-3 text-left transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
-                      !applyImmediately
-                        ? "border-indigo-500/50 bg-indigo-500/10 text-white"
-                        : "border-white/10 bg-[#161822] text-slate-300 hover:border-white/20"
-                    }`}
-                  >
-                    <p className="text-xs font-semibold">Next billing period</p>
-                    <p className="mt-0.5 text-[11px] text-slate-400">
-                      {scheduledChange
-                        ? "Next period is already paid."
-                        : `Starts ${readableDate(overview?.currentPeriodEnd ?? null)}.`}
-                    </p>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="mt-4 space-y-3 text-xs leading-5 text-slate-300">
-              <div className="flex items-start gap-2">
-                <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-white" />
-                <span>
-                  {preview.effectiveImmediately
-                    ? preview.checkoutRequired
-                      ? "The paid subscription starts after payment succeeds."
-                      : "The change takes effect immediately."
-                    : preview.action === "DOWNGRADE"
-                      ? "The downgrade is scheduled for the end of the current billing period."
-                      : preview.action === "RENEW_EARLY"
-                        ? "The purchased period starts after the current paid period ends."
-                        : "The change is scheduled for the next billing period."}
-                </span>
-              </div>
-              {preview.warnings.map((warning) => (
-                <div
-                  key={warning}
-                  className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3.5 py-2.5 text-xs leading-5 text-amber-200"
-                >
-                  {warning}
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-5 rounded-xl border border-indigo-500/20 bg-indigo-500/10 px-4 py-3 text-xs leading-5 text-indigo-200">
-              Simulated checkout mode: clicking pay below immediately simulates
-              a successful payment and persists your plan change.
-            </div>
-            <button
-              type="button"
-              disabled={simulatingPayment}
-              onClick={() => void confirmSimulatedPayment()}
-              className="mt-4 inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-semibold text-white shadow-md shadow-indigo-600/20 transition hover:bg-indigo-500 cursor-pointer disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {simulatingPayment && (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />
-              )}
-              {preview.effectiveImmediately
-                ? "Simulate payment & activate"
-                : "Simulate payment & schedule"}
-            </button>
-          </div>
-        </div>
+      {activePaymentOrder && (
+        <BillingPaymentStatus
+          order={activePaymentOrder}
+          refreshing={checkingPayment}
+          canceling={updatingOrderId === activePaymentOrder.id}
+          onCheckAgain={() => void refreshPaymentOrder()}
+          onCancelOrder={() => void cancelOrder(activePaymentOrder.id)}
+          onClose={() => setActivePaymentOrder(null)}
+        />
       )}
 
       {detailPlan && (
@@ -1105,7 +1217,7 @@ export function SubscriptionSettings() {
                   </div>
                   <p className="mt-0.5 text-xl font-bold tracking-tight text-white">
                     {formatPrice(detailPlan, billingCycle) ??
-                      "Standard pricing"}
+                      "Unavailable for this cycle"}
                   </p>
                 </div>
                 <button

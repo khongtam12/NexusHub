@@ -42,23 +42,12 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * Kiểm tra xuyên suốt TenantAdminAuthenticationFilter (Phase 2) + AdminTenantController
- * (Phase 3/4) trong cùng một request thật, không chỉ từng phần riêng lẻ.
- *
- * Override AdminActorClient (bắt buộc, để kiểm soát vai trò actor theo từng test) và
- * AdminAuditClient (bắt buộc cho PATCH .../status, nếu không sẽ gọi thật vào
- * identity.service.base-url không có ai lắng nghe trong test). MembershipClient KHÔNG
- * override: trỏ vào cổng không ai lắng nghe, lời gọi thật sẽ lỗi và tự đi đúng đường suy giảm
- * mềm của AdminTenantService — kiểm tra bằng thất bại thật thay vì fake giả lập thành công.
- */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class AdminTenantControllerTest {
 
-    private static final String SIGNER_KEY =
-            "test-signer-key-must-be-at-least-64-bytes-long-for-hs512-algorithm-padding";
+    private static final String SIGNER_KEY = "test-signer-key-must-be-at-least-64-bytes-long-for-hs512-algorithm-padding";
     private static final FakeAdminActorClient FAKE_ACTOR_CLIENT = new FakeAdminActorClient();
     private static final FakeAdminAuditClient FAKE_AUDIT_CLIENT = new FakeAdminAuditClient();
     private static final FakeChannelDiagnosticsClient FAKE_CHANNEL_CLIENT = new FakeChannelDiagnosticsClient();
@@ -101,26 +90,24 @@ class AdminTenantControllerTest {
                 .slug("acme-support-" + UUID.randomUUID())
                 .status(TenantStatus.ACTIVE)
                 .activeMode(TenantMode.RAG_MODE)
-                .maxAgents(5)
-                .maxChannels(10)
-                .maxKbSizeMb(1024)
                 .build());
     }
 
     @Test
     void superAdminCanListTenants() throws Exception {
         mockMvc.perform(get("/api/v1/admin/tenants")
-                        .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN)))
+                .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalElements").value(1));
     }
 
     @Test
     void supportAdminCanReadTenantDetailWithMembershipServiceDown() throws Exception {
-        // MembershipClient không được override -> lời gọi thật sẽ lỗi kết nối; endpoint vẫn
-        // phải trả 200 kèm cờ suy giảm, không hỏng cả request.
+        // MembershipClient khÃ´ng Ä‘Æ°á»£c override -> lá»i gá»i tháº­t sáº½ lá»—i
+        // káº¿t ná»‘i; endpoint váº«n
+        // pháº£i tráº£ 200 kÃ¨m cá» suy giáº£m, khÃ´ng há»ng cáº£ request.
         mockMvc.perform(get("/api/v1/admin/tenants/{id}", tenant.getId())
-                        .header("Authorization", bearerFor(AdminSystemRole.SUPPORT_ADMIN)))
+                .header("Authorization", bearerFor(AdminSystemRole.SUPPORT_ADMIN)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.tenant.id").value(tenant.getId()))
                 .andExpect(jsonPath("$.data.membersUnavailable").value(true))
@@ -129,7 +116,8 @@ class AdminTenantControllerTest {
 
     @Test
     void bothAdminRolesCanReadStats() throws Exception {
-        for (AdminSystemRole role : new AdminSystemRole[] {AdminSystemRole.SUPER_ADMIN, AdminSystemRole.SUPPORT_ADMIN}) {
+        for (AdminSystemRole role : new AdminSystemRole[] { AdminSystemRole.SUPER_ADMIN,
+                AdminSystemRole.SUPPORT_ADMIN }) {
             mockMvc.perform(get("/api/v1/admin/tenants/stats").header("Authorization", bearerFor(role)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.total").value(1))
@@ -139,9 +127,10 @@ class AdminTenantControllerTest {
 
     @Test
     void statsPathIsNotMistakenForATenantId() throws Exception {
-        // Nếu /stats bị hiểu là GET /{tenantId} với tenantId="stats" thì sẽ trả 404 "Tenant not found".
+        // Náº¿u /stats bá»‹ hiá»ƒu lÃ  GET /{tenantId} vá»›i tenantId="stats" thÃ¬ sáº½
+        // tráº£ 404 "Tenant not found".
         mockMvc.perform(get("/api/v1/admin/tenants/stats")
-                        .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN)))
+                .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.tenant").doesNotExist());
     }
@@ -149,7 +138,7 @@ class AdminTenantControllerTest {
     @Test
     void plainUserAndMissingTokenAreRejectedFromStats() throws Exception {
         mockMvc.perform(get("/api/v1/admin/tenants/stats")
-                        .header("Authorization", bearerFor(AdminSystemRole.USER)))
+                .header("Authorization", bearerFor(AdminSystemRole.USER)))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/admin/tenants/stats"))
                 .andExpect(status().isUnauthorized());
@@ -158,7 +147,7 @@ class AdminTenantControllerTest {
     @Test
     void plainUserIsBlockedFromListingTenants() throws Exception {
         mockMvc.perform(get("/api/v1/admin/tenants")
-                        .header("Authorization", bearerFor(AdminSystemRole.USER)))
+                .header("Authorization", bearerFor(AdminSystemRole.USER)))
                 .andExpect(status().isForbidden());
     }
 
@@ -171,7 +160,7 @@ class AdminTenantControllerTest {
     @Test
     void unknownTenantDetailReturnsNotFound() throws Exception {
         mockMvc.perform(get("/api/v1/admin/tenants/{id}", "does-not-exist")
-                        .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN)))
+                .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN)))
                 .andExpect(status().isNotFound());
     }
 
@@ -179,9 +168,10 @@ class AdminTenantControllerTest {
     void bothAdminRolesReadDiagnosticsWhenBothSourcesAreDown() throws Exception {
         FAKE_CHANNEL_CLIENT.throwOnCall = true;
 
-        for (AdminSystemRole role : new AdminSystemRole[] {AdminSystemRole.SUPER_ADMIN, AdminSystemRole.SUPPORT_ADMIN}) {
+        for (AdminSystemRole role : new AdminSystemRole[] { AdminSystemRole.SUPER_ADMIN,
+                AdminSystemRole.SUPPORT_ADMIN }) {
             mockMvc.perform(get("/api/v1/admin/tenants/{id}/diagnostics", tenant.getId())
-                            .header("Authorization", bearerFor(role)))
+                    .header("Authorization", bearerFor(role)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.channelsUnavailable").value(true))
                     .andExpect(jsonPath("$.data.channels").isEmpty())
@@ -192,8 +182,10 @@ class AdminTenantControllerTest {
 
     @Test
     void diagnosticsDegradesPerSourceIndependently() throws Exception {
-        // channel-service trả về dữ liệu thật, notification-service không được override nên lời
-        // gọi thật sẽ lỗi kết nối. Một nguồn chết không được kéo nguồn còn lại xuống theo.
+        // channel-service tráº£ vá» dá»¯ liá»‡u tháº­t, notification-service khÃ´ng
+        // Ä‘Æ°á»£c override nÃªn lá»i
+        // gá»i tháº­t sáº½ lá»—i káº¿t ná»‘i. Má»™t nguá»“n cháº¿t khÃ´ng Ä‘Æ°á»£c
+        // kÃ©o nguá»“n cÃ²n láº¡i xuá»‘ng theo.
         FAKE_CHANNEL_CLIENT.channels = List.of(new ChannelDiagnosticsResponse(
                 "chan-1",
                 "TELEGRAM",
@@ -204,7 +196,7 @@ class AdminTenantControllerTest {
                 Instant.parse("2026-09-20T10:15:30Z")));
 
         mockMvc.perform(get("/api/v1/admin/tenants/{id}/diagnostics", tenant.getId())
-                        .header("Authorization", bearerFor(AdminSystemRole.SUPPORT_ADMIN)))
+                .header("Authorization", bearerFor(AdminSystemRole.SUPPORT_ADMIN)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.channelsUnavailable").value(false))
                 .andExpect(jsonPath("$.data.channels[0].id").value("chan-1"))
@@ -212,7 +204,8 @@ class AdminTenantControllerTest {
                 .andExpect(jsonPath("$.data.channels[0].active").value(true))
                 .andExpect(jsonPath("$.data.channels[0].lastInboundError").value("Webhook bi tu choi"))
                 // Khang dinh dang serialize cua Instant la chuoi ISO-8601, khong phai so epoch:
-                // frontend parse bang new Date(value) nen sai dang la hien sai gio ma khong bao loi.
+                // frontend parse bang new Date(value) nen sai dang la hien sai gio ma khong bao
+                // loi.
                 .andExpect(jsonPath("$.data.channels[0].lastInboundErrorAt").value("2026-09-20T10:15:30Z"))
                 .andExpect(jsonPath("$.data.mailboxesUnavailable").value(true));
 
@@ -221,16 +214,17 @@ class AdminTenantControllerTest {
 
     @Test
     void unknownTenantDiagnosticsReturnsNotFound() throws Exception {
-        // Phải kiểm tồn tại tenant TRƯỚC khi gọi service khác, không trả 200 rỗng cho id bừa.
+        // Pháº£i kiá»ƒm tá»“n táº¡i tenant TRÆ¯á»šC khi gá»i service khÃ¡c, khÃ´ng
+        // tráº£ 200 rá»—ng cho id bá»«a.
         mockMvc.perform(get("/api/v1/admin/tenants/{id}/diagnostics", "does-not-exist")
-                        .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN)))
+                .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN)))
                 .andExpect(status().isNotFound());
     }
 
     @Test
     void plainUserAndMissingTokenAreRejectedFromDiagnostics() throws Exception {
         mockMvc.perform(get("/api/v1/admin/tenants/{id}/diagnostics", tenant.getId())
-                        .header("Authorization", bearerFor(AdminSystemRole.USER)))
+                .header("Authorization", bearerFor(AdminSystemRole.USER)))
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/admin/tenants/{id}/diagnostics", tenant.getId()))
                 .andExpect(status().isUnauthorized());
@@ -239,21 +233,22 @@ class AdminTenantControllerTest {
     @Test
     void superAdminCanSuspendAndReactivateTenant() throws Exception {
         mockMvc.perform(patch("/api/v1/admin/tenants/{id}/status", tenant.getId())
-                        .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\":\"SUSPENDED\",\"reason\":\"vi pham dieu khoan\"}"))
+                .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"SUSPENDED\",\"reason\":\"vi pham dieu khoan\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("SUSPENDED"));
 
-        // Endpoint nhẹ của Phase 4 (TenantController.getStatus) phải phản ánh đúng thay đổi.
+        // Endpoint nháº¹ cá»§a Phase 4 (TenantController.getStatus) pháº£i pháº£n Ã¡nh
+        // Ä‘Ãºng thay Ä‘á»•i.
         mockMvc.perform(get("/api/v1/tenant/{id}/status", tenant.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUSPENDED"));
 
         mockMvc.perform(patch("/api/v1/admin/tenants/{id}/status", tenant.getId())
-                        .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\":\"ACTIVE\",\"reason\":\"khieu nai duoc chap nhan\"}"))
+                .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"ACTIVE\",\"reason\":\"khieu nai duoc chap nhan\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"));
     }
@@ -261,9 +256,9 @@ class AdminTenantControllerTest {
     @Test
     void supportAdminCannotChangeTenantStatus() throws Exception {
         mockMvc.perform(patch("/api/v1/admin/tenants/{id}/status", tenant.getId())
-                        .header("Authorization", bearerFor(AdminSystemRole.SUPPORT_ADMIN))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\":\"SUSPENDED\",\"reason\":\"thu quyen vuot han\"}"))
+                .header("Authorization", bearerFor(AdminSystemRole.SUPPORT_ADMIN))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"SUSPENDED\",\"reason\":\"thu quyen vuot han\"}"))
                 .andExpect(status().isForbidden());
 
         assertUnchangedStatus();
@@ -272,9 +267,9 @@ class AdminTenantControllerTest {
     @Test
     void changeStatusRequiresReason() throws Exception {
         mockMvc.perform(patch("/api/v1/admin/tenants/{id}/status", tenant.getId())
-                        .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"status\":\"SUSPENDED\",\"reason\":\"\"}"))
+                .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\":\"SUSPENDED\",\"reason\":\"\"}"))
                 .andExpect(status().isBadRequest());
 
         assertUnchangedStatus();
@@ -283,20 +278,21 @@ class AdminTenantControllerTest {
     @Test
     void superAdminCanDeleteAndRestoreTenant() throws Exception {
         mockMvc.perform(delete("/api/v1/admin/tenants/{id}", tenant.getId())
-                        .param("reason", "yeu cau cua khach hang")
-                        .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN)))
+                .param("reason", "yeu cau cua khach hang")
+                .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("DELETING"));
 
-        // Endpoint nhẹ của Phase 4 phải phản ánh đúng — DELETING cũng bị khoá y hệt SUSPENDED.
+        // Endpoint nháº¹ cá»§a Phase 4 pháº£i pháº£n Ã¡nh Ä‘Ãºng â€” DELETING cÅ©ng
+        // bá»‹ khoÃ¡ y há»‡t SUSPENDED.
         mockMvc.perform(get("/api/v1/tenant/{id}/status", tenant.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DELETING"));
 
         mockMvc.perform(post("/api/v1/admin/tenants/{id}/restore", tenant.getId())
-                        .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"reason\":\"khieu nai duoc chap nhan\"}"))
+                .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"khieu nai duoc chap nhan\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"));
     }
@@ -304,8 +300,8 @@ class AdminTenantControllerTest {
     @Test
     void supportAdminCannotDeleteTenant() throws Exception {
         mockMvc.perform(delete("/api/v1/admin/tenants/{id}", tenant.getId())
-                        .param("reason", "thu quyen vuot han")
-                        .header("Authorization", bearerFor(AdminSystemRole.SUPPORT_ADMIN)))
+                .param("reason", "thu quyen vuot han")
+                .header("Authorization", bearerFor(AdminSystemRole.SUPPORT_ADMIN)))
                 .andExpect(status().isForbidden());
 
         assertUnchangedStatus();
@@ -314,15 +310,15 @@ class AdminTenantControllerTest {
     @Test
     void restoringATenantThatWasNeverDeletedIsRejected() throws Exception {
         mockMvc.perform(post("/api/v1/admin/tenants/{id}/restore", tenant.getId())
-                        .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"reason\":\"nham lan\"}"))
+                .header("Authorization", bearerFor(AdminSystemRole.SUPER_ADMIN))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"reason\":\"nham lan\"}"))
                 .andExpect(status().isConflict());
     }
 
     private void assertUnchangedStatus() {
         org.assertj.core.api.Assertions.assertThat(
-                        tenantRepository.findById(tenant.getId()).orElseThrow().getStatus())
+                tenantRepository.findById(tenant.getId()).orElseThrow().getStatus())
                 .isEqualTo(TenantStatus.ACTIVE);
     }
 
@@ -340,7 +336,7 @@ class AdminTenantControllerTest {
             jwsObject.sign(new MACSigner(SIGNER_KEY.getBytes()));
             return "Bearer " + jwsObject.serialize();
         } catch (Exception e) {
-            throw new IllegalStateException("Không sinh được token test", e);
+            throw new IllegalStateException("KhÃ´ng sinh Ä‘Æ°á»£c token test", e);
         }
     }
 

@@ -39,10 +39,23 @@ export function formatLastMessagePreview(content?: string) {
   if (!facebookAttachmentMatch) return text;
 
   const type = facebookAttachmentMatch[1]?.toLowerCase();
-  if (type === "image") return "Đã gửi 1 ảnh";
-  if (type === "video") return "Đã gửi 1 video";
-  if (type === "audio") return "Đã gửi 1 âm thanh";
-  return "Đã gửi 1 tệp";
+  if (type === "image") return "Sent an image";
+  if (type === "video") return "Sent a video";
+  if (type === "audio") return "Sent an audio message";
+  return "Sent an attachment";
+}
+
+export function getInboxCategoryLabel(category: InboxCategory): string {
+  if (category.kind === "team") {
+    return "Team Inbox";
+  }
+  for (const section of SIDEBAR_SECTIONS) {
+    const match = section.items.find(
+      (item) => item.category.kind === "preset" && item.category.id === category.id
+    );
+    if (match) return match.label;
+  }
+  return "Inbox";
 }
 
 export function formatTimestamp(isoString?: string, timeZone: string = "Asia/Ho_Chi_Minh"): string {

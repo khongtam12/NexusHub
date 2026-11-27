@@ -3,6 +3,7 @@ package iuh.fit.conversationservice.service;
 import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
 import iuh.fit.conversationservice.dto.response.ConversationListResponse;
 import iuh.fit.conversationservice.dto.response.ConversationPageResponse;
+import iuh.fit.conversationservice.model.ConversationSla;
 import iuh.fit.conversationservice.model.ConversationSlaTarget;
 import iuh.fit.conversationservice.model.SlaMetric;
 import iuh.fit.conversationservice.model.SlaTargetStatus;
@@ -30,7 +31,7 @@ class SlaSummaryServiceTest {
 
     private static ConversationSlaTarget target(String conversationId, SlaMetric metric, SlaTargetStatus status, long dueOffsetSeconds) {
         Instant due = NOW.plusSeconds(dueOffsetSeconds);
-        return ConversationSlaTarget.builder().conversationId(conversationId).metric(metric).status(status)
+        return ConversationSlaTarget.builder().sla(ConversationSla.builder().conversationId(conversationId).build()).metric(metric).status(status)
                 .startedAt(due.minusSeconds(3600)).warnAt(due.minusSeconds(720)).dueAt(due).build();
     }
 

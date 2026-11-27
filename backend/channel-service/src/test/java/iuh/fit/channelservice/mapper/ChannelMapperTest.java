@@ -60,9 +60,9 @@ class ChannelMapperTest {
         assertThat(response.getConfig()).doesNotContainKey(TelegramService.CONFIG_WEBHOOK_SECRET);
         // Thông tin không nhạy cảm vẫn giữ nguyên để UI hiển thị.
         assertThat(response.getConfig().get(TelegramService.CONFIG_BOT_USERNAME)).isEqualTo("nexus_support_bot");
-        // Khoá chỉ hệ thống được ghi vẫn đọc được: chặn ghi không có nghĩa là giấu đi.
+        // Trạng thái lỗi được giữ nhưng không lộ chẩn đoán nội bộ.
         assertThat(response.getConfig().get(TelegramService.CONFIG_LAST_INBOUND_ERROR))
-                .isEqualTo("conversation-service không phản hồi");
+                .isEqualTo("The channel could not process an incoming message. Please check the connection or contact support.");
         // Không được sửa đổi config gốc của entity.
         assertThat(config.get(TelegramService.CONFIG_BOT_TOKEN)).isEqualTo("123456:AAEsecretTokenXyzw");
     }

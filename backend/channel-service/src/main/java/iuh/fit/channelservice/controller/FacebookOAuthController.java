@@ -3,14 +3,18 @@ package iuh.fit.channelservice.controller;
 import iuh.fit.channelservice.dto.response.FacebookOAuthPageSelectionResponse;
 import iuh.fit.channelservice.service.ChannelService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.UUID;
+
 @RestController
 @RequiredArgsConstructor
+@Slf4j
 public class FacebookOAuthController {
 
     private final ChannelService channelService;
@@ -29,7 +33,10 @@ public class FacebookOAuthController {
             FacebookOAuthPageSelectionResponse selection = channelService.completeFacebookOAuth(code, state);
             return ResponseEntity.ok(facebookOAuthPopupHtml(true, selection.getSelectionToken(), "Choose a Facebook Page.", selection));
         } catch (Exception ex) {
-            return ResponseEntity.ok(facebookOAuthPopupHtml(false, null, ex.getMessage()));
+            String traceId = UUID.randomUUID().toString();
+            log.error("Facebook OAuth callback failed traceId={}", traceId, ex);
+            return ResponseEntity.ok(facebookOAuthPopupHtml(false, null,
+                    "Facebook could not be connected. Please try again. Reference: " + traceId));
         }
     }
 

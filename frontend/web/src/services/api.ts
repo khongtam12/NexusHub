@@ -22,13 +22,64 @@ export interface ApiResponse<T> {
 export class ApiError extends Error {
   status: number;
   data: unknown;
+  code: string;
+  traceId: string | null;
 
-  constructor(status: number, message: string, data?: unknown) {
+  constructor(
+    status: number,
+    message: string,
+    data?: unknown,
+    code = "REQUEST_FAILED",
+    traceId: string | null = null,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.data = data;
+    this.code = code;
+    this.traceId = traceId;
   }
+}
+
+function readErrorMetadata(data: unknown): { code: string; traceId: string | null } {
+  if (!data || typeof data !== "object") {
+    return { code: "REQUEST_FAILED", traceId: null };
+  }
+  const body = data as { code?: unknown; error?: unknown; traceId?: unknown };
+  const code =
+    typeof body.code === "string"
+      ? body.code
+      : typeof body.error === "string"
+        ? body.error
+        : "REQUEST_FAILED";
+  return {
+    code,
+    traceId: typeof body.traceId === "string" ? body.traceId : null,
+  };
+}
+
+const TECHNICAL_ERROR_PATTERNS = [
+  /\b(?:SQLSTATE|JDBC|Hibernate|PSQLException|DataIntegrityViolationException)\b/i,
+  /\b(?:SELECT|INSERT\s+INTO|UPDATE\s+\S+\s+SET|DELETE\s+FROM)\b/i,
+  /\b(?:duplicate key|constraint\s+["']|relation\s+["']?.+does not exist)\b/i,
+  /\b(?:java\.|org\.springframework|pymongo|MongoServer|AutoReconnect)\b/i,
+  /Traceback \(most recent call last\)|Caused by:|stack trace/i,
+  /\bat\s+[\w.$]+\([^)]*\.(?:java|kt):\d+\)/i,
+  /\b(?:node_modules|ECONNREFUSED|SSL handshake failed|Zone Allocation failed)\b/i,
+  /An unexpected error occurred|Request failed with status code \d+|Network Error|\bReference:\s*[0-9a-f-]{8,}/i,
+];
+
+export function sanitizeApiMessage(
+  message: string,
+  code = "REQUEST_FAILED",
+  status?: number,
+): string {
+  const technical =
+    code === "INTERNAL_ERROR" ||
+    (status !== undefined && status >= 500) ||
+    TECHNICAL_ERROR_PATTERNS.some((pattern) => pattern.test(message));
+  if (!technical) return message;
+  return "Hệ thống đang gặp sự cố tạm thời. Vui lòng thử lại sau ít phút.";
 }
 
 // ─── Trích xuất message thô từ backend response ───
@@ -135,12 +186,16 @@ function planRequirement(data: unknown, message: string): string | null {
 }
 
 function getApiBaseURL(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL;
+  }
+
   if (typeof window !== "undefined") {
     const protocol = window.location.protocol === "https:" ? "https:" : "http:";
     return `${protocol}//${window.location.hostname}:8080/api/v1`;
   }
 
-  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
+  return "http://localhost:8080/api/v1";
 }
 
 // ─── Axios Instance ───
@@ -193,9 +248,9 @@ let failedQueue: {
   config: InternalAxiosRequestConfig;
 }[] = [];
 
-// State cho de-duplication toast
-let lastToastTime = 0;
-let lastToastMessage = "";
+// State cho de-duplication toast (chống lặp theo từng nội dung lỗi)
+const recentErrorToasts = new Map<string, number>();
+const ERROR_TOAST_DEDUP_MS = 3500;
 
 /**
  * Sau khi refresh thành công/thất bại, xử lý tất cả requests đang đợi
@@ -233,7 +288,12 @@ export function handleUnauthorized(reason: SessionEndReason = "session-ended") {
     currentPath.startsWith("/login") ||
     currentPath.startsWith("/register") ||
     currentPath.startsWith("/admin/login");
-  if (!isAuthPage) {
+  const isProtectedRoute =
+    currentPath.startsWith("/dashboard") ||
+    currentPath.startsWith("/workspace") ||
+    (isAdminArea && !currentPath.startsWith("/admin/login"));
+
+  if (!isAuthPage && isProtectedRoute) {
     const currentUrl = window.location.pathname + window.location.search;
     window.location.href = `${loginPath}?redirect=${encodeURIComponent(currentUrl)}&reason=${reason}`;
   }
@@ -266,13 +326,19 @@ apiClient.interceptors.response.use(
         data,
         error.message || "Request failed",
       );
-      const message = humanizeApiMessage(rawMessage);
+      const metadata = readErrorMetadata(data);
+      const message = sanitizeApiMessage(
+        humanizeApiMessage(rawMessage),
+        metadata.code,
+        status,
+      );
 
       const isTenantLocked =
         status === 403 &&
         !!data &&
         typeof data === "object" &&
-        (data as { error?: unknown }).error === "TENANT_LOCKED";
+        ((data as { code?: unknown }).code === "TENANT_LOCKED" ||
+          (data as { error?: unknown }).error === "TENANT_LOCKED");
       const blockedPlanRequirement = planRequirement(data, rawMessage);
 
       if (isTenantLocked && typeof window !== "undefined") {
@@ -303,17 +369,19 @@ apiClient.interceptors.response.use(
               ? message
               : "You do not have permission to access or perform this action!";
 
-          // Chống trùng lặp thông báo trong vòng 1 giây
+          // Chống trùng lặp thông báo theo từng nội dung trong 3.5 giây (tránh spam khi A → B → A → B xen kẽ)
           const now = Date.now();
-          if (now - lastToastTime > 1000 || displayMsg !== lastToastMessage) {
+          const lastShown = recentErrorToasts.get(displayMsg) ?? 0;
+          if (now - lastShown > ERROR_TOAST_DEDUP_MS) {
             toast.error(displayMsg);
-            lastToastTime = now;
-            lastToastMessage = displayMsg;
+            recentErrorToasts.set(displayMsg, now);
           }
         }
       }
 
-      return Promise.reject(new ApiError(status, message, data));
+      return Promise.reject(
+        new ApiError(status, message, data, metadata.code, metadata.traceId),
+      );
     }
 
     // Nếu đang có request khác refresh → xếp hàng đợi

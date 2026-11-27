@@ -44,6 +44,9 @@ async def ensure_indexes() -> None:
     await _active_pointers.create_index(
         [("tenant_id", ASCENDING), ("embedding_profile_id", ASCENDING)], unique=True
     )
+    await _active_pointers.create_index(
+        [("tenant_id", ASCENDING), ("updated_at", DESCENDING)]
+    )
     await _activation_audit.create_index(
         [("tenant_id", ASCENDING), ("created_at", DESCENDING)]
     )
@@ -101,15 +104,42 @@ async def get_generation(
 
 
 async def get_active(
-    tenant_id: UUID, embedding_profile_id: str
+    tenant_id: UUID,
+    embedding_profile_id: str,
+    *,
+    fallback_any_profile: bool = False,
 ) -> KnowledgeIndexGeneration | None:
     pointer = await _active_pointers.find_one({
         "tenant_id": str(tenant_id),
         "embedding_profile_id": embedding_profile_id,
     })
-    if not pointer:
+    if pointer:
+        return await get_generation(tenant_id, embedding_profile_id, UUID(pointer["generation_id"]))
+    if not fallback_any_profile:
         return None
-    return await get_generation(tenant_id, embedding_profile_id, UUID(pointer["generation_id"]))
+    fallback = await _active_pointers.find_one(
+        {"tenant_id": str(tenant_id)},
+        sort=[("updated_at", DESCENDING)],
+    )
+    if not fallback:
+        return None
+    return await get_generation(
+        tenant_id,
+        str(fallback["embedding_profile_id"]),
+        UUID(fallback["generation_id"]),
+    )
+
+
+async def get_active_for_tenant(
+    tenant_id: UUID,
+    preferred_embedding_profile_id: str,
+) -> KnowledgeIndexGeneration | None:
+    """Dual-read helper: prefer the current embedding profile, falling back to the latest active profile."""
+    return await get_active(
+        tenant_id,
+        preferred_embedding_profile_id,
+        fallback_any_profile=True,
+    )
 
 
 async def create_validated(

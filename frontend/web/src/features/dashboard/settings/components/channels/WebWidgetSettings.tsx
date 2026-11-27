@@ -21,7 +21,7 @@ export function WebWidgetSettings() {
     // State Modal & Action Target
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingChannel, setEditingChannel] = useState<ChannelResponse | null>(null);
-    const [selectedSnippet, setSelectedSnippet] = useState<string | null>(null);
+    const [selectedSnippetChannel, setSelectedSnippetChannel] = useState<ChannelResponse | null>(null);
     const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
     // Load danh sách kênh từ DB
@@ -193,7 +193,7 @@ export function WebWidgetSettings() {
                             channel={ch}
                             onToggleStatus={handleToggleStatus}
                             onEdit={handleOpenEditModal}
-                            onShowSnippet={setSelectedSnippet}
+                            onShowSnippet={setSelectedSnippetChannel}
                             onDelete={setDeleteTargetId}
                         />
                     ))}
@@ -216,8 +216,13 @@ export function WebWidgetSettings() {
                 onSaveSuccess={handleSaveChannel}
             />
 
-            {/* Embed snippet modal */}
-            <CodeSnippetModal snippet={selectedSnippet} onClose={() => setSelectedSnippet(null)} />
+            {/* Embed snippet & Customer Verification modal */}
+            <CodeSnippetModal
+                snippet={selectedSnippetChannel?.embedScriptSnippet ?? null}
+                channelId={selectedSnippetChannel?.id ?? null}
+                tenantId={selectedSnippetChannel?.tenantId ?? tenantId ?? null}
+                onClose={() => setSelectedSnippetChannel(null)}
+            />
 
             {/* Delete channel confirmation modal */}
             <ConfirmModal

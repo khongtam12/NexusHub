@@ -8,7 +8,6 @@ from pydantic import BaseModel, Field
 
 class HandoffSettings(BaseModel):
     tenant_id: UUID
-    bot_version_id: UUID
     configured: bool = False
     max_clarification_attempts: int = Field(default=2, ge=0, le=5)
     attach_conversation_summary: bool = True

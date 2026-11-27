@@ -89,6 +89,9 @@ public class FacebookService {
     private final ObjectMapper objectMapper;
     private static final int MAX_BODY_BYTES = 64 * 1024;
 
+    @Value("${FIN_TICKET_INGRESS_SECRET:}")
+    private String finTicketIngressSecret;
+
     @Value("${facebook.webhook.public-base-url:}")
     private String webhookPublicBaseUrl;
     @Value("${facebook.webhook.verify-token:}")
@@ -492,6 +495,13 @@ public class FacebookService {
                         : "facebook:" + channel.getId() + ":" + event.getTimestamp() + ":" + senderId;
         Map<String, Object> payload = new HashMap<>();
         payload.put("source", "facebook_messenger");
+        String content = resolveContent(event.getMessage());
+        if (finTicketIngressSecret != null && !finTicketIngressSecret.isBlank() && content != null) {
+            // Bind the verified Meta webhook to this contact, conversation and exact text.
+            String claim = String.join("\n", "fin-ticket-v1", channel.getTenantId(), channel.getId(),
+                    conversationId, contactId, channelMessageId, content);
+            payload.put("finTicketProof", hmacSha256Base64Url(finTicketIngressSecret, claim));
+        }
         payload.put("channelId", channel.getId());
         payload.put("pageId", firstNonBlank(pageId, ""));
         payload.put("senderPsid", senderId);
@@ -519,7 +529,7 @@ public class FacebookService {
                 .senderType("CUSTOMER")
                 .direction("INBOUND")
                 .messageType(!attachments.isEmpty() ? "MEDIA" : "TEXT")
-                .content(resolveContent(event.getMessage()))
+                .content(content)
                 .channelMessageId(channelMessageId)
                 .sentAt(event.getTimestamp() != null
                         ? Instant.ofEpochMilli(event.getTimestamp())

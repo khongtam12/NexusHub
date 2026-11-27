@@ -52,7 +52,11 @@ export function TagChipInput({
 
   const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
     const pasteData = e.clipboardData.getData("text");
-    if (pasteData.includes(",") || pasteData.includes("\n") || pasteData.includes(";")) {
+    if (
+      pasteData.includes(",") ||
+      pasteData.includes("\n") ||
+      pasteData.includes(";")
+    ) {
       e.preventDefault();
       processIncomingText(pasteData);
     }
@@ -65,18 +69,21 @@ export function TagChipInput({
   };
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       {!hideHeader && (
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F5F6F8]">
-            <Tag className="h-3.5 w-3.5 text-[#B5BBC5] shrink-0" />
+        <div className="space-y-0.5">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-[#F5F6F8]">
+            <Tag className="h-3.5 w-3.5 text-[#8B93A1] shrink-0" />
             <span>{label}</span>
             <span className="text-[#8B93A1] text-[11px] font-normal">
-              {subLabel ?? `(${tags.length} phrases)`}
+              {subLabel ??
+                `(${tags.length} ${tags.length === 1 ? "phrase" : "phrases"})`}
             </span>
           </div>
 
-          {hint && <span className="text-[11px] text-[#8B93A1]">{hint}</span>}
+          {hint && (
+            <p className="text-[11px] leading-relaxed text-[#8B93A1]">{hint}</p>
+          )}
         </div>
       )}
 
@@ -85,8 +92,8 @@ export function TagChipInput({
         onClick={handleContainerClick}
         className={`min-h-10 flex flex-wrap items-center gap-1.5 p-2 rounded-lg border bg-[#0B0D12] transition-colors duration-150 ease-out cursor-text ${
           editable
-            ? "border-[#242A35] hover:border-[#343D4C] focus-within:border-[#DCE6F2] focus-within:ring-1 focus-within:ring-[#DCE6F2]"
-            : "border-[#242A35]/60 opacity-80"
+            ? "border-white/[0.08] hover:border-white/[0.16] focus-within:border-[#DCE6F2] focus-within:ring-1 focus-within:ring-[#DCE6F2]"
+            : "border-white/[0.06] opacity-80"
         }`}
       >
         {tags.map((tag, pIdx) => (
@@ -128,7 +135,9 @@ export function TagChipInput({
             className="flex-1 min-w-[140px] bg-transparent text-xs text-[#F5F6F8] placeholder:text-[#8B93A1] outline-none py-1 px-1"
           />
         ) : tags.length === 0 ? (
-          <span className="text-xs text-[#8B93A1] italic py-1 px-1">{emptyText}</span>
+          <span className="text-xs text-[#8B93A1] italic py-1 px-1">
+            {emptyText}
+          </span>
         ) : null}
       </div>
     </div>

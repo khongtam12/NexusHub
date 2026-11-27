@@ -30,7 +30,7 @@ class SlaBreachJobTest {
             Clock.fixed(NOW, ZoneOffset.UTC));
 
     private static ConversationSlaTarget target(String id, String conversationId) {
-        return ConversationSlaTarget.builder().id(id).tenantId("tenant-1").conversationId(conversationId)
+        return ConversationSlaTarget.builder().id(id).tenantId("tenant-1").sla(ConversationSla.builder().conversationId(conversationId).build())
                 .metric(SlaMetric.FIRST_RESPONSE).targetMinutes(60).startedAt(NOW.minusSeconds(7200))
                 .warnAt(NOW.minusSeconds(4320)).dueAt(NOW.minusSeconds(3600)).status(SlaTargetStatus.ACTIVE).build();
     }

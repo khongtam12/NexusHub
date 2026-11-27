@@ -6,19 +6,36 @@ export interface CopilotCitation {
 }
 
 export interface CopilotSuggestion {
+  tool?: string | null;
   confident: boolean;
   suggestion: string | null;
   citations: CopilotCitation[];
+  tool_data?: Record<string, unknown> | null;
 }
 
-// Khớp backend/ai-service/app/main.py::copilot_suggest_endpoint (Epic 5.1).
-// tenantId KHÔNG gửi trong body -- api-gateway/apiClient tự gắn header
-// X-Tenant-Id, ai-service đọc từ đó (cùng ranh giới tin cậy mọi service
-// khác, xem knowledge-frontend-plan-v0.1.md §1.1).
+// Khớp backend/ai-service/app/api/routers/knowledge_ai.py::copilot_suggest_endpoint.
+// api-gateway tự gắn X-Tenant-Id & X-User-Id đã xác thực; ai-service tự định tuyến
+// và thực thi tập trung mọi READ/ACTION tool ở Backend (1 round-trip duy nhất).
 class KnowledgeCopilotService {
-  async suggest(query: string): Promise<CopilotSuggestion> {
-    const response = await apiClient.post<CopilotSuggestion>("/knowledge/ai/copilot/suggest", { query });
-    return response.data;
+  async suggest(
+    query: string,
+    conversationId?: string,
+    assigneeName?: (id: string) => string | undefined
+  ): Promise<CopilotSuggestion> {
+    const response = await apiClient.post<CopilotSuggestion>("/knowledge/ai/copilot/suggest", {
+      query,
+      inbox: true,
+      conversation_id: conversationId,
+    });
+    const data = response.data;
+    const assigneeId = typeof data.tool_data?.assigneeId === "string" ? data.tool_data.assigneeId : null;
+    if (assigneeId && data.suggestion && assigneeName) {
+      const displayName = assigneeName(assigneeId);
+      if (displayName) {
+        return { ...data, suggestion: data.suggestion.replace(assigneeId, displayName) };
+      }
+    }
+    return data;
   }
 }
 

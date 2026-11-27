@@ -307,7 +307,7 @@ public class OutboundCampaignService {
                 .address(recipient.getAddress())
                 .status(recipient.getStatus())
                 .skipReason(recipient.getSkipReason())
-                .error(recipient.getError())
+                .error(RecipientPublicError.message(recipient.getError()))
                 .conversationId(recipient.getConversationId())
                 .dispatchedAt(recipient.getDispatchedAt())
                 .sentAt(recipient.getSentAt())

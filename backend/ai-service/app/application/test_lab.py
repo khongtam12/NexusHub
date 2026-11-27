@@ -1,6 +1,8 @@
 
 from __future__ import annotations
 
+from app.domain.knowledge.access import KnowledgeScope
+
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -102,15 +104,26 @@ async def run(tenant_id: UUID, request: TestLabRunSpec) -> TestLabResult:
     if not pre.passed:
         return _response(TestLabOutcome.BLOCKED, reason=pre.blocked_reason, **base)
 
-    task = RoutedTask(id="test-lab", query=pre.redacted_text, track=Track.INFO, confidence=1.0)
+    from app.application.conversations import read_task_processor as read
+    fixture = request.ticket_status_fixture
+    task = RoutedTask(id="test-lab", query=pre.redacted_text, track=Track.READ if fixture else Track.INFO,
+                      task=read.CODE if fixture else None, confidence=1.0)
     policy_pre = await policy.check_pre(PolicyCheckPreInput(task=task, policy_rules=policy_rules))
     policy_decisions = [_policy_decision(PolicyStage.PRE, policy_pre, policy_rules)]
     base["policy_decisions"] = policy_decisions
     if policy_pre.action is not PolicyAction.ALLOW:
         return _response(_policy_outcome(policy_pre.action), reason=f"policy_pre_{policy_pre.action.value}:{policy_pre.matched_rule_code}", **base)
 
+    if fixture:
+        answer = read.CLARIFY if read.broad_request(request.question) else "Phiếu #101: đang xử lý. Cập nhật: 07:00 01/01/2026 (UTC+7)."
+        post = await policy.check_post(PolicyCheckPostInput(draft_segment=answer, policy_rules=policy_rules))
+        policy_decisions.append(_policy_decision(PolicyStage.POST, post, policy_rules))
+        if post.action != PolicyAction.ALLOW:
+            return _response(_policy_outcome(post.action), reason="policy_post_" + post.action.value, **base)
+        return _response(TestLabOutcome.ANSWER, answer=answer, verification={"fixture": read.CODE}, **base)
+
     found = await retrieval.run(RetrievalInput(
-        query=task.query or pre.redacted_text, tenant_id=tenant_id, visibility_allowed=["PUBLIC", "INTERNAL"],
+        query=task.query or pre.redacted_text, tenant_id=tenant_id, visibility_allowed=KnowledgeScope.CUSTOMER_FIN.visibility,
         now_ts=_now(), max_reformulate=0, audience=KnowledgeAudience.FIN,
         knowledge_generation_id=request.knowledge_generation_id,
     ))

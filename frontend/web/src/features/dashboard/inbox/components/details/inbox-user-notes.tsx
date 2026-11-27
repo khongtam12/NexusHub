@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useContactNotes } from "@/features/dashboard/contacts/hooks/use-contact-notes";
+import { usePermissions } from "@/hooks/use-permissions";
 import type { Teammate } from "@/services/membership.service";
 import { Avatar } from "@/components/ui/avatar";
 import {
@@ -16,8 +17,20 @@ interface InboxUserNotesProps {
 }
 
 export function InboxUserNotes({ contactId, teammates }: InboxUserNotesProps) {
-  const { notes, isLoading, isSubmitting, addNote } = useContactNotes(contactId);
+  const { hasPermission } = usePermissions();
+  const canAccessContacts = hasPermission("data:access_lists");
+  const { notes, isLoading, isSubmitting, addNote } = useContactNotes(
+    canAccessContacts ? contactId : "",
+  );
   const [draft, setDraft] = useState("");
+
+  if (!canAccessContacts) {
+    return (
+      <div className="py-2 text-xs text-slate-500">
+        You do not have permission to view contact notes.
+      </div>
+    );
+  }
 
   const handleSubmit = async () => {
     if (isSubmitting || !draft.trim()) return;

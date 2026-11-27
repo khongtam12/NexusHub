@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,6 +26,15 @@ class Settings(BaseSettings):
     )
 
     port: int = 8090
+    fin_ticket_read_enabled: bool = False
+    fin_ticket_write_enabled: bool = False
+    fin_ticket_write_secret: SecretStr = SecretStr("")
+    fin_ticket_read_secret: SecretStr = SecretStr("")
+    fin_ticket_ingress_secret: SecretStr = SecretStr("")
+
+    policy_semantic_shadow_enabled: bool = Field(
+        default=False, validation_alias="POLICY_SEMANTIC_SHADOW_ENABLED"
+    )
 
     redis_addr: str = "redis:6379"
     verified_answer_cache_enabled: bool = Field(
@@ -250,6 +259,16 @@ class Settings(BaseSettings):
     )
 
     bypass_verification: bool = Field(default=False, validation_alias="BYPASS_VERIFICATION")
+
+    integration_master_key: SecretStr = Field(
+        default=SecretStr(""), validation_alias="INTEGRATION_MASTER_KEY"
+    )
+    integration_allow_localhost_dev: bool = Field(
+        default=False, validation_alias="INTEGRATION_ALLOW_LOCALHOST_DEV"
+    )
+    integration_max_active_tools_per_tenant: int = Field(
+        default=10, ge=1, le=50, validation_alias="INTEGRATION_MAX_ACTIVE_TOOLS_PER_TENANT"
+    )
 
 
 settings = Settings()
