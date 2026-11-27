@@ -112,6 +112,11 @@ class Settings(BaseSettings):
     gap_cluster_similarity_threshold: float = Field(
         default=0.85, gt=0.0, le=1.0, validation_alias="GAP_CLUSTER_SIMILARITY_THRESHOLD"
     )
+    gap_reply_window_hours: int = Field(default=24, gt=0, le=168, validation_alias="GAP_REPLY_WINDOW_HOURS")
+    gap_min_reply_chars: int = Field(default=40, ge=0, validation_alias="GAP_MIN_REPLY_CHARS")
+    gap_max_replies_checked: int = Field(default=5, gt=0, le=20, validation_alias="GAP_MAX_REPLIES_CHECKED")
+    gap_max_message_pages: int = Field(default=5, gt=0, le=20, validation_alias="GAP_MAX_MESSAGE_PAGES")
+    gap_max_handoff_attempts: int = Field(default=3, gt=0, le=10, validation_alias="GAP_MAX_HANDOFF_ATTEMPTS")
     golden_suite_recovery_scan_seconds: int = Field(
         default=15, gt=0, validation_alias="GOLDEN_SUITE_RECOVERY_SCAN_SECONDS"
     )

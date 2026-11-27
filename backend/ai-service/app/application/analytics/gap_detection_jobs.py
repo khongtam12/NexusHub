@@ -39,7 +39,8 @@ async def _execute(run: GapDetectionRun) -> GapDetectionRun:
         result = await gap_detection.run(run.tenant_id)
         run.status = "SUCCEEDED"
         run.handoffs_processed = result["handoffsProcessed"]
-        run.handoffs_waiting_for_reply = result["handoffsWaitingForReply"]
+        run.handoffs_waiting_for_reply = result.get("handoffsWaitingForReply", 0)
+        run.handoffs_failed = result.get("handoffsFailed", 0)
         run.suggestions_created = result["suggestionsCreated"]
         run.suggestions_merged = result.get("suggestionsMerged", 0)
     except Exception as error:
@@ -88,7 +89,7 @@ async def latest_run(tenant_id: UUID) -> GapDetectionRun | None:
 
 async def scan_once() -> dict:
     tenant_ids = await analytics_store.list_tenants_with_pending_handoffs(
-        _now() - gap_detection.REPLY_GRACE
+        _now() - gap_detection.reply_window()
     )
     summary = {"tenants": len(tenant_ids), "skippedLocked": 0, "failed": 0}
     for tenant_id in tenant_ids:

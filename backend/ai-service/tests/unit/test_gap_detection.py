@@ -8,12 +8,14 @@ import httpx
 import pytest
 
 from app.application.analytics import gap_detection
-from app.domain.analytics import HandoffRecord
+from app.domain.analytics import HandoffRecord, HandoffTask
 
 TENANT = UUID("00000000-0000-0000-0000-000000000001")
 NOW = datetime(2026, 11, 16, 12, 0, tzinfo=timezone.utc)
+READY = timedelta(hours=25)
+ANSWER = "You can request a refund from the Orders page within 30 days of delivery."
+COVERED = "Refunds are processed within 5 business days after the item reaches our warehouse."
 
-# Vector giả theo từ khoá: câu cùng chủ đề → cùng hướng (cosine = 1).
 _TOPIC_VECTORS = {
     "refund": [1.0, 0.0, 0.0],
     "password": [0.0, 1.0, 0.0],
@@ -28,20 +30,39 @@ def _vector_for(text: str) -> list[float]:
     return [0.577, 0.577, 0.577]
 
 
-def _handoff(age: timedelta, query: str = "how do refunds work") -> HandoffRecord:
+def _handoff(
+    age: timedelta = READY,
+    query: str = "how do refunds work",
+    tasks: list[HandoffTask] | None = None,
+    reason: str = "max_clarification_exceeded",
+    attempts: int = 0,
+) -> HandoffRecord:
     return HandoffRecord(
         id=uuid4(), turn_id=uuid4(), conversation_id=str(uuid4()), tenant_id=TENANT,
-        query=query, reason="LOW_CONFIDENCE", created_at=NOW - age,
+        query=query, reason=reason, created_at=NOW - age, attempts=attempts,
+        tasks=[HandoffTask(query=query, reason="unanswerable")] if tasks is None else tasks,
     )
+
+
+def _message(at: datetime, content: str, sender: str = "AGENT", direction: str = "OUTBOUND",
+             internal: bool = False) -> dict:
+    return {
+        "id": str(uuid4()), "created_at": at.isoformat().replace("+00:00", "Z"), "content": content,
+        "sender_type": sender, "direction": direction, "is_internal": internal,
+    }
 
 
 @pytest.fixture
 def harness(monkeypatch):
     state = {
         "handoffs": [],
-        "replies": {},
-        "answerable": False,
-        "processed": [],
+        "messages": {},
+        "message_calls": [],
+        "message_error": set(),
+        "covered": set(),
+        "oracle_calls": [],
+        "processed": {},
+        "failures": [],
         "created": [],
         "merged": [],
         "existing": {"NEW": [], "DISMISSED": []},
@@ -49,22 +70,35 @@ def harness(monkeypatch):
         "created_before": None,
         "topic_error": False,
         "merge_conflict": False,
+        "embed_error": set(),
     }
 
     async def list_unprocessed_handoffs(tenant_id, created_before=None, limit=200):
         state["created_before"] = created_before
         return list(state["handoffs"])
 
-    async def mark_handoff_processed(handoff_id):
-        state["processed"].append(handoff_id)
+    async def mark_handoff_processed(handoff_id, gap_outcome):
+        state["processed"][handoff_id] = gap_outcome
 
-    async def find_agent_reply(handoff):
-        return state["replies"].get(handoff.id)
+    async def record_handoff_failure(handoff_id, error, give_up):
+        state["failures"].append((handoff_id, error, give_up))
+
+    async def list_messages_page(conversation_id, limit, before_id=None):
+        state["message_calls"].append((conversation_id, before_id))
+        if conversation_id in state["message_error"]:
+            raise httpx.ConnectError("message-service down")
+        messages = state["messages"].get(conversation_id, [])
+        if before_id is not None:
+            messages = messages[: next(i for i, m in enumerate(messages) if m["id"] == before_id)]
+        return messages[-limit:], len(messages) > limit
 
     async def oracle_check(query, tenant_id):
-        return state["answerable"]
+        state["oracle_calls"].append(query)
+        return query in state["covered"]
 
     async def embed_text(text, task_type):
+        if text in state["embed_error"]:
+            raise RuntimeError("embedding rejected input")
         return _vector_for(text)
 
     async def route_call(prompt, schema):
@@ -95,7 +129,8 @@ def harness(monkeypatch):
     monkeypatch.setattr(gap_detection, "_now", lambda: NOW)
     monkeypatch.setattr(gap_detection.analytics_store, "list_unprocessed_handoffs", list_unprocessed_handoffs)
     monkeypatch.setattr(gap_detection.analytics_store, "mark_handoff_processed", mark_handoff_processed)
-    monkeypatch.setattr(gap_detection, "_find_agent_reply", find_agent_reply)
+    monkeypatch.setattr(gap_detection.analytics_store, "record_handoff_failure", record_handoff_failure)
+    monkeypatch.setattr(gap_detection.external_services, "list_messages_page", list_messages_page)
     monkeypatch.setattr(gap_detection, "_oracle_check", oracle_check)
     monkeypatch.setattr(gap_detection.llm_gateway, "embed_text", embed_text)
     monkeypatch.setattr(gap_detection.llm_gateway, "route_call", route_call)
@@ -107,54 +142,212 @@ def harness(monkeypatch):
     return state
 
 
-def _with_reply(harness, *handoffs):
+def _add_messages(harness, handoff: HandoffRecord, *messages: dict) -> None:
+    harness["messages"].setdefault(handoff.conversation_id, []).extend(messages)
+
+
+def _with_reply(harness, *handoffs: HandoffRecord) -> None:
     harness["handoffs"] = list(handoffs)
-    harness["replies"] = {h.id: "Teammate answer" for h in handoffs}
+    for handoff in handoffs:
+        _add_messages(harness, handoff, _message(handoff.created_at + timedelta(minutes=10), ANSWER))
 
 
-async def test_only_handoffs_older_than_grace_period_are_fetched(harness):
+async def test_only_handoffs_past_the_reply_window_are_fetched(harness):
     await gap_detection.run(TENANT)
 
-    assert harness["created_before"] == NOW - gap_detection.REPLY_GRACE
+    assert harness["created_before"] == NOW - timedelta(hours=24)
 
 
-async def test_handoff_without_reply_inside_deadline_stays_unprocessed(harness):
-    harness["handoffs"] = [_handoff(timedelta(hours=5))]
-
-    result = await gap_detection.run(TENANT)
-
-    assert harness["processed"] == []
-    assert harness["created"] == []
-    assert result["handoffsWaitingForReply"] == 1
-    assert result["handoffsProcessed"] == 0
-
-
-async def test_handoff_without_reply_past_deadline_is_dropped_without_suggestion(harness):
-    handoff = _handoff(gap_detection.REPLY_DEADLINE + timedelta(minutes=1))
-    harness["handoffs"] = [handoff]
+async def test_handoff_without_knowledge_task_is_skipped_without_reading_messages(harness):
+    handoff = _handoff(tasks=[
+        HandoffTask(query="where is order 123", reason="unknown_tool"),
+        HandoffTask(query="cancel my ticket", reason="missing_tool_params"),
+    ])
+    _with_reply(harness, handoff)
 
     result = await gap_detection.run(TENANT)
 
-    assert harness["processed"] == [handoff.id]
+    assert harness["processed"] == {handoff.id: "SKIPPED_REASON"}
+    assert harness["message_calls"] == []
     assert harness["created"] == []
     assert result["handoffsProcessed"] == 1
 
 
-async def test_answerable_reply_is_processed_without_suggestion(harness):
-    handoff = _handoff(timedelta(hours=3))
+async def test_only_questions_of_knowledge_tasks_become_gap_questions(harness):
+    handoff = _handoff(query="refund and order 123 please", tasks=[
+        HandoffTask(query="How long does a refund take?", reason="unanswerable"),
+        HandoffTask(query="Where is order 123?", reason="unknown_tool"),
+        HandoffTask(query="Thanks", reason=None),
+    ])
     _with_reply(harness, handoff)
-    harness["answerable"] = True
 
     await gap_detection.run(TENANT)
 
-    assert harness["processed"] == [handoff.id]
+    assert harness["created"][0]["sample_queries"] == ["How long does a refund take?"]
+    assert harness["processed"] == {handoff.id: "GAP"}
+
+
+async def test_legacy_record_without_tasks_uses_turn_reason_and_query(harness):
+    legacy = _handoff(query="Refund for damaged item", tasks=[], reason="no_chunks_retrieved")
+    ambiguous = _handoff(query="Refund status", tasks=[], reason="max_clarification_exceeded")
+    _with_reply(harness, legacy, ambiguous)
+
+    await gap_detection.run(TENANT)
+
+    assert harness["created"][0]["sample_queries"] == ["Refund for damaged item"]
+    assert harness["processed"][ambiguous.id] == "SKIPPED_REASON"
+
+
+async def test_blank_question_is_skipped_and_never_embedded(harness):
+    handoff = _handoff(query="   ", tasks=[], reason="unanswerable")
+    _with_reply(harness, handoff)
+
+    await gap_detection.run(TENANT)
+
+    assert harness["processed"] == {handoff.id: "SKIPPED_REASON"}
     assert harness["created"] == []
 
 
+async def test_filler_reply_is_ignored_and_later_answer_from_content_is_not_a_gap(harness):
+    handoff = _handoff()
+    harness["handoffs"] = [handoff]
+    harness["covered"] = {COVERED}
+    _add_messages(
+        harness, handoff,
+        _message(handoff.created_at + timedelta(minutes=5), "Dạ em kiểm tra giúp anh ạ"),
+        _message(handoff.created_at + timedelta(hours=1), COVERED),
+    )
+
+    await gap_detection.run(TENANT)
+
+    assert harness["oracle_calls"] == [COVERED]
+    assert harness["processed"] == {handoff.id: "NOT_GAP"}
+    assert harness["created"] == []
+
+
+async def test_only_filler_replies_count_as_no_reply(harness):
+    handoff = _handoff()
+    harness["handoffs"] = [handoff]
+    _add_messages(harness, handoff, _message(handoff.created_at + timedelta(minutes=5), "Dạ vâng ạ"))
+
+    await gap_detection.run(TENANT)
+
+    assert harness["oracle_calls"] == []
+    assert harness["processed"] == {handoff.id: "NO_REPLY"}
+
+
+async def test_messages_outside_window_or_not_from_agent_are_ignored(harness):
+    handoff = _handoff()
+    harness["handoffs"] = [handoff]
+    _add_messages(
+        harness, handoff,
+        _message(handoff.created_at - timedelta(minutes=5), ANSWER),
+        _message(handoff.created_at + timedelta(minutes=1), ANSWER, sender="CUSTOMER", direction="INBOUND"),
+        _message(handoff.created_at + timedelta(minutes=2), ANSWER, direction="INTERNAL", internal=True),
+        _message(handoff.created_at + timedelta(minutes=3), ANSWER, sender="BOT"),
+        _message(handoff.created_at + timedelta(hours=25), ANSWER),
+    )
+
+    await gap_detection.run(TENANT)
+
+    assert harness["oracle_calls"] == []
+    assert harness["processed"] == {handoff.id: "NO_REPLY"}
+
+
+async def test_replies_are_found_by_paging_back_to_the_handoff(harness, monkeypatch):
+    monkeypatch.setattr(gap_detection, "_MESSAGE_PAGE_SIZE", 2)
+    handoff = _handoff()
+    harness["handoffs"] = [handoff]
+    harness["covered"] = {COVERED}
+    start = handoff.created_at
+    _add_messages(
+        harness, handoff,
+        _message(start - timedelta(minutes=1), "Customer question", sender="CUSTOMER", direction="INBOUND"),
+        _message(start + timedelta(minutes=5), COVERED),
+        *[_message(start + timedelta(hours=1, minutes=i), "ok", sender="CUSTOMER", direction="INBOUND")
+          for i in range(4)],
+    )
+
+    await gap_detection.run(TENANT)
+
+    assert len(harness["message_calls"]) == 3
+    assert harness["processed"] == {handoff.id: "NOT_GAP"}
+
+
+async def test_history_that_never_reaches_the_handoff_is_a_failure(harness, monkeypatch):
+    monkeypatch.setattr(gap_detection, "_MESSAGE_PAGE_SIZE", 1)
+    monkeypatch.setattr(gap_detection.settings, "gap_max_message_pages", 2)
+    handoff = _handoff()
+    harness["handoffs"] = [handoff]
+    _add_messages(harness, handoff, *[
+        _message(handoff.created_at + timedelta(hours=1, minutes=i), "ok", sender="CUSTOMER", direction="INBOUND")
+        for i in range(3)
+    ])
+
+    result = await gap_detection.run(TENANT)
+
+    assert harness["processed"] == {}
+    assert [(f[0], f[2]) for f in harness["failures"]] == [(handoff.id, False)]
+    assert "MessageHistoryIncomplete" in harness["failures"][0][1]
+    assert result["handoffsFailed"] == 1
+
+
+async def test_at_most_the_configured_number_of_replies_is_checked(harness):
+    handoff = _handoff()
+    harness["handoffs"] = [handoff]
+    harness["covered"] = {COVERED}
+    _add_messages(harness, handoff, *[
+        _message(handoff.created_at + timedelta(minutes=i + 1), f"{ANSWER} #{i}") for i in range(5)
+    ], _message(handoff.created_at + timedelta(minutes=30), COVERED))
+
+    await gap_detection.run(TENANT)
+
+    assert len(harness["oracle_calls"]) == 5
+    assert harness["processed"] == {handoff.id: "GAP"}
+
+
+async def test_failing_handoff_does_not_block_the_others(harness):
+    broken = _handoff(query="Refund please")
+    healthy = _handoff(query="Refund still missing")
+    _with_reply(harness, broken, healthy)
+    harness["message_error"] = {broken.conversation_id}
+
+    result = await gap_detection.run(TENANT)
+
+    assert harness["processed"] == {healthy.id: "GAP"}
+    assert [(f[0], f[2]) for f in harness["failures"]] == [(broken.id, False)]
+    assert result["handoffsFailed"] == 1
+    assert result["suggestionsCreated"] == 1
+
+
+async def test_handoff_is_given_up_after_max_attempts(harness):
+    handoff = _handoff(attempts=2)
+    _with_reply(harness, handoff)
+    harness["message_error"] = {handoff.conversation_id}
+
+    await gap_detection.run(TENANT)
+
+    assert [(f[0], f[2]) for f in harness["failures"]] == [(handoff.id, True)]
+
+
+async def test_embedding_failure_only_affects_its_own_handoff(harness):
+    bad = _handoff(query="Refund?!")
+    good = _handoff(query="Refund still not received")
+    _with_reply(harness, bad, good)
+    harness["embed_error"] = {"Refund?!"}
+
+    result = await gap_detection.run(TENANT)
+
+    assert harness["processed"] == {good.id: "GAP"}
+    assert [f[0] for f in harness["failures"]] == [bad.id]
+    assert harness["created"][0]["sample_queries"] == ["Refund still not received"]
+    assert result["handoffsFailed"] == 1
+
+
 async def test_semantically_similar_questions_become_one_named_suggestion(harness):
-    first = _handoff(timedelta(hours=3), "When will I get my refund?")
-    second = _handoff(timedelta(hours=4), "Refund still not received")
-    other = _handoff(timedelta(hours=5), "How do I reset my password?")
+    first = _handoff(timedelta(hours=26), "When will I get my refund?")
+    second = _handoff(timedelta(hours=27), "Refund still not received")
+    other = _handoff(timedelta(hours=28), "How do I reset my password?")
     _with_reply(harness, first, second, other)
 
     result = await gap_detection.run(TENANT)
@@ -164,12 +357,12 @@ async def test_semantically_similar_questions_become_one_named_suggestion(harnes
     assert refund["suggested_topic"] == "Refund timing"
     assert refund["sample_queries"] == ["When will I get my refund?", "Refund still not received"]
     assert refund["conversation_ids"] == [first.conversation_id, second.conversation_id]
-    assert set(harness["processed"]) == {first.id, second.id, other.id}
+    assert harness["processed"] == {first.id: "GAP", second.id: "GAP", other.id: "GAP"}
     assert len(harness["vectors"]) == 2
 
 
 async def test_topic_falls_back_to_first_question_when_llm_fails(harness):
-    _with_reply(harness, _handoff(timedelta(hours=3), "Refund please"))
+    _with_reply(harness, _handoff(query="Refund please"))
     harness["topic_error"] = True
 
     await gap_detection.run(TENANT)
@@ -180,7 +373,7 @@ async def test_topic_falls_back_to_first_question_when_llm_fails(harness):
 async def test_cluster_matching_new_suggestion_is_merged(harness):
     harness["existing"]["NEW"] = [{"id": "s1", "suggestedTopic": "Refunds", "sampleQueries": ["refund?"],
                                    "questionCount": 3}]
-    _with_reply(harness, _handoff(timedelta(hours=3), "Where is my refund"))
+    _with_reply(harness, _handoff(query="Where is my refund"))
 
     result = await gap_detection.run(TENANT)
 
@@ -192,7 +385,7 @@ async def test_cluster_matching_new_suggestion_is_merged(harness):
 
 async def test_cluster_matching_dismissed_suggestion_is_skipped(harness):
     harness["existing"]["DISMISSED"] = [{"id": "d1", "suggestedTopic": "Refunds", "sampleQueries": ["refund?"]}]
-    handoff = _handoff(timedelta(hours=3), "Where is my refund")
+    handoff = _handoff(query="Where is my refund")
     _with_reply(harness, handoff)
 
     result = await gap_detection.run(TENANT)
@@ -200,13 +393,13 @@ async def test_cluster_matching_dismissed_suggestion_is_skipped(harness):
     assert result["clustersSkippedAsDismissed"] == 1
     assert harness["created"] == []
     assert harness["merged"] == []
-    assert harness["processed"] == [handoff.id]
+    assert harness["processed"] == {handoff.id: "GAP"}
 
 
 async def test_merge_conflict_falls_back_to_creating_new_suggestion(harness):
     harness["existing"]["NEW"] = [{"id": "s1", "suggestedTopic": "Refunds", "sampleQueries": ["refund?"]}]
     harness["merge_conflict"] = True
-    _with_reply(harness, _handoff(timedelta(hours=3), "Where is my refund"))
+    _with_reply(harness, _handoff(query="Where is my refund"))
 
     result = await gap_detection.run(TENANT)
 
@@ -215,7 +408,7 @@ async def test_merge_conflict_falls_back_to_creating_new_suggestion(harness):
 
 
 async def test_handoffs_stay_unprocessed_when_writing_suggestion_fails(harness, monkeypatch):
-    handoff = _handoff(timedelta(hours=3), "Where is my refund")
+    handoff = _handoff(query="Where is my refund")
     _with_reply(harness, handoff)
 
     async def failing_create(**kwargs):
@@ -225,4 +418,4 @@ async def test_handoffs_stay_unprocessed_when_writing_suggestion_fails(harness, 
 
     with pytest.raises(RuntimeError):
         await gap_detection.run(TENANT)
-    assert harness["processed"] == []
+    assert harness["processed"] == {}

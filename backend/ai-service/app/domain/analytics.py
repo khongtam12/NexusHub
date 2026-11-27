@@ -3,7 +3,12 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+
+class HandoffTask(BaseModel):
+    query: str
+    reason: str | None = None
 
 
 class HandoffRecord(BaseModel):
@@ -16,6 +21,10 @@ class HandoffRecord(BaseModel):
     handoff_message_id: str | None = None
     created_at: datetime
     processed: bool = False
+    tasks: list[HandoffTask] = Field(default_factory=list)
+    gap_outcome: str | None = None
+    attempts: int = 0
+    last_error: str | None = None
 
 
 class GapDetectionRun(BaseModel):
@@ -28,6 +37,7 @@ class GapDetectionRun(BaseModel):
     finished_at: datetime | None = None
     handoffs_processed: int = 0
     handoffs_waiting_for_reply: int = 0
+    handoffs_failed: int = 0
     suggestions_created: int = 0
     suggestions_merged: int = 0
     error: str | None = None

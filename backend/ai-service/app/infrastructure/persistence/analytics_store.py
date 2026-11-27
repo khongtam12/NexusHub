@@ -63,8 +63,17 @@ async def list_tenants_with_pending_handoffs(created_before: datetime) -> list[U
     return [UUID(value) for value in tenant_ids]
 
 
-async def mark_handoff_processed(handoff_id: UUID) -> None:
-    await _handoffs.update_one({"id": str(handoff_id)}, {"$set": {"processed": True}})
+async def mark_handoff_processed(handoff_id: UUID, gap_outcome: str) -> None:
+    await _handoffs.update_one(
+        {"id": str(handoff_id)}, {"$set": {"processed": True, "gap_outcome": gap_outcome}}
+    )
+
+
+async def record_handoff_failure(handoff_id: UUID, error: str, give_up: bool) -> None:
+    fields: dict = {"last_error": error}
+    if give_up:
+        fields.update(processed=True, gap_outcome="FAILED")
+    await _handoffs.update_one({"id": str(handoff_id)}, {"$inc": {"attempts": 1}, "$set": fields})
 
 
 def _since_filter(since: datetime | None) -> dict:

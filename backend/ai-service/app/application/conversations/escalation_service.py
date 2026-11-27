@@ -13,9 +13,18 @@ from app.infrastructure.persistence import analytics_store, conversation_state_s
 from app.infrastructure.persistence.patches import TurnPatch
 from app.domain.deployment import DeploymentMode, RuntimeDeploymentContext
 from app.domain.conversation.models import TurnStatus
-from app.domain.analytics import HandoffRecord
+from app.domain.analytics import HandoffRecord, HandoffTask
 
 logger = logging.getLogger(__name__)
+
+
+def handoff_tasks_from(task_summaries: list[dict[str, Any]]) -> list[HandoffTask]:
+    tasks = []
+    for summary in task_summaries:
+        query = str(summary.get("query") or "").strip()
+        if query:
+            tasks.append(HandoffTask(query=query, reason=summary.get("reason")))
+    return tasks
 
 async def _handoff_settings(tenant_id: UUID, bot_version_id: UUID | None = None):
     try:
@@ -148,6 +157,7 @@ async def handoff(
             return
     await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": reason})
     friendly_reason = REASONS.get(reason, reason)
+    handoff_tasks = handoff_tasks_from(task_summaries)
     settings = await _handoff_settings(tenant_id, bot_version.id)
     if not settings.attach_conversation_summary:
         task_summaries = []
@@ -177,7 +187,7 @@ async def handoff(
     })
     await analytics_store.record_handoff(HandoffRecord(
         id=uuid4(), turn_id=turn_id, conversation_id=conversation_id, tenant_id=tenant_id,
-        query=turn_raw_text, reason=reason,
+        query=turn_raw_text, reason=reason, tasks=handoff_tasks,
         handoff_message_id=(response.get("data") or {}).get("id"), created_at=now(),
     ))
     await conversation_state_store.update_turn(
