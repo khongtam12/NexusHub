@@ -13,6 +13,7 @@ import iuh.fit.channelservice.dto.response.ContactChannelResponse;
 import iuh.fit.channelservice.dto.response.ConversationDetailResponse;
 import iuh.fit.channelservice.model.ChannelConversationBinding;
 import iuh.fit.channelservice.model.TenantChannel;
+import iuh.fit.channelservice.outbound.CampaignDeliveryReporter;
 import iuh.fit.channelservice.outbound.ChatChannelSender;
 import iuh.fit.channelservice.outbound.ChatChannelSenders;
 import iuh.fit.channelservice.outbound.ReactionSyncService;
@@ -54,6 +55,7 @@ public class OutboundMessageListener {
     private final FacebookService facebookService;
     private final ReactionSyncService reactionSyncService;
     private final ChannelKnowledgeMediaService knowledgeMediaService;
+    private final CampaignDeliveryReporter campaignDeliveryReporter;
 
     @RabbitListener(queues = RabbitMQConfig.TELEGRAM_OUTBOUND_QUEUE)
     public void onMessage(String payload) {
@@ -199,7 +201,7 @@ public class OutboundMessageListener {
         } catch (Exception ex) {
             if (FailureClassifier.isPermanentFailure(ex)) {
                 log.warn("Không gửi được tin nhắn {} và thử lại cũng vô ích: {}", messageId, ex.getMessage());
-                skip(messageId, ex.getMessage());
+                skip(event, messageId, ex.getMessage());
                 return;
             }
             log.error("Gửi tin nhắn {} ra {} thất bại (channelId={}, recipient={}): {}",
@@ -236,22 +238,23 @@ public class OutboundMessageListener {
 
         if (channel == null) {
             log.warn("Không tìm thấy kênh {} của conversation {}", target.channelId(), event.getConversationId());
-            skip(messageId, "Không tìm thấy kênh " + target.channelId());
+            skip(event, messageId, "Không tìm thấy kênh " + target.channelId());
             return;
         }
         if (conversation.getTenantId() != null && !conversation.getTenantId().isBlank()
                 && !conversation.getTenantId().equals(channel.getTenantId())) {
             log.error("Bỏ qua gửi tin: conversation {} thuộc tenant {} nhưng kênh {} thuộc tenant {}",
                     event.getConversationId(), conversation.getTenantId(), channel.getId(), channel.getTenantId());
-            skip(messageId, "Kênh và conversation khác tenant");
+            skip(event, messageId, "Kênh và conversation khác tenant");
             return;
         }
         if (!channel.isActive()) {
             log.warn("Kênh {} {} đang tắt, không gửi tin nhắn của agent", sender.displayName(), channel.getId());
-            skip(messageId, "Kênh đang tạm dừng");
+            skip(event, messageId, "Kênh đang tạm dừng");
             return;
         }
-        String recipientId = resolveRecipient(messageId, event.getConversationId(), conversation, channel, sender);
+        String recipientId = resolveRecipient(event, messageId, event.getConversationId(), conversation, channel,
+                sender);
         if (recipientId == null) {
             return;
         }
@@ -260,7 +263,7 @@ public class OutboundMessageListener {
         boolean shouldSendText = hasText && !isAttachmentOnlyPlaceholder(event.getContent(), hasAttachments);
         if (hasAttachments && !sender.supportsAttachments()) {
             if (!shouldSendText) {
-                skip(messageId, "Chưa hỗ trợ gửi file đính kèm ra " + sender.displayName());
+                skip(event, messageId, "Chưa hỗ trợ gửi file đính kèm ra " + sender.displayName());
                 return;
             }
             hasAttachments = false;
@@ -364,12 +367,18 @@ public class OutboundMessageListener {
                 || trimmed.matches("^\\[File: .+]$");
     }
 
-    private void skip(String messageId, String reason) {
+    private void skip(MessageCreatedEvent event, String messageId, String reason) {
         deliveryTracker.markSkipped(messageId, reason);
         statusNotifier.failed(messageId);
+        campaignDeliveryReporter.failed(event, reason);
     }
 
     private String resolveRecipient(String messageId, String conversationId,
+            ConversationDetailResponse conversation, TenantChannel channel, ChatChannelSender sender) {
+        return resolveRecipient(null, messageId, conversationId, conversation, channel, sender);
+    }
+
+    private String resolveRecipient(MessageCreatedEvent event, String messageId, String conversationId,
             ConversationDetailResponse conversation, TenantChannel channel, ChatChannelSender sender) {
         Optional<ChannelConversationBinding> binding = bindingRepository.findWithChannel(conversationId);
         if (binding.isPresent()) {
@@ -377,7 +386,7 @@ public class OutboundMessageListener {
             if (!channel.getId().equals(boundChannelId)) {
                 log.error("Bỏ qua gửi tin {}: binding của conversation {} trỏ sang kênh {} nhưng conversation thuộc kênh {}",
                         messageId, conversationId, boundChannelId, channel.getId());
-                skip(messageId, "Binding hội thoại trỏ sang kênh khác");
+                skip(event, messageId, "Binding hội thoại trỏ sang kênh khác");
                 return null;
             }
             return binding.get().getExternalChatId();
@@ -387,13 +396,13 @@ public class OutboundMessageListener {
         List<String> identities = identitiesOf(conversation, channel);
         if (identities.isEmpty()) {
             log.warn("Contact {} chưa có định danh {}, không gửi được tin", conversation.getContactId(), channelName);
-            skip(messageId, "Contact chưa có định danh " + channelName);
+            skip(event, messageId, "Contact chưa có định danh " + channelName);
             return null;
         }
         if (identities.size() > 1) {
             log.warn("Contact {} có {} định danh {}, không xác định được người nhận của conversation {}",
                     conversation.getContactId(), identities.size(), channelName, conversationId);
-            skip(messageId, "Contact có nhiều định danh " + channelName + ", không xác định được người nhận");
+            skip(event, messageId, "Contact có nhiều định danh " + channelName + ", không xác định được người nhận");
             return null;
         }
 

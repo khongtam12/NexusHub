@@ -20,6 +20,7 @@ public class RabbitMQConfig {
     public static final String TELEGRAM_OUTBOUND_QUEUE = "telegram.outbound";
     public static final String TELEGRAM_OUTBOUND_DLX = "telegram.outbound.dlx";
     public static final String TELEGRAM_OUTBOUND_DLQ = "telegram.outbound.dlq";
+    public static final String CAMPAIGN_DELIVERY_FAILED_QUEUE = "channel.campaign-delivery-failed";
 
     @Bean
     public TopicExchange messageEventsExchange() {
@@ -51,6 +52,11 @@ public class RabbitMQConfig {
     @Bean
     public DirectExchange telegramOutboundDlx() {
         return new DirectExchange(TELEGRAM_OUTBOUND_DLX);
+    }
+
+    @Bean
+    public Queue campaignDeliveryFailedQueue() {
+        return new Queue(CAMPAIGN_DELIVERY_FAILED_QUEUE, true);
     }
 
     @Bean
