@@ -8,15 +8,12 @@ const voteKey = (contentId: string) => `nh.helpCenter.vote.${contentId}`;
 
 type Vote = "helpful" | "not_helpful";
 
-// crypto.randomUUID chỉ có trong secure context (https / localhost); ngoài đó dùng getRandomValues.
 function newVisitorId(): string {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// Mã khách ẩn danh giữ trong localStorage: server dùng để mỗi khách chỉ có một phiếu cho mỗi bài.
-// Trình duyệt chặn storage thì sinh mã tạm cho lượt này (server vẫn rate limit theo IP).
 function visitorId(): string {
   try {
     const existing = window.localStorage.getItem(VISITOR_KEY);
@@ -42,11 +39,9 @@ function saveVote(contentId: string, vote: Vote) {
   try {
     window.localStorage.setItem(voteKey(contentId), vote);
   } catch {
-    // Không lưu được thì lần sau chỉ không hiện lại lựa chọn cũ.
   }
 }
 
-/** Ghi một lượt xem cho mỗi bài trong một phiên trình duyệt. */
 export function useRecordHelpCenterView(tenantId: string, contentId: string, enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
@@ -55,7 +50,6 @@ export function useRecordHelpCenterView(tenantId: string, contentId: string, ena
       if (window.sessionStorage.getItem(key)) return;
       window.sessionStorage.setItem(key, "1");
     } catch {
-      // Không có sessionStorage: vẫn ghi, server đã rate limit theo IP.
     }
     knowledgePublicService.recordView(tenantId, contentId).catch(() => {});
   }, [tenantId, contentId, enabled]);

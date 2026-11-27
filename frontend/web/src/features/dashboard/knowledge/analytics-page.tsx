@@ -32,7 +32,6 @@ function needsReview(row: ContentCitationRow): boolean {
   return row.unsupportedCount > 0 || row.conflictingCount > 0 || row.supportedRatio < 0.5;
 }
 
-// Đủ phiếu để kết luận (>= 5) mà dưới một nửa thấy hữu ích.
 function lowHelpfulness(row: HelpCenterArticleStats): boolean {
   return row.helpfulRatio !== null && row.helpfulCount + row.notHelpfulCount >= 5 && row.helpfulRatio < 0.5;
 }
@@ -60,7 +59,6 @@ export function AnalyticsPage() {
   const [overview, setOverview] = useState<KnowledgeAnalyticsOverview | null>(null);
   const [rows, setRows] = useState<ContentCitationRow[]>([]);
   const [uncited, setUncited] = useState<UncitedContentRow[]>([]);
-  // Số liệu Help Center đến từ knowledge-service; lỗi riêng phần này không làm hỏng cả trang.
   const [helpCenter, setHelpCenter] = useState<HelpCenterAnalytics | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);

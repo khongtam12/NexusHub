@@ -32,7 +32,6 @@ export interface KnowledgeAnalyticsOverview {
 export interface HelpCenterArticleStats {
   contentId: string;
   title: string | null;
-  // false: bài đã gỡ khỏi Help Center nhưng còn số liệu trong khoảng thời gian.
   live: boolean;
   views: number;
   helpfulCount: number;
@@ -48,13 +47,10 @@ export interface HelpCenterAnalytics {
   articles: HelpCenterArticleStats[];
 }
 
-// days bỏ trống = toàn bộ thời gian.
 function rangeParams(days?: number | null) {
   return days ? { params: { days } } : undefined;
 }
 
-// Khớp backend/ai-service/app/api/routers/knowledge_ai.py -- route qua
-// api-gateway (/api/v1/knowledge/ai/**), cần quyền knowledge:view_analytics.
 class KnowledgeAnalyticsService {
   async getContentCitations(days?: number | null): Promise<ContentCitationRow[]> {
     const response = await apiClient.get<ContentCitationRow[]>(
@@ -80,7 +76,6 @@ class KnowledgeAnalyticsService {
     return response.data;
   }
 
-  // knowledge-service (không qua ai-service): lượt xem + 👍/👎 của bài Help Center.
   async getHelpCenter(days?: number | null): Promise<HelpCenterAnalytics> {
     const response = await apiClient.get<HelpCenterAnalytics>("/knowledge/analytics/help-center", rangeParams(days));
     return response.data;

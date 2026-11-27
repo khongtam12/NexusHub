@@ -263,8 +263,6 @@ export function ContentEditorPage() {
     });
   };
 
-  // Xoá hẳn bài (cùng lịch sử version). Bài import từ source sẽ được tạo lại ở lần sync sau
-  // (upserter tìm theo externalRef), nên khuyên Archive cho trường hợp đó.
   const remove = () => {
     const imported = content.source === "IMPORT" && !!content.sourceId;
     modal.confirm({

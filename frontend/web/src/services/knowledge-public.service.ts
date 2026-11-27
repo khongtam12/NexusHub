@@ -10,7 +10,6 @@ export interface PublicContentSummary {
   updatedAt: string | null;
   authorName?: string | null;
   authorAvatarUrl?: string | null;
-  // Chỉ có trong kết quả tìm kiếm: đoạn nội dung quanh chỗ khớp từ khoá.
   snippet?: string | null;
 }
 
@@ -41,8 +40,6 @@ class KnowledgePublicService {
     return response.data || [];
   }
 
-  // Tìm theo tiêu đề + nội dung phía server (knowledge-service, tối đa 50 bài,
-  // khớp tiêu đề xếp trước). Từ khoá dưới 2 ký tự trả về rỗng.
   async searchContents(tenantId: string, query: string, signal?: AbortSignal): Promise<PublicContentSummary[]> {
     const response = await axios.get<PublicContentSummary[]>(
       `${publicApiBaseUrl}/knowledge/public/${tenantId}/contents`,
@@ -51,7 +48,6 @@ class KnowledgePublicService {
     return response.data || [];
   }
 
-  // Server gộp lượt xem theo ngày; FE chỉ gọi một lần cho mỗi bài trong một phiên.
   async recordView(tenantId: string, id: string): Promise<void> {
     await axios.post(`${publicApiBaseUrl}/knowledge/public/${tenantId}/contents/${id}/view`);
   }

@@ -7,7 +7,6 @@ import type { PublicContentSummary } from "@/services/knowledge-public.service";
 interface ArticleRowsProps {
   tenantId: string;
   items: PublicContentSummary[];
-  // Kết quả tìm kiếm: hiện đoạn nội dung quanh chỗ khớp dưới tiêu đề.
   showSnippet?: boolean;
 }
 

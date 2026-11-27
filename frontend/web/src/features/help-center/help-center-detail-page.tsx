@@ -43,7 +43,6 @@ export function HelpCenterDetailPage({ tenantId, contentId }: HelpCenterDetailPa
       });
   }, [tenantId, contentId, invalidParams]);
 
-  // Chỉ đếm khi bài tải được (bài không tồn tại / đã gỡ thì server cũng trả 404).
   useRecordHelpCenterView(tenantId, contentId, content !== null);
 
   useEffect(() => {

@@ -29,7 +29,6 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
   const error = invalidTenant || fetchFailed;
   const [categories, setCategories] = useState<HelpCenterCategory[] | null>(null);
   const [searchTerm, setSearchTerm] = useState(initialQuery);
-  // Kết quả của từ khoá đã gửi lên server; null = đang chờ kết quả đầu tiên.
   const [searchResults, setSearchResults] = useState<{ term: string; items: PublicContentSummary[] } | null>(null);
   const [searchFailed, setSearchFailed] = useState(false);
 
@@ -50,7 +49,6 @@ export function HelpCenterListPage({ tenantId, initialQuery = "" }: HelpCenterLi
   const isSearching = trimmedTerm.length > 0;
   const tooShort = isSearching && trimmedTerm.length < MIN_SEARCH_LENGTH;
 
-  // Tìm phía server (tiêu đề + nội dung), debounce để không gọi API mỗi lần gõ phím.
   useEffect(() => {
     if (invalidTenant || trimmedTerm.length < MIN_SEARCH_LENGTH) return;
     const controller = new AbortController();

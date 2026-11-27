@@ -67,7 +67,6 @@ function impactColor(score: number): string {
   return "default";
 }
 
-// Chuỗi thời gian server dạng ISO không múi giờ, cùng định dạng → so sánh chuỗi là đủ.
 function compareDesc(a: string | null | undefined, b: string | null | undefined): number {
   return (b ?? "").localeCompare(a ?? "");
 }
@@ -114,7 +113,6 @@ export function GapSuggestionsPage() {
         status === "ALL" ? undefined : status
       );
       setSuggestions(result);
-      // Bỏ chọn những gợi ý không còn trong danh sách (vừa dismiss/promote).
       setSelectedIds((prev) => new Set(result.filter((r) => prev.has(r.id)).map((r) => r.id)));
     } catch (err) {
       console.error("Failed to load gap suggestions", err);
@@ -141,7 +139,6 @@ export function GapSuggestionsPage() {
       .catch((err) => console.error("Failed to load last gap detection run", err));
   }, [canManage]);
 
-  // Đang chạy → hỏi lại last-run tới khi xong, rồi báo kết quả và tải lại danh sách.
   useEffect(() => {
     if (lastRun?.status !== "RUNNING") return;
     pollingRunId.current = lastRun.id;

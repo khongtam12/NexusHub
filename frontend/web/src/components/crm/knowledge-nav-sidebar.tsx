@@ -140,7 +140,6 @@ export function KnowledgeNavSidebar() {
   const [isSaving, setIsSaving] = useState(false);
   const [newGapCount, setNewGapCount] = useState(0);
 
-  // Badge số gợi ý NEW: tải khi mở, và mỗi lần trang Gap suggestions báo có thay đổi.
   useEffect(() => {
     if (!canViewGapSuggestions) return;
     const load = () =>

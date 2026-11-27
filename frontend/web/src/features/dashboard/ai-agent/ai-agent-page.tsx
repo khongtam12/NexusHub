@@ -132,7 +132,6 @@ export function AIAgentPageFeature({
     Promise.all([
       knowledgeSourceService.searchSources({ page: 0, size: 1 }),
       knowledgeGapSuggestionService.listSuggestions("NEW"),
-      // Gateway yêu cầu knowledge:view_analytics; không có quyền thì bỏ qua thay vì làm hỏng cả khối dữ liệu.
       canViewKnowledgeAnalytics
         ? knowledgeAnalyticsService.getContentCitations()
         : Promise.resolve<ContentCitationRow[]>([]),

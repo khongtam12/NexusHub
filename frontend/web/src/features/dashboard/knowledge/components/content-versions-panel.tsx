@@ -11,7 +11,6 @@ import { knowledgeContentService, type ContentVersionResponse } from "@/services
 interface ContentVersionsPanelProps {
   contentId: string;
   onRestored: () => void;
-  // Restore cần knowledge:publish_articles và bài chưa archive (backend trả 409 cho bài archived).
   canRestore: boolean;
 }
 
