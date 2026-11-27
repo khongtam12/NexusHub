@@ -60,6 +60,21 @@ public interface OutboundCampaignRecipientRepository extends JpaRepository<Outbo
 
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE OutboundCampaignRecipient r SET r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.SENT, r.sentAt = :now WHERE r.id = :id AND r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.DISPATCHED")
+    int markSentIfDispatched(@Param("id") String id, @Param("now") Instant now);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE OutboundCampaignRecipient r SET r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.FAILED, r.error = :error WHERE r.id = :id AND r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.DISPATCHED")
+    int markFailedIfDispatched(@Param("id") String id, @Param("error") String error);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE OutboundCampaignRecipient r SET r.conversationId = NULL WHERE r.id = :id")
+    int detachConversation(@Param("id") String id);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE OutboundCampaignRecipient r SET r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.SENT, r.sentAt = :now WHERE r.conversationId = :conversationId AND r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.DISPATCHED")
     int markSentByConversation(@Param("conversationId") String conversationId, @Param("now") Instant now);
 

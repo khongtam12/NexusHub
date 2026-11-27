@@ -1,5 +1,6 @@
 package iuh.fit.conversationservice.outbound;
 
+import feign.FeignException;
 import iuh.fit.conversationservice.client.MessageServiceClient;
 import iuh.fit.conversationservice.dto.event.EmailOutboundEvent;
 import iuh.fit.conversationservice.dto.response.MailboxResponse;
@@ -13,13 +14,16 @@ import iuh.fit.conversationservice.outbound.model.RecipientStatus;
 import iuh.fit.conversationservice.outbound.service.CampaignContentRenderer;
 import iuh.fit.conversationservice.outbound.service.CampaignConversationFactory;
 import iuh.fit.conversationservice.outbound.service.CampaignSenderValidator;
+import iuh.fit.conversationservice.outbound.service.DeliveryOutcome;
 import iuh.fit.conversationservice.outbound.service.EmailCampaignDispatcher;
+import iuh.fit.conversationservice.outbound.service.PreparedDelivery;
 import iuh.fit.conversationservice.outbound.service.TelegramCampaignDispatcher;
 import iuh.fit.conversationservice.repository.ConversationRepository;
 import iuh.fit.conversationservice.service.EmailTemplateRenderer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 import java.time.Clock;
@@ -44,6 +48,7 @@ class CampaignDispatcherTest {
             new CampaignContentRenderer(new EmailTemplateRenderer(), "https://app.test/");
     private final CampaignConversationFactory factory = new CampaignConversationFactory(conversationRepository);
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
+    private final CampaignSenderValidator.Sender telegramSender = new CampaignSenderValidator.Sender(null, null);
 
     private OutboundCampaign campaign;
     private OutboundCampaignRecipient recipient;
@@ -61,13 +66,34 @@ class CampaignDispatcherTest {
                 .address("an@mail.test").unsubscribeToken("tok").status(RecipientStatus.DISPATCHED).build();
     }
 
-    @Test
-    void emailCreatesClosedCampaignConversationAndQueuesNewThread() {
+    private EmailCampaignDispatcher emailDispatcher() {
         campaign.setChannel(CampaignChannel.EMAIL);
-        MailboxResponse mailbox = MailboxResponse.builder().id("mb-1").mailboxEmail("support@shop.test").build();
-        EmailCampaignDispatcher dispatcher = new EmailCampaignDispatcher(factory, renderer, rabbitTemplate, clock);
+        return new EmailCampaignDispatcher(factory, renderer, rabbitTemplate, clock);
+    }
 
-        dispatcher.dispatch(campaign, recipient, new CampaignSenderValidator.Sender(null, mailbox));
+    private CampaignSenderValidator.Sender emailSender() {
+        return new CampaignSenderValidator.Sender(null,
+                MailboxResponse.builder().id("mb-1").mailboxEmail("support@shop.test").build());
+    }
+
+    private TelegramCampaignDispatcher telegramDispatcher(Conversation... open) {
+        campaign.setChannel(CampaignChannel.TELEGRAM);
+        campaign.setBody("Chào {{contact.name}}");
+        recipient.setAddress("111");
+        when(conversationRepository.findActiveConversationsByContactIdAndChannelTypeAndChannelId(
+                "t1", "contact-1", "TELEGRAM", "ch-1")).thenReturn(List.of(open));
+        return new TelegramCampaignDispatcher(conversationRepository, factory, renderer, messageServiceClient, clock);
+    }
+
+    private static FeignException feignError(int status) {
+        FeignException error = mock(FeignException.class);
+        when(error.status()).thenReturn(status);
+        return error;
+    }
+
+    @Test
+    void emailPrepareCreatesClosedCampaignConversationWithoutQueueing() {
+        PreparedDelivery delivery = emailDispatcher().prepare(campaign, recipient, emailSender());
 
         ArgumentCaptor<Conversation> conversation = ArgumentCaptor.forClass(Conversation.class);
         verify(conversationRepository).save(conversation.capture());
@@ -75,6 +101,18 @@ class CampaignDispatcherTest {
         assertThat(conversation.getValue().getOutboundCampaignId()).isEqualTo("camp-1");
         assertThat(conversation.getValue().getMailboxConnectionId()).isEqualTo("mb-1");
         assertThat(conversation.getValue().getAssignedAgentId()).isNull();
+        assertThat(delivery.conversationId()).isEqualTo("conv-new");
+        assertThat(delivery.createdConversation()).isTrue();
+        assertThat(recipient.getConversationId()).isEqualTo("conv-new");
+        assertThat(recipient.getDispatchedAt()).isEqualTo(NOW);
+        verifyNoInteractions(rabbitTemplate);
+    }
+
+    @Test
+    void emailDeliverQueuesNewThreadAndWaitsForConfirmation() {
+        PreparedDelivery delivery = emailDispatcher().prepare(campaign, recipient, emailSender());
+
+        assertThat(delivery.deliver()).isEqualTo(DeliveryOutcome.DISPATCHED);
 
         ArgumentCaptor<EmailOutboundEvent> event = ArgumentCaptor.forClass(EmailOutboundEvent.class);
         verify(rabbitTemplate).convertAndSend(eq("email.outbound"), event.capture());
@@ -84,43 +122,74 @@ class CampaignDispatcherTest {
         assertThat(event.getValue().getSenderId()).isEqualTo("system:campaign:camp-1");
         assertThat(event.getValue().getSubject()).isEqualTo("Hello <An>");
         assertThat(event.getValue().getHtmlBody()).contains("Hi &lt;An&gt;").contains("https://app.test/unsubscribe/tok");
-        assertThat(recipient.getConversationId()).isEqualTo("conv-new");
     }
 
     @Test
-    void telegramReusesOpenConversationAndSendsAsSystemSender() {
-        campaign.setChannel(CampaignChannel.TELEGRAM);
-        campaign.setBody("Chào {{contact.name}}");
-        recipient.setAddress("111");
-        Conversation open = Conversation.builder().id("conv-open").status(ConversationStatus.PENDING_AGENT).build();
-        when(conversationRepository.findActiveConversationsByContactIdAndChannelTypeAndChannelId(
-                "t1", "contact-1", "TELEGRAM", "ch-1")).thenReturn(List.of(open));
-        TelegramCampaignDispatcher dispatcher = new TelegramCampaignDispatcher(conversationRepository, factory,
-                renderer, messageServiceClient, clock);
+    void emailDeliverIsRejectedWhenBrokerRefuses() {
+        PreparedDelivery delivery = emailDispatcher().prepare(campaign, recipient, emailSender());
+        doThrow(new AmqpException("broker down")).when(rabbitTemplate).convertAndSend(eq("email.outbound"), any(Object.class));
 
-        dispatcher.dispatch(campaign, recipient, new CampaignSenderValidator.Sender(null, null));
+        assertThat(delivery.deliver()).isEqualTo(DeliveryOutcome.REJECTED);
+    }
+
+    @Test
+    void telegramReusesOpenConversationAndSendsOnlyOnDeliver() {
+        Conversation open = Conversation.builder().id("conv-open").status(ConversationStatus.PENDING_AGENT).build();
+        PreparedDelivery delivery = telegramDispatcher(open).prepare(campaign, recipient, telegramSender);
 
         verify(conversationRepository, never()).save(any(Conversation.class));
+        verifyNoInteractions(messageServiceClient);
+        assertThat(delivery.createdConversation()).isFalse();
+        assertThat(recipient.getConversationId()).isEqualTo("conv-open");
+
+        assertThat(delivery.deliver()).isEqualTo(DeliveryOutcome.SENT);
+
         ArgumentCaptor<OutboundMessageRequest> request = ArgumentCaptor.forClass(OutboundMessageRequest.class);
         verify(messageServiceClient).sendMessage(request.capture());
         assertThat(request.getValue().getConversationId()).isEqualTo("conv-open");
         assertThat(request.getValue().getSenderId()).isEqualTo("system:campaign:camp-1");
         assertThat(request.getValue().getSenderType()).isEqualTo("AGENT");
         assertThat(request.getValue().getContent()).isEqualTo("Chào <An>");
-        assertThat(recipient.getStatus()).isEqualTo(RecipientStatus.SENT);
     }
 
     @Test
-    void telegramCreatesClosedConversationWhenNoneIsOpenAndFailsOnEmptyText() {
-        campaign.setChannel(CampaignChannel.TELEGRAM);
-        campaign.setBody("{{contact.company}}");
-        when(conversationRepository.findActiveConversationsByContactIdAndChannelTypeAndChannelId(
-                any(), any(), any(), any())).thenReturn(List.of());
-        TelegramCampaignDispatcher dispatcher = new TelegramCampaignDispatcher(conversationRepository, factory,
-                renderer, messageServiceClient, clock);
+    void telegramCreatesClosedConversationWhenNoneIsOpen() {
+        PreparedDelivery delivery = telegramDispatcher().prepare(campaign, recipient, telegramSender);
 
-        assertThatThrownBy(() -> dispatcher.dispatch(campaign, recipient, new CampaignSenderValidator.Sender(null, null)))
+        ArgumentCaptor<Conversation> conversation = ArgumentCaptor.forClass(Conversation.class);
+        verify(conversationRepository).save(conversation.capture());
+        assertThat(conversation.getValue().getStatus()).isEqualTo(ConversationStatus.RESOLVED);
+        assertThat(conversation.getValue().getOutboundCampaignId()).isEqualTo("camp-1");
+        assertThat(delivery.conversationId()).isEqualTo("conv-new");
+        assertThat(delivery.createdConversation()).isTrue();
+        verifyNoInteractions(messageServiceClient);
+    }
+
+    @Test
+    void telegramPrepareFailsOnEmptyText() {
+        TelegramCampaignDispatcher dispatcher = telegramDispatcher();
+        campaign.setBody("{{contact.company}}");
+
+        assertThatThrownBy(() -> dispatcher.prepare(campaign, recipient, telegramSender))
                 .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(messageServiceClient);
+    }
+
+    @Test
+    void telegramDeliverIsRejectedWhenMessageServiceAnswersWithError() {
+        PreparedDelivery delivery = telegramDispatcher().prepare(campaign, recipient, telegramSender);
+        FeignException rejected = feignError(400);
+        when(messageServiceClient.sendMessage(any())).thenThrow(rejected);
+
+        assertThat(delivery.deliver()).isEqualTo(DeliveryOutcome.REJECTED);
+    }
+
+    @Test
+    void telegramDeliverStaysUnconfirmedWhenResultIsUnknown() {
+        PreparedDelivery delivery = telegramDispatcher().prepare(campaign, recipient, telegramSender);
+        FeignException timeout = feignError(-1);
+        when(messageServiceClient.sendMessage(any())).thenThrow(timeout);
+
+        assertThat(delivery.deliver()).isEqualTo(DeliveryOutcome.DISPATCHED);
     }
 }

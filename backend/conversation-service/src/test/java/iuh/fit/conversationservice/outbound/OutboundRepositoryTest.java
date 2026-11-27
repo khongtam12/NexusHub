@@ -143,6 +143,30 @@ class OutboundRepositoryTest {
     }
 
     @Test
+    void deliveryOutcomeMarksOnlyApplyToDispatchedRecipients() {
+        OutboundCampaign c = campaign("t1", "Outcomes", CampaignStatus.SENDING, NOW);
+        OutboundCampaignRecipient dispatched = recipient(c, "a", RecipientStatus.DISPATCHED, "conv-a");
+        OutboundCampaignRecipient alreadySent = recipient(c, "b", RecipientStatus.SENT, "conv-b");
+        OutboundCampaignRecipient rejected = recipient(c, "c", RecipientStatus.DISPATCHED, "conv-c");
+
+        assertThat(recipientRepository.markSentIfDispatched(dispatched.getId(), NOW)).isEqualTo(1);
+        assertThat(recipientRepository.markFailedIfDispatched(dispatched.getId(), "DELIVERY_FAILED")).isZero();
+        assertThat(recipientRepository.markFailedIfDispatched(alreadySent.getId(), "DELIVERY_FAILED")).isZero();
+        assertThat(recipientRepository.markFailedIfDispatched(rejected.getId(), "DELIVERY_FAILED")).isEqualTo(1);
+        assertThat(recipientRepository.detachConversation(rejected.getId())).isEqualTo(1);
+
+        assertThat(recipientRepository.findById(dispatched.getId()).orElseThrow())
+                .extracting(OutboundCampaignRecipient::getStatus, OutboundCampaignRecipient::getSentAt)
+                .containsExactly(RecipientStatus.SENT, NOW);
+        assertThat(recipientRepository.findById(alreadySent.getId()).orElseThrow().getStatus())
+                .isEqualTo(RecipientStatus.SENT);
+        OutboundCampaignRecipient failed = recipientRepository.findById(rejected.getId()).orElseThrow();
+        assertThat(failed.getStatus()).isEqualTo(RecipientStatus.FAILED);
+        assertThat(failed.getError()).isEqualTo("DELIVERY_FAILED");
+        assertThat(failed.getConversationId()).isNull();
+    }
+
+    @Test
     void contactsWithConversationOnChannelAreScopedByTenantAndChannel() {
         LocalDateTime at = LocalDateTime.of(2026, 11, 7, 9, 0);
         conversationRepository.save(Conversation.builder().tenantId("t1").contactId("a").channelId("bot-1")

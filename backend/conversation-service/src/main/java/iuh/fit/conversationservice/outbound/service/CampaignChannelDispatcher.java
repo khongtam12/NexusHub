@@ -8,5 +8,6 @@ public interface CampaignChannelDispatcher {
 
     CampaignChannel channel();
 
-    void dispatch(OutboundCampaign campaign, OutboundCampaignRecipient recipient, CampaignSenderValidator.Sender sender);
+    PreparedDelivery prepare(OutboundCampaign campaign, OutboundCampaignRecipient recipient,
+            CampaignSenderValidator.Sender sender);
 }
