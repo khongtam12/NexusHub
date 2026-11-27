@@ -86,6 +86,12 @@ public interface OutboundCampaignRecipientRepository extends JpaRepository<Outbo
 
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE OutboundCampaignRecipient r SET r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.FAILED, r.error = :error WHERE r.conversationId = :conversationId AND r.campaign.id = :campaignId AND r.repliedAt IS NULL AND r.status IN (iuh.fit.conversationservice.outbound.model.RecipientStatus.SENT, iuh.fit.conversationservice.outbound.model.RecipientStatus.DISPATCHED)")
+    int markDeliveryFailed(@Param("conversationId") String conversationId, @Param("campaignId") String campaignId,
+            @Param("error") String error);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE OutboundCampaignRecipient r SET r.repliedAt = :now WHERE r.conversationId = :conversationId AND r.repliedAt IS NULL AND r.status IN (iuh.fit.conversationservice.outbound.model.RecipientStatus.DISPATCHED, iuh.fit.conversationservice.outbound.model.RecipientStatus.SENT)")
     int markReplied(@Param("conversationId") String conversationId, @Param("now") Instant now);
 }

@@ -167,6 +167,34 @@ class OutboundRepositoryTest {
     }
 
     @Test
+    void channelDeliveryFailureOnlyHitsUnrepliedSentRecipientOfSameCampaign() {
+        OutboundCampaign c = campaign("t1", "Telegram", CampaignStatus.SENDING, NOW);
+        OutboundCampaign other = campaign("t1", "Telegram other", CampaignStatus.SENDING, NOW);
+        OutboundCampaignRecipient sent = recipient(c, "a", RecipientStatus.SENT, "conv-tg");
+        OutboundCampaignRecipient otherSent = recipient(other, "a", RecipientStatus.SENT, "conv-tg");
+        OutboundCampaignRecipient dispatched = recipient(c, "b", RecipientStatus.DISPATCHED, "conv-d");
+        OutboundCampaignRecipient replied = recipient(c, "r", RecipientStatus.SENT, "conv-r");
+        replied.setRepliedAt(NOW);
+        recipientRepository.save(replied);
+        recipient(c, "s", RecipientStatus.SKIPPED, "conv-s");
+
+        assertThat(recipientRepository.markDeliveryFailed("conv-tg", c.getId(), "blocked")).isEqualTo(1);
+        assertThat(recipientRepository.markDeliveryFailed("conv-d", c.getId(), "blocked")).isEqualTo(1);
+        assertThat(recipientRepository.markDeliveryFailed("conv-r", c.getId(), "blocked")).isZero();
+        assertThat(recipientRepository.markDeliveryFailed("conv-s", c.getId(), "blocked")).isZero();
+
+        assertThat(recipientRepository.findById(sent.getId()).orElseThrow())
+                .extracting(OutboundCampaignRecipient::getStatus, OutboundCampaignRecipient::getError)
+                .containsExactly(RecipientStatus.FAILED, "blocked");
+        assertThat(recipientRepository.findById(otherSent.getId()).orElseThrow().getStatus())
+                .isEqualTo(RecipientStatus.SENT);
+        assertThat(recipientRepository.findById(dispatched.getId()).orElseThrow().getStatus())
+                .isEqualTo(RecipientStatus.FAILED);
+        assertThat(recipientRepository.findById(replied.getId()).orElseThrow().getStatus())
+                .isEqualTo(RecipientStatus.SENT);
+    }
+
+    @Test
     void contactsWithConversationOnChannelAreScopedByTenantAndChannel() {
         LocalDateTime at = LocalDateTime.of(2026, 11, 7, 9, 0);
         conversationRepository.save(Conversation.builder().tenantId("t1").contactId("a").channelId("bot-1")

@@ -1,5 +1,6 @@
 package iuh.fit.conversationservice.config;
 
+import iuh.fit.conversationservice.dto.event.CampaignDeliveryFailedEvent;
 import iuh.fit.conversationservice.dto.event.ContactMergedEvent;
 import iuh.fit.conversationservice.dto.event.EmailInboundEvent;
 import iuh.fit.conversationservice.dto.event.EmailProcessingFailedEvent;
@@ -20,6 +21,7 @@ public class RabbitMQConfig {
     public static final String EMAIL_PROCESSING_FAILED_QUEUE = "email.processing.failed";
     public static final String EMAIL_OUTBOUND_QUEUE = "email.outbound";
     public static final String EMAIL_FAILED_QUEUE = "email.failed";
+    public static final String CAMPAIGN_DELIVERY_FAILED_QUEUE = "channel.campaign-delivery-failed";
     public static final String EMAIL_OUTBOUND_SAVE_QUEUE =
             "message:email-outbound-save-topic";
     @Bean
@@ -35,7 +37,8 @@ public class RabbitMQConfig {
                 "iuh.fit.notificationservice.dto.event.EmailInboundEvent", EmailInboundEvent.class,
                 "iuh.fit.notificationservice.dto.event.EmailProcessingFailedEvent", EmailProcessingFailedEvent.class,
                 "iuh.fit.notificationservice.dto.event.EmailSentEvent", EmailSentEvent.class,
-                "iuh.fit.notificationservice.dto.event.EmailSendFailedEvent", EmailSendFailedEvent.class
+                "iuh.fit.notificationservice.dto.event.EmailSendFailedEvent", EmailSendFailedEvent.class,
+                "iuh.fit.channelservice.dto.event.CampaignDeliveryFailedEvent", CampaignDeliveryFailedEvent.class
         ));
 
         Jackson2JsonMessageConverter converter = new Jackson2JsonMessageConverter();
@@ -70,6 +73,11 @@ public class RabbitMQConfig {
     @Bean
     public Queue emailFailedQueue() {
         return new Queue(EMAIL_FAILED_QUEUE, true);
+    }
+
+    @Bean
+    public Queue campaignDeliveryFailedQueue() {
+        return new Queue(CAMPAIGN_DELIVERY_FAILED_QUEUE, true);
     }
 
     @Bean
