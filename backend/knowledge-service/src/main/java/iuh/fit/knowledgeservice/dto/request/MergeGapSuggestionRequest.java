@@ -4,8 +4,6 @@ import lombok.*;
 
 import java.util.List;
 
-// docs/knowledge-completion-plan.md GĐ3 -- ai-service gộp một cụm câu hỏi mới
-// vào gợi ý NEW đã có (cùng chủ đề) thay vì tạo bản trùng.
 @Getter
 @Setter
 @Builder

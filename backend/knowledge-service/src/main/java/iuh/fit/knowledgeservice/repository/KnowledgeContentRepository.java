@@ -37,11 +37,6 @@ public interface KnowledgeContentRepository extends JpaRepository<KnowledgeConte
     boolean existsByIdAndTenantIdAndTypeAndStatusAndHelpcenterEnabledTrue(
             String id, String tenantId, ContentType type, ContentStatus status);
 
-    /**
-     * Tìm bài Help Center công khai theo tiêu đề hoặc nội dung (không phân biệt hoa thường).
-     * {@code pattern} đã được escape và bọc %...%, ký tự escape là '\'.
-     * Khớp tiêu đề xếp trước khớp nội dung, sau đó bài mới publish trước.
-     */
     @Query("""
             SELECT c FROM KnowledgeContent c
             WHERE c.tenantId = :tenantId

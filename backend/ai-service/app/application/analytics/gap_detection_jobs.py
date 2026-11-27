@@ -1,10 +1,3 @@
-"""Điều phối job phát hiện gap: chạy định kỳ cho mọi tenant có handoff chờ
-xử lý, hoặc chạy tay cho một tenant (docs/knowledge-completion-plan.md GĐ2).
-
-Mỗi lần chạy giữ khoá theo tenant (`gap_detection_store`) và ghi một bản
-`GapDetectionRun` để UI hiện "lần chạy gần nhất".
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -22,7 +15,6 @@ logger = logging.getLogger(__name__)
 LOCK_TTL = timedelta(minutes=30)
 STARTUP_DELAY_SECONDS = 60
 _OWNER = f"ai-service-{uuid4()}"
-# Giữ tham chiếu tới task chạy tay để không bị GC giữa chừng.
 _background_tasks: set[asyncio.Task] = set()
 
 
@@ -81,7 +73,6 @@ async def run_for_tenant(tenant_id: UUID, trigger: str = "SCHEDULED") -> GapDete
 
 
 async def start_manual_run(tenant_id: UUID, triggered_by: str | None) -> GapDetectionRun:
-    """Lấy khoá + ghi bản RUNNING ngay (để trả 202 kèm run), phần quét chạy nền."""
     run = await _begin(tenant_id, "MANUAL", triggered_by)
     task = asyncio.create_task(_execute(run.model_copy()))
     _background_tasks.add(task)

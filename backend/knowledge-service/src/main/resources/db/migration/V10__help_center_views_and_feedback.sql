@@ -1,7 +1,4 @@
--- docs/knowledge-completion-plan.md GĐ6: lượt xem và phản hồi bài Help Center.
 
--- Lượt xem gộp theo ngày: request xem bài chỉ tăng bộ đếm trong bộ nhớ,
--- HelpCenterViewCounter ghi dồn xuống đây theo chu kỳ (upsert cộng dồn).
 CREATE TABLE help_center_article_daily_views (
     id         VARCHAR(255) NOT NULL PRIMARY KEY,
     tenant_id  VARCHAR(255) NOT NULL,
@@ -13,8 +10,6 @@ CREATE TABLE help_center_article_daily_views (
 
 CREATE INDEX idx_hc_daily_views_tenant_date ON help_center_article_daily_views (tenant_id, stat_date);
 
--- 👍/👎 ẩn danh: mỗi khách (visitor_id sinh ở trình duyệt) giữ một phiếu cho mỗi bài,
--- bấm lại thì đổi phiếu chứ không cộng thêm.
 CREATE TABLE help_center_article_feedback (
     id         VARCHAR(255)                   NOT NULL PRIMARY KEY,
     tenant_id  VARCHAR(255)                   NOT NULL,

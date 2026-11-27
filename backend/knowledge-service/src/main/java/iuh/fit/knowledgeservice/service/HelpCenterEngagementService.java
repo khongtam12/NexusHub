@@ -29,10 +29,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/**
- * docs/knowledge-completion-plan.md GĐ6 -- lượt xem và 👍/👎 của bài Help Center,
- * cùng số liệu tổng hợp cho trang Knowledge › Analytics.
- */
 @Service
 public class HelpCenterEngagementService {
     private static final Pattern VISITOR_ID = Pattern.compile("^[A-Za-z0-9-]{8,64}$");
@@ -68,7 +64,6 @@ public class HelpCenterEngagementService {
         viewCounter.increment(tenantId, contentId);
     }
 
-    /** Ghi hoặc đổi phiếu của khách cho bài; bấm lại cùng lựa chọn không cộng thêm. */
     public void submitFeedback(String tenantId, String contentId, HelpCenterFeedbackRequest request) {
         if (request == null || request.getHelpful() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "helpful is required");
@@ -83,7 +78,6 @@ public class HelpCenterEngagementService {
         try {
             upsertFeedback(tenantId, contentId, visitorId, helpful);
         } catch (DataIntegrityViolationException race) {
-            // Hai request cùng khách đến song song: bản kia đã chèn trước, cập nhật lên bản đó.
             upsertFeedback(tenantId, contentId, visitorId, helpful);
         }
     }
@@ -105,11 +99,6 @@ public class HelpCenterEngagementService {
         feedbackRepository.saveAndFlush(feedback);
     }
 
-    /**
-     * Lượt xem và phiếu theo bài trong {@code days} ngày gần nhất (null = toàn bộ thời gian).
-     * Gồm mọi bài đang hiện trên Help Center (kể cả chưa có lượt xem) và các bài đã gỡ nhưng
-     * còn số liệu trong khoảng thời gian.
-     */
     @Transactional(readOnly = true)
     public HelpCenterAnalyticsResponse analytics(String tenantId, Integer days) {
         if (days != null && (days < 1 || days > 365)) {

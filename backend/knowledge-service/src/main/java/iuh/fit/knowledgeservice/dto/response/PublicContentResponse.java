@@ -20,6 +20,5 @@ public class PublicContentResponse {
     private LocalDateTime updatedAt;
     private String authorName;
     private String authorAvatarUrl;
-    // Chỉ có khi tìm kiếm: đoạn nội dung quanh chỗ khớp từ khoá.
     private String snippet;
 }

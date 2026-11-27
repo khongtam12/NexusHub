@@ -161,8 +161,6 @@ async def suggest(query: str, tenant_id: UUID) -> CopilotSuggestion:
 
 
 async def _record_citations(query: str, tenant_id: UUID, supported, chunks_by_id) -> None:
-    """Ghi citation của gợi ý Copilot vào analytics (docs/knowledge-completion-plan.md
-    GĐ5). Lỗi ghi không được làm hỏng gợi ý đã tạo xong."""
     suggestion_id = uuid4()
     now = datetime.now(timezone.utc)
     try:

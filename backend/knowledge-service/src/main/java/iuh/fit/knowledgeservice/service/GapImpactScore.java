@@ -3,15 +3,6 @@ package iuh.fit.knowledgeservice.service;
 import java.time.Duration;
 import java.time.LocalDateTime;
 
-/**
- * Điểm impact 0–100 của một gợi ý gap (docs/knowledge-completion-plan.md D5).
- *
- * <p>Phần nền tăng theo log số câu hỏi, bão hoà ở {@link #SATURATION_QUESTIONS}
- * câu (1 câu ≈ 18, 5 câu ≈ 46, 20 câu ≈ 77). Dùng mốc cố định thay vì "số câu
- * nhiều nhất của tenant" để điểm của một gợi ý không đổi chỉ vì gợi ý khác tăng.
- * Sau đó nhân hệ số độ gần đây: cứ {@link #HALF_LIFE_DAYS} ngày không có câu
- * hỏi mới thì điểm giảm một nửa.</p>
- */
 public final class GapImpactScore {
     static final int SATURATION_QUESTIONS = 50;
     static final double HALF_LIFE_DAYS = 30.0;

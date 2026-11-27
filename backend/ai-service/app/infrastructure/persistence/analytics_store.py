@@ -44,10 +44,6 @@ async def record_citation(record: CitationRecord) -> None:
 async def list_unprocessed_handoffs(
     tenant_id: UUID, created_before: datetime | None = None, limit: int = 200
 ) -> list[HandoffRecord]:
-    """Handoff chưa xử lý, cũ nhất trước. `created_before` lọc ngay ở Mongo
-    để handoff vừa tạo (chưa kịp có nhân viên trả lời) không chiếm chỗ `limit`.
-    `created_at` lưu dạng chuỗi ISO (model_dump mode="json") nên ngưỡng cũng
-    được serialize bằng đúng adapter đó để so sánh chuỗi cho khớp định dạng."""
     query: dict = {"tenant_id": str(tenant_id), "processed": False}
     if created_before is not None:
         query["created_at"] = {"$lte": _DATETIME_JSON.dump_python(created_before, mode="json")}
@@ -77,14 +73,11 @@ async def record_handoff_failure(handoff_id: UUID, error: str, give_up: bool) ->
 
 
 def _since_filter(since: datetime | None) -> dict:
-    """`created_at` lưu dạng chuỗi ISO (model_dump mode="json") nên ngưỡng
-    được serialize bằng cùng adapter để so sánh chuỗi khớp định dạng."""
     if since is None:
         return {}
     return {"created_at": {"$gte": _DATETIME_JSON.dump_python(since, mode="json")}}
 
 
-# Bản ghi trước khi có trường `source` đều là của Fin.
 _IS_COPILOT = {"$eq": ["$source", "COPILOT"]}
 _FIN_ONLY = {"source": {"$ne": "COPILOT"}}
 
@@ -143,7 +136,6 @@ async def _count_distinct(match: dict, field: str) -> int:
 
 
 async def count_fin_answered_turns(tenant_id: UUID, since: datetime | None = None) -> int:
-    """Số turn Fin trả lời xong (task DONE) có trích dẫn kho tri thức."""
     return await _count_distinct(
         {"tenant_id": str(tenant_id), "task_status": "DONE", **_FIN_ONLY, **_since_filter(since)},
         "turn_id",

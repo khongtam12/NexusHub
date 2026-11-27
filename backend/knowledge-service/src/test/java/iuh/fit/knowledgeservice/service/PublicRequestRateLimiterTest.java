@@ -40,7 +40,6 @@ class PublicRequestRateLimiterTest {
             assertTrue(limiter.tryAcquire(PublicRequestRateLimiter.Action.FEEDBACK, "1.2.3.4"));
         }
         assertFalse(limiter.tryAcquire(PublicRequestRateLimiter.Action.FEEDBACK, "1.2.3.4"));
-        // IP khác và loại request khác không bị ảnh hưởng.
         assertTrue(limiter.tryAcquire(PublicRequestRateLimiter.Action.FEEDBACK, "5.6.7.8"));
         assertTrue(limiter.tryAcquire(PublicRequestRateLimiter.Action.VIEW, "1.2.3.4"));
 

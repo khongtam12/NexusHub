@@ -167,7 +167,6 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/knowledge/contents", "knowledge:manage_content"),
             rule(HttpMethod.PATCH, "/api/v1/knowledge/contents/{id}", "knowledge:draft_articles"),
             rule(HttpMethod.POST, "/api/v1/knowledge/contents/bulk", "knowledge:manage_content"),
-            // GĐ7: trước chỉ cần quyền vào module Knowledge; khớp với cách FE khoá các panel này.
             rule(HttpMethod.POST, "/api/v1/knowledge/contents/{id}/tags/{tagId}", "knowledge:draft_articles"),
             rule(HttpMethod.DELETE, "/api/v1/knowledge/contents/{id}/tags/{tagId}", "knowledge:draft_articles"),
             rule(HttpMethod.POST, "/api/v1/knowledge/contents/{id}/translations", "knowledge:draft_articles"),

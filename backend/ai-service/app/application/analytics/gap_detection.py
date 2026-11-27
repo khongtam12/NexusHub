@@ -267,8 +267,6 @@ async def _name_topic(queries: list[str]) -> str:
 
 
 async def _existing_vectors(tenant_id: UUID, suggestions: list[dict]) -> dict[str, dict]:
-    """Vector đã lưu của các gợi ý; gợi ý chưa có (tạo trước GĐ3) thì embed câu
-    hỏi mẫu một lần rồi lưu lại."""
     if not suggestions:
         return {}
     stored = await gap_detection_store.get_suggestion_vectors(tenant_id, [s["id"] for s in suggestions])

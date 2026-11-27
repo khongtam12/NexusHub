@@ -5,7 +5,6 @@ import lombok.*;
 
 import java.time.LocalDate;
 
-/** Lượt xem một bài Help Center trong một ngày (UTC). Ghi bởi HelpCenterViewCounter. */
 @Getter
 @Setter
 @Builder

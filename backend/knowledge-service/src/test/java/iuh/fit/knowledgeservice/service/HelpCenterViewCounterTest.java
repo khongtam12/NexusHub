@@ -31,7 +31,6 @@ class HelpCenterViewCounterTest {
     @Mock
     private HelpCenterArticleDailyViewsRepository repository;
 
-    /** TransactionTemplate chạy callback ngay, không cần transaction manager thật. */
     private final TransactionTemplate tx = new TransactionTemplate() {
         @Override
         public <T> T execute(TransactionCallback<T> action) {

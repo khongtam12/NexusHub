@@ -58,10 +58,6 @@ public class KnowledgePublicContentService {
                 .toList();
     }
 
-    /**
-     * Tìm bài công khai theo tiêu đề + nội dung. Từ khoá ngắn hơn {@value #MIN_QUERY_LENGTH}
-     * ký tự trả rỗng; tối đa {@value #MAX_SEARCH_RESULTS} kết quả, khớp tiêu đề xếp trước.
-     */
     @Transactional(readOnly = true)
     public List<PublicContentResponse> searchPublicContent(String tenantId, String query) {
         String term = normalizeQuery(query);
@@ -95,7 +91,6 @@ public class KnowledgePublicContentService {
         return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 
-    /** Đoạn văn bản thuần (bỏ cú pháp Markdown) quanh lần khớp đầu tiên của từ khoá trong nội dung. */
     static String snippet(String markdownBody, String term) {
         if (markdownBody == null || markdownBody.isBlank()) {
             return null;

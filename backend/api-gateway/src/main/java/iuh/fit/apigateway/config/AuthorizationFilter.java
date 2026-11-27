@@ -114,8 +114,6 @@ public class AuthorizationFilter implements WebFilter {
     private static final Duration TENANT_STATUS_CACHE_TTL = Duration.ofSeconds(60);
 
     private static final String ADMIN_PATH_PREFIX = "/api/v1/admin";
-    // Endpoint service-to-service (/api/v1/{service}/internal/**) chỉ được gọi
-    // thẳng giữa các service, không bao giờ qua gateway.
     private static final java.util.regex.Pattern INTERNAL_PATH =
             java.util.regex.Pattern.compile("^/api/v1/[^/]+/internal(/.*)?$");
 

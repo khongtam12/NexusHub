@@ -13,11 +13,6 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.LongAdder;
 
-/**
- * Đếm lượt xem bài Help Center trong bộ nhớ rồi ghi dồn xuống
- * help_center_article_daily_views theo chu kỳ, để mỗi lượt xem không phải ghi DB.
- * Mất tối đa một chu kỳ dữ liệu nếu instance chết đột ngột — chấp nhận được cho số liệu tham khảo.
- */
 @Slf4j
 @Component
 public class HelpCenterViewCounter {
@@ -53,7 +48,6 @@ public class HelpCenterViewCounter {
         LocalDate today = LocalDate.now(clock);
         for (Map.Entry<Key, LongAdder> entry : pending.entrySet()) {
             Key key = entry.getKey();
-            // Giữ adder trong map (chỉ reset) để lượt xem đến giữa chừng không rơi vào adder đã bị gỡ.
             long delta = entry.getValue().sumThenReset();
             if (delta <= 0) {
                 if (key.date().isBefore(today)) {
@@ -65,7 +59,6 @@ public class HelpCenterViewCounter {
                 transactionTemplate.executeWithoutResult(status ->
                         repository.addViews(key.tenantId(), key.contentId(), key.date(), delta));
             } catch (RuntimeException ex) {
-                // Trả số đếm lại để lần sau ghi tiếp, không làm mất lượt xem vì DB tạm lỗi.
                 entry.getValue().add(delta);
                 log.warn("Could not flush help center views for content {}: {}", key.contentId(), ex.getMessage());
             }

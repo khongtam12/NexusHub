@@ -5,7 +5,6 @@ import lombok.*;
 
 import java.time.LocalDateTime;
 
-/** Phiếu 👍/👎 ẩn danh của một khách cho một bài Help Center. */
 @Getter
 @Setter
 @Builder

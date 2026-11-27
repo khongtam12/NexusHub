@@ -35,7 +35,6 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-# days bỏ trống = toàn bộ thời gian.
 _DAYS = Query(default=None, ge=1, le=365)
 
 

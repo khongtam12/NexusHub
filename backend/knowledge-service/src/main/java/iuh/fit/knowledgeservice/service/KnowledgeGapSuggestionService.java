@@ -67,8 +67,6 @@ public class KnowledgeGapSuggestionService {
         return toResponse(repository.save(suggestion));
     }
 
-    // GĐ3 -- gộp cụm câu hỏi mới vào gợi ý NEW cùng chủ đề. Chỉ NEW: gợi ý đã
-    // DISMISSED thì ai-service tự bỏ qua, đã PROMOTED thì phải tạo gợi ý mới.
     @Transactional
     public GapSuggestionResponse mergeSuggestion(String tenantId, String id, MergeGapSuggestionRequest request) {
         ContentGapSuggestion suggestion = repository.findByIdAndTenantId(id, tenantId)
@@ -81,7 +79,6 @@ public class KnowledgeGapSuggestionService {
         int added = positiveOr(request.getQuestionCount(), Math.max(1, incoming.size()));
         int questionCount = suggestion.getQuestionCount() + added;
 
-        // Câu mới đặt trước để danh sách mẫu luôn có ví dụ gần đây.
         suggestion.setSampleQueries(writeJson(
                 mergeUnique(incoming, readJson(suggestion.getSampleQueries()), MAX_SAMPLE_QUERIES, true)));
         suggestion.setConversationIds(writeJson(mergeUnique(
@@ -92,8 +89,6 @@ public class KnowledgeGapSuggestionService {
         return toResponse(repository.save(suggestion));
     }
 
-    // status == null → mọi trạng thái (tab "All" ở UI không gửi status). Sắp xếp
-    // theo impact hiện tại (đã tính độ gần đây) nên không dựa vào ORDER BY của DB.
     @Transactional(readOnly = true)
     public List<GapSuggestionResponse> listSuggestions(String tenantId, GapSuggestionStatus status) {
         List<ContentGapSuggestion> rows = status != null
@@ -115,8 +110,6 @@ public class KnowledgeGapSuggestionService {
         return toResponse(repository.save(suggestion));
     }
 
-    // GĐ4 -- dismiss nhiều gợi ý một lần; chỉ gợi ý NEW bị đổi, id lạ / khác
-    // tenant / đã xử lý thì bỏ qua. Trả số gợi ý thực sự được dismiss.
     @Transactional
     public int bulkDismiss(String tenantId, List<String> ids) {
         if (ids == null || ids.isEmpty()) {
@@ -130,7 +123,6 @@ public class KnowledgeGapSuggestionService {
         return rows.size();
     }
 
-    // GĐ4 -- đưa gợi ý đã DISMISSED về NEW (bấm nhầm, hoặc chủ đề quay lại).
     @Transactional
     public GapSuggestionResponse restoreSuggestion(String tenantId, String id) {
         ContentGapSuggestion suggestion = repository.findByIdAndTenantId(id, tenantId)
@@ -202,8 +194,6 @@ public class KnowledgeGapSuggestionService {
                 .build();
     }
 
-    // Nối `first` rồi `second`, bỏ trùng (so khớp sau trim; câu hỏi so không phân
-    // biệt hoa thường), bỏ chuỗi rỗng, giữ tối đa `limit` phần tử.
     private static List<String> mergeUnique(List<String> first, List<String> second, int limit,
             boolean ignoreCase) {
         Map<String, String> unique = new LinkedHashMap<>();

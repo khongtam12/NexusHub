@@ -28,7 +28,6 @@ public class KnowledgePublicContentController {
         this.rateLimiter = rateLimiter;
     }
 
-    /** Không có {@code q}: toàn bộ bài công khai. Có {@code q}: tìm theo tiêu đề + nội dung. */
     @GetMapping("/contents")
     public ResponseEntity<List<PublicContentResponse>> listPublicContent(@PathVariable String tenantId,
             @RequestParam(name = "q", required = false) String query) {

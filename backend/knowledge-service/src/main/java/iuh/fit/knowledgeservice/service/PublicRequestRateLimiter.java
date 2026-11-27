@@ -8,11 +8,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/**
- * Giới hạn số request theo IP cho các API công khai ghi dữ liệu của Help Center
- * (lượt xem, 👍/👎). Cửa sổ cố định, đếm trong bộ nhớ của từng instance — đủ để
- * chặn spam đơn giản; knowledge-service không dùng Redis.
- */
 @Component
 public class PublicRequestRateLimiter {
 
@@ -43,7 +38,6 @@ public class PublicRequestRateLimiter {
         this.clock = clock;
     }
 
-    /** true nếu request được phép; false khi IP đã vượt hạn mức trong cửa sổ hiện tại. */
     public boolean tryAcquire(Action action, String clientIp) {
         if (clientIp == null || clientIp.isBlank()) {
             clientIp = "unknown";

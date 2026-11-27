@@ -1,5 +1,3 @@
-"""Số liệu trang Knowledge › Analytics (docs/knowledge-completion-plan.md GĐ5)."""
-
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -31,8 +29,6 @@ async def content_citations(tenant_id: UUID, days: int | None) -> list[dict]:
 
 
 async def uncited_contents(tenant_id: UUID, days: int | None) -> list[dict]:
-    """Bài PUBLISHED đang bật cho Fin hoặc Copilot mà không được trích dẫn lần
-    nào trong khoảng thời gian — ứng viên lỗi thời, trùng lặp hoặc khó tìm."""
     rows = await analytics_store.aggregate_citations_by_document(tenant_id, since_for(days))
     cited = {str(row["documentId"]) for row in rows}
     contents = await knowledge_gateway.list_contents(str(tenant_id))

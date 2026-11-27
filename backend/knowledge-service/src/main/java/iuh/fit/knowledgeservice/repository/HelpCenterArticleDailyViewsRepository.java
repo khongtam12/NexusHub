@@ -11,7 +11,6 @@ import java.util.List;
 
 public interface HelpCenterArticleDailyViewsRepository extends JpaRepository<HelpCenterArticleDailyViews, String> {
 
-    /** Cộng dồn lượt xem vào dòng của ngày; nhiều instance ghi cùng lúc vẫn đúng nhờ ON CONFLICT. */
     @Modifying
     @Query(value = """
             INSERT INTO help_center_article_daily_views (id, tenant_id, content_id, stat_date, view_count)

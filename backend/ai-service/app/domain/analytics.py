@@ -30,9 +30,9 @@ class HandoffRecord(BaseModel):
 class GapDetectionRun(BaseModel):
     id: UUID
     tenant_id: UUID
-    trigger: str  # SCHEDULED | MANUAL | INTERNAL
+    trigger: str
     triggered_by: str | None = None
-    status: str  # RUNNING | SUCCEEDED | FAILED
+    status: str
     started_at: datetime
     finished_at: datetime | None = None
     handoffs_processed: int = 0
@@ -47,7 +47,6 @@ class GapDetectionRun(BaseModel):
 
 class CitationRecord(BaseModel):
     id: UUID
-    # Copilot không có turn của Fin → None; task_id là id của lần gợi ý.
     turn_id: UUID | None = None
     task_id: UUID
     tenant_id: UUID
@@ -57,6 +56,5 @@ class CitationRecord(BaseModel):
     verifier_verdict: str
     task_status: str
     created_at: datetime
-    # FIN | COPILOT. Bản ghi cũ không có trường này được coi là FIN.
     source: str = "FIN"
 

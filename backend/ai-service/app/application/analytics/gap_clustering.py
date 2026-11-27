@@ -1,9 +1,3 @@
-"""Gom câu hỏi gap theo nghĩa (docs/knowledge-completion-plan.md D4).
-
-Thuần tính toán, không I/O: nhận vector đã embed sẵn. Gom kiểu tham lam theo
-centroid — đủ cho vài trăm câu mỗi lần chạy, không cần thư viện clustering.
-"""
-
 from __future__ import annotations
 
 import math

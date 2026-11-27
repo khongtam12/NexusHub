@@ -9,8 +9,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-// Không đặt dưới /api/v1/knowledge/helpcenter/: tiền tố đó được PlanEntitlementWebConfig
-// coi là Help Center công khai. Gateway yêu cầu knowledge:view_analytics.
 @RestController
 @RequestMapping("/api/v1/knowledge/analytics")
 public class HelpCenterAnalyticsController {

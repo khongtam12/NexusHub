@@ -31,7 +31,6 @@ public class KnowledgeGapSuggestionController {
         return ResponseEntity.ok(gapSuggestionService.createSuggestion(tenantId, request));
     }
 
-    // Nội bộ -- GĐ3: ai-service gộp cụm câu hỏi mới vào gợi ý NEW cùng chủ đề.
     @PostMapping("/api/v1/knowledge/internal/gap-suggestions/{id}/merge")
     public ResponseEntity<GapSuggestionResponse> mergeSuggestion(@RequestHeader("X-Tenant-Id") String tenantId,
             @PathVariable String id, @RequestBody MergeGapSuggestionRequest request) {

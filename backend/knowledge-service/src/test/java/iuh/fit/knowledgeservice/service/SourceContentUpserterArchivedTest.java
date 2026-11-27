@@ -18,10 +18,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/**
- * docs/knowledge-completion-plan.md GĐ7 (B1) -- bài import đã archive không bị sync ghi đè;
- * trước đây source auto-publish gọi updateContent lên bài archived -> 409 -> trang lỗi mãi.
- */
 @ExtendWith(MockitoExtension.class)
 class SourceContentUpserterArchivedTest {
 

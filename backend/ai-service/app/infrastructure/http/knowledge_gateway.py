@@ -52,8 +52,6 @@ async def create_gap_suggestion(
     question_count: int,
     conversation_ids: list[str],
 ) -> dict:
-    """POST .../internal/gap-suggestions. Impact do knowledge-service tự tính
-    từ questionCount (docs/knowledge-completion-plan.md GĐ3)."""
     response = await client.post(
         f"{settings.knowledge_service_base_url}{KNOWLEDGE_GAP_SUGGESTIONS}",
         headers={"X-Tenant-Id": tenant_id},
@@ -76,8 +74,6 @@ async def merge_gap_suggestion(
     question_count: int,
     conversation_ids: list[str],
 ) -> dict:
-    """POST .../internal/gap-suggestions/{id}/merge -- gộp cụm câu hỏi mới vào
-    gợi ý NEW cùng chủ đề (409 nếu gợi ý không còn NEW)."""
     response = await client.post(
         f"{settings.knowledge_service_base_url}{KNOWLEDGE_GAP_SUGGESTIONS}/{suggestion_id}/merge",
         headers={"X-Tenant-Id": tenant_id},
