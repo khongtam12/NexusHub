@@ -2,6 +2,7 @@ package iuh.fit.knowledgeservice.repository;
 
 import iuh.fit.knowledgeservice.model.HelpCenterArticleFeedback;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -12,6 +13,10 @@ import java.util.Optional;
 public interface HelpCenterArticleFeedbackRepository extends JpaRepository<HelpCenterArticleFeedback, String> {
 
     Optional<HelpCenterArticleFeedback> findByContentIdAndVisitorId(String contentId, String visitorId);
+
+    @Modifying
+    @Query("DELETE FROM HelpCenterArticleFeedback f WHERE f.contentId = :contentId")
+    int deleteByContentId(@Param("contentId") String contentId);
 
     @Query("""
             SELECT f.contentId AS contentId,

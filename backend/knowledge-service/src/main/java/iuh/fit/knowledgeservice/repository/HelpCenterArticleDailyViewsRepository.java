@@ -21,6 +21,10 @@ public interface HelpCenterArticleDailyViewsRepository extends JpaRepository<Hel
     int addViews(@Param("tenantId") String tenantId, @Param("contentId") String contentId,
             @Param("statDate") LocalDate statDate, @Param("delta") long delta);
 
+    @Modifying
+    @Query("DELETE FROM HelpCenterArticleDailyViews v WHERE v.contentId = :contentId")
+    int deleteByContentId(@Param("contentId") String contentId);
+
     @Query("""
             SELECT v.contentId AS contentId, SUM(v.viewCount) AS views
             FROM HelpCenterArticleDailyViews v

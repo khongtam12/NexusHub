@@ -6,6 +6,8 @@ import iuh.fit.knowledgeservice.model.ContentStatus;
 import iuh.fit.knowledgeservice.model.ContentType;
 import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.model.Visibility;
+import iuh.fit.knowledgeservice.repository.HelpCenterArticleDailyViewsRepository;
+import iuh.fit.knowledgeservice.repository.HelpCenterArticleFeedbackRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentVersionRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
@@ -45,12 +47,17 @@ class KnowledgeContentGapPromotionTest {
     private MediaMirrorService mediaMirrorService;
     @Mock
     private ContentVersionMediaService versionMediaService;
+    @Mock
+    private HelpCenterArticleDailyViewsRepository helpCenterViewsRepository;
+    @Mock
+    private HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository;
 
     @Test
     void draftFromGapSuggestionIsPublicAndUsableByFinOncePublished() {
         when(contentRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         KnowledgeContentService service = new KnowledgeContentService(contentRepository, versionRepository,
-                outboxRepository, mapper, sourceRepository, folderRepository, mediaMirrorService, versionMediaService);
+                outboxRepository, mapper, sourceRepository, folderRepository, mediaMirrorService, versionMediaService,
+                helpCenterViewsRepository, helpCenterFeedbackRepository);
 
         service.createFromGapSuggestion("t1", "user-1", "Refund timing", "Body", null);
 

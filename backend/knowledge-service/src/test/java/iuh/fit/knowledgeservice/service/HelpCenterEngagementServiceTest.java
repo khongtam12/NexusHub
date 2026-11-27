@@ -161,6 +161,26 @@ class HelpCenterEngagementServiceTest {
     }
 
     @Test
+    void analytics_dropsStatsOfDeletedArticles() {
+        when(viewsRepository.sumViewsByContent(TENANT, LocalDate.of(2026, 11, 12)))
+                .thenReturn(List.of(views("c1", 10L), views("deleted", 7L)));
+        when(feedbackRepository.countByContent(TENANT, LocalDateTime.of(2026, 11, 11, 10, 0)))
+                .thenReturn(List.of(votes("deleted", 2L, 2L)));
+        when(contentRepository.findByTenantIdAndTypeAndStatusAndHelpcenterEnabledTrue(
+                TENANT, ContentType.PUBLIC_ARTICLE, ContentStatus.PUBLISHED))
+                .thenReturn(List.of(content("c1", "Popular")));
+        when(contentRepository.findByTenantIdAndIdIn(any(), anyList())).thenReturn(List.of());
+
+        HelpCenterAnalyticsResponse result = service().analytics(TENANT, 7);
+
+        assertEquals(List.of("c1"), result.getArticles().stream()
+                .map(HelpCenterArticleStatsResponse::getContentId).toList());
+        assertEquals(10, result.getTotalViews());
+        assertEquals(0, result.getTotalHelpful());
+        assertEquals(0, result.getTotalNotHelpful());
+    }
+
+    @Test
     void analytics_rejectsOutOfRangeDays() {
         assertThrows(ResponseStatusException.class, () -> service().analytics(TENANT, 0));
         assertThrows(ResponseStatusException.class, () -> service().analytics(TENANT, 366));

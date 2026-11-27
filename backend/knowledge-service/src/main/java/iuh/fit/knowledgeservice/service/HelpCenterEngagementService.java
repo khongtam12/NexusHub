@@ -131,7 +131,7 @@ public class HelpCenterEngagementService {
 
         List<HelpCenterArticleStatsResponse> rows = new ArrayList<>();
         live.values().forEach(c -> rows.add(row(c.getId(), c.getTitle(), true, views, votes)));
-        withStatsOnly.forEach(id -> rows.add(row(id, otherTitles.get(id), false, views, votes)));
+        otherTitles.forEach((id, title) -> rows.add(row(id, title, false, views, votes)));
         rows.sort(Comparator.comparingLong(HelpCenterArticleStatsResponse::getViews).reversed()
                 .thenComparing(r -> r.getTitle() == null ? "" : r.getTitle(), String.CASE_INSENSITIVE_ORDER));
 
