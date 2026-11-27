@@ -7,8 +7,12 @@ import iuh.fit.knowledgeservice.dto.response.ContentVersionResponse;
 import iuh.fit.knowledgeservice.mapper.KnowledgeMapperImpl;
 import iuh.fit.knowledgeservice.model.AuthorityLevel;
 import iuh.fit.knowledgeservice.model.ContentType;
+import iuh.fit.knowledgeservice.model.HelpCenterArticleDailyViews;
+import iuh.fit.knowledgeservice.model.HelpCenterArticleFeedback;
 import iuh.fit.knowledgeservice.model.MediaAsset;
 import iuh.fit.knowledgeservice.repository.ContentMediaRepository;
+import iuh.fit.knowledgeservice.repository.HelpCenterArticleDailyViewsRepository;
+import iuh.fit.knowledgeservice.repository.HelpCenterArticleFeedbackRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentVersionRepository;
 import iuh.fit.knowledgeservice.repository.MediaAssetRepository;
 import iuh.fit.knowledgeservice.service.media.MediaLimits;
@@ -21,8 +25,10 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import iuh.fit.knowledgeservice.service.media.ContentVersionMediaService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -53,6 +59,10 @@ class ContentChildrenLinkTest {
     private ContentMediaRepository contentMediaRepository;
     @Autowired
     private MediaAssetRepository assetRepository;
+    @Autowired
+    private HelpCenterArticleDailyViewsRepository helpCenterViewsRepository;
+    @Autowired
+    private HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository;
 
     @MockitoBean
     private SafeHttpFetcher fetcher;
@@ -60,6 +70,8 @@ class ContentChildrenLinkTest {
     private MediaUploader uploader;
     @MockitoBean
     private StorageServiceClient storageServiceClient;
+    @MockitoBean
+    private ContentVersionMediaService versionMediaService;
 
     private ContentResponse createContent(String title) {
         return contentService.createContent(TENANT, "user-1", CreateContentRequest.builder()
@@ -130,6 +142,26 @@ class ContentChildrenLinkTest {
 
         assertTrue(versionRepository.findByContentIdOrderByCreatedAtDesc(content.getId()).isEmpty());
         assertEquals(1, versionRepository.findByContentIdOrderByCreatedAtDesc(other.getId()).size());
+    }
+
+    @Test
+    void deleteContent_alsoRemovesItsHelpCenterStats() {
+        ContentResponse content = createContent("guide");
+        ContentResponse other = createContent("faq");
+        for (ContentResponse c : List.of(content, other)) {
+            helpCenterViewsRepository.save(HelpCenterArticleDailyViews.builder()
+                    .tenantId(TENANT).contentId(c.getId()).statDate(LocalDate.of(2026, 11, 1)).viewCount(3L).build());
+            helpCenterFeedbackRepository.save(HelpCenterArticleFeedback.builder()
+                    .tenantId(TENANT).contentId(c.getId()).visitorId("visitor-1").helpful(false)
+                    .createdAt(LocalDateTime.now()).updatedAt(LocalDateTime.now()).build());
+        }
+
+        contentService.deleteContent(TENANT, content.getId());
+
+        assertEquals(List.of(other.getId()), helpCenterViewsRepository.findAll().stream()
+                .map(HelpCenterArticleDailyViews::getContentId).toList());
+        assertEquals(List.of(other.getId()), helpCenterFeedbackRepository.findAll().stream()
+                .map(HelpCenterArticleFeedback::getContentId).toList());
     }
 
     // ---------- Case 4: ContentMedia.contentId ----------

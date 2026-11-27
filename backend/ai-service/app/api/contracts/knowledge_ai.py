@@ -68,7 +68,48 @@ class ContentCitationAnalyticsResponse(BaseModel):
     content_id: str | None = Field(default=None, alias="contentId")
     title: str | None = None
     total_citations: int = Field(alias="totalCitations")
+    fin_citations: int = Field(default=0, alias="finCitations")
+    copilot_citations: int = Field(default=0, alias="copilotCitations")
     supported_ratio: float = Field(alias="supportedRatio")
     unsupported_count: int = Field(alias="unsupportedCount")
     conflicting_count: int = Field(alias="conflictingCount")
 
+
+
+class GapDetectionRunResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: UUID
+    trigger: str
+    status: str
+    started_at: datetime = Field(alias="startedAt")
+    finished_at: datetime | None = Field(default=None, alias="finishedAt")
+    handoffs_processed: int = Field(alias="handoffsProcessed")
+    handoffs_waiting_for_reply: int = Field(alias="handoffsWaitingForReply")
+    handoffs_failed: int = Field(default=0, alias="handoffsFailed")
+    clusters_skipped_as_dismissed: int = Field(default=0, alias="clustersSkippedAsDismissed")
+    clusters_skipped_as_promoted: int = Field(default=0, alias="clustersSkippedAsPromoted")
+    suggestions_created: int = Field(alias="suggestionsCreated")
+    suggestions_merged: int = Field(default=0, alias="suggestionsMerged")
+    error: str | None = None
+
+
+class UncitedContentResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    content_id: str = Field(alias="contentId")
+    title: str | None = None
+    fin_enabled: bool = Field(alias="finEnabled")
+    copilot_enabled: bool = Field(alias="copilotEnabled")
+    published_at: datetime | None = Field(default=None, alias="publishedAt")
+    updated_at: datetime | None = Field(default=None, alias="updatedAt")
+
+
+class KnowledgeAnalyticsOverviewResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    fin_answered_turns: int = Field(alias="finAnsweredTurns")
+    handoffs: int
+    handoff_rate: float | None = Field(default=None, alias="handoffRate")
+    copilot_suggestions: int = Field(alias="copilotSuggestions")
+    new_gap_suggestions: int = Field(alias="newGapSuggestions")

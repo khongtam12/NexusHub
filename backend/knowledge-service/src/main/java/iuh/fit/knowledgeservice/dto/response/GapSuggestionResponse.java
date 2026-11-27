@@ -20,4 +20,8 @@ public class GapSuggestionResponse {
     private GapSuggestionStatus status;
     private String promotedContentId;
     private LocalDateTime detectedAt;
+    private Integer questionCount;
+    private Integer askedSinceDismissed;
+    private LocalDateTime lastSeenAt;
+    private List<String> conversationIds;
 }

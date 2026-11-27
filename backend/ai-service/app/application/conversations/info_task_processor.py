@@ -44,6 +44,32 @@ _dump = summarize
 _traced = traced
 _TaskOutcome = TaskOutcome
 
+async def _record_cached_citations(
+    cached: verified_answers.CachedAnswer, *, turn_id: UUID, task_id: UUID, tenant_id: UUID, query: str
+) -> None:
+    created_at = _now()
+    try:
+        for citation in cached.citations:
+            if not citation.document_id:
+                continue
+            await analytics_store.record_citation(
+                CitationRecord(
+                    id=uuid4(),
+                    turn_id=turn_id,
+                    task_id=task_id,
+                    tenant_id=tenant_id,
+                    query=query,
+                    chunk_id=UUID(citation.chunk_id),
+                    document_id=UUID(citation.document_id),
+                    verifier_verdict=VerifierVerdict.SUPPORTED.value,
+                    task_status=TaskStatus.DONE.value,
+                    created_at=created_at,
+                )
+            )
+    except Exception:
+        logger.warning("Failed to record cached answer citations task_id=%s", task_id, exc_info=True)
+
+
 async def process_info_task(
     task: RoutedTask,
     task_id: UUID,
@@ -115,6 +141,7 @@ async def process_info_task(
             logger.info("verified-answer cache hit rejected by post-policy task_id=%s", task_id)
             cached = None
     if cached is not None:
+        await _record_cached_citations(cached, turn_id=turn_id, task_id=task_id, tenant_id=tenant_id, query=query)
         return _TaskOutcome(
             result=TaskResultForAssembly(
                 task_id=task_id,
@@ -423,7 +450,11 @@ async def process_info_task(
                 verified_answers.CachedAnswer(
                     text=result_text,
                     citations=tuple(
-                        verified_answers.CachedCitation(chunk_id=str(c.chunk_id), effective_to=c.effective_to)
+                        verified_answers.CachedCitation(
+                            chunk_id=str(c.chunk_id),
+                            effective_to=c.effective_to,
+                            document_id=str(chunks_by_id[c.chunk_id].document_id),
+                        )
                         for c in citations
                     ),
                     source_document_ids=tuple(dict.fromkeys(sources)),

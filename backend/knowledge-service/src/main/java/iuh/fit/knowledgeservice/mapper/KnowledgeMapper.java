@@ -35,12 +35,14 @@ public interface KnowledgeMapper {
 
     @Mapping(target = "authorName", ignore = true)
     @Mapping(target = "authorAvatarUrl", ignore = true)
+    @Mapping(target = "snippet", ignore = true)
     @Mapping(target = "folderId", source = "folder.id")
     PublicContentResponse toPublicContentResponse(KnowledgeContent content);
 
     @Mapping(target = "body", ignore = true)
     @Mapping(target = "authorName", ignore = true)
     @Mapping(target = "authorAvatarUrl", ignore = true)
+    @Mapping(target = "snippet", ignore = true)
     @Mapping(target = "folderId", source = "folder.id")
     PublicContentResponse toPublicContentSummaryResponse(KnowledgeContent content);
 

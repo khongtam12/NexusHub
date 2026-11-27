@@ -13,8 +13,10 @@ Knowledge Hub) — cùng lý do trace.py tách khỏi các client khác.
 
 from __future__ import annotations
 
+from datetime import datetime
 from uuid import UUID
 
+from pydantic import TypeAdapter
 from pymongo import AsyncMongoClient
 
 from app.config.settings import settings
@@ -24,6 +26,7 @@ _client = AsyncMongoClient(settings.mongo_uri_trace)
 _db = _client.get_default_database()
 _handoffs = _db.get_collection("handoffs")
 _citations = _db.get_collection("citations")
+_DATETIME_JSON = TypeAdapter(datetime)
 
 
 async def close() -> None:
@@ -38,18 +41,50 @@ async def record_citation(record: CitationRecord) -> None:
     await _citations.insert_one(record.model_dump(mode="json"))
 
 
-async def list_unprocessed_handoffs(tenant_id: UUID, limit: int = 200) -> list[HandoffRecord]:
-    cursor = _handoffs.find({"tenant_id": str(tenant_id), "processed": False}).limit(limit)
+async def list_unprocessed_handoffs(
+    tenant_id: UUID, created_before: datetime | None = None, limit: int = 200
+) -> list[HandoffRecord]:
+    query: dict = {"tenant_id": str(tenant_id), "processed": False}
+    if created_before is not None:
+        query["created_at"] = {"$lte": _DATETIME_JSON.dump_python(created_before, mode="json")}
+    cursor = _handoffs.find(query).sort("created_at", 1).limit(limit)
     return [HandoffRecord.model_validate(doc) async for doc in cursor]
 
 
-async def mark_handoff_processed(handoff_id: UUID) -> None:
-    await _handoffs.update_one({"id": str(handoff_id)}, {"$set": {"processed": True}})
+async def list_tenants_with_pending_handoffs(created_before: datetime) -> list[UUID]:
+    tenant_ids = await _handoffs.distinct(
+        "tenant_id",
+        {"processed": False, "created_at": {"$lte": _DATETIME_JSON.dump_python(created_before, mode="json")}},
+    )
+    return [UUID(value) for value in tenant_ids]
 
 
-async def aggregate_citations_by_document(tenant_id: UUID) -> list[dict]:
+async def mark_handoff_processed(handoff_id: UUID, gap_outcome: str) -> None:
+    await _handoffs.update_one(
+        {"id": str(handoff_id)}, {"$set": {"processed": True, "gap_outcome": gap_outcome}}
+    )
+
+
+async def record_handoff_failure(handoff_id: UUID, error: str, give_up: bool) -> None:
+    fields: dict = {"last_error": error}
+    if give_up:
+        fields.update(processed=True, gap_outcome="FAILED")
+    await _handoffs.update_one({"id": str(handoff_id)}, {"$inc": {"attempts": 1}, "$set": fields})
+
+
+def _since_filter(since: datetime | None) -> dict:
+    if since is None:
+        return {}
+    return {"created_at": {"$gte": _DATETIME_JSON.dump_python(since, mode="json")}}
+
+
+_IS_COPILOT = {"$eq": ["$source", "COPILOT"]}
+_FIN_ONLY = {"source": {"$ne": "COPILOT"}}
+
+
+async def aggregate_citations_by_document(tenant_id: UUID, since: datetime | None = None) -> list[dict]:
     pipeline = [
-        {"$match": {"tenant_id": str(tenant_id)}},
+        {"$match": {"tenant_id": str(tenant_id), **_since_filter(since)}},
         {
             "$group": {
                 "_id": "$document_id",
@@ -63,6 +98,7 @@ async def aggregate_citations_by_document(tenant_id: UUID) -> list[dict]:
                 "conflictingCount": {
                     "$sum": {"$cond": [{"$eq": ["$verifier_verdict", "CONFLICTING"]}, 1, 0]}
                 },
+                "copilotCount": {"$sum": {"$cond": [_IS_COPILOT, 1, 0]}},
             }
         },
     ]
@@ -74,9 +110,40 @@ async def aggregate_citations_by_document(tenant_id: UUID) -> list[dict]:
             {
                 "documentId": row["_id"],
                 "totalCitations": total,
+                "finCitations": total - row["copilotCount"],
+                "copilotCitations": row["copilotCount"],
                 "supportedRatio": (row["supportedCount"] / total) if total else 0.0,
                 "unsupportedCount": row["unsupportedCount"],
                 "conflictingCount": row["conflictingCount"],
             }
         )
     return results
+
+
+async def count_handoffs(tenant_id: UUID, since: datetime | None = None) -> int:
+    return await _handoffs.count_documents({"tenant_id": str(tenant_id), **_since_filter(since)})
+
+
+async def _count_distinct(match: dict, field: str) -> int:
+    cursor = await _citations.aggregate([
+        {"$match": match},
+        {"$group": {"_id": f"${field}"}},
+        {"$count": "n"},
+    ])
+    async for row in cursor:
+        return row["n"]
+    return 0
+
+
+async def count_fin_answered_turns(tenant_id: UUID, since: datetime | None = None) -> int:
+    return await _count_distinct(
+        {"tenant_id": str(tenant_id), "task_status": "DONE", **_FIN_ONLY, **_since_filter(since)},
+        "turn_id",
+    )
+
+
+async def count_copilot_suggestions(tenant_id: UUID, since: datetime | None = None) -> int:
+    return await _count_distinct(
+        {"tenant_id": str(tenant_id), "source": "COPILOT", **_since_filter(since)},
+        "task_id",
+    )

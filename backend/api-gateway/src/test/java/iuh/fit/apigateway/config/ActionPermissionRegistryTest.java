@@ -34,6 +34,56 @@ class ActionPermissionRegistryTest {
     }
 
     @Test
+    void protectsContentTagsTranslationsAndGithubConnection() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/contents/abc/tags/t-1"))
+                .contains("knowledge:draft_articles");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/knowledge/contents/abc/tags/t-1"))
+                .contains("knowledge:draft_articles");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/contents/abc/translations"))
+                .contains("knowledge:draft_articles");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/github/callback"))
+                .contains("knowledge:manage_sources");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/knowledge/github/connection"))
+                .contains("knowledge:manage_sources");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/contents/abc/translations"))
+                .isEmpty();
+    }
+
+    @Test
+    void protectsGapSuggestionActionsWithManageContent() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/abc/dismiss"))
+                .contains("knowledge:manage_content");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/abc/promote"))
+                .contains("knowledge:manage_content");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/abc/restore"))
+                .contains("knowledge:manage_content");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/bulk-dismiss"))
+                .contains("knowledge:manage_content");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/ai/gap-detection/run"))
+                .contains("knowledge:manage_content");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/ai/gap-detection/last-run"))
+                .contains("knowledge:manage_content");
+    }
+
+    @Test
+    void protectsKnowledgeAnalyticsWithViewAnalytics() {
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/ai/analytics/overview"))
+                .contains("knowledge:view_analytics");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/ai/analytics/content-citations"))
+                .contains("knowledge:view_analytics");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/analytics/help-center"))
+                .contains("knowledge:view_analytics");
+    }
+
+    @Test
+    void leavesPublicHelpCenterEndpointsUnclassified() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/public/t-1/contents/abc/view"))
+                .isEmpty();
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/public/t-1/contents/abc/feedback"))
+                .isEmpty();
+    }
+
+    @Test
     void leavesUnclassifiedReadEndpointToModuleFallback() {
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/contents/abc"))
                 .isEmpty();
