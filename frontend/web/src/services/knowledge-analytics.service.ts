@@ -1,4 +1,5 @@
 import { apiClient } from "./api";
+import type { HelpCenterFeedbackReason } from "@/constants/help-center-feedback";
 
 export interface ContentCitationRow {
   documentId: string;
@@ -47,6 +48,13 @@ export interface HelpCenterAnalytics {
   articles: HelpCenterArticleStats[];
 }
 
+export interface HelpCenterArticleFeedback {
+  contentId: string;
+  notHelpfulCount: number;
+  reasons: { reason: HelpCenterFeedbackReason | null; count: number }[];
+  comments: { reason: HelpCenterFeedbackReason | null; comment: string; submittedAt: string }[];
+}
+
 function rangeParams(days?: number | null) {
   return days ? { params: { days } } : undefined;
 }
@@ -78,6 +86,14 @@ class KnowledgeAnalyticsService {
 
   async getHelpCenter(days?: number | null): Promise<HelpCenterAnalytics> {
     const response = await apiClient.get<HelpCenterAnalytics>("/knowledge/analytics/help-center", rangeParams(days));
+    return response.data;
+  }
+
+  async getHelpCenterArticleFeedback(contentId: string, days?: number | null): Promise<HelpCenterArticleFeedback> {
+    const response = await apiClient.get<HelpCenterArticleFeedback>(
+      `/knowledge/analytics/help-center/${encodeURIComponent(contentId)}/feedback`,
+      rangeParams(days)
+    );
     return response.data;
   }
 }

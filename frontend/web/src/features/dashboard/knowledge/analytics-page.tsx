@@ -14,6 +14,7 @@ import {
   type KnowledgeAnalyticsOverview,
   type UncitedContentRow,
 } from "@/services/knowledge-analytics.service";
+import { HelpCenterFeedbackModal } from "./help-center-feedback-modal";
 
 type RangeKey = "7" | "30" | "90" | "all";
 
@@ -60,6 +61,7 @@ export function AnalyticsPage() {
   const [rows, setRows] = useState<ContentCitationRow[]>([]);
   const [uncited, setUncited] = useState<UncitedContentRow[]>([]);
   const [helpCenter, setHelpCenter] = useState<HelpCenterAnalytics | null>(null);
+  const [feedbackTarget, setFeedbackTarget] = useState<HelpCenterArticleStats | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
 
@@ -234,6 +236,16 @@ export function AnalyticsPage() {
       dataIndex: "notHelpfulCount",
       key: "notHelpfulCount",
       sorter: (a, b) => a.notHelpfulCount - b.notHelpfulCount,
+      render: (value: number, row) =>
+        value > 0 ? (
+          <Tooltip title="See reasons and comments">
+            <Button type="link" className="px-0" onClick={() => setFeedbackTarget(row)}>
+              {value}
+            </Button>
+          </Tooltip>
+        ) : (
+          value
+        ),
     },
     {
       title: "Helpful",
@@ -378,6 +390,15 @@ export function AnalyticsPage() {
             ]}
           />
         </>
+      )}
+      {feedbackTarget && (
+        <HelpCenterFeedbackModal
+          key={`${feedbackTarget.contentId}-${range}`}
+          contentId={feedbackTarget.contentId}
+          title={feedbackTarget.title}
+          days={rangeDays(range)}
+          onClose={() => setFeedbackTarget(null)}
+        />
       )}
     </div>
   );
