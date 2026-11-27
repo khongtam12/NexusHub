@@ -26,6 +26,9 @@ export interface GapDetectionRun {
   finishedAt?: string | null;
   handoffsProcessed: number;
   handoffsWaitingForReply: number;
+  handoffsFailed: number;
+  clustersSkippedAsDismissed: number;
+  clustersSkippedAsPromoted: number;
   suggestionsCreated: number;
   suggestionsMerged: number;
   error?: string | null;

@@ -54,12 +54,11 @@ function describeRun(run: GapDetectionRun): string {
   const when = fromNowServer(run.finishedAt ?? run.startedAt);
   if (run.status === "RUNNING") return `Detection running (started ${fromNowServer(run.startedAt)})…`;
   if (run.status === "FAILED") return `Last run failed ${when}${run.error ? `: ${run.error}` : ""}`;
-  const waiting =
-    run.handoffsWaitingForReply > 0
-      ? ` · ${run.handoffsWaitingForReply} handoff(s) still waiting for a teammate reply`
-      : "";
   const merged = run.suggestionsMerged > 0 ? ` · ${run.suggestionsMerged} merged into existing` : "";
-  return `Last run ${when} · ${run.handoffsProcessed} handoff(s) checked · ${run.suggestionsCreated} new suggestion(s)${merged}${waiting}`;
+  const skipped = run.clustersSkippedAsDismissed + run.clustersSkippedAsPromoted;
+  const skippedText = skipped > 0 ? ` · ${skipped} skipped (already dismissed or being drafted)` : "";
+  const failed = run.handoffsFailed > 0 ? ` · ${run.handoffsFailed} handoff(s) failed` : "";
+  return `Last run ${when} · ${run.handoffsProcessed} handoff(s) checked · ${run.suggestionsCreated} new suggestion(s)${merged}${skippedText}${failed}`;
 }
 
 function impactColor(score: number): string {
@@ -135,11 +134,12 @@ export function GapSuggestionsPage() {
   }, [loadSuggestions]);
 
   useEffect(() => {
+    if (!canManage) return;
     knowledgeGapSuggestionService
       .getLastRun()
       .then(setLastRun)
       .catch((err) => console.error("Failed to load last gap detection run", err));
-  }, []);
+  }, [canManage]);
 
   // Đang chạy → hỏi lại last-run tới khi xong, rồi báo kết quả và tải lại danh sách.
   useEffect(() => {
@@ -385,9 +385,9 @@ export function GapSuggestionsPage() {
       <p className="mb-4 text-xs text-slate-500">
         Questions Fin handed off to a teammate where the teammate&apos;s answer isn&apos;t covered by existing content,
         grouped by topic and ranked by impact (number of questions, fading when nobody has asked for a while).
-        &quot;Create content from this&quot; creates an internal draft pre-filled with the topic and sample questions,
-        pending review before it&apos;s published. Detection runs automatically every hour and only looks at
-        handoffs older than 2 hours, so teammates have time to reply.
+        &quot;Create content from this&quot; creates a draft article with Fin AI enabled, pre-filled with the topic and
+        sample questions; publish it to let Fin use it. Detection runs automatically every hour and only looks at
+        handoffs older than 24 hours, so teammates have time to reply.
       </p>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -474,8 +474,8 @@ export function GapSuggestionsPage() {
         confirmLoading={isPromoting}
       >
         <p className="mb-3 text-sm text-slate-400">
-          An internal draft titled <strong>{promoteTarget?.suggestedTopic}</strong> will be created with the sample
-          questions, pending review.
+          A draft article titled <strong>{promoteTarget?.suggestedTopic}</strong> will be created with the sample
+          questions and Fin AI enabled. Fin only uses it after you publish it.
         </p>
         <label className="mb-1 block text-xs text-slate-500">Folder</label>
         <TreeSelect
