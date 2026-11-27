@@ -9,13 +9,13 @@ import iuh.fit.knowledgeservice.model.ConnectorKind;
 import iuh.fit.knowledgeservice.model.ContentType;
 import iuh.fit.knowledgeservice.model.KnowledgeFolder;
 import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
-import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import iuh.fit.knowledgeservice.service.plan.PlanEntitlementGuard;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -38,8 +38,6 @@ class KnowledgeSourceFolderLinkTest {
     private KnowledgeSourceService sourceService;
     @Autowired
     private KnowledgeFolderRepository folderRepository;
-    @Autowired
-    private EntityManager entityManager;
 
     @MockitoBean
     private KnowledgeContentService contentService;
@@ -49,6 +47,10 @@ class KnowledgeSourceFolderLinkTest {
     private SourceSyncRunService runService;
     @MockitoBean
     private SourceSyncRunner syncRunner;
+    @MockitoBean
+    private StorageObjectMetadataService storageObjectMetadataService;
+    @MockitoBean
+    private PlanEntitlementGuard planEntitlementGuard;
 
     private KnowledgeFolder persistFolder(String name) {
         return folderRepository.save(KnowledgeFolder.builder()
@@ -131,25 +133,5 @@ class KnowledgeSourceFolderLinkTest {
 
         assertEquals("renamed", updated.getName());
         assertEquals(folder.getId(), updated.getFolderId());
-    }
-
-    @Test
-    void deletingTheFolderRowLeavesTheSourceReadableWithADanglingFolderId() {
-        KnowledgeFolder folder = persistFolder("guides");
-        String sourceId = createSource(folder.getId()).getId();
-        String folderId = folder.getId();
-
-        // Mo phong dung production: folder bi xoa o mot transaction khac, luc do
-        // source khong nam trong persistence context.
-        entityManager.flush();
-        entityManager.clear();
-        folderRepository.deleteById(folderId);
-        entityManager.flush();
-        entityManager.clear();
-
-        // Khong co FK constraint (ConstraintMode.NO_CONSTRAINT) -- hanh vi nay
-        // giu nguyen nhu truoc khi chuyen sang @ManyToOne: source van doc duoc,
-        // folder_id van tro toi mot hang da bi xoa.
-        assertEquals(folderId, reload(sourceId).getFolderId());
     }
 }

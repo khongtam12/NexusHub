@@ -16,6 +16,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import iuh.fit.knowledgeservice.service.media.ContentVersionMediaService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -51,6 +52,8 @@ class KnowledgeContentTranslationTest {
 
     @MockitoBean
     private MediaMirrorService mediaMirrorService;
+    @MockitoBean
+    private ContentVersionMediaService versionMediaService;
 
     private ContentResponse createContent(String title, String folderId) {
         return contentService.createContent(TENANT, "author-1", CreateContentRequest.builder()

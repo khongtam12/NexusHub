@@ -21,6 +21,7 @@ import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import iuh.fit.knowledgeservice.service.media.ContentVersionMediaService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import java.time.LocalDateTime;
@@ -60,6 +61,8 @@ class ContentChildrenLinkTest {
     private MediaUploader uploader;
     @MockitoBean
     private StorageServiceClient storageServiceClient;
+    @MockitoBean
+    private ContentVersionMediaService versionMediaService;
 
     private ContentResponse createContent(String title) {
         return contentService.createContent(TENANT, "user-1", CreateContentRequest.builder()
