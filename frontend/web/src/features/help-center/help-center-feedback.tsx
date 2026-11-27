@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { knowledgePublicService } from "@/services/knowledge-public.service";
+import { useAuthStore } from "@/stores/auth-store";
 
 const VISITOR_KEY = "nh.helpCenter.visitorId";
 const voteKey = (contentId: string) => `nh.helpCenter.vote.${contentId}`;
@@ -44,7 +45,7 @@ function saveVote(contentId: string, vote: Vote) {
 
 export function useRecordHelpCenterView(tenantId: string, contentId: string, enabled: boolean) {
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || useAuthStore.getState().isAuthenticated) return;
     const key = `nh.helpCenter.viewed.${contentId}`;
     try {
       if (window.sessionStorage.getItem(key)) return;
