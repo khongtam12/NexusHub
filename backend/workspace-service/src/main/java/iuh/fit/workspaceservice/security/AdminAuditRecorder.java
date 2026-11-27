@@ -18,6 +18,11 @@ public class AdminAuditRecorder {
 
     public void record(AdminActor actor, TenantAdminAction action, String targetId,
             String valueBefore, String valueAfter, String reason) {
+        record(actor, action, "TENANT", targetId, valueBefore, valueAfter, reason);
+    }
+
+    public void record(AdminActor actor, TenantAdminAction action, String targetType, String targetId,
+            String valueBefore, String valueAfter, String reason) {
         HttpServletRequest request = currentRequest();
         try {
             auditClient.recordAuditLog(new AuditLogRequest(
@@ -25,7 +30,7 @@ public class AdminAuditRecorder {
                     actor.email(),
                     actor.systemRole(),
                     action,
-                    "TENANT",
+                    targetType,
                     targetId,
                     valueBefore,
                     valueAfter,
@@ -35,7 +40,7 @@ public class AdminAuditRecorder {
                     request == null ? null : truncate(request.getHeader("User-Agent"))));
         } catch (Exception e) {
             throw new IllegalStateException(
-                    "Ghi audit log thất bại, huỷ toàn bộ thao tác trên tenant " + targetId + ": " + e.getMessage(), e);
+                    "Ghi audit log thất bại, huỷ toàn bộ thao tác trên " + targetType + " " + targetId + ": " + e.getMessage(), e);
         }
     }
 

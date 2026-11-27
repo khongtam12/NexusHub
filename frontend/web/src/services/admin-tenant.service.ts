@@ -17,6 +17,9 @@ export interface AdminTenantResponse {
   appId: string;
   status: TenantStatus;
   activeMode: TenantMode;
+  planCode: string | null;
+  planName: string | null;
+  subscriptionStatus: string | null;
   maxAgents: number | null;
   maxChannels: number | null;
   maxKbSizeMb: number | null;
@@ -85,6 +88,47 @@ export interface AdminTenantDiagnosticsResponse {
   mailboxesUnavailable: boolean;
 }
 
+export type DiagnosticsConnectionType = "CHANNEL" | "MAILBOX";
+
+export interface AdminGlobalDiagnosticsItem {
+  id: string;
+  tenantId: string;
+  tenantName: string;
+  type: DiagnosticsConnectionType;
+  name: string;
+  provider: string;
+  status: string;
+  hasIssue: boolean;
+  issueSeverity: "ERROR" | "WARNING" | null;
+  issueMessage: string | null;
+  issueAt: string | null;
+}
+
+export interface AdminGlobalDiagnosticsResponse {
+  items: AdminGlobalDiagnosticsItem[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  totalConnections: number;
+  issueCount: number;
+  totalChannels: number;
+  activeChannels: number;
+  totalMailboxes: number;
+  connectedMailboxes: number;
+  partialFailures: number;
+  availableProviders: string[];
+}
+
+export interface ListGlobalDiagnosticsParams {
+  query?: string;
+  type?: DiagnosticsConnectionType;
+  provider?: string;
+  issuesOnly?: boolean;
+  page?: number;
+  size?: number;
+}
+
 export interface ListAdminTenantsParams {
   query?: string;
   status?: TenantStatus;
@@ -94,6 +138,11 @@ export interface ListAdminTenantsParams {
 
 export interface ChangeTenantStatusRequest {
   status: TenantStatus;
+  reason: string;
+}
+
+export interface UpdateTenantQuotaRequest {
+  activeMode: TenantMode;
   reason: string;
 }
 
@@ -141,12 +190,40 @@ class AdminTenantService {
     return response.data.data;
   }
 
+  async getGlobalDiagnostics(
+    params: ListGlobalDiagnosticsParams = {}
+  ): Promise<AdminGlobalDiagnosticsResponse> {
+    const qs = toQueryString({
+      query: params.query,
+      type: params.type,
+      provider: params.provider,
+      issuesOnly: params.issuesOnly ? "true" : undefined,
+      page: params.page,
+      size: params.size,
+    });
+    const response = await apiClient.get<AdminApiResponse<AdminGlobalDiagnosticsResponse>>(
+      `/admin/diagnostics${qs}`
+    );
+    return response.data.data;
+  }
+
   async changeStatus(
     tenantId: string,
     payload: ChangeTenantStatusRequest
   ): Promise<AdminTenantResponse> {
     const response = await apiClient.patch<AdminApiResponse<AdminTenantResponse>>(
       `/admin/tenants/${tenantId}/status`,
+      payload
+    );
+    return response.data.data;
+  }
+
+  async updateQuota(
+    tenantId: string,
+    payload: UpdateTenantQuotaRequest
+  ): Promise<AdminTenantResponse> {
+    const response = await apiClient.patch<AdminApiResponse<AdminTenantResponse>>(
+      `/admin/tenants/${tenantId}/quota`,
       payload
     );
     return response.data.data;

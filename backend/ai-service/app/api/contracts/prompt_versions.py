@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
@@ -39,7 +40,6 @@ class ReplacePromptGuidanceRequest(PromptGuidanceRequest):
 class PromptVersionResponse(BaseModel):
     id: UUID
     tenant_id: UUID
-    bot_version_id: UUID
     version: int
     status: PromptVersionStatus
     persona: str
@@ -54,4 +54,33 @@ class PromptVersionResponse(BaseModel):
     rollback_of: UUID | None = None
     revision_of: UUID | None = None
     superseded_by: UUID | None = None
+
+
+class PromptValidationIssueResponse(BaseModel):
+    code: str
+    level: Literal["ERROR", "WARNING", "INFO"]
+    message: str
+    suggestion: str | None = None
+
+
+class PromptValidationResponse(BaseModel):
+    valid: bool
+    estimated_tokens: int
+    max_business_tokens: int
+    utilization_percent: float
+    will_truncate: bool
+    retained_estimated_tokens: int
+    issues: list[PromptValidationIssueResponse] = Field(default_factory=list)
+
+
+class PromptReleaseEvidenceResponse(BaseModel):
+    prompt_version_id: UUID
+    ready: bool
+    latest_run_id: UUID | None = None
+    last_run_at: datetime | None = None
+    last_run_total: int = 0
+    last_run_passed: int = 0
+    baseline_id: UUID | None = None
+    snapshot_changes: list[str] = Field(default_factory=list)
+    violations: list[str] = Field(default_factory=list)
 

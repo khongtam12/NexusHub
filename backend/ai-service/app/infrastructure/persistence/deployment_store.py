@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from pymongo import AsyncMongoClient
+from pymongo import ASCENDING, AsyncMongoClient, DESCENDING
 
 from app.config.settings import settings
 from app.domain.channels import ChannelType
@@ -38,34 +38,43 @@ def _model(document: dict) -> DeploymentSettings:
     return DeploymentSettings.model_validate(value)
 
 
+async def ensure_indexes() -> None:
+    await _collection.create_index(
+        [("tenant_id", ASCENDING), ("updated_at", DESCENDING)]
+    )
+    await _audit_collection.create_index(
+        [("tenant_id", ASCENDING), ("created_at", DESCENDING)]
+    )
+
+
 async def close() -> None:
     await _client.close()
 
 
-async def get(tenant_id: UUID, bot_version_id: UUID) -> DeploymentSettings:
+async def get(tenant_id: UUID, bot_version_id: UUID | None = None) -> DeploymentSettings:
     document = await _collection.find_one(
-        {"tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id)}
+        {"tenant_id": str(tenant_id)},
+        sort=[("updated_at", DESCENDING)],
     )
     if document:
         return _model(document)
     # Fail-safe default: an unconfigured tenant must never answer customers.
-    return DeploymentSettings(tenant_id=tenant_id, bot_version_id=bot_version_id)
+    return DeploymentSettings(tenant_id=tenant_id)
 
 
 async def update(
     tenant_id: UUID,
-    bot_version_id: UUID,
+    bot_version_id: UUID | None,
     mode: DeploymentMode,
     channel_type_modes: dict[ChannelType, DeploymentMode],
     channel_modes: dict[str, DeploymentMode],
     actor: str,
     reason: str | None,
 ) -> DeploymentSettings:
-    previous = await get(tenant_id, bot_version_id)
+    previous = await get(tenant_id)
     now = _now()
     record = DeploymentSettings(
         tenant_id=tenant_id,
-        bot_version_id=bot_version_id,
         mode=mode,
         channel_type_modes=channel_type_modes,
         channel_modes=channel_modes,
@@ -75,7 +84,7 @@ async def update(
     )
     serialized = record.model_dump(mode="json")
     await _collection.replace_one(
-        {"tenant_id": str(tenant_id), "bot_version_id": str(bot_version_id)},
+        {"tenant_id": str(tenant_id)},
         serialized,
         upsert=True,
     )
@@ -83,7 +92,6 @@ async def update(
         {
             "id": str(uuid4()),
             "tenant_id": str(tenant_id),
-            "bot_version_id": str(bot_version_id),
             "previous": previous.model_dump(mode="json"),
             "current": serialized,
             "actor": actor,

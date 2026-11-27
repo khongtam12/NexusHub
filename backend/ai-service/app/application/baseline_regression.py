@@ -94,13 +94,13 @@ def compare(run: GoldenSuiteRun, baseline: GoldenSuiteBaseline) -> GoldenSuiteRe
 
 
 async def compare_with_active_baseline(run: GoldenSuiteRun) -> GoldenSuiteRegression | None:
-    baseline = await test_lab_store.get_suite_baseline(run.tenant_id, run.bot_version_id)
+    baseline = await test_lab_store.get_suite_baseline(run.tenant_id, None)
     return compare(run, baseline) if baseline else None
 
 
 async def approve(
     tenant_id: UUID,
-    bot_version_id: UUID,
+    bot_version_id: UUID | None,
     run_id: UUID,
     actor: str,
     tolerance: GoldenSuiteTolerance,
@@ -125,7 +125,6 @@ async def approve(
     baseline = GoldenSuiteBaseline(
         id=uuid4(),
         tenant_id=tenant_id,
-        bot_version_id=bot_version_id,
         run_id=run.id,
         case_ids=release_case_ids,
         snapshot=run.snapshot,

@@ -75,11 +75,11 @@ const attachmentPreviewText = (attachments?: Attachment[]) => {
   if (!attachments || attachments.length === 0) return "";
   if (attachments.length === 1) {
     return isImageAttachment(attachments[0])
-      ? "\u1EA2nh \u0111\u00EDnh k\u00E8m"
-      : displayAttachmentName(attachments[0]) || "T\u1EC7p \u0111\u00EDnh k\u00E8m";
+      ? "Image attachment"
+      : displayAttachmentName(attachments[0]) || "Attachment";
   }
   const allImages = attachments.every(isImageAttachment);
-  return allImages ? `${attachments.length} \u1EA3nh \u0111\u00EDnh k\u00E8m` : `${attachments.length} t\u1EC7p \u0111\u00EDnh k\u00E8m`;
+  return allImages ? `${attachments.length} image attachments` : `${attachments.length} attachments`;
 };
 
 export function MessageBubble({
@@ -117,6 +117,7 @@ export function MessageBubble({
     (message.content?.trim() && !(hasAttachments && isAttachmentPlaceholder(message.content)))
   );
   const isLongMessage = plainText.length > 600;
+  const isHtmlEmail = Boolean(message.content_html?.trim());
   const payloadSubject =
     typeof message.payload?.subject === "string" ? message.payload.subject.trim() : "";
   const shouldShowEmailSubject = message.message_type === "EMAIL" && Boolean(payloadSubject);
@@ -211,19 +212,21 @@ export function MessageBubble({
 
       <div
         className={[
-          "group relative flex flex-col max-w-[65%] rounded-2xl shadow-lg transition-all duration-300",
-          showSenderHeader ? "p-4" : "px-4 py-3",
+          "group relative flex flex-col min-w-0 rounded-2xl shadow-sm transition-all duration-200",
+          isHtmlEmail ? "max-w-[min(85%,680px)]" : "max-w-[min(76%,560px)]",
+          showSenderHeader ? "px-4 py-3.5" : "px-4 py-2.5",
           isHighlighted
-            ? "ring-2 text-white scale-[1.03] z-20"
+            ? "ring-2 ring-blue-400 text-white scale-[1.02] z-20"
             : isInternal
-              ? "bg-amber-950/40 border border-amber-500/30 text-amber-100 rounded-br-xs"
+              ? "bg-amber-950/35 border border-amber-500/30 text-amber-100 rounded-br-sm"
               : isCustomer
-                ? "bg-[#1c2230] border border-white/5 text-slate-100 rounded-bl-xs"
+                ? "bg-[#1E2534] border border-white/[0.07] text-slate-100 rounded-bl-sm"
                 : isBot
-                  ? "bg-gradient-to-br from-indigo-950/90 to-slate-900 border border-indigo-500/30 text-indigo-100 rounded-bl-xs"
-                  : "bg-gradient-to-r from-sky-600 to-blue-600 text-white rounded-br-xs",
+                  ? "bg-[#1A1F36] border border-indigo-400/25 text-indigo-50 rounded-br-sm"
+                  : "bg-blue-600/90 border border-blue-400/25 text-white rounded-br-sm",
         ].join(" ")}
       >
+        {(onToggleReaction || onReplyMessage) && (
         <div className="absolute -top-3.5 right-3 hidden group-hover:flex items-center gap-1 bg-[#202028] border border-white/15 p-1 rounded-full shadow-2xl z-20 animate-in fade-in duration-150">
           {onToggleReaction &&
             QUICK_EMOJIS.map((emoji) => (
@@ -247,6 +250,7 @@ export function MessageBubble({
             </button>
           )}
         </div>
+        )}
 
         {showSenderHeader && (
           <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/5 mb-2">
@@ -266,13 +270,13 @@ export function MessageBubble({
                         : "bg-white/20 text-white border border-white/20",
                 ].join(" ")}
               >
-                {isInternal ? "INTERNAL NOTE" : isCustomer ? "CUSTOMER" : isBot ? "AI BOT" : "AGENT"}
+                {isInternal ? "🔒 INTERNAL NOTE" : isCustomer ? "CUSTOMER" : isBot ? "AI BOT" : "AGENT"}
               </span>
             </div>
           </div>
         )}
 
-        {isInternal && (
+        {isInternal && !showSenderHeader && (
           <div className="mb-1 flex items-center gap-1 text-[10px] font-bold text-amber-300">
             <span>&#128274;</span>
             <span>INTERNAL NOTE</span>
@@ -347,9 +351,9 @@ export function MessageBubble({
               <div className="absolute bottom-1 left-0 right-0 flex items-center justify-center z-10">
                 <button
                   onClick={() => setIsExpanded(true)}
-                  className="px-3 py-1 text-[11px] font-bold text-sky-300 bg-[#121620]/90 hover:bg-sky-500 hover:text-white rounded-full shadow-lg border border-sky-400/40 backdrop-blur-sm transition cursor-pointer active:scale-95 flex items-center gap-1"
+                  className="px-3 py-1 text-[11px] font-semibold text-blue-200 bg-[#11151E]/95 hover:bg-blue-600 hover:text-white rounded-full shadow-lg border border-blue-400/35 backdrop-blur-sm transition cursor-pointer active:scale-95 flex items-center gap-1"
                 >
-                  <span>Xem th&#234;m</span>
+                  <span>Show more</span>
                 </button>
               </div>
             )}
@@ -391,7 +395,7 @@ export function MessageBubble({
                 <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 hidden group-hover/badge:flex flex-col gap-1.5 bg-[#181820] text-white border border-white/15 p-2.5 rounded-xl shadow-2xl z-30 min-w-[140px] max-w-[200px] animate-in fade-in duration-150 pointer-events-none">
                   <div className="flex items-center gap-1.5 pb-1 border-b border-white/10 text-[10px] font-bold text-slate-300">
                     <span>{g.emoji}</span>
-                    <span>{g.count} ng&#432;&#7901;i &#273;&#227; th&#7843; c&#7843;m x&#250;c:</span>
+                    <span>{g.count} reacted:</span>
                   </div>
                   <div className="flex flex-col gap-1.5 max-h-36 overflow-y-auto pr-1">
                     {g.users.map((u, i) => (

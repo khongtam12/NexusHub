@@ -1,4 +1,5 @@
 import { CardChannel } from "../components/conversation-list";
+import type { ChannelViewKey } from "@/services/conversation.service";
 
 export type { CardChannel };
 
@@ -18,6 +19,7 @@ export type InboxPresetCategoryId =
   | "phone"
   | "all_conversations"
   | "sla_warning"
+  | "tickets"
   | "resolved"
   | "spam";
 
@@ -42,4 +44,10 @@ export type InboxCategoryInfo = {
   isResolved: boolean;
   isSpam: boolean;
   isAll: boolean;
+  isSlaWarning: boolean;
+  isTickets: boolean;
+  channelView: ChannelViewKey | null;
+  isNeedsInput: boolean;
+  isEscalated: boolean;
+  isComingSoon: boolean;
 };

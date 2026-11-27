@@ -92,6 +92,13 @@ public class SourceContentUpserter {
             return PageOutcome.SKIPPED_UNCHANGED;
         }
 
+        if (content.getStatus() == ContentStatus.ARCHIVED) {
+            if (backfilled) {
+                contentRepository.save(content);
+            }
+            return PageOutcome.SKIPPED_ALREADY_PUBLISHED;
+        }
+
         if (content.getStatus() != ContentStatus.DRAFT) {
             if (source.isAutoPublish()) {
                 content.setExternalHash(hash);

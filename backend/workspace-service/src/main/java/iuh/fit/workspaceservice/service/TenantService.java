@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -29,6 +30,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import iuh.fit.workspaceservice.service.billing.SubscriptionService;
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -40,6 +42,7 @@ public class TenantService {
     private final TenantMapper tenantMapper;
     private final TenantCacheEvictor cacheEvictor;
     private final BrandService brandService;
+    private final ObjectProvider<SubscriptionService> subscriptionServiceProvider;
     private static final String REDIS_CONFIG_PREFIX = TenantCacheKeys.CONFIG_PREFIX;
 
     public WorkspaceConfigDto getWorkspaceSettings(String tenantId) {
@@ -172,9 +175,10 @@ private void cacheConfig(String cacheKey, WorkspaceConfigDto dto) {
         tenantEntity.setAppId(generateAppId());
         tenantEntity.setStatus(TenantStatus.ACTIVE);
         tenantEntity.setActiveMode(TenantMode.RAG_MODE);
-        tenantEntity.setMaxAgents(tenant.getMaxAgents() == null ? 5 : tenant.getMaxAgents());
-        tenantEntity.setMaxChannels(10);
-        tenantEntity.setMaxKbSizeMb(1024);
+        // Public onboarding input is a recommendation only; subscription entitlements own quotas.
+        tenantEntity.setCompanySizeBand(tenant.getCompanySizeBand());
+        tenantEntity.setExpectedAgents(tenant.getExpectedAgents() != null
+                ? tenant.getExpectedAgents() : tenant.getMaxAgents());
 
         Tenant savedTenant = tenantRepository.save(tenantEntity);
 
@@ -190,6 +194,10 @@ private void cacheConfig(String cacheKey, WorkspaceConfigDto dto) {
         }
 
         brandService.createDefaultBrand(savedTenant);
+        SubscriptionService subscriptionService = subscriptionServiceProvider.getIfAvailable();
+        if (subscriptionService != null) {
+            subscriptionService.startDefaultTrial(savedTenant);
+        }
         return savedTenant;
     }
 

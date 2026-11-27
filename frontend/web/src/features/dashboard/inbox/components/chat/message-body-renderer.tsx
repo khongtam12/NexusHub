@@ -72,14 +72,14 @@ export function MessageBodyRenderer({ message }: MessageBodyRendererProps) {
 
     return (
       <div
-        className="prose prose-slate max-w-none text-sm leading-relaxed bg-white text-slate-900 p-3.5 rounded-xl border border-slate-200/80 overflow-x-auto email-message-body [&_img]:max-w-full [&_img]:h-auto [&_table]:max-w-full"
+        className="prose prose-slate max-w-none text-[13px] leading-relaxed bg-[#F8FAFC] text-slate-900 p-4 rounded-xl border border-white/15 shadow-sm overflow-x-auto email-message-body [&_img]:max-w-full [&_img]:h-auto [&_table]:max-w-full"
         dangerouslySetInnerHTML={{ __html: htmlWithBlankTargets }}
       />
     );
   }
 
   return (
-    <div className="text-xs leading-relaxed whitespace-pre-wrap break-words font-normal">
+    <div className="text-[13px] leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] font-normal">
       <Linkify options={plainTextLinkOptions}>{contentText || ""}</Linkify>
     </div>
   );

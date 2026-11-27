@@ -22,6 +22,11 @@ public class SourceResponse {
     private SourceSyncStatus syncStatus;
     private LocalDateTime lastSyncedAt;
     private String lastError;
+    public String getLastError() {
+        return lastError == null || lastError.isBlank() ? null
+                : "The source could not be synchronized. Please try again or contact support.";
+    }
+    private String publicErrorCode;
     private LocalDateTime createdAt;
     private String folderId;
     private String lastContentId;

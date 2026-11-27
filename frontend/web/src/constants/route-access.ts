@@ -1,4 +1,5 @@
 import { PERMISSIONS, type PermissionKey } from "@/constants/permission-keys";
+import { SETTINGS_ROUTE_PERMISSIONS } from "@/features/dashboard/settings/settings-nav";
 
 /**
  * Bảng khai báo route -> quyền yêu cầu (nguồn duy nhất cho FE).
@@ -15,7 +16,8 @@ export interface RouteRule {
 export const ROUTE_RULES: RouteRule[] = [
   { prefix: "/dashboard/settings/teammates", anyOf: [PERMISSIONS.settings.teammates] },
   { prefix: "/dashboard/settings/billing", anyOf: [PERMISSIONS.settings.billing] },
-  { prefix: "/dashboard/settings", anyOf: [PERMISSIONS.settings.general] },
+  // Vào được trang Settings nếu mở được ít nhất một tab; từng tab được chặn tiếp bởi SettingsTabGuard.
+  { prefix: "/dashboard/settings", anyOf: SETTINGS_ROUTE_PERMISSIONS },
   { prefix: "/dashboard/ai-agent", anyOf: [PERMISSIONS.automation.viewSettings] },
   {
     prefix: "/dashboard/knowledge",
@@ -47,6 +49,8 @@ export const ROUTE_RULES: RouteRule[] = [
     prefix: "/dashboard/inbox",
     anyOf: [
       PERMISSIONS.inbox.viewAssigned,
+      PERMISSIONS.inbox.viewMentions,
+      PERMISSIONS.inbox.viewAll,
       PERMISSIONS.inbox.viewTeams,
       PERMISSIONS.inbox.viewQueue,
       PERMISSIONS.inbox.viewManagement,

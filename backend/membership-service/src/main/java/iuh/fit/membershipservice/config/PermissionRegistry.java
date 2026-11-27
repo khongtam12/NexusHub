@@ -21,8 +21,7 @@ public class PermissionRegistry {
                 .controlType("BOOLEAN")
                 .options(List.of(
                     new OptionDto("OFF", "Off"),
-                    new OptionDto("INCLUDED_USAGE", "Included usage"),
-                    new OptionDto("UNLIMITED_USAGE", "Unlimited usage • +$35/mo Free during trial")
+                    new OptionDto("UNLIMITED_USAGE", "Unlimited usage")
                 ))
                 .build(),
 
@@ -36,9 +35,8 @@ public class PermissionRegistry {
                 .options(List.of(
                     new OptionDto("ALL_CONVERSATIONS", "All conversations"),
                     new OptionDto("ASSIGNED_TO_THEM_ONLY", "Conversations assigned to them only"),
-                    new OptionDto("ASSIGNED_TO_THEIR_TEAMS_ONLY", "Conversations assigned to their teams only"),
-                    new OptionDto("ALL_EXCEPT_ASSIGNED_TO", "All conversations except assigned to"),
-                    new OptionDto("MENTIONS_OR_URL_ONLY", "Conversations accessed via @ mentions or URL links only")
+                    new OptionDto("ASSIGNED_TO_THEIR_TEAMS_ONLY", "Their teams + directly assigned"),
+                    new OptionDto("MENTIONS_OR_URL_ONLY", "Mentioned conversations only")
                 ))
                 .build(),
 
@@ -56,7 +54,7 @@ public class PermissionRegistry {
                     PermissionItemDto.builder().key("settings:profile_others").label("Can edit other teammates' profiles").indented(false).liteAllowed(false).build(),
                     PermissionItemDto.builder().key("settings:teams").label("Can manage teams").indented(false).liteAllowed(false).build(),
                     PermissionItemDto.builder().key("settings:status").label("Can change status").indented(false).liteAllowed(true).build(),
-                    PermissionItemDto.builder().key("settings:messenger").label("Can manage Messenger settings").indented(false).liteAllowed(false).build(),
+                    PermissionItemDto.builder().key("settings:messenger").label("Can manage Channels (Web Widget, Facebook, Telegram, Email)").indented(false).liteAllowed(false).build(),
                     PermissionItemDto.builder().key("settings:billing").label("Can manage Billing settings").indented(false).liteAllowed(false).build(),
                     PermissionItemDto.builder().key("settings:usage_alerts").label("Can manage usage alerts").indented(false).liteAllowed(false).build(),
                     PermissionItemDto.builder().key("settings:hard_limits").label("Can manage hard limits").indented(false).liteAllowed(false).build(),
@@ -125,8 +123,8 @@ public class PermissionRegistry {
                 .icon("zap")
                 .controlType("CHECKBOX_LIST")
                 .permissions(List.of(
-                    new PermissionItemDto("automation:view_settings", "Can view Fin and Automation settings", null, false),
-                    new PermissionItemDto("automation:manage_agent", "Can edit Fin prompts, policies, handoff and tests", null, false),
+                    new PermissionItemDto("automation:view_settings", "Can view Fin AI, Automation settings, and API/MCP tools", null, false),
+                    new PermissionItemDto("automation:manage_agent", "Can edit Fin prompts, policies, handoff, tests, and API/MCP tools", null, false),
                     new PermissionItemDto("automation:release_agent", "Can release, disable or roll back Fin AI", null, false),
                     new PermissionItemDto("automation:view_quality", "Can inspect Fin AI quality and response traces", null, false),
                     new PermissionItemDto("automation:manage_workflows", "Can manage Automation settings and inbound Workflows", null, false),
@@ -172,46 +170,28 @@ public class PermissionRegistry {
                 .icon("inbox")
                 .controlType("CHECKBOX_LIST")
                 .permissions(List.of(
-                        // Trong danh mục Conversations của module inbox:
-                        new PermissionItemDto("inbox:view_service_queue", "Can view Service Queue (Unassigned, Pending...)", "Conversations", false),
-                        new PermissionItemDto("inbox:view_management", "Can view Management dashboard (All conversations, SLA Warning...)", "Conversations", false),
-                        new PermissionItemDto("inbox:view_team_inboxes", "Can view Team Inboxes", "Conversations", false),
-                        new PermissionItemDto("inbox:view_assigned_to_me", "Can view Assigned to me conversations", "Conversations", false),
                         // Category: Conversations
-                    new PermissionItemDto("inbox:create_conv", "Can create conversations", "Conversations", false),
-                    new PermissionItemDto("inbox:reply_conversations", "Can reply to customer conversations", "Conversations", false),
-                    new PermissionItemDto("inbox:reassign_ownership", "Can reassign conversations and edit lead or user ownership", "Conversations", false),
-                    new PermissionItemDto("inbox:reassign_away", "Can reassign conversations when going away", "Conversations", false),
-                    new PermissionItemDto("inbox:manage_participants", "Can manage conversation participants", "Conversations", false),
-                    new PermissionItemDto("inbox:merge_conv", "Can merge conversations", "Conversations", false),
-                    new PermissionItemDto("inbox:undo_send_delay", "Can enable undo send delay", "Conversations", false),
-                    new PermissionItemDto("inbox:delete_replies", "Can delete replies from a conversation", "Conversations", false),
-                    new PermissionItemDto("inbox:delete_notes", "Can delete notes from a conversation", "Conversations", false),
-                    new PermissionItemDto("inbox:remove_sla", "Can remove SLA from conversations", "Conversations", false),
-                    new PermissionItemDto("inbox:export_transcripts", "Can export conversation transcripts", "Conversations", false),
-                    new PermissionItemDto("inbox:change_ticket_type", "Can change ticket type", "Conversations", false),
-                    new PermissionItemDto("inbox:edit_notes", "Can edit notes", "Conversations", false),
+                        new PermissionItemDto("inbox:view_service_queue", "Can view Service Queue (Unassigned, Needs input, Escalated, Tickets)", "Conversations", false),
+                        new PermissionItemDto("inbox:view_management", "Can view Management dashboard (SLA Warning, Resolved & Archived, Spam & Trash)", "Conversations", false),
+                        new PermissionItemDto("inbox:view_team_inboxes", "Show Team Inboxes in sidebar", "Conversations", false),
+                        new PermissionItemDto("inbox:reply_conversations", "Can reply to customer conversations", "Conversations", false),
+                        new PermissionItemDto("inbox:reassign_ownership", "Can reassign conversations and edit lead or user ownership", "Conversations", false),
+                        new PermissionItemDto("inbox:remove_sla", "Can remove SLA from conversations", "Conversations", false),
+                        new PermissionItemDto("inbox:change_ticket_type", "Can change ticket type", "Conversations", false),
+                        new PermissionItemDto("inbox:delete_tickets", "Can delete tickets", "Conversations", false),
+                        new PermissionItemDto("inbox:edit_notes", "Can add and edit customer notes", "Conversations", false),
 
-                    // Category: Views
-                    new PermissionItemDto("inbox:manage_views", "Can manage Views", "Views", false),
+                        // Category: Workload Management
+                        new PermissionItemDto("inbox:workload_manage", "Can manage Balanced assignment and Workload management", "Workload Management", false),
+                        new PermissionItemDto("inbox:round_robin", "Can manage Round Robin assignment", "Workload Management", false),
+                        new PermissionItemDto("inbox:manage_rules", "Can manage Email Auto-reply Rules & Templates", "Workload Management", false),
 
-                    // Category: Workload Management
-                    new PermissionItemDto("inbox:workload_manage", "Can manage Balanced assignment and Workload management", "Workload Management", false),
-                    new PermissionItemDto("inbox:round_robin", "Can manage Round Robin assignment", "Workload Management", false),
-                    new PermissionItemDto("inbox:teammate_presence", "Can manage teammate presence", "Workload Management", false),
-                    new PermissionItemDto("inbox:manage_rules", "Can manage Rules", "Workload Management", false),
-                    new PermissionItemDto("inbox:auto_away", "Can manage Auto Away mode", "Workload Management", false),
-
-                    // Category: Phone
-                    new PermissionItemDto("inbox:listen_calls", "Can listen on calls", "Phone", false),
-                    new PermissionItemDto("inbox:delete_recordings", "Can delete call recordings", "Phone", false),
-
-                    // Category: Macros
-                    new PermissionItemDto("inbox:manage_shared_macros", "Can manage shared Macros", "Macros", false),
-                    new PermissionItemDto("inbox:create_macros", "Can create Macros", "Macros", true), // Child Indent
-                    new PermissionItemDto("inbox:edit_macros", "Can edit Macros", "Macros", true),   // Child Indent
-                    new PermissionItemDto("inbox:delete_macros", "Can delete Macros", "Macros", true), // Child Indent
-                    new PermissionItemDto("inbox:personal_macros", "Can use personal macros", "Macros", false)
+                        // Category: Macros
+                        new PermissionItemDto("inbox:manage_shared_macros", "Can manage shared Macros", "Macros", false),
+                        new PermissionItemDto("inbox:create_macros", "Can create Macros", "Macros", true), // Child Indent
+                        new PermissionItemDto("inbox:edit_macros", "Can edit Macros", "Macros", true),   // Child Indent
+                        new PermissionItemDto("inbox:delete_macros", "Can delete Macros", "Macros", true), // Child Indent
+                        new PermissionItemDto("inbox:personal_macros", "Can use personal macros", "Macros", false)
                 ))
                 .build(),
 

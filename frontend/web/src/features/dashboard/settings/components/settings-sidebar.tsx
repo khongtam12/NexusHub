@@ -3,34 +3,40 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { usePermissions } from "@/hooks/use-permissions";
+import {
+  DEFAULT_SETTINGS_TAB,
+  SETTINGS_NAV_GROUPS,
+  visibleSettingsNav,
+  type SettingsNavGroup,
+} from "../settings-nav";
 import { SettingsIcon } from "./ui/settings-icon";
+import { useSetupChecklist } from "../../home/use-setup-checklist";
+import { LockKeyhole } from "lucide-react";
+import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
+import { SETTINGS_TAB_FEATURES } from "@/constants/plan-features";
 
-interface SidebarItem {
-  id: string;
-  name: string;
-  tabKey: string;
-  icon?: string;
-}
-
-interface SidebarGroup {
-  name: string;
-  iconName?: string;
-  items?: SidebarItem[];
+function ComingSoonBadge() {
+  return (
+    <span className="ml-auto shrink-0 rounded-md border border-orange-500/20 bg-orange-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-orange-400">
+      Coming soon
+    </span>
+  );
 }
 
 export function SettingsSidebar() {
   const searchParams = useSearchParams();
-  const activeTab = searchParams.get("tab") || "general";
+  const activeTab = searchParams.get("tab") || DEFAULT_SETTINGS_TAB;
+  const { canAny, isLoading } = usePermissions();
+  const plan = useSubscriptionEntitlements();
 
-  // Accordion open/close states
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
-    Workspace: true,
-    Subscription: false,
-    Channels: false,
-    Inbox: false,
-    "AI & Automation": false,
-    Integrations: false,
-    Data: false,
+  // Chỉ hiện tab người dùng mở được (chờ auth khởi tạo thì hiện đủ, giống dashboard sidebar).
+  const groups: SettingsNavGroup[] = isLoading ? SETTINGS_NAV_GROUPS : visibleSettingsNav(canAny);
+
+  // Accordion: mở sẵn nhóm Workspace và nhóm chứa tab đang chọn.
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
+    const activeGroup = SETTINGS_NAV_GROUPS.find((g) => g.items?.some((item) => item.tabKey === activeTab));
+    return { Workspace: true, ...(activeGroup ? { [activeGroup.name]: true } : {}) };
   });
 
   const toggleGroup = (groupName: string) => {
@@ -40,74 +46,9 @@ export function SettingsSidebar() {
     }));
   };
 
-  // State for setup checklist card at the bottom
   const [setupExpanded, setSetupExpanded] = useState(false);
-  const [setupSteps, setSetupSteps] = useState([
-    { id: "step1", text: "Create your workspace", completed: true },
-    { id: "step2", text: "Invite teammate members", completed: false },
-    { id: "step3", text: "Connect inbox channel", completed: false },
-    { id: "step4", text: "Add brand details", completed: false },
-  ]);
-
-  const toggleStep = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation(); // Avoid expanding/collapsing card on checkbox click
-    setSetupSteps((prev) =>
-      prev.map((step) => (step.id === id ? { ...step, completed: !step.completed } : step))
-    );
-  };
-
-  const completedCount = setupSteps.filter((s) => s.completed).length;
-  const progressPercent = Math.round((completedCount / setupSteps.length) * 100);
-
-  const groups: SidebarGroup[] = [
-    {
-      name: "Workspace",
-      items: [
-        { id: "general", name: "General", tabKey: "general", icon: "general" },
-        { id: "teammates", name: "Teammates", tabKey: "teammates", icon: "teammates" },
-        { id: "owners", name: "Workspace owners", tabKey: "owners", icon: "owners" },
-        { id: "hours", name: "Office hours", tabKey: "hours", icon: "hours" },
-        { id: "brands", name: "Brands", tabKey: "brands", icon: "brands" },
-        { id: "security", name: "Security", tabKey: "security", icon: "security" },
-        { id: "multilingual", name: "Multilingual", tabKey: "multilingual", icon: "multilingual" },
-
-      ],
-    },
-    { name: "Subscription" },
-    {
-      name: "Channels", items: [
-        { id: "web-widget", name: "Web Widget", tabKey: "web-widget" },
-        { id: "email", name: "Email", tabKey: "email" },
-        { id: "whatsapp", name: "WhatsApp", tabKey: "whatsapp" },
-        { id: "facebook", name: "Facebook", tabKey: "facebook" },
-        { id: "instagram", name: "Instagram", tabKey: "instagram" },
-        { id: "telegram", name: "Telegram", tabKey: "telegram" },
-        { id: "viber", name: "Viber", tabKey: "viber" },
-        { id: "tiktok", name: "TikTok", tabKey: "tiktok" },
-        { id: "line", name: "Line", tabKey: "line" },
-        { id: "wechat", name: "WeChat", tabKey: "wechat" },
-      ]
-    },
-
-    {
-      name: "Inbox", items: [
-        { id: "team-inbox", name: "Team Inboxes", tabKey: "team-inbox" },
-        { id: "assignments", name: "Assignmets", tabKey: "assignments" },
-        { id: "macros", name: "Macros", tabKey: "macros" },
-        { id: "tickets", name: "Tickets", tabKey: "tickets" },
-        { id: "slas", name: "SLAs", tabKey: "slas" }
-      ]
-    },
-    { name: "AI & Automation" },
-    { name: "Integrations" },
-    {
-      name: "Data", items: [
-        { id: "tags", name: "Tags", tabKey: "tags" },
-        { id: "attributes", name: "Attributes", tabKey: "attributes" },
-      ]
-    },
-
-  ];
+  const setup = useSetupChecklist();
+  const progressPercent = Math.round((setup.completedCount / setup.total) * 100);
 
   return (
     <div className="flex h-full w-[260px] shrink-0 flex-col border-r border-[#1e202c]/80 bg-[#0d0e12] select-none">
@@ -141,7 +82,9 @@ export function SettingsSidebar() {
                 className="flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-[14px] font-semibold  hover:bg-white/5 hover:text-white transition"
               >
                 <span>{group.name}</span>
-                <span className="">
+                {group.comingSoon && <ComingSoonBadge />}
+                {hasItems && (
+                <span className="ml-2">
                   <svg
                     viewBox="0 0 24 24"
                     fill="none"
@@ -157,6 +100,7 @@ export function SettingsSidebar() {
                     <polyline points="9 18 15 12 9 6" />
                   </svg>
                 </span>
+                )}
               </button>
 
               {/* Group Items Accordion */}
@@ -169,6 +113,10 @@ export function SettingsSidebar() {
                 >
                   {group.items?.map((item) => {
                     const isActive = activeTab === item.tabKey;
+                    const requiredFeature = SETTINGS_TAB_FEATURES[item.tabKey];
+                    const planLocked = Boolean(
+                      requiredFeature && !plan.loading && plan.entitlements && !plan.hasFeature(requiredFeature),
+                    );
                     return (
                       <Link
                         key={item.id}
@@ -186,6 +134,12 @@ export function SettingsSidebar() {
                           </span>
                         )}
                         <span>{item.name}</span>
+                        {planLocked && (
+                          <span title="Available on another plan" className="ml-auto text-violet-300">
+                            <LockKeyhole className="h-3.5 w-3.5" />
+                          </span>
+                        )}
+                        {item.comingSoon && <ComingSoonBadge />}
                       </Link>
                     );
                   })}
@@ -196,7 +150,7 @@ export function SettingsSidebar() {
         })}
       </div>
 
-      {/* Get Set Up Widget Footer */}
+      {setup.visible && setup.ready && !setup.allDone && (
       <div className="p-4 border-t border-[#1e202c]/50 bg-[#0d0e12]">
         <div
           onClick={() => setSetupExpanded((e) => !e)}
@@ -230,7 +184,7 @@ export function SettingsSidebar() {
                 />
               </svg>
               <span className="text-[10px] font-bold text-slate-300">
-                {completedCount}/{setupSteps.length}
+                {setup.completedCount}/{setup.total}
               </span>
             </div>
 
@@ -255,7 +209,7 @@ export function SettingsSidebar() {
                 </span>
               </div>
               <span className="mt-1 block truncate text-xs text-slate-400">
-                Set up channels to connect with users
+                {setup.steps.find((step) => !step.completed)?.title}
               </span>
             </div>
           </div>
@@ -268,10 +222,11 @@ export function SettingsSidebar() {
             ].join(" ")}
           >
             <div className="h-px bg-white/5 my-2" />
-            {setupSteps.map((step) => (
-              <div
+            {setup.steps.map((step) => (
+              <Link
                 key={step.id}
-                onClick={(e) => toggleStep(step.id, e)}
+                href={step.href}
+                onClick={(e) => e.stopPropagation()}
                 className="flex items-center gap-3 px-1 py-0.5 rounded hover:bg-white/5 transition"
               >
                 <div
@@ -294,13 +249,14 @@ export function SettingsSidebar() {
                     step.completed ? "text-slate-500 line-through" : "text-slate-300",
                   ].join(" ")}
                 >
-                  {step.text}
+                  {step.title}
                 </span>
-              </div>
+              </Link>
             ))}
           </div>
         </div>
       </div>
+      )}
     </div>
   );
 }

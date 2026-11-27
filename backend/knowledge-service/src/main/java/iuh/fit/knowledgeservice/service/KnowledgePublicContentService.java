@@ -10,6 +10,7 @@ import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.model.KnowledgeFolder;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,11 @@ import java.util.stream.Collectors;
 @Service
 public class KnowledgePublicContentService {
     private static final String UNCATEGORIZED_KEY = "";
+    static final int MIN_QUERY_LENGTH = 2;
+    static final int MAX_QUERY_LENGTH = 100;
+    static final int MAX_SEARCH_RESULTS = 50;
+    private static final int SNIPPET_BEFORE = 60;
+    private static final int SNIPPET_AFTER = 120;
 
     private final KnowledgeContentRepository contentRepository;
     private final KnowledgeFolderRepository folderRepository;
@@ -49,6 +55,81 @@ public class KnowledgePublicContentService {
         return contents.stream()
                 .map(c -> withAuthor(mapper.toPublicContentSummaryResponse(c), c, teammates))
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<PublicContentResponse> searchPublicContent(String tenantId, String query) {
+        String term = normalizeQuery(query);
+        if (term.length() < MIN_QUERY_LENGTH) {
+            return List.of();
+        }
+        List<KnowledgeContent> contents = contentRepository.searchPublicHelpCenter(
+                tenantId, "%" + escapeLike(term) + "%", PageRequest.of(0, MAX_SEARCH_RESULTS));
+        if (contents.isEmpty()) {
+            return List.of();
+        }
+        Map<String, TeammateDirectory.Teammate> teammates = teammateDirectory.forTenant(tenantId);
+        return contents.stream()
+                .map(c -> {
+                    PublicContentResponse response = withAuthor(mapper.toPublicContentSummaryResponse(c), c, teammates);
+                    response.setSnippet(snippet(c.getBody(), term));
+                    return response;
+                })
+                .toList();
+    }
+
+    static String normalizeQuery(String query) {
+        if (query == null) {
+            return "";
+        }
+        String term = TextFold.fold(query.trim().replaceAll("\\s+", " "));
+        return term.length() > MAX_QUERY_LENGTH ? term.substring(0, MAX_QUERY_LENGTH) : term;
+    }
+
+    static String escapeLike(String term) {
+        return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    static String snippet(String markdownBody, String term) {
+        if (markdownBody == null || markdownBody.isBlank()) {
+            return null;
+        }
+        String text = markdownBody
+                .replaceAll("```[a-zA-Z0-9_-]*", " ")
+                .replaceAll("!\\[[^\\]]*]\\([^)]*\\)", " ")
+                .replaceAll("\\[([^\\]]*)]\\([^)]*\\)", "$1")
+                .replaceAll("[#*_>`|~]", " ")
+                .replaceAll("\\s+", " ")
+                .trim();
+        if (text.isEmpty()) {
+            return null;
+        }
+        int[] matched = foldedMatch(text, term);
+        int start = matched == null ? 0 : Math.max(0, matched[0] - SNIPPET_BEFORE);
+        int end = matched == null
+                ? Math.min(text.length(), SNIPPET_BEFORE + SNIPPET_AFTER)
+                : Math.min(text.length(), matched[1] + SNIPPET_AFTER);
+        return (start > 0 ? "…" : "") + text.substring(start, end).trim() + (end < text.length() ? "…" : "");
+    }
+
+    private static int[] foldedMatch(String text, String term) {
+        if (term.isEmpty()) {
+            return null;
+        }
+        StringBuilder folded = new StringBuilder(text.length());
+        List<Integer> origin = new ArrayList<>(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            String part = TextFold.foldChar(text.charAt(i));
+            for (int k = 0; k < part.length(); k++) {
+                origin.add(i);
+                folded.append(part.charAt(k));
+            }
+        }
+        int hit = folded.indexOf(term);
+        if (hit < 0) {
+            return null;
+        }
+        return new int[]{origin.get(hit), origin.get(hit + term.length() - 1) + 1};
     }
 
     @Transactional(readOnly = true)

@@ -53,18 +53,48 @@ async def test_prompt_draft_requires_admin_role():
 async def test_prompt_draft_is_persisted_for_admin(monkeypatch):
     expected = _version()
 
-    async def fake_bot_id(tenant_id):
-        return BOT
-
     async def fake_create(*args):
+        assert args[0] == TENANT
         assert args[2] == "Trợ lý cửa hàng"
         assert args[3] == "Trả lời ngắn gọn."
         return expected
 
-    monkeypatch.setattr(prompt_versions, "_bot_id", fake_bot_id)
     monkeypatch.setattr(prompt_versions.prompt_store, "create_draft", fake_create)
     response = await prompt_versions.create_prompt_draft(
         CreatePromptVersionRequest(persona="Trợ lý cửa hàng", instructions="Trả lời ngắn gọn."),
         x_tenant_id=str(TENANT), x_user_id="admin-1", x_user_role="ADMIN",
     )
     assert response == expected
+
+
+async def test_valid_prompt_can_be_published_without_test_lab_evidence(monkeypatch):
+    draft = _version()
+    published = draft.model_copy(update={
+        "status": PromptVersionStatus.PUBLISHED,
+        "published_by": "admin-1",
+        "published_at": datetime.now(timezone.utc),
+    })
+
+    async def fake_get_version(tenant_id, bot_version_id, prompt_version_id):
+        assert (tenant_id, prompt_version_id) == (TENANT, draft.id)
+        return draft
+
+    async def fake_publish(tenant_id, bot_version_id, prompt_version_id, actor):
+        assert (tenant_id, prompt_version_id, actor) == (TENANT, draft.id, "admin-1")
+        return published
+
+    async def unexpected_release_gate(*args, **kwargs):
+        raise AssertionError("Publishing response guidance must not require Golden Suite evidence")
+
+    monkeypatch.setattr(prompt_versions.prompt_store, "get_version", fake_get_version)
+    monkeypatch.setattr(prompt_versions.prompt_store, "publish", fake_publish)
+    monkeypatch.setattr(prompt_versions.evaluation_release_gate, "status", unexpected_release_gate)
+
+    response = await prompt_versions.publish_prompt_version(
+        draft.id,
+        x_tenant_id=str(TENANT),
+        x_user_id="admin-1",
+        x_user_role="ADMIN",
+    )
+
+    assert response.status == PromptVersionStatus.PUBLISHED

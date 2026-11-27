@@ -1,6 +1,6 @@
 "use client";
 
-import { RefObject } from "react";
+import { RefObject, useMemo } from "react";
 import { Message } from "@/services/message.service";
 import { ConversationDetailItem } from "@/services/conversation.service";
 import { ChatHeader } from "./ChatHeader";
@@ -9,9 +9,16 @@ import { ResolvedBanner } from "./ResolvedBanner";
 import { MessageComposer } from "./MessageComposer";
 import { ConversationComposerRouter } from "./ConversationComposerRouter";
 import { useComposer } from "./hooks/use-composer";
+import { useComposerMacros } from "@/features/dashboard/macros/hooks/use-composer-macros";
+import { useMacroValues } from "@/features/dashboard/macros/hooks/use-macro-values";
+import { useMacroLookups } from "@/features/dashboard/macros/hooks/use-macro-lookups";
+import { useMacroRunner } from "@/features/dashboard/macros/hooks/use-macro-runner";
 import type { EmailReplyTarget } from "../../utils/email-reply-target";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 
 interface ChatStreamProps {
+  onStatusChanged: (id: string, status: string) => void;
   selectedCard: string;
   selectedConvId: string;
   selectedConversation: ConversationDetailItem | null;
@@ -21,7 +28,10 @@ interface ChatStreamProps {
   hasMore?: boolean;
   replyText: string;
   onChangeReplyText: (text: string) => void;
-  onSendMessage: (files?: File[], options?: { isInternal?: boolean; mentionedAgentIds?: string[] }) => void;
+  onSendMessage: (
+    files?: File[],
+    options?: { isInternal?: boolean; mentionedAgentIds?: string[] },
+  ) => void;
   messagesEndRef: RefObject<HTMLDivElement | null>;
   scrollContainerRef?: RefObject<HTMLDivElement | null>;
   topSentinelRef?: RefObject<HTMLDivElement | null>;
@@ -46,22 +56,51 @@ interface ChatStreamProps {
   emailReplyTarget?: EmailReplyTarget | null;
   onReplyEmailMessage?: (message: Message) => void;
   onCancelEmailReply?: () => void;
+  /** Handler có sẵn của inbox, dùng để chạy action "assign" / "chuyển team inbox" của macro. */
+  onAssignAgent?: (agentId: string | null) => Promise<boolean> | boolean | void;
+  onChangeTeamInbox?: (inboxId: string) => Promise<boolean> | boolean | void;
+  isDetailsOpen?: boolean;
+  onToggleDetails?: () => void;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function resolveChannelBadge(normalizedChannel: string) {
   if (normalizedChannel === "email")
-    return { icon: "✉️", label: "Email", style: "bg-indigo-500/15 text-indigo-400 border-indigo-500/20" };
+    return {
+      icon: "✉️",
+      label: "Email",
+      style: "bg-indigo-500/15 text-indigo-400 border-indigo-500/20",
+    };
   if (normalizedChannel === "whatsapp")
-    return { icon: "📞", label: "WhatsApp", style: "bg-emerald-500/15 text-emerald-400 border-emerald-500/20" };
+    return {
+      icon: "📞",
+      label: "WhatsApp",
+      style: "bg-emerald-500/15 text-emerald-400 border-emerald-500/20",
+    };
   if (normalizedChannel === "phone" || normalizedChannel === "sms")
-    return { icon: "☎️", label: "Phone/SMS", style: "bg-rose-500/15 text-rose-400 border-rose-500/20" };
+    return {
+      icon: "☎️",
+      label: "Phone/SMS",
+      style: "bg-rose-500/15 text-rose-400 border-rose-500/20",
+    };
   if (normalizedChannel.includes("zalo"))
-    return { icon: "📱", label: "Zalo", style: "bg-blue-500/15 text-blue-400 border-blue-500/20" };
+    return {
+      icon: "📱",
+      label: "Zalo",
+      style: "bg-blue-500/15 text-blue-400 border-blue-500/20",
+    };
   if (normalizedChannel.includes("widget") || normalizedChannel.includes("web"))
-    return { icon: "🌐", label: "Web Widget", style: "bg-teal-500/15 text-teal-400 border-teal-500/20" };
-  return { icon: "💬", label: "Messenger", style: "bg-sky-500/15 text-sky-400 border-sky-500/20" };
+    return {
+      icon: "🌐",
+      label: "Web Widget",
+      style: "bg-teal-500/15 text-teal-400 border-teal-500/20",
+    };
+  return {
+    icon: "💬",
+    label: "Messenger",
+    style: "bg-sky-500/15 text-sky-400 border-sky-500/20",
+  };
 }
 
 // ── Component ──────────────────────────────────────────────────────────────────
@@ -92,7 +131,8 @@ function ChannelLockedComposer({
               Messages cannot be sent from this conversation
             </p>
             <p className="text-xs leading-5 text-amber-100/80">
-              {description} Please reactivate the channel or assign a suitable channel for this inbox.
+              {description} Please reactivate the channel or assign a suitable
+              channel for this inbox.
             </p>
           </div>
         </div>
@@ -102,6 +142,7 @@ function ChannelLockedComposer({
 }
 
 export function ChatStream({
+  onStatusChanged,
   selectedCard,
   selectedConvId,
   selectedConversation,
@@ -136,6 +177,10 @@ export function ChatStream({
   emailReplyTarget,
   onReplyEmailMessage,
   onCancelEmailReply,
+  onAssignAgent,
+  onChangeTeamInbox,
+  isDetailsOpen = true,
+  onToggleDetails,
 }: ChatStreamProps) {
   const isEmailConversation =
     selectedConversation?.channelType?.toUpperCase() === "EMAIL";
@@ -158,6 +203,37 @@ export function ChatStream({
     sendCommand,
     presenceEnabled,
   });
+  // Macros: danh sách theo team inbox của conversation và giá trị biến để chèn vào ô soạn tin.
+  const composerMacros = useComposerMacros(selectedConversation?.inboxId);
+  const macroValues = useMacroValues(selectedConversation);
+  const { describeAction } = useMacroLookups();
+  const runMacro = useMacroRunner({
+    conversationId: selectedConvId || null,
+    conversationStatus: selectedConversation?.status,
+    assignAgent: onAssignAgent,
+    changeInbox: onChangeTeamInbox,
+  });
+  const macroProps = useMemo(
+    () => ({
+      conversationId: selectedConvId || null,
+      macros: composerMacros.macros,
+      loading: composerMacros.loading,
+      values: macroValues,
+      onOpen: composerMacros.ensureFresh,
+      run: runMacro,
+      describeAction,
+    }),
+    [
+      selectedConvId,
+      composerMacros.macros,
+      composerMacros.loading,
+      composerMacros.ensureFresh,
+      macroValues,
+      runMacro,
+      describeAction,
+    ],
+  );
+
   const handleReplyMessage = (message: Message) => {
     if (selectedConversation?.channelType?.toUpperCase() === "EMAIL") {
       onReplyEmailMessage?.(message);
@@ -174,27 +250,40 @@ export function ChatStream({
     .map((id) => composer.mentionableAgents.find((a) => a.id === id))
     .filter(Boolean);
 
+  const { can } = usePermissions();
+  const canReplyConversations = can(PERMISSIONS.inbox.replyConversations);
+
   // ── Trạng thái chưa chọn conversation ──────────────────────────────────────
 
   if (!selectedConvId) {
     return (
-      <section className="flex flex-col bg-[#141822] overflow-hidden">
-        <div className="flex items-center justify-between border-b border-white/5 px-6 py-3.5 bg-[#171b26] shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
-              <span className="font-semibold text-sm capitalize">
-                No conversation selected
-              </span>
-            </div>
-          </div>
+      <section className="flex flex-col bg-[#151A24] overflow-hidden">
+        <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-2.5 bg-[#161B26] shrink-0">
+          <span className="font-medium text-xs text-slate-400">
+            No conversation selected
+          </span>
+          {onToggleDetails && (
+            <button
+              type="button"
+              onClick={onToggleDetails}
+              title={isDetailsOpen ? "Hide details sidebar" : "Show details sidebar"}
+              aria-label={isDetailsOpen ? "Hide details sidebar" : "Show details sidebar"}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-white/[0.07] hover:text-slate-100 transition cursor-pointer"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-3.5 w-3.5">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <path d="M15 4v16" />
+              </svg>
+            </button>
+          )}
         </div>
         <div className="flex flex-1 items-center justify-center px-6">
-          <div className="max-w-md px-6 py-8 text-center">
-            <h3 className="text-base font-semibold text-white">
+          <div className="max-w-xs text-center">
+            <p className="text-sm font-medium text-slate-300">
               Select a conversation
-            </h3>
-            <p className="mt-2 text-xs leading-5 text-slate-400">
-              Select a conversation from the list on the left to start reading and replying.
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Pick a conversation from the list to read and reply.
             </p>
           </div>
         </div>
@@ -205,7 +294,7 @@ export function ChatStream({
   // ── Main layout ─────────────────────────────────────────────────────────────
 
   return (
-    <section className="flex flex-col bg-[#141822] overflow-hidden">
+    <section className="flex flex-col bg-[#151A24] overflow-hidden">
       <ChatHeader
         selectedConvId={selectedConvId}
         selectedCard={selectedCard}
@@ -214,6 +303,8 @@ export function ChatStream({
         viewerAgents={viewerAgents}
         currentUserId={currentUserId}
         presenceEnabled={presenceEnabled}
+        isDetailsOpen={isDetailsOpen}
+        onToggleDetails={onToggleDetails}
       />
 
       <MessageList
@@ -229,14 +320,18 @@ export function ChatStream({
         formatTimestamp={formatTimestamp}
         highlightedMessageId={highlightedMessageId}
         currentUserId={currentUserId}
-        onToggleReaction={onToggleReaction}
+        onToggleReaction={canReplyConversations ? onToggleReaction : undefined}
         // onReplyMessage={onReplyMessage}
         onSelectQuotedMessage={onSelectQuotedMessage}
-        onReplyMessage={handleReplyMessage}
+        onReplyMessage={canReplyConversations ? handleReplyMessage : undefined}
       />
 
       {selectedConversation?.status === "RESOLVED" ? (
-        <ResolvedBanner selectedConvId={selectedConvId} />
+        <ResolvedBanner
+          key={selectedConvId}
+          selectedConvId={selectedConvId}
+          onStatusChanged={onStatusChanged}
+        />
       ) : isChannelLocked ? (
         <ChannelLockedComposer
           status={selectedConversation?.channelStatus}
@@ -255,18 +350,19 @@ export function ChatStream({
           senderId={currentUserId}
           emailChannelCanSend={selectedConversation?.emailChannelCanSend}
           emailChannelStatus={selectedConversation?.emailChannelStatus}
-          emailChannelUnavailableReason={selectedConversation?.emailChannelUnavailableReason}
+          emailChannelUnavailableReason={
+            selectedConversation?.emailChannelUnavailableReason
+          }
           emailReplyTarget={emailReplyTarget}
           onCancelEmailReply={onCancelEmailReply}
           onEmailSent={onEmailSent}
+          macro={macroProps}
         >
           <MessageComposer
             replyText={replyText}
             onChangeReplyText={onChangeReplyText}
             showEmojiPicker={composer.showEmojiPicker}
             setShowEmojiPicker={composer.setShowEmojiPicker}
-            showQuickReplies={composer.showQuickReplies}
-            setShowQuickReplies={composer.setShowQuickReplies}
             showMentionPicker={composer.showMentionPicker}
             setShowMentionPicker={composer.setShowMentionPicker}
             setMentionRange={composer.setMentionRange}
@@ -284,13 +380,13 @@ export function ChatStream({
             updateMentionState={composer.updateMentionState}
             handleMentionSelect={composer.handleMentionSelect}
             handleSelectEmoji={composer.handleSelectEmoji}
-            handleSelectQuickReply={composer.handleSelectQuickReply}
             handleSend={composer.handleSend}
             handleLocalTyping={composer.handleLocalTyping}
             replyingToMessage={replyingToMessage}
             onCancelReply={onCancelReply}
             typerAgents={typerAgents}
             presenceEnabled={presenceEnabled}
+            macro={macroProps}
           />
         </ConversationComposerRouter>
       )}

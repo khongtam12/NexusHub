@@ -1,47 +1,57 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Alert, Button, Card, Form, Input, Spin, Typography } from "antd";
-import { LockOutlined, MailOutlined } from "@ant-design/icons";
+import { Spin } from "antd";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Lock, Mail, X } from "lucide-react";
 import { CrmAntdProvider } from "@/components/providers/antd-provider";
 import { authService } from "@/services/auth.service";
 import { ApiError } from "@/services/api";
 import { getSessionNotice } from "@/lib/session-notice";
-
-const { Title, Text } = Typography;
-
-interface LoginFormValues {
-  email: string;
-  password: string;
-}
 
 function AdminLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectUrl = searchParams.get("redirect") || "/admin";
 
-  const [form] = Form.useForm<LoginFormValues>();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const sessionNotice = getSessionNotice(searchParams.get("reason"));
-  const [error, setError] = useState(sessionNotice?.tone === "error" ? sessionNotice.message : "");
-  const successNotice = sessionNotice?.tone === "success" ? sessionNotice.message : "";
 
-  const handleFinish = async (values: LoginFormValues) => {
+  const sessionNotice = getSessionNotice(searchParams.get("reason"));
+  const [error, setError] = useState(
+    sessionNotice?.tone === "error" ? sessionNotice.message : "",
+  );
+  const successNotice =
+    sessionNotice?.tone === "success" ? sessionNotice.message : "";
+
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setError("Vui lòng nhập email quản trị.");
+      return;
+    }
+    if (!password) {
+      setError("Vui lòng nhập mật khẩu.");
+      return;
+    }
+
     setLoading(true);
     setError("");
 
     try {
       const user = await authService.login({
-        email: values.email.trim(),
-        password: values.password,
+        email: trimmedEmail,
+        password,
       });
 
       const role = user.systemRole;
       if (role !== "SUPER_ADMIN" && role !== "SUPPORT_ADMIN") {
         await authService.logout();
         setError(
-          "Tài khoản này không phải tài khoản vận hành hệ thống. Khu vực quản trị chỉ dành cho SUPPORT_ADMIN và SUPER_ADMIN."
+          "Tài khoản này không có quyền truy cập cổng quản trị hệ thống (chỉ dành cho SUPPORT_ADMIN và SUPER_ADMIN).",
         );
         return;
       }
@@ -58,54 +68,130 @@ function AdminLoginForm() {
     }
   };
 
+  const inputBaseClass =
+    "h-10 w-full rounded-lg border border-white/[0.1] bg-[#141720] pl-9 pr-9 text-sm text-[#F5F6F8] placeholder:text-[#6E7685] outline-none transition-colors focus:border-white/[0.28] focus:bg-[#171B26] selection:bg-sky-500/35 selection:text-white [&:-webkit-autofill]:[-webkit-box-shadow:0_0_0_1000px_#141720_inset] [&:-webkit-autofill]:[-webkit-text-fill-color:#F5F6F8] [&:-webkit-autofill]:caret-white";
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#090a0d] px-4">
-      <Card className="w-full max-w-sm" variant="outlined">
-        <Title level={3} className="!mb-1 !text-center">
-          Đăng nhập quản trị
-        </Title>
-        <Text type="secondary" className="!mb-6 block text-center">
-          Dành cho tài khoản vận hành nền tảng
-        </Text>
+    <div className="flex min-h-screen items-center justify-center bg-[#090A0F] px-4 text-[#F5F6F8]">
+      <div className="w-full max-w-[380px] rounded-2xl border border-white/[0.08] bg-[#11131A] p-7 shadow-2xl">
+        {/* Header */}
+        <div className="mb-6 text-center">
+          <div className="mx-auto mb-3 inline-flex h-9 items-center rounded-full border border-white/[0.08] bg-white/[0.03] px-3 text-[11px] font-medium tracking-wide text-[#9BA3B2]">
+            NexusHub Operations
+          </div>
+          <h1 className="text-xl font-semibold tracking-tight text-[#F5F6F8] m-0">
+            Đăng nhập quản trị
+          </h1>
+          <p className="mt-1 text-xs text-[#8B93A1] m-0">
+            Dành cho tài khoản vận hành nền tảng
+          </p>
+        </div>
 
-        {successNotice && !error && <Alert type="success" message={successNotice} showIcon className="!mb-4" />}
-
-        {error && (
-          <Alert
-            type="error"
-            message={error}
-            showIcon
-            closable
-            onClose={() => setError("")}
-            className="!mb-4"
-          />
+        {/* Notices */}
+        {successNotice && !error && (
+          <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5 text-xs text-emerald-200">
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+            <span className="flex-1 leading-relaxed">{successNotice}</span>
+          </div>
         )}
 
-        <Form form={form} layout="vertical" onFinish={handleFinish} disabled={loading}>
-          <Form.Item
-            name="email"
-            label="Email"
-            rules={[
-              { required: true, message: "Nhập email" },
-              { type: "email", message: "Email không đúng định dạng" },
-            ]}
+        {error && (
+          <div className="mb-4 flex items-start gap-2.5 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+            <span className="flex-1 leading-relaxed">{error}</span>
+            <button
+              type="button"
+              onClick={() => setError("")}
+              className="text-rose-300/70 transition-colors hover:text-rose-100 cursor-pointer"
+              aria-label="Đóng thông báo"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Form */}
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4" noValidate>
+          <div>
+            <label
+              htmlFor="admin-login-email"
+              className="mb-1.5 block text-xs font-medium text-[#C8CFD9]"
+            >
+              Email
+            </label>
+            <div className="relative">
+              <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E7685]" />
+              <input
+                id="admin-login-email"
+                name="email"
+                type="email"
+                autoComplete="username"
+                autoFocus
+                disabled={loading}
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="admin@nexushub.local"
+                className={inputBaseClass}
+              />
+              {email && !loading && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={() => setEmail("")}
+                  aria-label="Xóa email"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#6E7685] transition-colors hover:bg-white/[0.06] hover:text-[#D1D7E0] cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="admin-login-password"
+              className="mb-1.5 block text-xs font-medium text-[#C8CFD9]"
+            >
+              Mật khẩu
+            </label>
+            <div className="relative">
+              <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#6E7685]" />
+              <input
+                id="admin-login-password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                disabled={loading}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className={inputBaseClass}
+              />
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#6E7685] transition-colors hover:bg-white/[0.06] hover:text-[#D1D7E0] cursor-pointer"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-3.5 w-3.5" />
+                ) : (
+                  <Eye className="h-3.5 w-3.5" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="mt-2 flex h-10 w-full items-center justify-center rounded-lg bg-[#F5F6F8] px-4 text-xs font-semibold text-[#0B0D12] transition-colors hover:bg-white disabled:opacity-50 cursor-pointer"
           >
-            <Input prefix={<MailOutlined />} placeholder="admin@nexushub.com" autoFocus />
-          </Form.Item>
-          <Form.Item
-            name="password"
-            label="Mật khẩu"
-            rules={[{ required: true, message: "Nhập mật khẩu" }]}
-          >
-            <Input.Password prefix={<LockOutlined />} placeholder="••••••••" />
-          </Form.Item>
-          <Form.Item className="!mb-0">
-            <Button type="primary" htmlType="submit" loading={loading} block>
-              Đăng nhập
-            </Button>
-          </Form.Item>
-        </Form>
-      </Card>
+            {loading ? "Đang đăng nhập..." : "Đăng nhập"}
+          </button>
+        </form>
+      </div>
     </div>
   );
 }
@@ -115,7 +201,7 @@ export function AdminLoginPage() {
     <CrmAntdProvider>
       <Suspense
         fallback={
-          <div className="flex min-h-screen items-center justify-center bg-[#090a0d]">
+          <div className="flex min-h-screen items-center justify-center bg-[#090A0F]">
             <Spin size="large" />
           </div>
         }

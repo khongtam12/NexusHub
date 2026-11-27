@@ -7,17 +7,19 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"iuh.fit/message-service/internal/conversationtenant"
 	"iuh.fit/message-service/internal/domain"
 	"iuh.fit/message-service/internal/dto"
 	"iuh.fit/message-service/pkg/response"
 )
 
 type MessageController struct {
-	service domain.MessageService
+	service    domain.MessageService
+	visibility conversationtenant.Visibility
 }
 
-func NewMessageController(r *gin.Engine, svc domain.MessageService) {
-	ctrl := &MessageController{service: svc}
+func NewMessageController(r *gin.Engine, svc domain.MessageService, visibility conversationtenant.Visibility) {
+	ctrl := &MessageController{service: svc, visibility: visibility}
 
 	api := r.Group("/api/v1/messages")
 	{
@@ -32,6 +34,16 @@ func NewMessageController(r *gin.Engine, svc domain.MessageService) {
 		api.POST("/:messageId/reactions", ctrl.ToggleReaction)
 		api.POST("/:messageId/reactions/set", ctrl.SetReaction)
 	}
+}
+
+func (h *MessageController) canRead(c *gin.Context, conversation string) bool {
+	user := c.GetHeader("X-User-Id")
+	// Internal service calls are on the private network, not via the authenticated gateway.
+	if user == "" || h.visibility != nil && h.visibility(c.Request.Context(), c.GetHeader("X-Tenant-Id"), user, conversation) {
+		return true
+	}
+	c.AbortWithStatus(http.StatusNotFound)
+	return false
 }
 
 func (h *MessageController) SendMessage(c *gin.Context) {
@@ -53,6 +65,9 @@ func (h *MessageController) SendMessage(c *gin.Context) {
 
 func (h *MessageController) GetMessages(c *gin.Context) {
 	conversationID := c.Param("conversationId")
+	if !h.canRead(c, conversationID) {
+		return
+	}
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
 	beforeID := c.Query("before_id")
 	if beforeID == "" {
@@ -72,6 +87,9 @@ func (h *MessageController) GetMessages(c *gin.Context) {
 
 func (h *MessageController) GetMessagesByContact(c *gin.Context) {
 	conversationID := c.Param("conversationId")
+	if !h.canRead(c, conversationID) {
+		return
+	}
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
 	beforeID := c.Query("before_id")
 	if beforeID == "" {
@@ -102,7 +120,9 @@ func (h *MessageController) GetByID(c *gin.Context) {
 		return
 	}
 
-	response.Success(c, msg)
+	if msg != nil && h.canRead(c, msg.ConversationID) {
+		response.Success(c, msg)
+	}
 }
 
 func (h *MessageController) GetByChannelMessageID(c *gin.Context) {
@@ -125,7 +145,9 @@ func (h *MessageController) GetByChannelMessageID(c *gin.Context) {
 		return
 	}
 
-	response.Success(c, msg)
+	if msg != nil && h.canRead(c, msg.ConversationID) {
+		response.Success(c, msg)
+	}
 }
 
 func (h *MessageController) UpdateChannelMessageID(c *gin.Context) {

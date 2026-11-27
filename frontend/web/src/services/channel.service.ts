@@ -1,4 +1,4 @@
-import { apiClient } from "./api";
+import { ApiError, apiClient } from "./api";
 
 export type ChannelType = "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER" | "EMAIL";
 
@@ -58,6 +58,26 @@ export interface CreateChannelPayload {
   domain?: string;
   targetInboxId?: string;
   config: ChannelConfig;
+}
+
+export interface TelegramBrandSyncResult {
+  brandId: string;
+  brandName: string;
+  nameUpdated: boolean;
+  photoUpdated: boolean;
+  photoSkippedReason: "NO_LOGO" | null;
+  errors: string[];
+}
+
+function isTelegramBrandSyncResult(value: unknown): value is TelegramBrandSyncResult {
+  return !!value && typeof value === "object" && Array.isArray((value as TelegramBrandSyncResult).errors);
+}
+
+export interface WidgetIdentityKeyStatus {
+  enabled: boolean;
+  keyHint: string | null;
+  rotatedAt: string | null;
+  signingKey?: string | null;
 }
 
 export interface ChannelResponse {
@@ -151,7 +171,6 @@ export class ChannelService {
   }
   async getEmailChannelsActiveByTenant(tenantId: string): Promise<EmailChannelResponse[]> {
     const response = await apiClient.get<EmailChannelResponse[]>(`/channels/tenant/email/${tenantId}/active`);
-    console.log("channel active:", response.data)
     return response.data;
   }
 
@@ -178,6 +197,18 @@ export class ChannelService {
   async assignBrand(id: string, brandId: string): Promise<ChannelResponse> {
     const response = await apiClient.put<ChannelResponse>(`/channels/${id}/brand`, { brandId });
     return response.data;
+  }
+
+  async syncTelegramBrand(id: string): Promise<TelegramBrandSyncResult> {
+    try {
+      const response = await apiClient.post<TelegramBrandSyncResult>(`/channels/${id}/telegram/brand-sync`);
+      return response.data;
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 502 && isTelegramBrandSyncResult(err.data)) {
+        return err.data;
+      }
+      throw err;
+    }
   }
 
   async deleteChannel(id: string): Promise<void> {
@@ -247,6 +278,19 @@ export class ChannelService {
     smtpStartTlsEnabled?: boolean;
   }): Promise<void> {
     await apiClient.post("/mailboxes/imap/connect", payload);
+  }
+  async getWidgetIdentityKey(channelId: string): Promise<WidgetIdentityKeyStatus> {
+    const response = await apiClient.get<WidgetIdentityKeyStatus>(`/channels/${channelId}/widget-identity`);
+    return response.data;
+  }
+
+  async rotateWidgetIdentityKey(channelId: string): Promise<WidgetIdentityKeyStatus> {
+    const response = await apiClient.post<WidgetIdentityKeyStatus>(`/channels/${channelId}/widget-identity/rotate`);
+    return response.data;
+  }
+
+  async revokeWidgetIdentityKey(channelId: string): Promise<void> {
+    await apiClient.delete(`/channels/${channelId}/widget-identity`);
   }
 }
 

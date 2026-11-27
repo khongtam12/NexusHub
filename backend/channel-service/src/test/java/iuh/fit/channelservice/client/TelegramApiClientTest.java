@@ -329,4 +329,57 @@ class TelegramApiClientTest {
         thrown.printStackTrace(new java.io.PrintWriter(writer));
         assertThat(writer.toString()).doesNotContain(BOT_TOKEN);
     }
+
+    private static final class Captured {
+        String path;
+        String contentType;
+        String body;
+    }
+
+    private Captured capture(java.util.function.Consumer<TelegramApiClient> action) throws Exception {
+        Captured captured = new Captured();
+        com.sun.net.httpserver.HttpServer server = com.sun.net.httpserver.HttpServer.create(
+                new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            captured.path = exchange.getRequestURI().getPath();
+            captured.contentType = exchange.getRequestHeaders().getFirst("Content-Type");
+            captured.body = new String(exchange.getRequestBody().readAllBytes(),
+                    java.nio.charset.StandardCharsets.ISO_8859_1);
+            byte[] response = "{\"ok\":true,\"result\":true}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+        try {
+            action.accept(new TelegramApiClient("http://127.0.0.1:" + server.getAddress().getPort(), 1000, 1000));
+            return captured;
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void setMyName_guiTenBot() throws Exception {
+        Captured captured = capture(client -> client.setMyName(BOT_TOKEN, "Brand B"));
+
+        assertThat(captured.path).isEqualTo("/bot" + BOT_TOKEN + "/setMyName");
+        assertThat(captured.contentType).startsWith("application/json");
+        assertThat(captured.body).isEqualTo("{\"name\":\"Brand B\"}");
+    }
+
+    @Test
+    void setMyProfilePhoto_guiMultipartVoiAttachVaFileJpeg() throws Exception {
+        Captured captured = capture(client -> client.setMyProfilePhoto(BOT_TOKEN, new byte[] {65, 66, 67}));
+
+        assertThat(captured.path).isEqualTo("/bot" + BOT_TOKEN + "/setMyProfilePhoto");
+        assertThat(captured.contentType).startsWith("multipart/form-data");
+        assertThat(captured.body)
+                .contains("name=\"photo\"")
+                .contains("{\"type\":\"static\",\"photo\":\"attach://brand_logo\"}")
+                .contains("name=\"brand_logo\"")
+                .contains("Content-Type: image/jpeg")
+                .contains("ABC");
+    }
 }

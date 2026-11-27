@@ -6,12 +6,17 @@ import iuh.fit.knowledgeservice.model.KnowledgeSource;
 import iuh.fit.knowledgeservice.model.SourceSyncRunStatus;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import iuh.fit.knowledgeservice.repository.SourceSyncRunRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -30,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @ActiveProfiles("test")
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import(SourceSyncRunService.class)
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
 class SourceSyncRunServiceLinkTest {
 
     private static final String TENANT = "tenant-1";
@@ -40,6 +46,14 @@ class SourceSyncRunServiceLinkTest {
     private SourceSyncRunRepository runRepository;
     @Autowired
     private KnowledgeSourceRepository sourceRepository;
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    @AfterEach
+    void cleanUp() {
+        runRepository.deleteAll();
+        sourceRepository.deleteAll();
+    }
 
     private KnowledgeSource persistSource(String name) {
         return sourceRepository.save(KnowledgeSource.builder()
@@ -132,7 +146,8 @@ class SourceSyncRunServiceLinkTest {
         runService.createPendingRun(TENANT, source.getId(), "user-1");
         runService.createPendingRun(TENANT, other.getId(), "user-2");
 
-        runRepository.deleteBySourceId(source.getId());
+        new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> runRepository.deleteBySourceId(source.getId()));
 
         assertTrue(runService.listRuns(TENANT, source.getId(), 10).isEmpty());
         assertEquals(1, runService.listRuns(TENANT, other.getId(), 10).size());

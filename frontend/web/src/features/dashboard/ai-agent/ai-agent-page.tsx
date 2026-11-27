@@ -2,17 +2,32 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "antd";
-import { WarningOutlined } from "@ant-design/icons";
 import { ConfirmationModal } from "./components/shared/confirmation-modal";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
-import { knowledgeAnalyticsService, type ContentCitationRow } from "@/services/knowledge-analytics.service";
-import { knowledgeGapSuggestionService, type GapSuggestionResponse } from "@/services/knowledge-gap-suggestion.service";
-import { knowledgeSourceService, type SourcePageResponse } from "@/services/knowledge-source.service";
+import {
+  knowledgeAnalyticsService,
+  type ContentCitationRow,
+} from "@/services/knowledge-analytics.service";
+import {
+  knowledgeGapSuggestionService,
+  type GapSuggestionResponse,
+} from "@/services/knowledge-gap-suggestion.service";
+import {
+  knowledgeSourceService,
+  type SourcePageResponse,
+} from "@/services/knowledge-source.service";
 import {
   finAiDeploymentService,
   type FinAiChannel,
 } from "@/services/fin-ai-deployment.service";
-import { channelService, type ChannelResponse } from "@/services/channel.service";
+import {
+  finAiReleaseService,
+  type FinAiReleasePreflight,
+} from "@/services/fin-ai-release.service";
+import {
+  channelService,
+  type ChannelResponse,
+} from "@/services/channel.service";
 import { toast } from "@/components/ui/toast";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
@@ -33,10 +48,34 @@ import { QualityView } from "./components/views/quality-view";
 import { SettingsView } from "./components/views/settings-view";
 
 const readinessItems: ReadinessItem[] = [
-  { id: "knowledge", label: "Knowledge Grounding", detail: "Primary verified sources available for model", state: "ready", targetTab: "knowledge" },
-  { id: "instructions", label: "System Instructions", detail: "Draft v3 prompt pending deployment", state: "review", targetTab: "instructions" },
-  { id: "test", label: "Evaluation Suite", detail: "18 of 24 test cases passing benchmark", state: "review", targetTab: "test" },
-  { id: "release", label: "Connected Channels", detail: "Website Widget enabled", state: "ready", targetTab: "release" },
+  {
+    id: "knowledge",
+    label: "Help content & guides",
+    detail: "Articles and FAQs Fin references when replying",
+    state: "ready",
+    targetTab: "knowledge",
+  },
+  {
+    id: "instructions",
+    label: "Tone & reply instructions",
+    detail: "Set how Fin greets and speaks to customers",
+    state: "review",
+    targetTab: "instructions",
+  },
+  {
+    id: "test",
+    label: "Preview customer replies",
+    detail: "Try common questions before customers see answers",
+    state: "review",
+    targetTab: "test",
+  },
+  {
+    id: "release",
+    label: "Customer channels",
+    detail: "Choose which channels Fin handles",
+    state: "ready",
+    targetTab: "release",
+  },
 ];
 
 interface AIAgentPageFeatureProps {
@@ -53,12 +92,17 @@ export function AIAgentPageFeature({
   const canManageAgent = can(PERMISSIONS.automation.manageAgent);
   const canReleaseAgent = can(PERMISSIONS.automation.releaseAgent);
   const canViewQuality = can(PERMISSIONS.automation.viewQuality);
+  const canViewKnowledgeAnalytics = can(PERMISSIONS.knowledge.viewAnalytics);
 
   // Navigation & Mode States
   const [activeTab, setActiveTab] = useState<AgentTab>(initialTab);
   const [releaseMode, setReleaseMode] = useState<ReleaseMode>("OFF");
-  const [channelTypeModes, setChannelTypeModes] = useState<Partial<Record<FinAiChannel, ReleaseMode>>>({});
-  const [channelModes, setChannelModes] = useState<Record<string, ReleaseMode>>({});
+  const [channelTypeModes, setChannelTypeModes] = useState<
+    Partial<Record<FinAiChannel, ReleaseMode>>
+  >({});
+  const [channelModes, setChannelModes] = useState<Record<string, ReleaseMode>>(
+    {},
+  );
   const [releaseChannels, setReleaseChannels] = useState<ChannelResponse[]>([]);
   const [channelsLoadFailed, setChannelsLoadFailed] = useState(false);
   const [deploymentLoading, setDeploymentLoading] = useState(true);
@@ -66,12 +110,20 @@ export function AIAgentPageFeature({
   const [globalEnabled, setGlobalEnabled] = useState(true);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [releaseModalOpen, setReleaseModalOpen] = useState(false);
+  const [instructionsDirty, setInstructionsDirty] = useState(false);
+  const [pendingTab, setPendingTab] = useState<AgentTab | null>(null);
+  const [testPromptVersionId, setTestPromptVersionId] = useState<
+    string | undefined
+  >();
 
   // Business Data States
-  const [sourceSummary, setSourceSummary] = useState<SourcePageResponse | null>(null);
+  const [sourceSummary, setSourceSummary] = useState<SourcePageResponse | null>(
+    null,
+  );
   const [gaps, setGaps] = useState<GapSuggestionResponse[] | null>(null);
   const [citations, setCitations] = useState<ContentCitationRow[] | null>(null);
   const [dataLoadFailed, setDataLoadFailed] = useState(false);
+  const [preflight, setPreflight] = useState<FinAiReleasePreflight | null>(null);
 
   useEffect(() => {
     if (!activeWorkspaceId) return;
@@ -80,7 +132,9 @@ export function AIAgentPageFeature({
     Promise.all([
       knowledgeSourceService.searchSources({ page: 0, size: 1 }),
       knowledgeGapSuggestionService.listSuggestions("NEW"),
-      knowledgeAnalyticsService.getContentCitations(),
+      canViewKnowledgeAnalytics
+        ? knowledgeAnalyticsService.getContentCitations()
+        : Promise.resolve<ContentCitationRow[]>([]),
     ])
       .then(([nextSourceSummary, nextGaps, nextCitations]) => {
         if (cancelled) return;
@@ -96,7 +150,23 @@ export function AIAgentPageFeature({
     return () => {
       cancelled = true;
     };
-  }, [activeWorkspaceId]);
+  }, [activeWorkspaceId, canViewKnowledgeAnalytics]);
+
+  useEffect(() => {
+    if (!activeWorkspaceId) return;
+    let cancelled = false;
+    finAiReleaseService
+      .preflight()
+      .then((nextPreflight) => {
+        if (!cancelled) setPreflight(nextPreflight);
+      })
+      .catch(() => {
+        // Silent: sidebar timeline falls back gracefully when preflight is unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWorkspaceId, activeTab, releaseMode]);
 
   useEffect(() => {
     if (!activeWorkspaceId) return;
@@ -109,7 +179,9 @@ export function AIAgentPageFeature({
         if (cancelled) return;
         const channelIds = new Set(channels.map((channel) => channel.id));
         const activeChannelModes = Object.fromEntries(
-          Object.entries(deployment.channel_modes).filter(([channelId]) => channelIds.has(channelId)),
+          Object.entries(deployment.channel_modes).filter(([channelId]) =>
+            channelIds.has(channelId),
+          ),
         );
         setReleaseChannels(channels);
         setReleaseMode(deployment.mode);
@@ -121,14 +193,34 @@ export function AIAgentPageFeature({
       .catch(() => {
         if (!cancelled) {
           setChannelsLoadFailed(true);
-          toast.error("Could not load connected channels and AI runtime settings.");
+          toast.error(
+            "Could not load connected channels and AI runtime settings.",
+          );
         }
       })
       .finally(() => {
         if (!cancelled) setDeploymentLoading(false);
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [activeWorkspaceId]);
+
+  useEffect(() => {
+    if (!activeWorkspaceId) return;
+    let cancelled = false;
+    finAiReleaseService
+      .preflight()
+      .then((nextPreflight) => {
+        if (!cancelled) setPreflight(nextPreflight);
+      })
+      .catch(() => {
+        // Silent: sidebar timeline falls back gracefully when preflight is unavailable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeWorkspaceId, activeTab, releaseMode]);
 
   const saveDeployment = async (
     nextMode: ReleaseMode,
@@ -153,14 +245,32 @@ export function AIAgentPageFeature({
       setChannelModes(deployment.channel_modes);
       setGlobalEnabled(deployment.global_enabled);
       toast.success(`Fin AI is now ${deployment.mode.toLowerCase()}.`);
-    } catch {
-      toast.error("The deployment change was not saved.");
+    } catch (err: unknown) {
+      const anyErr = err as {
+        response?: {
+          data?: { detail?: string | { code?: string; detail?: string } };
+        };
+        message?: string;
+      };
+      const detail = anyErr?.response?.data?.detail;
+      if (typeof detail === "object" && detail?.code === "PREFLIGHT_FAILED") {
+        toast.error(
+          "Cannot turn on Live replies yet. Please review your Go Live checklist first.",
+        );
+      } else if (typeof detail === "string") {
+        toast.error(detail);
+      } else {
+        toast.error("The deployment change was not saved.");
+      }
     } finally {
       setDeploymentSaving(false);
     }
   };
 
-  const changeChannelMode = async (channelId: string, mode: ReleaseMode | null) => {
+  const changeChannelMode = async (
+    channelId: string,
+    mode: ReleaseMode | null,
+  ) => {
     const nextChannels = { ...channelModes };
     if (mode) nextChannels[channelId] = mode;
     else delete nextChannels[channelId];
@@ -174,7 +284,10 @@ export function AIAgentPageFeature({
     );
   };
 
-  const changeChannelTypeMode = async (channelType: FinAiChannel, mode: ReleaseMode | null) => {
+  const changeChannelTypeMode = async (
+    channelType: FinAiChannel,
+    mode: ReleaseMode | null,
+  ) => {
     const nextChannelTypes = { ...channelTypeModes };
     if (mode) nextChannelTypes[channelType] = mode;
     else delete nextChannelTypes[channelType];
@@ -189,18 +302,33 @@ export function AIAgentPageFeature({
   };
 
   const readiness = useMemo(
-    () => Math.round((readinessItems.filter((item) => item.state === "ready").length / readinessItems.length) * 100),
-    []
+    () =>
+      Math.round(
+        (readinessItems.filter((item) => item.state === "ready").length /
+          readinessItems.length) *
+          100,
+      ),
+    [],
   );
 
   const readySourceCount = sourceSummary?.readySourceCount ?? 0;
+
+  const activeChannelCount = useMemo(
+    () => releaseChannels.filter((channel) => channel.isActive).length,
+    [releaseChannels],
+  );
 
   const citationCoverage = useMemo(() => {
     if (!citations?.length) return 91;
     const total = citations.reduce((sum, item) => sum + item.totalCitations, 0);
     if (!total) return 0;
     return Math.round(
-      (citations.reduce((sum, item) => sum + item.supportedRatio * item.totalCitations, 0) / total) * 100
+      (citations.reduce(
+        (sum, item) => sum + item.supportedRatio * item.totalCitations,
+        0,
+      ) /
+        total) *
+        100,
     );
   }, [citations]);
 
@@ -208,9 +336,21 @@ export function AIAgentPageFeature({
   const gapRows = useMemo(() => {
     if (!gaps?.length) {
       return [
-        { topic: "Rural & Remote Area Delivery Surcharges", impact: "High Impact", queries: 12 },
-        { topic: "Accessory Limited Warranty Claim Steps", impact: "Needs Coverage", queries: 9 },
-        { topic: "Corporate Tax Invoice Correction", impact: "Needs Coverage", queries: 6 },
+        {
+          topic: "Rural & Remote Area Delivery Surcharges",
+          impact: "High Impact",
+          queries: 12,
+        },
+        {
+          topic: "Accessory Limited Warranty Claim Steps",
+          impact: "Needs Coverage",
+          queries: 9,
+        },
+        {
+          topic: "Corporate Tax Invoice Correction",
+          impact: "Needs Coverage",
+          queries: 6,
+        },
       ];
     }
     return gaps.slice(0, 3).map((gap) => ({
@@ -223,9 +363,33 @@ export function AIAgentPageFeature({
   const selectTab = (tab: AgentTab) => {
     if (tab === "release" && !canReleaseAgent) return;
     if (tab === "quality" && !canViewQuality) return;
-    if (["instructions", "attributes", "policies", "handoff", "workflows", "test", "settings"].includes(tab)
-        && !canManageAgent) return;
+    if (
+      [
+        "instructions",
+        "attributes",
+        "policies",
+        "handoff",
+        "workflows",
+        "test",
+        "settings",
+      ].includes(tab) &&
+      !canManageAgent
+    )
+      return;
+    if (
+      activeTab === "instructions" &&
+      tab !== "instructions" &&
+      instructionsDirty
+    ) {
+      setPendingTab(tab);
+      return;
+    }
     setActiveTab(tab);
+  };
+
+  const openInstructionTest = (promptVersionId?: string) => {
+    setTestPromptVersionId(promptVersionId);
+    selectTab("test");
   };
 
   return (
@@ -235,6 +399,8 @@ export function AIAgentPageFeature({
         activeTab={activeTab}
         onSelectTab={selectTab}
         releaseMode={releaseMode}
+        preflight={preflight}
+        readySourceCount={readySourceCount}
         isMobileOpen={isMobileOpen}
         onCloseMobile={() => setIsMobileOpen(false)}
         canManage={canManageAgent}
@@ -250,7 +416,14 @@ export function AIAgentPageFeature({
           onOpenMobileMenu={() => setIsMobileOpen(true)}
           releaseMode={releaseMode}
           onOpenTestLab={() => selectTab("test")}
-          onOpenReleaseModal={() => canReleaseAgent && setReleaseModalOpen(true)}
+          onOpenReleaseModal={() => {
+            if (!canReleaseAgent) return;
+            if (releaseMode === "LIVE") {
+              selectTab("release");
+            } else {
+              setReleaseModalOpen(true);
+            }
+          }}
           canManage={canManageAgent}
           canRelease={canReleaseAgent}
         />
@@ -264,6 +437,10 @@ export function AIAgentPageFeature({
               readiness={readiness}
               readinessItems={readinessItems}
               readySourceCount={readySourceCount}
+              activeChannelCount={activeChannelCount}
+              totalChannelCount={releaseChannels.length}
+              channelsLoading={deploymentLoading}
+              openGapCount={gaps ? gaps.length : null}
             />
           )}
 
@@ -278,7 +455,10 @@ export function AIAgentPageFeature({
           )}
 
           {activeTab === "instructions" && (
-            <InstructionsView onOpenTestLab={() => selectTab("test")} />
+            <InstructionsView
+              onOpenTestLab={openInstructionTest}
+              onDirtyChange={setInstructionsDirty}
+            />
           )}
 
           {activeTab === "policies" && (
@@ -287,13 +467,19 @@ export function AIAgentPageFeature({
 
           {activeTab === "attributes" && <AttributesView />}
 
-          {activeTab === "handoff" && <HandoffView workspaceId={activeWorkspaceId} channels={releaseChannels} />}
+          {activeTab === "handoff" && (
+            <HandoffView
+              workspaceId={activeWorkspaceId}
+              channels={releaseChannels}
+            />
+          )}
 
           {activeTab === "workflows" && <WorkflowsView />}
 
           {activeTab === "test" && (
             <TestLabView
               initialRunId={initialTestRunId}
+              initialPromptVersionId={testPromptVersionId}
               onOpenKnowledge={() => selectTab("knowledge")}
               onOpenPolicies={() => selectTab("policies")}
               onOpenInstructions={() => selectTab("instructions")}
@@ -312,13 +498,19 @@ export function AIAgentPageFeature({
               loading={deploymentLoading}
               saving={deploymentSaving}
               onChangeReleaseMode={(mode) => void saveDeployment(mode)}
-              onChangeChannelTypeMode={(channelType, mode) => void changeChannelTypeMode(channelType, mode)}
-              onChangeChannelMode={(channelId, mode) => void changeChannelMode(channelId, mode)}
+              onChangeChannelTypeMode={(channelType, mode) =>
+                void changeChannelTypeMode(channelType, mode)
+              }
+              onChangeChannelMode={(channelId, mode) =>
+                void changeChannelMode(channelId, mode)
+              }
               onOpenGate={selectTab}
             />
           )}
 
-          {activeTab === "quality" && canViewQuality && <QualityView workspaceId={activeWorkspaceId} />}
+          {activeTab === "quality" && canViewQuality && (
+            <QualityView workspaceId={activeWorkspaceId} />
+          )}
 
           {activeTab === "settings" && <SettingsView />}
         </main>
@@ -328,25 +520,27 @@ export function AIAgentPageFeature({
       <ConfirmationModal
         open={releaseModalOpen && canReleaseAgent}
         type="info"
-        title="Confirm Deployment Mode Change"
+        title="Turn on Live customer replies?"
         description={
           <p>
-            You are switching the runtime agent to{" "}
+            Fin AI is currently{" "}
             <strong className="text-[#F5F6F8]">
-              {releaseMode === "LIVE" ? "Live Production" : releaseMode === "SHADOW" ? "Shadow Mode" : "Disabled (Off)"}
+              {releaseMode === "SHADOW" ? "in Internal preview" : "Paused"}
             </strong>
-            . Only published instructions and policies are used by customer-facing responses.
+            . Turning on{" "}
+            <strong className="text-[#F5F6F8]">Live for customers</strong> lets
+            Fin automatically answer inquiries across your active channels using
+            your published help content and instructions.
           </p>
         }
         extraContent={
-          <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200 flex items-start gap-2.5">
-            <WarningOutlined className="text-amber-400 shrink-0 mt-0.5 text-sm" />
-            <span>
-              6 test cases are currently below benchmark confidence. We recommend retaining Shadow mode until evaluation criteria are fully verified.
-            </span>
+          <div className="rounded-lg border border-white/[0.08] bg-[#161922] p-3 text-xs text-[#B5BBC5] leading-relaxed">
+            {releaseMode === "SHADOW"
+              ? "Need to adjust individual channels like Email or Messenger instead? Open Go Live settings below."
+              : "Want your team to review replies internally first? Choose Internal preview below before letting Fin reply directly to customers."}
           </div>
         }
-        confirmText="Confirm Live"
+        confirmText="Turn on Live replies"
         cancelText="Cancel"
         onConfirm={() => {
           setReleaseModalOpen(false);
@@ -354,16 +548,46 @@ export function AIAgentPageFeature({
         }}
         onCancel={() => setReleaseModalOpen(false)}
         extraFooterActions={
-          <Button
-            onClick={() => {
-              setReleaseModalOpen(false);
-              void saveDeployment("SHADOW");
-            }}
-            className="h-9! px-3.5! rounded-lg! text-xs bg-transparent! border-[#242A35]! hover:border-[#343D4C]! text-[#B5BBC5]! hover:text-[#F5F6F8]! transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
-          >
-            Retain Shadow
-          </Button>
+          releaseMode === "SHADOW" ? (
+            <Button
+              onClick={() => {
+                setReleaseModalOpen(false);
+                selectTab("release");
+              }}
+              className="h-9! px-3.5! rounded-lg! text-xs bg-transparent! border-[#242A35]! hover:border-[#343D4C]! text-[#B5BBC5]! hover:text-[#F5F6F8]! transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
+            >
+              Manage channels
+            </Button>
+          ) : (
+            <Button
+              onClick={() => {
+                setReleaseModalOpen(false);
+                void saveDeployment("SHADOW");
+              }}
+              className="h-9! px-3.5! rounded-lg! text-xs bg-transparent! border-[#242A35]! hover:border-[#343D4C]! text-[#B5BBC5]! hover:text-[#F5F6F8]! transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2]"
+            >
+              Use Internal preview
+            </Button>
+          )
         }
+      />
+
+      <ConfirmationModal
+        open={pendingTab !== null}
+        type="warning"
+        title="Discard unsaved changes?"
+        description="You have unsaved changes in Tone & Instructions. If you leave this tab now, your edits will not be saved."
+        confirmText="Leave without saving"
+        cancelText="Keep editing"
+        onCancel={() => setPendingTab(null)}
+        onConfirm={() => {
+          const nextTab = pendingTab;
+          setPendingTab(null);
+          if (nextTab) {
+            setInstructionsDirty(false);
+            setActiveTab(nextTab);
+          }
+        }}
       />
     </div>
   );

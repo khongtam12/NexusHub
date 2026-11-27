@@ -61,6 +61,12 @@ public class KnowledgeSource {
     @Column(name = "last_error")
     private String lastError;
 
+    @Column(name = "public_error_code", length = 64)
+    private String publicErrorCode;
+
+    @Column(name = "internal_diagnostic", columnDefinition = "TEXT")
+    private String internalDiagnostic;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "folder_id",
             foreignKey = @ForeignKey(name = "fk_ksource_folder"))
@@ -68,6 +74,10 @@ public class KnowledgeSource {
 
     @Column(name = "last_content_id")
     private String lastContentId;
+
+    @Builder.Default
+    @Column(name = "source_size_bytes", nullable = false)
+    private long sourceSizeBytes = 0L;
 
     @Column(name = "auto_publish", nullable = false)
     @Builder.Default

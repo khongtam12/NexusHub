@@ -5,7 +5,7 @@ import { Modal, Button } from "antd";
 import {
   ExclamationCircleOutlined,
   WarningOutlined,
-  RocketOutlined,
+  InfoCircleOutlined,
   CheckCircleOutlined,
 } from "@ant-design/icons";
 
@@ -47,14 +47,22 @@ export function ConfirmationModal({
     if (icon) return icon;
     switch (type) {
       case "danger":
-        return <ExclamationCircleOutlined className="text-red-500 text-base shrink-0" />;
+        return (
+          <ExclamationCircleOutlined className="text-red-500 text-base shrink-0" />
+        );
       case "warning":
-        return <WarningOutlined className="text-amber-500 text-base shrink-0" />;
+        return (
+          <WarningOutlined className="text-amber-500 text-base shrink-0" />
+        );
       case "success":
-        return <CheckCircleOutlined className="text-[#2CC9A1] text-base shrink-0" />;
+        return (
+          <CheckCircleOutlined className="text-[#2CC9A1] text-base shrink-0" />
+        );
       case "info":
       default:
-        return <RocketOutlined className="text-[#DCE6F2] text-base shrink-0" />;
+        return (
+          <InfoCircleOutlined className="text-[#DCE6F2] text-base shrink-0" />
+        );
     }
   };
 

@@ -11,6 +11,7 @@ import iuh.fit.channelservice.service.TenantStatusGuard;
 import iuh.fit.channelservice.service.WidgetPublicService;
 import iuh.fit.channelservice.util.WidgetOriginPolicy;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.CacheControl;
@@ -18,11 +19,13 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping("/api/v1/public/widget")
 @RequiredArgsConstructor
+@Slf4j
 public class WidgetPublicController {
 
     private final ChannelService channelService;
@@ -54,20 +57,51 @@ public class WidgetPublicController {
         return ResponseEntity.ok(channel);
     }
 
-    @PostMapping("/messages")
-    public ResponseEntity<?> receiveWidgetMessage(
-            @RequestBody WidgetMessageRequest request,
+    @PostMapping("/session/{channelId}")
+    public ResponseEntity<?> createWidgetSession(
+            @PathVariable String channelId,
             @RequestHeader(value = ORIGIN_HEADER, required = false) String origin) {
-        if (!widgetPublicService.isOriginAllowed(request.getChannelId(), origin)) {
+        if (!widgetPublicService.isOriginAllowed(channelId, origin)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
         }
         try {
-            WidgetMessageResponse response = widgetPublicService.processWidgetMessage(request);
+            var session = widgetPublicService.createVisitorSession(channelId);
+            return ResponseEntity.ok(Map.of(
+                    "guestId", session.guestId(),
+                    "visitorToken", session.visitorToken(),
+                    "expiresAt", session.expiresAt()));
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            return publicError(HttpStatus.BAD_REQUEST, "WIDGET_SESSION_REJECTED", "The widget session could not be created.");
+        } catch (Exception e) {
+            return internalError("create widget session", e);
+        }
+    }
+
+    public ResponseEntity<?> receiveWidgetMessage(WidgetMessageRequest request, String origin) {
+        return receiveWidgetMessage(request, origin, null, null);
+    }
+
+    @PostMapping("/messages")
+    public ResponseEntity<?> receiveWidgetMessage(
+            @RequestBody WidgetMessageRequest request,
+            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin,
+            @RequestHeader(value = "X-Widget-Visitor-Token", required = false) String visitorTokenHeader,
+            @RequestHeader(value = "X-Widget-Session", required = false) UUID session) {
+        if (!widgetPublicService.isOriginAllowed(request.getChannelId(), origin)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
+        }
+        if ((request.getVisitorToken() == null || request.getVisitorToken().isBlank())
+                && visitorTokenHeader != null && !visitorTokenHeader.isBlank()) {
+            request.setVisitorToken(visitorTokenHeader);
+        }
+        var access = widgetPublicService.access(request.getChannelId(), origin, request.getGuestId(), request.getVisitorToken(), session);
+        try {
+            WidgetMessageResponse response = widgetPublicService.processWidgetMessage(request, access);
             return ResponseEntity.status(HttpStatus.ACCEPTED).body(response);
         } catch (IllegalStateException | IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return publicError(HttpStatus.BAD_REQUEST, "WIDGET_MESSAGE_REJECTED", "The widget message could not be processed.");
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().body("Lỗi hệ thống: " + e.getMessage());
+            return internalError("receive widget message", e);
         }
     }
 
@@ -77,18 +111,30 @@ public class WidgetPublicController {
             @PathVariable String guestId,
             @RequestParam(value = "limit", required = false) Integer limit,
             @RequestParam(value = "beforeId", required = false) String beforeId,
-            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin) {
+            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin,
+            @RequestHeader(value = "X-Widget-Visitor-Token", required = false) String visitor,
+            @RequestHeader(value = "X-Widget-Session", required = false) UUID session) {
         if (!widgetPublicService.isOriginAllowed(channelId, origin)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
         }
+        var access = widgetPublicService.access(channelId, origin, guestId, visitor, session);
         try {
-            Object response = widgetPublicService.getWidgetMessages(channelId, guestId, limit, beforeId);
-            return ResponseEntity.ok(response);
+            Object response = widgetPublicService.getWidgetMessages(channelId, access.chatGuest(), limit, beforeId);
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(response);
         } catch (IllegalStateException | IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return publicError(HttpStatus.BAD_REQUEST, "WIDGET_HISTORY_REJECTED", "The widget history request is invalid.");
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().body("Lỗi hệ thống: " + e.getMessage());
+            return internalError("load widget messages", e);
         }
+    }
+
+    @PostMapping("/socket-ticket/{channelId}/{guestId}")
+    public ResponseEntity<?> socketTicket(@PathVariable String channelId, @PathVariable String guestId,
+            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin,
+            @RequestHeader("X-Widget-Visitor-Token") String visitor,
+            @RequestHeader(value = "X-Widget-Session", required = false) UUID session) {
+        var access = widgetPublicService.access(channelId, origin, guestId, visitor, session);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("ticket", widgetPublicService.socketTicket(channelId, access)));
     }
 
     @PostMapping("/messages/{messageId}/reactions")
@@ -97,7 +143,7 @@ public class WidgetPublicController {
             Object response = widgetPublicService.toggleReaction(messageId, request);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().body("Lỗi thả cảm xúc: " + e.getMessage());
+            return internalError("toggle widget reaction", e);
         }
     }
 
@@ -106,17 +152,21 @@ public class WidgetPublicController {
             @PathVariable String messageId,
             @PathVariable String assetId,
             @RequestParam String channelId,
-            @RequestParam String guestId) {
+            @RequestParam String guestId,
+            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin,
+            @RequestHeader("X-Widget-Visitor-Token") String visitor,
+            @RequestHeader(value = "X-Widget-Session", required = false) UUID session) {
+        var access = widgetPublicService.access(channelId, origin, guestId, visitor, session);
         try {
-            WidgetMediaResponse media = widgetPublicService.getKnowledgeMedia(channelId, guestId, messageId, assetId);
+            WidgetMediaResponse media = widgetPublicService.getKnowledgeMedia(channelId, access.chatGuest(), messageId, assetId);
             return ResponseEntity.ok()
                     .contentType(MediaType.parseMediaType(media.contentType()))
-                    .cacheControl(CacheControl.maxAge(5, TimeUnit.MINUTES).cachePrivate())
+                    .cacheControl(CacheControl.noStore())
                     .body(media.bytes());
         } catch (IllegalStateException | IllegalArgumentException e) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(e.getMessage());
+            return publicError(HttpStatus.NOT_FOUND, "WIDGET_MEDIA_NOT_FOUND", "The requested media is unavailable.");
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().body("Could not load media");
+            return internalError("load widget media", e);
         }
     }
 
@@ -131,9 +181,25 @@ public class WidgetPublicController {
             Map<String, Object> response = widgetPublicService.generateWidgetPresignedUrl(request);
             return ResponseEntity.ok(response);
         } catch (IllegalStateException | IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
+            return publicError(HttpStatus.BAD_REQUEST, "WIDGET_UPLOAD_REJECTED", "The upload request is invalid.");
         } catch (Exception e) {
-            return ResponseEntity.internalServerError().body("Lỗi hệ thống khi tạo Presigned URL: " + e.getMessage());
+            return internalError("create widget upload URL", e);
         }
+    }
+
+    private ResponseEntity<Map<String, String>> internalError(String operation, Exception error) {
+        String traceId = UUID.randomUUID().toString();
+        log.error("Widget operation failed operation={} traceId={}", operation, traceId, error);
+        return ResponseEntity.internalServerError().body(Map.of(
+                "code", "INTERNAL_ERROR",
+                "message", "An unexpected error occurred. Please try again.",
+                "traceId", traceId));
+    }
+
+    private ResponseEntity<Map<String, String>> publicError(HttpStatus status, String code, String message) {
+        return ResponseEntity.status(status).body(Map.of(
+                "code", code,
+                "message", message,
+                "traceId", UUID.randomUUID().toString()));
     }
 }

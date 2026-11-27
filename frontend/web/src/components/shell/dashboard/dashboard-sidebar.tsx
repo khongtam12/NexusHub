@@ -13,8 +13,10 @@ import { useAgentAvailabilityStore } from "@/stores/agent-availability-store";
 import { useAgentAvailabilitySync } from "@/hooks/use-agent-availability-sync";
 import { workspaceService } from "@/services/workspace.service";
 import { useReportAccess } from "@/features/dashboard/reports/use-report-access";
+import { useSetupChecklist } from "@/features/dashboard/home/use-setup-checklist";
+import { SystemAnnouncementBell } from "@/components/common/system-announcement-bell";
 
-type SidebarIcon = "inbox" | "grid" | "book" | "chart" | "send" | "users" | "gear" | "user";
+type SidebarIcon = "home" | "inbox" | "grid" | "book" | "chart" | "send" | "users" | "gear" | "user";
 
 function SidebarRailIcon({
   href,
@@ -62,18 +64,18 @@ function SidebarRow({
       href={href}
       onClick={onClick}
       className={[
-        "flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm transition",
+        "flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13.5px] transition",
         active
-          ? "bg-white/10 text-white shadow-[0_0_0_1px_rgba(255,255,255,0.05)]"
-          : " hover:bg-white/5 hover:text-white",
+          ? "bg-white/10 text-white shadow-[0_0_0_1px_rgba(255,255,255,0.06)]"
+          : "text-slate-300 hover:bg-white/5 hover:text-white",
       ].join(" ")}
       aria-current={active ? "page" : undefined}
       title={label}
     >
-      <span className="shrink-0 text-[15px]">
+      <span className="shrink-0">
         <DashboardIcon name={icon} />
       </span>
-      <span className="whitespace-nowrap text-[15px] font-medium">
+      <span className="truncate font-medium">
         {label}
       </span>
     </Link>
@@ -180,6 +182,7 @@ export function DashboardSidebar() {
   // Ẩn mục điều hướng mà role hiện tại không được vào (chờ auth khởi tạo thì hiện đủ)
   const authInitialized = useAuthStore((state) => state.initialized);
   const { canAccessRoute } = usePermissions();
+  const setup = useSetupChecklist();
   const canSee = (href: string) => !authInitialized || canAccessRoute(href);
 
   // Clean timeouts on unmount
@@ -227,7 +230,13 @@ export function DashboardSidebar() {
   const { canViewReports } = useReportAccess();
   const isNavVisible = (href: string) => canViewReports || href !== "/dashboard/reports";
 
+  const isRouteActive = (href: string) =>
+    href === "/dashboard"
+      ? pathname === "/dashboard"
+      : pathname === href || pathname.startsWith(`${href}/`);
+
   const railItems = [
+    { href: "/dashboard", icon: "home" as const, title: "Dashboard home" },
     { href: "/dashboard/inbox", icon: "inbox" as const, title: "Inbox" },
     { href: "/dashboard/ai-agent", icon: "grid" as const, title: "Fin AI Agent" },
     { href: "/dashboard/knowledge", icon: "book" as const, title: "Knowledge" },
@@ -241,19 +250,23 @@ export function DashboardSidebar() {
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       className={[
-        "group/sidebar sticky top-3 hidden h-[calc(100vh-1.5rem)] shrink-0 rounded-[28px] border border-white/8 bg-[#0c0d11] shadow-[0_30px_80px_rgba(0,0,0,0.45)] transition-[width] duration-300 ease-out lg:flex z-50",
-        pinned ? "w-[356px]" : "w-[50px]",
+        "group/sidebar sticky top-3 hidden h-[calc(100vh-1.5rem)] shrink-0 rounded-[22px] border border-white/8 bg-[#0c0d11] shadow-[0_24px_60px_rgba(0,0,0,0.45)] transition-[width] duration-200 ease-out lg:flex z-50",
+        pinned ? "w-[248px]" : "w-[50px]",
       ].join(" ")}
     >
       <div className="relative flex h-full w-full overflow-visible">
-        {/* Static Icon Rail (76px always visible) */}
+        {/* Static Icon Rail */}
         <div className="flex w-[50px] h-full shrink-0 flex-col items-center gap-3 border-r border-[#191c24]/50 px-2 py-3 z-20">
-          <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-sm font-bold text-slate-950 shadow-md">
-            {/* Intercom Smile Logo */}
+          <Link
+            href="/dashboard"
+            title="Back to Dashboard"
+            aria-label="Back to Dashboard"
+            className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-sm font-bold text-slate-950 shadow-md transition hover:bg-slate-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
             <svg viewBox="0 0 32 32" className="h-6 w-6 fill-current text-black">
               <path d="M6 8h2v16H6zm4-3h2v22h-2zm4 6h2v10h-2zm4-3h2v16h-2zm4 6h2v10h-2zm4-3h2v22h-2z" />
             </svg>
-          </div>
+          </Link>
 
           <div className="mt-1 flex flex-1 flex-col items-center gap-2">
             {railItems.filter((item) => canSee(item.href)).map((item) => (
@@ -261,7 +274,7 @@ export function DashboardSidebar() {
                 key={item.href}
                 href={item.href}
                 icon={item.icon}
-                active={pathname === item.href}
+                active={isRouteActive(item.href)}
                 title={item.title}
               />
             ))}
@@ -277,13 +290,16 @@ export function DashboardSidebar() {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
               </svg>
             </Link>
-            <Link
-              href="/dashboard/settings"
-              title="Settings"
-              className="flex h-10 w-10 items-center justify-center rounded-full text-slate-400 hover:bg-white/5 hover:text-white"
-            >
-              <DashboardIcon name="gear" />
-            </Link>
+            <SystemAnnouncementBell placement="rail" />
+            {canSee("/dashboard/settings") && (
+              <Link
+                href="/dashboard/settings"
+                title="Settings"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-slate-400 hover:bg-white/5 hover:text-white"
+              >
+                <DashboardIcon name="gear" />
+              </Link>
+            )}
 
             {/* Profile button + popup */}
             <div
@@ -392,12 +408,23 @@ export function DashboardSidebar() {
                           key={ws.id}
                           type="button"
                           onClick={() => {
+                            if (ws.id === activeWorkspaceId) {
+                              setWorkspaceSubmenuOpen(false);
+                              return;
+                            }
                             setActiveWorkspaceId(ws.id);
                             localStorage.setItem("activeWorkspaceId", ws.id);
+                            if (cachedUser) {
+                              useAuthStore.getState().setUser({
+                                ...cachedUser,
+                                lastActiveTenantId: ws.id,
+                              });
+                            }
                             setWorkspaceSubmenuOpen(false);
-                            // Persist active workspace to backend & trigger global workspace-changed event
-                            authService.updateActiveTenant(ws.id);
-                            window.dispatchEvent(new Event("workspace-changed"));
+                            // Persist active workspace & refresh permissions before notifying listeners
+                            void authService.updateActiveTenant(ws.id).finally(() => {
+                              window.dispatchEvent(new Event("workspace-changed"));
+                            });
                           }}
                           className="flex w-full items-center justify-between px-4 py-2 text-left text-[14px] text-white hover:bg-white/5 transition"
                         >
@@ -474,45 +501,47 @@ export function DashboardSidebar() {
           </div>
         </div>
 
-        {/* Global Navigation Drawer (280px width panel) */}
+        {/* Global Navigation Drawer */}
         <div
           className={[
-            "flex w-[280px] h-full flex-col px-4 py-3 bg-[#0c0d11] transition-all duration-300 ease-out z-10 border-r border-[#191c24]/50 rounded-r-[28px]",
+            "flex h-full flex-col bg-[#0c0d11] px-3 py-3 transition-all duration-200 ease-out z-10",
             pinned
-              ? "relative"
-              : "absolute left-[75px] top-0 shadow-[20px_0_50px_rgba(0,0,0,0.55)]",
+              ? "relative min-w-0 flex-1 rounded-r-[22px]"
+              : "absolute left-[58px] top-0 w-[216px] rounded-2xl border border-white/10 shadow-[20px_0_50px_rgba(0,0,0,0.55)]",
             isDrawerOpen
               ? "opacity-100 translate-x-0 visible pointer-events-auto"
-              : "opacity-0 -translate-x-12 invisible pointer-events-none",
+              : "opacity-0 -translate-x-8 invisible pointer-events-none",
           ].join(" ")}
         >
           {/* Drawer Header */}
-          <div className="flex items-center justify-between gap-3 px-1 pb-4 border-b border-[#191c24]/50">
-            <div className="flex items-center gap-3 overflow-hidden">
-              <div className="text-left">
-                <div className="text-[15px] font-semibold tracking-tight text-white flex items-center gap-1.5">
+          <div className="flex items-center justify-between gap-2 px-1 pb-3 border-b border-[#191c24]/60">
+            <Link
+              href="/dashboard"
+              onClick={pinned ? undefined : () => setHovered(false)}
+              className="flex min-w-0 items-center gap-2.5 overflow-hidden rounded-lg px-1.5 py-1 transition hover:bg-white/5"
+            >
+              <div className="min-w-0 text-left">
+                <div className="truncate text-sm font-semibold tracking-tight text-white">
                   NexusHub
-                  <span className="rounded bg-sky-500/10 px-1.5 py-0.5 text-[10px] font-bold text-sky-400">PRO</span>
                 </div>
-                <div className="text-xs text-slate-500">Intercom support workspace</div>
+                <div className="truncate text-[11px] text-slate-400">{activeWorkspace.name}</div>
               </div>
-            </div>
+            </Link>
 
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center gap-1">
               {/* Pin Switch Action */}
               <button
                 type="button"
                 onClick={() => setPinned(!pinned)}
                 className={[
-                  "flex h-8 w-8 items-center justify-center rounded-xl border text-sm transition",
+                  "flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border text-xs transition",
                   pinned
-                    ? "border-sky-500/20 bg-sky-500/15 text-sky-400"
+                    ? "border-sky-500/25 bg-sky-500/15 text-sky-400"
                     : "border-white/10 bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"
                 ].join(" ")}
                 title={pinned ? "Unpin sidebar" : "Pin sidebar"}
               >
-                {/* Pushpin symbol SVG */}
-                <svg fill="currentColor" viewBox="0 0 24 24" className="h-4.5 w-4.5">
+                <svg fill="currentColor" viewBox="0 0 24 24" className="h-3.5 w-3.5">
                   <path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6l.8.8.8-.8v-6H18v-2l-2-2z" />
                 </svg>
               </button>
@@ -522,7 +551,7 @@ export function DashboardSidebar() {
                 <button
                   type="button"
                   onClick={() => setHovered(false)}
-                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-sm text-slate-400 transition hover:bg-white/10 hover:text-white"
+                  className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-white/10 bg-white/5 text-xs text-slate-400 transition hover:bg-white/10 hover:text-white"
                   title="Close menu"
                 >
                   ✕
@@ -531,29 +560,27 @@ export function DashboardSidebar() {
             </div>
           </div>
 
-          {/* Setup CTA */}
+          {setup.visible && setup.ready && !setup.allDone && (
           <button
             type="button"
             onClick={() => router.push("/dashboard")}
-            className="mt-4 flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3.5 text-left text-sm text-slate-200 transition hover:bg-white/10"
+            className="mt-3 flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-left text-xs text-slate-200 transition hover:bg-white/10"
           >
-            <span className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/8 text-sm text-white">
-                ○
-              </span>
-              <span>
-                <span className="block font-semibold text-white">Get set up</span>
-                <span className="mt-0.5 block text-xs text-slate-400">0 / 4 steps complete</span>
-              </span>
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/8 text-xs text-white">
+              ○
             </span>
-            <span className="rounded-full bg-white/10 px-2 py-0.5 text-xs text-slate-400">
-              8d
+            <span className="min-w-0">
+              <span className="block truncate font-semibold text-white">Get set up</span>
+              <span className="block text-[11px] text-slate-400">
+                {setup.completedCount} / {setup.total} complete
+              </span>
             </span>
           </button>
+          )}
 
           {/* Workspace Links group */}
-          <div className="mt-4 flex-1 space-y-1 overflow-y-auto no-scrollbar pr-1">
-            <div className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">
+          <div className="mt-3 flex-1 space-y-0.5 overflow-y-auto no-scrollbar">
+            <div className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
               Workspace
             </div>
             {primaryNav.filter((item) => isNavVisible(item.href) && canSee(item.href)).map((item) => (
@@ -562,12 +589,12 @@ export function DashboardSidebar() {
                 href={item.href}
                 label={item.label}
                 icon={item.icon as SidebarIcon}
-                active={pathname === item.href}
+                active={isRouteActive(item.href)}
                 onClick={pinned ? undefined : () => setHovered(false)}
               />
             ))}
 
-            <div className="pt-4 px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-slate-500">
+            <div className="pt-3 px-2 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
               Settings
             </div>
             {secondaryNav.filter((item) => canSee(item.href)).map((item) => (
@@ -576,24 +603,10 @@ export function DashboardSidebar() {
                 href={item.href}
                 label={item.label}
                 icon={item.icon as SidebarIcon}
-                active={pathname === item.href}
+                active={isRouteActive(item.href)}
                 onClick={pinned ? undefined : () => setHovered(false)}
               />
             ))}
-          </div>
-
-          {/* Drawer Helper card bottom */}
-          <div className="mt-auto pt-4">
-            <button
-              type="button"
-              onClick={() => router.push("/dashboard")}
-              className="w-full text-left rounded-2xl border border-white/8 bg-white/5 p-4 transition duration-200 hover:bg-white/8"
-            >
-              <div className="text-[13px] font-semibold text-white">Need help moving faster?</div>
-              <p className="mt-1 text-xs leading-relaxed text-slate-400">
-                Connect channels, invite teammates, and seed your knowledge base.
-              </p>
-            </button>
           </div>
         </div>
       </div>

@@ -68,6 +68,8 @@ public class ConversationService {
         private final StringRedisTemplate redisTemplate;
         @Value("${app.conversation.reopen-threshold-hours:24}")
         private int reopenThresholdHours;
+        @Value("${app.outbound.reply-window-days:7}")
+        private int outboundReplyWindowDays;
         private final MembershipClient membershipClient;
         private final ConversationTransitionRecorder transitionRecorder;
 
@@ -332,8 +334,77 @@ public class ConversationService {
 
         public ConversationPageResponse getConversationsByAgentIdPaged(String agentId, int page, int size) {
                 Pageable pageable = PageRequest.of(page, size);
-                Page<Conversation> conversationPage = conversationRepository
-                                .findByAssignedAgentIdOrderByLastMessageSentAtDesc(agentId, pageable);
+                return toConversationPage(conversationRepository
+                                .findByAssignedAgentIdOrderByLastMessageSentAtDesc(agentId, pageable));
+        }
+
+        public ConversationPageResponse getAssignedConversationsByChannelView(String tenantId, String agentId,
+                        InboxChannelView view, int page, int size) {
+                Pageable pageable = PageRequest.of(page, size);
+                return toConversationPage(conversationRepository
+                                .findAssignedByChannelTypes(tenantId, agentId, view.getChannelTypes(), pageable));
+        }
+
+        public ConversationPageResponse getNeedsTeammateInputConversations(String tenantId, int page, int size) {
+                return toConversationPage(conversationRepository.findNeedsTeammateInput(tenantId, PageRequest.of(page, size)));
+        }
+
+        public ConversationPageResponse getEscalatedConversations(String tenantId, int page, int size) {
+                return toConversationPage(conversationRepository.findEscalated(tenantId, PageRequest.of(page, size)));
+        }
+
+        public int countEscalated(String tenantId) {
+                return tenantId == null ? 0 : conversationRepository.countEscalated(tenantId);
+        }
+
+        public int countAssignedByChannelView(String tenantId, String agentId, InboxChannelView view) {
+                if (tenantId == null || agentId == null) {
+                        return 0;
+                }
+                return conversationRepository.countAssignedByChannelTypes(tenantId, agentId, view.getChannelTypes());
+        }
+
+        public ConversationPageResponse scopedPage(org.springframework.data.jpa.domain.Specification<Conversation> filter,
+                        int page, int size) {
+                return toConversationPage(conversationRepository.findAll(filter, PageRequest.of(page, size,
+                        org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Order.desc("lastMessageSentAt").nullsLast(),
+                                org.springframework.data.domain.Sort.Order.desc("createdAt"), org.springframework.data.domain.Sort.Order.desc("id")))));
+        }
+
+        public long scopedCount(org.springframework.data.jpa.domain.Specification<Conversation> filter) {
+                return conversationRepository.count(filter);
+        }
+
+        public ConversationPageResponse scopedRecent(String id,
+                        iuh.fit.conversationservice.service.access.ConversationVisibility.Viewer viewer, int page, int size) {
+                var conversation = conversationRepository.findByIdAndTenantId(id, viewer.tenant())
+                        .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+                return scopedPage(viewer.visible().and((c, q, cb) -> cb.and(
+                        cb.equal(c.get("contactId"), conversation.getContactId()), cb.notEqual(c.get("id"), id),
+                        cb.or(cb.isNull(c.get("isSpam")), cb.isFalse(c.get("isSpam"))))),
+                        page, Math.min(size, MAX_RECENT_CONVERSATIONS_PAGE_SIZE));
+        }
+
+        public void addScopedSidebarMetadata(InboxSidebarSummaryResponse summary,
+                        iuh.fit.conversationservice.service.access.ConversationVisibility.Viewer viewer) {
+                var memberId = viewer.member().memberId();
+                summary.addCount("mentions", Math.toIntExact(scopedUnreadMentions(viewer)));
+                String scope = iuh.fit.conversationservice.service.access.ConversationVisibility.scope(viewer.member());
+                if ("ALL_CONVERSATIONS".equals(scope)) {
+                        summary.setTeamInboxes(teamInboxRepository
+                                        .findActiveInboxesWithUnreadCountByTenantId(viewer.tenant()));
+                } else if ("ASSIGNED_TO_THEIR_TEAMS_ONLY".equals(scope)) {
+                        summary.setTeamInboxes(teamInboxRepository.findByMemberIdAndIsArchivedFalse(memberId));
+                } else {
+                        summary.setTeamInboxes(List.of());
+                }
+        }
+
+        public long scopedUnreadMentions(iuh.fit.conversationservice.service.access.ConversationVisibility.Viewer viewer) {
+                return conversationMentionRepository.count(viewer.mentions().and((m, q, cb) -> cb.isFalse(m.get("isRead"))));
+        }
+
+        private ConversationPageResponse toConversationPage(Page<Conversation> conversationPage) {
 
                 Set<String> contactIds = conversationPage.getContent().stream()
                                 .map(Conversation::getContactId)
@@ -726,8 +797,8 @@ public class ConversationService {
                         LocalDateTime closedAt = existing.getClosedAt() != null ? existing.getClosedAt()
                                         : existing.getUpdatedAt();
 
-                        // Kiểm tra nếu được đóng trong vòng reopenThresholdHours (mặc định 24h)
-                        if (closedAt != null && closedAt.plusHours(reopenThresholdHours).isAfter(now)) {
+                        boolean awaitingCampaignReply = isAwaitingCampaignReply(existing);
+                        if (closedAt != null && reopenDeadline(closedAt, awaitingCampaignReply).isAfter(now)) {
                                 ConversationStatus fromStatus = existing.getStatus();
                                 String previousAssignedAgentId = existing.getAssignedAgentId();
                                 ConversationStatus toStatus;
@@ -748,7 +819,8 @@ public class ConversationService {
                                                 toStatus = ConversationStatus.PENDING_AGENT;
                                         }
                                 } else {
-                                        toStatus = ConversationStatus.BOT_HANDLED;
+                                        toStatus = awaitingCampaignReply ? ConversationStatus.PENDING_AGENT
+                                                        : ConversationStatus.BOT_HANDLED;
                                 }
 
                                 existing.setStatus(toStatus);
@@ -763,7 +835,9 @@ public class ConversationService {
                                                 .toStatus(toStatus)
                                                 .assigneeId(existing.getAssignedAgentId())
                                                 .trigger(StateTrigger.CUSTOMER_NEW_MESSAGE)
-                                                .reason("Khách hàng nhắn tin lại trong vòng 24h, tự động mở lại cuộc hội thoại")
+                                                .reason(awaitingCampaignReply
+                                                                ? "Khách hàng trả lời tin chiến dịch, tự động mở lại cuộc hội thoại"
+                                                                : "Khách hàng nhắn tin lại trong vòng 24h, tự động mở lại cuộc hội thoại")
                                                 .timestamp(now)
                                                 .build();
                                 existing.getStateTransitions().add(transition);
@@ -826,14 +900,25 @@ public class ConversationService {
                 return saved.getId();
         }
 
+        private static boolean isAwaitingCampaignReply(Conversation conversation) {
+                return conversation.getOutboundCampaignId() != null
+                                && !"CUSTOMER".equalsIgnoreCase(conversation.getLastMessageSenderType());
+        }
+
+        private LocalDateTime reopenDeadline(LocalDateTime closedAt, boolean awaitingCampaignReply) {
+                return awaitingCampaignReply ? closedAt.plusDays(outboundReplyWindowDays)
+                                : closedAt.plusHours(reopenThresholdHours);
+        }
+
         public InboxSidebarSummaryResponse getSidebarSummary(String memberId, String tenantId) {
                 InboxSidebarSummaryResponse summary = new InboxSidebarSummaryResponse();
                 summary.addCount("assignedToMe", conversationRepository.countAssignedToMe(memberId));
                 summary.addCount("unassigned",
                                 tenantId != null ? conversationRepository.countUnassignedByTenantId(tenantId) : 0);
                 summary.addCount("allConversations", conversationRepository.countAllActive(tenantId));
-                summary.addCount("needsInput", conversationRepository.countNeedsTeammateInput());
-                summary.addCount("slaWarning", 2);
+                summary.addCount("needsInput",
+                                tenantId != null ? conversationRepository.countNeedsTeammateInput(tenantId) : 0);
+                // slaWarning do ConversationController bổ sung (SlaSummaryService.countWarning).
                 summary.addCount("mentions", conversationMentionRepository
                                 .countByTenantIdAndMentionedAgentIdAndIsReadFalse(tenantId, memberId));
 
@@ -1057,6 +1142,35 @@ public class ConversationService {
                                 .size(conversationPage.getSize())
                                 .totalElements(conversationPage.getTotalElements())
                                 .totalPages(conversationPage.getTotalPages())
+                                .build();
+        }
+
+        /**
+         * Dựng trang hội thoại từ danh sách id đã sắp sẵn (ví dụ view SLA Warning sắp theo hạn SLA),
+         * giữ nguyên thứ tự của danh sách id.
+         */
+        @Transactional(readOnly = true)
+        public ConversationPageResponse buildConversationPage(org.springframework.data.domain.Page<String> idPage) {
+                List<String> orderedIds = idPage.getContent();
+                Map<String, Conversation> byId = conversationRepository.findAllById(orderedIds).stream()
+                                .collect(Collectors.toMap(Conversation::getId, c -> c));
+                List<Conversation> ordered = orderedIds.stream().map(byId::get).filter(Objects::nonNull).toList();
+
+                Set<String> contactIds = ordered.stream()
+                                .map(Conversation::getContactId)
+                                .filter(id -> id != null && !id.isBlank())
+                                .collect(Collectors.toSet());
+                final Map<String, ContactResponse> contactMap = fetchContactMap(contactIds);
+
+                return ConversationPageResponse.builder()
+                                .conversations(ordered.stream()
+                                                .map(conversation -> enrichConversationListResponse(conversation, contactMap))
+                                                .collect(Collectors.toList()))
+                                .hasMore(idPage.hasNext())
+                                .page(idPage.getNumber())
+                                .size(idPage.getSize())
+                                .totalElements(idPage.getTotalElements())
+                                .totalPages(idPage.getTotalPages())
                                 .build();
         }
 
@@ -1419,10 +1533,13 @@ public class ConversationService {
                                 LocalDateTime.now());
         }
 
-        public Page<MentionResponse> getMentions(String tenantId, String agentId, int page, int size) {
-                Pageable pageable = PageRequest.of(page, size);
-                Page<ConversationMention> mentionPage = conversationMentionRepository
-                                .findByTenantIdAndMentionedAgentIdOrderByCreatedAtDesc(tenantId, agentId, pageable);
+        @Transactional(readOnly = true)
+        public Page<MentionResponse> getMentions(
+                        iuh.fit.conversationservice.service.access.ConversationVisibility.Viewer viewer, int page, int size) {
+                String agentId = viewer.member().memberId();
+                Pageable pageable = PageRequest.of(page, size,
+                        org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt", "id"));
+                Page<ConversationMention> mentionPage = conversationMentionRepository.findAll(viewer.mentions(), pageable);
 
                 Set<String> contactIds = mentionPage.getContent().stream()
                                 .map(m -> m.getConversation() != null ? m.getConversation().getContactId() : null)

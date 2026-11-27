@@ -5,16 +5,24 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Map;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import org.springframework.beans.factory.annotation.Value;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 
 @RestController
 @RequestMapping("/api/v1/storage")
 public class StorageController {
     private final S3Service s3Service;
+    private final String internalToken;
 
-    public StorageController(S3Service s3Service) {
+    public StorageController(S3Service s3Service,
+            @Value("${storage.internal-token:}") String internalToken) {
         this.s3Service = s3Service;
+        this.internalToken = internalToken;
     }
 
     @GetMapping("/presigned-url")
@@ -32,8 +40,7 @@ public class StorageController {
                     "uploadUrl", url,
                     "fileUrl", fileUrl));
         } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.status(500).body(e.getMessage());
+            throw new IllegalStateException("Could not create upload URL", e);
         }
 
     }
@@ -46,7 +53,8 @@ public class StorageController {
         try {
             return ResponseEntity.ok(s3Service.createClientUpload(folder, fileName, contentType));
         } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "INVALID_UPLOAD_REQUEST: The upload request is invalid", e);
         }
     }
 
@@ -54,6 +62,39 @@ public class StorageController {
     public ResponseEntity<?> deleteFile(@RequestParam String key) {
         s3Service.deleteFile(key);
         return ResponseEntity.ok("Deleted");
+    }
+
+    @GetMapping("/internal/metadata")
+    public ResponseEntity<?> getInternalMetadata(
+            @RequestHeader(value = "X-Internal-Service-Token", required = false) String suppliedToken,
+            @RequestParam String key) {
+        if (!validInternalToken(suppliedToken)) {
+            return ResponseEntity.status(401).body(Map.of("message", "Internal service authentication required"));
+        }
+        try {
+            var metadata = s3Service.getObjectMetadata(key);
+            return ResponseEntity.ok(Map.of(
+                    "key", key,
+                    "sizeBytes", metadata.contentLength(),
+                    "contentType", metadata.contentType() == null ? "application/octet-stream" : metadata.contentType()));
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
+                    "INVALID_STORAGE_KEY: The storage key is invalid", e);
+        } catch (S3Exception e) {
+            if (e.statusCode() == 404) {
+                return ResponseEntity.notFound().build();
+            }
+            return ResponseEntity.status(502).body(Map.of("message", "Object storage metadata is unavailable"));
+        }
+    }
+
+    private boolean validInternalToken(String suppliedToken) {
+        if (internalToken == null || internalToken.isBlank() || suppliedToken == null) {
+            return false;
+        }
+        return MessageDigest.isEqual(
+                internalToken.getBytes(StandardCharsets.UTF_8),
+                suppliedToken.getBytes(StandardCharsets.UTF_8));
     }
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -66,8 +107,7 @@ public class StorageController {
                     "message", "Upload success",
                     "data", res));
         } catch (Exception e) {
-            e.printStackTrace();
-            return ResponseEntity.status(500).body(Map.of("message", e.getMessage()));
+            throw new IllegalStateException("Could not upload file", e);
         }
     }
     @GetMapping("/download")

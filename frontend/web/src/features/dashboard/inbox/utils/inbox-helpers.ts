@@ -1,11 +1,13 @@
-import { ConversationListItem } from "@/services/conversation.service";
+import { ConversationListItem, type ChannelViewKey } from "@/services/conversation.service";
 import {
   CardChannel,
   InboxCategory,
   InboxCategoryInfo,
   InboxPresetCategoryId,
 } from "../types/inbox.types";
+import { SIDEBAR_SECTIONS } from "../config/sidebar-config";
 import { resolveMessageTimestamp } from "@/services/message.service";
+import { slaTone } from "@/features/dashboard/slas/utils/sla-state";
 
 function conversationActivityMs(conversation: ConversationListItem): number {
   const resolved = resolveMessageTimestamp(
@@ -26,6 +28,10 @@ export function sortConversationsByLastActivity(
   });
 }
 
+export function keepsServerOrder(view: InboxCategoryInfo): boolean {
+  return view.isSlaWarning || view.isTickets || view.isEscalated;
+}
+
 export function formatLastMessagePreview(content?: string) {
   const text = content?.trim();
   if (!text) return "No messages yet";
@@ -33,10 +39,23 @@ export function formatLastMessagePreview(content?: string) {
   if (!facebookAttachmentMatch) return text;
 
   const type = facebookAttachmentMatch[1]?.toLowerCase();
-  if (type === "image") return "Đã gửi 1 ảnh";
-  if (type === "video") return "Đã gửi 1 video";
-  if (type === "audio") return "Đã gửi 1 âm thanh";
-  return "Đã gửi 1 tệp";
+  if (type === "image") return "Sent an image";
+  if (type === "video") return "Sent a video";
+  if (type === "audio") return "Sent an audio message";
+  return "Sent an attachment";
+}
+
+export function getInboxCategoryLabel(category: InboxCategory): string {
+  if (category.kind === "team") {
+    return "Team Inbox";
+  }
+  for (const section of SIDEBAR_SECTIONS) {
+    const match = section.items.find(
+      (item) => item.category.kind === "preset" && item.category.id === category.id
+    );
+    if (match) return match.label;
+  }
+  return "Inbox";
 }
 
 export function formatTimestamp(isoString?: string, timeZone: string = "Asia/Ho_Chi_Minh"): string {
@@ -129,6 +148,7 @@ const PRESET_LABEL_TO_ID: Record<string, InboxPresetCategoryId> = {
   "all": "all_conversations",
   "all conversations": "all_conversations",
   "sla warning": "sla_warning",
+  tickets: "tickets",
   resolved: "resolved",
   "resolved & archived": "resolved",
   spam: "spam",
@@ -202,6 +222,27 @@ function isUuidLike(value: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 
+export const CHANNEL_VIEW_TYPES: Record<ChannelViewKey, string[]> = {
+  messenger: ["WEB_WIDGET"],
+  email: ["EMAIL"],
+  whatsapp: ["FB_MESSENGER", "TELEGRAM"],
+};
+
+const COMING_SOON_PRESETS = new Set<string>(
+  SIDEBAR_SECTIONS.flatMap((section) => section.items)
+    .filter((item) => item.comingSoon && item.category.kind === "preset")
+    .map((item) => item.category.id)
+);
+
+export function isComingSoonCategory(category: InboxCategory): boolean {
+  return category.kind === "preset" && COMING_SOON_PRESETS.has(category.id);
+}
+
+function toChannelView(category: InboxCategory): ChannelViewKey | null {
+  if (category.kind !== "preset") return null;
+  return category.id in CHANNEL_VIEW_TYPES ? (category.id as ChannelViewKey) : null;
+}
+
 export function getInboxCategoryInfo(category: InboxCategory): InboxCategoryInfo {
   const raw = category.kind === "team" ? `team:${category.id}` : `preset:${category.id}`;
   const normalized = raw.trim().toLowerCase();
@@ -218,6 +259,12 @@ export function getInboxCategoryInfo(category: InboxCategory): InboxCategoryInfo
     isResolved: category.kind === "preset" && category.id === "resolved",
     isSpam: category.kind === "preset" && category.id === "spam",
     isAll: category.kind === "preset" && category.id === "all_conversations",
+    isSlaWarning: category.kind === "preset" && category.id === "sla_warning",
+    isTickets: category.kind === "preset" && category.id === "tickets",
+    channelView: toChannelView(category),
+    isNeedsInput: category.kind === "preset" && category.id === "needs_teammate_input",
+    isEscalated: category.kind === "preset" && category.id === "escalated_handoff",
+    isComingSoon: isComingSoonCategory(category),
   };
 }
 
@@ -230,11 +277,34 @@ export function conversationMatchesInboxView(
   const assignedAgentId = conversation.assignedAgentId || "";
   const inboxId = conversation.inboxId || "";
   const isSpam = Boolean(conversation.isSpam) || status === "SPAM";
+  if (view.isComingSoon) {
+    return false;
+  }
+  if (view.isTickets) {
+    return Boolean(conversation.ticket);
+  }
+  if (view.channelView) {
+    return (
+      status === "AGENT_HANDLED" &&
+      assignedAgentId === currentAgentId &&
+      CHANNEL_VIEW_TYPES[view.channelView].includes((conversation.channelType || "").toUpperCase())
+    );
+  }
   if (view.isResolved) {
     return status === "RESOLVED";
   }
   if (status === "RESOLVED") {
     return false;
+  }
+  if (view.isSlaWarning) {
+    const sla = conversation.sla;
+    return sla ? slaTone(sla, Date.now()) !== "ok" : false;
+  }
+  if (view.isNeedsInput) {
+    return status === "BOT_HANDLED" && !isSpam;
+  }
+  if (view.isEscalated) {
+    return Boolean(conversation.lastHandoffAt) && !isSpam;
   }
   if (view.isTeamInbox) {
     return Boolean(view.teamInboxId) && inboxId === view.teamInboxId;
@@ -283,9 +353,15 @@ export function reconcileConversationInVisibleList(
     if (view.isMentions) {
       next.lastMessageContent = current.lastMessageContent;
     }
+    if (keepsServerOrder(view)) {
+      return prevList.map((item) => (item.id === conversationId ? next : item));
+    }
     const remaining = prevList.filter((item) => item.id !== conversationId);
     return sortConversationsByLastActivity([next, ...remaining]);
   }
 
+  if (keepsServerOrder(view)) {
+    return [next, ...prevList];
+  }
   return sortConversationsByLastActivity([next, ...prevList]);
 }

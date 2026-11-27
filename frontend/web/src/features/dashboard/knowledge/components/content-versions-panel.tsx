@@ -11,43 +11,41 @@ import { knowledgeContentService, type ContentVersionResponse } from "@/services
 interface ContentVersionsPanelProps {
   contentId: string;
   onRestored: () => void;
+  canRestore: boolean;
 }
 
 const TRIGGER_LABELS: Record<string, string> = { PUBLISH: "Published", EDIT: "Edited", RESTORE: "Restored" };
 
-export function ContentVersionsPanel({ contentId, onRestored }: ContentVersionsPanelProps) {
+export function ContentVersionsPanel({ contentId, onRestored, canRestore }: ContentVersionsPanelProps) {
   const { modal } = App.useApp();
-  const [versions, setVersions] = useState<ContentVersionResponse[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [loaded, setLoaded] = useState<{ contentId: string; versions: ContentVersionResponse[] } | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [restoringId, setRestoringId] = useState<string | null>(null);
 
-  const load = () => {
+  useEffect(() => {
     let cancelled = false;
-    setIsLoading(true);
     knowledgeContentService
       .listVersions(contentId)
       .then((data) => {
-        if (!cancelled) setVersions(data);
+        if (!cancelled) setLoaded({ contentId, versions: data });
       })
       .catch(() => {
-        if (!cancelled) setVersions([]);
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled) setLoaded({ contentId, versions: [] });
       });
     return () => {
       cancelled = true;
     };
-  };
+  }, [contentId, reloadKey]);
 
-  useEffect(load, [contentId]);
+  const isLoading = loaded?.contentId !== contentId;
+  const versions = loaded?.versions ?? [];
 
   const handleRestore = async (version: ContentVersionResponse) => {
     setRestoringId(version.id);
     try {
       await knowledgeContentService.restoreVersion(contentId, version.id);
       toast.success(`Restored to the "${version.titleSnapshot}" version`);
-      load();
+      setReloadKey((key) => key + 1);
       onRestored();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Failed to restore this version");
@@ -80,8 +78,7 @@ export function ContentVersionsPanel({ contentId, onRestored }: ContentVersionsP
                 {TRIGGER_LABELS[v.triggerType ?? "PUBLISH"]} {formatServerTime(v.createdAt)} by{" "}
                 {v.editedBy}
               </span>
-              {}
-              {index > 0 && (
+              {canRestore && index > 0 && (
                 <Button
                   size="small"
                   icon={<HistoryOutlined />}

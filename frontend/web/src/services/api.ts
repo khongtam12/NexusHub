@@ -5,7 +5,11 @@ import axios, {
 } from "axios";
 import { useAuthStore } from "@/stores/auth-store";
 import { toast } from "@/components/ui/toast";
-import { ACCOUNT_SUSPENDED_CODE, type SessionEndReason } from "@/lib/session-notice";
+import {
+  ACCOUNT_SUSPENDED_CODE,
+  type SessionEndReason,
+} from "@/lib/session-notice";
+import { PLAN_UPGRADE_REQUIRED_EVENT } from "@/constants/plan-features";
 
 // ─── ApiResponse Wrapper ───
 export interface ApiResponse<T> {
@@ -18,17 +22,68 @@ export interface ApiResponse<T> {
 export class ApiError extends Error {
   status: number;
   data: unknown;
+  code: string;
+  traceId: string | null;
 
-  constructor(status: number, message: string, data?: unknown) {
+  constructor(
+    status: number,
+    message: string,
+    data?: unknown,
+    code = "REQUEST_FAILED",
+    traceId: string | null = null,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.data = data;
+    this.code = code;
+    this.traceId = traceId;
   }
 }
 
-// ─── Trích xuất message từ backend response ───
-function extractMessage(data: unknown, fallback: string): string {
+function readErrorMetadata(data: unknown): { code: string; traceId: string | null } {
+  if (!data || typeof data !== "object") {
+    return { code: "REQUEST_FAILED", traceId: null };
+  }
+  const body = data as { code?: unknown; error?: unknown; traceId?: unknown };
+  const code =
+    typeof body.code === "string"
+      ? body.code
+      : typeof body.error === "string"
+        ? body.error
+        : "REQUEST_FAILED";
+  return {
+    code,
+    traceId: typeof body.traceId === "string" ? body.traceId : null,
+  };
+}
+
+const TECHNICAL_ERROR_PATTERNS = [
+  /\b(?:SQLSTATE|JDBC|Hibernate|PSQLException|DataIntegrityViolationException)\b/i,
+  /\b(?:SELECT|INSERT\s+INTO|UPDATE\s+\S+\s+SET|DELETE\s+FROM)\b/i,
+  /\b(?:duplicate key|constraint\s+["']|relation\s+["']?.+does not exist)\b/i,
+  /\b(?:java\.|org\.springframework|pymongo|MongoServer|AutoReconnect)\b/i,
+  /Traceback \(most recent call last\)|Caused by:|stack trace/i,
+  /\bat\s+[\w.$]+\([^)]*\.(?:java|kt):\d+\)/i,
+  /\b(?:node_modules|ECONNREFUSED|SSL handshake failed|Zone Allocation failed)\b/i,
+  /An unexpected error occurred|Request failed with status code \d+|Network Error|\bReference:\s*[0-9a-f-]{8,}/i,
+];
+
+export function sanitizeApiMessage(
+  message: string,
+  code = "REQUEST_FAILED",
+  status?: number,
+): string {
+  const technical =
+    code === "INTERNAL_ERROR" ||
+    (status !== undefined && status >= 500) ||
+    TECHNICAL_ERROR_PATTERNS.some((pattern) => pattern.test(message));
+  if (!technical) return message;
+  return "Hệ thống đang gặp sự cố tạm thời. Vui lòng thử lại sau ít phút.";
+}
+
+// ─── Trích xuất message thô từ backend response ───
+function extractRawMessage(data: unknown, fallback: string): string {
   if (typeof data === "string") {
     return data || fallback;
   }
@@ -50,13 +105,97 @@ function extractMessage(data: unknown, fallback: string): string {
   return fallback;
 }
 
+// ─── Ánh xạ mã lỗi kỹ thuật từ Backend sang thông báo thân thiện cho người dùng ───
+function humanizeApiMessage(rawMessage: string): string {
+  const trimmed = rawMessage.trim();
+  const upper = trimmed.toUpperCase();
+
+  if (upper.startsWith("STORAGE_METADATA_UNAVAILABLE")) {
+    return "Unable to verify the uploaded file size from storage right now. Please try again.";
+  }
+  if (upper.startsWith("STORAGE_METADATA_INVALID")) {
+    return "The uploaded file metadata is invalid. Please re-upload the file and try again.";
+  }
+  if (upper.startsWith("PLAN_QUOTA_EXCEEDED")) {
+    if (upper.includes("MAX_KB_SIZE_MB")) {
+      return "Knowledge storage limit reached for your current plan. Please upgrade your plan or remove unused sources.";
+    }
+    return "You have reached the resource limit included in your current plan.";
+  }
+  if (upper.startsWith("PLAN_UPGRADE_REQUIRED")) {
+    return "This feature is not included in your current plan. Upgrade your plan to unlock it.";
+  }
+  if (upper.startsWith("PLAN_ENTITLEMENTS_UNAVAILABLE")) {
+    return "Unable to verify your workspace plan limits at the moment. Please try again shortly.";
+  }
+  if (upper.startsWith("KNOWLEDGE_QUOTA_VALUE_INVALID")) {
+    return "Could not calculate storage quota usage for this file.";
+  }
+
+  // Nếu chuỗi có dạng "TECHNICAL_ERROR_CODE: Nội dung thông báo", loại bỏ tiền tố mã lỗi kỹ thuật
+  const codePrefixMatch = trimmed.match(/^[A-Z][A-Z0-9_]{3,}:\s*(.+)$/);
+  if (codePrefixMatch?.[1]) {
+    return codePrefixMatch[1];
+  }
+
+  return trimmed;
+}
+
+function planRequirement(data: unknown, message: string): string | null {
+  if (data && typeof data === "object") {
+    const body = data as {
+      code?: unknown;
+      error?: unknown;
+      featureKey?: unknown;
+      status?: unknown;
+    };
+    if (
+      body.code === "AGENT_LIMIT_REACHED" ||
+      body.error === "AGENT_LIMIT_REACHED"
+    ) {
+      return "MAX_AGENTS";
+    }
+    const explicitlyPlanBlocked =
+      body.code === "PLAN_UPGRADE_REQUIRED" ||
+      body.error === "PLAN_UPGRADE_REQUIRED" ||
+      body.code === "PLAN_QUOTA_EXCEEDED" ||
+      body.error === "PLAN_QUOTA_EXCEEDED" ||
+      body.status === 1082;
+    if (explicitlyPlanBlocked && typeof body.featureKey === "string")
+      return body.featureKey;
+    const normalizedMessage = message.toUpperCase();
+    if (
+      !explicitlyPlanBlocked &&
+      !normalizedMessage.includes("PLAN_UPGRADE_REQUIRED") &&
+      !normalizedMessage.includes("PLAN_QUOTA_EXCEEDED")
+    )
+      return null;
+  } else if (
+    !message.toUpperCase().includes("PLAN_UPGRADE_REQUIRED") &&
+    !message.toUpperCase().includes("PLAN_QUOTA_EXCEEDED")
+  ) {
+    return null;
+  }
+  const normalized = message.toUpperCase();
+  return (
+    normalized.match(/PLAN_UPGRADE_REQUIRED:\s*([A-Z][A-Z0-9_]+)/)?.[1] ??
+    normalized.match(/PLAN_QUOTA_EXCEEDED:\s*([A-Z][A-Z0-9_]+)/)?.[1] ??
+    normalized.match(/\b(MAX_[A-Z0-9_]+)\b/)?.[1] ??
+    "CORE_INBOX"
+  );
+}
+
 function getApiBaseURL(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL;
+  }
+
   if (typeof window !== "undefined") {
     const protocol = window.location.protocol === "https:" ? "https:" : "http:";
     return `${protocol}//${window.location.hostname}:8080/api/v1`;
   }
 
-  return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
+  return "http://localhost:8080/api/v1";
 }
 
 // ─── Axios Instance ───
@@ -82,8 +221,9 @@ apiClient.interceptors.request.use((config) => {
 
   if (!isAdminRequest) {
     const tenantId =
-      (typeof window !== "undefined" ? localStorage.getItem("activeWorkspaceId") : null) ||
-      useAuthStore.getState().user?.lastActiveTenantId;
+      (typeof window !== "undefined"
+        ? localStorage.getItem("activeWorkspaceId")
+        : null) || useAuthStore.getState().user?.lastActiveTenantId;
     if (tenantId) {
       config.headers["X-Tenant-Id"] = tenantId;
     }
@@ -108,9 +248,9 @@ let failedQueue: {
   config: InternalAxiosRequestConfig;
 }[] = [];
 
-// State cho de-duplication toast
-let lastToastTime = 0;
-let lastToastMessage = "";
+// State cho de-duplication toast (chống lặp theo từng nội dung lỗi)
+const recentErrorToasts = new Map<string, number>();
+const ERROR_TOAST_DEDUP_MS = 3500;
 
 /**
  * Sau khi refresh thành công/thất bại, xử lý tất cả requests đang đợi
@@ -148,7 +288,12 @@ export function handleUnauthorized(reason: SessionEndReason = "session-ended") {
     currentPath.startsWith("/login") ||
     currentPath.startsWith("/register") ||
     currentPath.startsWith("/admin/login");
-  if (!isAuthPage) {
+  const isProtectedRoute =
+    currentPath.startsWith("/dashboard") ||
+    currentPath.startsWith("/workspace") ||
+    (isAdminArea && !currentPath.startsWith("/admin/login"));
+
+  if (!isAuthPage && isProtectedRoute) {
     const currentUrl = window.location.pathname + window.location.search;
     window.location.href = `${loginPath}?redirect=${encodeURIComponent(currentUrl)}&reason=${reason}`;
   }
@@ -177,38 +322,66 @@ apiClient.interceptors.response.use(
       // Chuyển AxiosError → ApiError cho backward compatibility
       const status = error.response?.status || 500;
       const data = error.response?.data;
-      const message = extractMessage(
+      const rawMessage = extractRawMessage(
         data,
-        error.message || "Request failed"
+        error.message || "Request failed",
+      );
+      const metadata = readErrorMetadata(data);
+      const message = sanitizeApiMessage(
+        humanizeApiMessage(rawMessage),
+        metadata.code,
+        status,
       );
 
       const isTenantLocked =
-        status === 403 && !!data && typeof data === "object" && (data as { error?: unknown }).error === "TENANT_LOCKED";
+        status === 403 &&
+        !!data &&
+        typeof data === "object" &&
+        ((data as { code?: unknown }).code === "TENANT_LOCKED" ||
+          (data as { error?: unknown }).error === "TENANT_LOCKED");
+      const blockedPlanRequirement = planRequirement(data, rawMessage);
 
       if (isTenantLocked && typeof window !== "undefined") {
-        window.dispatchEvent(new CustomEvent("tenant-locked", { detail: { message } }));
+        window.dispatchEvent(
+          new CustomEvent("tenant-locked", { detail: { message } }),
+        );
+      }
+
+      if (blockedPlanRequirement && typeof window !== "undefined") {
+        window.dispatchEvent(
+          new CustomEvent(PLAN_UPGRADE_REQUIRED_EVENT, {
+            detail: { requirementKey: blockedPlanRequirement },
+          }),
+        );
       }
 
       // Hiển thị thông báo khi bị chặn phân quyền (403 Forbidden)
-      if (status === 403 && !isTenantLocked) {
-        if (typeof window !== "undefined" && !window.location.pathname.includes("/accept-invite")) {
+      if (status === 403 && !isTenantLocked && !blockedPlanRequirement) {
+        if (
+          typeof window !== "undefined" &&
+          !window.location.pathname.includes("/accept-invite")
+        ) {
           window.dispatchEvent(new CustomEvent("permissions-stale"));
           const displayMsg =
-            message && message !== "Unauthorized" && !message.includes("Request failed")
+            message &&
+            message !== "Unauthorized" &&
+            !message.includes("Request failed")
               ? message
               : "You do not have permission to access or perform this action!";
 
-          // Chống trùng lặp thông báo trong vòng 1 giây
+          // Chống trùng lặp thông báo theo từng nội dung trong 3.5 giây (tránh spam khi A → B → A → B xen kẽ)
           const now = Date.now();
-          if (now - lastToastTime > 1000 || displayMsg !== lastToastMessage) {
+          const lastShown = recentErrorToasts.get(displayMsg) ?? 0;
+          if (now - lastShown > ERROR_TOAST_DEDUP_MS) {
             toast.error(displayMsg);
-            lastToastTime = now;
-            lastToastMessage = displayMsg;
+            recentErrorToasts.set(displayMsg, now);
           }
         }
       }
 
-      return Promise.reject(new ApiError(status, message, data));
+      return Promise.reject(
+        new ApiError(status, message, data, metadata.code, metadata.traceId),
+      );
     }
 
     // Nếu đang có request khác refresh → xếp hàng đợi
@@ -226,7 +399,7 @@ apiClient.interceptors.response.use(
       await axios.post(
         `${apiClient.defaults.baseURL}/auth/refresh`,
         {},
-        { withCredentials: true }
+        { withCredentials: true },
       );
 
       // Refresh thành công → xử lý hàng đợi → retry request ban đầu
@@ -236,19 +409,21 @@ apiClient.interceptors.response.use(
       // Refresh thất bại → reject tất cả request đang đợi → redirect login
       processQueue(refreshError as AxiosError);
 
-      const refreshBody = (refreshError as AxiosError)?.response?.data as { status?: number } | undefined;
+      const refreshBody = (refreshError as AxiosError)?.response?.data as
+        | { status?: number }
+        | undefined;
       handleUnauthorized(
-        refreshBody?.status === ACCOUNT_SUSPENDED_CODE ? "account-suspended" : "session-ended"
+        refreshBody?.status === ACCOUNT_SUSPENDED_CODE
+          ? "account-suspended"
+          : "session-ended",
       );
 
       const status = (refreshError as AxiosError)?.response?.status || 401;
-      return Promise.reject(
-        new ApiError(status, "Your session has expired")
-      );
+      return Promise.reject(new ApiError(status, "Your session has expired"));
     } finally {
       isRefreshing = false;
     }
-  }
+  },
 );
 
 export { apiClient };

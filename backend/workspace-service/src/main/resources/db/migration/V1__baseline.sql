@@ -1,0 +1,1 @@
+-- Baseline for workspace databases that were originally managed by Hibernate.

@@ -65,18 +65,23 @@ class InvitationAndRoleAuthorizationTest {
     @Spy
     private MemberAccessService memberAccessService =
             new MemberAccessService(null, new AuthorizationService(new RoleDefaults()));
+    @Mock
+    private PlanAgentLimitService planAgentLimitService;
 
     @InjectMocks
     private InvitationService invitationService;
 
     private CustomRoleService customRoleService;
 
+    private MemberCacheEvictor memberCacheEvictor;
+
     private final TenantMember admin = TenantMember.builder().id("m1").role(MembershipRole.ADMIN).build();
 
     @BeforeEach
     void setUp() {
+        memberCacheEvictor = mock(MemberCacheEvictor.class);
         customRoleService = new CustomRoleService(tenantCustomRoleRepository, memberAccessService, memberRepository,
-                mock(MemberCacheEvictor.class));
+                memberCacheEvictor, new RoleDefaults());
         doReturn(admin).when(memberAccessService).requireTeamManager(TENANT_ID, CALLER);
     }
 
@@ -187,5 +192,78 @@ class InvitationAndRoleAuthorizationTest {
                 .thenReturn(List.of());
 
         assertThat(invitationService.getPendingInvitationsByTenantId(TENANT_ID, CALLER)).isEmpty();
+    }
+
+    @Test
+    void updateCustomRoleRejectsSystemRoleAndDuplicateName() {
+        TenantCustomRole sysRole = TenantCustomRole.builder()
+                .id("SYS_ADMIN")
+                .name("Admin")
+                .isSystem(true)
+                .deleted(false)
+                .build();
+        when(tenantCustomRoleRepository.findById("SYS_ADMIN")).thenReturn(Optional.of(sysRole));
+
+        CreateCustomRoleRequest req = new CreateCustomRoleRequest();
+        req.setName("Admin Renamed");
+        assertFails(() -> customRoleService.updateCustomRole("SYS_ADMIN", CALLER, req),
+                ErrorCode.CANNOT_EDIT_SYSTEM_ROLE);
+
+        TenantCustomRole customRole = TenantCustomRole.builder()
+                .id("role-1")
+                .tenantId(TENANT_ID)
+                .name("Support Tier 1")
+                .isSystem(false)
+                .deleted(false)
+                .build();
+        when(tenantCustomRoleRepository.findById("role-1")).thenReturn(Optional.of(customRole));
+        when(tenantCustomRoleRepository.existsByTenantIdAndNameIgnoreCaseAndIdNotAndDeletedFalse(
+                TENANT_ID, "Support Tier 2", "role-1")).thenReturn(true);
+
+        CreateCustomRoleRequest dupReq = new CreateCustomRoleRequest();
+        dupReq.setName("Support Tier 2");
+        assertFails(() -> customRoleService.updateCustomRole("role-1", CALLER, dupReq),
+                ErrorCode.ROLE_ALREADY_EXISTS);
+        verify(tenantCustomRoleRepository, never()).save(any());
+    }
+
+    @Test
+    void updateCustomRoleSavesAndEvictsAllAssignedMemberCaches() {
+        TenantCustomRole customRole = TenantCustomRole.builder()
+                .id("role-1")
+                .tenantId(TENANT_ID)
+                .name("Support Tier 1")
+                .description("Old desc")
+                .isSystem(false)
+                .deleted(false)
+                .build();
+        when(tenantCustomRoleRepository.findById("role-1")).thenReturn(Optional.of(customRole));
+        when(tenantCustomRoleRepository.existsByTenantIdAndNameIgnoreCaseAndIdNotAndDeletedFalse(
+                TENANT_ID, "Support Lead", "role-1")).thenReturn(false);
+        when(tenantCustomRoleRepository.save(any(TenantCustomRole.class)))
+                .thenAnswer(inv -> inv.getArgument(0));
+
+        TenantMember m1 = TenantMember.builder()
+                .id("m-1").tenantId(TENANT_ID).userId("u-1")
+                .status(iuh.fit.membershipservice.model.MembershipStatus.ACTIVE)
+                .customRole(customRole).build();
+        TenantMember m2 = TenantMember.builder()
+                .id("m-2").tenantId(TENANT_ID).userId("u-2")
+                .status(iuh.fit.membershipservice.model.MembershipStatus.SUSPENDED)
+                .customRole(customRole).build();
+        when(memberRepository.findByCustomRole_Id("role-1")).thenReturn(List.of(m1, m2));
+
+        CreateCustomRoleRequest req = new CreateCustomRoleRequest();
+        req.setName("  Support Lead  ");
+        req.setDescription("  Handles escalations  ");
+        req.setPermissions(java.util.Map.of("inbox", java.util.Map.of("access", "ALL")));
+
+        var resp = customRoleService.updateCustomRole("role-1", CALLER, req);
+
+        assertThat(resp.getName()).isEqualTo("Support Lead");
+        assertThat(resp.getDescription()).isEqualTo("Handles escalations");
+        assertThat(resp.getMemberCount()).isEqualTo(1);
+        verify(memberCacheEvictor).evictAfterCommit(TENANT_ID, "u-1");
+        verify(memberCacheEvictor).evictAfterCommit(TENANT_ID, "u-2");
     }
 }

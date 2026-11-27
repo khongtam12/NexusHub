@@ -12,11 +12,13 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface ConversationRepository extends JpaRepository<Conversation, String> {
+public interface ConversationRepository extends JpaRepository<Conversation, String>,
+                org.springframework.data.jpa.repository.JpaSpecificationExecutor<Conversation> {
         Optional<Conversation> findByIdAndTenantId(String id, String tenantId);
 
         @Query("SELECT c FROM Conversation c WHERE c.assignedAgentId = :assignedAgentId AND c.status = 'AGENT_HANDLED' " +
@@ -59,8 +61,28 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
         @Query("SELECT COUNT(c) FROM Conversation c WHERE c.status != 'RESOLVED' and c.tenantId = :tenantId")
         int countAllActive(@Param("tenantId") String tenantId);
 
-        @Query("SELECT COUNT(c) FROM Conversation c WHERE c.status = 'BOT_HANDLED'")
-        int countNeedsTeammateInput();
+        @Query("SELECT COUNT(c) FROM Conversation c WHERE c.tenantId = :tenantId AND c.status = 'BOT_HANDLED' AND (c.isSpam IS NULL OR c.isSpam = false)")
+        int countNeedsTeammateInput(@Param("tenantId") String tenantId);
+
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.status = 'BOT_HANDLED' AND (c.isSpam IS NULL OR c.isSpam = false) ORDER BY COALESCE(c.lastMessageSentAt, c.createdAt) DESC")
+        Page<Conversation> findNeedsTeammateInput(@Param("tenantId") String tenantId, Pageable pageable);
+
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.status <> 'RESOLVED' AND c.lastHandoffAt IS NOT NULL AND (c.isSpam IS NULL OR c.isSpam = false) ORDER BY c.lastHandoffAt DESC")
+        Page<Conversation> findEscalated(@Param("tenantId") String tenantId, Pageable pageable);
+
+        @Query("SELECT COUNT(c) FROM Conversation c WHERE c.tenantId = :tenantId AND c.status <> 'RESOLVED' AND c.lastHandoffAt IS NOT NULL AND (c.isSpam IS NULL OR c.isSpam = false)")
+        int countEscalated(@Param("tenantId") String tenantId);
+
+        @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId = :agentId AND c.status = 'AGENT_HANDLED' AND c.channelType IN :channelTypes ORDER BY c.lastMessageSentAt DESC")
+        Page<Conversation> findAssignedByChannelTypes(@Param("tenantId") String tenantId,
+                        @Param("agentId") String agentId,
+                        @Param("channelTypes") List<String> channelTypes,
+                        Pageable pageable);
+
+        @Query("SELECT COUNT(c) FROM Conversation c WHERE c.tenantId = :tenantId AND c.assignedAgentId = :agentId AND c.status = 'AGENT_HANDLED' AND c.channelType IN :channelTypes")
+        int countAssignedByChannelTypes(@Param("tenantId") String tenantId,
+                        @Param("agentId") String agentId,
+                        @Param("channelTypes") List<String> channelTypes);
 
         @Query("SELECT c FROM Conversation c WHERE c.tenantId = :tenantId AND c.inbox.id = :inboxId " +
                         "ORDER BY CASE WHEN c.lastMessageSentAt IS NULL OR c.lastMessageSentAt < c.createdAt " +
@@ -192,6 +214,11 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
                         @Param("contactId") String contactId,
                         @Param("channelType") String channelType,
                         @Param("mailboxConnectionId") String mailboxConnectionId);
+
+        @Query("SELECT DISTINCT c.contactId FROM Conversation c WHERE c.tenantId = :tenantId AND c.channelId = :channelId AND c.contactId IN :contactIds")
+        List<String> findContactIdsWithConversationOnChannel(@Param("tenantId") String tenantId,
+                        @Param("channelId") String channelId,
+                        @Param("contactIds") Collection<String> contactIds);
 
         @Query("SELECT c FROM Conversation c WHERE c.contactId = :contactId AND c.channelType = :channelType AND c.status != 'RESOLVED' ORDER BY c.createdAt DESC")
         List<Conversation> findActiveConversationsByContactIdAndChannelType(

@@ -160,7 +160,6 @@ async def promote(
     config = JudgeEnforcementConfig(
         id=state.config.id if state.config else uuid4(),
         tenant_id=tenant_id,
-        bot_version_id=bot_version_id,
         mode=target_mode,
         pinned_profile=state.current_profile,
         shadow_started_at=shadow_started_at,
@@ -191,7 +190,6 @@ async def rollback(
     config = JudgeEnforcementConfig(
         id=state.config.id,
         tenant_id=tenant_id,
-        bot_version_id=bot_version_id,
         mode=JudgeGateMode.ADVISORY,
         pinned_profile=None,
         shadow_started_at=None,

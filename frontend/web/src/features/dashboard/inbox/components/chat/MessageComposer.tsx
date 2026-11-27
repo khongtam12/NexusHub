@@ -1,11 +1,21 @@
 "use client";
 
-import { RefObject } from "react";
+import { RefObject, useEffect, useLayoutEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import { Theme, EmojiStyle, EmojiClickData } from "emoji-picker-react";
 import { Message } from "@/services/message.service";
+import type { Macro } from "@/services/macro.service";
+import { MacroPicker } from "@/features/dashboard/macros/components/macro-picker";
+import { MacroActionChips } from "@/features/dashboard/macros/components/macro-action-chips";
+import { useComposerMacroSession } from "@/features/dashboard/macros/hooks/use-composer-macro-session";
+import type { ComposerMacroProps } from "@/features/dashboard/macros/types";
+import { useSlashPicker } from "@/features/dashboard/macros/hooks/use-slash-picker";
+import { findSlashQuery } from "@/features/dashboard/macros/utils/macro-slash";
+import { renderBody } from "@/features/dashboard/macros/utils/macro-tokens";
 import { MentionableAgent } from "../../types/mention.types";
 import { MentionAutocomplete } from "./mention-autocomplete";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 
 const EmojiPicker = dynamic(() => import("emoji-picker-react"), {
   ssr: false,
@@ -16,21 +26,12 @@ const EmojiPicker = dynamic(() => import("emoji-picker-react"), {
   ),
 });
 
-const QUICK_REPLIES = [
-  "Hello! How can I help you?",
-  "Could you share a bit more information?",
-  "Thanks for reaching out! We will check and get back to you shortly.",
-  "We have noted this issue and are working on it.",
-];
-
 interface MessageComposerProps {
   replyText: string;
   onChangeReplyText: (text: string) => void;
   // State từ useComposer
   showEmojiPicker: boolean;
   setShowEmojiPicker: (v: boolean) => void;
-  showQuickReplies: boolean;
-  setShowQuickReplies: (v: boolean) => void;
   showMentionPicker: boolean;
   setShowMentionPicker: (v: boolean) => void;
   setMentionRange: (v: null) => void;
@@ -49,8 +50,8 @@ interface MessageComposerProps {
   updateMentionState: (text: string, cursorPos: number) => void;
   handleMentionSelect: (agent: MentionableAgent) => void;
   handleSelectEmoji: (emoji: string) => void;
-  handleSelectQuickReply: (text: string) => void;
-  handleSend: () => void;
+  /** Trả false nếu gửi thất bại (khi đó action của macro chưa chạy). */
+  handleSend: () => Promise<boolean | void> | void;
   handleLocalTyping: () => void;
   // Reply
   replyingToMessage?: Message | null;
@@ -58,6 +59,8 @@ interface MessageComposerProps {
   // Presence
   typerAgents: Array<{ id?: string; name?: string } | undefined>;
   presenceEnabled?: boolean;
+  // Macros (gõ "/" để chèn)
+  macro: ComposerMacroProps;
 }
 
 export function MessageComposer({
@@ -65,8 +68,6 @@ export function MessageComposer({
   onChangeReplyText,
   showEmojiPicker,
   setShowEmojiPicker,
-  showQuickReplies,
-  setShowQuickReplies,
   showMentionPicker,
   setShowMentionPicker,
   setMentionRange,
@@ -84,14 +85,89 @@ export function MessageComposer({
   updateMentionState,
   handleMentionSelect,
   handleSelectEmoji,
-  handleSelectQuickReply,
   handleSend,
   handleLocalTyping,
   replyingToMessage,
   onCancelReply,
   typerAgents,
   presenceEnabled = true,
+  macro,
 }: MessageComposerProps) {
+  const { can } = usePermissions();
+  const canReplyToCustomer = can(PERMISSIONS.inbox.replyConversations);
+  const replyBlocked = !isInternal && !canReplyToCustomer;
+  const slash = useSlashPicker(macro.macros);
+  const { onOpen: onMacroPickerOpen } = macro;
+  const macroSession = useComposerMacroSession(macro);
+
+  /** Gửi tin; thành công thì chạy action của macro đã chèn và ghi nhận lượt dùng. */
+  const sendMessage = async () => {
+    if (replyBlocked) return;
+    let sent: boolean | void;
+    try {
+      sent = await handleSend();
+    } catch (err) {
+      console.error("Failed to send message", err);
+      return;
+    }
+    if (sent === false) return;
+    await macroSession.flushAfterSend();
+  };
+
+  useEffect(() => {
+    if (slash.visible) onMacroPickerOpen();
+  }, [slash.visible, onMacroPickerOpen]);
+
+  // Đặt con trỏ ngay sau khi textarea nhận giá trị mới (trước phím kế tiếp),
+  // tránh trường hợp gõ nhanh làm ký tự đầu tiên bị chèn sai chỗ.
+  const pendingCursorRef = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const cursor = pendingCursorRef.current;
+    if (cursor === null) return;
+    pendingCursorRef.current = null;
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    textarea.focus();
+    textarea.setSelectionRange(cursor, cursor);
+  }, [replyText, textareaRef]);
+
+  /** Tính lại lệnh "/" theo vị trí con trỏ trong textarea. */
+  const updateSlashState = (text: string, cursor: number) => {
+    const match = findSlashQuery(text.slice(0, cursor));
+    slash.update(match ? { from: match.start, to: cursor, query: match.query } : null);
+  };
+
+  /**
+   * Thay đoạn "/từ-khoá" bằng nội dung macro đã thay biến (tin nhắn chưa được gửi).
+   * Macro chỉ có action thì chỉ xoá "/từ-khoá" và chạy action ngay.
+   */
+  const insertMacro = (selected: Macro) => {
+    const range = slash.range;
+    if (!range) return;
+    const rendered = renderBody(selected.body, macro.values);
+    const nextText = replyText.slice(0, range.from) + rendered + replyText.slice(range.to);
+    pendingCursorRef.current = range.from + rendered.length;
+    onChangeReplyText(nextText);
+    slash.close();
+    setShowMentionPicker(false);
+    setMentionRange(null);
+    macroSession.onMacroUsed(selected);
+  };
+
+  /** Nút macro trên toolbar: chèn "/" tại con trỏ để mở picker (dùng chung luồng với gõ tay). */
+  const openMacroPicker = () => {
+    const textarea = textareaRef.current;
+    const cursor = textarea?.selectionStart ?? replyText.length;
+    const before = replyText.slice(0, cursor);
+    const insert = before && !/\s$/.test(before) ? " /" : "/";
+    const nextText = before + insert + replyText.slice(cursor);
+    const nextCursor = cursor + insert.length;
+    pendingCursorRef.current = nextCursor;
+    onChangeReplyText(nextText);
+    setShowEmojiPicker(false);
+    updateSlashState(nextText, nextCursor);
+  };
+
   const getTypingIndicatorText = () => {
     if (typerAgents.length === 0) return "";
     if (typerAgents.length === 1)
@@ -102,7 +178,7 @@ export function MessageComposer({
   };
 
   return (
-    <div className="border-t border-white/5 p-3 bg-[#0d1017] shrink-0 relative">
+    <div className="border-t border-white/[0.06] p-3 bg-[#11151E] shrink-0 relative">
       {/* Active Reply Preview Banner */}
       {replyingToMessage && (
         <div className="flex items-center justify-between p-2 mb-2 rounded-xl bg-[#1c2230] border border-indigo-500/30 text-xs text-white shadow-lg animate-in fade-in duration-150">
@@ -153,32 +229,6 @@ export function MessageComposer({
         />
       </div>
 
-      {/* Quick Replies Popover */}
-      {showQuickReplies && (
-        <div className="absolute bottom-14 left-10 z-30 bg-[#1a1f2c] border border-white/10 rounded-xl p-2.5 shadow-2xl w-72">
-          <div className="text-[11px] text-slate-400 font-semibold mb-2 flex justify-between items-center px-1">
-            <span>Quick replies</span>
-            <button
-              onClick={() => setShowQuickReplies(false)}
-              className="hover:text-white font-bold"
-            >
-              ✕
-            </button>
-          </div>
-          <div className="space-y-1 max-h-48 overflow-y-auto no-scrollbar">
-            {QUICK_REPLIES.map((reply, idx) => (
-              <button
-                key={idx}
-                onClick={() => handleSelectQuickReply(reply)}
-                className="w-full text-left text-xs text-slate-300 hover:text-white hover:bg-white/10 p-2 rounded-lg transition border border-transparent hover:border-white/5 truncate"
-              >
-                {reply}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* Teammate typing indicator */}
       {presenceEnabled && typerAgents.length > 0 && (
         <div className="text-[11px] text-amber-400 py-1 px-3 bg-amber-500/5 rounded-t-lg border-t border-x border-amber-500/10 animate-in slide-in-from-bottom duration-150 flex items-center gap-1.5 -mb-1 relative z-10 w-fit ml-2">
@@ -190,10 +240,10 @@ export function MessageComposer({
       {/* Input Card */}
       <div
         className={[
-          "relative flex flex-col rounded-xl bg-[#151923] border transition-all duration-200 p-2 shadow-inner",
+          "relative flex flex-col rounded-xl bg-[#181E2B] border transition-all duration-200 p-2 shadow-inner",
           isInternal
-            ? "border-amber-500/30 focus-within:border-amber-500/50 focus-within:ring-1 focus-within:ring-amber-500/30"
-            : "border-white/10 focus-within:border-sky-500/50 focus-within:ring-1 focus-within:ring-sky-500/30",
+            ? "border-amber-500/35 focus-within:border-amber-500/55 focus-within:ring-1 focus-within:ring-amber-500/25"
+            : "border-white/[0.09] focus-within:border-blue-500/50 focus-within:ring-1 focus-within:ring-blue-500/25",
         ].join(" ")}
       >
         {/* Mention badge */}
@@ -204,6 +254,14 @@ export function MessageComposer({
             </span>
           </div>
         )}
+
+        {/* Action của macro sẽ chạy sau khi gửi */}
+        <MacroActionChips
+          className="mb-2"
+          actions={macroSession.pendingActions}
+          describe={macro.describeAction}
+          onRemove={macroSession.removeAction}
+        />
 
         {/* Selected Files Preview Badges */}
         {currentFiles.length > 0 && (
@@ -237,32 +295,46 @@ export function MessageComposer({
             value={replyText}
             onChange={(e) => {
               const nextValue = e.target.value;
+              const cursor = e.currentTarget.selectionStart ?? nextValue.length;
               onChangeReplyText(nextValue);
-              updateMentionState(
-                nextValue,
-                e.currentTarget.selectionStart ?? nextValue.length
-              );
+              updateMentionState(nextValue, cursor);
+              updateSlashState(nextValue, cursor);
               handleLocalTyping();
             }}
             onClick={(e) => {
-              updateMentionState(
-                replyText,
-                e.currentTarget.selectionStart ?? replyText.length
-              );
+              const cursor = e.currentTarget.selectionStart ?? replyText.length;
+              updateMentionState(replyText, cursor);
+              updateSlashState(replyText, cursor);
             }}
             onKeyUp={(e) => {
               if (
                 e.key !== "ArrowDown" &&
                 e.key !== "ArrowUp" &&
-                e.key !== "Enter"
+                e.key !== "Enter" &&
+                e.key !== "Tab" &&
+                e.key !== "Escape"
               ) {
-                updateMentionState(
-                  replyText,
-                  e.currentTarget.selectionStart ?? replyText.length
-                );
+                const cursor = e.currentTarget.selectionStart ?? replyText.length;
+                updateMentionState(replyText, cursor);
+                updateSlashState(replyText, cursor);
               }
             }}
+            onBlur={() => slash.close()}
             onKeyDown={(e) => {
+              // Picker macro được ưu tiên trước gợi ý @mention.
+              if (!(e.key === "Enter" && e.shiftKey)) {
+                const result = slash.handleKey(e.key);
+                if (result.type === "handled") {
+                  e.preventDefault();
+                  return;
+                }
+                if (result.type === "select") {
+                  e.preventDefault();
+                  insertMacro(result.macro);
+                  return;
+                }
+              }
+
               if (showMentionPicker && filteredMentionAgents.length > 0) {
                 if (e.key === "ArrowDown") {
                   e.preventDefault();
@@ -298,25 +370,43 @@ export function MessageComposer({
 
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                handleSend();
+                void sendMessage();
               }
             }}
+            disabled={replyBlocked}
             onPaste={handlePaste}
             placeholder={
-              isInternal
-                ? "Write an internal note... (type @ to mention a teammate)"
-                : "Type a reply... (press Enter to send)"
+              replyBlocked
+                ? "You do not have permission to reply to customers. Switch to Internal Note to collaborate with teammates."
+                : isInternal
+                  ? "Write an internal note... (type @ to mention a teammate)"
+                  : "Type a reply... (press Enter to send)"
             }
             rows={2}
-            className="w-full bg-transparent p-1 text-xs placeholder-slate-500 outline-none resize-none text-white leading-relaxed no-scrollbar"
+            className="w-full bg-transparent p-1 text-xs placeholder-slate-500 outline-none resize-none text-white leading-relaxed no-scrollbar disabled:cursor-not-allowed disabled:opacity-60"
           />
 
           <MentionAutocomplete
-            visible={showMentionPicker && filteredMentionAgents.length > 0}
+            visible={!slash.visible && showMentionPicker && filteredMentionAgents.length > 0}
             agents={filteredMentionAgents}
             activeIndex={mentionActiveIndex}
             onSelect={handleMentionSelect}
           />
+
+          {slash.visible && slash.range && (
+            <MacroPicker
+              className="absolute bottom-full left-0 mb-2"
+              items={slash.items}
+              activeIndex={slash.activeIndex}
+              query={slash.range.query}
+              loading={macro.loading}
+              values={macro.values}
+              onSelect={insertMacro}
+              onActiveChange={slash.setActiveIndex}
+              describeAction={macro.describeAction}
+              conversationId={macro.conversationId}
+            />
+          )}
         </div>
 
         {/* Bottom Toolbar */}
@@ -334,7 +424,7 @@ export function MessageComposer({
             <button
               onClick={() => {
                 setShowEmojiPicker(!showEmojiPicker);
-                setShowQuickReplies(false);
+                slash.close();
               }}
               className="h-7 w-7 rounded-lg text-slate-400 hover:text-yellow-400 hover:bg-white/10 flex items-center justify-center text-xs transition cursor-pointer"
               title="Emoji"
@@ -343,26 +433,27 @@ export function MessageComposer({
             </button>
 
             <button
-              onClick={() => {
-                setShowQuickReplies(!showQuickReplies);
-                setShowEmojiPicker(false);
-              }}
-              className="h-7 w-7 rounded-lg text-slate-400 hover:text-sky-400 hover:bg-white/10 flex items-center justify-center text-xs transition cursor-pointer"
-              title="Quick replies"
+              type="button"
+              // Giữ focus và vị trí con trỏ trong textarea.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={openMacroPicker}
+              className="h-7 px-2 rounded-lg text-slate-400 hover:text-sky-400 hover:bg-white/10 flex items-center justify-center gap-1 text-xs transition cursor-pointer"
+              title="Chèn macro (gõ / trong ô soạn tin)"
             >
-              💡
+              <span className="font-mono font-bold">/</span>
+              <span className="text-[11px] font-medium hidden sm:inline">Macro</span>
             </button>
           </div>
 
           <button
-            onClick={handleSend}
-            disabled={!replyText.trim() && currentFiles.length === 0}
+            onClick={() => void sendMessage()}
+            disabled={replyBlocked || (!replyText.trim() && currentFiles.length === 0)}
             className={[
-              "h-7 px-3.5 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer active:scale-95 shadow-sm",
-              replyText.trim() || currentFiles.length > 0
+              "h-7 px-3.5 rounded-lg text-xs font-bold transition flex items-center gap-1 active:scale-95 shadow-sm",
+              !replyBlocked && (replyText.trim() || currentFiles.length > 0)
                 ? isInternal
-                  ? "bg-amber-500 text-white hover:bg-amber-400 shadow-amber-500/20"
-                  : "bg-sky-500 text-white hover:bg-sky-400 shadow-sky-500/20"
+                  ? "bg-amber-500 text-white hover:bg-amber-400 shadow-amber-500/20 cursor-pointer"
+                  : "bg-sky-500 text-white hover:bg-sky-400 shadow-sky-500/20 cursor-pointer"
                 : "bg-white/5 text-slate-500 cursor-not-allowed",
             ].join(" ")}
           >

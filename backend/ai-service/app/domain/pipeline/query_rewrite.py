@@ -15,7 +15,7 @@ _REWRITE_RULES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bweb\s*hook\b", re.IGNORECASE), "webhook"),
     (re.compile(r"\bprô\b", re.IGNORECASE), "pro"),
 )
-_MAX_TERMS_FOR_REWRITE = 5
+_PROTECTED_RE = re.compile(f"({_EMAIL_RE.pattern}|{_UUID_RE.pattern}|{_IDENTIFIER_RE.pattern})")
 
 
 def is_exact_lookup_query(query: str) -> bool:
@@ -26,16 +26,22 @@ def is_exact_lookup_query(query: str) -> bool:
 def build_retrieval_queries(query: str, max_reformulate: int) -> list[str]:
     """Return original query plus at most one safe deterministic variant."""
     original = query.strip()
-    if not original or max_reformulate < 1 or is_exact_lookup_query(original):
+    if not original or max_reformulate < 1:
         return [original]
 
-    normalized = unicodedata.normalize("NFKC", original)
-    normalized = re.sub(r"\s+", " ", normalized).strip()
-    if len(normalized.split()) > _MAX_TERMS_FOR_REWRITE:
-        return [original]
-
-    rewritten = normalized
+    # Transform only text outside identifiers; preserve their exact bytes.
+    parts: list[str] = []
+    last_end = 0
+    for match in _PROTECTED_RE.finditer(original):
+        segment = unicodedata.normalize("NFKC", original[last_end:match.start()])
+        for pattern, replacement in _REWRITE_RULES:
+            segment = pattern.sub(replacement, segment)
+        parts.extend((segment, match.group()))
+        last_end = match.end()
+    segment = unicodedata.normalize("NFKC", original[last_end:])
     for pattern, replacement in _REWRITE_RULES:
-        rewritten = pattern.sub(replacement, rewritten)
+        segment = pattern.sub(replacement, segment)
+    parts.append(segment)
+    rewritten = re.sub(r"\s+", " ", "".join(parts)).strip()
 
     return [original, rewritten] if rewritten and rewritten != original else [original]

@@ -5,9 +5,9 @@ import iuh.fit.workspaceservice.model.TenantMode;
 import iuh.fit.workspaceservice.model.TenantStatus;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-// Spring Boot 4.1 chuyển @DataJpaTest sang package mới (khác Boot 3.x
-// org.springframework.boot.test.autoconfigure.orm.jpa mà identity-service dùng) — xác nhận
-// bằng cách giải nén jar thật, không đoán.
+// Spring Boot 4.1 chuyá»ƒn @DataJpaTest sang package má»›i (khÃ¡c Boot 3.x
+// org.springframework.boot.test.autoconfigure.orm.jpa mÃ  identity-service dÃ¹ng) â€” xÃ¡c nháº­n
+// báº±ng cÃ¡ch giáº£i nÃ©n jar tháº­t, khÃ´ng Ä‘oÃ¡n.
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
@@ -19,8 +19,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Xác nhận tầng JPA của workspace-service chạy được trên H2 — service này trước đây chỉ có
- * contextLoads rỗng.
+ * XÃ¡c nháº­n táº§ng JPA cá»§a workspace-service cháº¡y Ä‘Æ°á»£c trÃªn H2 â€” service nÃ y trÆ°á»›c Ä‘Ã¢y chá»‰ cÃ³
+ * contextLoads rá»—ng.
  */
 @DataJpaTest
 @ActiveProfiles("test")
@@ -37,10 +37,7 @@ class TenantRepositoryTest {
                 .name("Phase 0 Tenant")
                 .slug(slug)
                 .status(TenantStatus.ACTIVE)
-                .activeMode(TenantMode.RAG_MODE)
-                .maxAgents(5)
-                .maxChannels(10)
-                .maxKbSizeMb(1024);
+                .activeMode(TenantMode.RAG_MODE);
     }
 
     @Test
@@ -49,8 +46,8 @@ class TenantRepositoryTest {
 
         assertThat(saved.getId()).isNotBlank();
         assertThat(saved.getStatus()).isEqualTo(TenantStatus.ACTIVE);
-        // enableCompanies/showAttribution dùng @Builder.Default — xác nhận H2 áp default đúng
-        // như Postgres, không lệch giữa hai chế độ.
+        // enableCompanies/showAttribution dÃ¹ng @Builder.Default â€” xÃ¡c nháº­n H2 Ã¡p default Ä‘Ãºng
+        // nhÆ° Postgres, khÃ´ng lá»‡ch giá»¯a hai cháº¿ Ä‘á»™.
         assertThat(saved.isEnableCompanies()).isTrue();
         assertThat(saved.isDeleted()).isFalse();
     }
@@ -81,9 +78,9 @@ class TenantRepositoryTest {
     }
 
     /**
-     * Xác nhận ghi/đọc được các giá trị enum P2 dùng lần đầu (SUSPENDED, WEBHOOK_MODE). Đây là
-     * test JPA mapping bình thường — DB dev thật đã có sẵn CHECK constraint liệt kê đủ các giá
-     * trị này từ trước (đã kiểm tra trực tiếp), nên không có rủi ro gì cần vá cho P2 hôm nay.
+     * XÃ¡c nháº­n ghi/Ä‘á»c Ä‘Æ°á»£c cÃ¡c giÃ¡ trá»‹ enum P2 dÃ¹ng láº§n Ä‘áº§u (SUSPENDED, WEBHOOK_MODE). ÄÃ¢y lÃ 
+     * test JPA mapping bÃ¬nh thÆ°á»ng â€” DB dev tháº­t Ä‘Ã£ cÃ³ sáºµn CHECK constraint liá»‡t kÃª Ä‘á»§ cÃ¡c giÃ¡
+     * trá»‹ nÃ y tá»« trÆ°á»›c (Ä‘Ã£ kiá»ƒm tra trá»±c tiáº¿p), nÃªn khÃ´ng cÃ³ rá»§i ro gÃ¬ cáº§n vÃ¡ cho P2 hÃ´m nay.
      */
     @Test
     void persistsAndReadsBackNewlyIntroducedEnumValues() {
@@ -107,22 +104,22 @@ class TenantRepositoryTest {
     }
 
     /**
-     * Bản ghi tạo trước khi thêm cột createdAt phải đọc ra null, không lỗi (mục 4 của plan,
-     * cùng cách User.createdAt đã xử lý ở P0). Chèn thẳng bằng SQL để bỏ qua @PrePersist —
-     * mô phỏng đúng một hàng cũ thật sự không có giá trị, không phải một hàng mới bị null hoá.
+     * Báº£n ghi táº¡o trÆ°á»›c khi thÃªm cá»™t createdAt pháº£i Ä‘á»c ra null, khÃ´ng lá»—i (má»¥c 4 cá»§a plan,
+     * cÃ¹ng cÃ¡ch User.createdAt Ä‘Ã£ xá»­ lÃ½ á»Ÿ P0). ChÃ¨n tháº³ng báº±ng SQL Ä‘á»ƒ bá» qua @PrePersist â€”
+     * mÃ´ phá»ng Ä‘Ãºng má»™t hÃ ng cÅ© tháº­t sá»± khÃ´ng cÃ³ giÃ¡ trá»‹, khÃ´ng pháº£i má»™t hÃ ng má»›i bá»‹ null hoÃ¡.
      */
     @Test
     void readsLegacyRowWithNullCreatedAtWithoutError() {
-        // id là varchar(36) đúng bằng độ dài một UUID chuẩn — không được thêm tiền tố.
+        // id lÃ  varchar(36) Ä‘Ãºng báº±ng Ä‘á»™ dÃ i má»™t UUID chuáº©n â€” khÃ´ng Ä‘Æ°á»£c thÃªm tiá»n tá»‘.
         String id = UUID.randomUUID().toString();
         jdbcTemplate.update(
-                "insert into tenant (id, name, slug, status, active_mode, max_agents, "
-                        + "max_channels, max_kb_size_mb, enable_companies, prevent_company_updates, "
+                "insert into tenant (id, name, slug, status, active_mode, "
+                        + "enable_companies, prevent_company_updates, "
                         + "enable_test_workspace, show_attribution, disable_team_mentions, "
                         + "hide_csat_scores, deleted, show_teammate_presence, auto_away_enabled, "
-                        + "auto_away_inactivity_minutes) values (?, ?, ?, ?, ?, ?, ?, ?, "
+                        + "auto_away_inactivity_minutes) values (?, ?, ?, ?, ?, "
                         + "true, false, false, true, false, false, false, true, true, 15)",
-                id, "Legacy Tenant", "legacy-slug-" + UUID.randomUUID(), "ACTIVE", "RAG_MODE", 5, 10, 1024);
+                id, "Legacy Tenant", "legacy-slug-" + UUID.randomUUID(), "ACTIVE", "RAG_MODE");
 
         Tenant reloaded = tenantRepository.findById(id).orElseThrow();
 

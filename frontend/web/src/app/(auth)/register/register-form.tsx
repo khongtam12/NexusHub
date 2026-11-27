@@ -1,670 +1,935 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Building2,
+  Check,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  Loader2,
+  Mail,
+  UserCheck,
+} from "lucide-react";
+
+import { NexusHubMark } from "@/components/shell/marketing-shell";
 import { authService } from "@/services/auth.service";
 import { membershipService } from "@/services/membership.service";
 import { apiClient, ApiError } from "@/services/api";
 import { COMPANY_SIZE_OPTIONS } from "@/services/workspace.service";
 
-// Thương hiệu đối tác tin dùng (Dành cho Cột Phải - Bước 1)
-const TRUSTED_LOGOS = [
-    "ANTHROPIC",
-    "RIOT GAMES",
-    "ATLASSIAN",
-    "miro",
-    "Vanta",
-    "synthesia",
-    "Polymarket",
-    "RB2B",
-    "clay",
+const STEP_LABELS: Record<1 | 2 | 3 | 4 | 5, string> = {
+  1: "Work email",
+  2: "Account details",
+  3: "Workspace name",
+  4: "Team size",
+  5: "Verify email",
+};
+
+const SUPPORTED_CHANNELS = [
+  "Web Chat Widget",
+  "Email & Auto-Reply",
+  "Facebook Messenger",
+  "Telegram Bot",
 ];
 
+const inputBaseClass =
+  "nexushub-light-input w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10";
+
 export function RegisterForm() {
-    const router = useRouter();
-    const searchParams = useSearchParams();
+  const router = useRouter();
+  const searchParams = useSearchParams();
 
-    // Đọc params từ URL
-    const inviteToken = searchParams.get("inviteToken") ?? "";
-    const prefillEmail = searchParams.get("email") ?? "";
+  const inviteToken = searchParams.get("inviteToken") ?? "";
+  const prefillEmail = searchParams.get("email") ?? "";
 
-    // Quản lý các bước Onboarding phong cách Intercom:
-    // 1: Work Email -> 2: Set up Account -> 3: Set up Workspace -> 4: Personalize -> 5: Verify Email & OTP
-    const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  // Onboarding steps:
+  // 1: Work Email -> 2: Set up Account -> 3: Set up Workspace -> 4: Personalize -> 5: Verify Email & OTP
+  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
 
-    // Form inputs state
-    const [email, setEmail] = useState(prefillEmail);
-    const [firstName, setFirstName] = useState("");
-    const [lastName, setLastName] = useState("");
-    const [password, setPassword] = useState("");
-    const [showPassword, setShowPassword] = useState(false);
-    const [companyName, setCompanyName] = useState("");
-    const [companySize, setCompanySize] = useState(COMPANY_SIZE_OPTIONS[0].label);
+  const [email, setEmail] = useState(prefillEmail);
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [companyName, setCompanyName] = useState("");
+  const [companySize, setCompanySize] = useState(COMPANY_SIZE_OPTIONS[0].label);
 
-    // OTP 6 chữ số state
-    const [otpValues, setOtpValues] = useState<string[]>(Array(6).fill(""));
-    const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+  const [otpValues, setOtpValues] = useState<string[]>(Array(6).fill(""));
+  const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
 
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState("");
-    const [acceptingInvite, setAcceptingInvite] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [acceptingInvite, setAcceptingInvite] = useState(false);
+  const [resendTimer, setResendTimer] = useState(60);
 
-    // Đồng hồ đếm ngược gửi lại OTP (60s)
-    const [resendTimer, setResendTimer] = useState(60);
+  const emailLocked = !!prefillEmail;
 
-    const emailLocked = !!prefillEmail;
+  useEffect(() => {
+    if (step !== 5 || resendTimer === 0) {
+      return;
+    }
 
-    useEffect(() => {
-        if (step !== 5 || resendTimer === 0) {
-            return;
-        }
+    const interval = setInterval(
+      () => setResendTimer((prev) => prev - 1),
+      1000,
+    );
+    return () => clearInterval(interval);
+  }, [step, resendTimer]);
 
-        const interval = setInterval(() => setResendTimer((prev) => prev - 1), 1000);
-        return () => clearInterval(interval);
-    }, [step, resendTimer]);
+  const canResend = step === 5 && resendTimer === 0;
+  const selectedOption =
+    COMPANY_SIZE_OPTIONS.find((opt) => opt.label === companySize) ||
+    COMPANY_SIZE_OPTIONS[0];
 
-    const canResend = step === 5 && resendTimer === 0;
+  const signInHref = inviteToken
+    ? `/login?redirect=${encodeURIComponent(`/accept-invite?token=${inviteToken}`)}`
+    : "/login";
 
-    // ------------ XỬ LÝ CHUYỂN BƯỚC ------------
-    const handleNextStep1 = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!email.includes("@")) {
-            setError("Vui lòng nhập Email công việc hợp lệ.");
-            return;
-        }
-        setError("");
-        setStep(2);
-    };
+  const handleNextStep1 = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.includes("@")) {
+      setError("Please enter a valid work email address.");
+      return;
+    }
+    setError("");
+    setStep(2);
+  };
 
-    const handleNextStep2 = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!firstName.trim() || !lastName.trim() || password.length < 6) {
-            setError("Vui lòng điền Họ, Tên và Mật khẩu tối thiểu 6 ký tự.");
-            return;
-        }
-        setError("");
-        setStep(3);
-    };
+  const handleNextStep2 = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!firstName.trim() || !lastName.trim() || password.length < 6) {
+      setError(
+        "Please enter your first name, last name, and a password of at least 6 characters.",
+      );
+      return;
+    }
+    setError("");
+    setStep(3);
+  };
 
-    const handleNextStep3 = (e: React.FormEvent) => {
-        e.preventDefault();
-        if (!companyName.trim()) {
-            setError("Vui lòng nhập tên Workspace / Công ty.");
-            return;
-        }
-        setError("");
-        setStep(4);
-    };
+  const handleNextStep3 = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!companyName.trim()) {
+      setError("Please enter a workspace or company name.");
+      return;
+    }
+    setError("");
+    setStep(4);
+  };
 
-    // ------------ BƯỚC 4: ĐĂNG KÝ VÀ TẠO WORKSPACE ------------
-    const handleFinalRegister = async (e?: React.FormEvent) => {
-        if (e) e.preventDefault();
-        setLoading(true);
-        setError("");
+  const handleFinalRegister = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setLoading(true);
+    setError("");
 
-        const selectedOption =
-            COMPANY_SIZE_OPTIONS.find((opt) => opt.label === companySize) || COMPANY_SIZE_OPTIONS[0];
+    try {
+      await apiClient.post("/auth/register", {
+        email,
+        password,
+        firstName,
+        lastName,
+        companyName,
+        companySizeBand: selectedOption.value,
+        expectedAgents: selectedOption.expectedAgents,
+      });
 
+      setStep(5);
+      setResendTimer(60);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Registration failed. Please try again.";
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (!canResend || loading) return;
+    setLoading(true);
+    setError("");
+    try {
+      await apiClient.post("/auth/resend-otp", { email });
+      setResendTimer(60);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Could not resend verification code. Please try again.";
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleOtpChange = (index: number, value: string) => {
+    if (!/^\d*$/.test(value)) return;
+    const newOtp = [...otpValues];
+    newOtp[index] = value.slice(-1);
+    setOtpValues(newOtp);
+
+    if (value && index < 5) {
+      inputRefs.current[index + 1]?.focus();
+    }
+
+    if (newOtp.every((v) => v !== "")) {
+      handleVerifyOtp(newOtp.join(""));
+    }
+  };
+
+  const handleKeyDown = (
+    index: number,
+    e: React.KeyboardEvent<HTMLInputElement>,
+  ) => {
+    if (e.key === "Backspace" && !otpValues[index] && index > 0) {
+      inputRefs.current[index - 1]?.focus();
+    }
+  };
+
+  const handleVerifyOtp = async (otpCodeStr?: string) => {
+    const code = otpCodeStr || otpValues.join("");
+    if (code.length !== 6 || loading) return;
+
+    setLoading(true);
+    setError("");
+
+    try {
+      await apiClient.post("/auth/verify-otp", {
+        email,
+        otpCode: code,
+      });
+
+      await authService.login({ email, password });
+
+      if (inviteToken) {
+        setAcceptingInvite(true);
         try {
-            await apiClient.post("/auth/register", {
-                email,
-                password,
-                firstName,
-                lastName,
-                companyName,
-
-                maxAgents: selectedOption.maxAgents,
-            });
-
-            // Chuyển sang Bước 5: Nhập mã OTP
-            setStep(5);
-            setResendTimer(60);
-        } catch (err: unknown) {
-            const msg =
-                err instanceof ApiError
-                    ? err.message
-                    : err instanceof Error
-                        ? err.message
-                        : "Đăng ký thất bại. Vui lòng thử lại.";
-            setError(msg);
-        } finally {
-            setLoading(false);
+          await membershipService.acceptInvitation(inviteToken);
+        } catch (acceptErr) {
+          console.warn(
+            "Accept invitation failed after OTP verification:",
+            acceptErr,
+          );
         }
-    };
+      }
 
-    const handleResendOtp = async () => {
-        if (!canResend || loading) return;
-        setLoading(true);
-        setError("");
-        try {
-            await apiClient.post("/auth/resend-otp", { email });
-            setResendTimer(60);
-        } catch (err: unknown) {
-            const msg =
-                err instanceof ApiError
-                    ? err.message
-                    : err instanceof Error
-                        ? err.message
-                        : "Gửi lại mã OTP thất bại";
-            setError(msg);
-        } finally {
-            setLoading(false);
-        }
-    };
+      router.replace("/dashboard");
+    } catch (err: unknown) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Verification failed. Please check the 6-digit code and try again.";
+      setError(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    // ------------ BƯỚC 5: XÁC THỰC MÃ OTP ------------
-    const handleOtpChange = (index: number, value: string) => {
-        if (!/^\d*$/.test(value)) return;
-        const newOtp = [...otpValues];
-        newOtp[index] = value.slice(-1);
-        setOtpValues(newOtp);
+  const fullNamePreview = [firstName.trim(), lastName.trim()]
+    .filter(Boolean)
+    .join(" ");
 
-        if (value && index < 5) {
-            inputRefs.current[index + 1]?.focus();
-        }
+  return (
+    <div className="flex min-h-screen flex-col justify-between bg-[#FAF9F6] px-5 py-6 font-sans antialiased text-stone-900 sm:px-10">
+      <div className="mx-auto w-full max-w-5xl">
+        <header className="flex items-center justify-between">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2.5 rounded-lg text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+          >
+            <NexusHubMark />
+            <span>
+              <span className="block text-sm font-semibold tracking-tight text-stone-950">
+                NexusHub
+              </span>
+              <span className="block text-[11px] text-stone-500">
+                Customer support workspace
+              </span>
+            </span>
+          </Link>
 
-        // Tự động submit khi nhập đủ 6 chữ số
-        if (newOtp.every((v) => v !== "")) {
-            handleVerifyOtp(newOtp.join(""));
-        }
-    };
+          <div className="flex items-center gap-2 text-xs text-stone-500">
+            <span className="hidden sm:inline">Already registered?</span>
+            <Link
+              href={signInHref}
+              className="rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-semibold text-stone-900 shadow-xs transition hover:border-stone-400 hover:bg-stone-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+            >
+              Sign in
+            </Link>
+          </div>
+        </header>
 
-    const handleKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === "Backspace" && !otpValues[index] && index > 0) {
-            inputRefs.current[index - 1]?.focus();
-        }
-    };
+        {/* Progress bar */}
+        <div className="mx-auto mt-6 max-w-5xl">
+          <div className="mb-2 flex items-center justify-between text-xs">
+            <span className="font-semibold text-stone-700">
+              Step {step} of 5 &middot; {STEP_LABELS[step]}
+            </span>
+            <span className="text-stone-400">
+              {Math.round((step / 5) * 100)}%
+            </span>
+          </div>
+          <div className="h-1 w-full overflow-hidden rounded-full bg-stone-200">
+            <div
+              className="h-full rounded-full bg-[#0B0D12] transition-all duration-300 ease-out"
+              style={{ width: `${(step / 5) * 100}%` }}
+            />
+          </div>
+        </div>
+      </div>
 
-    const handleVerifyOtp = async (otpCodeStr?: string) => {
-        const code = otpCodeStr || otpValues.join("");
-        if (code.length !== 6 || loading) return;
+      <main className="mx-auto my-auto grid w-full max-w-5xl items-center gap-8 py-8 lg:grid-cols-[440px_1fr] lg:gap-12">
+        <div className="w-full rounded-2xl border border-stone-200/90 bg-white p-7 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_12px_32px_rgba(15,23,42,0.04)] sm:p-9">
+            {inviteToken && (
+              <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-sky-200 bg-sky-50 p-3.5 text-xs leading-5 font-medium text-sky-800">
+                <Mail
+                  className="mt-0.5 h-4 w-4 shrink-0 text-sky-600"
+                  aria-hidden="true"
+                />
+                <span>
+                  You were invited to join a workspace. Complete registration to
+                  accept.
+                </span>
+              </div>
+            )}
 
-        setLoading(true);
-        setError("");
+            {acceptingInvite && (
+              <div className="mb-5 flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs font-medium text-slate-700">
+                <Loader2
+                  className="h-4 w-4 animate-spin text-slate-900"
+                  aria-hidden="true"
+                />
+                <span>Adding your account to the workspace...</span>
+              </div>
+            )}
 
-        try {
-            await apiClient.post("/auth/verify-otp", {
-                email,
-                otpCode: code,
-            });
+            {error && (
+              <div
+                role="alert"
+                className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs leading-5 font-medium text-red-700"
+              >
+                <AlertCircle
+                  className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
+                  aria-hidden="true"
+                />
+                <span>{error}</span>
+              </div>
+            )}
 
-            // Tự động đăng nhập sau khi xác thực thành công
-            await authService.login({ email, password });
+            {/* Step 1: Work Email */}
+            {step === 1 && (
+              <form onSubmit={handleNextStep1} className="space-y-5">
+                <div>
+                  <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-slate-950">
+                    Create your NexusHub workspace
+                  </h1>
+                  <p className="mt-1.5 text-sm text-slate-500">
+                    Starts with a 14-day Essential plan trial. No credit card
+                    needed.
+                  </p>
+                </div>
 
-            // Nếu có Lời mời tham gia Workspace -> Tự động Chấp nhận
-            if (inviteToken) {
-                setAcceptingInvite(true);
-                try {
-                    await membershipService.acceptInvitation(inviteToken);
-                } catch (acceptErr) {
-                    console.warn("Accept invitation failed after OTP verification:", acceptErr);
-                }
-            }
-
-            // Hoàn tất -> Vào thẳng Dashboard
-            router.replace("/dashboard");
-        } catch (err: unknown) {
-            const msg =
-                err instanceof ApiError
-                    ? err.message
-                    : err instanceof Error
-                        ? err.message
-                        : "Xác thực OTP thất bại";
-            setError(msg);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    return (
-        <div className="flex min-h-screen flex-col bg-[#FAF9F6] font-sans text-slate-900 antialiased">
-            {/* Header Phong cách Intercom */}
-            <header className="flex w-full items-center justify-between border-b border-slate-200/60 bg-white px-8 py-4">
-                <div className="flex items-center gap-3 cursor-pointer"
-                    onClick={() => router.push("/")}
-                >
-                    <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-black text-white shadow-sm">
-                        <svg viewBox="0 0 32 32" className="h-5 w-5 fill-current">
-                            <path d="M6 8h2v16H6zm4-3h2v22h-2zm4 6h2v10h-2zm4-3h2v16h-2zm4 6h2v10h-2zm4-3h2v22h-2z" />
-                        </svg>
-                    </div>
-                    <span className="font-semibold text-slate-900 text-[16px]">NexusHub</span>
+                <div>
+                  <label
+                    htmlFor="register-email"
+                    className="mb-1.5 block text-[13px] font-medium text-slate-700"
+                  >
+                    Work email
+                  </label>
+                  <input
+                    id="register-email"
+                    name="email"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => !emailLocked && setEmail(e.target.value)}
+                    placeholder="name@company.com"
+                    readOnly={emailLocked}
+                    className={
+                      emailLocked
+                        ? "w-full cursor-not-allowed rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-sm text-sky-900 outline-none"
+                        : inputBaseClass
+                    }
+                    required
+                  />
+                  {emailLocked && (
+                    <span className="mt-1.5 block text-xs text-sky-700">
+                      Email is locked to match your workspace invitation.
+                    </span>
+                  )}
                 </div>
 
                 <button
-                    onClick={() =>
-                        router.push(
-                            inviteToken
-                                ? `/login?redirect=${encodeURIComponent(`/accept-invite?token=${inviteToken}`)}`
-                                : "/login"
-                        )
-                    }
-                    className="rounded-lg border border-slate-300 bg-white px-4 py-1.5 text-[13px] font-medium text-slate-800 shadow-sm transition hover:bg-slate-50"
+                  type="submit"
+                  className="w-full cursor-pointer rounded-full bg-[#0B0D12] px-5 py-3.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1C222E] active:bg-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950"
                 >
-                    Sign in
+                  Continue
                 </button>
-            </header>
 
-            {/* Thanh Tiến Trình (Progress Indicator Bar) */}
-            <div className="h-1 w-full bg-slate-100">
-                <div
-                    className="h-full bg-black transition-all duration-500 ease-out"
-                    style={{ width: `${(step / 5) * 100}%` }}
-                />
-            </div>
+                <p className="pt-1 text-center text-xs text-slate-500">
+                  Prefer Google Sign-In?{" "}
+                  <Link
+                    href={signInHref}
+                    className="font-semibold text-slate-900 underline-offset-2 hover:underline"
+                  >
+                    Sign in with Google
+                  </Link>
+                </p>
+              </form>
+            )}
 
-            {/* Main Content Split (2 Cột Intercom) */}
-            <main className="flex flex-1 items-center justify-center px-6 py-12">
-                <div className="grid w-full max-w-[1100px] grid-cols-1 items-center gap-12 lg:grid-cols-12">
-
-                    {/* CỘT TRÁI: KHUNG ĐĂNG KÝ VÀ FORM CÁC BƯỚC */}
-                    <div className="lg:col-span-6 flex justify-center">
-                        <div className="w-full max-w-[440px] rounded-[24px] border border-slate-200/80 bg-white p-8 shadow-[0_8px_30px_rgba(0,0,0,0.03)]">
-
-                            {/* Banner Lời mời */}
-                            {inviteToken && (
-                                <div className="mb-5 rounded-xl bg-indigo-50 border border-indigo-100 p-3.5 text-[12px] text-indigo-700 font-medium text-center">
-                                    📩 Bạn nhận được lời mời tham gia workspace. Hoàn tất đăng ký để tiếp tục.
-                                </div>
-                            )}
-
-                            {acceptingInvite && (
-                                <div className="mb-5 rounded-xl bg-indigo-50 p-3.5 text-xs text-indigo-700 font-medium flex items-center justify-center gap-2">
-                                    <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24" fill="none">
-                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-                                    </svg>
-                                    Đang thêm bạn vào workspace...
-                                </div>
-                            )}
-
-                            {error && (
-                                <div className="mb-5 rounded-xl bg-rose-50 border border-rose-100 p-3.5 text-[13px] text-rose-600 font-medium">
-                                    {error}
-                                </div>
-                            )}
-
-                            {/* ------------ BƯỚC 1: WORK EMAIL ------------ */}
-                            {step === 1 && (
-                                <form onSubmit={handleNextStep1} className="space-y-6">
-                                    <div className="text-center">
-                                        <h1 className="font-serif text-[28px] font-normal leading-tight text-slate-900" style={{ fontFamily: "var(--app-font-serif)" }}>
-                                            Try Fin with NexusHub, our AI-first helpdesk
-                                        </h1>
-                                        <p className="mt-2 text-[13px] text-slate-500">
-                                            14 days free. No credit card needed.
-                                        </p>
-                                    </div>
-
-                                    <div>
-                                        <label className="block mb-2 text-[12px] font-semibold text-slate-700">Your work email</label>
-                                        <input
-                                            type="email"
-                                            value={email}
-                                            onChange={(e) => !emailLocked && setEmail(e.target.value)}
-                                            placeholder="name@company.com"
-                                            readOnly={emailLocked}
-                                            className={`w-full rounded-xl border px-4 py-3 text-[14px] outline-none transition ${emailLocked
-                                                ? "border-indigo-200 bg-indigo-50 text-indigo-900 cursor-not-allowed"
-                                                : "border-slate-200 bg-slate-50/50 focus:border-black focus:bg-white text-slate-900"
-                                                }`}
-                                            required
-                                        />
-                                        {emailLocked && (
-                                            <span className="mt-1 block text-[11px] text-indigo-600">
-                                                Email được cố định theo lời mời.
-                                            </span>
-                                        )}
-                                    </div>
-
-                                    <button
-                                        type="submit"
-                                        className="w-full rounded-full bg-[#111111] py-3 text-[14px] font-semibold text-white shadow-sm transition hover:bg-black"
-                                    >
-                                        Continue
-                                    </button>
-
-                                    <div className="relative flex items-center justify-center my-4">
-                                        <div className="w-full border-t border-slate-200"></div>
-                                        <span className="absolute bg-white px-3 text-[12px] text-slate-400">or</span>
-                                    </div>
-
-                                    <button
-                                        type="button"
-                                        className="flex w-full items-center justify-center gap-3 rounded-full border border-slate-200 bg-white py-3 text-[14px] font-medium text-slate-700 shadow-sm hover:bg-slate-50"
-                                    >
-                                        <svg className="h-4 w-4" viewBox="0 0 24 24">
-                                            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                                            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                                            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-                                            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-                                        </svg>
-                                        Continue with Google
-                                    </button>
-                                </form>
-                            )}
-
-                            {/* ------------ BƯỚC 2: SET UP ACCOUNT ------------ */}
-                            {step === 2 && (
-                                <form onSubmit={handleNextStep2} className="space-y-6">
-                                    <div>
-                                        <h1 className="font-serif text-[28px] font-normal leading-tight text-slate-900" style={{ fontFamily: "var(--app-font-serif)" }}>
-                                            Set up your account
-                                        </h1>
-                                        <p className="mt-1 text-[13px] text-slate-500">
-                                            Create your login details to access your workspace.
-                                        </p>
-                                    </div>
-
-                                    <div className="space-y-4">
-                                        <div className="flex gap-3">
-                                            <div className="flex-1">
-                                                <label className="block mb-1.5 text-[12px] font-semibold text-slate-700">Họ (Last name)</label>
-                                                <input
-                                                    type="text"
-                                                    value={lastName}
-                                                    onChange={(e) => setLastName(e.target.value)}
-                                                    placeholder="Nguyễn"
-                                                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-[14px] outline-none transition focus:border-black"
-                                                    required
-                                                />
-                                            </div>
-                                            <div className="flex-1">
-                                                <label className="block mb-1.5 text-[12px] font-semibold text-slate-700">Tên (First name)</label>
-                                                <input
-                                                    type="text"
-                                                    value={firstName}
-                                                    onChange={(e) => setFirstName(e.target.value)}
-                                                    placeholder="Văn A"
-                                                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-[14px] outline-none transition focus:border-black"
-                                                    required
-                                                />
-                                            </div>
-                                        </div>
-
-                                        <div>
-                                            <label className="block mb-1.5 text-[12px] font-semibold text-slate-700">Password</label>
-                                            <div className="relative">
-                                                <input
-                                                    type={showPassword ? "text" : "password"}
-                                                    value={password}
-                                                    onChange={(e) => setPassword(e.target.value)}
-                                                    placeholder="Enter password"
-                                                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 pr-10 text-[14px] outline-none transition focus:border-black"
-                                                    required
-                                                />
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setShowPassword(!showPassword)}
-                                                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                                                >
-                                                    {showPassword ? (
-                                                        <svg className="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
-                                                        </svg>
-                                                    ) : (
-                                                        <svg className="h-[18px] w-[18px]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                                                        </svg>
-                                                    )}
-                                                </button>
-                                            </div>
-                                            <p className="mt-1.5 text-[11px] text-slate-400">At least 6 characters</p>
-                                        </div>
-                                    </div>
-
-                                    <button
-                                        type="submit"
-                                        className="w-full rounded-full bg-[#111111] py-3 text-[14px] font-semibold text-white transition hover:bg-black"
-                                    >
-                                        Continue
-                                    </button>
-                                </form>
-                            )}
-
-                            {/* ------------ BƯỚC 3: SET UP WORKSPACE ------------ */}
-                            {step === 3 && (
-                                <form onSubmit={handleNextStep3} className="space-y-6">
-                                    <div>
-                                        <h1 className="font-serif text-[28px] font-normal leading-tight text-slate-900" style={{ fontFamily: "var(--app-font-serif)" }}>
-                                            Set up your workspace
-                                        </h1>
-                                        <p className="mt-1 text-[13px] text-slate-500">
-                                            Add your company name as it appears on customer-facing surfaces. You can change it later.
-                                        </p>
-                                    </div>
-
-                                    <div>
-                                        <label className="block mb-1.5 text-[12px] font-semibold text-slate-700">Company name</label>
-                                        <input
-                                            type="text"
-                                            value={companyName}
-                                            onChange={(e) => setCompanyName(e.target.value)}
-                                            placeholder="Acme Inc."
-                                            className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-[14px] outline-none transition focus:border-black"
-                                            required
-                                        />
-                                    </div>
-
-                                    <button
-                                        type="submit"
-                                        className="w-full rounded-full bg-[#111111] py-3 text-[14px] font-semibold text-white transition hover:bg-black"
-                                    >
-                                        Continue
-                                    </button>
-                                </form>
-                            )}
-
-                            {/* ------------ BƯỚC 4: PERSONALIZE SETUP ------------ */}
-                            {step === 4 && (
-                                <form onSubmit={handleFinalRegister} className="space-y-6">
-                                    <div>
-                                        <h1 className="font-serif text-[28px] font-normal leading-tight text-slate-900" style={{ fontFamily: "var(--app-font-serif)" }}>
-                                            Personalize your setup
-                                        </h1>
-                                        <p className="mt-1 text-[13px] text-slate-500">
-                                            Add your company size. This will be used to ensure you receive the right setup experience.
-                                        </p>
-                                    </div>
-
-                                    <div className="space-y-2.5">
-                                        <label className="block text-[12px] font-semibold text-slate-700">Company size</label>
-                                        {COMPANY_SIZE_OPTIONS.map((opt) => (
-                                            <label
-                                                key={opt.label}
-                                                className={`flex cursor-pointer items-center justify-between rounded-full border px-4 py-2.5 text-[13px] font-medium transition ${companySize === opt.label
-                                                    ? "border-black bg-slate-50 text-slate-900"
-                                                    : "border-slate-200 text-slate-600 hover:border-slate-300"
-                                                    }`}
-                                            >
-                                                <div className="flex items-center gap-3">
-                                                    <input
-                                                        type="radio"
-                                                        name="companySize"
-                                                        value={opt.label}
-                                                        checked={companySize === opt.label}
-                                                        onChange={() => setCompanySize(opt.label)}
-                                                        className="h-4 w-4 accent-black"
-                                                    />
-                                                    <span>{opt.label}</span>
-                                                </div>
-                                                <span className="text-[11px] text-slate-400 font-mono">Max {opt.maxAgents} agents</span>
-                                            </label>
-                                        ))}
-                                    </div>
-
-                                    <button
-                                        type="submit"
-                                        disabled={loading}
-                                        className="w-full rounded-full bg-[#111111] py-3 text-[14px] font-semibold text-white transition hover:bg-black disabled:opacity-50"
-                                    >
-                                        {loading ? "Creating..." : "Start free trial"}
-                                    </button>
-                                </form>
-                            )}
-
-                            {/* ------------ BƯỚC 5: VERIFY EMAIL & OTP ------------ */}
-                            {step === 5 && (
-                                <div className="space-y-6 text-center">
-                                    <div>
-                                        <h1 className="font-serif text-[28px] font-normal text-slate-900" style={{ fontFamily: "var(--app-font-serif)" }}>
-                                            Verify your email
-                                        </h1>
-                                        <p className="mt-2 text-[13px] text-slate-500">
-                                            We sent a verification email to <br />
-                                            <span className="font-semibold text-slate-900">{email}</span>
-                                        </p>
-                                        <p className="mt-1 text-[11px] text-slate-400">
-                                            Open your email client. It may take up to a minute to arrive.
-                                        </p>
-                                        <p className="mt-1 text-[11px] text-slate-400">
-                                            Already have an account? No code is sent in that case.{" "}
-                                            <button
-                                                type="button"
-                                                onClick={() => router.push("/login")}
-                                                className="font-medium text-slate-600 underline"
-                                            >
-                                                Log in instead
-                                            </button>
-                                        </p>
-                                    </div>
-
-                                    {/* Mở nhanh Client Mail */}
-                                    <div className="grid grid-cols-2 gap-2 text-[12px] font-medium">
-                                        <a
-                                            href="https://mail.google.com"
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-slate-700 hover:bg-slate-50 transition"
-                                        >
-                                            <span>✉️</span> Open Gmail
-                                        </a>
-                                        <a
-                                            href="https://outlook.live.com"
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-slate-700 hover:bg-slate-50 transition"
-                                        >
-                                            <span>📧</span> Open Outlook
-                                        </a>
-                                    </div>
-
-                                    {/* Nhập mã OTP 6 chữ số */}
-                                    <div>
-                                        <p className="mb-3 text-[12px] font-medium text-slate-600">Enter 6-digit verification code:</p>
-                                        <div className="flex justify-center gap-2">
-                                            {otpValues.map((digit, idx) => (
-                                                <input
-                                                    key={idx}
-                                                    ref={(el) => { inputRefs.current[idx] = el; }}
-                                                    type="text"
-                                                    maxLength={1}
-                                                    value={digit}
-                                                    onChange={(e) => handleOtpChange(idx, e.target.value)}
-                                                    onKeyDown={(e) => handleKeyDown(idx, e)}
-                                                    className="h-11 w-11 rounded-xl border border-slate-300 text-center text-lg font-bold text-slate-900 outline-none transition focus:border-black focus:ring-1 focus:ring-black"
-                                                />
-                                            ))}
-                                        </div>
-                                    </div>
-
-                                    <button
-                                        onClick={() => handleVerifyOtp()}
-                                        disabled={otpValues.join("").length !== 6 || loading}
-                                        className="w-full rounded-full bg-[#111111] py-3 text-[14px] font-semibold text-white transition hover:bg-black disabled:opacity-50"
-                                    >
-                                        {loading ? "Verifying..." : "Verify & Complete"}
-                                    </button>
-
-                                    <div className="text-[12px] text-slate-500">
-                                        Didn&apos;t receive the email?{" "}
-                                        {canResend ? (
-                                            <button onClick={handleResendOtp} disabled={loading} className="font-semibold text-black underline disabled:opacity-50">
-                                                Send it again
-                                            </button>
-                                        ) : (
-                                            <span>Resend in <b>{resendTimer}s</b></span>
-                                        )}
-                                    </div>
-                                </div>
-                            )}
-
-                        </div>
-                    </div>
-
-                    {/* CỘT PHẢI: LIVE PREVIEW & SOCIAL PROOF (CHUẨN INTERCOM) */}
-                    <div className="hidden lg:col-span-6 lg:block pl-6">
-                        {step === 1 && (
-                            <div className="space-y-8 text-center lg:text-left">
-                                <p className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                                    TRUSTED BY INDUSTRY LEADERS:
-                                </p>
-                                <div className="grid grid-cols-3 gap-y-6 gap-x-4 text-[14px] font-bold text-slate-400">
-                                    {TRUSTED_LOGOS.map((logo) => (
-                                        <div key={logo} className="flex items-center gap-2 hover:text-slate-600 transition">
-                                            <span>{logo}</span>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-
-                        {(step === 2 || step === 3 || step === 4) && (
-                            <div className="relative rounded-2xl border border-slate-200 bg-white p-6 shadow-xl">
-                                <div className="flex items-center gap-2 border-b border-slate-100 pb-4">
-                                    <div className="h-3 w-3 rounded-full bg-rose-400"></div>
-                                    <div className="h-3 w-3 rounded-full bg-amber-400"></div>
-                                    <div className="h-3 w-3 rounded-full bg-emerald-400"></div>
-                                    <span className="ml-2 text-[12px] font-medium text-slate-400">
-                                        {companyName ? `${companyName} Workspace` : "NexusHub AI Desk"}
-                                    </span>
-                                </div>
-                                <div className="mt-6 space-y-4">
-                                    <div className="rounded-xl bg-indigo-50/60 p-4 border border-indigo-100/80">
-                                        <p className="text-[12px] font-semibold text-indigo-900">Summary</p>
-                                        <p className="mt-1 text-[11px] text-indigo-700">
-                                            Fin AI Copilot is setting up {companyName || "your workspace"} with custom agent policies and real-time knowledge base indexing.
-                                        </p>
-                                    </div>
-                                    <div className="h-28 rounded-xl bg-slate-50 border border-dashed border-slate-200 flex items-center justify-center text-slate-400 text-xs font-mono">
-                                        LIVE UI DASHBOARD PREVIEW
-                                    </div>
-                                </div>
-                                <p className="mt-4 text-center text-[10px] font-mono tracking-widest text-slate-400 uppercase">
-                                    THE NEXUSHUB SUPPORT PLATFORM WITH FIN BUILT IN
-                                </p>
-                            </div>
-                        )}
-
-                        {step === 5 && (
-                            <div className="max-w-[340px] mx-auto rounded-2xl bg-[#E6A1B0]/20 p-6 text-slate-800">
-                                <div className="h-44 w-full rounded-xl bg-slate-300 overflow-hidden mb-4 relative">
-                                    <div className="absolute inset-0 bg-slate-400 flex items-center justify-center text-white text-xs font-semibold">
-                                        Customer Photo Mockup
-                                    </div>
-                                </div>
-                                <p className="text-[13px] italic leading-relaxed text-slate-700">
-                                    &ldquo;We were looking for strong technology and a team that could back us up to get to the place we needed for this to be successful.&rdquo;
-                                </p>
-                                <div className="mt-4 border-t border-slate-300/40 pt-3">
-                                    <p className="text-[12px] font-bold text-slate-900">Jess Bergson</p>
-                                    <p className="text-[11px] text-slate-600">Head of Customer Experience, Clay</p>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-
+            {/* Step 2: Set Up Account */}
+            {step === 2 && (
+              <form onSubmit={handleNextStep2} className="space-y-5">
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError("");
+                      setStep(1);
+                    }}
+                    className="mb-3 inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-slate-500 transition hover:text-slate-900"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    Back
+                  </button>
+                  <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-slate-950">
+                    Set up your account
+                  </h1>
+                  <p className="mt-1.5 text-sm text-slate-500">
+                    Create your login details for{" "}
+                    <span className="font-medium text-slate-800">{email}</span>.
+                  </p>
                 </div>
-            </main>
 
-            {/* Footer */}
-            <footer className="px-8 py-4 text-[11px] text-slate-400">
-                <div className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-blue-500"></span>
-                    <span>Your Privacy Choices</span>
+                <div className="space-y-4">
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="first-name"
+                        className="mb-1.5 block text-[13px] font-medium text-slate-700"
+                      >
+                        First name
+                      </label>
+                      <input
+                        id="first-name"
+                        name="given-name"
+                        type="text"
+                        autoComplete="given-name"
+                        value={firstName}
+                        onChange={(e) => setFirstName(e.target.value)}
+                        placeholder="An"
+                        className={inputBaseClass}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="last-name"
+                        className="mb-1.5 block text-[13px] font-medium text-slate-700"
+                      >
+                        Last name
+                      </label>
+                      <input
+                        id="last-name"
+                        name="family-name"
+                        type="text"
+                        autoComplete="family-name"
+                        value={lastName}
+                        onChange={(e) => setLastName(e.target.value)}
+                        placeholder="Nguyen"
+                        className={inputBaseClass}
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="register-password"
+                      className="mb-1.5 block text-[13px] font-medium text-slate-700"
+                    >
+                      Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="register-password"
+                        name="new-password"
+                        type={showPassword ? "text" : "password"}
+                        autoComplete="new-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Create a password"
+                        className={`${inputBaseClass} pr-11`}
+                        required
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        aria-label={
+                          showPassword ? "Hide password" : "Show password"
+                        }
+                        aria-pressed={showPassword}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-slate-400 transition hover:text-slate-700"
+                      >
+                        {showPassword ? (
+                          <EyeOff className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <Eye className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+                    <p className="mt-1.5 text-xs text-slate-500">
+                      At least 6 characters.
+                    </p>
+                  </div>
                 </div>
-            </footer>
+
+                <button
+                  type="submit"
+                  className="w-full cursor-pointer rounded-full bg-[#0B0D12] px-5 py-3.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1C222E] active:bg-black"
+                >
+                  Continue
+                </button>
+              </form>
+            )}
+
+            {/* Step 3: Set Up Workspace */}
+            {step === 3 && (
+              <form onSubmit={handleNextStep3} className="space-y-5">
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError("");
+                      setStep(2);
+                    }}
+                    className="mb-3 inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-slate-500 transition hover:text-slate-900"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    Back
+                  </button>
+                  <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-slate-950">
+                    Name your workspace
+                  </h1>
+                  <p className="mt-1.5 text-sm text-slate-500">
+                    Shown on your Help Center and customer chat surfaces. You
+                    can change this later in settings.
+                  </p>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="company-name"
+                    className="mb-1.5 block text-[13px] font-medium text-slate-700"
+                  >
+                    Company or workspace name
+                  </label>
+                  <input
+                    id="company-name"
+                    name="organization"
+                    type="text"
+                    autoComplete="organization"
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    placeholder="Acme Support"
+                    className={inputBaseClass}
+                    required
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full cursor-pointer rounded-full bg-[#0B0D12] px-5 py-3.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1C222E] active:bg-black"
+                >
+                  Continue
+                </button>
+              </form>
+            )}
+
+            {/* Step 4: Personalize Setup */}
+            {step === 4 && (
+              <form onSubmit={handleFinalRegister} className="space-y-5">
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError("");
+                      setStep(3);
+                    }}
+                    className="mb-3 inline-flex cursor-pointer items-center gap-1 text-xs font-medium text-slate-500 transition hover:text-slate-900"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                    Back
+                  </button>
+                  <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-slate-950">
+                    Select company size
+                  </h1>
+                  <p className="mt-1.5 text-sm text-slate-500">
+                    Helps tailor default workspace settings when your
+                    environment is provisioned.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <span className="block text-[13px] font-medium text-slate-700">
+                    Team size
+                  </span>
+                  <div className="space-y-2">
+                    {COMPANY_SIZE_OPTIONS.map((opt) => {
+                      const active = companySize === opt.label;
+                      return (
+                        <label
+                          key={opt.label}
+                          className={`flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 text-sm font-medium transition ${
+                            active
+                              ? "border-slate-950 bg-slate-50 text-slate-950 ring-1 ring-slate-950"
+                              : "border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50/60"
+                          }`}
+                        >
+                          <div className="flex items-center gap-3">
+                            <input
+                              type="radio"
+                              name="companySize"
+                              value={opt.label}
+                              checked={active}
+                              onChange={() => setCompanySize(opt.label)}
+                              className="h-4 w-4 accent-[#0B0D12]"
+                            />
+                            <span>{opt.label}</span>
+                          </div>
+                          {active && (
+                            <Check
+                              className="h-4 w-4 text-slate-900"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <p className="pt-1 text-xs text-slate-500">
+                    Used for initial setup defaults only. Actual teammate limits
+                    follow your subscription plan.
+                  </p>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0B0D12] px-5 py-3.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1C222E] active:bg-black disabled:cursor-wait disabled:opacity-70"
+                >
+                  {loading && (
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>
+                    {loading ? "Creating workspace..." : "Start 14-day trial"}
+                  </span>
+                </button>
+              </form>
+            )}
+
+            {/* Step 5: Verify Email & OTP */}
+            {step === 5 && (
+              <div className="space-y-5">
+                <div>
+                  <h1 className="text-[26px] font-semibold leading-tight tracking-tight text-slate-950">
+                    Verify your email
+                  </h1>
+                  <p className="mt-1.5 text-sm text-slate-500">
+                    We sent a 6-digit verification code to{" "}
+                    <span className="font-semibold text-slate-900">
+                      {email}
+                    </span>
+                    .
+                  </p>
+                  <p className="mt-1.5 text-xs text-slate-400">
+                    Already registered with this email? No new code is sent.{" "}
+                    <Link
+                      href="/login"
+                      className="font-medium text-slate-700 underline underline-offset-2"
+                    >
+                      Sign in instead
+                    </Link>
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 text-xs font-medium">
+                  <a
+                    href="https://mail.google.com"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-2.5 text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+                  >
+                    <Mail
+                      className="h-3.5 w-3.5 text-slate-500"
+                      aria-hidden="true"
+                    />
+                    Open Gmail
+                  </a>
+                  <a
+                    href="https://outlook.live.com"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white py-2.5 text-slate-700 transition hover:border-slate-300 hover:bg-slate-50"
+                  >
+                    <Mail
+                      className="h-3.5 w-3.5 text-slate-500"
+                      aria-hidden="true"
+                    />
+                    Open Outlook
+                  </a>
+                </div>
+
+                <div>
+                  <label className="mb-2 block text-[13px] font-medium text-slate-700">
+                    6-digit verification code
+                  </label>
+                  <div className="flex justify-between gap-2">
+                    {otpValues.map((digit, idx) => (
+                      <input
+                        key={idx}
+                        ref={(el) => {
+                          inputRefs.current[idx] = el;
+                        }}
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete={idx === 0 ? "one-time-code" : "off"}
+                        aria-label={`Verification digit ${idx + 1}`}
+                        maxLength={1}
+                        value={digit}
+                        onChange={(e) => handleOtpChange(idx, e.target.value)}
+                        onKeyDown={(e) => handleKeyDown(idx, e)}
+                        className="h-12 w-full rounded-xl border border-slate-300 bg-white text-center font-mono text-lg font-semibold text-slate-950 outline-none transition focus:border-slate-950 focus:ring-2 focus:ring-slate-900/10"
+                      />
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => handleVerifyOtp()}
+                  disabled={otpValues.join("").length !== 6 || loading}
+                  className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0B0D12] px-5 py-3.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1C222E] active:bg-black disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+                >
+                  {loading && (
+                    <Loader2
+                      className="h-4 w-4 animate-spin"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span>{loading ? "Verifying..." : "Verify & finish"}</span>
+                </button>
+
+                <div className="text-center text-xs text-slate-500">
+                  Didn&apos;t receive the code?{" "}
+                  {canResend ? (
+                    <button
+                      type="button"
+                      onClick={handleResendOtp}
+                      disabled={loading}
+                      className="cursor-pointer font-semibold text-slate-950 underline underline-offset-2 disabled:opacity-50"
+                    >
+                      Resend code
+                    </button>
+                  ) : (
+                    <span>
+                      Resend available in{" "}
+                      <b className="text-slate-700">{resendTimer}s</b>
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
         </div>
-    );
+
+        {/* Right Column: Soft Warm Support Workspace Preview */}
+        <aside className="hidden flex-col justify-between rounded-2xl border border-stone-200/80 bg-[#F4F1EA] p-7 text-stone-800 lg:flex xl:p-8">
+          <div className="flex items-center justify-between text-xs text-stone-500">
+            <span className="font-medium text-stone-700">
+              Workspace setup
+            </span>
+            <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-700">
+              Essential &middot; 14-day free trial
+            </span>
+          </div>
+
+          <div className="my-8">
+            {step === 1 && (
+              <div>
+                <h2 className="text-2xl font-semibold leading-snug tracking-tight text-stone-900">
+                  Support customers in one calm workspace.
+                </h2>
+                <p className="mt-3 text-sm leading-6 text-stone-600">
+                  Start with a 14-day free trial to connect your team&apos;s channels, add help articles, and preview Fin AI replies with no credit card required.
+                </p>
+
+                <div className="mt-6 rounded-xl border border-stone-200/90 bg-white p-5">
+                  <p className="text-xs font-semibold text-stone-700">
+                    Channels ready to connect
+                  </p>
+                  <div className="mt-3 grid grid-cols-2 gap-2.5">
+                    {SUPPORTED_CHANNELS.map((channel) => (
+                      <div
+                        key={channel}
+                        className="flex items-center gap-2 rounded-lg border border-stone-200/80 bg-[#FAF9F6] px-3 py-2 text-xs text-stone-700"
+                      >
+                        <CheckCircle2
+                          className="h-3.5 w-3.5 shrink-0 text-emerald-600"
+                          aria-hidden="true"
+                        />
+                        <span>{channel}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {(step === 2 || step === 3 || step === 4) && (
+              <div className="rounded-xl border border-stone-200/90 bg-white p-6">
+                <div className="flex items-center justify-between border-b border-stone-100 pb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-stone-200 bg-[#FAF9F6] text-stone-700">
+                      <Building2 className="h-4 w-4" aria-hidden="true" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-stone-900">
+                        {companyName.trim() || "Your support workspace"}
+                      </p>
+                      <p className="text-xs text-stone-500">
+                        Essential plan &middot; 14-day free trial
+                      </p>
+                    </div>
+                  </div>
+                  <span className="rounded-full border border-stone-200 bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-medium text-stone-600">
+                    Step {step} / 5
+                  </span>
+                </div>
+
+                <dl className="mt-4 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between rounded-lg border border-stone-100 bg-[#FAF9F6] px-3.5 py-2.5">
+                    <dt className="text-stone-500">Account name</dt>
+                    <dd className="font-medium text-stone-900">
+                      {fullNamePreview || "Pending name"}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg border border-stone-100 bg-[#FAF9F6] px-3.5 py-2.5">
+                    <dt className="text-stone-500">Sign-in email</dt>
+                    <dd className="font-medium text-stone-800">{email || "—"}</dd>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg border border-stone-100 bg-[#FAF9F6] px-3.5 py-2.5">
+                    <dt className="text-stone-500">Team size</dt>
+                    <dd className="font-medium text-stone-900">
+                      {selectedOption.label}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="mt-5 border-t border-stone-100 pt-4">
+                  <p className="text-xs font-medium text-stone-700">
+                    Setup progress
+                  </p>
+                  <ul className="mt-2.5 space-y-2 text-xs text-stone-500">
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2
+                        className="h-3.5 w-3.5 text-emerald-600"
+                        aria-hidden="true"
+                      />
+                      <span className="text-stone-700">Work email confirmed ({email})</span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2
+                        className={`h-3.5 w-3.5 ${step >= 3 ? "text-emerald-600" : "text-stone-300"}`}
+                        aria-hidden="true"
+                      />
+                      <span className={step >= 3 ? "text-stone-700" : ""}>
+                        Login details prepared
+                      </span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2
+                        className={`h-3.5 w-3.5 ${step >= 4 ? "text-emerald-600" : "text-stone-300"}`}
+                        aria-hidden="true"
+                      />
+                      <span className={step >= 4 ? "text-stone-700" : ""}>
+                        Verify 6-digit email code next
+                      </span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+            )}
+
+            {step === 5 && (
+              <div className="rounded-xl border border-stone-200/90 bg-white p-6">
+                <div className="flex items-center gap-3 border-b border-stone-100 pb-4">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                    <UserCheck className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-stone-900">
+                      Almost ready
+                    </p>
+                    <p className="text-xs text-stone-500">
+                      Confirm your 6-digit email code
+                    </p>
+                  </div>
+                </div>
+
+                <div className="mt-4 space-y-3 text-xs leading-5 text-stone-600">
+                  <div className="rounded-lg border border-stone-100 bg-[#FAF9F6] p-3.5">
+                    <p className="font-medium text-stone-900">1. Check your inbox</p>
+                    <p className="mt-1 text-stone-600">
+                      We sent a 6-digit code to{" "}
+                      <span className="font-medium text-stone-900">{email}</span>. Delivery
+                      usually takes under a minute.
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-stone-100 bg-[#FAF9F6] p-3.5">
+                    <p className="font-medium text-stone-900">2. Automatic sign-in</p>
+                    <p className="mt-1 text-stone-600">
+                      Once verified, you will go straight into{" "}
+                      <span className="font-medium text-stone-900">
+                        {companyName.trim() || "your workspace"}
+                      </span>
+                      .
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between border-t border-stone-200/80 pt-4 text-xs text-stone-500">
+            <span>Guided 5-step workspace setup</span>
+            <span>No credit card required</span>
+          </div>
+        </aside>
+      </main>
+
+      <footer className="mx-auto flex w-full max-w-5xl items-center justify-between text-xs text-stone-400">
+        <span>&copy; {new Date().getFullYear()} NexusHub</span>
+        <Link href="/forgot-password" className="hover:text-stone-600">
+          Trouble signing in?
+        </Link>
+      </footer>
+    </div>
+  );
 }

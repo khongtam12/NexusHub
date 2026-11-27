@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { Switch } from "antd";
+import { ThunderboltOutlined } from "@ant-design/icons";
 import { useAgentAvailabilityStore } from "@/stores/agent-availability-store";
 
 const REFRESH_MS = 60 * 1000;
@@ -11,17 +11,17 @@ const STATUS_COPY = {
   ONLINE: {
     label: "Online",
     dot: "bg-emerald-400",
-    text: "You're receiving new conversations.",
+    text: "You are actively receiving newly assigned conversations.",
   },
   AWAY: {
     label: "Away",
     dot: "bg-amber-400",
-    text: "You won't be auto-assigned new conversations. Turn off Away to receive them again.",
+    text: "You won't be auto-assigned new conversations. Turn off Away mode to start receiving them again.",
   },
   OFFLINE: {
     label: "Offline",
     dot: "bg-slate-500",
-    text: "Open the Inbox to start receiving new conversations.",
+    text: "You are not connected to the real-time inbox. Open Inbox to start receiving new conversations.",
   },
 } as const;
 
@@ -40,50 +40,90 @@ export function ProfileAvailabilitySection() {
   const copy = status ? STATUS_COPY[status] : null;
 
   return (
-    <section className="rounded-xl border border-[#1e202c] bg-[#0d0e12] p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
+    <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-base font-semibold text-white">Availability</h2>
-          <p className="mt-1 text-sm text-slate-400">
-            Auto-assignment only routes new conversations to teammates who are Online in this workspace.
+          <div className="flex items-center gap-2">
+            <ThunderboltOutlined className="text-xs text-white" />
+            <h2 className="text-sm font-bold text-white tracking-tight">Availability</h2>
+          </div>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Auto-assignment routes incoming conversations only to teammates who are Online in this workspace.
           </p>
         </div>
-        <label className="flex items-center gap-2 text-sm text-slate-300">
-          Away
-          <Switch
-            checked={status === "AWAY"}
-            loading={updating}
-            disabled={status === null}
-            onChange={(checked) => setAway(checked)}
-          />
-        </label>
+
+        <div className="flex items-center gap-2.5">
+          <span className="text-xs font-medium text-slate-300">Away mode</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={status === "AWAY"}
+            disabled={status === null || updating}
+            onClick={() => setAway(status !== "AWAY")}
+            className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:cursor-not-allowed disabled:opacity-40 ${
+              status === "AWAY" ? "bg-amber-600/80" : "bg-slate-700/60"
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 rounded-full bg-white shadow transition duration-200 ${
+                status === "AWAY" ? "translate-x-4" : "translate-x-0"
+              }`}
+            />
+          </button>
+        </div>
       </div>
 
-      <div className="mt-5">
+      <div>
         {copy ? (
-          <div className="flex items-start gap-3 rounded-lg border border-white/5 bg-white/[0.02] p-4">
-            <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${copy.dot}`} />
-            <div className="space-y-1">
-              <div className="text-sm font-semibold text-white">{copy.label}</div>
-              <p className="text-sm text-slate-400">
+          <div className="flex items-start gap-3.5 rounded-xl border border-white/5 bg-[#0d0e12] p-4">
+            <span className="relative mt-1 flex h-3 w-3 shrink-0">
+              {status === "ONLINE" && (
+                <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 animate-ping" />
+              )}
+              <span className={`relative inline-flex h-3 w-3 rounded-full ${copy.dot}`} />
+            </span>
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-xs md:text-sm font-bold text-white">{copy.label}</span>
+                <span
+                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium border ${
+                    status === "ONLINE"
+                      ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/20"
+                      : status === "AWAY"
+                      ? "bg-amber-500/10 text-amber-300 border-amber-500/20"
+                      : "bg-slate-500/10 text-slate-400 border-white/5"
+                  }`}
+                >
+                  {status === "ONLINE" ? "Ready for routing" : status === "AWAY" ? "Routing paused" : "Disconnected"}
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 leading-relaxed">
                 {status === "AWAY" && awayBecauseIdle
-                  ? "You were set to Away after 15 minutes of inactivity. You'll be back Online as soon as you're active."
+                  ? "You were automatically set to Away after 15 minutes of inactivity. You will be set back to Online as soon as you interact with the app."
                   : copy.text}
               </p>
               {status === "OFFLINE" && (
-                <Link href="/dashboard/inbox" className="inline-block pt-1 text-sm font-medium text-sky-400 hover:text-sky-300">
-                  Open Inbox
+                <Link
+                  href="/dashboard/inbox"
+                  className="inline-flex items-center gap-1 pt-1 text-xs font-semibold text-indigo-400 hover:text-indigo-300 transition"
+                >
+                  Open Inbox to connect &rarr;
                 </Link>
               )}
             </div>
           </div>
         ) : failed ? (
-          <p className="text-sm text-slate-400">Couldn&apos;t load your availability.</p>
+          <div className="rounded-xl border border-rose-500/20 bg-rose-500/10 p-3 text-xs text-rose-300">
+            Could not load your availability status.
+          </div>
         ) : (
-          <p className="text-sm text-slate-500">Loading...</p>
+          <div className="flex items-center gap-2 py-3 text-xs text-slate-500">
+            <div className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
+            <span>Checking availability...</span>
+          </div>
         )}
         {copy && failed && (
-          <p className="mt-2 text-xs text-amber-300">Couldn&apos;t update your availability. Try again.</p>
+          <p className="mt-2 text-xs text-amber-400">Could not update your availability. Please try again.</p>
         )}
       </div>
     </section>

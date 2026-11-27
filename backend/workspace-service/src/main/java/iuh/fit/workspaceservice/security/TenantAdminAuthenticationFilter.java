@@ -24,6 +24,8 @@ import java.util.Date;
 public class TenantAdminAuthenticationFilter extends OncePerRequestFilter {
 
     public static final String ADMIN_TENANT_PATH_PREFIX = "/api/v1/admin/tenants";
+    public static final String ADMIN_PLAN_PATH_PREFIX = "/api/v1/admin/plans";
+    public static final String ADMIN_DIAGNOSTICS_PATH_PREFIX = "/api/v1/admin/diagnostics";
     public static final String ADMIN_ACTOR_ATTRIBUTE = "adminActor";
     private static final String ACCESS_TOKEN_COOKIE = "access_token";
 
@@ -38,7 +40,10 @@ public class TenantAdminAuthenticationFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith(ADMIN_TENANT_PATH_PREFIX);
+        String uri = request.getRequestURI();
+        return !uri.startsWith(ADMIN_TENANT_PATH_PREFIX)
+                && !uri.startsWith(ADMIN_PLAN_PATH_PREFIX)
+                && !uri.startsWith(ADMIN_DIAGNOSTICS_PATH_PREFIX);
     }
 
     @Override

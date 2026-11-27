@@ -9,6 +9,7 @@ import java.util.Map;
 @Data
 public class UpdateMemberPermissionsRequest {
     private MembershipRole role;
+    private String customRoleId;
     private SeatType seatType;
     private Map<String, Object> customPermissions;
 }

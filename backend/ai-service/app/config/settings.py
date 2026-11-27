@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,6 +26,15 @@ class Settings(BaseSettings):
     )
 
     port: int = 8090
+    fin_ticket_read_enabled: bool = False
+    fin_ticket_write_enabled: bool = False
+    fin_ticket_write_secret: SecretStr = SecretStr("")
+    fin_ticket_read_secret: SecretStr = SecretStr("")
+    fin_ticket_ingress_secret: SecretStr = SecretStr("")
+
+    policy_semantic_shadow_enabled: bool = Field(
+        default=False, validation_alias="POLICY_SEMANTIC_SHADOW_ENABLED"
+    )
 
     redis_addr: str = "redis:6379"
     verified_answer_cache_enabled: bool = Field(
@@ -61,6 +70,10 @@ class Settings(BaseSettings):
     message_service_base_url: str = "http://message-service:8087"
     channel_service_base_url: str = "http://channel-service:8084"
     knowledge_service_base_url: str = "http://knowledge-service:8092"
+    workspace_service_base_url: str = "http://workspace-service:8082"
+    plan_entitlement_cache_ttl_seconds: int = Field(
+        default=300, gt=0, validation_alias="PLAN_ENTITLEMENT_CACHE_TTL_SECONDS"
+    )
 
     qdrant_url: str = "http://qdrant:6333"
     opensearch_url: str = "http://opensearch:9200"
@@ -90,6 +103,18 @@ class Settings(BaseSettings):
     golden_suite_concurrency: int = Field(
         default=1, gt=0, le=10, validation_alias="GOLDEN_SUITE_CONCURRENCY"
     )
+    gap_detection_enabled: bool = Field(default=True, validation_alias="GAP_DETECTION_ENABLED")
+    gap_detection_interval_seconds: int = Field(
+        default=3600, gt=0, validation_alias="GAP_DETECTION_INTERVAL_SECONDS"
+    )
+    gap_cluster_similarity_threshold: float = Field(
+        default=0.85, gt=0.0, le=1.0, validation_alias="GAP_CLUSTER_SIMILARITY_THRESHOLD"
+    )
+    gap_reply_window_hours: int = Field(default=24, gt=0, le=168, validation_alias="GAP_REPLY_WINDOW_HOURS")
+    gap_min_reply_chars: int = Field(default=40, ge=0, validation_alias="GAP_MIN_REPLY_CHARS")
+    gap_max_replies_checked: int = Field(default=5, gt=0, le=20, validation_alias="GAP_MAX_REPLIES_CHECKED")
+    gap_max_message_pages: int = Field(default=5, gt=0, le=20, validation_alias="GAP_MAX_MESSAGE_PAGES")
+    gap_max_handoff_attempts: int = Field(default=3, gt=0, le=10, validation_alias="GAP_MAX_HANDOFF_ATTEMPTS")
     golden_suite_recovery_scan_seconds: int = Field(
         default=15, gt=0, validation_alias="GOLDEN_SUITE_RECOVERY_SCAN_SECONDS"
     )
@@ -237,6 +262,16 @@ class Settings(BaseSettings):
     )
 
     bypass_verification: bool = Field(default=False, validation_alias="BYPASS_VERIFICATION")
+
+    integration_master_key: SecretStr = Field(
+        default=SecretStr(""), validation_alias="INTEGRATION_MASTER_KEY"
+    )
+    integration_allow_localhost_dev: bool = Field(
+        default=False, validation_alias="INTEGRATION_ALLOW_LOCALHOST_DEV"
+    )
+    integration_max_active_tools_per_tenant: int = Field(
+        default=10, ge=1, le=50, validation_alias="INTEGRATION_MAX_ACTIVE_TOOLS_PER_TENANT"
+    )
 
 
 settings = Settings()

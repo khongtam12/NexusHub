@@ -18,31 +18,43 @@ from app.infrastructure.persistence import knowledge_generation_store, test_lab_
 
 QUALITY_MIN_PASS_RATE = 0.9
 
-_SNAPSHOT_FIELDS: tuple[tuple[str, str], ...] = (
+_TENANT_SNAPSHOT_FIELDS: tuple[tuple[str, str], ...] = (
     ("prompt_version_id", "Instructions"),
     ("policy_version_id", "Policies"),
     ("knowledge_generation_id", "Knowledge"),
+)
+
+_PLATFORM_SNAPSHOT_FIELDS: tuple[tuple[str, str], ...] = (
     ("embedding_profile_id", "Embedding settings"),
     ("model_profile_id", "AI model"),
     ("system_prompt_version", "System prompt"),
+)
+
+_SNAPSHOT_FIELDS: tuple[tuple[str, str], ...] = (
+    *_TENANT_SNAPSHOT_FIELDS,
+    *_PLATFORM_SNAPSHOT_FIELDS,
 )
 
 
 def _snapshot_changes(
     evaluated: GoldenSuiteSnapshot | None,
     active: GoldenSuiteSnapshot,
+    fields: tuple[tuple[str, str], ...] = _SNAPSHOT_FIELDS,
 ) -> list[str]:
     """Return release-affecting changes, ignoring display-only source titles."""
     if evaluated is None:
         return ["Evaluation snapshot"]
     return [
         label
-        for field, label in _SNAPSHOT_FIELDS
+        for field, label in fields
         if getattr(evaluated, field) != getattr(active, field)
     ]
 
 
-async def _active_snapshot(tenant_id: UUID) -> GoldenSuiteSnapshot:
+async def _active_snapshot(
+    tenant_id: UUID,
+    candidate_prompt_version_id: UUID | None = None,
+) -> GoldenSuiteSnapshot:
     bot, generation = await asyncio.gather(
         get_active_bot_version(tenant_id),
         knowledge_generation_store.get_active(tenant_id, EMBEDDING_PROFILE.profile_id),
@@ -55,7 +67,7 @@ async def _active_snapshot(tenant_id: UUID) -> GoldenSuiteSnapshot:
             if source.source_content_id:
                 knowledge_sources[source.source_content_id] = source.title
     return GoldenSuiteSnapshot(
-        prompt_version_id=bot.prompt_version_id,
+        prompt_version_id=candidate_prompt_version_id or bot.prompt_version_id,
         policy_version_id=bot.policy_version_id,
         knowledge_generation_id=generation.id if generation else None,
         embedding_profile_id=EMBEDDING_PROFILE.profile_id,
@@ -65,12 +77,24 @@ async def _active_snapshot(tenant_id: UUID) -> GoldenSuiteSnapshot:
     )
 
 
-async def status(tenant_id: UUID, bot_version_id: UUID) -> dict[str, object]:
+async def status(
+    tenant_id: UUID,
+    bot_version_id: UUID,
+    *,
+    candidate_prompt_version_id: UUID | None = None,
+) -> dict[str, object]:
+    latest_run = (
+        test_lab_store.latest_suite_run_for_prompt(
+            tenant_id, bot_version_id, candidate_prompt_version_id
+        )
+        if candidate_prompt_version_id
+        else test_lab_store.latest_suite_run(tenant_id, bot_version_id)
+    )
     counts, latest, baseline, active_snapshot, approved_case_ids = await asyncio.gather(
         test_lab_store.golden_summary(tenant_id, bot_version_id),
-        test_lab_store.latest_suite_run(tenant_id, bot_version_id),
+        latest_run,
         test_lab_store.get_suite_baseline(tenant_id, bot_version_id),
-        _active_snapshot(tenant_id),
+        _active_snapshot(tenant_id, candidate_prompt_version_id),
         test_lab_store.list_approved_golden_ids(tenant_id, bot_version_id),
     )
     total = counts["draft"] + counts["approved"]
@@ -111,6 +135,12 @@ async def status(tenant_id: UUID, bot_version_id: UUID) -> dict[str, object]:
         else None
     )
     snapshot_changes = _snapshot_changes(latest.snapshot if latest else None, active_snapshot)
+    tenant_snapshot_changes = _snapshot_changes(
+        latest.snapshot if latest else None, active_snapshot, _TENANT_SNAPSHOT_FIELDS
+    )
+    platform_snapshot_changes = _snapshot_changes(
+        latest.snapshot if latest else None, active_snapshot, _PLATFORM_SNAPSHOT_FIELDS
+    )
     snapshot_matches_active = bool(latest and not snapshot_changes)
     latest_release_case_ids = (
         {
@@ -155,6 +185,7 @@ async def status(tenant_id: UUID, bot_version_id: UUID) -> dict[str, object]:
         "approved": counts["approved"],
         "suite_ready": suite_ready,
         "release_ready": release_ready,
+        "latest_run_id": latest.id if latest else None,
         "last_run_total": last_run_total,
         "last_run_passed": last_run_passed,
         "last_run_failed": last_run_failed,
@@ -172,6 +203,8 @@ async def status(tenant_id: UUID, bot_version_id: UUID) -> dict[str, object]:
         "regression": regression,
         "snapshot_matches_active": snapshot_matches_active,
         "snapshot_changes": snapshot_changes,
+        "tenant_snapshot_changes": tenant_snapshot_changes,
+        "platform_snapshot_changes": platform_snapshot_changes,
         "case_set_matches_current": case_set_matches_current,
         "gate_violations": violations,
     }

@@ -8,6 +8,7 @@ export interface SidebarNavItemConfig {
     permission: string;
     icon?: string;
     badgeColor?: string;
+    comingSoon?: boolean;
 }
 export interface SidebarSectionConfig {
     key: string;
@@ -35,12 +36,13 @@ export const SIDEBAR_SECTIONS: SidebarSectionConfig[] = [
                 label: "Mentions",
                 category: { kind: "preset", id: "mentions" },
                 countKey: "mentions",
-                permission: "inbox:view_assigned_to_me",
+                permission: "inbox:view_mentions",
             },
             {
                 id: "Created by you",
                 label: "Created by you",
                 category: { kind: "preset", id: "created_by_you" },
+                comingSoon: true,
                 countKey: "createdByYou",
                 permission: "inbox:view_assigned_to_me",
             },
@@ -75,9 +77,18 @@ export const SIDEBAR_SECTIONS: SidebarSectionConfig[] = [
                 permission: "inbox:view_service_queue",
             },
             {
+                id: "Tickets",
+                label: "Tickets",
+                category: { kind: "preset", id: "tickets" },
+                countKey: "tickets",
+                permission: "inbox:view_service_queue",
+                icon: "🎟️",
+            },
+            {
                 id: "Pending",
                 label: "Pending & Snoozed",
                 category: { kind: "preset", id: "pending_snoozed" },
+                comingSoon: true,
                 countKey: "pending",
                 permission: "inbox:view_service_queue",
             },
@@ -92,21 +103,20 @@ export const SIDEBAR_SECTIONS: SidebarSectionConfig[] = [
             { id: "Messenger", label: "Messenger", category: { kind: "preset", id: "messenger" }, countKey: "messenger", icon: "💬", permission: "inbox:view_assigned_to_me" },
             { id: "Email", label: "Email", category: { kind: "preset", id: "email" }, countKey: "email", icon: "✉️", permission: "inbox:view_assigned_to_me" },
             { id: "WhatsApp", label: "WhatsApp & Social", category: { kind: "preset", id: "whatsapp" }, countKey: "whatsapp", icon: "📞", permission: "inbox:view_assigned_to_me" },
-            { id: "Phone", label: "Phone & SMS", category: { kind: "preset", id: "phone" }, countKey: "phone", icon: "📱", permission: "inbox:view_assigned_to_me" },
+            { id: "Phone", label: "Phone & SMS", category: { kind: "preset", id: "phone" }, countKey: "phone", comingSoon: true, icon: "📱", permission: "inbox:view_assigned_to_me" },
         ],
     },
     // NHÓM 4: GIÁM SÁT & QUẢN TRỊ (MANAGEMENT)
     {
         key: "management",
         title: "Management",
-        permission: "inbox:view_management",
         items: [
             {
                 id: "All",
                 label: "All conversations",
                 category: { kind: "preset", id: "all_conversations" },
                 countKey: "allConversations",
-                permission: "inbox:view_management",
+                permission: "inbox:view_all_conversations",
             },
             {
                 id: "SLA Warning",

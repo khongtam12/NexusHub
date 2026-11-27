@@ -34,6 +34,21 @@ public class ContentGapSuggestion {
     @Column(name = "impact_score", nullable = false)
     private Integer impactScore;
 
+    @Column(name = "question_count", nullable = false)
+    @Builder.Default
+    private Integer questionCount = 1;
+
+    @Column(name = "asked_since_dismissed", nullable = false)
+    @Builder.Default
+    private Integer askedSinceDismissed = 0;
+
+    @Column(name = "last_seen_at")
+    private LocalDateTime lastSeenAt;
+
+    @Column(name = "conversation_ids", nullable = false, columnDefinition = "TEXT")
+    @Builder.Default
+    private String conversationIds = "[]";
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     @Builder.Default
@@ -50,5 +65,8 @@ public class ContentGapSuggestion {
     @PrePersist
     protected void onCreate() {
         this.detectedAt = LocalDateTime.now();
+        if (this.lastSeenAt == null) {
+            this.lastSeenAt = this.detectedAt;
+        }
     }
 }

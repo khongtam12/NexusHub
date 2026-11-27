@@ -1,9 +1,9 @@
 "use client";
 
-import { ConversationDetailItem, conversationService } from "@/services/conversation.service";
-import { messageService } from "@/services/message.service";
-import { Button } from "antd";
+import { ConversationDetailItem } from "@/services/conversation.service";
+import { resolveConversation } from "../../utils/resolve-conversation";
 import { Avatar } from "@/components/ui/avatar";
+import { TicketBadge } from "@/features/dashboard/tickets/components/ticket-badge";
 
 interface ChannelBadge {
   icon: string;
@@ -19,6 +19,8 @@ interface ChatHeaderProps {
   viewerAgents: Array<{ id?: string; name?: string; avatarUrl?: string } | undefined>;
   currentUserId?: string;
   presenceEnabled?: boolean;
+  isDetailsOpen?: boolean;
+  onToggleDetails?: () => void;
 }
 
 const cleanEmailDisplayName = (value?: string | null) => {
@@ -36,6 +38,8 @@ export function ChatHeader({
   viewerAgents,
   currentUserId,
   presenceEnabled = true,
+  isDetailsOpen = true,
+  onToggleDetails,
 }: ChatHeaderProps) {
   const { icon: channelIcon, label: channelLabel, style: channelStyle } = channelBadge;
   const displayName =
@@ -44,17 +48,17 @@ export function ChatHeader({
     selectedCard;
 
   return (
-    <div className="flex items-center justify-between border-b border-white/5 px-6 py-3.5 bg-[#171b26] shrink-0">
-      <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-sm capitalize">
+    <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-3 bg-[#161B26] shrink-0">
+      <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-semibold text-sm text-slate-100 truncate">
             {displayName}
           </span>
-          <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+          <span className="h-2 w-2 rounded-full bg-emerald-400 shrink-0" title="Active" />
         </div>
 
         <span
-          className={`text-[11px] px-2.5 py-0.5 rounded-full font-medium flex items-center gap-1.5 border ${channelStyle}`}
+          className={`text-[11px] px-2.5 py-0.5 rounded-full font-medium flex items-center gap-1.5 border shrink-0 ${channelStyle}`}
         >
           <span>{channelIcon}</span>
           <span>{channelLabel}</span>
@@ -64,12 +68,23 @@ export function ChatHeader({
             </span>
           )}
         </span>
+
+        <TicketBadge ticket={selectedConversation?.ticket} />
+
+        {selectedConversation?.outboundCampaignName && (
+          <span
+            title="Conversation started from an Outbound campaign"
+            className="text-[11px] px-2.5 py-0.5 rounded-full font-medium border border-violet-500/30 bg-violet-500/10 text-violet-300 shrink-0"
+          >
+            Campaign: {selectedConversation.outboundCampaignName}
+          </span>
+        )}
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 shrink-0">
         {/* Viewer avatars */}
         {presenceEnabled && viewerAgents.length > 0 && (
-          <div className="flex items-center -space-x-1.5 overflow-hidden pr-2 border-r border-white/5 mr-1 py-1">
+          <div className="flex items-center -space-x-1.5 overflow-hidden pr-2 border-r border-white/[0.07] mr-0.5 py-1">
             {viewerAgents.map((agent) => (
               <span
                 key={agent?.id}
@@ -81,54 +96,60 @@ export function ChatHeader({
                   name={agent?.name}
                   seed={agent?.id}
                   size={20}
-                  className="ring-2 ring-[#171b26]"
+                  className="ring-2 ring-[#161B26]"
                 />
               </span>
             ))}
           </div>
         )}
 
-        {/* Nút Resolve — chỉ hiện khi cuộc hội thoại đang Active và agent đang xử lý */}
+        {/* Resolve button — shown only when active and assigned to current agent */}
         {selectedConversation &&
           selectedConversation.status !== "RESOLVED" &&
           selectedConversation.assignedAgentId === currentUserId && (
-            <Button
-              type="primary"
-              className="bg-emerald-600 hover:bg-emerald-500 border-none text-xs font-semibold rounded-lg h-8 px-3.5 m-auto"
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white text-xs font-semibold h-8 px-3.5 transition shadow-xs shadow-emerald-950/50 cursor-pointer"
               onClick={async () => {
                 try {
-                  await conversationService.updateConversationStatus(
-                    selectedConvId,
-                    "RESOLVED"
-                  );
-                  await messageService.sendMessage({
-                    conversation_id: selectedConvId,
-                    direction: "INTERNAL",
-                    sender_type: "SYSTEM",
-                    sender_id: "system",
-                    content: "Conversation was closed by an agent",
-                    message_type: "SYSTEM",
-                    delivery_status: "SENT",
-                    is_internal: true,
-                  });
+                  await resolveConversation(selectedConvId);
                 } catch (err) {
                   console.error("Failed to resolve conversation:", err);
                 }
               }}
             >
-              Resolve
-            </Button>
+              <span>✓</span>
+              <span>Resolve</span>
+            </button>
           )}
 
-        <button className="flex h-8 w-8 items-center justify-center rounded-lg hover:bg-white/5 text-slate-400 hover:text-white">
-          ⋮
-        </button>
+        {onToggleDetails && (
+          <button
+            type="button"
+            onClick={onToggleDetails}
+            title={isDetailsOpen ? "Hide details sidebar" : "Show details sidebar"}
+            aria-label={isDetailsOpen ? "Hide details sidebar" : "Show details sidebar"}
+            className={[
+              "flex h-8 w-8 items-center justify-center rounded-lg transition cursor-pointer",
+              isDetailsOpen
+                ? "text-slate-300 hover:bg-white/[0.07] hover:text-white"
+                : "text-blue-400 bg-blue-500/10 hover:bg-blue-500/20",
+            ].join(" ")}
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-4 w-4">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="M15 4v16" />
+            </svg>
+          </button>
+        )}
 
         <button
-          onClick={() => alert("Closing session")}
-          className="ml-2 rounded-lg bg-white px-3.5 py-1 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-slate-200"
+          type="button"
+          disabled
+          title="More actions coming soon"
+          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-600 cursor-not-allowed"
         >
-          Close Chat
+          ⋮
         </button>
       </div>
     </div>

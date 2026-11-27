@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.text.ParseException;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 @Slf4j
 @RestController
@@ -86,15 +87,16 @@ public class SessionController {
         } catch (JOSEException | ParseException e) {
             return error(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHENTICATED);
         } catch (Exception e) {
-            log.error("Session request failed", e);
-            return error(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.UNCATEGORIZED_EXCEPTION);
+            String traceId = UUID.randomUUID().toString();
+            log.error("Session request failed traceId={}", traceId, e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of(
+                    "code", "INTERNAL_ERROR", "message", "An unexpected error occurred. Please try again.",
+                    "traceId", traceId));
         }
     }
 
     private static ResponseEntity<?> error(HttpStatus status, ErrorCode code) {
-        return ResponseEntity.status(status).body(ApiResponse.builder()
-                .status(code.getCode())
-                .message(code.getMessage())
-                .build());
+        return ResponseEntity.status(status).body(Map.of(
+                "code", code.name(), "message", code.getMessage(), "traceId", UUID.randomUUID().toString()));
     }
 }

@@ -10,7 +10,9 @@ public record InboundOutboxAdminResponse(String id, String provider, String chan
     public static InboundOutboxAdminResponse from(ChannelInboundOutbox event) {
         return new InboundOutboxAdminResponse(event.getId(), event.getProvider(), event.getChannelId(),
                 event.getExternalEventId(),
-                event.getStatus(), event.getRetryCount(), event.getNextRetryAt(), event.getLastError(),
+                event.getStatus(), event.getRetryCount(), event.getNextRetryAt(),
+                event.getLastError() == null || event.getLastError().isBlank() ? null
+                        : "The event could not be delivered. Check service logs for details.",
                 event.getCreatedAt(), event.getPublishedAt());
     }
 }

@@ -1,18 +1,19 @@
 import { apiClient } from "./api";
 
-// Maps the company size label → recommended maxAgents value sent to backend
-export const COMPANY_SIZE_OPTIONS: { label: string; maxAgents: number }[] = [
-    { label: "1–15 employees", maxAgents: 5 },
-    { label: "16–49 employees", maxAgents: 15 },
-    { label: "50–199 employees", maxAgents: 50 },
-    { label: "200–1999 employees", maxAgents: 100 },
-    { label: "2000–4999 employees", maxAgents: 200 },
-    { label: "5000+ employees", maxAgents: 500 },
+// Onboarding information only. Subscription entitlements—not this selection—own quotas.
+export const COMPANY_SIZE_OPTIONS = [
+    { label: "1–15 employees", value: "1_15", expectedAgents: 5 },
+    { label: "16–49 employees", value: "16_49", expectedAgents: 15 },
+    { label: "50–199 employees", value: "50_199", expectedAgents: 50 },
+    { label: "200–1999 employees", value: "200_1999", expectedAgents: 100 },
+    { label: "2000–4999 employees", value: "2000_4999", expectedAgents: 200 },
+    { label: "5000+ employees", value: "5000_PLUS", expectedAgents: 500 },
 ];
 
 export interface WorkspaceRequest {
     name: string;
-    maxAgents: number;
+    companySizeBand?: string;
+    expectedAgents?: number;
     creatorUserId?: string;
 }
 
@@ -50,8 +51,11 @@ export interface UpdateWorkspaceSettingsPayload {
 }
 class WorkspaceService {
     async createWorkspace(workspace: WorkspaceRequest): Promise<WorkspaceResponse> {
-        const response = await apiClient.post<WorkspaceResponse>("/tenant", workspace);
-        return response.data;
+        const response = await apiClient.post<{ data: WorkspaceResponse }>("/tenant", workspace);
+        if (!response.data?.data?.id) {
+            throw new Error("Workspace đã được tạo nhưng máy chủ không trả về ID hợp lệ. Hãy kiểm tra danh sách workspace trước khi thử lại.");
+        }
+        return response.data.data;
     }
 
     async getWorkspacesByUserId(userId: string): Promise<WorkspaceResponse[]> {
@@ -60,7 +64,6 @@ class WorkspaceService {
     }
     async getSettings(tenantId: string): Promise<WorkspaceSettings> {
         const response = await apiClient.get<WorkspaceSettings>(`/tenant/${tenantId}/settings`);
-        console.log("workspace:", response.data)
         return response.data;
     }
     async updateSettings(tenantId: string, payload: UpdateWorkspaceSettingsPayload): Promise<WorkspaceSettings> {

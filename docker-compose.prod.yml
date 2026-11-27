@@ -25,9 +25,14 @@ services:
     ports: !reset []
 
   api-gateway:
+    # Only the host reverse proxy can reach the Gateway; do not publish it
+    # directly to the Internet. Requires Docker Compose 2.24.4+ (!override).
+    ports: !override
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
     environment:
       RBAC_ENFORCEMENT_MODE: enforce
       TENANT_LOCK_ENFORCEMENT_MODE: enforce
+      WEB_BASE_URL: ${WEB_BASE_URL:?Set WEB_BASE_URL to the public HTTPS frontend URL}
 
   identity-service:
     ports: !reset []
@@ -45,4 +50,9 @@ services:
     ports: !reset []
 
   ai-service:
+    ports: !reset []
+
+  # Vercel hosts the frontend; this service is opt-in for local diagnostics.
+  web:
+    profiles: [local-web]
     ports: !reset []

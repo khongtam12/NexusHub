@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from app.domain.knowledge.access import KnowledgeScope
+
 import asyncio
 import logging
 from typing import Any
@@ -8,13 +10,15 @@ from uuid import UUID, uuid4
 from app.bot_version import BotVersionConfig
 from app.domain.channels import KnowledgeAudience
 from app.config.settings import settings
-from app.domain.conversation.models import TaskStatus, Track
+from app.domain.conversation.models import TaskStatus
 from app.domain.evaluation.models import VerifierVerdict
 from app.domain.observability.models import SpanType
 from app.domain.context import ContextBudget, ConversationMessage
 from app.domain.analytics import CitationRecord
 from app.application.pipeline import generation, retrieval, verification
-from app.domain.pipeline import escalation, guardrail_mid, policy
+from app.application.pipeline import policy_shadow
+from app.domain.policy import PolicyStage
+from app.domain.pipeline import guardrail_mid, policy
 from app.domain.pipeline.assembler import AssemblerConsistencyError
 from app.infrastructure.http import platform_gateway as external_services
 from app.infrastructure.http.process_event_gateway import ProcessEventType, emit_event
@@ -24,13 +28,12 @@ from app.infrastructure.persistence import analytics_store
 from app.infrastructure.cache import verified_answers
 from app.domain.pipeline.contracts import (
     AnswerAttachment, AssemblerInput, CitationForAssembly, DraftGenerationInput, DraftSentenceWithCitations,
-    GateResult, GuardrailMidChunk, GuardrailMidInput, GuardrailPreInput, LadderAction,
+    GuardrailMidChunk, GuardrailMidInput, GuardrailPreInput,
     PolicyAction, PolicyCheckPostInput, PolicyCheckPreInput, RetrievalInput, RetrievedChunk,
     RouterExample, RouterInput, RoutedTask, SafeChunk, TaskResultForAssembly,
     VerifyAInput, VerifyBInput, VerifyCInput,
 )
 from seed_data.confidence_thresholds import CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE
-from seed_data.tools_mock import ROUTER_EXAMPLES, TOOL_MOCK_DATA
 from app.application.conversations.escalation_service import ask_clarification, handoff
 from app.application.conversations.models import TaskOutcome
 from app.application.conversations.tracing import now, summarize, traced
@@ -41,19 +44,31 @@ _dump = summarize
 _traced = traced
 _TaskOutcome = TaskOutcome
 
-async def _advance_rung(
-    gate_result: GateResult, current: LadderAction | None, steps: int, max_clarification_turns: int
-) -> LadderAction:
-    rung = current
-    for _ in range(steps):
-        rung = await escalation.next_rung(
-            gate_result,
-            rung,
-            Track.INFO,
-            clarification_count=0,
-            max_clarification_turns=max_clarification_turns,
-        )
-    return rung
+async def _record_cached_citations(
+    cached: verified_answers.CachedAnswer, *, turn_id: UUID, task_id: UUID, tenant_id: UUID, query: str
+) -> None:
+    created_at = _now()
+    try:
+        for citation in cached.citations:
+            if not citation.document_id:
+                continue
+            await analytics_store.record_citation(
+                CitationRecord(
+                    id=uuid4(),
+                    turn_id=turn_id,
+                    task_id=task_id,
+                    tenant_id=tenant_id,
+                    query=query,
+                    chunk_id=UUID(citation.chunk_id),
+                    document_id=UUID(citation.document_id),
+                    verifier_verdict=VerifierVerdict.SUPPORTED.value,
+                    task_status=TaskStatus.DONE.value,
+                    created_at=created_at,
+                )
+            )
+    except Exception:
+        logger.warning("Failed to record cached answer citations task_id=%s", task_id, exc_info=True)
+
 
 async def process_info_task(
     task: RoutedTask,
@@ -67,6 +82,7 @@ async def process_info_task(
 ) -> _TaskOutcome:
     VERIFY_B_CONCURRENCY = 4
     bvid = bot_version.id
+    scope = KnowledgeScope.CUSTOMER_FIN
 
     query = task.query or redacted_text
     limits = bot_version.runtime_limits
@@ -81,10 +97,8 @@ async def process_info_task(
         )
 
     async def _escalate_via_ladder(reason: str, sources: list[str] | None = None) -> _TaskOutcome:
-        final_rung = await _advance_rung(
-            GateResult(passed=False, reason=reason), None, 4, limits.max_clarification_turns
-        )
-        logger.info("task %s escalated: reason=%s final_rung=%s", task_id, reason, final_rung.value)
+        # The turn runner decides whether to request clarification or hand off.
+        logger.info("task %s requires escalation: reason=%s", task_id, reason)
         return _escalated(reason, sources)
 
 
@@ -102,17 +116,32 @@ async def process_info_task(
     if policy_pre.action != PolicyAction.ALLOW:
         matched_rule = policy_pre.matched_rule_code or "unknown"
         return await _escalate_via_ladder(f"policy_pre_{policy_pre.action.value}:{matched_rule}")
+    if settings.policy_semantic_shadow_enabled:
+        await policy_shadow.observe(PolicyStage.PRE, query, bot_version.policy_rules, policy_pre.action.value)
 
     # Exact cache hits are safe only after tenant policy has allowed the task.
     # The key also includes bot version and knowledge epoch, so rules/content
     # changes cannot reuse a previous answer.
     cached = None
-    if settings.verified_answer_cache_enabled:
+    cache_epoch = None
+    # Answers generated with conversation history cannot safely be reused by
+    # another conversation sharing only the same query.
+    if settings.verified_answer_cache_enabled and not recent_messages:
         try:
-            cached = await verified_answers.get(tenant_id, bvid, query)
+            cache_epoch = await verified_answers.current_epoch(tenant_id)
+            cached = await verified_answers.get(tenant_id, bvid, query, scope=scope, epoch=cache_epoch)
+            logger.debug("verified-answer cache lookup task_id=%s scope=%s hit=%s", task_id, scope.value, cached is not None)
         except Exception:
             logger.warning("verified-answer cache lookup failed task_id=%s", task_id, exc_info=True)
     if cached is not None:
+        cached_policy = await policy.check_post(PolicyCheckPostInput(
+            draft_segment=cached.text, policy_rules=bot_version.policy_rules
+        ))
+        if cached_policy.action != PolicyAction.ALLOW:
+            logger.info("verified-answer cache hit rejected by post-policy task_id=%s", task_id)
+            cached = None
+    if cached is not None:
+        await _record_cached_citations(cached, turn_id=turn_id, task_id=task_id, tenant_id=tenant_id, query=query)
         return _TaskOutcome(
             result=TaskResultForAssembly(
                 task_id=task_id,
@@ -128,13 +157,7 @@ async def process_info_task(
     retrieval_input = RetrievalInput(
         query=query,
         tenant_id=tenant_id,
-
-
-
-
-
-
-        visibility_allowed=["PUBLIC", "INTERNAL"],
+        visibility_allowed=scope.visibility,
         owner_id=None,
         now_ts=now_ts,
         max_reformulate=limits.max_retrieval_reformulate,
@@ -161,10 +184,6 @@ async def process_info_task(
 
     if not retrieval_output.chunks:
         return await _escalate_via_ladder("no_chunks_retrieved", sources)
-
-    # Gate low-confidence retrieval before generation: an answer without a
-    # sufficiently relevant source should be clarified or handed to a person,
-    # rather than spending a generation call on a likely unsupported answer.
     if not settings.bypass_verification:
         top_score = retrieval_output.chunks[0].rerank_score
         threshold = CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE["ANSWERABILITY"]
@@ -396,6 +415,8 @@ async def process_info_task(
         await _record_citations("ESCALATED")
         matched_rule = policy_post.matched_rule_code or "unknown"
         return await _escalate_via_ladder(f"policy_post_{policy_post.action.value}:{matched_rule}", sources)
+    if settings.policy_semantic_shadow_enabled:
+        await policy_shadow.observe(PolicyStage.POST, result_text, bot_version.policy_rules, policy_post.action.value)
 
     citations = [
         CitationForAssembly(chunk_id=cid, effective_to=chunks_by_id[cid].effective_to)
@@ -420,21 +441,29 @@ async def process_info_task(
         for reference in chunk.media_references
     ]
     await _record_citations("DONE")
-    if settings.verified_answer_cache_enabled and not settings.bypass_verification and not is_partial:
+    if settings.verified_answer_cache_enabled and cache_epoch is not None and not settings.bypass_verification and not is_partial and not attachments:
         try:
-            await verified_answers.put(
+            stored = await verified_answers.put(
                 tenant_id,
                 bvid,
                 query,
                 verified_answers.CachedAnswer(
                     text=result_text,
                     citations=tuple(
-                        verified_answers.CachedCitation(chunk_id=str(c.chunk_id), effective_to=c.effective_to)
+                        verified_answers.CachedCitation(
+                            chunk_id=str(c.chunk_id),
+                            effective_to=c.effective_to,
+                            document_id=str(chunks_by_id[c.chunk_id].document_id),
+                        )
                         for c in citations
                     ),
                     source_document_ids=tuple(dict.fromkeys(sources)),
                 ),
+                epoch=cache_epoch,
+                scope=scope,
             )
+            if not stored:
+                logger.info("verified-answer cache write skipped after invalidation task_id=%s", task_id)
         except Exception:
             logger.warning("verified-answer cache write failed task_id=%s", task_id, exc_info=True)
     return _TaskOutcome(

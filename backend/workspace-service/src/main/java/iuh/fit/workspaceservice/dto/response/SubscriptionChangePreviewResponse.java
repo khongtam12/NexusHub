@@ -1,0 +1,15 @@
+package iuh.fit.workspaceservice.dto.response;
+
+import iuh.fit.workspaceservice.model.billing.BillingCycle;
+
+import java.util.List;
+
+public record SubscriptionChangePreviewResponse(
+        String currentPlanCode,
+        String targetPlanCode,
+        String action,
+        BillingCycle billingCycle,
+        boolean checkoutRequired,
+        boolean effectiveImmediately,
+        List<String> warnings
+) {}

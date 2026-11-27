@@ -38,6 +38,8 @@ public class ConversationDetailResponse {
     private Boolean isSpam;
     private String lastReadMessageId;
     private LocalDateTime lastHandoffAt;
+    private String outboundCampaignId;
+    private String outboundCampaignName;
     private Integer unreadCount;
     private String lastMessageContent;
     private LocalDateTime lastMessageSentAt;
@@ -45,6 +47,9 @@ public class ConversationDetailResponse {
     private String inboxId;
     private String inboxName;
     private Integer version;
+    /** Mục tiêu SLA gấp nhất đang mở; null nếu không có (chỉ có ở các endpoint đọc của inbox). */
+    private SlaSummary sla;
+    private TicketSummary ticket;
     private Boolean selfAssignOnReply;
     private Boolean presenceEnabled;
     private String emailChannelId;

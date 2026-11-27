@@ -74,6 +74,8 @@ func main() {
 	conversationTenants := conversationtenant.NewHTTPResolver()
 	hub := realtime.NewHub()
 	hub.SetConversationTenants(conversationTenants)
+	visibility := conversationtenant.NewHTTPVisibility()
+	hub.SetConversationVisibility(visibility)
 	go hub.Run()
 	realtimeSvc := service.NewRealtimeService(hub, conversationTenants)
 
@@ -104,8 +106,7 @@ func main() {
 
 	r := gin.Default()
 
-	// Health reflects real MongoDB availability rather than only process state.
-	r.GET("/health", func(c *gin.Context) {
+	healthHandler := func(c *gin.Context) {
 		healthCtx, healthCancel := context.WithTimeout(c.Request.Context(), 3*time.Second)
 		defer healthCancel()
 		if err := client.Ping(healthCtx, nil); err != nil {
@@ -122,11 +123,13 @@ func main() {
 			"service": "message-service",
 			"mongodb": "UP",
 		})
-	})
+	}
+	r.GET("/health", healthHandler)
+	r.GET("/actuator/health", healthHandler)
 
-	httpController.NewMessageController(r, svc)
+	httpController.NewMessageController(r, svc, visibility)
 	presenceSvc := service.NewPresenceService(rdb)
-	wsController.NewRealtimeController(r, hub, presenceSvc, membership.NewClientFromEnv())
+	wsController.NewRealtimeController(r, hub, presenceSvc, membership.NewClientFromEnv(), rdb)
 
 	// 4. Run HTTP server
 	addr := fmt.Sprintf(":%s", cfg.Port)

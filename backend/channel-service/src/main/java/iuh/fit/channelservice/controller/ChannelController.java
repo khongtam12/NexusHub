@@ -13,8 +13,10 @@ import iuh.fit.channelservice.dto.response.FacebookConnectionResponse;
 import iuh.fit.channelservice.dto.response.FacebookOAuthStartResponse;
 import iuh.fit.channelservice.dto.response.FacebookOAuthPageSelectionResponse;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
+import iuh.fit.channelservice.dto.response.TelegramBrandSyncResponse;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
 import iuh.fit.channelservice.service.ChannelService;
+import iuh.fit.channelservice.service.TelegramBrandSyncService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -30,6 +32,7 @@ public class ChannelController {
     private static final String TENANT_HEADER = "X-Tenant-Id";
 
     private final ChannelService channelService;
+    private final TelegramBrandSyncService telegramBrandSyncService;
 
     @PostMapping
     public ResponseEntity<ChannelResponse>  createChannel(
@@ -95,6 +98,15 @@ public class ChannelController {
             @PathVariable String id,
             @RequestBody AssignChannelBrandRequest request) {
         return ResponseEntity.ok(channelService.assignBrand(id, request.brandId(), tenantId));
+    }
+
+    @PostMapping("/{id}/telegram/brand-sync")
+    public ResponseEntity<TelegramBrandSyncResponse> syncTelegramBrand(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id) {
+        TelegramBrandSyncResponse result = telegramBrandSyncService.sync(tenantId, id);
+        boolean failed = !result.nameUpdated() && !result.photoUpdated() && !result.errors().isEmpty();
+        return ResponseEntity.status(failed ? HttpStatus.BAD_GATEWAY : HttpStatus.OK).body(result);
     }
 
     @PatchMapping("/{id}/toggle")

@@ -8,6 +8,8 @@ import iuh.fit.knowledgeservice.model.ContentSource;
 import iuh.fit.knowledgeservice.model.ContentType;
 import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.model.KnowledgeSource;
+import iuh.fit.knowledgeservice.repository.HelpCenterArticleDailyViewsRepository;
+import iuh.fit.knowledgeservice.repository.HelpCenterArticleFeedbackRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentVersionRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
@@ -47,10 +49,15 @@ class KnowledgeContentConnectorKindEnrichmentTest {
     private MediaMirrorService mediaMirrorService;
     @Mock
     private ContentVersionMediaService versionMediaService;
+    @Mock
+    private HelpCenterArticleDailyViewsRepository helpCenterViewsRepository;
+    @Mock
+    private HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository;
 
     private KnowledgeContentService service() {
         return new KnowledgeContentService(contentRepository, versionRepository, outboxRepository, mapper,
-                sourceRepository, folderRepository, mediaMirrorService, versionMediaService);
+                sourceRepository, folderRepository, mediaMirrorService, versionMediaService,
+                helpCenterViewsRepository, helpCenterFeedbackRepository);
     }
 
     private KnowledgeContent content(String id, String sourceId) {

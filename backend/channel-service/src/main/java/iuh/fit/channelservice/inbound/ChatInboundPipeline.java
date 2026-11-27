@@ -21,10 +21,12 @@ import iuh.fit.channelservice.service.ChannelMediaStorage;
 import iuh.fit.channelservice.service.InboundMessageOutboxService;
 import iuh.fit.channelservice.service.InboundOutboxFeatureFlags;
 import iuh.fit.channelservice.util.ChannelMessageIds;
+import iuh.fit.channelservice.util.FinTicketIngressProof;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-
+import iuh.fit.channelservice.model.ChannelType;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -55,6 +57,13 @@ public class ChatInboundPipeline {
     private final ChannelMediaStorage mediaStorage;
     private final InboundMessageOutboxService outboxService;
     private final InboundOutboxFeatureFlags outboxFlags;
+
+    @Value("${fin.ticket.ingress.secret:${FIN_TICKET_INGRESS_SECRET:}}")
+    private String finTicketIngressSecret = "";
+
+    public void setFinTicketIngressSecret(String finTicketIngressSecret) {
+        this.finTicketIngressSecret = finTicketIngressSecret;
+    }
 
     public String accept(InboundChatMessage message) {
         TenantChannel channel = message.getChannel();
@@ -105,7 +114,22 @@ public class ChatInboundPipeline {
 
         String channelMessageId = channelMessageIdOf(message.getPlatformKey(), channel, message.getPlatformRef());
         String replyTarget = channelMessageIdOf(message.getPlatformKey(), channel, message.getReplyToPlatformRef());
-        Map<String, Object> payload = message.getPayload() != null ? message.getPayload() : Map.of();
+        Map<String, Object> payload = message.getPayload() != null ? new HashMap<>(message.getPayload())
+                : new HashMap<>();
+        String content = resolveContent(message);
+        if (channel.getChannelType() == ChannelType.TELEGRAM) {
+            String proof = FinTicketIngressProof.sign(
+                    finTicketIngressSecret,
+                    channel.getTenantId(),
+                    channel.getId(),
+                    conversationId,
+                    contactId,
+                    channelMessageId,
+                    content);
+            if (proof != null) {
+                payload.put("finTicketProof", proof);
+            }
+        }
         List<Map<String, Object>> attachments = toAttachmentMaps(message);
         SaveMessageRequest request = SaveMessageRequest.builder()
                 .conversationId(conversationId)
@@ -115,10 +139,10 @@ public class ChatInboundPipeline {
                 .senderType("CUSTOMER")
                 .direction("INBOUND")
                 .messageType(attachments.isEmpty() ? "TEXT" : "MEDIA")
-                .content(resolveContent(message))
+                .content(content)
                 .channelMessageId(channelMessageId)
                 .sentAt(message.getSentAt() != null ? message.getSentAt() : Instant.now())
-                .payload(payload.isEmpty() ? null : new HashMap<>(payload))
+                .payload(payload.isEmpty() ? null : payload)
                 .reply(resolveReply(message, replyTarget))
                 .attachments(attachments.isEmpty() ? null : attachments)
                 .build();

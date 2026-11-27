@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AlertTriangle, BookCheck, BookOpenCheck, CircleHelp, GitCompare, LockKeyhole, Play, Sparkles, X } from "lucide-react";
+import { BookCheck, BookOpenCheck, CircleHelp, GitCompare, LockKeyhole, Play, Sparkles, X } from "lucide-react";
 import { ApprovedBaselineSummary } from "./test-lab-baseline-summary";
 import { BaselineHistoryLedger } from "./test-lab-baseline-history";
 import { GoldenSuiteRunHistory } from "./test-lab-suite-run-history";
@@ -53,9 +53,9 @@ const severityLabels: Record<GoldenCaseSeverity, string> = {
 };
 
 const severityDescriptions: Record<GoldenCaseSeverity, string> = {
-  CRITICAL: "Any failure blocks release. Use for safety, policy, handoff, or business-critical behavior.",
-  QUALITY: "Included in the quality score. At least 90% of Standard questions must pass.",
-  EXPERIMENTAL: "Runs for observation only and is excluded from release gates and baseline metrics.",
+  CRITICAL: "High-priority check for safety, policy, handoff, or key customer scenarios.",
+  QUALITY: "Included in the overall pass rate. Aim for at least 90% of Standard questions to pass.",
+  EXPERIMENTAL: "Runs for observation only and is excluded from overall quality scores.",
 };
 
 const customerPolicyActionLabels: Record<PolicyAssertionAction, string> = {
@@ -83,8 +83,6 @@ function resolvedHumanDecision(
 
 function suiteRuntimeState(
   run: GoldenSuiteRun | null,
-  releaseReady: boolean,
-  hasBaseline: boolean,
 ) {
   if (!run) return null;
   const workerInterrupted = run.status === "RUNNING" && (
@@ -105,48 +103,32 @@ function suiteRuntimeState(
       label: workerInterrupted ? "Resuming tests" : "Testing questions",
       description: workerInterrupted
         ? "The test paused briefly and will continue automatically."
-        : "Checking each approved question against the expected answer.",
+        : "Checking each ready question against the expected answer.",
       tone: workerInterrupted
         ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
-        : "border-[#8582EA]/40 bg-[#8582EA]/10 text-[#B8B6FF]",
+        : "border-white/[0.12] bg-white/[0.06] text-[#DCE6F2]",
       warning: workerInterrupted,
-    };
-  }
-  if (run.status === "COMPLETED" && releaseReady) {
-    return {
-      label: "Ready to release",
-      description: "All required answer checks passed.",
-      tone: "border-emerald-500/30 bg-emerald-500/10 text-emerald-300",
-      warning: false,
-    };
-  }
-  if (run.status === "COMPLETED" && run.gate.passed && !hasBaseline) {
-    return {
-      label: "Quality standard required",
-      description: "The questions passed. An Owner must approve this result as the first quality standard.",
-      tone: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-      warning: true,
     };
   }
   if (run.status === "COMPLETED" && run.gate.passed) {
     return {
-      label: "Release needs review",
-      description: "The questions passed, but the baseline comparison or active configuration still needs attention.",
-      tone: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-      warning: true,
+      label: "All checks passed",
+      description: "All saved questions were answered as expected.",
+      tone: "border-emerald-500/25 bg-emerald-500/10 text-emerald-300",
+      warning: false,
     };
   }
   if (run.status === "CANCELLED") {
     return {
       label: "Cancelled",
-      description: "Evaluation run was stopped upon request.",
+      description: "Test run was stopped upon request.",
       tone: "border-[#394150] bg-[#202631] text-[#B5BBC5]",
       warning: false,
     };
   }
   return {
-    label: "Needs action",
-    description: "One or more answers need to be reviewed before release.",
+    label: "Needs review",
+    description: "One or more saved answers differed from what you expected.",
     tone: "border-rose-500/30 bg-rose-500/10 text-rose-300",
     warning: false,
   };
@@ -268,12 +250,12 @@ export function GoldenSuiteView({
   ).length;
   const progress = suiteRun?.total ? Math.round((suiteRun.completed / suiteRun.total) * 100) : 0;
   const runActive = suiteRun?.status === "PENDING" || suiteRun?.status === "RUNNING";
-  const runtimeState = suiteRuntimeState(
-    suiteRun,
-    summary?.releaseReady ?? false,
-    Boolean(baseline),
-  );
+  const runtimeState = suiteRuntimeState(suiteRun);
   const currentIsBaseline = Boolean(suiteRun && baseline?.runId === suiteRun.id);
+  const benchmarkNotes = [...new Set([
+    ...(summary?.gateViolations ?? []).map(releaseIssueText),
+    ...(suiteRun?.regression?.violations ?? []).map(regressionIssueText),
+  ])];
   const sourceTitles: Record<string, string> = {};
   const selectedKnowledge = knowledgeGenerations.find((item) => item.id === candidateKnowledgeId)
     ?? knowledgeGenerations.find((item) => item.status === "ACTIVE")
@@ -287,57 +269,46 @@ export function GoldenSuiteView({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto bg-[#0B0D12] p-5 sm:p-7">
       <div className="mx-auto max-w-5xl space-y-5">
-        <section className="grid overflow-hidden rounded-xl border border-[#242A35] bg-[#141820] sm:grid-cols-[1fr_auto]">
+        <section className="grid overflow-hidden rounded-xl border border-white/[0.07] bg-[#12151C] sm:grid-cols-[1fr_auto]">
           <div className="p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="text-base font-semibold text-[#F5F6F8]">Saved test questions</h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-base font-semibold text-[#F5F6F8]">Saved test questions</h2>
+                  <span className="rounded-full border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[10px] font-medium text-[#9BA3B2]">
+                    Optional check
+                  </span>
+                </div>
                 <p className="mt-1 max-w-2xl text-xs leading-5 text-[#8B93A1]">
-                  Save important customer questions and check them together before making changes available to customers.
+                  Save common customer questions to spot-check Fin&apos;s answers anytime. Running these checks is optional and won&apos;t block going live.
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2">
-                {suiteRun?.status === "COMPLETED" && suiteRun.gate.passed && !currentIsBaseline && (
-                  canApproveBaseline ? (
-                    <button
-                      onClick={onSetBaseline}
-                      disabled={baselineSaving || Boolean(baseline && !baselineReason.trim())}
-                      title={baseline && !baselineReason.trim() ? "Add a reason before replacing the current quality standard." : undefined}
-                      className="inline-flex h-9 items-center gap-2 rounded-lg border border-[#8582EA]/40 bg-[#8582EA]/10 px-3.5 text-xs font-semibold text-[#B8B6FF] hover:bg-[#8582EA]/20 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8582EA]"
-                    >
-                      <GitCompare className="h-3.5 w-3.5" />
-                      {baselineSaving
-                        ? "Saving quality standard..."
-                        : baseline ? "Replace quality standard" : "Set initial quality standard"}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled
-                      title="Only the workspace Owner can approve or replace the release quality standard."
-                      className="inline-flex h-9 cursor-not-allowed items-center gap-2 rounded-lg border border-[#343D4C] bg-[#191E28] px-3.5 text-xs font-semibold text-[#8B93A1] opacity-80"
-                    >
-                      <LockKeyhole className="h-3.5 w-3.5" /> Owner approval required
-                    </button>
-                  )
-                )}
                 {running ? (
-                <button onClick={onCancel} className="inline-flex h-9 items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400">
-                  <X className="h-3.5 w-3.5" /> Cancel evaluation
+                <button onClick={onCancel} className="inline-flex h-9 items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 cursor-pointer">
+                  <X className="h-3.5 w-3.5" /> Cancel test run
                 </button>
               ) : (
                 <button
                   onClick={onRun}
-                  disabled={!summary?.suiteReady}
-                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#DCE6F2] px-3.5 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-[#EBF1F7] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12]"
+                  disabled={(summary?.approved ?? 0) === 0}
+                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#F5F6F8] px-3.5 text-xs font-semibold text-[#0B0D12] transition-colors duration-150 ease-out hover:bg-white disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0D12] cursor-pointer"
                 >
-                  <Play className="h-3.5 w-3.5 fill-current" /> Test all ready questions
+                  <Play className="h-3.5 w-3.5 fill-current" />{" "}
+                  {summary?.approved
+                    ? `Test ${summary.approved} ready question${summary.approved === 1 ? "" : "s"}`
+                    : "Test all ready questions"}
                 </button>
                 )}
               </div>
             </div>
+            {(summary?.approved ?? 0) > 0 && (summary?.draft ?? 0) > 0 && (
+              <p className="mt-2.5 text-[11px] text-[#8B93A1]">
+                {summary!.draft} draft question{summary!.draft === 1 ? "" : "s"} won&apos;t be included until approved.
+              </p>
+            )}
             {summary?.lastRunAt && (
-              <p className={`mt-3 text-xs ${summary.releaseReady ? "text-emerald-300" : "text-amber-300"}`}>
+              <p className={`mt-3 text-xs ${summary.lastRunTotal > 0 && summary.lastRunPassed === summary.lastRunTotal ? "text-emerald-300" : "text-[#9BA3B2]"}`}>
                 Latest check: {summary.lastRunPassed}/{summary.lastRunTotal} passed · {new Date(summary.lastRunAt).toLocaleString("vi-VN")}
               </p>
             )}
@@ -384,7 +355,7 @@ export function GoldenSuiteView({
         </section>
 
         {suiteRun && (
-          <section className="overflow-hidden rounded-xl border border-[#242A35] bg-[#141820]">
+          <section className="overflow-hidden rounded-xl border border-white/[0.07] bg-[#12151C]">
             <div className="grid gap-5 p-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(260px,0.7fr)]">
               <div>
                 <div className="flex items-center justify-between gap-4">
@@ -396,7 +367,7 @@ export function GoldenSuiteView({
                       {suiteRun.completed}/{suiteRun.total} questions checked
                     </p>
                     {runtimeState && (
-                      <p className={`mt-1 text-[11px] leading-4 ${runtimeState.warning ? "text-amber-300" : "text-[#6F7887]"}`}>
+                      <p className={`mt-1 text-[11px] leading-4 ${runtimeState.warning ? "text-amber-300" : "text-[#8B93A1]"}`}>
                         {runtimeState.description}
                       </p>
                     )}
@@ -406,88 +377,84 @@ export function GoldenSuiteView({
                   </span>
                 </div>
                 <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-[#242A35]" aria-label={`Progress ${progress}%`}>
-                  <div className="h-full rounded-full bg-[#8582EA] transition-[width] duration-300" style={{ width: `${progress}%` }} />
+                  <div className="h-full rounded-full bg-emerald-400/80 transition-[width] duration-300" style={{ width: `${progress}%` }} />
                 </div>
                 <div className="mt-4 grid grid-cols-3 gap-3 text-xs">
-                  <div><div className="text-lg font-semibold text-[#F5F6F8]">{releaseCompleted ? Math.round((releasePassed / releaseCompleted) * 100) : 0}%</div><div className="text-[10px] leading-4 text-[#8B93A1]">Required questions answered as expected</div></div>
+                  <div><div className="text-lg font-semibold text-[#F5F6F8]">{releaseCompleted ? Math.round((releasePassed / releaseCompleted) * 100) : 0}%</div><div className="text-[10px] leading-4 text-[#8B93A1]">Questions answered as expected</div></div>
                   <div><div className="text-lg font-semibold text-[#F5F6F8]">{Math.round(suiteRun.metrics.recall_at_k * 100)}%</div><div className="text-[10px] leading-4 text-[#8B93A1]">Expected sources found</div></div>
-                  <div><div className="text-lg font-semibold text-[#F5F6F8]">{suiteRun.gate.critical_passed}/{suiteRun.gate.critical_total}</div><div className="text-[10px] leading-4 text-[#8B93A1]">Important scenarios passed</div></div>
+                  <div><div className="text-lg font-semibold text-[#F5F6F8]">{suiteRun.gate.critical_passed}/{suiteRun.gate.critical_total}</div><div className="text-[10px] leading-4 text-[#8B93A1]">Must-pass scenarios</div></div>
                 </div>
               </div>
-              <div className="border-t border-[#242A35] pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-                <h3 className="text-xs font-semibold text-[#F5F6F8]">Release readiness</h3>
-                <div className="mt-3 space-y-2 text-xs">
-                  <div className="flex justify-between gap-3"><span className="text-[#8B93A1]">Important scenarios</span><span className="text-[#F5F6F8]">{suiteRun.gate.critical_passed}/{suiteRun.gate.critical_total}</span></div>
-                  <div className="flex justify-between gap-3"><span className="text-[#8B93A1]">Overall answer quality</span><span className="text-[#F5F6F8]">{Math.round(suiteRun.gate.quality_pass_rate * 100)}% / target {Math.round(suiteRun.gate.quality_min_pass_rate * 100)}%</span></div>
+              <div className="border-t border-white/[0.06] pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-[#F5F6F8]">Check summary</h3>
+                  <GoldenSuiteRunHistory baselineRunId={baseline?.runId} />
                 </div>
-                {suiteRun.status === "COMPLETED" && suiteRun.gate.critical_total === 0 && (
-                  <div className="mt-3 flex gap-2 rounded-md border border-amber-500/20 bg-amber-500/[0.06] px-2.5 py-2 text-[10px] leading-4 text-amber-200">
-                    <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-                    <span>No Must-pass scenarios are configured. Add critical safety, policy, or handoff questions before relying on this release check.</span>
-                  </div>
-                )}
+                <div className="mt-3 space-y-2 text-xs">
+                  <div className="flex justify-between gap-3"><span className="text-[#8B93A1]">Must-pass scenarios</span><span className="text-[#F5F6F8]">{suiteRun.gate.critical_passed}/{suiteRun.gate.critical_total}</span></div>
+                  <div className="flex justify-between gap-3"><span className="text-[#8B93A1]">Overall pass rate</span><span className="text-[#F5F6F8]">{Math.round(suiteRun.gate.quality_pass_rate * 100)}% / target {Math.round(suiteRun.gate.quality_min_pass_rate * 100)}%</span></div>
+                </div>
                 {suiteRun.gate.violations.length > 0 && (
                   <ul className="mt-3 space-y-1 text-[11px] leading-4 text-amber-300">
                     {[...new Set(suiteRun.gate.violations.map(releaseIssueText))].map((item) => <li key={item}>{item}</li>)}
                   </ul>
                 )}
-                {suiteRun.status === "COMPLETED" && !summary?.releaseReady && (summary?.gateViolations.length ?? 0) > 0 && (
-                  <div className="mt-3 rounded-md border border-amber-500/20 bg-amber-500/[0.05] px-2.5 py-2">
-                    <p className="text-[10px] font-semibold text-amber-200">Before releasing</p>
-                    <ul className="mt-1 space-y-1 text-[10px] leading-4 text-amber-300">
-                      {[...new Set(summary!.gateViolations.map(releaseIssueText))].map((item) => <li key={item}>• {item}</li>)}
-                    </ul>
-                  </div>
-                )}
-                <div className="mt-4 border-t border-[#242A35] pt-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-[#F5F6F8]">Current quality standard</span>
-                    <div className="flex flex-wrap items-center justify-end gap-2">
-                      {currentIsBaseline && <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300">CURRENT</span>}
-                      <GoldenSuiteRunHistory baselineRunId={baseline?.runId} />
+                <details className="mt-4 border-t border-white/[0.06] pt-3">
+                  <summary className="cursor-pointer select-none text-[11px] font-medium text-[#9BA3B2] hover:text-[#F5F6F8]">
+                    Quality benchmark &amp; history (optional)
+                  </summary>
+                  <div className="mt-3 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {currentIsBaseline && <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300">CURRENT BENCHMARK</span>}
                       <BaselineHistoryLedger />
                     </div>
-                  </div>
-                  {baseline ? (
-                    <ApprovedBaselineSummary baseline={baseline} />
-                  ) : (
-                    <p className="mt-1 text-[10px] leading-4 text-amber-300">Choose one successful test run as the quality standard before releasing.</p>
-                  )}
-                  {baseline && !currentIsBaseline && canApproveBaseline && (
-                    <label className="mt-2 block text-[10px] text-[#8B93A1]">
-                      <span>Reason for updating the quality standard</span>
-                      <input
-                        value={baselineReason}
-                        onChange={(event) => onBaselineReasonChange(event.target.value)}
-                        maxLength={1000}
-                        placeholder="Explain what changed and why this result should become the new standard"
-                        className="mt-1 h-8 w-full rounded-md border border-[#343D4C] bg-[#0B0D12] px-2 text-xs text-[#F5F6F8] outline-none focus:border-[#8582EA]"
-                      />
-                    </label>
-                  )}
-                  {suiteRun.status === "COMPLETED" && !suiteRun.gate.passed && (
-                    <p className="mt-2 text-[10px] leading-4 text-amber-300">
-                      Fix the questions that need attention before using this result as the quality standard.
-                    </p>
-                  )}
-                  {suiteRun.regression && (
-                    <div className={`mt-3 rounded-md border px-2.5 py-2 text-[10px] leading-4 ${suiteRun.regression.passed ? "border-emerald-500/25 bg-emerald-500/[0.06] text-emerald-300" : "border-rose-500/25 bg-rose-500/[0.06] text-rose-300"}`}>
-                      {suiteRun.regression.passed ? (
-                        "The latest answers meet the approved quality standard."
+                    {baseline ? (
+                      <ApprovedBaselineSummary baseline={baseline} />
+                    ) : (
+                      <p className="text-[10px] leading-4 text-[#8B93A1]">No benchmark saved yet. Saving a benchmark is optional and lets you compare future runs over time.</p>
+                    )}
+                    {benchmarkNotes.length > 0 && (
+                      <ul className="space-y-1 rounded-md border border-white/[0.07] bg-[#0B0D12]/60 px-2.5 py-2 text-[10px] leading-4 text-[#9BA3B2]">
+                        {benchmarkNotes.map((item) => <li key={item}>• {item}</li>)}
+                      </ul>
+                    )}
+                    {suiteRun.status === "COMPLETED" && suiteRun.gate.passed && !currentIsBaseline && (
+                      canApproveBaseline ? (
+                        <div className="space-y-2 pt-1">
+                          {baseline && (
+                            <label className="block text-[10px] text-[#8B93A1]">
+                              <span>Note for updating benchmark</span>
+                              <input
+                                value={baselineReason}
+                                onChange={(event) => onBaselineReasonChange(event.target.value)}
+                                maxLength={1000}
+                                placeholder="e.g. Updated help center articles"
+                                className="mt-1 h-8 w-full rounded-md border border-white/[0.1] bg-[#0B0D12] px-2 text-xs text-[#F5F6F8] outline-none focus:border-white/[0.25]"
+                              />
+                            </label>
+                          )}
+                          <button
+                            type="button"
+                            onClick={onSetBaseline}
+                            disabled={baselineSaving || Boolean(baseline && !baselineReason.trim())}
+                            title={baseline && !baselineReason.trim() ? "Add a short note before updating the benchmark." : undefined}
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.1] bg-[#161922] px-3 text-[11px] font-medium text-[#D1D7E0] hover:border-white/[0.18] hover:text-[#F5F6F8] disabled:cursor-not-allowed disabled:opacity-45 cursor-pointer"
+                          >
+                            <GitCompare className="h-3.5 w-3.5" />
+                            {baselineSaving
+                              ? "Saving benchmark..."
+                              : baseline ? "Update benchmark" : "Save as benchmark"}
+                          </button>
+                        </div>
                       ) : (
-                        <>
-                          <p className="font-semibold">The latest result does not meet the current quality standard.</p>
-                          <ul className="mt-1 space-y-1">
-                            {suiteRun.regression.violations.map((violation) => (
-                              <li key={violation}>• {regressionIssueText(violation)}</li>
-                            ))}
-                          </ul>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-                {suiteRun.error && <p className="mt-3 text-[11px] leading-4 text-rose-300">Unable to complete evaluation run. Please retry once AI service stabilizes.</p>}
+                        <div className="inline-flex items-center gap-1.5 text-[10px] text-[#8B93A1]">
+                          <LockKeyhole className="h-3 w-3" /> Only the workspace Owner can update the benchmark.
+                        </div>
+                      )
+                    )}
+                  </div>
+                </details>
+                {suiteRun.error && <p className="mt-3 text-[11px] leading-4 text-rose-300">Unable to complete test run. Please retry once the AI service stabilizes.</p>}
               </div>
             </div>
           </section>
@@ -1009,8 +976,8 @@ export function GoldenSuiteView({
                 </label>
               </div>
 
-              <p className="mt-4 rounded-lg border border-[#8582EA]/25 bg-[#8582EA]/8 px-3 py-2 text-[10px] leading-4 text-[#B8B6FF]">
-                Mark this question as “Must pass” before approval if a failure should block release.
+              <p className="mt-4 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[10px] leading-4 text-[#9BA3B2]">
+                Mark this question as “Must pass” to highlight it as a high-priority check.
               </p>
 
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#242A35] pt-4">

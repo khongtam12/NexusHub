@@ -257,7 +257,11 @@ export function CreateSourceModal({
         const name = item.file.name.replace(/\.pdf$/i, "");
         const result = await createAndSyncOne(name, {
           connectorKind: "PDF_UPLOAD",
-          config: JSON.stringify({ fileUrl: item.url }),
+          config: JSON.stringify({
+            fileUrl: item.url,
+            storageKey: item.storageKey,
+            sizeBytes: item.file.size,
+          }),
           contentType: values.contentType,
           folderId: values.folderId ?? null,
           autoPublish: values.autoPublish,

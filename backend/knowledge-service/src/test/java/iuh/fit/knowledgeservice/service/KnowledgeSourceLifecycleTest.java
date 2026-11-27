@@ -6,6 +6,7 @@ import iuh.fit.knowledgeservice.dto.request.UpdateSourceRequest;
 import iuh.fit.knowledgeservice.dto.response.SourceResponse;
 import iuh.fit.knowledgeservice.dto.response.SourcePageResponse;
 import iuh.fit.knowledgeservice.mapper.KnowledgeMapper;
+import iuh.fit.knowledgeservice.dto.response.StorageObjectMetadataResponse;
 import iuh.fit.knowledgeservice.model.ConnectorKind;
 import iuh.fit.knowledgeservice.model.ContentStatus;
 import iuh.fit.knowledgeservice.model.KnowledgeContent;
@@ -15,6 +16,7 @@ import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import iuh.fit.knowledgeservice.repository.SourceSyncRunRepository;
+import iuh.fit.knowledgeservice.service.plan.PlanEntitlementGuard;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -48,6 +50,8 @@ class KnowledgeSourceLifecycleTest {
     @Mock private SourceSyncRunRepository runRepository;
     @Mock private SourceSyncRunner syncRunner;
     @Mock private KnowledgeMapper mapper;
+    @Mock private StorageObjectMetadataService storageMetadataService;
+    @Mock private PlanEntitlementGuard planEntitlementGuard;
 
     private KnowledgeSourceService service;
 
@@ -62,7 +66,9 @@ class KnowledgeSourceLifecycleTest {
                 runService,
                 runRepository,
                 syncRunner,
-                mapper);
+                mapper,
+                storageMetadataService,
+                planEntitlementGuard);
     }
 
     @Test
@@ -157,19 +163,62 @@ class KnowledgeSourceLifecycleTest {
         SourceResponse response = SourceResponse.builder().id("source-1").build();
         when(sourceRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         when(mapper.toSourceResponse(any())).thenReturn(response);
+        when(storageMetadataService.requireMetadata("knowledge/team-handbook.pdf"))
+                .thenReturn(new StorageObjectMetadataResponse(
+                        "knowledge/team-handbook.pdf", 2048L, "application/pdf"));
 
         service.createSource(
                 "tenant-1",
                 CreateSourceRequest.builder()
                         .connectorKind(ConnectorKind.PDF_UPLOAD)
                         .name("  Team   Handbook  ")
-                        .config("{}")
+                        .config("{\"storageKey\":\"knowledge/team-handbook.pdf\"}")
                         .build());
 
         verify(sourceRepository).save(argThat(source ->
                 "Team Handbook".equals(source.getName())
-                        && "team handbook".equals(source.getNormalizedName())));
+                        && "team handbook".equals(source.getNormalizedName())
+                        && source.getSourceSizeBytes() == 2048L));
+        verify(planEntitlementGuard).requireQuotaCapacity(
+                "tenant-1", "MAX_KB_SIZE_MB", 0L, 2048L);
         verify(sourceRepository).flush();
+    }
+
+    @Test
+    void creatingPdfReconcilesLegacyPdfSizesBeforeCheckingTenantQuota() {
+        KnowledgeSource legacy = KnowledgeSource.builder()
+                .id("legacy-source")
+                .tenantId("tenant-1")
+                .connectorKind(ConnectorKind.PDF_UPLOAD)
+                .name("Legacy handbook")
+                .config("{\"storageKey\":\"knowledge/legacy.pdf\"}")
+                .sourceSizeBytes(0L)
+                .build();
+        when(sourceRepository.findByTenantIdAndConnectorKindAndSourceSizeBytes(
+                "tenant-1", ConnectorKind.PDF_UPLOAD, 0L))
+                .thenReturn(List.of(legacy));
+        when(storageMetadataService.requireMetadata("knowledge/new.pdf"))
+                .thenReturn(new StorageObjectMetadataResponse(
+                        "knowledge/new.pdf", 2048L, "application/pdf"));
+        when(storageMetadataService.requireMetadata("knowledge/legacy.pdf"))
+                .thenReturn(new StorageObjectMetadataResponse(
+                        "knowledge/legacy.pdf", 4096L, "application/pdf"));
+        when(sourceRepository.sumSourceSizeBytesByTenantId("tenant-1")).thenReturn(4096L);
+        when(sourceRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(mapper.toSourceResponse(any())).thenReturn(SourceResponse.builder().id("new-source").build());
+
+        service.createSource(
+                "tenant-1",
+                CreateSourceRequest.builder()
+                        .connectorKind(ConnectorKind.PDF_UPLOAD)
+                        .name("New handbook")
+                        .config("{\"storageKey\":\"knowledge/new.pdf\"}")
+                        .build());
+
+        assertEquals(4096L, legacy.getSourceSizeBytes());
+        verify(sourceRepository).saveAll(List.of(legacy));
+        verify(planEntitlementGuard).requireQuotaCapacity(
+                "tenant-1", "MAX_KB_SIZE_MB", 4096L, 2048L);
     }
 
     @Test

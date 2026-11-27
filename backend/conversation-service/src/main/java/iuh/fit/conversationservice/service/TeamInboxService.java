@@ -38,6 +38,7 @@ public class TeamInboxService {
     private final MembershipClient membershipClient;
     private final ConversationOutboxRepository conversationOutboxRepository;
     private final OfficeHoursEvaluator officeHoursEvaluator;
+    private final PlanEntitlementGuard planEntitlementGuard;
 
     @Transactional
     public void mapChannelToInbox(String tenantId, String inboxId, String channelId) {
@@ -105,6 +106,8 @@ public class TeamInboxService {
     @Transactional
     public TeamInbox save(CreateTeamInboxRequest teamInbox) {
 
+        validateCreateEntitlements(teamInbox);
+
         TeamInbox team = TeamInbox.builder()
                 .assignmentMethod(teamInbox.getAssignmentMethod() != null ? teamInbox.getAssignmentMethod()
                         : AssignmentMethod.MANUAL)
@@ -132,7 +135,8 @@ public class TeamInboxService {
         int order = 1;
         Map<String, TeammateClientResponse> teammateMap = fetchTeammatesMap(teamInbox.getTenantId());
         String creatorId = resolveToAgentId(teamInbox.getUserId(), teammateMap);
-        if ((creatorId == null || creatorId.isBlank()) && teamInbox.getMemberIds() != null && !teamInbox.getMemberIds().isEmpty()) {
+        if ((creatorId == null || creatorId.isBlank()) && teamInbox.getMemberIds() != null
+                && !teamInbox.getMemberIds().isEmpty()) {
             creatorId = resolveToAgentId(teamInbox.getMemberIds().get(0), teammateMap);
         }
 
@@ -238,6 +242,61 @@ public class TeamInboxService {
         }
     }
 
+    @Transactional
+    public List<String> syncMemberInboxes(String memberId, String tenantId, List<String> requestedInboxIds) {
+        if (memberId == null || memberId.isBlank() || tenantId == null || tenantId.isBlank()) {
+            return List.of();
+        }
+        Set<String> desiredIds = requestedInboxIds == null
+                ? Set.of()
+                : requestedInboxIds.stream()
+                        .filter(id -> id != null && !id.isBlank())
+                        .collect(Collectors.toCollection(java.util.LinkedHashSet::new));
+
+        Map<String, TeamInbox> validInboxes = new java.util.LinkedHashMap<>();
+        if (!desiredIds.isEmpty()) {
+            for (TeamInbox inbox : teamInboxRepository.findAllById(desiredIds)) {
+                if (tenantId.equals(inbox.getTenantId()) && !inbox.isArchived()) {
+                    validInboxes.put(inbox.getId(), inbox);
+                }
+            }
+        }
+
+        List<TeamInboxMember> existing = teamInboxMemberRepository.findByTenantIdAndMemberId(tenantId, memberId);
+        Set<String> existingInboxIds = new java.util.HashSet<>();
+        boolean hasPrimary = false;
+
+        for (TeamInboxMember membership : existing) {
+            String inboxId = membership.getInbox() != null ? membership.getInbox().getId() : null;
+            if (inboxId == null || !validInboxes.containsKey(inboxId)) {
+                teamInboxMemberRepository.delete(membership);
+            } else {
+                existingInboxIds.add(inboxId);
+                if (membership.isPrimary()) {
+                    hasPrimary = true;
+                }
+            }
+        }
+        teamInboxMemberRepository.flush();
+
+        for (Map.Entry<String, TeamInbox> entry : validInboxes.entrySet()) {
+            if (!existingInboxIds.contains(entry.getKey())) {
+                TeamInboxMember added = TeamInboxMember.builder()
+                        .memberId(memberId)
+                        .inbox(entry.getValue())
+                        .roleInInbox(InboxRole.AGENT)
+                        .roundRobinOrder(0)
+                        .isPrimary(!hasPrimary)
+                        .tenantId(tenantId)
+                        .build();
+                teamInboxMemberRepository.save(added);
+                hasPrimary = true;
+            }
+        }
+
+        return new ArrayList<>(validInboxes.keySet());
+    }
+
     @Transactional(readOnly = true)
     public List<TeamInboxMemberResponse> getMembersByInboxId(String inboxId, String memberId) {
         List<TeamInboxMember> members = teamInboxMemberRepository.findByInboxId(inboxId);
@@ -308,7 +367,8 @@ public class TeamInboxService {
     }
 
     private String resolveToAgentId(String idOrUserId, Map<String, TeammateClientResponse> map) {
-        if (idOrUserId == null || idOrUserId.isBlank() || map == null) return idOrUserId;
+        if (idOrUserId == null || idOrUserId.isBlank() || map == null)
+            return idOrUserId;
         TeammateClientResponse tm = map.get(idOrUserId);
         if (tm != null && tm.getAgentId() != null && !tm.getAgentId().isBlank()) {
             return tm.getAgentId();
@@ -366,6 +426,8 @@ public class TeamInboxService {
             }
         }
 
+        validateUpdateEntitlements(inbox, req);
+
         if (req.getAssignmentMethod() != null) {
             inbox.setAssignmentMethod(req.getAssignmentMethod());
         }
@@ -412,11 +474,13 @@ public class TeamInboxService {
     private void syncInboxMembers(TeamInbox inbox, UpdateTeamInboxRequest req) {
         Map<String, TeammateClientResponse> teammateMap = fetchTeammatesMap(inbox.getTenantId());
         List<String> primaryIds = req.getMemberIds() != null ? new ArrayList<>(req.getMemberIds()) : new ArrayList<>();
-        List<String> secondaryIds = req.getSecondaryMemberIds() != null ? new ArrayList<>(req.getSecondaryMemberIds()) : new ArrayList<>();
+        List<String> secondaryIds = req.getSecondaryMemberIds() != null ? new ArrayList<>(req.getSecondaryMemberIds())
+                : new ArrayList<>();
         String managerId = resolveToAgentId(req.getManagerId(), teammateMap);
 
         boolean isBalanced = inbox.getAssignmentMethod() == AssignmentMethod.BALANCED;
-        // Nếu không phải BALANCED (ví dụ ROUND_ROBIN hoặc MANUAL), gộp tất cả secondary vào primary
+        // Nếu không phải BALANCED (ví dụ ROUND_ROBIN hoặc MANUAL), gộp tất cả secondary
+        // vào primary
         if (!isBalanced && !secondaryIds.isEmpty()) {
             for (String sId : secondaryIds) {
                 if (!primaryIds.contains(sId)) {
@@ -426,8 +490,10 @@ public class TeamInboxService {
             secondaryIds = new ArrayList<>();
         }
 
-        // Nếu managerId chưa nằm trong primaryIds hoặc secondaryIds, ưu tiên đưa vào primary
-        if (managerId != null && !managerId.isBlank() && !primaryIds.contains(managerId) && !secondaryIds.contains(managerId)) {
+        // Nếu managerId chưa nằm trong primaryIds hoặc secondaryIds, ưu tiên đưa vào
+        // primary
+        if (managerId != null && !managerId.isBlank() && !primaryIds.contains(managerId)
+                && !secondaryIds.contains(managerId)) {
             primaryIds.add(0, managerId);
         }
 
@@ -435,7 +501,8 @@ public class TeamInboxService {
             inbox.setMembers(new ArrayList<>());
         }
 
-        // Map existing members theo memberId để tái sử dụng, tránh lỗi UniqueConstraint do INSERT trước DELETE
+        // Map existing members theo memberId để tái sử dụng, tránh lỗi UniqueConstraint
+        // do INSERT trước DELETE
         Map<String, TeamInboxMember> existingMemberMap = new HashMap<>();
         for (TeamInboxMember m : inbox.getMembers()) {
             if (m.getMemberId() != null) {
@@ -449,7 +516,8 @@ public class TeamInboxService {
         // 1. Cập nhật hoặc thêm mới primary teammates
         for (String rawMId : primaryIds) {
             String mId = resolveToAgentId(rawMId, teammateMap);
-            if (mId == null || mId.isBlank() || desiredMemberIds.contains(mId)) continue;
+            if (mId == null || mId.isBlank() || desiredMemberIds.contains(mId))
+                continue;
             desiredMemberIds.add(mId);
 
             boolean isManager = mId.equals(managerId);
@@ -475,7 +543,8 @@ public class TeamInboxService {
         if (isBalanced) {
             for (String rawMId : secondaryIds) {
                 String mId = resolveToAgentId(rawMId, teammateMap);
-                if (mId == null || mId.isBlank() || desiredMemberIds.contains(mId)) continue;
+                if (mId == null || mId.isBlank() || desiredMemberIds.contains(mId))
+                    continue;
                 desiredMemberIds.add(mId);
 
                 boolean isManager = mId.equals(managerId);
@@ -509,7 +578,8 @@ public class TeamInboxService {
             return;
         }
 
-        boolean enabled = req.getOfficeHoursEnabled() != null ? req.getOfficeHoursEnabled() : inbox.isOfficeHoursEnabled();
+        boolean enabled = req.getOfficeHoursEnabled() != null ? req.getOfficeHoursEnabled()
+                : inbox.isOfficeHoursEnabled();
         String workingDays = req.getWorkingDays() != null ? req.getWorkingDays() : inbox.getWorkingDays();
         String startTime = req.getStartTime() != null ? req.getStartTime() : inbox.getStartTime();
         String endTime = req.getEndTime() != null ? req.getEndTime() : inbox.getEndTime();
@@ -526,12 +596,75 @@ public class TeamInboxService {
         inbox.setTimezone(timezone);
     }
 
+    private void validateCreateEntitlements(CreateTeamInboxRequest request) {
+        String tenantId = request.getTenantId();
+        long currentInboxes = teamInboxRepository.countByTenantIdAndIsArchivedFalse(tenantId);
+        planEntitlementGuard.requireQuotaCapacity(tenantId, "MAX_TEAM_INBOXES", currentInboxes);
+        requireAssignmentFeature(tenantId, request.getAssignmentMethod());
+        if (request.getMaxAssignmentLimit() != null && request.getMaxAssignmentLimit() > 0) {
+            planEntitlementGuard.requireFeature(tenantId, "ASSIGNMENT_LIMITS");
+        }
+        if (Boolean.TRUE.equals(request.getOfficeHoursEnabled())) {
+            planEntitlementGuard.requireFeature(tenantId, "OFFICE_HOURS");
+        }
+    }
+
+    private void validateUpdateEntitlements(TeamInbox inbox, UpdateTeamInboxRequest request) {
+        String tenantId = inbox.getTenantId();
+        if (request.getAssignmentMethod() != null) {
+            requireAssignmentFeature(tenantId, request.getAssignmentMethod());
+        }
+        if (request.getMaxAssignmentLimit() != null && request.getMaxAssignmentLimit() > 0) {
+            planEntitlementGuard.requireFeature(tenantId, "ASSIGNMENT_LIMITS");
+        }
+        boolean officeHoursTouched = request.getOfficeHoursEnabled() != null || request.getWorkingDays() != null
+                || request.getStartTime() != null || request.getEndTime() != null || request.getTimezone() != null;
+        boolean resultingOfficeHoursEnabled = request.getOfficeHoursEnabled() != null
+                ? request.getOfficeHoursEnabled()
+                : inbox.isOfficeHoursEnabled();
+        if (officeHoursTouched && resultingOfficeHoursEnabled) {
+            planEntitlementGuard.requireFeature(tenantId, "OFFICE_HOURS");
+        }
+    }
+
+    private void requireAssignmentFeature(String tenantId, AssignmentMethod method) {
+        if (method == AssignmentMethod.ROUND_ROBIN) {
+            planEntitlementGuard.requireFeature(tenantId, "ROUND_ROBIN_ASSIGNMENT");
+        } else if (method == AssignmentMethod.BALANCED) {
+            planEntitlementGuard.requireFeature(tenantId, "BALANCED_ASSIGNMENT");
+        } else if (method == AssignmentMethod.SKILL_BASED) {
+            planEntitlementGuard.requireFeature(tenantId, "SKILL_BASED_ROUTING");
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<TeamInboxDetailResponse> getDetailedInboxesByTenantId(String tenantId) {
         List<TeamInbox> list = teamInboxRepository.findByTenantIdAndIsArchivedFalse(tenantId);
         return list.stream()
                 .map(this::mapToDetailResponse)
                 .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<TeamInboxSummaryResponse> getInboxSummariesByTenantId(
+            String tenantId) {
+        List<TeamInboxRepository.ActiveInboxMemberRow> rows =
+                teamInboxRepository.findActiveInboxMemberRows(tenantId);
+        Map<String, TeamInboxSummaryResponse> byInbox = new java.util.LinkedHashMap<>();
+        for (TeamInboxRepository.ActiveInboxMemberRow row : rows) {
+            TeamInboxSummaryResponse summary = byInbox.computeIfAbsent(
+                    row.getInboxId(),
+                    id -> TeamInboxSummaryResponse.builder()
+                            .id(id)
+                            .name(row.getInboxName())
+                            .archived(row.isArchived())
+                            .members(new ArrayList<>())
+                            .build());
+            if (row.getMemberId() != null && !row.getMemberId().isBlank()) {
+                summary.getMembers().add(new TeamInboxSummaryResponse.MemberRef(row.getMemberId()));
+            }
+        }
+        return new ArrayList<>(byInbox.values());
     }
 
     @Transactional(readOnly = true)
@@ -546,8 +679,8 @@ public class TeamInboxService {
         org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.PageRequest.of(
                 Math.max(0, page),
                 size > 0 ? size : 10,
-                org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt")
-        );
+                org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC,
+                        "createdAt"));
 
         org.springframework.data.domain.Page<TeamInbox> pageResult;
         String cleanQuery = (query != null && !query.isBlank()) ? query.trim() : null;
@@ -574,7 +707,6 @@ public class TeamInboxService {
                 .hasPrevious(pageResult.hasPrevious())
                 .build();
     }
-
 
     @Transactional(readOnly = true)
     public PaginatedTeammateWorkload getTeammateWorkloadsPaged(
@@ -695,7 +827,8 @@ public class TeamInboxService {
                 if (!Boolean.TRUE.equals(req.getTransferOpenConversations())) {
                     // CHẶN CỨNG: Bắt buộc giải quyết hết hoặc chuyển giao
                     throw new AppException(ErrorCode.INBOX_HAS_OPEN_CONVERSATIONS,
-                            "Hòm thư còn " + openCount + " cuộc hội thoại đang xử lý. Vui lòng giải quyết hết (Resolve) hoặc chọn chuyển sang hòm thư mặc định.");
+                            "Hòm thư còn " + openCount
+                                    + " cuộc hội thoại đang xử lý. Vui lòng giải quyết hết (Resolve) hoặc chọn chuyển sang hòm thư mặc định.");
                 }
 
                 // Chuyển toàn bộ hội thoại mở sang targetInbox (mặc định là default inbox)
@@ -708,11 +841,13 @@ public class TeamInboxService {
                 if (targetInbox == null) {
                     targetInbox = teamInboxRepository.findByTenantIdAndIsDefaultTrue(inbox.getTenantId())
                             .filter(t -> !t.isArchived())
-                            .orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST, "Không tìm thấy hòm thư mặc định khả dụng để tiếp nhận hội thoại"));
+                            .orElseThrow(() -> new AppException(ErrorCode.INVALID_REQUEST,
+                                    "Không tìm thấy hòm thư mặc định khả dụng để tiếp nhận hội thoại"));
                 }
 
                 if (targetInbox.getId().equals(inbox.getId())) {
-                    throw new AppException(ErrorCode.INVALID_REQUEST, "Hòm thư đích không thể trùng với hòm thư đang vô hiệu hóa");
+                    throw new AppException(ErrorCode.INVALID_REQUEST,
+                            "Hòm thư đích không thể trùng với hòm thư đang vô hiệu hóa");
                 }
 
                 List<Conversation> openConvs = conversationRepository.findOpenConversationsByInboxId(inboxId);
@@ -723,13 +858,18 @@ public class TeamInboxService {
                     conv.setUpdatedAt(now);
                 }
                 conversationRepository.saveAll(openConvs);
-                log.info("Migrated {} open conversations from inbox {} to target inbox {}", openConvs.size(), inboxId, targetInbox.getId());
+                log.info("Migrated {} open conversations from inbox {} to target inbox {}", openConvs.size(), inboxId,
+                        targetInbox.getId());
             }
 
             inbox.setArchived(true);
             log.info("Deactivated inbox {}", inboxId);
         } else {
-            // Kích hoạt lại
+            // Re-activating an archived inbox consumes one active-inbox slot.
+            if (inbox.isArchived()) {
+                long currentInboxes = teamInboxRepository.countByTenantIdAndIsArchivedFalse(inbox.getTenantId());
+                planEntitlementGuard.requireQuotaCapacity(inbox.getTenantId(), "MAX_TEAM_INBOXES", currentInboxes);
+            }
             inbox.setArchived(false);
             log.info("Re-activated inbox {}", inboxId);
         }

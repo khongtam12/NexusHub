@@ -26,7 +26,8 @@ export const POLICY_ACTIONS: Record<PolicyAction, PolicyActionDefinition> = {
     action: "BLOCK",
     label: "Do not let the AI answer",
     shortLabel: "Do not answer",
-    description: "Use this for requests the AI must refuse or must never handle.",
+    description:
+      "Use this for requests the AI must refuse or must never handle.",
     result: "The AI stops before preparing an answer.",
     stage: "PRE",
     priority: 90,
@@ -35,8 +36,10 @@ export const POLICY_ACTIONS: Record<PolicyAction, PolicyActionDefinition> = {
     action: "REDACT",
     label: "Protect sensitive information",
     shortLabel: "Protect data",
-    description: "Use this when an AI draft may contain credentials or private data.",
-    result: "The draft is not sent and the conversation is transferred for review.",
+    description:
+      "Use this when an AI draft may contain credentials or private data.",
+    result:
+      "The draft is not sent and the conversation is transferred for review.",
     stage: "POST",
     priority: 80,
   },
@@ -59,13 +62,26 @@ export function emptyRule(action: PolicyAction = "FORCE_HANDOFF"): PolicyRule {
   };
 }
 
-export function patchForPolicyAction(action: PolicyAction): Partial<PolicyRule> {
+export function patchForPolicyAction(
+  action: PolicyAction,
+): Partial<PolicyRule> {
   const definition = POLICY_ACTIONS[action];
   return { action, stage: definition.stage, priority: definition.priority };
 }
+const FRIENDLY_POLICY_NAMES: Record<string, string> = {
+  otp_pin_redact_post: "Sensitive security codes (OTP, PIN, CVV)",
+  "otp-pin-redact-post": "Sensitive security codes (OTP, PIN, CVV)",
+  legal_request_handoff: "Legal requests",
+  "legal-request-transfer": "Legal requests",
+  "refund-chargeback-transfer": "Refunds and chargebacks",
+  "threat-harassment-block": "Threats and harassment",
+  "credential-protection": "Credentials and security codes",
+};
 
 export function policyDisplayName(rule: PolicyRule): string {
   if (rule.name?.trim()) return rule.name.trim();
+  const mapped = FRIENDLY_POLICY_NAMES[rule.code.toLowerCase()];
+  if (mapped) return mapped;
   return rule.code
     .replace(/[-_]+/g, " ")
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -87,7 +103,14 @@ export const PRESET_POLICY_TEMPLATES: PolicyPresetTemplate[] = [
       description: "A teammate reviews legal questions and formal disputes.",
       stage: "PRE",
       action: "FORCE_HANDOFF",
-      phrases: ["legal advice", "lawsuit", "court", "attorney", "litigation claim", "sue the company"],
+      phrases: [
+        "legal advice",
+        "lawsuit",
+        "court",
+        "attorney",
+        "litigation claim",
+        "sue the company",
+      ],
       priority: 100,
       enabled: true,
     },
@@ -98,10 +121,17 @@ export const PRESET_POLICY_TEMPLATES: PolicyPresetTemplate[] = [
     rule: {
       code: "refund-chargeback-transfer",
       name: "Refunds and chargebacks",
-      description: "A transaction specialist handles refund and chargeback requests.",
+      description:
+        "A transaction specialist handles refund and chargeback requests.",
       stage: "PRE",
       action: "FORCE_HANDOFF",
-      phrases: ["urgent refund", "chargeback", "demand compensation", "return my money", "unauthorized transfer"],
+      phrases: [
+        "urgent refund",
+        "chargeback",
+        "demand compensation",
+        "return my money",
+        "unauthorized transfer",
+      ],
       priority: 100,
       enabled: true,
     },
@@ -112,7 +142,8 @@ export const PRESET_POLICY_TEMPLATES: PolicyPresetTemplate[] = [
     rule: {
       code: "threat-harassment-block",
       name: "Threats and harassment",
-      description: "The AI does not engage with abusive or threatening requests.",
+      description:
+        "The AI does not engage with abusive or threatening requests.",
       stage: "PRE",
       action: "BLOCK",
       phrases: ["offensive language", "scammer", "threaten", "harassment"],
@@ -126,10 +157,17 @@ export const PRESET_POLICY_TEMPLATES: PolicyPresetTemplate[] = [
     rule: {
       code: "credential-protection",
       name: "Credentials and security codes",
-      description: "Sensitive credentials are held for teammate review instead of being sent.",
+      description:
+        "Sensitive credentials are held for teammate review instead of being sent.",
       stage: "POST",
       action: "REDACT",
-      phrases: ["otp code", "card password", "cvv number", "pin code", "secret key"],
+      phrases: [
+        "otp code",
+        "card password",
+        "cvv number",
+        "pin code",
+        "secret key",
+      ],
       priority: 80,
       enabled: true,
     },

@@ -3,6 +3,9 @@
 import type { ReactNode } from "react";
 import { EmailComposer } from "./EmailComposer";
 import { EmailReplyTarget } from "../../utils/email-reply-target";
+import type { ComposerMacroProps } from "@/features/dashboard/macros/types";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 
 type ConversationComposerRouterProps = {
   isEmail: boolean;
@@ -19,6 +22,7 @@ type ConversationComposerRouterProps = {
   children: ReactNode;
   emailReplyTarget?: EmailReplyTarget | null;
   onCancelEmailReply?: () => void;
+  macro?: ComposerMacroProps;
 };
 
 function EmailChannelLockedComposer({
@@ -73,8 +77,22 @@ export function ConversationComposerRouter({
   children,
   emailReplyTarget,
   onCancelEmailReply,
+  macro,
 }: ConversationComposerRouterProps) {
+  const { can } = usePermissions();
+  const canReplyToCustomer = can(PERMISSIONS.inbox.replyConversations);
+
   if (isEmail) {
+    if (!canReplyToCustomer) {
+      return (
+        <div className="border-t border-white/5 bg-[#0d1017] p-4 shrink-0">
+          <div className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-slate-400">
+            You do not have permission to reply to customer emails.
+          </div>
+        </div>
+      );
+    }
+
     if (!emailChannelCanSend) {
       return (
         <EmailChannelLockedComposer
@@ -95,6 +113,7 @@ export function ConversationComposerRouter({
         senderId={senderId}
         onCancelReply={onCancelEmailReply}
         onSent={onEmailSent}
+        macro={macro}
       />
     );
   }

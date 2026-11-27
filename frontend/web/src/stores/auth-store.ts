@@ -32,18 +32,43 @@ export const useAuthStore = create<AuthState>()(
       initialized: false,
 
       setUser: (user) =>
-        set({
-          user,
-          isAuthenticated: !!user,
-          error: null,
+        set((state) => {
+          if (typeof window !== "undefined") {
+            if (!user) {
+              localStorage.removeItem("activeWorkspaceId");
+            } else if (
+              state.user?.id !== user.id ||
+              !localStorage.getItem("activeWorkspaceId")
+            ) {
+              if (user.lastActiveTenantId) {
+                localStorage.setItem(
+                  "activeWorkspaceId",
+                  user.lastActiveTenantId,
+                );
+              } else {
+                localStorage.removeItem("activeWorkspaceId");
+              }
+              window.dispatchEvent(new CustomEvent("workspace-changed"));
+            }
+          }
+          return {
+            user,
+            isAuthenticated: !!user,
+            error: null,
+          };
         }),
 
-      clearUser: () =>
-        set({
+      clearUser: () => {
+        if (typeof window !== "undefined") {
+          localStorage.removeItem("activeWorkspaceId");
+          window.dispatchEvent(new CustomEvent("workspace-changed"));
+        }
+        return set({
           user: null,
           isAuthenticated: false,
           error: null,
-        }),
+        });
+      },
 
       setLoading: (loading) => set({ loading }),
 
@@ -54,12 +79,12 @@ export const useAuthStore = create<AuthState>()(
     {
       name: "auth-storage",
       storage: createJSONStorage(() =>
-        typeof window === "undefined" ? noopStorage : localStorage
+        typeof window === "undefined" ? noopStorage : localStorage,
       ),
       partialize: (state) => ({
         user: state.user,
         isAuthenticated: state.isAuthenticated,
       }),
-    }
-  )
+    },
+  ),
 );

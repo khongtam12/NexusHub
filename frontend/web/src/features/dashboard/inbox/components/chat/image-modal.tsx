@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { toast } from "@/components/ui/toast";
 
 interface ImageModalProps {
   isOpen: boolean;
@@ -306,7 +307,7 @@ export function ImageModal({
                 </div>
                 <div className="leading-tight">
                   <div className="text-xs font-semibold text-slate-100">{senderName || "Customer"}</div>
-                  <div className="text-[10px] text-slate-400">{sentAt || "13:29 Today"}</div>
+                  {sentAt && <div className="text-[10px] text-slate-400">{sentAt}</div>}
                 </div>
               </div>
 
@@ -314,8 +315,13 @@ export function ImageModal({
               <div className="flex items-center gap-3 text-slate-300">
                 <button
                   className="hover:text-white transition p-1 rounded hover:bg-white/5"
-                  title="Share"
-                  onClick={() => alert("Image shared successfully")}
+                  title="Copy image link"
+                  onClick={() => {
+                    navigator.clipboard
+                      .writeText(currentImg.url)
+                      .then(() => toast.success("Image link copied"))
+                      .catch(() => toast.error("Could not copy the image link"));
+                  }}
                 >
                   <IconShare />
                 </button>
@@ -359,9 +365,10 @@ export function ImageModal({
               {/* Right: Controls & Toggle Sidebar */}
               <div className="flex items-center gap-2 text-slate-400">
                 <button
-                  onClick={() => alert("Reaction added")}
-                  className="hover:text-white transition p-1 rounded hover:bg-white/5"
-                  title="Reaction"
+                  type="button"
+                  disabled
+                  className="p-1 rounded opacity-40 cursor-not-allowed"
+                  title="Reactions on images are coming soon"
                 >
                   <IconHeart />
                 </button>

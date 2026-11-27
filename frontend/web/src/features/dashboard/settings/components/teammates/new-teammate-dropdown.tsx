@@ -3,7 +3,17 @@
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 
-export function NewTeammateDropdown() {
+export function NewTeammateDropdown({
+  canInvite = true,
+  onLimitReached,
+  onImportCsv,
+  blockedLabel = "View plans",
+}: {
+  canInvite?: boolean;
+  onLimitReached?: () => void;
+  onImportCsv?: () => void;
+  blockedLabel?: string;
+}) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -18,6 +28,10 @@ export function NewTeammateDropdown() {
 
   const handleInvite = () => {
     setOpen(false);
+    if (!canInvite) {
+      onLimitReached?.();
+      return;
+    }
     router.push("/dashboard/settings/teammates/invite");
   };
 
@@ -49,10 +63,18 @@ export function NewTeammateDropdown() {
               <line x1="12" y1="5" x2="12" y2="19" />
               <line x1="5" y1="12" x2="19" y2="12" />
             </svg>
-            Add new teammate
+            {canInvite ? "Add new teammate" : blockedLabel}
           </button>
           <button
             type="button"
+            onClick={() => {
+              setOpen(false);
+              if (!canInvite) {
+                onLimitReached?.();
+                return;
+              }
+              onImportCsv?.();
+            }}
             className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-slate-300 hover:bg-white/5 hover:text-white transition"
           >
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-4 w-4 text-slate-500">

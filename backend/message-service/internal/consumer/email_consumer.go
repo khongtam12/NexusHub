@@ -84,7 +84,7 @@ func (c *EmailConsumer) StartConsuming(ctx context.Context) {
 				continue
 			}
 
-			if publishErr := publishEmailProcessingFailed(payload, err.Error()); publishErr != nil {
+			if publishErr := publishEmailProcessingFailed(payload, "MESSAGE_PROCESSING_FAILED"); publishErr != nil {
 				log.Printf("[EmailConsumer] Failed to publish compensation event: %v", publishErr)
 				_ = delivery.Nack(false, true)
 				continue
@@ -143,7 +143,7 @@ func (c *EmailConsumer) StartOutboundConsuming(ctx context.Context) {
 					continue
 				}
 
-				if publishErr := publishOutboundProcessingFailed(delivery.Body, err.Error()); publishErr != nil {
+				if publishErr := publishOutboundProcessingFailed(delivery.Body, "MESSAGE_PROCESSING_FAILED"); publishErr != nil {
 					log.Printf("[EmailOutboundConsumer] Failed to publish compensation event: %v", publishErr)
 					_ = delivery.Nack(false, true)
 					continue
@@ -376,6 +376,7 @@ func (c *EmailConsumer) handleOutboundMessage(
 		Direction:   domain.DirectionOutbound,
 		SenderType:  domain.SenderAgent,
 		SenderID:    event.SenderID,
+		SenderName:  event.SenderName,
 		MessageType: domain.MessageTypeEmail,
 
 		Content:     event.TextBody,

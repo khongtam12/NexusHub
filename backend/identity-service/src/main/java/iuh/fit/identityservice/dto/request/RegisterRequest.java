@@ -1,5 +1,6 @@
 package iuh.fit.identityservice.dto.request;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import lombok.AccessLevel;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -14,5 +15,8 @@ public class RegisterRequest {
     private String firstName;
     private String lastName;
     private Integer maxAgents;
+    private String companySizeBand;
+    @JsonAlias("expectedFullMembers")
+    private Integer expectedAgents;
     private String companyName;
 }

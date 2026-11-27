@@ -14,9 +14,10 @@ interface InboxSidebarProps {
   onSelectCategory: (category: InboxCategory) => void;
   user?: UserPermissionState;
   realtimeRefreshKey?: number;
+  onCollapse?: () => void;
 }
 
-export function InboxSidebar({ inboxCategory, onSelectCategory, user, realtimeRefreshKey }: InboxSidebarProps) {
+export function InboxSidebar({ inboxCategory, onSelectCategory, user, realtimeRefreshKey, onCollapse }: InboxSidebarProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [summaryData, setSummaryData] = useState<SidebarSummaryResponse | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -59,29 +60,51 @@ export function InboxSidebar({ inboxCategory, onSelectCategory, user, realtimeRe
   };
 
   return (
-    <section className="flex flex-col bg-[#090a0d] border-r border-white/5 p-3 overflow-y-auto no-scrollbar w-full shrink-0 text-slate-300 min-w-0">
-      {/* Header & Search Bar với Ctrl+K */}
-      <div className="flex items-center justify-between px-2 pb-3 pt-1">
-        <h2 className="text-base font-bold text-white truncate">Inbox</h2>
-        <button className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-600 text-white hover:bg-indigo-500 cursor-pointer">+</button>
+    <section className="flex flex-col bg-[#0D1017] p-2.5 overflow-y-auto no-scrollbar w-full shrink-0 text-slate-300 min-w-0">
+      {/* Header & Search Bar */}
+      <div className="flex items-center justify-between px-2 pb-2.5 pt-0.5">
+        <h2 className="text-[15px] font-semibold tracking-tight text-slate-100 truncate">Inbox</h2>
+        {onCollapse && (
+          <button
+            type="button"
+            onClick={onCollapse}
+            title="Hide views sidebar"
+            aria-label="Hide views sidebar"
+            className="flex h-7 w-7 items-center justify-center rounded-md text-slate-400 hover:bg-white/[0.07] hover:text-slate-100 transition cursor-pointer"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" className="h-3.5 w-3.5">
+              <rect x="3" y="4" width="18" height="16" rx="2" />
+              <path d="M9 4v16" />
+            </svg>
+          </button>
+        )}
       </div>
 
-      <div className="relative mb-4 px-1">
+      <div className="relative mb-3.5 px-0.5">
         <input
           ref={searchInputRef}
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search inbox views..."
-          className="w-full rounded-xl bg-white/5 border border-white/8 pl-8 pr-12 py-1.5 text-xs text-white placeholder-slate-500 outline-none focus:border-indigo-500/50"
+          placeholder="Filter views..."
+          className="w-full rounded-lg bg-white/[0.04] border border-white/[0.07] pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 outline-none transition focus:border-blue-500/50 focus:bg-white/[0.06]"
         />
-        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 text-xs pointer-events-none">⌕</span>
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-500 pointer-events-none"
+        >
+          <circle cx="11" cy="11" r="7" />
+          <path strokeLinecap="round" d="m20 20-3.5-3.5" />
+        </svg>
       </div>
 
-      <div className="space-y-4 min-w-0">
+      <div className="space-y-3 min-w-0">
         {/* LẶP TỰ ĐỘNG THEO TẤT CẢ CÁC SECTION TRONG FILE CONFIG */}
         {SIDEBAR_SECTIONS.map((section) => (
-          <Can key={section.key} permission={section.permission || "inbox:view_assigned_to_me"} user={user}>
+          <Can key={section.key} permission={section.permission || section.items.map((item) => item.permission)} user={user}>
             <div className="space-y-0.5 min-w-0">
               <SectionHeader
                 title={section.title}
@@ -97,11 +120,12 @@ export function InboxSidebar({ inboxCategory, onSelectCategory, user, realtimeRe
                       <Can key={item.id} permission={item.permission} user={user}>
                         <SidebarNavItem
                           label={item.label}
-                          count={item.countKey ? summaryData?.counts?.[item.countKey] || 0 : undefined}
+                          count={item.countKey && !item.comingSoon ? summaryData?.counts?.[item.countKey] || 0 : undefined}
                           isActive={isSameInboxCategory(inboxCategory, item.category)}
                           onClick={() => onSelectCategory(item.category)}
                           icon={item.icon}
                           badgeColor={item.badgeColor}
+                          comingSoon={item.comingSoon}
                         />
                       </Can>
                     ))}
@@ -187,6 +211,7 @@ interface SidebarNavItemProps {
   onClick: () => void;
   icon?: string;
   badgeColor?: string;
+  comingSoon?: boolean;
 }
 
 function SidebarNavItem({
@@ -196,25 +221,45 @@ function SidebarNavItem({
   onClick,
   icon,
   badgeColor = "bg-white/5 text-slate-400 border border-white/5",
+  comingSoon = false,
 }: SidebarNavItemProps) {
+  if (comingSoon) {
+    return (
+      <button
+        type="button"
+        disabled
+        title={`${label} — coming soon`}
+        className="flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs font-medium min-w-0 cursor-not-allowed text-slate-500/75"
+      >
+        <div className="flex items-center gap-2 truncate min-w-0">
+          {icon && <span className="text-[11px] shrink-0 opacity-45">{icon}</span>}
+          <span className="truncate">{label}</span>
+        </div>
+        <span className="shrink-0 ml-1.5 text-[10px] font-medium text-slate-600">
+          Soon
+        </span>
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"
       onClick={onClick}
       title={label}
       className={[
-        "flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs font-medium transition-all duration-200 ease-out cursor-pointer min-w-0 active:scale-[0.98]",
+        "flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors duration-150 cursor-pointer min-w-0 border",
         isActive
-          ? "bg-indigo-600/15 text-indigo-300 font-semibold  border-indigo-500/30 shadow-sm shadow-indigo-500/10"
-          : "hover:bg-white/5 hover:text-white hover:translate-x-0.5 text-slate-300",
+          ? "bg-blue-500/[0.13] text-blue-200 font-semibold border-blue-500/25 shadow-xs shadow-blue-950/40"
+          : "border-transparent hover:bg-white/[0.045] hover:text-slate-100 text-slate-300 font-medium",
       ].join(" ")}
     >
       <div className="flex items-center gap-2 truncate min-w-0">
-        {icon && <span className="text-[11px] shrink-0">{icon}</span>}
+        {icon && <span className="text-[11px] shrink-0 opacity-90">{icon}</span>}
         <span className="truncate">{label}</span>
       </div>
       {typeof count === "number" && count > 0 && (
-        <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums shrink-0 ml-1 ${badgeColor}`}>
+        <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums shrink-0 ml-1.5 ${badgeColor}`}>
           {count}
         </span>
       )}

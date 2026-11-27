@@ -34,13 +34,11 @@ export function useBrowserNotification() {
       }
 
       let currentPerm = Notification.permission;
-      console.log("🔔 [BrowserNotification] Current Permission Status:", currentPerm);
 
       if (currentPerm === "default") {
         try {
           currentPerm = await Notification.requestPermission();
           setPermission(currentPerm);
-          console.log("🔔 [BrowserNotification] Permission result after prompt:", currentPerm);
         } catch (err) {
           console.warn("Lỗi khi xin quyền thông báo trình duyệt:", err);
         }
@@ -58,7 +56,6 @@ export function useBrowserNotification() {
               lang: "vi",
               ...options,
             });
-            console.log("🟢 [BrowserNotification] Sent via ServiceWorker showNotification");
             return;
           }
 
@@ -71,7 +68,6 @@ export function useBrowserNotification() {
             ...options,
           });
 
-          console.log("🟢 [BrowserNotification] Native Desktop Notification created successfully!");
 
           if (onClick) {
             noti.onclick = (e) => {

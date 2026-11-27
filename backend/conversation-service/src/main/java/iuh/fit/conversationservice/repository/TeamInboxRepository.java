@@ -16,6 +16,7 @@ import java.util.Optional;
 public interface TeamInboxRepository extends JpaRepository<TeamInbox, String> {
     List<TeamInbox> findByTenantIdAndIsArchivedFalse(String tenantId);
     Optional<TeamInbox> findByTenantIdAndIsDefaultTrue(String tenantId);
+    long countByTenantIdAndIsArchivedFalse(String tenantId);
 
     @Query("SELECT t FROM TeamInbox t WHERE t.tenantId = :tenantId AND t.isArchived = false " +
             "AND (:query IS NULL OR :query = '' OR LOWER(t.name) LIKE LOWER(CONCAT('%', :query, '%')) OR LOWER(t.description) LIKE LOWER(CONCAT('%', :query, '%')))")
@@ -49,6 +50,31 @@ public interface TeamInboxRepository extends JpaRepository<TeamInbox, String> {
             "WHERE t.isArchived = false AND m.memberId = :memberId " +
             "GROUP BY t.id, t.name")
     List<TenantInboxResponse> findByMemberIdAndIsArchivedFalse(@Param("memberId") String memberId);
+
+    @Query("SELECT new iuh.fit.conversationservice.dto.response.TenantInboxResponse(" +
+            "  t.id, " +
+            "  t.name, " +
+            "  COALESCE(SUM(c.unreadCount), 0L) " +
+            ") " +
+            "FROM TeamInbox t " +
+            "LEFT JOIN Conversation c ON c.inbox = t " +
+            "WHERE t.tenantId = :tenantId AND t.isArchived = false " +
+            "GROUP BY t.id, t.name " +
+            "ORDER BY t.name ASC")
+    List<TenantInboxResponse> findActiveInboxesWithUnreadCountByTenantId(@Param("tenantId") String tenantId);
+
+    interface ActiveInboxMemberRow {
+        String getInboxId();
+        String getInboxName();
+        boolean isArchived();
+        String getMemberId();
+    }
+
+    @Query("SELECT t.id AS inboxId, t.name AS inboxName, t.isArchived AS archived, m.memberId AS memberId " +
+            "FROM TeamInbox t " +
+            "LEFT JOIN t.members m " +
+            "WHERE t.tenantId = :tenantId AND t.isArchived = false")
+    List<ActiveInboxMemberRow> findActiveInboxMemberRows(@Param("tenantId") String tenantId);
 
 
 

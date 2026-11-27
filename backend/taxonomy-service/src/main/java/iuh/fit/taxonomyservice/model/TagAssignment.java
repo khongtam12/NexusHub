@@ -26,7 +26,7 @@ public class TagAssignment {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "tag_id", nullable = false,
-            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+            foreignKey = @ForeignKey(name = "fk_tag_assignments_tag"))
     private TagDefinition tag;
 
     @Enumerated(EnumType.STRING)

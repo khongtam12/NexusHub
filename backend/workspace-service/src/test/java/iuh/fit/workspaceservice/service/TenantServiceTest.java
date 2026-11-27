@@ -28,9 +28,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * Phase 5 (xoá và khôi phục) — nhánh OWNER tự xoá (deleteWorkspace) + lõi dùng chung
- * (scheduleForDeletion) + "Quyết định 7" áp dụng cho DELETING/DELETED: getTenantsByUserId
- * không được lọc theo status ở bất kỳ vòng đời nào.
+ * Phase 5 (xoÃ¡ vÃ  khÃ´i phá»¥c) â€” nhÃ¡nh OWNER tá»± xoÃ¡ (deleteWorkspace) + lÃµi dÃ¹ng chung
+ * (scheduleForDeletion) + "Quyáº¿t Ä‘á»‹nh 7" Ã¡p dá»¥ng cho DELETING/DELETED: getTenantsByUserId
+ * khÃ´ng Ä‘Æ°á»£c lá»c theo status á»Ÿ báº¥t ká»³ vÃ²ng Ä‘á»i nÃ o.
  */
 @DataJpaTest
 @Import({TenantService.class, BrandService.class, TenantCacheEvictor.class, TenantMapperImpl.class, RedisTestConfig.class, JacksonTestConfig.class})
@@ -66,13 +66,13 @@ class TenantServiceTest {
     void deleteWorkspaceTransitionsToDeletingOnCorrectConfirmName() {
         Tenant tenant = save("My Workspace", TenantStatus.ACTIVE);
 
-        tenantService.deleteWorkspace(tenant.getId(), "my workspace"); // không phân biệt hoa/thường
+        tenantService.deleteWorkspace(tenant.getId(), "my workspace"); // khÃ´ng phÃ¢n biá»‡t hoa/thÆ°á»ng
 
         Tenant reloaded = tenantRepository.findById(tenant.getId()).orElseThrow();
         assertThat(reloaded.getStatus()).isEqualTo(TenantStatus.DELETING);
         assertThat(reloaded.isDeleted()).isTrue();
         assertThat(reloaded.getDeletedAt())
-                .as("deletedAt là mốc HẾT HẠN trong tương lai, không phải mốc đã xoá")
+                .as("deletedAt lÃ  má»‘c Háº¾T Háº N trong tÆ°Æ¡ng lai, khÃ´ng pháº£i má»‘c Ä‘Ã£ xoÃ¡")
                 .isAfter(LocalDateTime.now());
     }
 
@@ -87,9 +87,9 @@ class TenantServiceTest {
 
     @Test
     void getTenantsByUserIdDoesNotFilterByLifecycleStatus() {
-        // Quyết định 7: chủ sở hữu phải thấy tenant còn trong hạn khôi phục lẫn đã bị xoá vĩnh
-        // viễn, để biết còn cơ hội khôi phục hay đã quá hạn — không được lọc mất ở bất kỳ bước
-        // nào của vòng đời.
+        // Quyáº¿t Ä‘á»‹nh 7: chá»§ sá»Ÿ há»¯u pháº£i tháº¥y tenant cÃ²n trong háº¡n khÃ´i phá»¥c láº«n Ä‘Ã£ bá»‹ xoÃ¡ vÄ©nh
+        // viá»…n, Ä‘á»ƒ biáº¿t cÃ²n cÆ¡ há»™i khÃ´i phá»¥c hay Ä‘Ã£ quÃ¡ háº¡n â€” khÃ´ng Ä‘Æ°á»£c lá»c máº¥t á»Ÿ báº¥t ká»³ bÆ°á»›c
+        // nÃ o cá»§a vÃ²ng Ä‘á»i.
         Tenant deleting = save("Deleting Tenant", TenantStatus.DELETING);
         Tenant deleted = save("Deleted Tenant", TenantStatus.DELETED);
         Tenant active = save("Active Tenant", TenantStatus.ACTIVE);
@@ -115,13 +115,15 @@ class TenantServiceTest {
                 .slug(name.toLowerCase().replace(" ", "-") + "-" + UUID.randomUUID())
                 .status(status)
                 .activeMode(TenantMode.RAG_MODE)
-                .maxAgents(5)
-                .maxChannels(10)
-                .maxKbSizeMb(1024)
                 .build());
     }
 
     static class FakeMembershipClient implements MembershipClient {
+        @Override
+        public String getAgentId(String userId, String tenantId) {
+            return "agent-" + userId;
+        }
+
         @Override
         public MemberRoleResponse getMemberRole(String tenantId, String userId) {
             throw new UnsupportedOperationException();

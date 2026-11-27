@@ -8,7 +8,7 @@ interface ChannelCardProps {
   channel: ChannelResponse;
   onToggleStatus: (id: string) => void;
   onEdit: (channel: ChannelResponse) => void;
-  onShowSnippet: (snippet: string) => void;
+  onShowSnippet: (channel: ChannelResponse) => void;
   onDelete: (id: string) => void;
 }
 
@@ -76,7 +76,7 @@ export function ChannelCard({
         {channel.channelType === "WEB_WIDGET" && (
           <button
             type="button"
-            onClick={() => onShowSnippet(channel.embedScriptSnippet)}
+            onClick={() => onShowSnippet(channel)}
             className="flex-1 py-2 bg-orange-500/10 hover:bg-orange-500/20 text-orange-400 text-xs font-medium rounded-xl transition flex items-center justify-center gap-1.5 border border-orange-500/20 cursor-pointer"
           >
             <Code className="w-3.5 h-3.5" />

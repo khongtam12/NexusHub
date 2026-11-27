@@ -51,14 +51,13 @@ public class Tenant {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private TenantMode activeMode;
-    @Column(nullable = false)
-    private Integer maxAgents;
 
-    @Column(nullable = false)
-    private Integer maxChannels;
+    @Column(name = "company_size_band", length = 64)
+    private String companySizeBand;
 
-    @Column(nullable = false)
-    private Integer maxKbSizeMb;
+    // Onboarding estimate only; subscription entitlements own the real limit.
+    @Column(name = "expected_agents")
+    private Integer expectedAgents;
 
     @Builder.Default
     @Column(name = "enable_companies", columnDefinition = "boolean default true")

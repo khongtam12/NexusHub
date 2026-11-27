@@ -8,6 +8,7 @@ import org.springframework.core.annotation.Order;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpCookie;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.security.config.web.server.SecurityWebFiltersOrder;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
@@ -16,6 +17,7 @@ import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.util.matcher.OrServerWebExchangeMatcher;
 import static org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers.pathMatchers;
 
 import org.springframework.web.cors.CorsConfiguration;
@@ -44,28 +46,34 @@ public class SecurityConfig {
         @Bean
         @Order(1)
         public SecurityWebFilterChain publicFilterChain(ServerHttpSecurity http) {
-                return http.securityMatcher(pathMatchers(
-                                "/api/v1/auth/login",
-                                "/api/v1/auth/google",
-                                "/api/v1/auth/register",
-                                "/api/v1/auth/verify-otp",
-                                "/api/v1/auth/resend-otp",
-                                "/api/v1/auth/forgot-password",
-                                "/api/v1/auth/reset-password",
-                                "/api/v1/auth/refresh",
-                                "/api/v1/auth/logout",
-                                "/widget.js",
-                                "/api/v1/public/widget/**",
-                                "/api/v1/public/channel-media/**",
-                                // Telegram gọi webhook không kèm JWT; request được xác thực bằng
-                                // secret token trong header X-Telegram-Bot-Api-Secret-Token.
-                                "/api/v1/public/telegram/**",
-                                "/api/v1/public/facebook/**",
-                                "/api/v1/knowledge/public/**",
-                                // Mailgun does not send a NexusHub JWT. The notification
-                                // service validates Mailgun's HMAC signature instead.
-                                "/api/v1/email/inbound/mailgun",
-                                "/ws/guest"))
+                return http.securityMatcher(new OrServerWebExchangeMatcher(
+                                pathMatchers(
+                                                "/api/v1/auth/login",
+                                                "/api/v1/auth/google",
+                                                "/api/v1/auth/register",
+                                                "/api/v1/auth/verify-otp",
+                                                "/api/v1/auth/resend-otp",
+                                                "/api/v1/auth/forgot-password",
+                                                "/api/v1/auth/reset-password",
+                                                "/api/v1/auth/refresh",
+                                                "/api/v1/auth/logout",
+                                                "/api/v1/auth/announcements/active",
+                                                "/actuator/**",
+                                                "/widget.js",
+                                                "/api/v1/public/widget/**",
+                                                "/api/v1/public/channel-media/**",
+                                                // Telegram gọi webhook không kèm JWT; request được xác thực bằng
+                                                // secret token trong header X-Telegram-Bot-Api-Secret-Token.
+                                                "/api/v1/public/telegram/**",
+                                                "/api/v1/public/facebook/**",
+                                                "/api/v1/public/billing/**",
+                                                "/api/v1/knowledge/public/**",
+                                                "/api/v1/public/outbound/**",
+                                                // Mailgun does not send a NexusHub JWT. The notification
+                                                // service validates Mailgun's HMAC signature instead.
+                                                "/api/v1/email/inbound/mailgun",
+                                                "/ws/guest"),
+                                pathMatchers(HttpMethod.GET, "/api/v1/subscription/plans")))
                                 .csrf(csrfSpec -> csrfSpec.disable())
                                 .cors(corsSpec -> corsSpec.configurationSource(corsConfigurationSource()))
                                 .authorizeExchange(ex -> ex.anyExchange().permitAll())
@@ -79,6 +87,9 @@ public class SecurityConfig {
                 return http
                                 .csrf(csrf -> csrf.disable())
                                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
+                                .exceptionHandling(errors -> errors
+                                                .authenticationEntryPoint((exchange, ex) -> SecurityErrorResponse.write(exchange, HttpStatus.UNAUTHORIZED))
+                                                .accessDeniedHandler((exchange, ex) -> SecurityErrorResponse.write(exchange, HttpStatus.FORBIDDEN)))
                                 .authorizeExchange(ex -> ex
                                                 .pathMatchers(HttpMethod.POST, "/api/v1/member")
                                                 .denyAll()
@@ -109,6 +120,8 @@ public class SecurityConfig {
                                                 .hasAuthority("SCOPE_USER")
                                                 .anyExchange().denyAll())
                                 .oauth2ResourceServer(oauth2 -> oauth2
+                                                .authenticationEntryPoint((exchange, ex) -> SecurityErrorResponse.write(exchange, HttpStatus.UNAUTHORIZED))
+                                                .accessDeniedHandler((exchange, ex) -> SecurityErrorResponse.write(exchange, HttpStatus.FORBIDDEN))
                                                 .jwt(jwt -> jwt.jwtDecoder(jwtDecoder())))
                                 .addFilterBefore(cookieToAuthFilter(), SecurityWebFiltersOrder.AUTHENTICATION)
                                 .addFilterBefore(userHeaderFilter(), SecurityWebFiltersOrder.AUTHENTICATION)

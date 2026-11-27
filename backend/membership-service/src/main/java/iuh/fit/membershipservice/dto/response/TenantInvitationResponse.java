@@ -23,11 +23,13 @@ public class TenantInvitationResponse {
     String tenantId;
     String email;
     String invitedBy;
+    String invitedByName;
     MembershipRole role;
     String customRoleId;
     String customRoleName;
     SeatType seatType;
     TenantInvitationStatus status;
+    boolean expired;
     LocalDateTime expiresAt;
     LocalDateTime createdAt;
 }

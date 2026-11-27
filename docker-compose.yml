@@ -108,7 +108,7 @@ services:
      
       WEB_BASE_URL: ${DOCKER_WEB_BASE_URL:-http://web:3000}
       TENANT_LOCK_ENFORCEMENT_MODE: ${TENANT_LOCK_ENFORCEMENT_MODE:-enforce}
-      RBAC_ENFORCEMENT_MODE: ${RBAC_ENFORCEMENT_MODE:-shadow}
+      RBAC_ENFORCEMENT_MODE: ${RBAC_ENFORCEMENT_MODE:-enforce}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
@@ -172,12 +172,25 @@ services:
       IDENTITY_SERVICE_BASE_URL: http://identity-service:8081
       CHANNEL_SERVICE_BASE_URL: http://channel-service:8084
       NOTIFICATION_SERVICE_BASE_URL: http://notification-service:8085
+      BILLING_PAYMENT_PROVIDER: ${BILLING_PAYMENT_PROVIDER:-MOCK}
+      BILLING_PAYMENT_MOCK_CONFIRM_ENABLED: ${BILLING_PAYMENT_MOCK_CONFIRM_ENABLED:-false}
+      APIPAY_BASE_URL: ${APIPAY_BASE_URL:-https://app.apipay.vn}
+      APIPAY_ACCESS_KEY: ${APIPAY_ACCESS_KEY:-}
+      APIPAY_SECRET_KEY: ${APIPAY_SECRET_KEY:-}
+      APIPAY_BANK_PUBLIC_ID: ${APIPAY_BANK_PUBLIC_ID:-}
+      APIPAY_WEBHOOK_SECRET: ${APIPAY_WEBHOOK_SECRET:-}
+      APIPAY_SANDBOX: ${APIPAY_SANDBOX:-true}
       JWT_SIGNER_KEY: ${JWT_SIGNER_KEY}
       INTERNAL_ADMIN_SHARED_SECRET: ${INTERNAL_ADMIN_SHARED_SECRET}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
     depends_on:
       - postgres
+      - rabbitmq
     networks:
       - nexushub-net
 
@@ -201,6 +214,7 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       IDENTITY_SERVICE_BASE_URL: http://identity-service:8081
       WORKSPACE_SERVICE_BASE_URL: http://workspace-service:8082
+      CONVERSATION_SERVICE_BASE_URL: http://conversation-service:8086
       FRONTEND_INVITE_URL: ${FRONTEND_INVITE_URL}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
@@ -221,6 +235,7 @@ services:
     mem_limit: ${JAVA_SERVICE_MEMORY_LIMIT:-768m}
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/channel-service
+      FIN_TICKET_INGRESS_SECRET: ${FIN_TICKET_INGRESS_SECRET:-}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       CONTACT_SERVICE_BASE_URL: http://contact-service:8089
@@ -308,13 +323,18 @@ services:
     restart: always
     mem_limit: ${JAVA_SERVICE_MEMORY_LIMIT:-768m}
     environment:
+      FIN_TICKET_READ_SECRET: ${FIN_TICKET_READ_SECRET:-}
+      FIN_TICKET_WRITE_SECRET: ${FIN_TICKET_WRITE_SECRET:-}
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/conversation-service
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
       CONTACT_SERVICE_BASE_URL: http://contact-service:8089
       MEMBERSHIP_SERVICE_BASE_URL: http://membership-service:8083
+      WORKSPACE_SERVICE_BASE_URL: http://workspace-service:8082
       CHANNEL_SERVICE_BASE_URL: http://channel-service:8084
       NOTIFICATION_SERVICE_BASE_URL: http://notification-service:8085
+      MESSAGE_SERVICE_BASE_URL: http://message-service:8087
+      WEB_BASE_URL: ${WEB_BASE_URL}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       RABBITMQ_HOST: rabbitmq
@@ -374,6 +394,7 @@ services:
       AWS_SECRET_KEY: ${AWS_SECRET_KEY}
       AWS_REGION: ${AWS_REGION}
       AWS_BUCKET: ${AWS_BUCKET}
+      STORAGE_INTERNAL_TOKEN: ${STORAGE_INTERNAL_TOKEN}
     networks:
       - nexushub-net
 
@@ -394,6 +415,7 @@ services:
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       TAXONOMY_SERVICE_BASE_URL: http://taxonomy-service:8091
+      WORKSPACE_SERVICE_BASE_URL: http://workspace-service:8082
     depends_on:
       - postgres
       - rabbitmq
@@ -440,7 +462,9 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       TAXONOMY_SERVICE_BASE_URL: http://taxonomy-service:8091
       STORAGE_SERVICE_BASE_URL: http://storage-service:8088
+      STORAGE_INTERNAL_TOKEN: ${STORAGE_INTERNAL_TOKEN}
       MEMBERSHIP_SERVICE_BASE_URL: http://membership-service:8083
+      WORKSPACE_SERVICE_BASE_URL: http://workspace-service:8082
       # Giai đoạn B5 (knowledge-b5-github-oauth-connector-plan-v0.1.md, P0) --
       # để trống ở .env là bình thường cho tới khi đăng ký GitHub App xong;
       # service vẫn khởi động sạch (fail lazily khi thật sự dùng tính năng).
@@ -448,6 +472,7 @@ services:
       GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY}
       GITHUB_APP_SLUG: ${GITHUB_APP_SLUG}
       GITHUB_OAUTH_STATE_SECRET: ${GITHUB_OAUTH_STATE_SECRET}
+      HELP_CENTER_TRUSTED_PROXY_HOPS: ${HELP_CENTER_TRUSTED_PROXY_HOPS:-1}
     depends_on:
       - postgres
       - rabbitmq
@@ -462,6 +487,8 @@ services:
     container_name: nexushub-ai-service
     restart: always
     mem_limit: ${AI_SERVICE_MEMORY_LIMIT:-1g}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     dns:
       - ${DOCKER_DNS_PRIMARY:-1.1.1.1}
       - ${DOCKER_DNS_SECONDARY:-8.8.8.8}
@@ -469,12 +496,22 @@ services:
       - "${AI_SERVICE_PORT}:8090"
     environment:
       PORT: 8090
+      FIN_TICKET_READ_ENABLED: "${FIN_TICKET_READ_ENABLED:-false}"
+      FIN_TICKET_WRITE_ENABLED: "${FIN_TICKET_WRITE_ENABLED:-false}"
+      FIN_TICKET_WRITE_SECRET: ${FIN_TICKET_WRITE_SECRET:-}
+      FIN_TICKET_INGRESS_SECRET: ${FIN_TICKET_INGRESS_SECRET:-}
+      FIN_TICKET_READ_SECRET: ${FIN_TICKET_READ_SECRET:-}
+      INTEGRATION_MASTER_KEY: ${INTEGRATION_MASTER_KEY:-}
+      INTEGRATION_ALLOW_LOCALHOST_DEV: "${INTEGRATION_ALLOW_LOCALHOST_DEV:-false}"
+      INTEGRATION_MAX_ACTIVE_TOOLS_PER_TENANT: ${INTEGRATION_MAX_ACTIVE_TOOLS_PER_TENANT:-10}
       REDIS_ADDR: ${DOCKER_REDIS_ADDR:-redis:6379}
       CONTACT_SERVICE_BASE_URL: http://contact-service:8089
       CONVERSATION_SERVICE_BASE_URL: http://conversation-service:8086
       MESSAGE_SERVICE_BASE_URL: http://message-service:8087
       CHANNEL_SERVICE_BASE_URL: http://channel-service:8084
       KNOWLEDGE_SERVICE_BASE_URL: ${DOCKER_KNOWLEDGE_SERVICE_BASE_URL:-http://knowledge-service:8092}
+      WORKSPACE_SERVICE_BASE_URL: http://workspace-service:8082
+      PLAN_ENTITLEMENT_CACHE_TTL_SECONDS: ${PLAN_ENTITLEMENT_CACHE_TTL_SECONDS:-300}
       OPENBLAS_NUM_THREADS: ${OPENBLAS_NUM_THREADS:-1}
       OMP_NUM_THREADS: ${OMP_NUM_THREADS:-1}
       QDRANT_URL: http://qdrant:6333

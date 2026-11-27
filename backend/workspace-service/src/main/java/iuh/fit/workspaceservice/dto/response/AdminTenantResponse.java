@@ -13,6 +13,9 @@ public record AdminTenantResponse(
         String appId,
         TenantStatus status,
         TenantMode activeMode,
+        String planCode,
+        String planName,
+        String subscriptionStatus,
         Integer maxAgents,
         Integer maxChannels,
         Integer maxKbSizeMb,
@@ -21,6 +24,17 @@ public record AdminTenantResponse(
         LocalDateTime deletedAt) {
 
     public static AdminTenantResponse from(Tenant tenant) {
+        return from(tenant, null, null, null, null, null, null);
+    }
+
+    public static AdminTenantResponse from(
+            Tenant tenant,
+            String planCode,
+            String planName,
+            String subscriptionStatus,
+            Integer maxAgents,
+            Integer maxChannels,
+            Integer maxKbSizeMb) {
         return new AdminTenantResponse(
                 tenant.getId(),
                 tenant.getName(),
@@ -28,9 +42,12 @@ public record AdminTenantResponse(
                 tenant.getAppId(),
                 tenant.getStatus(),
                 tenant.getActiveMode(),
-                tenant.getMaxAgents(),
-                tenant.getMaxChannels(),
-                tenant.getMaxKbSizeMb(),
+                planCode,
+                planName,
+                subscriptionStatus,
+                maxAgents,
+                maxChannels,
+                maxKbSizeMb,
                 tenant.getCreatedAt(),
                 tenant.getUpdatedAt(),
                 tenant.getDeletedAt());

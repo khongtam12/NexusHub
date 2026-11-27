@@ -84,11 +84,8 @@ class AdminTenantStatsTest {
                 .slug(name + "-" + UUID.randomUUID())
                 .status(status)
                 .activeMode(TenantMode.RAG_MODE)
-                .maxAgents(5)
-                .maxChannels(10)
-                .maxKbSizeMb(1024)
                 .build());
-        // @PrePersist luôn đặt createdAt = hiện tại, nên chỉnh bằng SQL để dựng dữ liệu theo mốc.
+        // @PrePersist luÃ´n Ä‘áº·t createdAt = hiá»‡n táº¡i, nÃªn chá»‰nh báº±ng SQL Ä‘á»ƒ dá»±ng dá»¯ liá»‡u theo má»‘c.
         jdbcTemplate.update("update tenant set created_at = ? where id = ?", createdAt, saved.getId());
     }
 }

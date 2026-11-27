@@ -13,19 +13,33 @@ from app.infrastructure.persistence import analytics_store, conversation_state_s
 from app.infrastructure.persistence.patches import TurnPatch
 from app.domain.deployment import DeploymentMode, RuntimeDeploymentContext
 from app.domain.conversation.models import TurnStatus
-from app.domain.analytics import HandoffRecord
+from app.domain.analytics import HandoffRecord, HandoffTask
 
 logger = logging.getLogger(__name__)
 
-async def _handoff_settings(tenant_id: UUID, bot_version_id: UUID):
+
+def handoff_tasks_from(task_summaries: list[dict[str, Any]]) -> list[HandoffTask]:
+    tasks = []
+    for summary in task_summaries:
+        query = str(summary.get("query") or "").strip()
+        if query:
+            tasks.append(HandoffTask(query=query, reason=summary.get("reason")))
+    return tasks
+
+async def _handoff_settings(tenant_id: UUID, bot_version_id: UUID | None = None):
     try:
         return await handoff_store.get(tenant_id, bot_version_id)
     except Exception:
         logger.exception("cannot load handoff settings; using safe runtime defaults tenant_id=%s", tenant_id)
         from app.domain.handoff import HandoffSettings
-        return HandoffSettings(tenant_id=tenant_id, bot_version_id=bot_version_id)
+        return HandoffSettings(tenant_id=tenant_id)
 
 REASONS = {
+    "protected_tool_params": "Yêu cầu cần dữ liệu đã được che; chuyển nhân viên, không yêu cầu khách gửi lại.",
+    "missing_tool_params": "Chưa đủ thông tin để xác định yêu cầu.",
+    "unknown_tool": "Không có công cụ phù hợp với yêu cầu.",
+    "router_output_invalid": "Không xác thực được kế hoạch xử lý.",
+    "coverage_output_invalid": "Không xác định được các ý đã được bao phủ.",
     "unanswerable": "Không tìm thấy câu trả lời đáng tin cậy trong tài liệu.",
     "no_chunks_retrieved": "Không tìm thấy tài liệu liên quan đến câu hỏi.",
     "guardrail_pre_blocked": "Câu hỏi bị chặn bởi bộ lọc an toàn đầu vào.",
@@ -35,6 +49,7 @@ REASONS = {
     "no_supported_sentences": "Bản nháp không được tài liệu nguồn hỗ trợ.",
     "conflicting_claim": "Tài liệu nguồn chứa thông tin mâu thuẫn.",
     "all_tasks_escalated": "Tất cả tác vụ cần chuyển tiếp cho nhân viên.",
+    "policy_unavailable": "Không thể xác minh chính sách an toàn của doanh nghiệp; chuyển tiếp cho nhân viên hỗ trợ.",
 }
 
 
@@ -82,6 +97,7 @@ async def ask_clarification(
         return True
     await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": "clarification_requested"})
     response = await platform_gateway.send_message({
+        "tenant_id": str(tenant_id),
         "conversation_id": conversation_id,
         "direction": (
             "OUTBOUND"
@@ -141,6 +157,7 @@ async def handoff(
             return
     await emit_event(conversation_id, ProcessEventType.FAILED, data={"reason": reason})
     friendly_reason = REASONS.get(reason, reason)
+    handoff_tasks = handoff_tasks_from(task_summaries)
     settings = await _handoff_settings(tenant_id, bot_version.id)
     if not settings.attach_conversation_summary:
         task_summaries = []
@@ -160,6 +177,7 @@ async def handoff(
     lines.append(f"\n🤖 Bot Version: {bot_version.id}")
 
     response = await platform_gateway.send_message({
+        "tenant_id": str(tenant_id),
         "conversation_id": conversation_id,
         "direction": "INTERNAL",
         "sender_type": "BOT",
@@ -169,7 +187,7 @@ async def handoff(
     })
     await analytics_store.record_handoff(HandoffRecord(
         id=uuid4(), turn_id=turn_id, conversation_id=conversation_id, tenant_id=tenant_id,
-        query=turn_raw_text, reason=reason,
+        query=turn_raw_text, reason=reason, tasks=handoff_tasks,
         handoff_message_id=(response.get("data") or {}).get("id"), created_at=now(),
     ))
     await conversation_state_store.update_turn(
@@ -188,6 +206,7 @@ async def handoff(
         )
         if settings.customer_message_enabled:
             await platform_gateway.send_message({
+                "tenant_id": str(tenant_id),
                 "conversation_id": conversation_id,
                 "direction": "OUTBOUND",
                 "sender_type": "BOT",

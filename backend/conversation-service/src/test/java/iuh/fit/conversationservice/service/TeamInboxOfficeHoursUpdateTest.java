@@ -37,6 +37,8 @@ class TeamInboxOfficeHoursUpdateTest {
     private TeamInboxRepository teamInboxRepository;
     @Mock
     private TeamInboxMemberRepository teamInboxMemberRepository;
+    @Mock
+    private PlanEntitlementGuard planEntitlementGuard;
     @Spy
     private OfficeHoursEvaluator officeHoursEvaluator = new OfficeHoursEvaluator();
 

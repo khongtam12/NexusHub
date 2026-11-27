@@ -11,6 +11,7 @@ from app.infrastructure.http.contracts import (
     KNOWLEDGE_CONTENT_BY_ID,
     KNOWLEDGE_CONTENTS,
     KNOWLEDGE_GAP_SUGGESTIONS,
+    KNOWLEDGE_GAP_SUGGESTION_LIST,
 )
 from app.config.settings import settings
 
@@ -45,18 +46,64 @@ async def list_contents(tenant_id: str) -> list[dict]:
 
 
 async def create_gap_suggestion(
-    tenant_id: str, suggested_topic: str, sample_queries: list[str], impact_score: int
+    tenant_id: str,
+    suggested_topic: str,
+    sample_queries: list[str],
+    question_count: int,
+    conversation_ids: list[str],
 ) -> dict:
-    """Epic 3 (knowledge-epic34-ai-persistence-plan-v0.1.md §3/§5 mục 6) --
-    POST .../internal/gap-suggestions, endpoint mới ở knowledge-service."""
     response = await client.post(
         f"{settings.knowledge_service_base_url}{KNOWLEDGE_GAP_SUGGESTIONS}",
         headers={"X-Tenant-Id": tenant_id},
         json={
             "suggestedTopic": suggested_topic,
             "sampleQueries": sample_queries,
-            "impactScore": impact_score,
+            "questionCount": question_count,
+            "conversationIds": conversation_ids,
         },
+        timeout=_TIMEOUT,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+async def merge_gap_suggestion(
+    tenant_id: str,
+    suggestion_id: str,
+    sample_queries: list[str],
+    question_count: int,
+    conversation_ids: list[str],
+) -> dict:
+    response = await client.post(
+        f"{settings.knowledge_service_base_url}{KNOWLEDGE_GAP_SUGGESTIONS}/{suggestion_id}/merge",
+        headers={"X-Tenant-Id": tenant_id},
+        json={
+            "sampleQueries": sample_queries,
+            "questionCount": question_count,
+            "conversationIds": conversation_ids,
+        },
+        timeout=_TIMEOUT,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+async def count_gap_suggestions(tenant_id: str, status: str) -> int:
+    response = await client.get(
+        f"{settings.knowledge_service_base_url}{KNOWLEDGE_GAP_SUGGESTION_LIST}/count",
+        headers={"X-Tenant-Id": tenant_id},
+        params={"status": status},
+        timeout=_TIMEOUT,
+    )
+    response.raise_for_status()
+    return int(response.json()["count"])
+
+
+async def list_gap_suggestions(tenant_id: str, status: str) -> list[dict]:
+    response = await client.get(
+        f"{settings.knowledge_service_base_url}{KNOWLEDGE_GAP_SUGGESTION_LIST}",
+        headers={"X-Tenant-Id": tenant_id},
+        params={"status": status},
         timeout=_TIMEOUT,
     )
     response.raise_for_status()
