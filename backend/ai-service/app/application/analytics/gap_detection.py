@@ -266,12 +266,13 @@ async def _name_topic(queries: list[str]) -> str:
     return topic[:_MAX_TOPIC_LENGTH] or fallback
 
 
-async def _existing_vectors(tenant_id: UUID, suggestions: list[dict]) -> dict[str, dict]:
+async def _existing_vectors(tenant_id: UUID, suggestions: list[dict], dimension: int) -> dict[str, dict]:
     if not suggestions:
         return {}
     stored = await gap_detection_store.get_suggestion_vectors(tenant_id, [s["id"] for s in suggestions])
     for suggestion in suggestions:
-        if suggestion["id"] in stored:
+        entry = stored.get(suggestion["id"])
+        if entry is not None and len(entry["vector"]) == dimension:
             continue
         samples = suggestion.get("sampleQueries") or [suggestion["suggestedTopic"]]
         vector = mean_vector(await _embed_all(samples[:_MAX_SAMPLE_QUERIES]))
@@ -316,7 +317,11 @@ async def _record_gaps(
     dismissed_ids = {s["id"] for s in dismissed}
     promoted = await _promoted_drafts(tenant)
     promoted_ids = {s["id"] for s in promoted}
-    known = await _existing_vectors(tenant_id, new_suggestions + dismissed + promoted)
+    candidate_suggestions = new_suggestions + dismissed + promoted
+    known = await _existing_vectors(tenant_id, candidate_suggestions, len(gap_items[0].vector))
+    await gap_detection_store.delete_suggestion_vectors_except(
+        tenant_id, [suggestion["id"] for suggestion in candidate_suggestions]
+    )
     candidates = {suggestion_id: entry["vector"] for suggestion_id, entry in known.items()}
 
     async def record(gap_cluster: GapCluster) -> str:

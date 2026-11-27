@@ -75,6 +75,11 @@ async def save_suggestion_vector(
     )
 
 
+async def delete_suggestion_vectors_except(tenant_id: UUID, keep_ids: list[str]) -> int:
+    result = await _vectors.delete_many({"tenant_id": str(tenant_id), "_id": {"$nin": keep_ids}})
+    return result.deleted_count
+
+
 def _document(run: GapDetectionRun) -> dict:
     document = run.model_dump(mode="python")
     document["id"] = str(run.id)

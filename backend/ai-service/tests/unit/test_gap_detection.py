@@ -68,6 +68,7 @@ def harness(monkeypatch):
         "existing": {"NEW": [], "DISMISSED": [], "PROMOTED": []},
         "contents": [],
         "vectors": {},
+        "vector_cleanup": [],
         "created_before": None,
         "topic_error": False,
         "merge_conflict": False,
@@ -130,7 +131,17 @@ def harness(monkeypatch):
     async def save_suggestion_vector(tenant_id, suggestion_id, vector, question_count):
         state["vectors"][suggestion_id] = {"vector": vector, "question_count": question_count}
 
+    async def delete_suggestion_vectors_except(tenant_id, keep_ids):
+        state["vector_cleanup"].append(sorted(keep_ids))
+        removed = [i for i in state["vectors"] if i not in keep_ids]
+        for i in removed:
+            del state["vectors"][i]
+        return len(removed)
+
     monkeypatch.setattr(gap_detection, "_now", lambda: NOW)
+    monkeypatch.setattr(
+        gap_detection.gap_detection_store, "delete_suggestion_vectors_except", delete_suggestion_vectors_except
+    )
     monkeypatch.setattr(gap_detection.analytics_store, "list_unprocessed_handoffs", list_unprocessed_handoffs)
     monkeypatch.setattr(gap_detection.analytics_store, "mark_handoff_processed", mark_handoff_processed)
     monkeypatch.setattr(gap_detection.analytics_store, "record_handoff_failure", record_handoff_failure)
@@ -399,6 +410,44 @@ async def test_cluster_matching_dismissed_suggestion_is_skipped(harness):
     assert harness["created"] == []
     assert harness["merged"] == []
     assert harness["processed"] == {handoff.id: "GAP"}
+
+
+async def test_stored_vector_with_another_dimension_is_re_embedded(harness):
+    harness["existing"]["NEW"] = [{"id": "s1", "suggestedTopic": "Refunds", "sampleQueries": ["refund?"],
+                                   "questionCount": 3}]
+    harness["vectors"]["s1"] = {"vector": [0.1] * 8, "question_count": 3}
+    _with_reply(harness, _handoff(query="Where is my refund"))
+
+    result = await gap_detection.run(TENANT)
+
+    assert result["suggestionsMerged"] == 1
+    assert harness["created"] == []
+    assert len(harness["vectors"]["s1"]["vector"]) == 3
+
+
+async def test_stored_vector_with_the_current_dimension_is_kept(harness):
+    harness["existing"]["NEW"] = [{"id": "s1", "suggestedTopic": "Shipping", "sampleQueries": ["refund?"],
+                                   "questionCount": 3}]
+    harness["vectors"]["s1"] = {"vector": [0.0, 0.0, 1.0], "question_count": 3}
+    _with_reply(harness, _handoff(query="Where is my refund"))
+
+    result = await gap_detection.run(TENANT)
+
+    assert result["suggestionsCreated"] == 1
+    assert harness["vectors"]["s1"]["vector"] == [0.0, 0.0, 1.0]
+
+
+async def test_vectors_of_suggestions_no_longer_candidates_are_removed(harness):
+    harness["existing"]["NEW"] = [{"id": "s1", "suggestedTopic": "Refunds", "sampleQueries": ["refund?"]}]
+    harness["existing"]["DISMISSED"] = [{"id": "d1", "suggestedTopic": "Passwords", "sampleQueries": ["password?"]}]
+    harness["vectors"]["gone"] = {"vector": [1.0, 0.0, 0.0], "question_count": 4}
+    _with_reply(harness, _handoff(query="Where is my refund"))
+
+    await gap_detection.run(TENANT)
+
+    assert harness["vector_cleanup"] == [["d1", "s1"]]
+    assert "gone" not in harness["vectors"]
+    assert {"s1", "d1"} <= set(harness["vectors"])
 
 
 async def test_merge_conflict_falls_back_to_creating_new_suggestion(harness):

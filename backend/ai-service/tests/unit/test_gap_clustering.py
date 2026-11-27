@@ -15,6 +15,11 @@ def _item(query: str, vector: list[float], conversation_id: str = "c1") -> GapIt
     return GapItem(query=query, conversation_id=conversation_id, vector=vector)
 
 
+def test_cosine_of_vectors_with_different_dimensions_is_zero():
+    assert cosine([1.0, 0.0, 0.0], [1.0, 0.0]) == 0.0
+    assert cosine([], []) == 0.0
+
+
 def test_cosine_handles_zero_vectors():
     assert cosine([0.0, 0.0], [1.0, 0.0]) == 0.0
     assert cosine([1.0, 0.0], [2.0, 0.0]) == pytest.approx(1.0)
