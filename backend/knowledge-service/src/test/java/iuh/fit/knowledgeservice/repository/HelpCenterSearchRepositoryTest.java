@@ -93,4 +93,15 @@ class HelpCenterSearchRepositoryTest {
 
         assertEquals(List.of("Shipping costs", "Shipping times"), search("%shipping%"));
     }
+
+    @Test
+    void accentsAreIgnoredInBothDirections() {
+        LocalDateTime t = LocalDateTime.of(2026, 5, 1, 0, 0);
+        saveLive("Hoàn tiền đơn hàng", "Chính sách.", t);
+        saveLive("Refund guide", "Yêu cầu hoan tien trong 7 ngày.", t.plusDays(1));
+        saveLive("Đăng ký tài khoản", "Hướng dẫn.", t.plusDays(2));
+
+        assertEquals(List.of("Hoàn tiền đơn hàng", "Refund guide"), search("%hoan tien%"));
+        assertEquals(List.of("Đăng ký tài khoản"), search("%dang ky%"));
+    }
 }

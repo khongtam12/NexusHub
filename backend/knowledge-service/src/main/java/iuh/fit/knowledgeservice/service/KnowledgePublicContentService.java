@@ -19,7 +19,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -83,7 +82,7 @@ public class KnowledgePublicContentService {
         if (query == null) {
             return "";
         }
-        String term = query.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        String term = TextFold.fold(query.trim().replaceAll("\\s+", " "));
         return term.length() > MAX_QUERY_LENGTH ? term.substring(0, MAX_QUERY_LENGTH) : term;
     }
 
@@ -105,13 +104,32 @@ public class KnowledgePublicContentService {
         if (text.isEmpty()) {
             return null;
         }
-        int hit = text.toLowerCase(Locale.ROOT).indexOf(term);
-        int start = hit < 0 ? 0 : Math.max(0, hit - SNIPPET_BEFORE);
-        int end = Math.min(text.length(), (hit < 0 ? 0 : hit) + term.length() + SNIPPET_AFTER);
-        if (hit < 0) {
-            end = Math.min(text.length(), SNIPPET_BEFORE + SNIPPET_AFTER);
-        }
+        int[] matched = foldedMatch(text, term);
+        int start = matched == null ? 0 : Math.max(0, matched[0] - SNIPPET_BEFORE);
+        int end = matched == null
+                ? Math.min(text.length(), SNIPPET_BEFORE + SNIPPET_AFTER)
+                : Math.min(text.length(), matched[1] + SNIPPET_AFTER);
         return (start > 0 ? "…" : "") + text.substring(start, end).trim() + (end < text.length() ? "…" : "");
+    }
+
+    private static int[] foldedMatch(String text, String term) {
+        if (term.isEmpty()) {
+            return null;
+        }
+        StringBuilder folded = new StringBuilder(text.length());
+        List<Integer> origin = new ArrayList<>(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            String part = TextFold.foldChar(text.charAt(i));
+            for (int k = 0; k < part.length(); k++) {
+                origin.add(i);
+                folded.append(part.charAt(k));
+            }
+        }
+        int hit = folded.indexOf(term);
+        if (hit < 0) {
+            return null;
+        }
+        return new int[]{origin.get(hit), origin.get(hit + term.length() - 1) + 1};
     }
 
     @Transactional(readOnly = true)

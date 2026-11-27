@@ -43,8 +43,9 @@ public interface KnowledgeContentRepository extends JpaRepository<KnowledgeConte
               AND c.type = iuh.fit.knowledgeservice.model.ContentType.PUBLIC_ARTICLE
               AND c.status = iuh.fit.knowledgeservice.model.ContentStatus.PUBLISHED
               AND c.helpcenterEnabled = true
-              AND (LOWER(c.title) LIKE :pattern ESCAPE '\\' OR LOWER(c.body) LIKE :pattern ESCAPE '\\')
-            ORDER BY CASE WHEN LOWER(c.title) LIKE :pattern ESCAPE '\\' THEN 0 ELSE 1 END,
+              AND (LOWER(function('unaccent', c.title)) LIKE :pattern ESCAPE '\\'
+                   OR LOWER(function('unaccent', c.body)) LIKE :pattern ESCAPE '\\')
+            ORDER BY CASE WHEN LOWER(function('unaccent', c.title)) LIKE :pattern ESCAPE '\\' THEN 0 ELSE 1 END,
                      c.publishedAt DESC
             """)
     List<KnowledgeContent> searchPublicHelpCenter(@Param("tenantId") String tenantId,

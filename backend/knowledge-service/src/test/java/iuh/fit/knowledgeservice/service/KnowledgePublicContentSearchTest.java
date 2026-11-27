@@ -98,4 +98,31 @@ class KnowledgePublicContentSearchTest {
         assertEquals("Short body.", KnowledgePublicContentService.snippet("Short body.", "zzz"));
         assertNull(KnowledgePublicContentService.snippet("  ", "zzz"));
     }
+
+    @Test
+    void normalizeQuery_removesVietnameseAccents() {
+        assertEquals("hoan tien", KnowledgePublicContentService.normalizeQuery("  Hoàn   Tiền "));
+        assertEquals("dang ky tai khoan", KnowledgePublicContentService.normalizeQuery("Đăng ký tài khoản"));
+    }
+
+    @Test
+    void snippet_findsAccentedTextFromUnaccentedTerm() {
+        String body = "Mở đầu. ".repeat(20) + "Để được hoàn tiền, hãy liên hệ bộ phận hỗ trợ.";
+        String snippet = KnowledgePublicContentService.snippet(body, "hoan tien");
+
+        assertNotNull(snippet);
+        assertTrue(snippet.startsWith("…"));
+        assertTrue(snippet.contains("Để được hoàn tiền, hãy liên hệ bộ phận hỗ trợ."));
+    }
+
+    @Test
+    void snippet_matchesBodyStoredWithCombiningMarks() {
+        String decomposed = java.text.Normalizer.normalize("Chính sách hoàn tiền", java.text.Normalizer.Form.NFD);
+        String body = "x ".repeat(100) + decomposed;
+
+        String snippet = KnowledgePublicContentService.snippet(body, "hoan tien");
+
+        assertNotNull(snippet);
+        assertTrue(snippet.endsWith(decomposed));
+    }
 }
