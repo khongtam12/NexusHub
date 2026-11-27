@@ -28,7 +28,6 @@ export function HelpCenterDetailPage({ tenantId, contentId }: HelpCenterDetailPa
   const [fetchFailed, setFetchFailed] = useState(false);
   const error = invalidParams || fetchFailed;
   const [categories, setCategories] = useState<HelpCenterCategory[] | null>(null);
-  const [relativeUpdatedAt, setRelativeUpdatedAt] = useState<string | null>(null);
 
   useEffect(() => {
     if (invalidParams) return;
@@ -44,10 +43,6 @@ export function HelpCenterDetailPage({ tenantId, contentId }: HelpCenterDetailPa
   }, [tenantId, contentId, invalidParams]);
 
   useRecordHelpCenterView(tenantId, contentId, content !== null);
-
-  useEffect(() => {
-    setRelativeUpdatedAt(fromNowServer(content?.updatedAt));
-  }, [content?.updatedAt]);
 
   if (error) {
     return (
@@ -78,7 +73,7 @@ export function HelpCenterDetailPage({ tenantId, contentId }: HelpCenterDetailPa
     : [{ label: content.title }];
 
   const updatedLabel = content.updatedAt
-    ? `Updated ${relativeUpdatedAt ?? formatServerTime(content.updatedAt, "MMMM D, YYYY")}`
+    ? `Updated ${fromNowServer(content.updatedAt) ?? formatServerTime(content.updatedAt, "MMMM D, YYYY")}`
     : null;
 
   return (

@@ -295,7 +295,11 @@ export function AnalyticsPage() {
                 value={handoffRate}
                 hint="Handoffs ÷ (answers using knowledge + handoffs)"
               />
-              <StatCard label="Copilot suggestions" value={String(overview.copilotSuggestions)} />
+              <StatCard
+                label="Copilot answers from knowledge"
+                value={String(overview.copilotSuggestions)}
+                hint="Copilot replies that cited content; ticket lookups are not counted"
+              />
               <StatCard
                 label="New gap suggestions"
                 value={String(overview.newGapSuggestions)}
