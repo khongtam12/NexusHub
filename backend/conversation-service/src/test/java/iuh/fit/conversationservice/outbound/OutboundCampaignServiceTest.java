@@ -1,5 +1,6 @@
 package iuh.fit.conversationservice.outbound;
 
+import iuh.fit.conversationservice.dto.response.MailboxResponse;
 import iuh.fit.conversationservice.exception.AppException;
 import iuh.fit.conversationservice.exception.ErrorCode;
 import iuh.fit.conversationservice.model.TeamInbox;
@@ -25,6 +26,7 @@ import iuh.fit.conversationservice.repository.TeamInboxRepository;
 import iuh.fit.conversationservice.service.EmailTemplateRenderer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -37,6 +39,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 class OutboundCampaignServiceTest {
@@ -170,6 +173,23 @@ class OutboundCampaignServiceTest {
         assertThatThrownBy(() -> service.sendTest("t1", "camp-1", TestSendRequest.builder().email("bad").build()))
                 .extracting(e -> ((AppException) e).getErrorCode()).isEqualTo(ErrorCode.CAMPAIGN_TEST_NOT_SUPPORTED);
         verifyNoInteractions(emailDispatcher);
+    }
+
+    @Test
+    void testEmailCarriesThePreviewUnsubscribeFooter() {
+        stored(CampaignStatus.DRAFT, CampaignChannel.EMAIL);
+        MailboxResponse mailbox = MailboxResponse.builder().id("mb-1").mailboxEmail("support@shop.test").build();
+        when(senderValidator.requireSendable("t1", "ch-1", CampaignChannel.EMAIL))
+                .thenReturn(new CampaignSenderValidator.Sender(null, mailbox));
+
+        service.sendTest("t1", "camp-1", TestSendRequest.builder().email("me@shop.test").build());
+
+        ArgumentCaptor<CampaignContentRenderer.EmailContent> content =
+                ArgumentCaptor.forClass(CampaignContentRenderer.EmailContent.class);
+        verify(emailDispatcher).sendTest(eq("t1"), eq("system:campaign:camp-1"), eq(mailbox), eq("me@shop.test"),
+                content.capture());
+        assertThat(content.getValue().html()).contains("https://app.test/unsubscribe/preview");
+        assertThat(content.getValue().subject()).isEqualTo("[Test] Ưu đãi");
     }
 
     @Test

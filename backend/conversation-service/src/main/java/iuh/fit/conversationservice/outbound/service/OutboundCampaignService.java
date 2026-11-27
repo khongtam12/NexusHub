@@ -46,7 +46,8 @@ public class OutboundCampaignService {
     private static final int MAX_SUBJECT_LENGTH = 255;
     private static final int MAX_PAGE_SIZE = 100;
     private static final Duration SCHEDULE_TOLERANCE = Duration.ofMinutes(1);
-    private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+    private static final String TEST_UNSUBSCRIBE_TOKEN = "preview";
+    private static final Pattern EMAIL =Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
     private final OutboundCampaignRepository campaignRepository;
     private final OutboundCampaignRecipientRepository recipientRepository;
@@ -162,6 +163,7 @@ public class OutboundCampaignService {
         OutboundCampaignRecipient sample = OutboundCampaignRecipient.builder()
                 .contactName("Test")
                 .address(email)
+                .unsubscribeToken(TEST_UNSUBSCRIBE_TOKEN)
                 .build();
         CampaignContentRenderer.EmailContent content =
                 renderer.renderEmail("[Test] " + campaign.getSubject(), campaign.getBody(), sample);
