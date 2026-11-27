@@ -65,7 +65,8 @@ def harness(monkeypatch):
         "failures": [],
         "created": [],
         "merged": [],
-        "existing": {"NEW": [], "DISMISSED": []},
+        "existing": {"NEW": [], "DISMISSED": [], "PROMOTED": []},
+        "contents": [],
         "vectors": {},
         "created_before": None,
         "topic_error": False,
@@ -109,6 +110,9 @@ def harness(monkeypatch):
     async def list_gap_suggestions(tenant_id, status):
         return list(state["existing"][status])
 
+    async def list_contents(tenant_id):
+        return list(state["contents"])
+
     async def create_gap_suggestion(**kwargs):
         state["created"].append(kwargs)
         return {"id": f"new-{len(state['created'])}", **kwargs}
@@ -135,6 +139,7 @@ def harness(monkeypatch):
     monkeypatch.setattr(gap_detection.llm_gateway, "embed_text", embed_text)
     monkeypatch.setattr(gap_detection.llm_gateway, "route_call", route_call)
     monkeypatch.setattr(gap_detection.knowledge_service, "list_gap_suggestions", list_gap_suggestions)
+    monkeypatch.setattr(gap_detection.knowledge_service, "list_contents", list_contents)
     monkeypatch.setattr(gap_detection.knowledge_service, "create_gap_suggestion", create_gap_suggestion)
     monkeypatch.setattr(gap_detection.knowledge_service, "merge_gap_suggestion", merge_gap_suggestion)
     monkeypatch.setattr(gap_detection.gap_detection_store, "get_suggestion_vectors", get_suggestion_vectors)
@@ -419,3 +424,40 @@ async def test_handoffs_stay_unprocessed_when_writing_suggestion_fails(harness, 
     with pytest.raises(RuntimeError):
         await gap_detection.run(TENANT)
     assert harness["processed"] == {}
+
+
+def _promoted(content_id: str | None) -> dict:
+    return {"id": "p1", "suggestedTopic": "Refunds", "sampleQueries": ["refund?"],
+            "status": "PROMOTED", "promotedContentId": content_id}
+
+
+async def test_cluster_matching_promoted_suggestion_with_draft_content_is_skipped(harness):
+    harness["existing"]["PROMOTED"] = [_promoted("c1")]
+    harness["contents"] = [{"id": "c1", "status": "DRAFT"}]
+    handoff = _handoff(query="Where is my refund")
+    _with_reply(harness, handoff)
+
+    result = await gap_detection.run(TENANT)
+
+    assert result["clustersSkippedAsPromoted"] == 1
+    assert result["clustersSkippedAsDismissed"] == 0
+    assert harness["created"] == []
+    assert harness["merged"] == []
+    assert harness["processed"] == {handoff.id: "GAP"}
+
+
+@pytest.mark.parametrize("content_id, contents", [
+    ("c1", [{"id": "c1", "status": "PUBLISHED"}]),
+    ("c1", [{"id": "c1", "status": "ARCHIVED"}]),
+    ("c1", []),
+    (None, []),
+])
+async def test_promoted_suggestion_without_a_live_draft_does_not_block_new_suggestions(harness, content_id, contents):
+    harness["existing"]["PROMOTED"] = [_promoted(content_id)]
+    harness["contents"] = contents
+    _with_reply(harness, _handoff(query="Where is my refund"))
+
+    result = await gap_detection.run(TENANT)
+
+    assert result["clustersSkippedAsPromoted"] == 0
+    assert result["suggestionsCreated"] == 1

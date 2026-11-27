@@ -41,6 +41,8 @@ async def _execute(run: GapDetectionRun) -> GapDetectionRun:
         run.handoffs_processed = result["handoffsProcessed"]
         run.handoffs_waiting_for_reply = result.get("handoffsWaitingForReply", 0)
         run.handoffs_failed = result.get("handoffsFailed", 0)
+        run.clusters_skipped_as_dismissed = result.get("clustersSkippedAsDismissed", 0)
+        run.clusters_skipped_as_promoted = result.get("clustersSkippedAsPromoted", 0)
         run.suggestions_created = result["suggestionsCreated"]
         run.suggestions_merged = result.get("suggestionsMerged", 0)
     except Exception as error:

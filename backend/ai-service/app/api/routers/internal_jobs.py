@@ -20,6 +20,8 @@ async def trigger_gap_detection(tenantId: str) -> JSONResponse:
         "handoffsProcessed": run.handoffs_processed,
         "handoffsWaitingForReply": run.handoffs_waiting_for_reply,
         "handoffsFailed": run.handoffs_failed,
+        "clustersSkippedAsDismissed": run.clusters_skipped_as_dismissed,
+        "clustersSkippedAsPromoted": run.clusters_skipped_as_promoted,
         "suggestionsCreated": run.suggestions_created,
         "suggestionsMerged": run.suggestions_merged,
     })

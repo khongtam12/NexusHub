@@ -229,7 +229,8 @@ async def run(tenant_id: UUID) -> dict:
         "handoffsFailed": failed,
         "suggestionsCreated": summary["created"],
         "suggestionsMerged": summary["merged"],
-        "clustersSkippedAsDismissed": summary["skipped"],
+        "clustersSkippedAsDismissed": summary["skipped_dismissed"],
+        "clustersSkippedAsPromoted": summary["skipped_promoted"],
     }
 
 
@@ -275,8 +276,22 @@ async def _existing_vectors(tenant_id: UUID, suggestions: list[dict]) -> dict[st
     return stored
 
 
+async def _promoted_drafts(tenant: str) -> list[dict]:
+    promoted = [
+        suggestion for suggestion in await knowledge_service.list_gap_suggestions(tenant, "PROMOTED")
+        if suggestion.get("promotedContentId")
+    ]
+    if not promoted:
+        return []
+    drafts = {
+        content["id"] for content in await knowledge_service.list_contents(tenant)
+        if content.get("status") == "DRAFT"
+    }
+    return [suggestion for suggestion in promoted if suggestion["promotedContentId"] in drafts]
+
+
 async def _record_gaps(tenant_id: UUID, gap_items: list[GapItem]) -> dict:
-    summary = {"created": 0, "merged": 0, "skipped": 0}
+    summary = {"created": 0, "merged": 0, "skipped_dismissed": 0, "skipped_promoted": 0}
     if not gap_items:
         return summary
 
@@ -287,14 +302,19 @@ async def _record_gaps(tenant_id: UUID, gap_items: list[GapItem]) -> dict:
     new_suggestions = await knowledge_service.list_gap_suggestions(tenant, "NEW")
     dismissed = await knowledge_service.list_gap_suggestions(tenant, "DISMISSED")
     dismissed_ids = {s["id"] for s in dismissed}
-    known = await _existing_vectors(tenant_id, new_suggestions + dismissed)
+    promoted = await _promoted_drafts(tenant)
+    promoted_ids = {s["id"] for s in promoted}
+    known = await _existing_vectors(tenant_id, new_suggestions + dismissed + promoted)
     candidates = {suggestion_id: entry["vector"] for suggestion_id, entry in known.items()}
 
     for gap_cluster in clusters:
         size = len(gap_cluster.items)
         match = best_match(gap_cluster.centroid, candidates, threshold)
         if match and match[0] in dismissed_ids:
-            summary["skipped"] += 1
+            summary["skipped_dismissed"] += 1
+            continue
+        if match and match[0] in promoted_ids:
+            summary["skipped_promoted"] += 1
             continue
         if match:
             suggestion_id = match[0]

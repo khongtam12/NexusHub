@@ -34,7 +34,8 @@ def harness(monkeypatch):
     async def detect(tenant_id):
         if tenant_id in state["fail"]:
             raise RuntimeError("boom")
-        return {"handoffsProcessed": 3, "handoffsWaitingForReply": 1, "handoffsFailed": 4, "suggestionsCreated": 2}
+        return {"handoffsProcessed": 3, "handoffsWaitingForReply": 1, "handoffsFailed": 4, "suggestionsCreated": 2,
+                "clustersSkippedAsDismissed": 5, "clustersSkippedAsPromoted": 6}
 
     async def tenants(created_before):
         return list(state["tenants"])
@@ -57,6 +58,7 @@ async def test_successful_run_records_counts_and_releases_lock(harness):
     assert run.status == "SUCCEEDED"
     assert (run.handoffs_processed, run.handoffs_waiting_for_reply, run.suggestions_created) == (3, 1, 2)
     assert run.handoffs_failed == 4
+    assert (run.clusters_skipped_as_dismissed, run.clusters_skipped_as_promoted) == (5, 6)
     assert run.finished_at is not None
     assert harness["runs"][run.id].status == "SUCCEEDED"
     assert TENANT_A not in harness["locked"]
