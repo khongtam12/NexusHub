@@ -71,7 +71,8 @@ public class KnowledgeGapSuggestionService {
     public GapSuggestionResponse mergeSuggestion(String tenantId, String id, MergeGapSuggestionRequest request) {
         ContentGapSuggestion suggestion = repository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gap suggestion not found: " + id));
-        if (suggestion.getStatus() != GapSuggestionStatus.NEW) {
+        if (suggestion.getStatus() != GapSuggestionStatus.NEW
+                && suggestion.getStatus() != GapSuggestionStatus.DISMISSED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Suggestion is already " + suggestion.getStatus());
         }
@@ -86,6 +87,9 @@ public class KnowledgeGapSuggestionService {
         suggestion.setQuestionCount(questionCount);
         suggestion.setImpactScore(GapImpactScore.base(questionCount));
         suggestion.setLastSeenAt(LocalDateTime.now());
+        if (suggestion.getStatus() == GapSuggestionStatus.DISMISSED) {
+            suggestion.setAskedSinceDismissed(askedSinceDismissed(suggestion) + added);
+        }
         return toResponse(repository.save(suggestion));
     }
 
@@ -107,6 +111,7 @@ public class KnowledgeGapSuggestionService {
         ContentGapSuggestion suggestion = repository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gap suggestion not found: " + id));
         suggestion.setStatus(GapSuggestionStatus.DISMISSED);
+        suggestion.setAskedSinceDismissed(0);
         return toResponse(repository.save(suggestion));
     }
 
@@ -118,7 +123,10 @@ public class KnowledgeGapSuggestionService {
         List<ContentGapSuggestion> rows = repository.findByTenantIdAndIdIn(tenantId, ids).stream()
                 .filter(row -> row.getStatus() == GapSuggestionStatus.NEW)
                 .toList();
-        rows.forEach(row -> row.setStatus(GapSuggestionStatus.DISMISSED));
+        rows.forEach(row -> {
+            row.setStatus(GapSuggestionStatus.DISMISSED);
+            row.setAskedSinceDismissed(0);
+        });
         repository.saveAll(rows);
         return rows.size();
     }
@@ -132,6 +140,7 @@ public class KnowledgeGapSuggestionService {
                     "Only dismissed suggestions can be restored (current: " + suggestion.getStatus() + ")");
         }
         suggestion.setStatus(GapSuggestionStatus.NEW);
+        suggestion.setAskedSinceDismissed(0);
         return toResponse(repository.save(suggestion));
     }
 
@@ -184,6 +193,7 @@ public class KnowledgeGapSuggestionService {
                 .impactScore(GapImpactScore.current(
                         suggestion.getQuestionCount(), suggestion.getLastSeenAt(), LocalDateTime.now()))
                 .questionCount(suggestion.getQuestionCount())
+                .askedSinceDismissed(askedSinceDismissed(suggestion))
                 .lastSeenAt(suggestion.getLastSeenAt())
                 .conversationIds(readJson(suggestion.getConversationIds()))
                 .status(suggestion.getStatus())
@@ -192,6 +202,10 @@ public class KnowledgeGapSuggestionService {
                         : null)
                 .detectedAt(suggestion.getDetectedAt())
                 .build();
+    }
+
+    private static int askedSinceDismissed(ContentGapSuggestion suggestion) {
+        return suggestion.getAskedSinceDismissed() == null ? 0 : suggestion.getAskedSinceDismissed();
     }
 
     private static List<String> mergeUnique(List<String> first, List<String> second, int limit,

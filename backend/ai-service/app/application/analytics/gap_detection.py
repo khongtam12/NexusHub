@@ -324,30 +324,34 @@ async def _record_gaps(
     )
     candidates = {suggestion_id: entry["vector"] for suggestion_id, entry in known.items()}
 
+    async def merge(suggestion_id: str, gap_cluster: GapCluster) -> bool:
+        size = len(gap_cluster.items)
+        try:
+            merged = await knowledge_service.merge_gap_suggestion(
+                tenant, suggestion_id, gap_cluster.queries, size, gap_cluster.conversation_ids
+            )
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code != 409:
+                raise
+            return False
+        entry = known[suggestion_id]
+        vector = weighted_mean(entry["vector"], entry["question_count"], gap_cluster.centroid, size)
+        count = merged.get("questionCount") or entry["question_count"] + size
+        await gap_detection_store.save_suggestion_vector(tenant_id, suggestion_id, vector, count)
+        known[suggestion_id] = {"vector": vector, "question_count": count}
+        candidates[suggestion_id] = vector
+        return True
+
     async def record(gap_cluster: GapCluster) -> str:
         size = len(gap_cluster.items)
         match = best_match(gap_cluster.centroid, candidates, threshold)
         if match and match[0] in dismissed_ids:
+            await merge(match[0], gap_cluster)
             return "skipped_dismissed"
         if match and match[0] in promoted_ids:
             return "skipped_promoted"
-        if match:
-            suggestion_id = match[0]
-            try:
-                merged = await knowledge_service.merge_gap_suggestion(
-                    tenant, suggestion_id, gap_cluster.queries, size, gap_cluster.conversation_ids
-                )
-            except httpx.HTTPStatusError as error:
-                if error.response.status_code != 409:
-                    raise
-            else:
-                entry = known[suggestion_id]
-                vector = weighted_mean(entry["vector"], entry["question_count"], gap_cluster.centroid, size)
-                count = merged.get("questionCount") or entry["question_count"] + size
-                await gap_detection_store.save_suggestion_vector(tenant_id, suggestion_id, vector, count)
-                known[suggestion_id] = {"vector": vector, "question_count": count}
-                candidates[suggestion_id] = vector
-                return "merged"
+        if match and await merge(match[0], gap_cluster):
+            return "merged"
 
         created = await knowledge_service.create_gap_suggestion(
             tenant_id=tenant,

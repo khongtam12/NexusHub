@@ -121,12 +121,62 @@ class KnowledgeGapSuggestionServiceTest {
     }
 
     @Test
-    void mergeSuggestion_rejectsDismissedSuggestion() {
+    void mergeSuggestion_intoDismissedSuggestion_countsQuestionsAskedSinceDismissal() {
         GapSuggestionResponse created = createSuggestion("refunds", 2);
         service.dismissSuggestion(TENANT, created.getId());
 
+        service.mergeSuggestion(TENANT, created.getId(),
+                MergeGapSuggestionRequest.builder().sampleQueries(List.of("refund again")).questionCount(2).build());
+        GapSuggestionResponse merged = service.mergeSuggestion(TENANT, created.getId(),
+                MergeGapSuggestionRequest.builder().sampleQueries(List.of("refund once more")).questionCount(1).build());
+
+        assertEquals(GapSuggestionStatus.DISMISSED, merged.getStatus());
+        assertEquals(5, merged.getQuestionCount());
+        assertEquals(3, merged.getAskedSinceDismissed());
+    }
+
+    @Test
+    void mergeSuggestion_intoNewSuggestion_doesNotCountAsAskedSinceDismissal() {
+        GapSuggestionResponse created = createSuggestion("refunds", 2);
+
+        GapSuggestionResponse merged = service.mergeSuggestion(TENANT, created.getId(),
+                MergeGapSuggestionRequest.builder().sampleQueries(List.of("x")).questionCount(2).build());
+
+        assertEquals(0, merged.getAskedSinceDismissed());
+    }
+
+    @Test
+    void mergeSuggestion_rejectsPromotedSuggestion() {
+        GapSuggestionResponse created = createSuggestion("refunds", 2);
+        KnowledgeContent content = persistContent();
+        when(contentService.createFromGapSuggestion(eq(TENANT), anyString(), anyString(), anyString(), any()))
+                .thenReturn(ContentResponse.builder().id(content.getId()).build());
+        service.promoteSuggestion(TENANT, "user-1", created.getId(), null);
+
         assertThrows(ResponseStatusException.class, () -> service.mergeSuggestion(TENANT, created.getId(),
                 MergeGapSuggestionRequest.builder().sampleQueries(List.of("x")).build()));
+    }
+
+    @Test
+    void dismissAndRestore_resetTheAskedSinceDismissalCount() {
+        GapSuggestionResponse single = createSuggestion("refunds", 2);
+        GapSuggestionResponse bulk = createSuggestion("passwords", 2);
+        service.dismissSuggestion(TENANT, single.getId());
+        service.mergeSuggestion(TENANT, single.getId(),
+                MergeGapSuggestionRequest.builder().sampleQueries(List.of("x")).questionCount(4).build());
+
+        GapSuggestionResponse restored = service.restoreSuggestion(TENANT, single.getId());
+        assertEquals(0, restored.getAskedSinceDismissed());
+        assertEquals(6, restored.getQuestionCount());
+
+        service.dismissSuggestion(TENANT, single.getId());
+        service.mergeSuggestion(TENANT, single.getId(),
+                MergeGapSuggestionRequest.builder().sampleQueries(List.of("y")).questionCount(1).build());
+        service.dismissSuggestion(TENANT, single.getId());
+        service.bulkDismiss(TENANT, List.of(bulk.getId()));
+
+        List<GapSuggestionResponse> dismissed = service.listSuggestions(TENANT, GapSuggestionStatus.DISMISSED);
+        assertEquals(List.of(0, 0), dismissed.stream().map(GapSuggestionResponse::getAskedSinceDismissed).toList());
     }
 
     @Test

@@ -38,6 +38,10 @@ public class ContentGapSuggestion {
     @Builder.Default
     private Integer questionCount = 1;
 
+    @Column(name = "asked_since_dismissed", nullable = false)
+    @Builder.Default
+    private Integer askedSinceDismissed = 0;
+
     @Column(name = "last_seen_at")
     private LocalDateTime lastSeenAt;
 

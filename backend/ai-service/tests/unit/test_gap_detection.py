@@ -399,8 +399,25 @@ async def test_cluster_matching_new_suggestion_is_merged(harness):
     assert harness["vectors"]["s1"]["question_count"] == 2
 
 
-async def test_cluster_matching_dismissed_suggestion_is_skipped(harness):
+async def test_cluster_matching_dismissed_suggestion_is_recorded_on_it_without_creating_one(harness):
+    harness["existing"]["DISMISSED"] = [{"id": "d1", "suggestedTopic": "Refunds", "sampleQueries": ["refund?"],
+                                         "questionCount": 2}]
+    handoff = _handoff(query="Where is my refund")
+    _with_reply(harness, handoff)
+
+    result = await gap_detection.run(TENANT)
+
+    assert result["clustersSkippedAsDismissed"] == 1
+    assert result["suggestionsMerged"] == 0
+    assert harness["created"] == []
+    assert harness["merged"] == [("d1", ["Where is my refund"], 1)]
+    assert harness["vectors"]["d1"]["question_count"] == 2
+    assert harness["processed"] == {handoff.id: "GAP"}
+
+
+async def test_dismissed_merge_conflict_still_skips_the_cluster(harness):
     harness["existing"]["DISMISSED"] = [{"id": "d1", "suggestedTopic": "Refunds", "sampleQueries": ["refund?"]}]
+    harness["merge_conflict"] = True
     handoff = _handoff(query="Where is my refund")
     _with_reply(harness, handoff)
 
@@ -408,7 +425,6 @@ async def test_cluster_matching_dismissed_suggestion_is_skipped(harness):
 
     assert result["clustersSkippedAsDismissed"] == 1
     assert harness["created"] == []
-    assert harness["merged"] == []
     assert harness["processed"] == {handoff.id: "GAP"}
 
 
