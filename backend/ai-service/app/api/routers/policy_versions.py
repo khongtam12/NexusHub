@@ -26,8 +26,8 @@ def _actor(raw_user_id: str | None) -> str:
 
 
 def _require_policy_editor(raw_role: str | None) -> None:
-    if (raw_role or "").strip().upper() not in {"OWNER", "ADMIN"}:
-        raise HTTPException(status_code=403, detail="Owner or Admin role is required")
+    if (raw_role or "").strip().upper() not in {"OWNER", "ADMIN", "AGENT", "CUSTOM"}:
+        raise HTTPException(status_code=403, detail="Workspace member role is required")
 
 
 @router.get("", response_model=list[PolicyVersionResponse])

@@ -33,8 +33,8 @@ _ALLOWED_PUBLIC_CHANNELS = frozenset({"WEB_WIDGET", "FB_MESSENGER", "TELEGRAM", 
 
 
 def _require_editor(role: str | None) -> None:
-    if (role or "").strip().upper() not in {"OWNER", "ADMIN"}:
-        raise HTTPException(status_code=403, detail="Owner or Admin role is required")
+    if (role or "").strip().upper() not in {"OWNER", "ADMIN", "AGENT", "CUSTOM"}:
+        raise HTTPException(status_code=403, detail="Workspace member role is required")
 
 
 def _actor(user_id: str | None) -> str:

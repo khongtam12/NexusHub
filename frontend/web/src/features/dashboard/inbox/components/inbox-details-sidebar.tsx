@@ -71,7 +71,7 @@ export function InboxDetailsSidebar({
   onChangeTeamInbox,
   onSelectConversation,
 }: InboxDetailsSidebarProps) {
-  const { can, canAccessRoute } = usePermissions();
+  const { can, canAccessRoute, copilotEnabled } = usePermissions();
   const canReassignOwnership = can(PERMISSIONS.inbox.reassignOwnership);
   const canViewContacts = canAccessRoute("/dashboard/contacts");
   const [teammates, setTeammates] = useState<Teammate[]>([]);
@@ -876,6 +876,21 @@ export function InboxDetailsSidebar({
             )}
           </div>
         )
+      ) : !copilotEnabled ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-400">
+            <RobotOutlined className="text-lg" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-xs font-semibold text-slate-200">
+              Copilot access is turned off
+            </p>
+            <p className="text-[11px] leading-relaxed text-slate-400">
+              Ask a workspace admin to enable Copilot access for your account in{" "}
+              <span className="text-slate-300">Settings → Teammates</span>.
+            </p>
+          </div>
+        </div>
       ) : (
         /* Copilot Tab Content */
         <InboxCopilotTab

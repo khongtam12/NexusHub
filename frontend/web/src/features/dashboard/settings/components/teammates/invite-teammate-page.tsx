@@ -60,7 +60,7 @@ export function InviteTeammatePage() {
     if (mod.options && mod.options.length > 0) {
       return mod.options[0].value;
     }
-    if (mod.key === "conversation_access") return "ALL_CONVERSATIONS";
+    if (mod.key === "conversation_access") return "ASSIGNED_TO_THEIR_TEAMS_ONLY";
     if (mod.key === "copilot") return "OFF";
     return "";
   };

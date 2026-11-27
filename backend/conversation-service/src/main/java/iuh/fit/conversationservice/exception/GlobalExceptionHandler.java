@@ -19,6 +19,15 @@ public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    ResponseEntity<Map<String, String>> handlingResponseStatus(org.springframework.web.server.ResponseStatusException exception) {
+        boolean notFound = exception.getStatusCode().value() == 404;
+        return ResponseEntity.status(exception.getStatusCode()).body(Map.of(
+                "code", notFound ? "CONVERSATION_NOT_EXISTED" : "ACCESS_DENIED",
+                "message", notFound ? "Conversation is unavailable." : "Access denied.",
+                "traceId", UUID.randomUUID().toString()));
+    }
+
     @ExceptionHandler(value = Exception.class)
     ResponseEntity<Map<String, String>> handlingException(Exception exception) {
         String traceId = UUID.randomUUID().toString();
