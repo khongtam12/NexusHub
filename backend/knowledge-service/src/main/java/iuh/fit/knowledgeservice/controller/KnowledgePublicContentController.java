@@ -8,6 +8,7 @@ import iuh.fit.knowledgeservice.service.HelpCenterEngagementService;
 import iuh.fit.knowledgeservice.service.KnowledgePublicContentService;
 import iuh.fit.knowledgeservice.service.PublicRequestRateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -20,12 +21,15 @@ public class KnowledgePublicContentController {
     private final KnowledgePublicContentService publicContentService;
     private final HelpCenterEngagementService engagementService;
     private final PublicRequestRateLimiter rateLimiter;
+    private final int trustedProxyHops;
 
     public KnowledgePublicContentController(KnowledgePublicContentService publicContentService,
-            HelpCenterEngagementService engagementService, PublicRequestRateLimiter rateLimiter) {
+            HelpCenterEngagementService engagementService, PublicRequestRateLimiter rateLimiter,
+            @Value("${knowledge.help-center.trusted-proxy-hops:1}") int trustedProxyHops) {
         this.publicContentService = publicContentService;
         this.engagementService = engagementService;
         this.rateLimiter = rateLimiter;
+        this.trustedProxyHops = trustedProxyHops;
     }
 
     @GetMapping("/contents")
@@ -46,7 +50,7 @@ public class KnowledgePublicContentController {
     @PostMapping("/contents/{id}/view")
     public ResponseEntity<Void> recordView(@PathVariable String tenantId, @PathVariable String id,
             HttpServletRequest request) {
-        if (!rateLimiter.tryAcquire(PublicRequestRateLimiter.Action.VIEW, ClientIp.of(request))) {
+        if (!rateLimiter.tryAcquire(PublicRequestRateLimiter.Action.VIEW, ClientIp.of(request, trustedProxyHops))) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
         }
         engagementService.recordView(tenantId, id);
@@ -56,7 +60,7 @@ public class KnowledgePublicContentController {
     @PostMapping("/contents/{id}/feedback")
     public ResponseEntity<Void> submitFeedback(@PathVariable String tenantId, @PathVariable String id,
             @RequestBody HelpCenterFeedbackRequest body, HttpServletRequest request) {
-        if (!rateLimiter.tryAcquire(PublicRequestRateLimiter.Action.FEEDBACK, ClientIp.of(request))) {
+        if (!rateLimiter.tryAcquire(PublicRequestRateLimiter.Action.FEEDBACK, ClientIp.of(request, trustedProxyHops))) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
         }
         engagementService.submitFeedback(tenantId, id, body);
