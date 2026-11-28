@@ -102,6 +102,38 @@ class TicketAutomationServiceTest {
     }
 
     @Test
+    void ticketReturnsToSubmittedWhenConversationLosesItsAssignee() {
+        ticket.setStatus(TicketStatus.IN_PROGRESS);
+        conversation.setAssignedAgentId(null);
+
+        transition(ConversationStatus.AGENT_HANDLED, ConversationStatus.PENDING_AGENT, "agent-1");
+
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.SUBMITTED);
+        verify(presenter).publish(ticket);
+    }
+
+    @Test
+    void ticketStaysInProgressWhenAssigneeIsKeptOnInboxChange() {
+        ticket.setStatus(TicketStatus.IN_PROGRESS);
+        conversation.setAssignedAgentId("agent-1");
+
+        transition(ConversationStatus.AGENT_HANDLED, ConversationStatus.AGENT_HANDLED, "agent-1");
+
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.IN_PROGRESS);
+        verify(ticketRepository, never()).save(any());
+    }
+
+    @Test
+    void waitingTicketIsKeptWhenConversationLosesItsAssignee() {
+        ticket.setStatus(TicketStatus.WAITING_ON_CUSTOMER);
+        conversation.setAssignedAgentId(null);
+
+        transition(ConversationStatus.AGENT_HANDLED, ConversationStatus.PENDING_AGENT, "agent-1");
+
+        assertThat(ticket.getStatus()).isEqualTo(TicketStatus.WAITING_ON_CUSTOMER);
+    }
+
+    @Test
     void alreadyResolvedTicketIsNotRepublished() {
         ticket.setStatus(TicketStatus.RESOLVED);
 
