@@ -38,6 +38,12 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
                         iuh.fit.conversationservice.model.ConversationStatus status);
 
         @Modifying
+        @Query("UPDATE Conversation c SET c.lastAwayMessageAt = :now WHERE c.id = :id "
+                        + "AND (c.lastAwayMessageAt IS NULL OR c.lastAwayMessageAt < :resendAfter)")
+        int claimAwayMessage(@Param("id") String id, @Param("now") LocalDateTime now,
+                        @Param("resendAfter") LocalDateTime resendAfter);
+
+        @Modifying
         @Query("UPDATE Conversation c SET c.contactId = :newContactId WHERE c.contactId = :oldContactId")
         int reassignContactId(@Param("oldContactId") String oldContactId, @Param("newContactId") String newContactId);
 

@@ -3,6 +3,7 @@ package iuh.fit.conversationservice.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import iuh.fit.conversationservice.client.ContactServiceClient;
+import iuh.fit.conversationservice.dto.request.UpdateConversationStatusRequest;
 import iuh.fit.conversationservice.dto.response.ConversationDetailResponse;
 import iuh.fit.conversationservice.mapper.ConversationMapper;
 import iuh.fit.conversationservice.model.Conversation;
@@ -27,6 +28,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -44,6 +46,8 @@ class ConversationAssignTransitionTest {
     private ContactServiceClient contactServiceClient;
     @Mock
     private ConversationTransitionRecorder transitionRecorder;
+    @Mock
+    private ChatAwayMessageService chatAwayMessageService;
     @Spy
     private ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
 
@@ -88,5 +92,25 @@ class ConversationAssignTransitionTest {
 
         verify(transitionRecorder).record(same(conversation), eq(ConversationStatus.AGENT_HANDLED),
                 eq("agent-1"), eq(StateTrigger.AGENT_RETURN_TO_QUEUE), eq("manual_assign"));
+    }
+
+    @Test
+    void handingOverToHumansRequestsAwayMessage() {
+        conversation(ConversationStatus.BOT_HANDLED, null);
+
+        conversationService.updateStatus("conv-1", new UpdateConversationStatusRequest(
+                ConversationStatus.PENDING_AGENT, StateTrigger.LOW_AI_CONFIDENCE, "unanswerable"));
+
+        verify(chatAwayMessageService).requestFor("conv-1");
+    }
+
+    @Test
+    void resolvingDoesNotRequestAwayMessage() {
+        conversation(ConversationStatus.AGENT_HANDLED, "agent-1");
+
+        conversationService.updateStatus("conv-1", new UpdateConversationStatusRequest(
+                ConversationStatus.RESOLVED, StateTrigger.AGENT_RESOLVE, null));
+
+        verify(chatAwayMessageService, never()).requestFor(any());
     }
 }

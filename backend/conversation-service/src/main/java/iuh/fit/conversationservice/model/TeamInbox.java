@@ -65,6 +65,9 @@ public class TeamInbox {
     @Column(name = "out_of_office_message", columnDefinition = "TEXT")
     private String outOfOfficeMessage;
 
+    @Column(name = "away_message_enabled")
+    private Boolean awayMessageEnabled;
+
     // Reply Time Configuration
     @Column(name = "reply_time_enabled")
     private boolean replyTimeEnabled;

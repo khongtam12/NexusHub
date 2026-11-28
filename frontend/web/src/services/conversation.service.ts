@@ -29,6 +29,8 @@ export interface TeamInboxDetail {
   startTime?: string | null;
   endTime?: string | null;
   timezone?: string | null;
+  awayMessageEnabled?: boolean;
+  outOfOfficeMessage?: string | null;
   members?: TeamInboxMemberResponse[];
 }
 

@@ -24,6 +24,8 @@ public class UpdateTeamInboxRequest {
     private String startTime;
     private String endTime;
     private String timezone;
+    private Boolean awayMessageEnabled;
+    private String outOfOfficeMessage;
 
     private List<String> memberIds;
     private List<String> secondaryMemberIds;

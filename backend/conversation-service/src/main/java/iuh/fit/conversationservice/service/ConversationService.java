@@ -72,6 +72,7 @@ public class ConversationService {
         private int outboundReplyWindowDays;
         private final MembershipClient membershipClient;
         private final ConversationTransitionRecorder transitionRecorder;
+        private final ChatAwayMessageService chatAwayMessageService;
 
         @Transactional
         public ConversationDetailResponse createConversation(ConversationRequest rq) throws JsonProcessingException {
@@ -270,6 +271,9 @@ public class ConversationService {
                 }
                 Conversation saved = conversationRepository.save(conversation);
                 transitionRecorder.trackCascaded(saved, transition, saved.getAssignedAgentId());
+                if (toStatus == ConversationStatus.PENDING_AGENT) {
+                        chatAwayMessageService.requestFor(saved.getId());
+                }
 
                 Map<String, Object> eventPayload = new HashMap<>();
                 eventPayload.put("eventName", "status.changed");

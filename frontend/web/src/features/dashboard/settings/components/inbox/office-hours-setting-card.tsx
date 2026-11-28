@@ -8,7 +8,13 @@ export interface OfficeHoursConfig {
   startTime: string;
   endTime: string;
   timezone: string;
+  awayMessageEnabled: boolean;
+  awayMessage: string;
 }
+
+export const AWAY_MESSAGE_MAX_LENGTH = 1000;
+export const DEFAULT_AWAY_MESSAGE =
+  "Cảm ơn bạn đã liên hệ. Hiện đang ngoài giờ làm việc, chúng tôi sẽ phản hồi ngay khi quay lại.";
 
 interface OfficeHoursSettingCardProps {
   config: OfficeHoursConfig;
@@ -206,6 +212,49 @@ export const OfficeHoursSettingCard: React.FC<OfficeHoursSettingCardProps> = ({
                 </div>
               </div>
             </div>
+          </div>
+
+          <div className="space-y-3 pt-4 border-t border-white/5">
+            <div className="flex items-center justify-between gap-4">
+              <div className="space-y-1">
+                <span className="block text-xs font-semibold text-slate-300">Away message for chat</span>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  When a teammate should take over a Web Widget, Telegram or Facebook conversation outside these
+                  hours, the customer gets this message. Sent at most once every 12 hours per conversation.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={config.awayMessageEnabled}
+                aria-label="Send away message for chat"
+                onClick={() => onChange({ ...config, awayMessageEnabled: !config.awayMessageEnabled })}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                  config.awayMessageEnabled ? "bg-indigo-600 shadow-sm shadow-indigo-600/30" : "bg-slate-700/60"
+                }`}
+              >
+                <span
+                  className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                    config.awayMessageEnabled ? "translate-x-4" : "translate-x-0"
+                  }`}
+                />
+              </button>
+            </div>
+            {config.awayMessageEnabled && (
+              <div className="space-y-1.5">
+                <textarea
+                  value={config.awayMessage}
+                  onChange={(e) => onChange({ ...config, awayMessage: e.target.value })}
+                  maxLength={AWAY_MESSAGE_MAX_LENGTH}
+                  rows={3}
+                  placeholder={DEFAULT_AWAY_MESSAGE}
+                  className="w-full resize-y rounded-xl border border-white/10 bg-[#0d0e12] px-3.5 py-2.5 text-xs text-white outline-none focus:border-indigo-500/60 transition placeholder:text-slate-500"
+                />
+                <p className="text-[11px] text-slate-500 text-right">
+                  {config.awayMessage.length}/{AWAY_MESSAGE_MAX_LENGTH}
+                </p>
+              </div>
+            )}
           </div>
         </div>
       )}
