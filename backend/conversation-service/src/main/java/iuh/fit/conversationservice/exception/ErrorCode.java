@@ -87,6 +87,8 @@ public enum ErrorCode {
     INBOX_HAS_OPEN_CONVERSATIONS(1081, "Hòm thư còn hội thoại đang mở, vui lòng giải quyết hết hoặc chọn chuyển sang hòm thư mặc định", HttpStatus.BAD_REQUEST),
     PLAN_UPGRADE_REQUIRED(1082, "Current plan does not include this feature", HttpStatus.FORBIDDEN),
     PLAN_ENTITLEMENTS_UNAVAILABLE(1083, "Plan entitlements are temporarily unavailable", HttpStatus.SERVICE_UNAVAILABLE),
+    AGENT_NOT_IN_INBOX(1084, "Teammate không thuộc team inbox của hội thoại này"),
+    TICKET_ACCESS_DENIED(1085, "Bạn không thuộc team inbox đang xử lý ticket này", HttpStatus.FORBIDDEN),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

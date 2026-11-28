@@ -47,6 +47,8 @@ class ConversationControllerSlaTest {
     private iuh.fit.conversationservice.service.TicketSummaryService ticketSummaryService;
     @MockitoBean
     private CampaignNameResolver campaignNameResolver;
+    @MockitoBean
+    private iuh.fit.conversationservice.service.InboxAccessService inboxAccessService;
 
     @Test
     void slaWarningListUsesOrderedIdsAndAttachesSla() throws Exception {

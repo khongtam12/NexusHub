@@ -14,6 +14,7 @@ import iuh.fit.conversationservice.outbound.service.CampaignNameResolver;
 import iuh.fit.conversationservice.service.AgentStatusService;
 import iuh.fit.conversationservice.service.ConversationService;
 import iuh.fit.conversationservice.service.EmailReplyService;
+import iuh.fit.conversationservice.service.InboxAccessService;
 import iuh.fit.conversationservice.service.TicketSummaryService;
 import iuh.fit.conversationservice.service.SlaSummaryService;
 import iuh.fit.conversationservice.exception.AppException;
@@ -35,16 +36,19 @@ public class ConversationController {
     private final SlaSummaryService slaSummaryService;
     private final TicketSummaryService ticketSummaryService;
     private final CampaignNameResolver campaignNameResolver;
+    private final InboxAccessService inboxAccessService;
 
     public ConversationController(ConversationService conversationService, EmailReplyService emailReplyService,
             AgentStatusService agentStatusService, SlaSummaryService slaSummaryService,
-            TicketSummaryService ticketSummaryService, CampaignNameResolver campaignNameResolver) {
+            TicketSummaryService ticketSummaryService, CampaignNameResolver campaignNameResolver,
+            InboxAccessService inboxAccessService) {
         this.conversationService = conversationService;
         this.emailReplyService = emailReplyService;
         this.agentStatusService = agentStatusService;
         this.slaSummaryService = slaSummaryService;
         this.ticketSummaryService = ticketSummaryService;
         this.campaignNameResolver = campaignNameResolver;
+        this.inboxAccessService = inboxAccessService;
     }
 
     @PostMapping
@@ -128,11 +132,15 @@ public class ConversationController {
     public ResponseEntity<InboxSidebarSummaryResponse> getSidebarSummary(
             @PathVariable("memberId") String memberId,
             @RequestParam(required = false) String tenantId,
-            @RequestHeader(value = "X-Tenant-Id", required = false) String headerTenantId) {
+            @RequestHeader(value = "X-Tenant-Id", required = false) String headerTenantId,
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
         InboxSidebarSummaryResponse summary = conversationService.getSidebarSummary(memberId, tenantId);
         // Đếm theo tenant gateway đã xác thực (header), không tin tenantId trên query.
         summary.addCount("slaWarning", slaSummaryService.countWarning(headerTenantId != null ? headerTenantId : tenantId));
-        summary.addCount("tickets", ticketSummaryService.countOpen(headerTenantId));
+        summary.addCount("tickets", ticketSummaryService.countOpen(headerTenantId,
+                headerTenantId == null || userId == null
+                        ? new InboxAccessService.Requester(null, false)
+                        : inboxAccessService.resolve(headerTenantId, userId)));
         for (InboxChannelView view : InboxChannelView.values()) {
             summary.addCount(view.getKey(), conversationService.countAssignedByChannelView(headerTenantId, memberId, view));
         }
@@ -240,16 +248,20 @@ public class ConversationController {
 
     @PutMapping("/{id}/assign")
     public ApiResponse<ConversationDetailResponse> assignAgent(
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestHeader("X-User-Id") String userId,
             @PathVariable String id,
             @RequestBody AssignAgentRequest request) {
-        return ApiResponse.success(conversationService.assignAgent(id, request.getAgentId(), request.getVersion()));
+        return ApiResponse.success(
+                conversationService.assignAgent(tenantId, userId, id, request.getAgentId(), request.getVersion()));
     }
 
     @PutMapping("/{id}/inbox")
     public ApiResponse<ConversationDetailResponse> changeConversationInbox(
+            @RequestHeader("X-Tenant-Id") String tenantId,
             @PathVariable String id,
             @RequestBody ChangeConversationInboxRequest request) {
-        return ApiResponse.success(conversationService.changeConversationInbox(id, request.getInboxId()));
+        return ApiResponse.success(conversationService.changeConversationInbox(tenantId, id, request.getInboxId()));
     }
 
     @GetMapping("/mentions")

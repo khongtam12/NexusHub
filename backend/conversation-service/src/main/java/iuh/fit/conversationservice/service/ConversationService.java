@@ -62,6 +62,7 @@ public class ConversationService {
         private static final String CONVERSATION_REALTIME_TOPIC = "conversation:realtime-topic";
         private final ConversationOutboxRepository conversationOutboxRepository;
         private final TeamInboxMemberRepository teamInboxMemberRepository;
+        private final InboxAccessService inboxAccessService;
         private final ObjectMapper objectMapper;
         private final AssignmentStrategyFactory assignmentStrategyFactory;
         private final ConversationMentionRepository conversationMentionRepository;
@@ -1139,28 +1140,34 @@ public class ConversationService {
         }
 
         @Transactional
-        public ConversationDetailResponse assignAgent(String conversationId, String agentId, Integer version) {
-                Conversation conversation = conversationRepository.findById(conversationId)
+        public ConversationDetailResponse assignAgent(String tenantId, String userId, String conversationId,
+                        String agentId, Integer version) {
+                Conversation conversation = conversationRepository.findByIdAndTenantId(conversationId, tenantId)
                                 .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
 
-                // if (version != null && conversation.getVersion() != version) {
-                // throw new AppException(ErrorCode.CONVERSATION_STATE_OUTDATED);
-                // }
+                boolean assigning = agentId != null && !agentId.isBlank();
+                if (assigning && conversation.getInbox() != null
+                                && !inboxAccessService.isInboxMember(conversation.getInbox().getId(), agentId)) {
+                        InboxAccessService.Requester requester = inboxAccessService.resolve(tenantId, userId);
+                        if (!(requester.admin() && agentId.equals(requester.memberId()))) {
+                                throw new AppException(ErrorCode.AGENT_NOT_IN_INBOX);
+                        }
+                }
+
                 String previousAssignedAgentId = conversation.getAssignedAgentId();
                 ConversationStatus previousStatus = conversation.getStatus();
                 LocalDateTime dbNow = LocalDateTime.now();
                 Instant eventNow = Instant.now();
 
-                conversation.setAssignedAgentId(agentId);
+                conversation.setAssignedAgentId(assigning ? agentId : null);
                 conversation.setUpdatedAt(dbNow);
 
-                boolean assigning = agentId != null && !agentId.isBlank();
                 if (assigning) {
                         if (conversation.getStatus() == ConversationStatus.PENDING_AGENT
                                         || conversation.getStatus() == ConversationStatus.BOT_HANDLED) {
                                 conversation.setStatus(ConversationStatus.AGENT_HANDLED);
                         }
-                } else {
+                } else if (conversation.getStatus() != ConversationStatus.RESOLVED) {
                         conversation.setStatus(ConversationStatus.PENDING_AGENT);
                 }
 
@@ -1304,12 +1311,13 @@ public class ConversationService {
         }
 
         @Transactional
-        public ConversationDetailResponse changeConversationInbox(String conversationId, String inboxId) {
+        public ConversationDetailResponse changeConversationInbox(String tenantId, String conversationId,
+                        String inboxId) {
                 if (inboxId == null || inboxId.isBlank()) {
                         throw new AppException(ErrorCode.INVALID_REQUEST);
                 }
 
-                Conversation conversation = conversationRepository.findById(conversationId)
+                Conversation conversation = conversationRepository.findByIdAndTenantId(conversationId, tenantId)
                                 .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
 
                 String previousInboxId = conversation.getInbox() != null ? conversation.getInbox().getId() : null;
