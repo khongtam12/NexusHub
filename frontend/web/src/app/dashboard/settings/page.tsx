@@ -1,5 +1,6 @@
 import { WebWidgetSettings } from "@/features/dashboard/settings/components/channels/WebWidgetSettings";
 import { TelegramSettings } from "@/features/dashboard/settings/components/channels/TelegramSettings";
+import { ZaloBotSettings } from "@/features/dashboard/settings/components/channels/ZaloBotSettings";
 import { GeneralSettings } from "@/features/dashboard/settings/components/general-settings";
 import { TeammatesSettings } from "@/features/dashboard/settings/components/teammates/teammates-settings";
 import { TeamInboxSettings } from "@/features/dashboard/settings/components/inbox/team-inbox-settings";
@@ -69,6 +70,9 @@ function renderSettingsTab(tab: string) {
   }
   if (tab === "telegram") {
     return <TelegramSettings />;
+  }
+  if (tab === "zalo-bot") {
+    return <ZaloBotSettings />;
   }
   if (tab === "facebook") {
     return <FacebookSettings />;

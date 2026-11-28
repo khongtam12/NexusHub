@@ -73,6 +73,7 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       { id: "facebook", name: "Facebook", tabKey: "facebook" },
       { id: "instagram", name: "Instagram", tabKey: "instagram", comingSoon: true },
       { id: "telegram", name: "Telegram", tabKey: "telegram" },
+      { id: "zalo-bot", name: "Zalo Bot", tabKey: "zalo-bot" },
       { id: "viber", name: "Viber", tabKey: "viber", comingSoon: true },
       { id: "tiktok", name: "TikTok", tabKey: "tiktok", comingSoon: true },
       { id: "line", name: "Line", tabKey: "line", comingSoon: true },

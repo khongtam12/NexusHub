@@ -46,6 +46,8 @@ function formatChannelName(channelType: string) {
       return "Messenger";
     case "TELEGRAM":
       return "Telegram";
+    case "ZALO_BOT":
+      return "Zalo Bot";
     case "EMAIL":
       return "Email";
     default:

@@ -1,7 +1,7 @@
 import { apiClient } from "@/services/api";
 import type { ReleaseMode } from "@/features/dashboard/ai-agent/types";
 
-export type FinAiChannel = "WEB_WIDGET" | "FB_MESSENGER" | "TELEGRAM" | "EMAIL";
+export type FinAiChannel = "WEB_WIDGET" | "FB_MESSENGER" | "TELEGRAM" | "ZALO_BOT" | "EMAIL";
 
 export interface FinAiDeploymentSettings {
   tenant_id: string;

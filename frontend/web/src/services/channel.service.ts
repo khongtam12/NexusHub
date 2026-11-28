@@ -1,6 +1,6 @@
 import { ApiError, apiClient } from "./api";
 
-export type ChannelType = "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER" | "EMAIL";
+export type ChannelType = "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER" | "EMAIL" | "ZALO_BOT";
 
 export interface ChannelConfig {
   title?: string;
@@ -15,6 +15,10 @@ export interface ChannelConfig {
   botToken?: string;
   /** Telegram: username của bot, không kèm @. */
   botUsername?: string;
+  /** Zalo Bot: tên hiển thị của bot, lấy từ getMe. */
+  botName?: string;
+  botId?: string;
+  accountType?: string;
   pageAccessToken?: string;
   pageId?: string;
   appSecret?: string;
@@ -100,6 +104,22 @@ export interface TelegramConnectionResponse {
   /** Lỗi của chính hệ thống khi xử lý tin nhắn tới (Telegram không thấy vì webhook luôn trả 200). */
   lastInboundErrorMessage?: string;
   /** Unix time (giây) của lỗi xử lý nói trên. */
+  lastInboundErrorAt?: number;
+  message?: string;
+}
+
+export interface ZaloBotConnectionResponse {
+  channelId: string;
+  botName?: string;
+  botId?: string;
+  accountType?: string;
+  connected: boolean;
+  webhookUrl?: string;
+  expectedWebhookUrl?: string;
+  verificationOk?: boolean;
+  verificationOutcome?: string;
+  verificationHint?: string;
+  lastInboundErrorMessage?: string;
   lastInboundErrorAt?: number;
   message?: string;
 }
@@ -216,6 +236,16 @@ export class ChannelService {
   /** Đăng ký lại webhook - cần khi URL công khai đổi (tunnel dev đổi địa chỉ). */
   async reconnectTelegram(id: string): Promise<TelegramConnectionResponse> {
     const response = await apiClient.post<TelegramConnectionResponse>(`/channels/${id}/telegram/reconnect`);
+    return response.data;
+  }
+
+  async getZaloBotConnection(id: string): Promise<ZaloBotConnectionResponse> {
+    const response = await apiClient.get<ZaloBotConnectionResponse>(`/channels/${id}/zalo-bot/connection`);
+    return response.data;
+  }
+
+  async reconnectZaloBot(id: string): Promise<ZaloBotConnectionResponse> {
+    const response = await apiClient.post<ZaloBotConnectionResponse>(`/channels/${id}/zalo-bot/reconnect`);
     return response.data;
   }
 
