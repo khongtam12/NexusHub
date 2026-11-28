@@ -12,6 +12,7 @@ export const PERMISSION_PARENT: Readonly<Record<string, string>> = {
 /**
  * Đảo trạng thái một quyền, kèm theo quan hệ cha/con:
  * - tick quyền con thì tự tick quyền cha,
+ * - tick quyền cha thì tự tick toàn bộ các quyền con,
  * - bỏ tick quyền cha thì bỏ luôn các quyền con.
  */
 export function togglePermissionWithDependencies(
@@ -24,9 +25,12 @@ export function togglePermissionWithDependencies(
   if (checked) {
     const parent = PERMISSION_PARENT[key];
     if (parent) next[parent] = true;
+    for (const [child, parentKey] of Object.entries(PERMISSION_PARENT)) {
+      if (parentKey === key) next[child] = true;
+    }
   } else {
-    for (const [child, parent] of Object.entries(PERMISSION_PARENT)) {
-      if (parent === key) next[child] = false;
+    for (const [child, parentKey] of Object.entries(PERMISSION_PARENT)) {
+      if (parentKey === key) next[child] = false;
     }
   }
   return next;

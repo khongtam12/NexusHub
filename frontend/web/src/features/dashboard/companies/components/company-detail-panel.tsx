@@ -4,6 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { Button, Drawer, Popconfirm, Tabs } from "antd";
 import { DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import { companyService, type CompanyResponse } from "@/services/company.service";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
+import { ApiError } from "@/services/api";
 import { toast } from "@/components/ui/toast";
 import { Avatar } from "@/components/ui/avatar";
 import { CompanyFormModal, type CompanyFormValues } from "./company-form-modal";
@@ -17,6 +20,8 @@ interface CompanyDetailPanelProps {
 }
 
 export function CompanyDetailPanel({ companyId, onClose, onChanged }: CompanyDetailPanelProps) {
+  const { can } = usePermissions();
+  const canManageCompanies = can(PERMISSIONS.data.workspace);
   const [company, setCompany] = useState<CompanyResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -29,7 +34,9 @@ export function CompanyDetailPanel({ companyId, onClose, onChanged }: CompanyDet
       .then(setCompany)
       .catch((err) => {
         console.error("Failed to load company", err);
-        toast.error("Không tải được thông tin company");
+        if (!(err instanceof ApiError && err.status === 403)) {
+          toast.error("Failed to load company details.");
+        }
       })
       .finally(() => setIsLoading(false));
   }, [companyId]);
@@ -44,11 +51,13 @@ export function CompanyDetailPanel({ companyId, onClose, onChanged }: CompanyDet
       const updated = await companyService.updateCompany(companyId, values);
       setCompany(updated);
       setShowEditModal(false);
-      toast.success("Đã cập nhật company");
+      toast.success("Company updated.");
       onChanged();
     } catch (err) {
       console.error("Failed to update company", err);
-      toast.error("Không cập nhật được company");
+      if (!(err instanceof ApiError && err.status === 403)) {
+        toast.error("Failed to update company.");
+      }
     } finally {
       setIsMutating(false);
     }
@@ -58,12 +67,14 @@ export function CompanyDetailPanel({ companyId, onClose, onChanged }: CompanyDet
     try {
       setIsMutating(true);
       await companyService.deleteCompany(companyId);
-      toast.success("Đã xoá company");
+      toast.success("Company deleted.");
       onChanged();
       onClose();
     } catch (err) {
       console.error("Failed to delete company", err);
-      toast.error("Không xoá được company");
+      if (!(err instanceof ApiError && err.status === 403)) {
+        toast.error("Failed to delete company.");
+      }
     } finally {
       setIsMutating(false);
     }
@@ -89,28 +100,30 @@ export function CompanyDetailPanel({ companyId, onClose, onChanged }: CompanyDet
           <div className="flex h-full items-center justify-center text-sm text-slate-500">
             <div className="flex items-center gap-2">
               <div className="h-4 w-4 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
-              <span>Đang tải...</span>
+              <span>Loading...</span>
             </div>
           </div>
         ) : (
           <div className="flex h-full flex-col">
-            <div className="flex items-center gap-2 border-b border-white/5 px-5 py-3">
-              <Button icon={<EditOutlined />} onClick={() => setShowEditModal(true)}>
-                Edit
-              </Button>
-              <Popconfirm
-                title="Xoá company này?"
-                description="Mọi contact đang gán company này sẽ tự động gỡ liên kết. Hành động này không thể hoàn tác."
-                onConfirm={handleDelete}
-                okText="Xoá"
-                cancelText="Huỷ"
-                okButtonProps={{ danger: true }}
-              >
-                <Button danger icon={<DeleteOutlined />} className="ml-auto">
-                  Delete
+            {canManageCompanies && (
+              <div className="flex items-center gap-2 border-b border-white/5 px-5 py-3">
+                <Button icon={<EditOutlined />} onClick={() => setShowEditModal(true)}>
+                  Edit
                 </Button>
-              </Popconfirm>
-            </div>
+                <Popconfirm
+                  title="Delete this company?"
+                  description="All contacts linked to this company will be unlinked. This action cannot be undone."
+                  onConfirm={handleDelete}
+                  okText="Delete"
+                  cancelText="Cancel"
+                  okButtonProps={{ danger: true }}
+                >
+                  <Button danger icon={<DeleteOutlined />} className="ml-auto">
+                    Delete
+                  </Button>
+                </Popconfirm>
+              </div>
+            )}
 
             <div className="space-y-3 border-b border-white/5 p-5 text-sm">
               <div className="flex items-center justify-between">
@@ -131,7 +144,15 @@ export function CompanyDetailPanel({ companyId, onClose, onChanged }: CompanyDet
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Created</span>
-                <span className="text-slate-200">{new Date(company.createdAt).toLocaleString("vi-VN")}</span>
+                <span className="text-slate-200">
+                  {new Date(company.createdAt).toLocaleString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                    year: "numeric",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
+                </span>
               </div>
             </div>
 

@@ -3,6 +3,7 @@ package iuh.fit.knowledgeservice.service;
 import iuh.fit.knowledgeservice.repository.HelpCenterArticleDailyViewsRepository;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -25,6 +26,7 @@ public class HelpCenterViewCounter {
     private final Clock clock;
     private final Map<Key, LongAdder> pending = new ConcurrentHashMap<>();
 
+    @Autowired
     public HelpCenterViewCounter(HelpCenterArticleDailyViewsRepository repository,
             TransactionTemplate transactionTemplate) {
         this(repository, transactionTemplate, Clock.systemUTC());

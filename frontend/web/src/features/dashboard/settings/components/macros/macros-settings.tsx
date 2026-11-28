@@ -51,10 +51,20 @@ export function MacrosSettings() {
   const [macros, setMacros] = useState<Macro[]>([]);
   const [teamInboxes, setTeamInboxes] = useState<TeamInboxItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<MacroVisibility>("SHARED");
+  const [activeTab, setActiveTab] = useState<MacroVisibility>(() =>
+    canManageShared ? "SHARED" : "PERSONAL",
+  );
   const [search, setSearch] = useState("");
   const [inboxFilter, setInboxFilter] = useState<string>(ALL_INBOXES);
   const [editor, setEditor] = useState<{ open: boolean; macro: Macro | null }>({ open: false, macro: null });
+
+  useEffect(() => {
+    if (!canManageShared && canPersonal && activeTab === "SHARED") {
+      setActiveTab("PERSONAL");
+    } else if (canManageShared && !canPersonal && activeTab === "PERSONAL") {
+      setActiveTab("SHARED");
+    }
+  }, [canManageShared, canPersonal, activeTab]);
 
   useEffect(() => {
     if (!tenantId) return;
@@ -253,7 +263,7 @@ export function MacrosSettings() {
   );
 
   const tabs = [
-    { key: "SHARED", label: "Shared", children: tabContent },
+    ...(canManageShared ? [{ key: "SHARED", label: "Shared", children: tabContent }] : []),
     ...(canPersonal ? [{ key: "PERSONAL", label: "Personal", children: tabContent }] : []),
   ];
 
@@ -266,7 +276,6 @@ export function MacrosSettings() {
             <h1 className="text-lg font-bold tracking-tight text-white">Macros</h1>
             <p className="hidden truncate text-xs text-slate-400 sm:block">
               Reusable responses for common scenarios. Type <kbd className="rounded bg-white/10 px-1 font-mono text-[11px] text-slate-200">/</kbd> in the composer to insert a macro.
-              {!canManageShared && " You have view-only access to shared macros."}
             </p>
           </div>
 

@@ -191,7 +191,7 @@ export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
     permissions: [
       {
         key: "settings:general",
-        label: "Can manage general and security settings",
+        label: "Can manage Workspace settings (General, Brands & Security)",
       },
       {
         key: "settings:teammates",
@@ -199,24 +199,19 @@ export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
       },
       { key: "settings:profile_own", label: "Can edit own profile" },
       {
-        key: "settings:profile_others",
-        label: "Can edit other teammates' profiles",
+        key: "settings:teams",
+        label: "Can manage Team Inboxes & Office hours",
       },
-      { key: "settings:teams", label: "Can manage teams" },
       { key: "settings:status", label: "Can change status" },
-      { key: "settings:messenger", label: "Can manage Messenger settings" },
+      {
+        key: "settings:messenger",
+        label: "Can manage Channels (Web Widget, Facebook, Telegram, Email)",
+      },
       { key: "settings:billing", label: "Can manage Billing settings" },
-      { key: "settings:usage_alerts", label: "Can manage usage alerts" },
-      { key: "settings:hard_limits", label: "Can manage hard limits" },
       {
         key: "settings:delete_workspace",
         label: "Can permanently delete the workspace",
       },
-      {
-        key: "settings:proactive_support",
-        label: "Can manage Proactive Support settings",
-      },
-      { key: "settings:sender_domain", label: "Can edit sender domain" },
     ],
   },
   {
@@ -225,39 +220,18 @@ export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
     icon: "lock",
     controlType: "CHECKBOX_LIST",
     permissions: [
-      { key: "data:workspace", label: "Can manage workspace data" },
+      {
+        key: "data:workspace",
+        label: "Can create, edit and delete CRM data, segments & attributes",
+      },
       {
         key: "data:access_lists",
-        label: "Can access people, companies, and account lists",
+        label: "Can view contacts, companies, segments & tags",
       },
-      { key: "data:profiles", label: "Can access lead and user profile pages" },
-      { key: "data:export", label: "Can export Lead, User, Company data" },
-      {
-        key: "data:import",
-        label: "Can import contacts, companies and tickets",
-      },
+      { key: "data:profiles", label: "Can view custom attribute definitions" },
+      { key: "data:export", label: "Can export contacts to CSV" },
+      { key: "data:import", label: "Can create and import contacts" },
       { key: "data:tags", label: "Can manage tags" },
-      {
-        key: "data:team_details",
-        label: "Can view all teammate and team details",
-      },
-    ],
-  },
-  {
-    key: "apps_integrations",
-    name: "Apps and Integrations",
-    icon: "apps",
-    controlType: "CHECKBOX_LIST",
-    permissions: [
-      { key: "apps:dev_hub", label: "Can access Developer Hub" },
-      {
-        key: "apps:install_delete",
-        label: "Can install, configure and delete apps",
-      },
-      {
-        key: "apps:trigger_connectors",
-        label: "Can trigger data connector actions",
-      },
     ],
   },
   {
@@ -278,6 +252,24 @@ export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
         key: "knowledge:publish_articles",
         label: "Can manage and publish Help Center articles",
         indented: true,
+      },
+      {
+        key: "knowledge:delete_content",
+        label: "Can delete Knowledge content",
+        indented: true,
+      },
+      {
+        key: "knowledge:manage_folders",
+        label: "Can create, move and delete Knowledge folders",
+      },
+      {
+        key: "knowledge:manage_sources",
+        label:
+          "Can manage external Knowledge sources (Website, GitHub, PDF...)",
+      },
+      {
+        key: "knowledge:view_analytics",
+        label: "Can view Knowledge content performance analytics",
       },
       {
         key: "knowledge:saved_views",
@@ -446,7 +438,12 @@ export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
       },
       {
         key: "inbox:manage_rules",
-        label: "Can manage Rules",
+        label: "Can manage Email Auto-reply Rules & Templates",
+        category: "Workload Management",
+      },
+      {
+        key: "inbox:manage_tickets_slas",
+        label: "Can manage Ticket types & SLA policies",
         category: "Workload Management",
       },
       {
@@ -701,7 +698,8 @@ class MembershipService {
     } else if (options) {
       if (options.agentId) params.agentId = options.agentId;
       if (options.query) params.query = options.query;
-      if (options.state && options.state !== "ALL") params.state = options.state;
+      if (options.state && options.state !== "ALL")
+        params.state = options.state;
     }
     const response = await apiClient.get<PendingInvitation[]>(
       `/member/invitation/tenant/${tenantId}/pending`,

@@ -21,6 +21,7 @@ export const PERMISSIONS = {
     workloadManage: "inbox:workload_manage",
     roundRobin: "inbox:round_robin",
     manageRules: "inbox:manage_rules",
+    manageTicketsSlas: "inbox:manage_tickets_slas",
   },
   knowledge: {
     manageContent: "knowledge:manage_content",
@@ -30,6 +31,7 @@ export const PERMISSIONS = {
     manageFolders: "knowledge:manage_folders",
     manageSources: "knowledge:manage_sources",
     viewAnalytics: "knowledge:view_analytics",
+    savedViews: "knowledge:saved_views",
   },
   automation: {
     viewSettings: "automation:view_settings",
@@ -46,6 +48,8 @@ export const PERMISSIONS = {
     tags: "data:tags",
     profiles: "data:profiles",
     workspace: "data:workspace",
+    export: "data:export",
+    import: "data:import",
   },
   settings: {
     general: "settings:general",

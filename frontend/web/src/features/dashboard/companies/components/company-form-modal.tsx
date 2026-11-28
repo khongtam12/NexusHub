@@ -41,27 +41,30 @@ export function CompanyFormModal({ company, isSubmitting, onSubmit, onClose }: C
 
   return (
     <Modal
-      title={company ? "Sửa company" : "Tạo company mới"}
+      title={company ? "Edit company" : "New company"}
       open
       onCancel={onClose}
       onOk={() => form.submit()}
       confirmLoading={isSubmitting}
-      okText={company ? "Lưu thay đổi" : "Tạo"}
-      cancelText="Huỷ"
+      okText={company ? "Save changes" : "Create"}
+      cancelText="Cancel"
+      okButtonProps={{
+        className: "!border-none !bg-orange-600 !font-semibold !text-white hover:!bg-orange-500",
+      }}
       destroyOnHidden
     >
       <Form form={form} layout="vertical" onFinish={handleFinish}>
-        <Form.Item name="name" label="Tên company" rules={[{ required: true, message: "Nhập tên company" }]}>
-          <Input placeholder="VD: Acme Corp" />
+        <Form.Item name="name" label="Company name" rules={[{ required: true, message: "Please enter a company name" }]}>
+          <Input placeholder="e.g. Acme Corp" />
         </Form.Item>
         <Form.Item name="website" label="Website">
           <Input placeholder="https://..." />
         </Form.Item>
         <Form.Item name="industry" label="Company industry">
-          <Input placeholder="VD: Software" />
+          <Input placeholder="e.g. Software" />
         </Form.Item>
         <Form.Item name="size" label="Company size">
-          <InputNumber className="w-full" min={0} placeholder="Số nhân viên" />
+          <InputNumber className="w-full" min={0} placeholder="Number of employees" />
         </Form.Item>
       </Form>
     </Modal>

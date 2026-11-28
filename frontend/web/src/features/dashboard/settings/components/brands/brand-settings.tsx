@@ -8,6 +8,7 @@ import { CrmAntdProvider } from "@/components/providers/antd-provider";
 import { toast } from "@/components/ui/toast";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 import { getChannelMeta } from "@/features/dashboard/inbox/utils/channel-meta";
 import { brandService, type BrandResponse } from "@/services/brand.service";
 import { ApiError } from "@/services/api";
@@ -104,8 +105,8 @@ function BrandSettingsContent() {
   const router = useRouter();
   const tenantId = useActiveWorkspace();
   const plan = useSubscriptionEntitlements();
-  const { isSuperAdmin, userRole } = usePermissions();
-  const canEdit = isSuperAdmin || userRole === "ADMIN";
+  const { can } = usePermissions();
+  const canEdit = can(PERMISSIONS.settings.general);
 
   const [brands, setBrands] = useState<BrandResponse[]>([]);
   const [channels, setChannels] = useState<ChannelResponse[]>([]);

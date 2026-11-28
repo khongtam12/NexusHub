@@ -61,7 +61,8 @@ export function CompanyTable({
       title: "Created",
       dataIndex: "createdAt",
       key: "createdAt",
-      render: (value: string) => new Date(value).toLocaleDateString("vi-VN"),
+      render: (value: string) =>
+        new Date(value).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
     },
     {
       title: "Tags",
@@ -125,7 +126,7 @@ export function CompanyTable({
         showSizeChanger: false,
         onChange: (nextPage) => onPageChange(nextPage - 1),
       }}
-      locale={{ emptyText: "Chưa có company nào" }}
+      locale={{ emptyText: "No companies found" }}
       columns={columns}
       scroll={{ x: "max-content" }}
     />

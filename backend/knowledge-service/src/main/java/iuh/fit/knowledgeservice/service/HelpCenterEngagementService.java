@@ -12,6 +12,7 @@ import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.repository.HelpCenterArticleDailyViewsRepository;
 import iuh.fit.knowledgeservice.repository.HelpCenterArticleFeedbackRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
@@ -46,6 +47,7 @@ public class HelpCenterEngagementService {
     private final HelpCenterViewCounter viewCounter;
     private final Clock clock;
 
+    @Autowired
     public HelpCenterEngagementService(KnowledgeContentRepository contentRepository,
             HelpCenterArticleDailyViewsRepository viewsRepository,
             HelpCenterArticleFeedbackRepository feedbackRepository,

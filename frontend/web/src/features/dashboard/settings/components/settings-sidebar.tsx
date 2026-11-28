@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 import {
   DEFAULT_SETTINGS_TAB,
   SETTINGS_NAV_GROUPS,
@@ -27,7 +28,8 @@ function ComingSoonBadge() {
 export function SettingsSidebar() {
   const searchParams = useSearchParams();
   const activeTab = searchParams.get("tab") || DEFAULT_SETTINGS_TAB;
-  const { canAny, isLoading } = usePermissions();
+  const { can, canAny, isLoading } = usePermissions();
+  const canManageBilling = can(PERMISSIONS.settings.billing);
   const plan = useSubscriptionEntitlements();
 
   // Chỉ hiện tab người dùng mở được (chờ auth khởi tạo thì hiện đủ, giống dashboard sidebar).
@@ -117,6 +119,26 @@ export function SettingsSidebar() {
                     const planLocked = Boolean(
                       requiredFeature && !plan.loading && plan.entitlements && !plan.hasFeature(requiredFeature),
                     );
+                    if (planLocked && !canManageBilling) {
+                      return (
+                        <div
+                          key={item.id}
+                          aria-disabled="true"
+                          title="Not included in your workspace's current plan. Contact a workspace owner to upgrade."
+                          className="relative flex cursor-not-allowed select-none items-center gap-3 rounded-lg px-3 py-2 text-[14px] text-slate-500 opacity-60"
+                        >
+                          {item.icon && (
+                            <span className="text-slate-600">
+                              <SettingsIcon name={item.icon} />
+                            </span>
+                          )}
+                          <span>{item.name}</span>
+                          <span className="ml-auto text-slate-400">
+                            <LockKeyhole className="h-3.5 w-3.5" />
+                          </span>
+                        </div>
+                      );
+                    }
                     return (
                       <Link
                         key={item.id}
