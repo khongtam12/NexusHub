@@ -6,12 +6,12 @@ export const CHANNEL_LABELS: Record<CampaignChannel, string> = {
 };
 
 export const STATUS_LABELS: Record<CampaignStatus, string> = {
-  DRAFT: "Nháp",
-  SCHEDULED: "Đã lên lịch",
-  SENDING: "Đang gửi",
-  SENT: "Đã gửi",
-  CANCELLED: "Đã huỷ",
-  FAILED: "Lỗi",
+  DRAFT: "Draft",
+  SCHEDULED: "Scheduled",
+  SENDING: "Sending",
+  SENT: "Sent",
+  CANCELLED: "Cancelled",
+  FAILED: "Failed",
 };
 
 export const STATUS_COLORS: Record<CampaignStatus, string> = {
@@ -24,11 +24,11 @@ export const STATUS_COLORS: Record<CampaignStatus, string> = {
 };
 
 export const RECIPIENT_STATUS_LABELS: Record<RecipientStatus, string> = {
-  PENDING: "Chờ gửi",
-  DISPATCHED: "Đã đẩy đi",
-  SENT: "Đã gửi",
-  FAILED: "Lỗi",
-  SKIPPED: "Bỏ qua",
+  PENDING: "Pending",
+  DISPATCHED: "Dispatched",
+  SENT: "Sent",
+  FAILED: "Failed",
+  SKIPPED: "Skipped",
 };
 
 export const RECIPIENT_STATUS_COLORS: Record<RecipientStatus, string> = {
@@ -40,22 +40,22 @@ export const RECIPIENT_STATUS_COLORS: Record<RecipientStatus, string> = {
 };
 
 export const SKIP_REASON_LABELS: Record<RecipientSkipReason, string> = {
-  NO_EMAIL: "Không có email",
-  UNSUBSCRIBED: "Đã huỷ đăng ký",
-  DUPLICATE_ADDRESS: "Trùng địa chỉ",
-  NO_TELEGRAM_CHAT: "Chưa nhắn bot này",
-  MULTIPLE_TELEGRAM_IDENTITIES: "Nhiều tài khoản Telegram",
+  NO_EMAIL: "No email",
+  UNSUBSCRIBED: "Unsubscribed",
+  DUPLICATE_ADDRESS: "Duplicate address",
+  NO_TELEGRAM_CHAT: "No Telegram chat with this bot",
+  MULTIPLE_TELEGRAM_IDENTITIES: "Multiple Telegram identities",
 };
 
 export const CAMPAIGN_VARIABLES = [
-  { token: "{{contact.name}}", label: "Tên" },
+  { token: "{{contact.name}}", label: "Name" },
   { token: "{{contact.email}}", label: "Email" },
-  { token: "{{contact.company}}", label: "Công ty" },
+  { token: "{{contact.company}}", label: "Company" },
 ];
 
 export function formatDateTime(value?: string | null) {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("vi-VN", { hour12: false });
+  return date.toLocaleString("en-US", { hour12: false });
 }

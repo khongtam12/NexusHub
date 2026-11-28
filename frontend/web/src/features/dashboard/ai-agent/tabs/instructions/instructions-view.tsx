@@ -5,6 +5,8 @@ import { MessageSquareText } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/ui/avatar";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 import { ApiError } from "@/services/api";
 import { membershipService, type Teammate } from "@/services/membership.service";
 import { finAiTestLabService, type PromptReleaseEvidence, type PromptValidation, type PromptVersion } from "@/services/fin-ai-test-lab.service";
@@ -28,6 +30,8 @@ const snapshot = (persona: string, instructions: string, note: string): EditorSn
 
 export function InstructionsView({ onOpenTestLab, onDirtyChange }: InstructionsViewProps) {
   const tenantId = useActiveWorkspace();
+  const { can } = usePermissions();
+  const canReleaseAgent = can(PERMISSIONS.automation.releaseAgent);
   const [versions, setVersions] = useState<PromptVersion[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [persona, setPersona] = useState(DEFAULT_PERSONA);
@@ -202,12 +206,14 @@ export function InstructionsView({ onOpenTestLab, onDirtyChange }: InstructionsV
     afterDiscardConfirmation(() => { void executeRollback(version); });
   };
 
-  const canPublish = Boolean(selected?.status === "DRAFT" && !isDirty && currentValidation?.valid);
-  const publishBlockedReason = isDirty
-    ? "Save these instruction changes before publishing."
-    : !currentValidation?.valid
-      ? "Fix the instruction checks shown above before continuing."
-      : undefined;
+  const canPublish = Boolean(canReleaseAgent && selected?.status === "DRAFT" && !isDirty && currentValidation?.valid);
+  const publishBlockedReason = !canReleaseAgent
+    ? "Requires permission to release Fin AI."
+    : isDirty
+      ? "Save these instruction changes before publishing."
+      : !currentValidation?.valid
+        ? "Fix the instruction checks shown above before continuing."
+        : undefined;
   const actorFor = (version: PromptVersion) => actors[(version.status === "PUBLISHED" ? version.published_by : version.updated_by) || version.created_by];
   const combined = (p: string, i: string) => `Communication style\n${p}\n\nCustomer response guidance\n${i}`;
 
@@ -221,7 +227,7 @@ export function InstructionsView({ onOpenTestLab, onDirtyChange }: InstructionsV
         <PersonaStudio persona={persona} editable={editable} onChangePersona={setPersona} />
         <InstructionsEditor instructions={instructions} note={note} editable={editable} saving={saving} publishing={publishing} isDraft={selected?.status === "DRAFT"} dirty={isDirty} canPublish={canPublish} publishBlockedReason={publishBlockedReason} onChangeInstructions={setInstructions} onChangeNote={setNote} onSave={() => void save()} onTest={openTest} onPublish={() => setPublishConfirmationOpen(true)} />
       </div>
-      <VersionHistorySidebar title="Change history" versions={versions} selectedId={selectedId} loading={loading} rollingBackId={rollingBackId} onSelect={selectVersion} onRollback={handleRollback} renderSubtitle={(version) => <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#B5BBC5]">{version.note || "No change note was added."}</p>} renderExtraMeta={(version) => {
+      <VersionHistorySidebar title="Change history" versions={versions} selectedId={selectedId} loading={loading} rollingBackId={rollingBackId} onSelect={selectVersion} onRollback={canReleaseAgent ? handleRollback : undefined} renderSubtitle={(version) => <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#B5BBC5]">{version.note || "No change note was added."}</p>} renderExtraMeta={(version) => {
         const actor = actorFor(version);
         const actorId = (version.status === "PUBLISHED" ? version.published_by : version.updated_by) || version.created_by;
         return <span className="flex min-w-0 items-center gap-1.5"><Avatar src={actor?.avatarUrl} name={actor?.name ?? actorId} seed={actorId} size={20} /><span className="max-w-24 truncate text-[#8B93A1]">{actor?.name ?? actorId?.slice(0, 8) ?? "Unknown"}</span></span>;

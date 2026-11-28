@@ -230,13 +230,14 @@ export function DashboardSidebar() {
 
   const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) || workspaces[0] || { id: "", name: "Select workspace..." };
 
-  // Ẩn mục điều hướng mà role hiện tại không được vào (chờ auth khởi tạo thì hiện đủ)
+  // Ẩn mục điều hướng mà role hiện tại không được vào; khi auth chưa khởi tạo chỉ hiện Home để không lóe tab bị chặn
   const authInitialized = useAuthStore((state) => state.initialized);
   const { can, canAccessRoute } = usePermissions();
   const canManageBilling = can(PERMISSIONS.settings.billing);
   const plan = useSubscriptionEntitlements();
   const setup = useSetupChecklist();
-  const canSee = (href: string) => !authInitialized || canAccessRoute(href);
+  const canSee = (href: string) =>
+    authInitialized ? canAccessRoute(href) : href === "/dashboard";
   const isPlanLocked = (href: string) => {
     const req = planFeatureForRoute(href);
     return Boolean(req && !plan.loading && plan.entitlements && !plan.hasFeature(req));

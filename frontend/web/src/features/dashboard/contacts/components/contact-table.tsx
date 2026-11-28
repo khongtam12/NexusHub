@@ -58,12 +58,15 @@ export function ContactTable({
     {
       title: "Name",
       key: "name",
-      render: (_, record) => (
-        <div className="flex items-center gap-3">
-          <Avatar seed={record.id} name={record.name} src={record.avatarUrl} size={36} />
-          <span className="text-sm font-semibold text-white">{record.name || "Unnamed contact"}</span>
-        </div>
-      ),
+      render: (_, record) => {
+        const displayName = record.name?.trim() || record.email?.trim() || record.phone?.trim() || "Unnamed contact";
+        return (
+          <div className="flex items-center gap-3">
+            <Avatar seed={record.id} name={displayName} src={record.avatarUrl} size={36} />
+            <span className="text-sm font-semibold text-white">{displayName}</span>
+          </div>
+        );
+      },
     },
     { title: "Email", dataIndex: "email", key: "email", render: (value?: string) => value || "-" },
     { title: "Phone", dataIndex: "phone", key: "phone", render: (value?: string) => value || "-" },

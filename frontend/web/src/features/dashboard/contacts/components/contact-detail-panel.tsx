@@ -142,25 +142,29 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
         size={440}
         styles={{ body: { padding: 0 }, header: { background: "#0e0f15" } }}
         title={
-          isLoading || !contact ? null : (
-            <div className="flex items-center gap-3 min-w-0 max-w-[340px]">
-              <Avatar seed={contact.id} name={contact.name} src={contact.avatarUrl} size={40} className="shrink-0" />
-              <div className="min-w-0 flex-1">
-                <div className="text-base font-bold text-white truncate" title={contact.name || "Unnamed contact"}>
-                  {contact.name || "Unnamed contact"}
-                </div>
-                {contact.email && (
-                  <div className="text-xs text-slate-400 truncate" title={contact.email}>
-                    &lt;{contact.email}&gt;
+          isLoading || !contact ? null : (() => {
+            const displayName =
+              contact.name?.trim() || contact.email?.trim() || contact.phone?.trim() || "Unnamed contact";
+            return (
+              <div className="flex items-center gap-3 min-w-0 max-w-[340px]">
+                <Avatar seed={contact.id} name={displayName} src={contact.avatarUrl} size={40} className="shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-base font-bold text-white truncate" title={displayName}>
+                    {displayName}
                   </div>
-                )}
-                <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                  <ContactTypeBadge type={contact.type} />
-                  <ContactStatusBadge status={contact.status} />
+                  {contact.email && displayName !== contact.email.trim() && (
+                    <div className="text-xs text-slate-400 truncate" title={contact.email}>
+                      &lt;{contact.email}&gt;
+                    </div>
+                  )}
+                  <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                    <ContactTypeBadge type={contact.type} />
+                    <ContactStatusBadge status={contact.status} />
+                  </div>
                 </div>
               </div>
-            </div>
-          )
+            );
+          })()
         }
       >
         {isLoading || !contact ? (

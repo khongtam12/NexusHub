@@ -11,11 +11,9 @@ export const PLAN_FEATURES = {
   balancedAssignment: "BALANCED_ASSIGNMENT",
   officeHours: "OFFICE_HOURS",
   assignmentLimits: "ASSIGNMENT_LIMITS",
-  workflowsPrivateHelpCenter: "WORKFLOWS_PRIVATE_HC",
   skillBasedRouting: "SKILL_BASED_ROUTING",
   slaPolicies: "SLA_POLICIES",
   multibrand: "MULTIBRAND",
-  ssoHipaa: "SSO_HIPAA",
 } as const;
 
 export type PlanFeatureKey = (typeof PLAN_FEATURES)[keyof typeof PLAN_FEATURES];
@@ -33,11 +31,9 @@ export const PLAN_FEATURE_LABELS: Record<string, string> = {
   BALANCED_ASSIGNMENT: "Balanced workload assignment",
   OFFICE_HOURS: "Office hours",
   ASSIGNMENT_LIMITS: "Assignment limits",
-  WORKFLOWS_PRIVATE_HC: "Workflows and private Help Center",
   SKILL_BASED_ROUTING: "Skill-based routing",
   SLA_POLICIES: "SLA policies",
   MULTIBRAND: "Multiple brands",
-  SSO_HIPAA: "SSO and compliance controls",
   MAX_AGENTS: "Active teammates",
   MAX_CHANNELS: "Connected channels",
   MAX_TEAM_INBOXES: "Team inboxes",
@@ -125,11 +121,6 @@ export const PLAN_FEATURE_MODULES: PlanFeatureModuleGroup[] = [
         label: "Public Help Center",
         hint: "Self-service help portal accessible to customers",
       },
-      {
-        key: PLAN_FEATURES.workflowsPrivateHelpCenter,
-        label: "Workflows & private Help Center",
-        hint: "Internal-only documentation and automated support flows",
-      },
     ],
   },
   {
@@ -172,18 +163,13 @@ export const PLAN_FEATURE_MODULES: PlanFeatureModuleGroup[] = [
   },
   {
     id: "governance-security",
-    title: "Workspace Administration & Security",
-    description: "Advanced brand management and compliance settings.",
+    title: "Workspace Administration",
+    description: "Advanced brand management for multi-brand teams.",
     items: [
       {
         key: PLAN_FEATURES.multibrand,
         label: "Multiple brands",
         hint: "Run separate brand identities and widgets in one workspace",
-      },
-      {
-        key: PLAN_FEATURES.ssoHipaa,
-        label: "SSO & compliance controls",
-        hint: "Enterprise Single Sign-On and security governance",
       },
     ],
   },
@@ -206,10 +192,10 @@ export const PLAN_TIER_CONFIGS: Record<string, PlanTierConfig> = {
     inheritedFrom: "Essential",
     curatedFeatures: [
       { key: "OUTBOUND", label: "Outbound messaging campaigns", isHighlight: true },
-      { key: "SLA_POLICIES", label: "SLA policies & target tracking", isHighlight: true },
+      { key: "REPORTING", label: "Full analytics & CSV exports", isHighlight: true },
       { key: "ROUND_ROBIN_ASSIGNMENT", label: "Round-robin & balanced workload assignment" },
       { key: "OFFICE_HOURS", label: "Custom office hours & away rules" },
-      { key: "WORKFLOWS_PRIVATE_HC", label: "Workflows & private internal Help Center" },
+      { key: "ASSIGNMENT_LIMITS", label: "Assignment limits & 10 team inboxes" },
     ],
   },
   EXPERT: {
@@ -217,8 +203,8 @@ export const PLAN_TIER_CONFIGS: Record<string, PlanTierConfig> = {
     inheritedFrom: "Advanced",
     curatedFeatures: [
       { key: "SKILL_BASED_ROUTING", label: "Skill-based conversation routing", isHighlight: true },
+      { key: "SLA_POLICIES", label: "SLA policies & target tracking", isHighlight: true },
       { key: "MULTIBRAND", label: "Unlimited brands & dedicated portals", isHighlight: true },
-      { key: "SSO_HIPAA", label: "Enterprise SSO & compliance controls", isHighlight: true },
       { key: "MULTIPLE_TEAM_INBOXES", label: "Unlimited team inboxes & 100 teammates" },
       { key: "MAX_KB_SIZE_MB", label: "10 GB Knowledge base storage" },
     ],

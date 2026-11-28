@@ -303,6 +303,7 @@ export function CreateRoleModal({
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
+                  maxLength={100}
                   placeholder="e.g. Senior Support Agent"
                   className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
                   required
@@ -317,6 +318,7 @@ export function CreateRoleModal({
                   type="text"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
+                  maxLength={300}
                   placeholder="Brief description of duties & responsibilities..."
                   className="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-orange-500 focus:outline-none"
                 />

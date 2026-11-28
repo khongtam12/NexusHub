@@ -32,8 +32,8 @@ export function SettingsSidebar() {
   const canManageBilling = can(PERMISSIONS.settings.billing);
   const plan = useSubscriptionEntitlements();
 
-  // Chỉ hiện tab người dùng mở được (chờ auth khởi tạo thì hiện đủ, giống dashboard sidebar).
-  const groups: SettingsNavGroup[] = isLoading ? SETTINGS_NAV_GROUPS : visibleSettingsNav(canAny);
+  // Chỉ hiện tab người dùng mở được; lúc đang tải quyền hiển thị skeleton để không lóe tab bị chặn / coming soon.
+  const groups: SettingsNavGroup[] = isLoading ? [] : visibleSettingsNav(canAny);
 
   // Accordion: mở sẵn nhóm Workspace và nhóm chứa tab đang chọn.
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => {
@@ -71,7 +71,17 @@ export function SettingsSidebar() {
           Home
         </Link>
 
-        {groups.map((group) => {
+        {isLoading ? (
+          <div className="space-y-2 px-2 pt-2" aria-busy="true" aria-label="Loading settings menu">
+            {Array.from({ length: 6 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="h-9 w-full animate-pulse rounded-xl bg-white/[0.04]"
+              />
+            ))}
+          </div>
+        ) : (
+          groups.map((group) => {
           const hasItems = !!group.items;
           const isOpen = openGroups[group.name];
 
@@ -169,7 +179,8 @@ export function SettingsSidebar() {
               )}
             </div>
           );
-        })}
+        })
+        )}
       </div>
 
       {setup.visible && setup.ready && !setup.allDone && (

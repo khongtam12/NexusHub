@@ -63,12 +63,8 @@ export const PERMISSIONS = {
   },
   outbound: {
     bulkMessage: "outbound:bulk_message",
-    publishNews: "outbound:publish_news",
     sendEmails: "outbound:send_emails",
     exportData: "outbound:export_data",
-    tours: "outbound:tours",
-    surveysLive: "outbound:surveys_live",
-    surveysData: "outbound:surveys_data",
   },
 } as const;
 

@@ -54,17 +54,24 @@ export function CompanyFormModal({ company, isSubmitting, onSubmit, onClose }: C
       destroyOnHidden
     >
       <Form form={form} layout="vertical" onFinish={handleFinish}>
-        <Form.Item name="name" label="Company name" rules={[{ required: true, message: "Please enter a company name" }]}>
-          <Input placeholder="e.g. Acme Corp" />
+        <Form.Item
+          name="name"
+          label="Company name"
+          rules={[
+            { required: true, whitespace: true, message: "Please enter a company name" },
+            { max: 150, message: "Company name must be at most 150 characters" },
+          ]}
+        >
+          <Input placeholder="e.g. Acme Corp" maxLength={150} />
         </Form.Item>
-        <Form.Item name="website" label="Website">
+        <Form.Item name="website" label="Website" rules={[{ type: "url", message: "Please enter a valid URL (e.g. https://...)" }]}>
           <Input placeholder="https://..." />
         </Form.Item>
-        <Form.Item name="industry" label="Company industry">
-          <Input placeholder="e.g. Software" />
+        <Form.Item name="industry" label="Company industry" rules={[{ max: 100, message: "Industry must be at most 100 characters" }]}>
+          <Input placeholder="e.g. Software" maxLength={100} />
         </Form.Item>
         <Form.Item name="size" label="Company size">
-          <InputNumber className="w-full" min={0} placeholder="Number of employees" />
+          <InputNumber className="w-full" min={1} precision={0} placeholder="Number of employees" />
         </Form.Item>
       </Form>
     </Modal>
