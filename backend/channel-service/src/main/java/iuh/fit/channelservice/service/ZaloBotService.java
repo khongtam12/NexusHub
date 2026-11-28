@@ -188,8 +188,14 @@ public class ZaloBotService {
         return firstMessageId;
     }
 
+    public static boolean fitsCaption(String text, List<MessageAttachmentEvent> attachments) {
+        return text != null && !text.isBlank() && text.length() <= MAX_TEXT_LENGTH
+                && attachments != null && attachments.size() == 1;
+    }
+
     public String sendOutboundAttachments(TenantChannel channel, String chatId,
-            List<MessageAttachmentEvent> attachments, int alreadySentAttachments, IntConsumer onAttachmentSent) {
+            List<MessageAttachmentEvent> attachments, String caption, int alreadySentAttachments,
+            IntConsumer onAttachmentSent) {
         if (attachments == null || attachments.isEmpty()) {
             return null;
         }
@@ -204,7 +210,8 @@ public class ZaloBotService {
             MediaContent content = mediaStorage.fetchForUpload(fileUrl);
             String mimeType = normalizedMimeType(attachment.getMimeType(), content.contentType());
             String fileName = fileNameFor(attachment.getFileName(), mimeType);
-            ZaloBotSentMessage sent = sendAttachment(botToken, chatId, content.bytes(), fileName, mimeType);
+            ZaloBotSentMessage sent = sendAttachment(botToken, chatId, content.bytes(), fileName, mimeType,
+                    i == 0 ? caption : null);
             if (firstMessageId == null && sent != null) {
                 firstMessageId = sent.getMessageId();
             }
@@ -218,9 +225,9 @@ public class ZaloBotService {
     }
 
     private ZaloBotSentMessage sendAttachment(String botToken, String chatId, byte[] bytes, String fileName,
-            String mimeType) {
+            String mimeType, String caption) {
         if (PHOTO_MIME_TYPES.contains(mimeType) && bytes.length <= MAX_PHOTO_BYTES) {
-            return zaloBotApiClient.sendPhoto(botToken, chatId, bytes, fileName, mimeType);
+            return zaloBotApiClient.sendPhoto(botToken, chatId, bytes, fileName, mimeType, caption);
         }
         if (bytes.length > MAX_FILE_BYTES) {
             throw new MediaTransferException("Tệp " + fileName + " vượt quá 50MB, Zalo không nhận", 400);
@@ -228,7 +235,7 @@ public class ZaloBotService {
         if (!FILE_EXTENSIONS.contains(extensionOf(fileName))) {
             throw new MediaTransferException("Zalo không hỗ trợ gửi tệp định dạng này: " + fileName, 400);
         }
-        return zaloBotApiClient.sendFile(botToken, chatId, bytes, fileName, mimeType);
+        return zaloBotApiClient.sendFile(botToken, chatId, bytes, fileName, mimeType, caption);
     }
 
     static String fileNameFor(String declared, String mimeType) {

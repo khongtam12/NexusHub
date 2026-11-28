@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -425,6 +426,59 @@ class OutboundMessageListenerTest {
         order.verify(telegramService).sendOutboundAttachments(kenhDich(), eq("555"), any(), eq(0), any());
         verify(messageClient).updateChannelMessageId("m1",
                 Map.of("channel_message_id", "telegram:" + CHANNEL_ID + ":555:100"));
+    }
+
+    @Test
+    void kenhHoTroCaption_thiGopChuVaoTepThanhMotTin() {
+        stubTelegramConversation();
+        when(deliveryTracker.claimOutbound(anyString(), any())).thenReturn(true);
+        when(knowledgeMediaService.outboundAttachments(any())).thenReturn(List.of());
+        java.util.List<String> captions = new java.util.ArrayList<>();
+        ChatChannelSender captionSender = new ChatChannelSender() {
+            @Override
+            public ChannelType type() {
+                return ChannelType.TELEGRAM;
+            }
+
+            @Override
+            public String displayName() {
+                return "Caption";
+            }
+
+            @Override
+            public String sendText(TenantChannel channel, String recipientExternalId, String text,
+                    int alreadySentParts, java.util.function.IntConsumer onPartSent) {
+                throw new AssertionError("Không được gửi chữ thành tin riêng");
+            }
+
+            @Override
+            public boolean supportsAttachments() {
+                return true;
+            }
+
+            @Override
+            public boolean supportsCaption(String text, List<iuh.fit.channelservice.dto.event.MessageAttachmentEvent> attachments) {
+                return true;
+            }
+
+            @Override
+            public String sendAttachmentsWithCaption(TenantChannel channel, String recipientExternalId,
+                    List<iuh.fit.channelservice.dto.event.MessageAttachmentEvent> attachments, String caption,
+                    int alreadySentAttachments, java.util.function.IntConsumer onAttachmentSent) {
+                captions.add(caption);
+                return "z-1";
+            }
+        };
+        OutboundMessageListener listener = new OutboundMessageListener(objectMapper, conversationClient,
+                contactClient, tenantChannelRepository, bindingRepository,
+                new ChatChannelSenders(List.of(captionSender)), deliveryTracker, statusNotifier, messageClient,
+                facebookService, new ReactionSyncService(messageClient), knowledgeMediaService,
+                campaignDeliveryReporter);
+
+        listener.onMessage(eventWithAttachmentList("Gửi bạn hợp đồng"));
+
+        assertThat(captions).containsExactly("Gửi bạn hợp đồng");
+        verify(deliveryTracker).markSent(eq("m1"), any(), eq("555"));
     }
 
     @Test

@@ -96,20 +96,34 @@ public class ZaloBotApiClient {
     }
 
     public ZaloBotSentMessage sendPhoto(String botToken, String chatId, byte[] bytes, String fileName,
-            String mimeType) {
+            String mimeType, String caption) {
         MultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
         parts.add("chat_id", chatId);
+        addCaption(parts, caption);
         parts.add("photo", filePart("photo", bytes, fileName, mimeType));
         return upload(botToken, "sendPhoto", parts);
     }
 
     public ZaloBotSentMessage sendFile(String botToken, String chatId, byte[] bytes, String fileName,
-            String mimeType) {
+            String mimeType, String caption) {
         MultiValueMap<String, Object> parts = new LinkedMultiValueMap<>();
         parts.add("chat_id", chatId);
         parts.add("file_name", fileName);
+        addCaption(parts, caption);
         parts.add("file", filePart("file", bytes, fileName, mimeType));
         return upload(botToken, "sendFile", parts);
+    }
+
+    private static void addCaption(MultiValueMap<String, Object> parts, String caption) {
+        if (caption != null && !caption.isBlank()) {
+            parts.add("caption", textPart(caption));
+        }
+    }
+
+    private static HttpEntity<String> textPart(String value) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(new MediaType("text", "plain", java.nio.charset.StandardCharsets.UTF_8));
+        return new HttpEntity<>(value, headers);
     }
 
     private ZaloBotSentMessage upload(String botToken, String method, MultiValueMap<String, Object> parts) {

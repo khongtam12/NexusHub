@@ -272,6 +272,13 @@ public class OutboundMessageListener {
 
         String platformMessageId = null;
         String replyToPlatformMessageId = resolveReplyToPlatformMessageId(event, channel, sender);
+        if (shouldSendText && hasAttachments && sender.supportsCaption(event.getContent(), event.getAttachments())) {
+            platformMessageId = sender.sendAttachmentsWithCaption(channel, recipientId, event.getAttachments(),
+                    event.getContent(), deliveryTracker.sentParts(messageId),
+                    sentAttachments -> deliveryTracker.markPartSent(messageId, sentAttachments));
+            shouldSendText = false;
+            hasAttachments = false;
+        }
         if (shouldSendText) {
             platformMessageId = sender.sendText(channel, recipientId, event.getContent(),
                     deliveryTracker.sentParts(messageId),

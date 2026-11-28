@@ -33,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -159,10 +160,32 @@ class ZaloBotServiceTest {
 
         service.sendOutboundAttachments(channel(true), "u-1", List.of(
                 MessageAttachmentEvent.builder().fileUrl("https://s3/a").fileName("anh.png").build(),
-                MessageAttachmentEvent.builder().fileUrl("https://s3/b").fileName("bao-cao").build()), 0, null);
+                MessageAttachmentEvent.builder().fileUrl("https://s3/b").fileName("bao-cao").build()), null, 0, null);
 
-        verify(apiClient).sendPhoto(eq(TOKEN), eq("u-1"), any(), eq("anh.png"), eq("image/png"));
-        verify(apiClient).sendFile(eq(TOKEN), eq("u-1"), any(), eq("bao-cao.pdf"), eq("application/pdf"));
+        verify(apiClient).sendPhoto(eq(TOKEN), eq("u-1"), any(), eq("anh.png"), eq("image/png"), isNull());
+        verify(apiClient).sendFile(eq(TOKEN), eq("u-1"), any(), eq("bao-cao.pdf"), eq("application/pdf"), isNull());
+    }
+
+    @Test
+    void captionGoesOnlyWithFirstAttachment() {
+        when(mediaStorage.fetchForUpload("https://s3/a")).thenReturn(new MediaContent(new byte[10], "image/png"));
+
+        service.sendOutboundAttachments(channel(true), "u-1", List.of(
+                MessageAttachmentEvent.builder().fileUrl("https://s3/a").fileName("anh.png").build()),
+                "Ảnh sản phẩm bạn hỏi", 0, null);
+
+        verify(apiClient).sendPhoto(eq(TOKEN), eq("u-1"), any(), eq("anh.png"), eq("image/png"),
+                eq("Ảnh sản phẩm bạn hỏi"));
+    }
+
+    @Test
+    void captionFitsOnlyShortTextWithSingleAttachment() {
+        MessageAttachmentEvent one = MessageAttachmentEvent.builder().fileUrl("https://s3/a").build();
+
+        assertThat(ZaloBotService.fitsCaption("Xin chào", List.of(one))).isTrue();
+        assertThat(ZaloBotService.fitsCaption("Xin chào", List.of(one, one))).isFalse();
+        assertThat(ZaloBotService.fitsCaption("x".repeat(2001), List.of(one))).isFalse();
+        assertThat(ZaloBotService.fitsCaption("  ", List.of(one))).isFalse();
     }
 
     @Test
@@ -171,9 +194,9 @@ class ZaloBotServiceTest {
                 .thenReturn(new MediaContent(new byte[10], "application/x-msdownload"));
 
         assertThatThrownBy(() -> service.sendOutboundAttachments(channel(true), "u-1", List.of(
-                MessageAttachmentEvent.builder().fileUrl("https://s3/c").fileName("setup.exe").build()), 0, null))
+                MessageAttachmentEvent.builder().fileUrl("https://s3/c").fileName("setup.exe").build()), null, 0, null))
                 .isInstanceOf(MediaTransferException.class);
-        verify(apiClient, never()).sendFile(anyString(), anyString(), any(), anyString(), anyString());
+        verify(apiClient, never()).sendFile(anyString(), anyString(), any(), anyString(), anyString(), any());
     }
 
     @Test

@@ -46,7 +46,20 @@ public class ZaloBotChatSender implements ChatChannelSender {
     @Override
     public String sendAttachments(TenantChannel channel, String recipientExternalId,
             List<MessageAttachmentEvent> attachments, int alreadySentAttachments, IntConsumer onAttachmentSent) {
-        return zaloBotService.sendOutboundAttachments(channel, recipientExternalId, attachments,
+        return zaloBotService.sendOutboundAttachments(channel, recipientExternalId, attachments, null,
+                alreadySentAttachments, onAttachmentSent);
+    }
+
+    @Override
+    public boolean supportsCaption(String text, List<MessageAttachmentEvent> attachments) {
+        return ZaloBotService.fitsCaption(text, attachments);
+    }
+
+    @Override
+    public String sendAttachmentsWithCaption(TenantChannel channel, String recipientExternalId,
+            List<MessageAttachmentEvent> attachments, String caption, int alreadySentAttachments,
+            IntConsumer onAttachmentSent) {
+        return zaloBotService.sendOutboundAttachments(channel, recipientExternalId, attachments, caption,
                 alreadySentAttachments, onAttachmentSent);
     }
 }
