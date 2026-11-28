@@ -16,6 +16,7 @@ import iuh.fit.conversationservice.outbound.model.CampaignChannel;
 import iuh.fit.conversationservice.outbound.model.CampaignStatus;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaign;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaignRecipient;
+import iuh.fit.conversationservice.outbound.model.RecipientFailureReason;
 import iuh.fit.conversationservice.outbound.model.RecipientStatus;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRecipientRepository;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRepository;
@@ -300,6 +301,13 @@ public class OutboundCampaignService {
                 .build();
     }
 
+    static RecipientFailureReason publicFailureReason(OutboundCampaignRecipient recipient) {
+        if (recipient.getStatus() != RecipientStatus.FAILED) {
+            return null;
+        }
+        return recipient.getFailureReason() != null ? recipient.getFailureReason() : RecipientFailureReason.DELIVERY_FAILED;
+    }
+
     private static CampaignRecipientResponse toRecipientResponse(OutboundCampaignRecipient recipient) {
         return CampaignRecipientResponse.builder()
                 .id(recipient.getId())
@@ -308,7 +316,7 @@ public class OutboundCampaignService {
                 .address(recipient.getAddress())
                 .status(recipient.getStatus())
                 .skipReason(recipient.getSkipReason())
-                .error(RecipientPublicError.message(recipient.getError()))
+                .failureReason(publicFailureReason(recipient))
                 .conversationId(recipient.getConversationId())
                 .dispatchedAt(recipient.getDispatchedAt())
                 .sentAt(recipient.getSentAt())

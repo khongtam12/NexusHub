@@ -3,6 +3,7 @@ package iuh.fit.conversationservice.listener;
 import iuh.fit.conversationservice.config.RabbitMQConfig;
 import iuh.fit.conversationservice.dto.event.CampaignDeliveryFailedEvent;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaign;
+import iuh.fit.conversationservice.outbound.model.RecipientFailureReason;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRecipientRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,9 +26,11 @@ public class CampaignDeliveryFailedListener {
         }
         OutboundCampaign.campaignIdFromSender(event.getSenderId()).ifPresent(campaignId -> {
             int updated = recipientRepository.markDeliveryFailed(
-                    event.getConversationId(), campaignId, errorOf(event.getReason()));
-            log.warn("[CAMPAIGN_DELIVERY_FAILED] campaignId={} conversationId={} messageId={} updated={} reason={}",
-                    campaignId, event.getConversationId(), event.getMessageId(), updated, event.getReason());
+                    event.getConversationId(), campaignId, errorOf(event.getReason()),
+                    RecipientFailureReason.fromCode(event.getReasonCode()));
+            log.warn("[CAMPAIGN_DELIVERY_FAILED] campaignId={} conversationId={} messageId={} updated={} code={} reason={}",
+                    campaignId, event.getConversationId(), event.getMessageId(), updated, event.getReasonCode(),
+                    event.getReason());
         });
     }
 

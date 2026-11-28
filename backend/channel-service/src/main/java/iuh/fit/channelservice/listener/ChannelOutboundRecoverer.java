@@ -2,6 +2,7 @@ package iuh.fit.channelservice.listener;
 
 import iuh.fit.channelservice.client.MessageStatusNotifier;
 import iuh.fit.channelservice.outbound.CampaignDeliveryReporter;
+import iuh.fit.channelservice.outbound.CampaignFailureCode;
 import iuh.fit.channelservice.dto.event.MessageCreatedEvent;
 import iuh.fit.channelservice.service.ChannelDeliveryTracker;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +30,7 @@ public class ChannelOutboundRecoverer extends RejectAndDontRequeueRecoverer {
             log.error("Hết lượt thử gửi tin nhắn {} ra Telegram, chuyển sang dead-letter queue: {}",
                     messageId, cause.getMessage());
             statusNotifier.failed(messageId);
-            campaignDeliveryReporter.failed(event, cause.getMessage());
+            campaignDeliveryReporter.failed(event, CampaignFailureCode.DELIVERY_FAILED, cause.getMessage());
         } else {
             log.error("Hết lượt thử xử lý sự kiện tin nhắn {}, chuyển sang dead-letter queue: {}",
                     messageId, cause.getMessage());

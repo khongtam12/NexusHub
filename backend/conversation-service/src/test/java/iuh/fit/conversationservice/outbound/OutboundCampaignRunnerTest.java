@@ -8,6 +8,7 @@ import iuh.fit.conversationservice.outbound.model.CampaignChannel;
 import iuh.fit.conversationservice.outbound.model.CampaignStatus;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaign;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaignRecipient;
+import iuh.fit.conversationservice.outbound.model.RecipientFailureReason;
 import iuh.fit.conversationservice.outbound.model.RecipientSkipReason;
 import iuh.fit.conversationservice.outbound.model.RecipientStatus;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRecipientRepository;
@@ -16,6 +17,7 @@ import iuh.fit.conversationservice.outbound.service.CampaignAudienceResolver;
 import iuh.fit.conversationservice.outbound.service.CampaignChannelDispatcher;
 import iuh.fit.conversationservice.outbound.service.CampaignSenderValidator;
 import iuh.fit.conversationservice.outbound.service.DeliveryOutcome;
+import iuh.fit.conversationservice.outbound.service.EmptyCampaignContentException;
 import iuh.fit.conversationservice.outbound.service.OutboundCampaignRunner;
 import iuh.fit.conversationservice.outbound.service.PreparedDelivery;
 import iuh.fit.conversationservice.repository.ConversationRepository;
@@ -151,7 +153,7 @@ class OutboundCampaignRunnerTest {
         runner.processTick("camp-1");
 
         verify(recipientRepository, never()).markSentIfDispatched(anyString(), any());
-        verify(recipientRepository, never()).markFailedIfDispatched(anyString(), anyString());
+        verify(recipientRepository, never()).markFailedIfDispatched(anyString(), anyString(), any());
         verify(conversationRepository, never()).delete(any());
     }
 
@@ -165,7 +167,7 @@ class OutboundCampaignRunnerTest {
         runner.processTick("camp-1");
 
         verify(recipientRepository, never()).markSentIfDispatched(anyString(), any());
-        verify(recipientRepository, never()).markFailedIfDispatched(anyString(), anyString());
+        verify(recipientRepository, never()).markFailedIfDispatched(anyString(), anyString(), any());
         assertThat(first.getStatus()).isEqualTo(RecipientStatus.PENDING);
     }
 
@@ -174,7 +176,7 @@ class OutboundCampaignRunnerTest {
         readyToSend("r-1");
         OutboundCampaignRecipient first = pending("r-1");
         prepares(first, "conv-1", true, DeliveryOutcome.REJECTED);
-        when(recipientRepository.markFailedIfDispatched("r-1", "DELIVERY_FAILED")).thenReturn(1);
+        when(recipientRepository.markFailedIfDispatched("r-1", "DELIVERY_FAILED", RecipientFailureReason.DELIVERY_FAILED)).thenReturn(1);
         Conversation created = Conversation.builder().id("conv-1").status(ConversationStatus.RESOLVED)
                 .outboundCampaignId("camp-1").build();
         when(conversationRepository.findById("conv-1")).thenReturn(Optional.of(created));
@@ -190,7 +192,7 @@ class OutboundCampaignRunnerTest {
         readyToSend("r-1");
         OutboundCampaignRecipient first = pending("r-1");
         prepares(first, "conv-open", false, DeliveryOutcome.REJECTED);
-        when(recipientRepository.markFailedIfDispatched("r-1", "DELIVERY_FAILED")).thenReturn(1);
+        when(recipientRepository.markFailedIfDispatched("r-1", "DELIVERY_FAILED", RecipientFailureReason.DELIVERY_FAILED)).thenReturn(1);
 
         runner.processTick("camp-1");
 
@@ -203,7 +205,7 @@ class OutboundCampaignRunnerTest {
         readyToSend("r-1");
         OutboundCampaignRecipient first = pending("r-1");
         prepares(first, "conv-1", true, DeliveryOutcome.REJECTED);
-        when(recipientRepository.markFailedIfDispatched("r-1", "DELIVERY_FAILED")).thenReturn(1);
+        when(recipientRepository.markFailedIfDispatched("r-1", "DELIVERY_FAILED", RecipientFailureReason.DELIVERY_FAILED)).thenReturn(1);
         when(conversationRepository.findById("conv-1")).thenReturn(Optional.of(Conversation.builder().id("conv-1")
                 .status(ConversationStatus.PENDING_AGENT).outboundCampaignId("camp-1").build()));
 
@@ -225,7 +227,21 @@ class OutboundCampaignRunnerTest {
         verify(secondSend).get();
         assertThat(first.getStatus()).isEqualTo(RecipientStatus.FAILED);
         assertThat(first.getError()).isEqualTo("DELIVERY_FAILED");
+        assertThat(first.getFailureReason()).isEqualTo(RecipientFailureReason.DELIVERY_FAILED);
         assertThat(campaign.getStatus()).isEqualTo(CampaignStatus.SENDING);
+    }
+
+    @Test
+    void emptyContentIsReportedWithItsOwnReason() {
+        readyToSend("r-1");
+        OutboundCampaignRecipient first = pending("r-1");
+        when(dispatcher.prepare(eq(campaign), eq(first), any()))
+                .thenThrow(new EmptyCampaignContentException("empty body"));
+
+        runner.processTick("camp-1");
+
+        assertThat(first.getStatus()).isEqualTo(RecipientStatus.FAILED);
+        assertThat(first.getFailureReason()).isEqualTo(RecipientFailureReason.EMPTY_CONTENT);
     }
 
     @Test

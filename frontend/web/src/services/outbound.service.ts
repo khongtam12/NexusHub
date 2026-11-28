@@ -9,6 +9,14 @@ export type RecipientSkipReason =
   | "DUPLICATE_ADDRESS"
   | "NO_TELEGRAM_CHAT"
   | "MULTIPLE_TELEGRAM_IDENTITIES";
+export type RecipientFailureReason =
+  | "BOT_BLOCKED"
+  | "RECIPIENT_UNAVAILABLE"
+  | "NO_CHANNEL_IDENTITY"
+  | "MULTIPLE_CHANNEL_IDENTITIES"
+  | "CHANNEL_UNAVAILABLE"
+  | "EMPTY_CONTENT"
+  | "DELIVERY_FAILED";
 
 export interface Campaign {
   id: string;
@@ -39,7 +47,7 @@ export interface CampaignRecipient {
   address?: string | null;
   status: RecipientStatus;
   skipReason?: RecipientSkipReason | null;
-  error?: string | null;
+  failureReason?: RecipientFailureReason | null;
   conversationId?: string | null;
   dispatchedAt?: string | null;
   sentAt?: string | null;

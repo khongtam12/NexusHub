@@ -33,7 +33,8 @@ class CampaignDeliveryReporterTest {
 
     @Test
     void campaignMessagePublishesFailureToQueue() {
-        reporter.failed(message("system:campaign:camp-1"), "Forbidden: bot was blocked by the user");
+        reporter.failed(message("system:campaign:camp-1"), CampaignFailureCode.BOT_BLOCKED,
+                "Forbidden: bot was blocked by the user");
 
         ArgumentCaptor<CampaignDeliveryFailedEvent> event = ArgumentCaptor.forClass(CampaignDeliveryFailedEvent.class);
         verify(rabbitTemplate).convertAndSend(eq(RabbitMQConfig.CAMPAIGN_DELIVERY_FAILED_QUEUE), event.capture());
@@ -41,6 +42,7 @@ class CampaignDeliveryReporterTest {
         assertThat(event.getValue().getConversationId()).isEqualTo("conv-1");
         assertThat(event.getValue().getTenantId()).isEqualTo("t1");
         assertThat(event.getValue().getSenderId()).isEqualTo("system:campaign:camp-1");
+        assertThat(event.getValue().getReasonCode()).isEqualTo("BOT_BLOCKED");
         assertThat(event.getValue().getReason()).contains("blocked");
         assertThat(event.getValue().getEventId()).isNotBlank();
         assertThat(event.getValue().getFailedAt()).isNotNull();
@@ -48,40 +50,42 @@ class CampaignDeliveryReporterTest {
 
     @Test
     void agentBotOrUnknownSenderIsIgnored() {
-        reporter.failed(message("agent-1"), "boom");
-        reporter.failed(message(null), "boom");
-        reporter.failed(null, "boom");
+        reporter.failed(message("agent-1"), CampaignFailureCode.DELIVERY_FAILED, "boom");
+        reporter.failed(message(null), CampaignFailureCode.DELIVERY_FAILED, "boom");
+        reporter.failed(null, CampaignFailureCode.DELIVERY_FAILED, "boom");
 
         verifyNoInteractions(rabbitTemplate);
     }
 
     @Test
     void longReasonIsTruncated() {
-        reporter.failed(message("system:campaign:camp-1"), "x".repeat(800));
+        reporter.failed(message("system:campaign:camp-1"), null, "x".repeat(800));
 
         ArgumentCaptor<CampaignDeliveryFailedEvent> event = ArgumentCaptor.forClass(CampaignDeliveryFailedEvent.class);
         verify(rabbitTemplate).convertAndSend(anyString(), event.capture());
         assertThat(event.getValue().getReason()).hasSize(500);
+        assertThat(event.getValue().getReasonCode()).isEqualTo("DELIVERY_FAILED");
     }
 
     @Test
     void wireFormatCarriesClassNameAndIsoTimestampForConversationService() {
         Message wire = new JacksonJsonMessageConverter().toMessage(CampaignDeliveryFailedEvent.builder()
                 .eventId("e-1").messageId("m1").conversationId("conv-1").tenantId("t1")
-                .senderId("system:campaign:camp-1").reason("blocked")
+                .senderId("system:campaign:camp-1").reasonCode("BOT_BLOCKED").reason("blocked")
                 .failedAt(Instant.parse("2026-11-27T03:00:00Z")).build(), new MessageProperties());
 
         assertThat((String) wire.getMessageProperties().getHeader("__TypeId__"))
                 .isEqualTo("iuh.fit.channelservice.dto.event.CampaignDeliveryFailedEvent");
         assertThat(new String(wire.getBody(), StandardCharsets.UTF_8))
                 .contains("\"failedAt\":\"2026-11-27T03:00:00Z\"")
-                .contains("\"senderId\":\"system:campaign:camp-1\"");
+                .contains("\"senderId\":\"system:campaign:camp-1\"")
+                .contains("\"reasonCode\":\"BOT_BLOCKED\"");
     }
 
     @Test
     void publishFailureDoesNotBreakDelivery() {
         doThrow(new AmqpException("broker down")).when(rabbitTemplate).convertAndSend(anyString(), any(Object.class));
 
-        assertThatCode(() -> reporter.failed(message("system:campaign:camp-1"), "boom")).doesNotThrowAnyException();
+        assertThatCode(() -> reporter.failed(message("system:campaign:camp-1"), CampaignFailureCode.DELIVERY_FAILED, "boom")).doesNotThrowAnyException();
     }
 }

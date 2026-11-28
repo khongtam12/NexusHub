@@ -1,5 +1,11 @@
 import { getActiveTenantTimezone } from "@/utils/timezone";
-import type { CampaignChannel, CampaignStatus, RecipientSkipReason, RecipientStatus } from "@/services/outbound.service";
+import type {
+  CampaignChannel,
+  CampaignStatus,
+  RecipientFailureReason,
+  RecipientSkipReason,
+  RecipientStatus,
+} from "@/services/outbound.service";
 
 export const CHANNEL_LABELS: Record<CampaignChannel, string> = {
   EMAIL: "Email",
@@ -46,6 +52,16 @@ export const SKIP_REASON_LABELS: Record<RecipientSkipReason, string> = {
   DUPLICATE_ADDRESS: "Trùng địa chỉ",
   NO_TELEGRAM_CHAT: "Chưa nhắn bot này",
   MULTIPLE_TELEGRAM_IDENTITIES: "Nhiều tài khoản Telegram",
+};
+
+export const FAILURE_REASON_LABELS: Record<RecipientFailureReason, string> = {
+  BOT_BLOCKED: "Khách đã chặn bot",
+  RECIPIENT_UNAVAILABLE: "Tài khoản Telegram không còn nhận được tin",
+  NO_CHANNEL_IDENTITY: "Contact chưa có định danh Telegram",
+  MULTIPLE_CHANNEL_IDENTITIES: "Contact có nhiều tài khoản Telegram",
+  CHANNEL_UNAVAILABLE: "Kênh gửi đang tạm dừng hoặc không dùng được",
+  EMPTY_CONTENT: "Nội dung trống sau khi thay biến",
+  DELIVERY_FAILED: "Gửi không thành công",
 };
 
 export const CAMPAIGN_VARIABLES: { token: string; label: string; channels: CampaignChannel[] }[] = [

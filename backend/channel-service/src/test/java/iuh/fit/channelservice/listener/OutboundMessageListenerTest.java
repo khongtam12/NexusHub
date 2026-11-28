@@ -13,6 +13,7 @@ import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.ChannelConversationBinding;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.outbound.CampaignDeliveryReporter;
+import iuh.fit.channelservice.outbound.CampaignFailureCode;
 import iuh.fit.channelservice.outbound.ChatChannelSender;
 import iuh.fit.channelservice.outbound.ChatChannelSenders;
 import iuh.fit.channelservice.outbound.FacebookChatSender;
@@ -534,7 +535,7 @@ class OutboundMessageListenerTest {
 
         listener().onMessage(campaignEvent("Ưu đãi"));
 
-        verify(campaignDeliveryReporter).failed(tuChienDich(), contains("blocked"));
+        verify(campaignDeliveryReporter).failed(tuChienDich(), eq(CampaignFailureCode.BOT_BLOCKED), contains("blocked"));
         verify(statusNotifier).failed("m1");
     }
 
@@ -546,7 +547,7 @@ class OutboundMessageListenerTest {
         listener().onMessage(campaignEvent("Ưu đãi"));
 
         verify(telegramService, never()).sendOutboundText(any(), anyString(), anyString(), anyInt(), any(), any());
-        verify(campaignDeliveryReporter).failed(tuChienDich(), contains("định danh"));
+        verify(campaignDeliveryReporter).failed(tuChienDich(), eq(CampaignFailureCode.NO_CHANNEL_IDENTITY), contains("định danh"));
     }
 
     @Test
@@ -556,7 +557,7 @@ class OutboundMessageListenerTest {
         listener().onMessage(campaignEvent("Ưu đãi"));
 
         verify(telegramService).sendOutboundText(any(TenantChannel.class), eq("555"), eq("Ưu đãi"), anyInt(), any(), any());
-        verify(campaignDeliveryReporter, never()).failed(any(), any());
+        verify(campaignDeliveryReporter, never()).failed(any(), any(), any());
     }
 
     @Test

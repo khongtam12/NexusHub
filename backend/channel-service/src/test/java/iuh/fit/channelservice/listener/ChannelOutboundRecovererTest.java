@@ -2,6 +2,7 @@ package iuh.fit.channelservice.listener;
 
 import iuh.fit.channelservice.client.MessageStatusNotifier;
 import iuh.fit.channelservice.outbound.CampaignDeliveryReporter;
+import iuh.fit.channelservice.outbound.CampaignFailureCode;
 import iuh.fit.channelservice.service.ChannelDeliveryTracker;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -54,7 +55,7 @@ class ChannelOutboundRecovererTest {
         verify(statusNotifier).failed("m1");
         verify(campaignDeliveryReporter).failed(
                 argThat(e -> "m1".equals(e.getMessageId()) && "system:campaign:camp-1".equals(e.getSenderId())),
-                eq("Telegram down"));
+                eq(CampaignFailureCode.DELIVERY_FAILED), eq("Telegram down"));
     }
 
     @Test
@@ -65,6 +66,6 @@ class ChannelOutboundRecovererTest {
                 .hasCauseInstanceOf(AmqpRejectAndDontRequeueException.class);
 
         verify(statusNotifier, never()).failed(anyString());
-        verify(campaignDeliveryReporter, never()).failed(any(), any());
+        verify(campaignDeliveryReporter, never()).failed(any(), any(), any());
     }
 }

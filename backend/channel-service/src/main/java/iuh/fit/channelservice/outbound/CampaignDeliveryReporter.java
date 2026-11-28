@@ -21,7 +21,7 @@ public class CampaignDeliveryReporter {
 
     private final RabbitTemplate rabbitTemplate;
 
-    public void failed(MessageCreatedEvent message, String reason) {
+    public void failed(MessageCreatedEvent message, CampaignFailureCode code, String reason) {
         if (message == null || message.getSenderId() == null
                 || !message.getSenderId().startsWith(CAMPAIGN_SENDER_PREFIX)
                 || message.getConversationId() == null || message.getConversationId().isBlank()) {
@@ -34,6 +34,7 @@ public class CampaignDeliveryReporter {
                 .conversationId(message.getConversationId())
                 .tenantId(message.getTenantId())
                 .senderId(message.getSenderId())
+                .reasonCode((code != null ? code : CampaignFailureCode.DELIVERY_FAILED).name())
                 .reason(truncate(reason))
                 .failedAt(Instant.now())
                 .build();

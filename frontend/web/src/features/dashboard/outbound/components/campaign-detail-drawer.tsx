@@ -20,6 +20,7 @@ import {
 } from "@/services/outbound.service";
 import {
   CHANNEL_LABELS,
+  FAILURE_REASON_LABELS,
   RECIPIENT_STATUS_COLORS,
   RECIPIENT_STATUS_LABELS,
   SKIP_REASON_LABELS,
@@ -283,7 +284,9 @@ export function CampaignDetailDrawer({
                         {RECIPIENT_STATUS_LABELS[row.status]}
                       </Tag>
                       {row.skipReason && <span className="text-xs text-slate-400">{SKIP_REASON_LABELS[row.skipReason]}</span>}
-                      {row.error && <span className="text-xs text-red-400">{row.error}</span>}
+                      {row.failureReason && (
+                        <span className="text-xs text-red-400">{FAILURE_REASON_LABELS[row.failureReason]}</span>
+                      )}
                     </div>
                   ),
                 },

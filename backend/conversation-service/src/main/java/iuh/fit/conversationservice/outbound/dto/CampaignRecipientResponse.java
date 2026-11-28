@@ -1,5 +1,6 @@
 package iuh.fit.conversationservice.outbound.dto;
 
+import iuh.fit.conversationservice.outbound.model.RecipientFailureReason;
 import iuh.fit.conversationservice.outbound.model.RecipientSkipReason;
 import iuh.fit.conversationservice.outbound.model.RecipientStatus;
 import lombok.AllArgsConstructor;
@@ -20,7 +21,7 @@ public class CampaignRecipientResponse {
     private String address;
     private RecipientStatus status;
     private RecipientSkipReason skipReason;
-    private String error;
+    private RecipientFailureReason failureReason;
     private String conversationId;
     private Instant dispatchedAt;
     private Instant sentAt;

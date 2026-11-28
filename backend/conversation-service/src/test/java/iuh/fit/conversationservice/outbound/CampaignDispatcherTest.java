@@ -16,6 +16,7 @@ import iuh.fit.conversationservice.outbound.service.CampaignConversationFactory;
 import iuh.fit.conversationservice.outbound.service.CampaignSenderValidator;
 import iuh.fit.conversationservice.outbound.service.DeliveryOutcome;
 import iuh.fit.conversationservice.outbound.service.EmailCampaignDispatcher;
+import iuh.fit.conversationservice.outbound.service.EmptyCampaignContentException;
 import iuh.fit.conversationservice.outbound.service.PreparedDelivery;
 import iuh.fit.conversationservice.outbound.service.TelegramCampaignDispatcher;
 import iuh.fit.conversationservice.repository.ConversationRepository;
@@ -171,7 +172,7 @@ class CampaignDispatcherTest {
         campaign.setBody("{{contact.company}}");
 
         assertThatThrownBy(() -> dispatcher.prepare(campaign, recipient, telegramSender))
-                .isInstanceOf(IllegalStateException.class);
+                .isInstanceOf(EmptyCampaignContentException.class);
         verifyNoInteractions(messageServiceClient);
     }
 

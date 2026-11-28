@@ -18,6 +18,7 @@ public class CampaignDeliveryFailedEvent {
     private String conversationId;
     private String tenantId;
     private String senderId;
+    private String reasonCode;
     private String reason;
     private Instant failedAt;
 }

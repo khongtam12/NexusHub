@@ -7,6 +7,7 @@ import iuh.fit.conversationservice.outbound.model.CampaignChannel;
 import iuh.fit.conversationservice.outbound.model.CampaignStatus;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaign;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaignRecipient;
+import iuh.fit.conversationservice.outbound.model.RecipientFailureReason;
 import iuh.fit.conversationservice.outbound.model.RecipientStatus;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRecipientRepository;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRepository;
@@ -168,7 +169,8 @@ public class OutboundCampaignRunner {
             });
         } catch (RuntimeException ex) {
             log.warn("Chuẩn bị gửi chiến dịch {} cho người nhận {} thất bại", campaignId, recipientId, ex);
-            markFailed(recipientId, DELIVERY_FAILED);
+            markFailed(recipientId, DELIVERY_FAILED, ex instanceof EmptyCampaignContentException
+                    ? RecipientFailureReason.EMPTY_CONTENT : RecipientFailureReason.DELIVERY_FAILED);
             return true;
         }
         if (step == null || !step.proceed()) {
@@ -200,7 +202,8 @@ public class OutboundCampaignRunner {
             tx.executeWithoutResult(status -> recipientRepository.markSentIfDispatched(recipientId, clock.instant()));
         } else if (outcome == DeliveryOutcome.REJECTED) {
             tx.executeWithoutResult(status -> {
-                if (recipientRepository.markFailedIfDispatched(recipientId, DELIVERY_FAILED) == 1
+                if (recipientRepository.markFailedIfDispatched(recipientId, DELIVERY_FAILED,
+                        RecipientFailureReason.DELIVERY_FAILED) == 1
                         && delivery.createdConversation()) {
                     discardConversation(campaignId, recipientId, delivery.conversationId());
                 }
@@ -226,10 +229,11 @@ public class OutboundCampaignRunner {
         return startedAt != null && !startedAt.plus(snapshotTimeout).isAfter(clock.instant());
     }
 
-    private void markFailed(String recipientId, String error) {
+    private void markFailed(String recipientId, String error, RecipientFailureReason reason) {
         tx.executeWithoutResult(status -> recipientRepository.findById(recipientId).ifPresent(recipient -> {
             recipient.setStatus(RecipientStatus.FAILED);
             recipient.setError(truncate(error));
+            recipient.setFailureReason(reason);
             recipientRepository.save(recipient);
         }));
     }
