@@ -1,48 +1,143 @@
 
 from __future__ import annotations
 
-from app.domain.knowledge.access import KnowledgeScope
-
-from datetime import datetime, timezone
+import asyncio
+from collections import Counter
+from collections.abc import Awaitable, Callable
+import json
+import logging
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from app.infrastructure.persistence import analytics_store
+import httpx
+
+from app.application.analytics.gap_clustering import (
+    GapCluster, GapItem, best_match, cluster, mean_vector, weighted_mean,
+)
+from app.config.settings import settings
+from app.infrastructure.llm import gateway as llm_gateway
+from app.infrastructure.persistence import analytics_store, gap_detection_store
 from app.domain.analytics import HandoffRecord
 from app.infrastructure.http import platform_gateway as external_services
 from app.infrastructure.http import knowledge_gateway as knowledge_service
 from app.application.pipeline import retrieval
 from app.domain.pipeline._shared import parse_ts
 from app.domain.pipeline.contracts import RetrievalInput
+from app.domain.knowledge.access import KnowledgeScope
 from seed_data.confidence_thresholds import CONFIDENCE_THRESHOLDS_DEFAULT_CONSERVATIVE
 
-_MAX_SAMPLE_QUERIES = 5
+logger = logging.getLogger(__name__)
+
+_MAX_SAMPLE_QUERIES = 10
+_MAX_TOPIC_LENGTH = 200
+_EMBED_CONCURRENCY = 8
+_TOPIC_SCHEMA = {
+    "type": "object",
+    "properties": {"topic": {"type": "string"}},
+    "required": ["topic"],
+    "additionalProperties": False,
+}
+_TOPIC_PROMPT = (
+    "Bạn đặt tên chủ đề cho một nhóm câu hỏi khách hàng mà kho tri thức chưa trả lời được.\n"
+    "Viết MỘT cụm danh từ ngắn (tối đa 8 từ) mô tả chung nhóm câu hỏi, dùng cùng ngôn ngữ với câu hỏi.\n"
+    "Không trả lời câu hỏi, không thêm dấu ngoặc kép hay dấu chấm cuối.\n\n"
+    "Câu hỏi:\n{questions}"
+)
+KNOWLEDGE_GAP_REASONS = frozenset({
+    "unanswerable",
+    "no_chunks_retrieved",
+    "empty_draft",
+    "no_supported_sentences",
+    "tier_a_failed",
+})
+
+OUTCOME_GAP = "GAP"
+OUTCOME_NOT_GAP = "NOT_GAP"
+OUTCOME_NO_REPLY = "NO_REPLY"
+OUTCOME_SKIPPED_REASON = "SKIPPED_REASON"
+
+_MAX_QUESTION_LENGTH = 1000
+_MESSAGE_PAGE_SIZE = 100
+_MAX_ERROR_LENGTH = 500
+
+
+class MessageHistoryIncomplete(Exception):
+    pass
 
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
-async def _find_agent_reply(handoff: HandoffRecord) -> str | None:
+def reply_window() -> timedelta:
+    return timedelta(hours=settings.gap_reply_window_hours)
 
-    messages = await external_services.list_recent_messages(handoff.conversation_id, limit=30)
-    candidates = []
-    for m in messages:
-        if m.get("sender_type") != "AGENT" or m.get("direction") != "OUTBOUND":
-            continue
-        created_at_raw = m.get("created_at")
-        if not created_at_raw:
-            continue
-        created_at = parse_ts(created_at_raw)
-        if created_at > handoff.created_at:
-            candidates.append((created_at, m.get("content")))
-    if not candidates:
+
+def gap_questions(handoff: HandoffRecord) -> list[str]:
+    if handoff.tasks:
+        candidates = [task.query for task in handoff.tasks if task.reason in KNOWLEDGE_GAP_REASONS]
+    elif handoff.reason in KNOWLEDGE_GAP_REASONS:
+        candidates = [handoff.query]
+    else:
+        candidates = []
+    questions: list[str] = []
+    for candidate in candidates:
+        question = candidate.strip()[:_MAX_QUESTION_LENGTH].strip()
+        if question and question not in questions:
+            questions.append(question)
+    return questions
+
+
+def _message_time(raw: str) -> datetime:
+    parsed = parse_ts(raw)
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
+def _agent_reply_text(message: dict) -> str | None:
+    if message.get("sender_type") != "AGENT" or message.get("direction") != "OUTBOUND":
         return None
-    candidates.sort(key=lambda pair: pair[0])
-    return candidates[0][1]
+    if message.get("is_internal"):
+        return None
+    content = message.get("content")
+    if not isinstance(content, str) or not content.strip():
+        return None
+    return content.strip()
+
+
+async def _agent_replies(handoff: HandoffRecord) -> list[str]:
+    window_end = handoff.created_at + reply_window()
+    collected: list[tuple[datetime, str]] = []
+    before_id: str | None = None
+    for _page in range(settings.gap_max_message_pages):
+        messages, has_more = await external_services.list_messages_page(
+            handoff.conversation_id, _MESSAGE_PAGE_SIZE, before_id
+        )
+        reached_handoff = False
+        for message in messages:
+            raw_time = message.get("created_at")
+            if not raw_time:
+                continue
+            created_at = _message_time(raw_time)
+            if created_at <= handoff.created_at:
+                reached_handoff = True
+                continue
+            if created_at > window_end:
+                continue
+            text = _agent_reply_text(message)
+            if text:
+                collected.append((created_at, text))
+        if reached_handoff or not has_more or not messages:
+            collected.sort(key=lambda pair: pair[0])
+            return [text for _created_at, text in collected]
+        before_id = messages[0].get("id")
+        if not before_id:
+            break
+    raise MessageHistoryIncomplete(
+        f"Message history did not reach the handoff within {settings.gap_max_message_pages} pages"
+    )
 
 
 async def _oracle_check(query: str, tenant_id: UUID) -> bool:
-
     output = await retrieval.run(
         RetrievalInput(
             query=query,
@@ -59,30 +154,223 @@ async def _oracle_check(query: str, tenant_id: UUID) -> bool:
     return output.chunks[0].rerank_score >= threshold
 
 
+async def _evaluate(handoff: HandoffRecord, tenant_id: UUID) -> tuple[str, list[str]]:
+    questions = gap_questions(handoff)
+    if not questions:
+        return OUTCOME_SKIPPED_REASON, []
+    replies = [
+        reply for reply in await _agent_replies(handoff)
+        if len(reply) >= settings.gap_min_reply_chars
+    ][: settings.gap_max_replies_checked]
+    if not replies:
+        return OUTCOME_NO_REPLY, []
+    for reply in replies:
+        if await _oracle_check(reply, tenant_id):
+            return OUTCOME_NOT_GAP, []
+    return OUTCOME_GAP, questions
+
+
+async def _record_failure(handoff: HandoffRecord, error: BaseException) -> None:
+    give_up = handoff.attempts + 1 >= settings.gap_max_handoff_attempts
+    logger.warning(
+        "Gap detection failed for handoff=%s attempt=%s give_up=%s",
+        handoff.id, handoff.attempts + 1, give_up, exc_info=error,
+    )
+    await analytics_store.record_handoff_failure(
+        handoff.id, f"{type(error).__name__}: {error}"[:_MAX_ERROR_LENGTH], give_up
+    )
+
+
 async def run(tenant_id: UUID) -> dict:
-    handoffs = await analytics_store.list_unprocessed_handoffs(tenant_id)
+    handoffs = await analytics_store.list_unprocessed_handoffs(
+        tenant_id, created_before=_now() - reply_window()
+    )
 
-    gaps: dict[str, list[str]] = {}
     processed = 0
+    failed = 0
+    candidates: list[tuple[HandoffRecord, list[str]]] = []
     for handoff in handoffs:
+        try:
+            outcome, questions = await _evaluate(handoff, tenant_id)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            await _record_failure(handoff, error)
+            failed += 1
+            continue
+        if outcome == OUTCOME_GAP:
+            candidates.append((handoff, questions))
+            continue
+        await analytics_store.mark_handoff_processed(handoff.id, outcome)
         processed += 1
-        agent_reply = await _find_agent_reply(handoff)
-        await analytics_store.mark_handoff_processed(handoff.id)
-        if not agent_reply:
-            continue
-        if await _oracle_check(agent_reply, tenant_id):
-            continue
-        key = handoff.query.strip().lower()
-        gaps.setdefault(key, []).append(handoff.query)
 
-    created = 0
-    for sample_queries in gaps.values():
-        await knowledge_service.create_gap_suggestion(
-            tenant_id=str(tenant_id),
-            suggested_topic=sample_queries[0],
-            sample_queries=sample_queries[:_MAX_SAMPLE_QUERIES],
-            impact_score=len(sample_queries),
+    pairs = [(handoff, question) for handoff, questions in candidates for question in questions]
+    vectors = await _embed_all([question for _handoff, question in pairs], return_exceptions=True)
+    embed_errors: dict[UUID, BaseException] = {}
+    for (handoff, _question), vector in zip(pairs, vectors):
+        if isinstance(vector, BaseException):
+            embed_errors.setdefault(handoff.id, vector)
+    for handoff, _questions in candidates:
+        if handoff.id in embed_errors:
+            await _record_failure(handoff, embed_errors[handoff.id])
+            failed += 1
+
+    gap_items = [
+        GapItem(query=question, conversation_id=handoff.conversation_id, vector=vector, handoff_id=str(handoff.id))
+        for (handoff, question), vector in zip(pairs, vectors)
+        if handoff.id not in embed_errors
+    ]
+    gap_processed = 0
+
+    async def mark_gap(handoff_id: str) -> None:
+        nonlocal gap_processed
+        await analytics_store.mark_handoff_processed(UUID(handoff_id), OUTCOME_GAP)
+        gap_processed += 1
+
+    summary = await _record_gaps(tenant_id, gap_items, mark_gap)
+    processed += gap_processed
+
+    return {
+        "handoffsProcessed": processed,
+        "handoffsWaitingForReply": 0,
+        "handoffsFailed": failed,
+        "suggestionsCreated": summary["created"],
+        "suggestionsMerged": summary["merged"],
+        "clustersSkippedAsDismissed": summary["skipped_dismissed"],
+        "clustersSkippedAsPromoted": summary["skipped_promoted"],
+    }
+
+
+async def _embed_all(texts: list[str], return_exceptions: bool = False) -> list:
+    semaphore = asyncio.Semaphore(_EMBED_CONCURRENCY)
+
+    async def embed(text: str) -> list[float]:
+        async with semaphore:
+            return await llm_gateway.embed_text(text, llm_gateway.EmbeddingTaskType.QUERY)
+
+    results = list(await asyncio.gather(*(embed(text) for text in texts), return_exceptions=return_exceptions))
+    for result in results:
+        if isinstance(result, asyncio.CancelledError):
+            raise result
+    return results
+
+
+async def _name_topic(queries: list[str]) -> str:
+    fallback = queries[0][:_MAX_TOPIC_LENGTH]
+    prompt = _TOPIC_PROMPT.format(questions="\n".join(f"- {q}" for q in queries[:_MAX_SAMPLE_QUERIES]))
+    try:
+        topic = str(json.loads(await llm_gateway.route_call(prompt, _TOPIC_SCHEMA)).get("topic") or "").strip()
+    except Exception:
+        logger.warning("Gap topic naming failed; using first question", exc_info=True)
+        return fallback
+    return topic[:_MAX_TOPIC_LENGTH] or fallback
+
+
+async def _existing_vectors(tenant_id: UUID, suggestions: list[dict], dimension: int) -> dict[str, dict]:
+    if not suggestions:
+        return {}
+    stored = await gap_detection_store.get_suggestion_vectors(tenant_id, [s["id"] for s in suggestions])
+    for suggestion in suggestions:
+        entry = stored.get(suggestion["id"])
+        if entry is not None and len(entry["vector"]) == dimension:
+            continue
+        samples = suggestion.get("sampleQueries") or [suggestion["suggestedTopic"]]
+        vector = mean_vector(await _embed_all(samples[:_MAX_SAMPLE_QUERIES]))
+        count = suggestion.get("questionCount") or len(samples)
+        await gap_detection_store.save_suggestion_vector(tenant_id, suggestion["id"], vector, count)
+        stored[suggestion["id"]] = {"vector": vector, "question_count": count}
+    return stored
+
+
+async def _promoted_drafts(tenant: str) -> list[dict]:
+    promoted = [
+        suggestion for suggestion in await knowledge_service.list_gap_suggestions(tenant, "PROMOTED")
+        if suggestion.get("promotedContentId")
+    ]
+    if not promoted:
+        return []
+    drafts = {
+        content["id"] for content in await knowledge_service.list_contents(tenant)
+        if content.get("status") == "DRAFT"
+    }
+    return [suggestion for suggestion in promoted if suggestion["promotedContentId"] in drafts]
+
+
+async def _record_gaps(
+    tenant_id: UUID,
+    gap_items: list[GapItem],
+    on_handoff_recorded: Callable[[str], Awaitable[None]],
+) -> dict:
+    summary = {"created": 0, "merged": 0, "skipped_dismissed": 0, "skipped_promoted": 0}
+    if not gap_items:
+        return summary
+
+    threshold = settings.gap_cluster_similarity_threshold
+    clusters = cluster(gap_items, threshold)
+    pending_clusters: Counter[str] = Counter(
+        handoff_id for gap_cluster in clusters for handoff_id in _handoff_ids(gap_cluster)
+    )
+
+    tenant = str(tenant_id)
+    new_suggestions = await knowledge_service.list_gap_suggestions(tenant, "NEW")
+    dismissed = await knowledge_service.list_gap_suggestions(tenant, "DISMISSED")
+    dismissed_ids = {s["id"] for s in dismissed}
+    promoted = await _promoted_drafts(tenant)
+    promoted_ids = {s["id"] for s in promoted}
+    candidate_suggestions = new_suggestions + dismissed + promoted
+    known = await _existing_vectors(tenant_id, candidate_suggestions, len(gap_items[0].vector))
+    await gap_detection_store.delete_suggestion_vectors_except(
+        tenant_id, [suggestion["id"] for suggestion in candidate_suggestions]
+    )
+    candidates = {suggestion_id: entry["vector"] for suggestion_id, entry in known.items()}
+
+    async def merge(suggestion_id: str, gap_cluster: GapCluster) -> bool:
+        size = len(gap_cluster.items)
+        try:
+            merged = await knowledge_service.merge_gap_suggestion(
+                tenant, suggestion_id, gap_cluster.queries, size, gap_cluster.conversation_ids
+            )
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code != 409:
+                raise
+            return False
+        entry = known[suggestion_id]
+        vector = weighted_mean(entry["vector"], entry["question_count"], gap_cluster.centroid, size)
+        count = merged.get("questionCount") or entry["question_count"] + size
+        await gap_detection_store.save_suggestion_vector(tenant_id, suggestion_id, vector, count)
+        known[suggestion_id] = {"vector": vector, "question_count": count}
+        candidates[suggestion_id] = vector
+        return True
+
+    async def record(gap_cluster: GapCluster) -> str:
+        size = len(gap_cluster.items)
+        match = best_match(gap_cluster.centroid, candidates, threshold)
+        if match and match[0] in dismissed_ids:
+            await merge(match[0], gap_cluster)
+            return "skipped_dismissed"
+        if match and match[0] in promoted_ids:
+            return "skipped_promoted"
+        if match and await merge(match[0], gap_cluster):
+            return "merged"
+
+        created = await knowledge_service.create_gap_suggestion(
+            tenant_id=tenant,
+            suggested_topic=await _name_topic(gap_cluster.queries),
+            sample_queries=gap_cluster.queries[:_MAX_SAMPLE_QUERIES],
+            question_count=size,
+            conversation_ids=gap_cluster.conversation_ids,
         )
-        created += 1
+        await gap_detection_store.save_suggestion_vector(tenant_id, created["id"], gap_cluster.centroid, size)
+        return "created"
 
-    return {"handoffsProcessed": processed, "suggestionsCreated": created}
+    for gap_cluster in clusters:
+        summary[await record(gap_cluster)] += 1
+        for handoff_id in _handoff_ids(gap_cluster):
+            pending_clusters[handoff_id] -= 1
+            if pending_clusters[handoff_id] == 0:
+                await on_handoff_recorded(handoff_id)
+    return summary
+
+
+def _handoff_ids(gap_cluster: GapCluster) -> set[str]:
+    return {item.handoff_id for item in gap_cluster.items if item.handoff_id}

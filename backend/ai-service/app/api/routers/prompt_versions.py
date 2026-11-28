@@ -27,8 +27,8 @@ def _actor(raw: str | None) -> str:
 
 
 def _require_editor(raw: str | None) -> None:
-    if (raw or "").strip().upper() not in {"OWNER", "ADMIN"}:
-        raise HTTPException(status_code=403, detail="Owner or Admin role is required")
+    if (raw or "").strip().upper() not in {"OWNER", "ADMIN", "AGENT", "CUSTOM"}:
+        raise HTTPException(status_code=403, detail="Workspace member role is required")
 
 
 @router.get("", response_model=list[PromptVersionResponse])

@@ -172,7 +172,6 @@ async def load_active_tools(
     deployment: RuntimeDeploymentContext,
     read_verified: bool,
 ) -> dict[str, ActiveTenantTool]:
-    """Return enabled OpenAPI/MCP tools eligible for this turn. Fails closed on error."""
     if (
         not deployment.customer_visible
         or deployment.mode != DeploymentMode.LIVE

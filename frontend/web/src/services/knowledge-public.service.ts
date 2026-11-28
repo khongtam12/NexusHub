@@ -1,4 +1,5 @@
 import axios from "axios";
+import type { HelpCenterFeedbackReason } from "@/constants/help-center-feedback";
 
 export interface PublicContentSummary {
   id: string;
@@ -10,6 +11,7 @@ export interface PublicContentSummary {
   updatedAt: string | null;
   authorName?: string | null;
   authorAvatarUrl?: string | null;
+  snippet?: string | null;
 }
 
 export interface PublicContentDetail extends PublicContentSummary {
@@ -37,6 +39,33 @@ class KnowledgePublicService {
       `${publicApiBaseUrl}/knowledge/public/${tenantId}/contents`
     );
     return response.data || [];
+  }
+
+  async searchContents(tenantId: string, query: string, signal?: AbortSignal): Promise<PublicContentSummary[]> {
+    const response = await axios.get<PublicContentSummary[]>(
+      `${publicApiBaseUrl}/knowledge/public/${tenantId}/contents`,
+      { params: { q: query }, signal }
+    );
+    return response.data || [];
+  }
+
+  async recordView(tenantId: string, id: string): Promise<void> {
+    await axios.post(`${publicApiBaseUrl}/knowledge/public/${tenantId}/contents/${id}/view`);
+  }
+
+  async sendFeedback(
+    tenantId: string,
+    id: string,
+    visitorId: string,
+    helpful: boolean,
+    details?: { reason?: HelpCenterFeedbackReason | null; comment?: string | null },
+  ): Promise<void> {
+    await axios.post(`${publicApiBaseUrl}/knowledge/public/${tenantId}/contents/${id}/feedback`, {
+      visitorId,
+      helpful,
+      reason: details?.reason ?? null,
+      comment: details?.comment ?? null,
+    });
   }
 
   async getContent(tenantId: string, id: string): Promise<PublicContentDetail> {

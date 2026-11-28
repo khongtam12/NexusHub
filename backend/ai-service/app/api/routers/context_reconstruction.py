@@ -14,8 +14,8 @@ router = APIRouter(prefix="/api/v1/fin-ai/traces", tags=["fin-ai-traces"])
 
 
 def _require_reviewer(raw: str | None) -> None:
-    if (raw or "").strip().upper() not in {"OWNER", "ADMIN"}:
-        raise HTTPException(status_code=403, detail="Owner or Admin role is required")
+    if (raw or "").strip().upper() not in {"OWNER", "ADMIN", "AGENT", "CUSTOM"}:
+        raise HTTPException(status_code=403, detail="Workspace member role is required")
 
 
 @router.get("/{trace_id}/context", response_model=ReconstructedContextResponse)

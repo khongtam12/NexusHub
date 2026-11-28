@@ -26,8 +26,8 @@ public final class ActionPermissionRegistry {
             // Workspace lifecycle
             rule(HttpMethod.PUT, "/api/v1/tenant/{tenantId}/settings", "settings:general"),
             rule(HttpMethod.DELETE, "/api/v1/tenant/{tenantId}", "settings:delete_workspace"),
-            rule(HttpMethod.GET, "/api/v1/tenant/{tenantId}/subscription", "settings:billing"),
-            rule(HttpMethod.GET, "/api/v1/tenant/{tenantId}/subscription/entitlements", "settings:billing"),
+            // Read-only GET /subscription and /subscription/entitlements are needed by all active members
+            // to check workspace feature flags; billing mutations and orders remain restricted to settings:billing.
             rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/subscription/change-preview", "settings:billing"),
             rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/subscription/simulate-checkout", "settings:billing"),
             rule(HttpMethod.GET, "/api/v1/tenant/{tenantId}/subscription/changes/current", "settings:billing"),
@@ -41,6 +41,7 @@ public final class ActionPermissionRegistry {
             // Membership and role management
             rule(HttpMethod.PATCH, "/api/v1/member/{memberId}/permissions", "settings:teammates"),
             rule(HttpMethod.POST, "/api/v1/member/invitation/send", "settings:teammates"),
+            rule(HttpMethod.POST, "/api/v1/member/invitation/bulk", "settings:teammates"),
             rule(HttpMethod.GET, "/api/v1/member/invitation/tenant/{tenantId}/pending", "settings:teammates"),
             rule(HttpMethod.POST, "/api/v1/member/invitation/{invitationId}/resend", "settings:teammates"),
             rule(HttpMethod.DELETE, "/api/v1/member/invitation/{invitationId}", "settings:teammates"),
@@ -95,7 +96,7 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/team-inboxes/map-channel", "settings:teams"),
             rule(HttpMethod.PATCH, "/api/v1/team-inboxes/{inboxId}", "settings:teams"),
             rule(HttpMethod.PATCH, "/api/v1/team-inboxes/{inboxId}/**", "settings:teams"),
-            rule(HttpMethod.GET, "/api/v1/team-inboxes/{inboxId}/**", "settings:teams"),
+            rule(HttpMethod.GET, "/api/v1/team-inboxes/{inboxId}/deactivation-impact", "settings:teams"),
 
             // Macros: shared cần quyền con tương ứng (membership-service đảm bảo quyền con
             // luôn đi kèm quyền cha inbox:manage_shared_macros), personal cần
@@ -116,8 +117,13 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.DELETE, "/api/v1/sla-policies/{id}", "settings:general"),
             rule(HttpMethod.DELETE, "/api/v1/conversations/{id}/sla", "inbox:remove_sla"),
             rule(HttpMethod.GET, "/api/v1/conversations/tenant/{tenantId}/sla-warning", "inbox:view_management"),
+            rule(HttpMethod.GET, "/api/v1/conversations/tenant/{tenantId}/resolved", "inbox:view_management"),
+            rule(HttpMethod.GET, "/api/v1/conversations/tenant/{tenantId}/spam", "inbox:view_management"),
+            rule(HttpMethod.GET, "/api/v1/conversations/unassigned", "inbox:view_service_queue"),
+            rule(HttpMethod.GET, "/api/v1/conversations/tenant/{tenantId}/unassigned", "inbox:view_service_queue"),
             rule(HttpMethod.GET, "/api/v1/conversations/needs-input", "inbox:view_service_queue"),
             rule(HttpMethod.GET, "/api/v1/conversations/escalated", "inbox:view_service_queue"),
+            rule(HttpMethod.GET, "/api/v1/team-inboxes/tenant/{tenantId}/teammate-workloads", "inbox:workload_manage"),
 
             rule(HttpMethod.POST, "/api/v1/ticket-types", "settings:general"),
             rule(HttpMethod.PUT, "/api/v1/ticket-types/{id}", "settings:general"),
@@ -167,6 +173,11 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/knowledge/contents", "knowledge:manage_content"),
             rule(HttpMethod.PATCH, "/api/v1/knowledge/contents/{id}", "knowledge:draft_articles"),
             rule(HttpMethod.POST, "/api/v1/knowledge/contents/bulk", "knowledge:manage_content"),
+            rule(HttpMethod.POST, "/api/v1/knowledge/contents/{id}/tags/{tagId}", "knowledge:draft_articles"),
+            rule(HttpMethod.DELETE, "/api/v1/knowledge/contents/{id}/tags/{tagId}", "knowledge:draft_articles"),
+            rule(HttpMethod.POST, "/api/v1/knowledge/contents/{id}/translations", "knowledge:draft_articles"),
+            rule(HttpMethod.POST, "/api/v1/knowledge/github/callback", "knowledge:manage_sources"),
+            rule(HttpMethod.DELETE, "/api/v1/knowledge/github/connection", "knowledge:manage_sources"),
             rule(HttpMethod.POST, "/api/v1/knowledge/folders", "knowledge:manage_folders"),
             rule(HttpMethod.PATCH, "/api/v1/knowledge/folders/{id}", "knowledge:manage_folders"),
             rule(HttpMethod.POST, "/api/v1/knowledge/folders/{id}/move", "knowledge:manage_folders"),
@@ -178,6 +189,14 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/knowledge/saved-views", "knowledge:saved_views"),
             rule(HttpMethod.DELETE, "/api/v1/knowledge/saved-views/{id}", "knowledge:saved_views"),
             rule(HttpMethod.PUT, "/api/v1/knowledge/helpcenter/settings", "knowledge:publish_articles"),
+            rule(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/{id}/dismiss", "knowledge:manage_content"),
+            rule(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/{id}/promote", "knowledge:manage_content"),
+            rule(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/{id}/restore", "knowledge:manage_content"),
+            rule(HttpMethod.POST, "/api/v1/knowledge/gap-suggestions/bulk-dismiss", "knowledge:manage_content"),
+            rule(HttpMethod.POST, "/api/v1/knowledge/ai/gap-detection/run", "knowledge:manage_content"),
+            rule(HttpMethod.GET, "/api/v1/knowledge/ai/gap-detection/last-run", "knowledge:manage_content"),
+            rule(HttpMethod.GET, "/api/v1/knowledge/ai/analytics/**", "knowledge:view_analytics"),
+            rule(HttpMethod.GET, "/api/v1/knowledge/analytics/**", "knowledge:view_analytics"),
 
             // Fin AI authoring, quality and release
             rule(HttpMethod.GET, "/api/v1/fin-ai/quality/**", "automation:view_quality"),

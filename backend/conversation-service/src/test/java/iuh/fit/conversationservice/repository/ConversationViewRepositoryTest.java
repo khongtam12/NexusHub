@@ -50,6 +50,44 @@ class ConversationViewRepositoryTest {
     @Autowired
     private ConversationRepository conversationRepository;
 
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
+
+    @Test
+    void viewerScopeAppliesBeforePagingAndNeverWidensOnUnknownScope() {
+        var own = save("t1", "WEB_WIDGET", ConversationStatus.AGENT_HANDLED, "member", 2);
+        var other = save("t1", "WEB_WIDGET", ConversationStatus.AGENT_HANDLED, "other", 1);
+        var unassigned = save("t1", "WEB_WIDGET", ConversationStatus.PENDING_AGENT, null, 3);
+        var team = iuh.fit.conversationservice.model.TeamInbox.builder().tenantId("t1").name("Support").build();
+        entityManager.persist(team);
+        entityManager.persist(iuh.fit.conversationservice.model.TeamInboxMember.builder()
+                .tenantId("t1").inbox(team).memberId("member").build());
+        unassigned.setInbox(team);
+        entityManager.persist(iuh.fit.conversationservice.model.ConversationMention.builder()
+                .tenantId("t1").conversation(other).messageId("message").mentionedAgentId("user").build());
+        save("t2", "WEB_WIDGET", ConversationStatus.AGENT_HANDLED, "member", 1);
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode();
+        var config = json.putObject("conversation_access");
+        var viewer = new iuh.fit.conversationservice.service.access.ConversationVisibility.Viewer(
+                "t1", "user", new iuh.fit.conversationservice.service.access.MemberPermissions("member", "AGENT", json));
+        config.put("access", "ALL_CONVERSATIONS");
+        assertThat(conversationRepository.findAll(viewer.visible())).extracting(Conversation::getId)
+                .containsExactlyInAnyOrder(own.getId(), other.getId(), unassigned.getId());
+        config.put("access", "ASSIGNED_TO_THEIR_TEAMS_ONLY");
+        assertThat(conversationRepository.findAll(viewer.visible(), PageRequest.of(0, 1)).getContent())
+                .extracting(Conversation::getId).hasSize(1)
+                .allMatch(id -> id.equals(own.getId()) || id.equals(unassigned.getId()));
+        assertThat(conversationRepository.count(viewer.visible())).isEqualTo(2);
+        config.put("access", "ASSIGNED_TO_THEM_ONLY");
+        assertThat(conversationRepository.findAll(viewer.visible())).extracting(Conversation::getId)
+                .containsExactly(own.getId());
+        config.put("access", "MENTIONS_OR_URL_ONLY");
+        assertThat(conversationRepository.findAll(viewer.visible())).extracting(Conversation::getId)
+                .containsExactly(other.getId());
+        config.put("access", "ALL_EXCEPT_ASSIGNED_TO");
+        assertThat(conversationRepository.count(viewer.visible())).isZero();
+    }
+
     private Conversation save(String tenant, String channelType, ConversationStatus status, String agentId, int minutesAgo) {
         LocalDateTime at = LocalDateTime.of(2026, 11, 7, 10, 0).minusMinutes(minutesAgo);
         return conversationRepository.save(Conversation.builder()

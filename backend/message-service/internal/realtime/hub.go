@@ -1,6 +1,7 @@
 package realtime
 
 import (
+	"context"
 	"encoding/json"
 	"log"
 	"strings"
@@ -9,6 +10,7 @@ import (
 )
 
 type Hub struct {
+	visibility func(context.Context, string, string, string) bool
 	mu         sync.RWMutex
 	rooms      map[string]map[*Client]struct{}
 	sessions   map[string]map[*Client]struct{}

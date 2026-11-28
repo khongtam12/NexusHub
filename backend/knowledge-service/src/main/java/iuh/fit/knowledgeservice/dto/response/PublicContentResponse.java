@@ -20,4 +20,5 @@ public class PublicContentResponse {
     private LocalDateTime updatedAt;
     private String authorName;
     private String authorAvatarUrl;
+    private String snippet;
 }

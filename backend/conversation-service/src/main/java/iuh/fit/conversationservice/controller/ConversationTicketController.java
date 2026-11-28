@@ -16,9 +16,12 @@ public class ConversationTicketController {
     private static final String USER_HEADER = "X-User-Id";
 
     private final TicketService ticketService;
+    private final iuh.fit.conversationservice.service.access.ConversationVisibility visibility;
 
     @GetMapping
-    public ApiResponse<TicketResponse> get(@RequestHeader(TENANT_HEADER) String tenantId, @PathVariable String conversationId) {
+    public ApiResponse<TicketResponse> get(@RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String user, @PathVariable String conversationId) {
+        visibility.requireVisible(tenantId, user, conversationId);
         return ApiResponse.success(ticketService.getByConversation(tenantId, conversationId));
     }
 

@@ -74,6 +74,22 @@ async def list_recent_messages(conversation_id: str, limit: int = 30) -> list[di
     return (body.get("data") or {}).get("data") or []
 
 
+async def list_messages_page(
+    conversation_id: str, limit: int, before_id: str | None = None
+) -> tuple[list[dict], bool]:
+    params: dict = {"limit": limit}
+    if before_id:
+        params["before_id"] = before_id
+    response = await client.get(
+        f"{settings.message_service_base_url}{MESSAGES_BY_CONVERSATION.format(conversation_id=conversation_id)}",
+        params=params,
+        timeout=_TIMEOUT,
+    )
+    response.raise_for_status()
+    page = response.json().get("data") or {}
+    return page.get("data") or [], bool(page.get("has_more"))
+
+
 async def list_copilot_my_assigned_tickets(tenant_id: str, user_id: str) -> httpx.Response:
     return await client.get(
         f"{settings.conversation_service_base_url}/api/v1/conversations/copilot/my-assigned-tickets",

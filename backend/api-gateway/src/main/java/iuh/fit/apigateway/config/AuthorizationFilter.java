@@ -114,6 +114,8 @@ public class AuthorizationFilter implements WebFilter {
     private static final Duration TENANT_STATUS_CACHE_TTL = Duration.ofSeconds(60);
 
     private static final String ADMIN_PATH_PREFIX = "/api/v1/admin";
+    private static final java.util.regex.Pattern INTERNAL_PATH =
+            java.util.regex.Pattern.compile("^/api/v1/[^/]+/internal(/.*)?$");
 
     private enum TenantLockEnforcementMode {
         OFF, SHADOW, ENFORCE
@@ -175,6 +177,10 @@ public class AuthorizationFilter implements WebFilter {
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
         String path = exchange.getRequest().getURI().getPath();
+        if (INTERNAL_PATH.matcher(path).matches()) {
+            exchange.getResponse().setStatusCode(HttpStatus.NOT_FOUND);
+            return exchange.getResponse().setComplete();
+        }
         if (path.startsWith(ADMIN_PATH_PREFIX)) {
             return chain.filter(exchange);
         }
@@ -615,6 +621,11 @@ public class AuthorizationFilter implements WebFilter {
         }
         if (path.equals("/api/v1/member") || path.startsWith("/api/v1/member/user/")) {
             return null;
+        }
+        if (path.startsWith("/api/v1/knowledge/ai/copilot")
+                || path.startsWith("/api/v1/conversations/copilot")
+                || path.contains("/copilot/")) {
+            return "copilot";
         }
 
         for (Map.Entry<String, String> entry : PATH_MODULE_MAP.entrySet()) {

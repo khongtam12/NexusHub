@@ -6,6 +6,23 @@ import (
 	"testing"
 )
 
+func TestStaffEventUsesCurrentConversationVisibility(t *testing.T) {
+	staff := newStaff(defaultTenants())
+	staff.SetAuthUserID("user-1")
+	allowed := true
+	staff.hub.SetConversationVisibility(func(_ context.Context, tenant, user, id string) bool {
+		return allowed && tenant == "tenant-1" && user == "user-1" && id == "own-conv"
+	})
+	event := []byte(`{"type":"message.created","scope":"conversation","scopeId":"own-conv"}`)
+	if !staff.subscribeAllowed("conversation:own-conv") || !staff.staffEventAllowed(event) {
+		t.Fatal("visible conversation must be available")
+	}
+	allowed = false
+	if staff.staffEventAllowed(event) {
+		t.Fatal("an already-open subscription must stop receiving after scope is narrowed")
+	}
+}
+
 type stubConversationTenants struct {
 	tenants map[string]string
 	calls   int

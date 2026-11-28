@@ -30,6 +30,7 @@ class RedisLike(Protocol):
 class CachedCitation:
     chunk_id: str
     effective_to: str | None = None
+    document_id: str | None = None
 
 
 @dataclass(frozen=True)

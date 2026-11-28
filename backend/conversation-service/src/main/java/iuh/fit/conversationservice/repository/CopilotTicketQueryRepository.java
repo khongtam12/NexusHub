@@ -34,7 +34,7 @@ public class CopilotTicketQueryRepository {
         }
     }
 
-    public AssignedTickets findMyAssignedTickets(String tenantId, String memberId, String userId, String scope) {
+    public AssignedTickets findMyAssignedTickets(String tenantId, String memberId, String userId) {
         return jdbc.query("""
             SELECT t.number, t.title, t.status, t.priority, count(*) OVER () AS total
             FROM tickets t
@@ -42,9 +42,6 @@ public class CopilotTicketQueryRepository {
             WHERE c.tenant_id = ?
               AND c.assigned_agent_id IN (?, ?)
               AND t.status <> 'RESOLVED'
-              AND (? <> 'ASSIGNED_TO_THEIR_TEAMS_ONLY' OR EXISTS (
-                SELECT 1 FROM team_inbox_members m
-                WHERE m.tenant_id = c.tenant_id AND m.inbox_id = c.inbox_id AND m.member_id = ?))
             ORDER BY t.updated_at DESC NULLS LAST, t.number DESC
             LIMIT 5
             """, rs -> {
@@ -60,7 +57,7 @@ public class CopilotTicketQueryRepository {
                 ));
             }
             return new AssignedTickets(total, items);
-        }, tenantId, memberId, userId, scope, memberId);
+        }, tenantId, memberId, userId);
     }
 
     /**
@@ -81,12 +78,13 @@ public class CopilotTicketQueryRepository {
             WHERE c.tenant_id = ? AND c.id = ? AND (
               ? = 'ALL_CONVERSATIONS'
               OR (? = 'ASSIGNED_TO_THEM_ONLY' AND c.assigned_agent_id IN (?, ?))
-              OR (? = 'ASSIGNED_TO_THEIR_TEAMS_ONLY' AND EXISTS (
+              OR (? = 'ASSIGNED_TO_THEIR_TEAMS_ONLY' AND (c.assigned_agent_id IN (?, ?) OR EXISTS (
                 SELECT 1 FROM team_inbox_members m
-                WHERE m.tenant_id = c.tenant_id AND m.inbox_id = c.inbox_id AND m.member_id = ?))
+                WHERE m.tenant_id = c.tenant_id AND m.inbox_id = c.inbox_id AND m.member_id = ?)))
               OR (? = 'MENTIONS_OR_URL_ONLY' AND EXISTS (
                 SELECT 1 FROM conversation_mentions m
-                WHERE m.tenant_id = c.tenant_id AND m.conversation_id = c.id AND m.mentioned_agent_id IN (?, ?))))
+                WHERE m.tenant_id = c.tenant_id AND m.conversation_id = c.id AND m.is_internal = true
+                  AND m.mentioned_agent_id IN (?, ?))))
             """, rs -> {
             if (!rs.next()) {
                 return TicketDetailsLookup.notFound();
@@ -100,7 +98,7 @@ public class CopilotTicketQueryRepository {
                     rs.getString("priority"),
                     rs.getString("assigned_agent_id")
             ));
-        }, tenantId, conversationId, scope, scope, memberId, userId, scope, memberId, scope, memberId, userId);
+        }, tenantId, conversationId, scope, scope, memberId, userId, scope, memberId, userId, memberId, scope, memberId, userId);
     }
 }
 

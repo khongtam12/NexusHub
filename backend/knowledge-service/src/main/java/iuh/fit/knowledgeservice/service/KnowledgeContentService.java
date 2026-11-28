@@ -25,6 +25,8 @@ import iuh.fit.knowledgeservice.model.OutboxStatus;
 import iuh.fit.knowledgeservice.model.ReviewStatus;
 import iuh.fit.knowledgeservice.model.VersionTrigger;
 import iuh.fit.knowledgeservice.model.Visibility;
+import iuh.fit.knowledgeservice.repository.HelpCenterArticleDailyViewsRepository;
+import iuh.fit.knowledgeservice.repository.HelpCenterArticleFeedbackRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentVersionRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
@@ -59,13 +61,17 @@ public class KnowledgeContentService {
     private final KnowledgeFolderRepository folderRepository;
     private final MediaMirrorService mediaMirrorService;
     private final ContentVersionMediaService versionMediaService;
+    private final HelpCenterArticleDailyViewsRepository helpCenterViewsRepository;
+    private final HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public KnowledgeContentService(KnowledgeContentRepository contentRepository,
             KnowledgeContentVersionRepository versionRepository, KnowledgeOutboxEventRepository outboxRepository,
             KnowledgeMapper mapper, KnowledgeSourceRepository sourceRepository,
             KnowledgeFolderRepository folderRepository, MediaMirrorService mediaMirrorService,
-            ContentVersionMediaService versionMediaService) {
+            ContentVersionMediaService versionMediaService,
+            HelpCenterArticleDailyViewsRepository helpCenterViewsRepository,
+            HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository) {
         this.contentRepository = contentRepository;
         this.versionRepository = versionRepository;
         this.outboxRepository = outboxRepository;
@@ -74,6 +80,8 @@ public class KnowledgeContentService {
         this.folderRepository = folderRepository;
         this.mediaMirrorService = mediaMirrorService;
         this.versionMediaService = versionMediaService;
+        this.helpCenterViewsRepository = helpCenterViewsRepository;
+        this.helpCenterFeedbackRepository = helpCenterFeedbackRepository;
     }
 
     // getReferenceById -- chỉ cần khoá ngoại để ghi, không nạp cả folder (tránh
@@ -102,13 +110,21 @@ public class KnowledgeContentService {
     }
 
     @Transactional
-    public ContentResponse createFromGapSuggestion(String tenantId, String userId, String title, String body) {
+    public ContentResponse createFromGapSuggestion(String tenantId, String userId, String title, String body,
+            String folderId) {
+        KnowledgeFolder folder = folderId != null
+                ? folderRepository.findByIdAndTenantId(folderId, tenantId)
+                        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                                "Folder not found: " + folderId))
+                : null;
         KnowledgeContent content = KnowledgeContent.builder()
                 .tenantId(tenantId)
+                .folder(folder)
                 .type(ContentType.PUBLIC_ARTICLE)
                 .title(title)
                 .body(body)
-                .visibility(Visibility.INTERNAL)
+                .visibility(Visibility.fromContentType(ContentType.PUBLIC_ARTICLE))
+                .finEnabled(true)
                 .authorityLevel(AuthorityLevel.FAQ)
                 .authorId(userId)
                 .source(ContentSource.AGENT_ANSWER_PROMOTED)
@@ -315,6 +331,8 @@ public class KnowledgeContentService {
         KnowledgeContent content = requireContent(tenantId, id);
         versionRepository.deleteByContentId(content.getId());
         mediaMirrorService.unlinkContentMedia(content.getId());
+        helpCenterViewsRepository.deleteByContentId(content.getId());
+        helpCenterFeedbackRepository.deleteByContentId(content.getId());
         contentRepository.delete(content);
         publishChangedEvent(content, ContentChangedAction.DELETED);
     }

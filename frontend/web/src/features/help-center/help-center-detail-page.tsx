@@ -15,6 +15,7 @@ import { HelpCenterShell } from "./help-center-shell";
 import { HelpCenterBreadcrumb, type Crumb } from "./help-center-breadcrumb";
 import { HelpCenterByline } from "./help-center-byline";
 import { UUID_RE, collectionHref } from "./help-center-shared";
+import { HelpCenterFeedback, useRecordHelpCenterView } from "./help-center-feedback";
 
 interface HelpCenterDetailPageProps {
   tenantId: string;
@@ -27,7 +28,6 @@ export function HelpCenterDetailPage({ tenantId, contentId }: HelpCenterDetailPa
   const [fetchFailed, setFetchFailed] = useState(false);
   const error = invalidParams || fetchFailed;
   const [categories, setCategories] = useState<HelpCenterCategory[] | null>(null);
-  const [relativeUpdatedAt, setRelativeUpdatedAt] = useState<string | null>(null);
 
   useEffect(() => {
     if (invalidParams) return;
@@ -42,9 +42,7 @@ export function HelpCenterDetailPage({ tenantId, contentId }: HelpCenterDetailPa
       });
   }, [tenantId, contentId, invalidParams]);
 
-  useEffect(() => {
-    setRelativeUpdatedAt(fromNowServer(content?.updatedAt));
-  }, [content?.updatedAt]);
+  useRecordHelpCenterView(tenantId, contentId, content !== null);
 
   if (error) {
     return (
@@ -75,7 +73,7 @@ export function HelpCenterDetailPage({ tenantId, contentId }: HelpCenterDetailPa
     : [{ label: content.title }];
 
   const updatedLabel = content.updatedAt
-    ? `Updated ${relativeUpdatedAt ?? formatServerTime(content.updatedAt, "MMMM D, YYYY")}`
+    ? `Updated ${fromNowServer(content.updatedAt) ?? formatServerTime(content.updatedAt, "MMMM D, YYYY")}`
     : null;
 
   return (
@@ -109,6 +107,8 @@ export function HelpCenterDetailPage({ tenantId, contentId }: HelpCenterDetailPa
             {content.body}
           </ReactMarkdown>
         </article>
+
+        <HelpCenterFeedback tenantId={tenantId} contentId={contentId} />
       </div>
     </HelpCenterShell>
   );

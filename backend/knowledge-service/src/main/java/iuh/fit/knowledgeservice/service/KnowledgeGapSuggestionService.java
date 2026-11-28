@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.knowledgeservice.dto.request.CreateGapSuggestionRequest;
+import iuh.fit.knowledgeservice.dto.request.MergeGapSuggestionRequest;
 import iuh.fit.knowledgeservice.dto.response.ContentResponse;
 import iuh.fit.knowledgeservice.dto.response.GapSuggestionResponse;
 import iuh.fit.knowledgeservice.model.ContentGapSuggestion;
@@ -15,7 +16,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 // Epic 3 -- knowledge-epic34-ai-persistence-plan-v0.1.md §3. sample_queries
 // lưu dạng JSON string trong cột TEXT (knowledge-schema-v0.1.md §3.1) --
@@ -23,6 +30,9 @@ import java.util.List;
 // List<String> qua DTO.
 @Service
 public class KnowledgeGapSuggestionService {
+    static final int MAX_SAMPLE_QUERIES = 10;
+    static final int MAX_CONVERSATION_IDS = 50;
+
     private final ContentGapSuggestionRepository repository;
     private final KnowledgeContentRepository contentRepository;
     private final KnowledgeContentService contentService;
@@ -42,20 +52,57 @@ public class KnowledgeGapSuggestionService {
 
     @Transactional
     public GapSuggestionResponse createSuggestion(String tenantId, CreateGapSuggestionRequest request) {
+        List<String> samples = mergeUnique(List.of(), request.getSampleQueries(), MAX_SAMPLE_QUERIES, true);
+        int questionCount = positiveOr(request.getQuestionCount(),
+                positiveOr(request.getImpactScore(), Math.max(1, samples.size())));
         ContentGapSuggestion suggestion = ContentGapSuggestion.builder()
                 .tenantId(tenantId)
                 .suggestedTopic(request.getSuggestedTopic())
-                .sampleQueries(writeJson(request.getSampleQueries()))
-                .impactScore(request.getImpactScore())
+                .sampleQueries(writeJson(samples))
+                .questionCount(questionCount)
+                .impactScore(GapImpactScore.base(questionCount))
+                .conversationIds(writeJson(
+                        mergeUnique(List.of(), request.getConversationIds(), MAX_CONVERSATION_IDS, false)))
                 .build();
+        return toResponse(repository.save(suggestion));
+    }
+
+    @Transactional
+    public GapSuggestionResponse mergeSuggestion(String tenantId, String id, MergeGapSuggestionRequest request) {
+        ContentGapSuggestion suggestion = repository.findByIdAndTenantId(id, tenantId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gap suggestion not found: " + id));
+        if (suggestion.getStatus() != GapSuggestionStatus.NEW
+                && suggestion.getStatus() != GapSuggestionStatus.DISMISSED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Suggestion is already " + suggestion.getStatus());
+        }
+        List<String> incoming = request.getSampleQueries() != null ? request.getSampleQueries() : List.of();
+        int added = positiveOr(request.getQuestionCount(), Math.max(1, incoming.size()));
+        int questionCount = suggestion.getQuestionCount() + added;
+
+        suggestion.setSampleQueries(writeJson(
+                mergeUnique(incoming, readJson(suggestion.getSampleQueries()), MAX_SAMPLE_QUERIES, true)));
+        suggestion.setConversationIds(writeJson(mergeUnique(
+                readJson(suggestion.getConversationIds()), request.getConversationIds(), MAX_CONVERSATION_IDS, false)));
+        suggestion.setQuestionCount(questionCount);
+        suggestion.setImpactScore(GapImpactScore.base(questionCount));
+        suggestion.setLastSeenAt(LocalDateTime.now());
+        if (suggestion.getStatus() == GapSuggestionStatus.DISMISSED) {
+            suggestion.setAskedSinceDismissed(askedSinceDismissed(suggestion) + added);
+        }
         return toResponse(repository.save(suggestion));
     }
 
     @Transactional(readOnly = true)
     public List<GapSuggestionResponse> listSuggestions(String tenantId, GapSuggestionStatus status) {
-        GapSuggestionStatus effectiveStatus = status != null ? status : GapSuggestionStatus.NEW;
-        return repository.findByTenantIdAndStatusOrderByImpactScoreDesc(tenantId, effectiveStatus).stream()
+        List<ContentGapSuggestion> rows = status != null
+                ? repository.findByTenantIdAndStatusOrderByImpactScoreDesc(tenantId, status)
+                : repository.findByTenantIdOrderByImpactScoreDesc(tenantId);
+        return rows.stream()
                 .map(this::toResponse)
+                .sorted(Comparator.comparing(GapSuggestionResponse::getImpactScore).reversed()
+                        .thenComparing(GapSuggestionResponse::getLastSeenAt,
+                                Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
     }
 
@@ -64,7 +111,42 @@ public class KnowledgeGapSuggestionService {
         ContentGapSuggestion suggestion = repository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gap suggestion not found: " + id));
         suggestion.setStatus(GapSuggestionStatus.DISMISSED);
+        suggestion.setAskedSinceDismissed(0);
         return toResponse(repository.save(suggestion));
+    }
+
+    @Transactional
+    public int bulkDismiss(String tenantId, List<String> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return 0;
+        }
+        List<ContentGapSuggestion> rows = repository.findByTenantIdAndIdIn(tenantId, ids).stream()
+                .filter(row -> row.getStatus() == GapSuggestionStatus.NEW)
+                .toList();
+        rows.forEach(row -> {
+            row.setStatus(GapSuggestionStatus.DISMISSED);
+            row.setAskedSinceDismissed(0);
+        });
+        repository.saveAll(rows);
+        return rows.size();
+    }
+
+    @Transactional
+    public GapSuggestionResponse restoreSuggestion(String tenantId, String id) {
+        ContentGapSuggestion suggestion = repository.findByIdAndTenantId(id, tenantId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gap suggestion not found: " + id));
+        if (suggestion.getStatus() != GapSuggestionStatus.DISMISSED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only dismissed suggestions can be restored (current: " + suggestion.getStatus() + ")");
+        }
+        suggestion.setStatus(GapSuggestionStatus.NEW);
+        suggestion.setAskedSinceDismissed(0);
+        return toResponse(repository.save(suggestion));
+    }
+
+    @Transactional(readOnly = true)
+    public long countSuggestions(String tenantId, GapSuggestionStatus status) {
+        return repository.countByTenantIdAndStatus(tenantId, status != null ? status : GapSuggestionStatus.NEW);
     }
 
     // Epic 3.4 (knowledge-frontend-plan-v0.1.md §1.3) -- tạo KnowledgeContent
@@ -73,7 +155,7 @@ public class KnowledgeGapSuggestionService {
     // promote được -- tránh promote lại (tạo content trùng) một suggestion đã
     // DISMISSED/PROMOTED trước đó.
     @Transactional
-    public GapSuggestionResponse promoteSuggestion(String tenantId, String userId, String id) {
+    public GapSuggestionResponse promoteSuggestion(String tenantId, String userId, String id, String folderId) {
         ContentGapSuggestion suggestion = repository.findByIdAndTenantId(id, tenantId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Gap suggestion not found: " + id));
         if (suggestion.getStatus() != GapSuggestionStatus.NEW) {
@@ -82,7 +164,7 @@ public class KnowledgeGapSuggestionService {
         }
 
         ContentResponse created = contentService.createFromGapSuggestion(
-                tenantId, userId, suggestion.getSuggestedTopic(), buildDraftBody(suggestion));
+                tenantId, userId, suggestion.getSuggestedTopic(), buildDraftBody(suggestion), folderId);
 
         suggestion.setStatus(GapSuggestionStatus.PROMOTED);
         // getReferenceById -- chỉ cần khoá ngoại để ghi, không cần nạp cả content
@@ -108,13 +190,48 @@ public class KnowledgeGapSuggestionService {
                 .tenantId(suggestion.getTenantId())
                 .suggestedTopic(suggestion.getSuggestedTopic())
                 .sampleQueries(readJson(suggestion.getSampleQueries()))
-                .impactScore(suggestion.getImpactScore())
+                .impactScore(GapImpactScore.current(
+                        suggestion.getQuestionCount(), suggestion.getLastSeenAt(), LocalDateTime.now()))
+                .questionCount(suggestion.getQuestionCount())
+                .askedSinceDismissed(askedSinceDismissed(suggestion))
+                .lastSeenAt(suggestion.getLastSeenAt())
+                .conversationIds(readJson(suggestion.getConversationIds()))
                 .status(suggestion.getStatus())
                 .promotedContentId(suggestion.getPromotedContent() != null
                         ? suggestion.getPromotedContent().getId()
                         : null)
                 .detectedAt(suggestion.getDetectedAt())
                 .build();
+    }
+
+    private static int askedSinceDismissed(ContentGapSuggestion suggestion) {
+        return suggestion.getAskedSinceDismissed() == null ? 0 : suggestion.getAskedSinceDismissed();
+    }
+
+    private static List<String> mergeUnique(List<String> first, List<String> second, int limit,
+            boolean ignoreCase) {
+        Map<String, String> unique = new LinkedHashMap<>();
+        List<List<String>> sources = new ArrayList<>();
+        sources.add(first != null ? first : List.of());
+        sources.add(second != null ? second : List.of());
+        for (List<String> source : sources) {
+            for (String value : source) {
+                if (value == null || value.isBlank()) {
+                    continue;
+                }
+                String trimmed = value.trim();
+                String key = ignoreCase ? trimmed.toLowerCase(Locale.ROOT) : trimmed;
+                unique.putIfAbsent(key, trimmed);
+                if (unique.size() >= limit) {
+                    return new ArrayList<>(unique.values());
+                }
+            }
+        }
+        return new ArrayList<>(unique.values());
+    }
+
+    private static int positiveOr(Integer value, int fallback) {
+        return value != null && value > 0 ? value : fallback;
     }
 
     private String writeJson(List<String> value) {

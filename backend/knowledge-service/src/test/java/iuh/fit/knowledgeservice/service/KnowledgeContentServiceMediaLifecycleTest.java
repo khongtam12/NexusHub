@@ -4,6 +4,8 @@ import iuh.fit.knowledgeservice.mapper.KnowledgeMapper;
 import iuh.fit.knowledgeservice.model.ContentStatus;
 import iuh.fit.knowledgeservice.model.ContentType;
 import iuh.fit.knowledgeservice.model.KnowledgeContent;
+import iuh.fit.knowledgeservice.repository.HelpCenterArticleDailyViewsRepository;
+import iuh.fit.knowledgeservice.repository.HelpCenterArticleFeedbackRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentVersionRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeFolderRepository;
@@ -42,10 +44,15 @@ class KnowledgeContentServiceMediaLifecycleTest {
     private MediaMirrorService mediaMirrorService;
     @Mock
     private ContentVersionMediaService versionMediaService;
+    @Mock
+    private HelpCenterArticleDailyViewsRepository helpCenterViewsRepository;
+    @Mock
+    private HelpCenterArticleFeedbackRepository helpCenterFeedbackRepository;
 
     private KnowledgeContentService service() {
         return new KnowledgeContentService(contentRepository, versionRepository, outboxRepository, mapper,
-                sourceRepository, folderRepository, mediaMirrorService, versionMediaService);
+                sourceRepository, folderRepository, mediaMirrorService, versionMediaService,
+                helpCenterViewsRepository, helpCenterFeedbackRepository);
     }
 
     private static KnowledgeContent content(ContentStatus status) {
@@ -65,6 +72,17 @@ class KnowledgeContentServiceMediaLifecycleTest {
 
         verify(mediaMirrorService).unlinkContentMedia("c1");
         verify(contentRepository).delete(existing);
+    }
+
+    @Test
+    void deleteContent_removesHelpCenterViewsAndFeedback() {
+        KnowledgeContent existing = content(ContentStatus.PUBLISHED);
+        when(contentRepository.findByIdAndTenantId("c1", "t1")).thenReturn(Optional.of(existing));
+
+        service().deleteContent("t1", "c1");
+
+        verify(helpCenterViewsRepository).deleteByContentId("c1");
+        verify(helpCenterFeedbackRepository).deleteByContentId("c1");
     }
 
     @Test

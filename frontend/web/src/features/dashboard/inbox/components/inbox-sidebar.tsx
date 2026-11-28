@@ -104,7 +104,7 @@ export function InboxSidebar({ inboxCategory, onSelectCategory, user, realtimeRe
       <div className="space-y-3 min-w-0">
         {/* LẶP TỰ ĐỘNG THEO TẤT CẢ CÁC SECTION TRONG FILE CONFIG */}
         {SIDEBAR_SECTIONS.map((section) => (
-          <Can key={section.key} permission={section.permission || "inbox:view_assigned_to_me"} user={user}>
+          <Can key={section.key} permission={section.permission || section.items.map((item) => item.permission)} user={user}>
             <div className="space-y-0.5 min-w-0">
               <SectionHeader
                 title={section.title}

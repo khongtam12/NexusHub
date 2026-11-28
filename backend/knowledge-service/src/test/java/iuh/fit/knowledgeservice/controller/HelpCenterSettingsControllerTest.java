@@ -3,6 +3,7 @@ package iuh.fit.knowledgeservice.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.knowledgeservice.dto.response.HelpCenterSettingsResponse;
 import iuh.fit.knowledgeservice.service.HelpCenterSettingsService;
+import iuh.fit.knowledgeservice.service.plan.PlanEntitlementGuard;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -27,6 +28,8 @@ class HelpCenterSettingsControllerTest {
 
     @MockitoBean
     private HelpCenterSettingsService settingsService;
+    @MockitoBean
+    private PlanEntitlementGuard planEntitlementGuard;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 

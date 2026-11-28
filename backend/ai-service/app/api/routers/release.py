@@ -12,8 +12,8 @@ router = APIRouter(prefix="/api/v1/fin-ai/release", tags=["fin-ai-release"])
 
 
 def _require_reviewer(role: str | None) -> None:
-    if (role or "").strip().upper() not in {"OWNER", "ADMIN"}:
-        raise HTTPException(status_code=403, detail="Owner or Admin role is required")
+    if (role or "").strip().upper() not in {"OWNER", "ADMIN", "AGENT", "CUSTOM"}:
+        raise HTTPException(status_code=403, detail="Workspace member role is required")
 
 
 @router.get("/preflight", response_model=ReleasePreflightResponse)

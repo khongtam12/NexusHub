@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { getCommands } from "@uiw/react-md-editor/commands";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { App, Button, Input, Segmented, Skeleton, Spin, Tabs, Tag } from "antd";
-import { ArrowLeftOutlined, CheckOutlined, FilePdfOutlined, InboxOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, CheckOutlined, DeleteOutlined, FilePdfOutlined, InboxOutlined } from "@ant-design/icons";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -100,6 +100,7 @@ export function ContentEditorPage() {
   const { modal } = App.useApp();
   const canDraft = hasPermission("knowledge:draft_articles");
   const canPublish = hasPermission("knowledge:publish_articles");
+  const canDelete = hasPermission("knowledge:delete_content");
 
   const [content, setContent] = useState<ContentResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -262,6 +263,29 @@ export function ContentEditorPage() {
     });
   };
 
+  const remove = () => {
+    const imported = content.source === "IMPORT" && !!content.sourceId;
+    modal.confirm({
+      title: "Delete this content permanently?",
+      content: imported
+        ? "Its version history is deleted too and it is removed from Fin AI. This article comes from a source, so the next sync will import it again — archive it instead if you want to keep it out."
+        : "Its version history is deleted too and it is removed from Fin AI. This can't be undone.",
+      okText: "Delete",
+      okButtonProps: { danger: true },
+      onOk: async () => {
+        setIsTransitioning(true);
+        try {
+          await knowledgeContentService.deleteContent(content.id);
+          toast.success("Deleted");
+          router.push(backDestination);
+        } catch (err) {
+          toast.error(err instanceof ApiError ? err.message : "Delete failed");
+          setIsTransitioning(false);
+        }
+      },
+    });
+  };
+
   return (
     <div className="flex h-full w-full flex-col">
       <div className="flex items-center justify-between border-b border-white/8 px-6 py-3">
@@ -302,6 +326,11 @@ export function ContentEditorPage() {
           {canPublish && !isArchived && (
             <Button icon={<InboxOutlined />} onClick={archive} disabled={isTransitioning}>
               Archive
+            </Button>
+          )}
+          {canDelete && (
+            <Button danger icon={<DeleteOutlined />} onClick={remove} disabled={isTransitioning}>
+              Delete
             </Button>
           )}
         </div>
@@ -384,7 +413,13 @@ export function ContentEditorPage() {
               {
                 key: "versions",
                 label: "History",
-                children: <ContentVersionsPanel contentId={content.id} onRestored={load} />,
+                children: (
+                  <ContentVersionsPanel
+                    contentId={content.id}
+                    onRestored={load}
+                    canRestore={canPublish && !isArchived}
+                  />
+                ),
               },
             ]}
           />

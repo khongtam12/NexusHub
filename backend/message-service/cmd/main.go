@@ -74,6 +74,8 @@ func main() {
 	conversationTenants := conversationtenant.NewHTTPResolver()
 	hub := realtime.NewHub()
 	hub.SetConversationTenants(conversationTenants)
+	visibility := conversationtenant.NewHTTPVisibility()
+	hub.SetConversationVisibility(visibility)
 	go hub.Run()
 	realtimeSvc := service.NewRealtimeService(hub, conversationTenants)
 
@@ -125,7 +127,7 @@ func main() {
 	r.GET("/health", healthHandler)
 	r.GET("/actuator/health", healthHandler)
 
-	httpController.NewMessageController(r, svc)
+	httpController.NewMessageController(r, svc, visibility)
 	presenceSvc := service.NewPresenceService(rdb)
 	wsController.NewRealtimeController(r, hub, presenceSvc, membership.NewClientFromEnv(), rdb)
 

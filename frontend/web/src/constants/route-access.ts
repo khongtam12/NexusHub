@@ -49,6 +49,8 @@ export const ROUTE_RULES: RouteRule[] = [
     prefix: "/dashboard/inbox",
     anyOf: [
       PERMISSIONS.inbox.viewAssigned,
+      PERMISSIONS.inbox.viewMentions,
+      PERMISSIONS.inbox.viewAll,
       PERMISSIONS.inbox.viewTeams,
       PERMISSIONS.inbox.viewQueue,
       PERMISSIONS.inbox.viewManagement,

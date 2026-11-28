@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 
 export type AssignmentMethod = "MANUAL" | "ROUND_ROBIN" | "BALANCED";
 
@@ -15,6 +17,10 @@ export const AssignmentMethodSelector: React.FC<AssignmentMethodSelectorProps> =
   onSelectMethod,
   onOpenPlanModal,
 }) => {
+  const { hasPermission } = usePermissions();
+  const canManageRoundRobin = hasPermission(PERMISSIONS.inbox.roundRobin);
+  const canManageBalanced = hasPermission(PERMISSIONS.inbox.workloadManage);
+
   return (
     <div className="space-y-3 pt-2">
       <h3 className="text-xs font-bold text-white">Choose an assignment method</h3>
@@ -50,8 +56,19 @@ export const AssignmentMethodSelector: React.FC<AssignmentMethodSelectorProps> =
 
           {/* Round Robin Option */}
           <div
-            onClick={() => onSelectMethod("ROUND_ROBIN")}
-            className="cursor-pointer space-y-3 text-center px-2 py-2 flex flex-col items-center justify-start group pt-4 md:pt-2"
+            onClick={() => {
+              if (canManageRoundRobin) onSelectMethod("ROUND_ROBIN");
+            }}
+            title={
+              canManageRoundRobin
+                ? undefined
+                : "Requires 'Can manage Round Robin assignment' permission"
+            }
+            className={`space-y-3 text-center px-2 py-2 flex flex-col items-center justify-start group pt-4 md:pt-2 ${
+              canManageRoundRobin
+                ? "cursor-pointer"
+                : "cursor-not-allowed opacity-45"
+            }`}
           >
             <div
               className={
@@ -65,9 +82,16 @@ export const AssignmentMethodSelector: React.FC<AssignmentMethodSelectorProps> =
               </svg>
             </div>
             <div>
-              <h4 className={assignmentMethod === "ROUND_ROBIN" ? "text-xs font-bold text-indigo-400" : "text-xs font-bold text-white"}>
-                Round robin
-              </h4>
+              <div className="flex items-center justify-center gap-1.5">
+                <h4 className={assignmentMethod === "ROUND_ROBIN" ? "text-xs font-bold text-indigo-400" : "text-xs font-bold text-white"}>
+                  Round robin
+                </h4>
+                {!canManageRoundRobin && (
+                  <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-medium text-slate-400">
+                    Locked
+                  </span>
+                )}
+              </div>
               <p className="mt-1.5 text-[11px] text-slate-400 leading-relaxed">
                 Conversations are automatically assigned to teammates in sequential order.
               </p>
@@ -76,8 +100,19 @@ export const AssignmentMethodSelector: React.FC<AssignmentMethodSelectorProps> =
 
           {/* Balanced Option */}
           <div
-            onClick={() => onSelectMethod("BALANCED")}
-            className="cursor-pointer space-y-3 text-center px-2 py-2 flex flex-col items-center justify-start group pt-4 md:pt-2"
+            onClick={() => {
+              if (canManageBalanced) onSelectMethod("BALANCED");
+            }}
+            title={
+              canManageBalanced
+                ? undefined
+                : "Requires 'Can manage Balanced assignment and Workload management' permission"
+            }
+            className={`space-y-3 text-center px-2 py-2 flex flex-col items-center justify-start group pt-4 md:pt-2 ${
+              canManageBalanced
+                ? "cursor-pointer"
+                : "cursor-not-allowed opacity-45"
+            }`}
           >
             <div
               className={
@@ -95,9 +130,15 @@ export const AssignmentMethodSelector: React.FC<AssignmentMethodSelectorProps> =
                 <h4 className={assignmentMethod === "BALANCED" ? "text-xs font-bold text-indigo-400" : "text-xs font-bold text-white"}>
                   Balanced
                 </h4>
-                <span className="rounded-full bg-indigo-500/20 px-2 py-0.5 text-[9px] font-bold text-indigo-300 border border-indigo-500/30">
-                  Get feature
-                </span>
+                {!canManageBalanced ? (
+                  <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[9px] font-medium text-slate-400">
+                    Locked
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-indigo-500/20 px-2 py-0.5 text-[9px] font-bold text-indigo-300 border border-indigo-500/30">
+                    Get feature
+                  </span>
+                )}
               </div>
               <p className="mt-1.5 text-[11px] text-slate-400 leading-relaxed">
                 Conversations are automatically assigned to the teammate with the fewest open conversations.
