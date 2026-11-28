@@ -36,7 +36,7 @@ const TAB_PERMISSIONS: Record<string, PermissionKey[]> = {
   general: [PERMISSIONS.settings.general],
   teammates: [PERMISSIONS.settings.teammates],
   owners: [PERMISSIONS.settings.teammates],
-  hours: [PERMISSIONS.settings.general],
+  hours: [PERMISSIONS.settings.teams],
   brands: [PERMISSIONS.settings.general],
   security: [PERMISSIONS.settings.general],
   // Subscription
@@ -57,8 +57,8 @@ const TAB_PERMISSIONS: Record<string, PermissionKey[]> = {
   assignments: [PERMISSIONS.inbox.workloadManage, PERMISSIONS.settings.teams],
   macros: [PERMISSIONS.inbox.personalMacros, PERMISSIONS.inbox.manageSharedMacros],
   "email-rules": [PERMISSIONS.inbox.manageRules],
-  tickets: [PERMISSIONS.settings.general],
-  slas: [PERMISSIONS.settings.general],
+  tickets: [PERMISSIONS.inbox.manageTicketsSlas],
+  slas: [PERMISSIONS.inbox.manageTicketsSlas],
   // Integrations
   integrations: [PERMISSIONS.automation.manageAgent, PERMISSIONS.automation.viewSettings],
   // Data
@@ -82,7 +82,6 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       { id: "general", name: "General", tabKey: "general", icon: "general" },
       { id: "teammates", name: "Teammates", tabKey: "teammates", icon: "teammates" },
       { id: "owners", name: "Workspace owners", tabKey: "owners", icon: "owners" },
-      { id: "hours", name: "Office hours", tabKey: "hours", icon: "hours" },
       { id: "brands", name: "Brands", tabKey: "brands", icon: "brands" },
       { id: "security", name: "Security", tabKey: "security", icon: "security" },
       { id: "multilingual", name: "Multilingual", tabKey: "multilingual", icon: "multilingual", comingSoon: true },
@@ -113,6 +112,7 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
     name: "Inbox",
     items: [
       { id: "team-inbox", name: "Team Inboxes", tabKey: "team-inbox" },
+      { id: "hours", name: "Office hours", tabKey: "hours" },
       { id: "assignments", name: "Assignments", tabKey: "assignments" },
       { id: "macros", name: "Macros", tabKey: "macros" },
       { id: "email-rules", name: "Email Rules", tabKey: "email-rules" },

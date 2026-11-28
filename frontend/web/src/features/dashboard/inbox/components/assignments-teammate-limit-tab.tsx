@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useState, useCallback } from "react";
-import { useAuthStore } from "@/stores/auth-store";
+import { useActiveWorkspace } from "@/hooks/use-active-workspace";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 import { conversationService, TeammateWorkloadResponse } from "@/services/conversation.service";
 import { StatusToast } from "../../settings/components/status-toast";
 import { Avatar } from "@/components/ui/avatar";
@@ -20,13 +22,14 @@ function useDebounce<T>(value: T, delay: number): T {
 }
 
 export function AssignmentsTeammateLimitTab() {
-    const user = useAuthStore(state => state.user);
-    const tenantId = user?.lastActiveTenantId || "";
+    const tenantId = useActiveWorkspace() || "";
+    const { can } = usePermissions();
+    const canEditLimits = can(PERMISSIONS.settings.teams);
 
     const [workloads, setWorkloads] = useState<TeammateWorkloadResponse[]>([]);
     const [inboxesList, setInboxesList] = useState<Array<{ id: string; name: string }>>([]);
     const [loading, setLoading] = useState<boolean>(true);
-    const [editingInboxId, setEditingInboxId] = useState<string | null>(null);
+    const [editingKey, setEditingKey] = useState<string | null>(null);
     const [tempLimit, setTempLimit] = useState<number>(0);
     const [toastMsg, setToastMsg] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
@@ -76,8 +79,8 @@ export function AssignmentsTeammateLimitTab() {
         }
     }, [tenantId, loadTeammateWorkloads]);
 
-    const handleStartEdit = (inboxId: string, currentLimit: number) => {
-        setEditingInboxId(inboxId);
+    const handleStartEdit = (teammateId: string, inboxId: string, currentLimit: number) => {
+        setEditingKey(`${teammateId}:${inboxId}`);
         setTempLimit(currentLimit);
     };
 
@@ -85,7 +88,7 @@ export function AssignmentsTeammateLimitTab() {
         try {
             await conversationService.updateTeamInbox(inboxId, { maxAssignmentLimit: tempLimit });
             setToastMsg({ text: "Assignment limit updated successfully", type: "success" });
-            setEditingInboxId(null);
+            setEditingKey(null);
             loadTeammateWorkloads();
         } catch (e) {
             setToastMsg({ text: "Failed to save assignment limit", type: "error" });
@@ -206,7 +209,7 @@ export function AssignmentsTeammateLimitTab() {
                                                 <div key={ib.id} className="flex items-center justify-between bg-white/[0.02] border border-white/5 rounded-lg px-3 py-2 hover:bg-white/[0.04] transition-all">
                                                     <span className="text-[10px] text-slate-400 font-medium truncate max-w-[120px]">{ib.name}</span>
 
-                                                    {editingInboxId === ib.id ? (
+                                                    {canEditLimits && editingKey === `${w.teammateId}:${ib.id}` ? (
                                                         <div className="flex items-center gap-1.5">
                                                             <input
                                                                 type="number"
@@ -217,13 +220,13 @@ export function AssignmentsTeammateLimitTab() {
                                                             />
                                                             <button
                                                                 onClick={() => handleSaveLimit(ib.id)}
-                                                                className="text-[10px] text-emerald-400 hover:text-emerald-300 font-bold px-1.5"
+                                                                className="cursor-pointer text-[10px] text-emerald-400 hover:text-emerald-300 font-bold px-1.5"
                                                             >
                                                             Save
                                                             </button>
                                                             <button
-                                                                onClick={() => setEditingInboxId(null)}
-                                                                className="text-[10px] text-slate-400 hover:text-white font-bold"
+                                                                onClick={() => setEditingKey(null)}
+                                                                className="cursor-pointer text-[10px] text-slate-400 hover:text-white font-bold"
                                                             >
                                                             Cancel
                                                             </button>
@@ -233,12 +236,14 @@ export function AssignmentsTeammateLimitTab() {
                                                             <span className="font-semibold text-white">
                                                         {ib.maxAssignmentLimit === 0 ? "Unlimited" : ib.maxAssignmentLimit}
                                                             </span>
-                                                            <button
-                                                                onClick={() => handleStartEdit(ib.id, ib.maxAssignmentLimit)}
-                                                                className="text-[10px] text-indigo-400 hover:text-indigo-300 hover:underline"
-                                                            >
-                                                        Edit
-                                                            </button>
+                                                            {canEditLimits && (
+                                                                <button
+                                                                    onClick={() => handleStartEdit(w.teammateId, ib.id, ib.maxAssignmentLimit)}
+                                                                    className="cursor-pointer text-[10px] text-indigo-400 hover:text-indigo-300 hover:underline"
+                                                                >
+                                                                    Edit
+                                                                </button>
+                                                            )}
                                                         </div>
                                                     )}
                                                 </div>
@@ -291,7 +296,7 @@ export function AssignmentsTeammateLimitTab() {
                                 &lt;
                             </button>
                             <span className="text-slate-400">
-                                Trang <span className="text-white font-medium">{currentPage}</span> / {totalPages}
+                                Page <span className="text-white font-medium">{currentPage}</span> / {totalPages}
                             </span>
                             <button
                                 onClick={() => setCurrentPage(prev => Math.min(prev + 1, totalPages))}

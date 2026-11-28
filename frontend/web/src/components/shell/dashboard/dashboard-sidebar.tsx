@@ -3,11 +3,15 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useRef, useEffect } from "react";
+import { LockKeyhole } from "lucide-react";
 import { primaryNav, secondaryNav } from "@/constants/navigation";
+import { planFeatureForRoute } from "@/constants/plan-features";
+import { PERMISSIONS } from "@/constants/permission-keys";
 import { DashboardIcon } from "./dashboard-icon";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/stores/auth-store";
 import { usePermissions } from "@/hooks/use-permissions";
+import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
 import { Avatar } from "@/components/ui/avatar";
 import { useAgentAvailabilityStore } from "@/stores/agent-availability-store";
 import { useAgentAvailabilitySync } from "@/hooks/use-agent-availability-sync";
@@ -23,25 +27,49 @@ function SidebarRailIcon({
   icon,
   active,
   title,
+  planLocked = false,
+  canManageBilling = false,
 }: {
   href: string;
   icon: SidebarIcon;
   active: boolean;
   title: string;
+  planLocked?: boolean;
+  canManageBilling?: boolean;
 }) {
+  if (planLocked && !canManageBilling) {
+    return (
+      <div
+        aria-disabled="true"
+        title={`${title} — Not included in your workspace's current plan. Contact a workspace owner to upgrade.`}
+        className="relative flex h-11 w-11 cursor-not-allowed select-none items-center justify-center rounded-2xl text-slate-600 opacity-60"
+      >
+        <DashboardIcon name={icon} />
+        <span className="absolute bottom-1.5 right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#0c0d11] text-slate-400">
+          <LockKeyhole className="h-2.5 w-2.5" />
+        </span>
+      </div>
+    );
+  }
+
   return (
     <Link
       href={href}
-      title={title}
+      title={planLocked ? `${title} — Available on another plan` : title}
       aria-current={active ? "page" : undefined}
       className={[
-        "group/item flex h-11 w-11 items-center justify-center rounded-2xl transition",
+        "group/item relative flex h-11 w-11 items-center justify-center rounded-2xl transition",
         active
           ? "bg-white/12 text-white shadow-[0_0_0_1px_rgba(255,255,255,0.08)]"
           : "text-slate-500 hover:bg-white/8 hover:text-white",
       ].join(" ")}
     >
       <DashboardIcon name={icon} />
+      {planLocked && (
+        <span className="absolute bottom-1.5 right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#0c0d11] text-violet-300">
+          <LockKeyhole className="h-2.5 w-2.5" />
+        </span>
+      )}
     </Link>
   );
 }
@@ -52,13 +80,33 @@ function SidebarRow({
   icon,
   active,
   onClick,
+  planLocked = false,
+  canManageBilling = false,
 }: {
   href: string;
   label: string;
   icon: SidebarIcon;
   active: boolean;
   onClick?: () => void;
+  planLocked?: boolean;
+  canManageBilling?: boolean;
 }) {
+  if (planLocked && !canManageBilling) {
+    return (
+      <div
+        aria-disabled="true"
+        title="Not included in your workspace's current plan. Contact a workspace owner to upgrade."
+        className="flex cursor-not-allowed select-none items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13.5px] text-slate-500 opacity-60"
+      >
+        <span className="shrink-0">
+          <DashboardIcon name={icon} />
+        </span>
+        <span className="truncate font-medium">{label}</span>
+        <LockKeyhole className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-400" />
+      </div>
+    );
+  }
+
   return (
     <Link
       href={href}
@@ -70,7 +118,7 @@ function SidebarRow({
           : "text-slate-300 hover:bg-white/5 hover:text-white",
       ].join(" ")}
       aria-current={active ? "page" : undefined}
-      title={label}
+      title={planLocked ? `${label} — Available on another plan` : label}
     >
       <span className="shrink-0">
         <DashboardIcon name={icon} />
@@ -78,6 +126,9 @@ function SidebarRow({
       <span className="truncate font-medium">
         {label}
       </span>
+      {planLocked && (
+        <LockKeyhole className="ml-auto h-3.5 w-3.5 shrink-0 text-violet-300" />
+      )}
     </Link>
   );
 }
@@ -181,9 +232,15 @@ export function DashboardSidebar() {
 
   // Ẩn mục điều hướng mà role hiện tại không được vào (chờ auth khởi tạo thì hiện đủ)
   const authInitialized = useAuthStore((state) => state.initialized);
-  const { canAccessRoute } = usePermissions();
+  const { can, canAccessRoute } = usePermissions();
+  const canManageBilling = can(PERMISSIONS.settings.billing);
+  const plan = useSubscriptionEntitlements();
   const setup = useSetupChecklist();
   const canSee = (href: string) => !authInitialized || canAccessRoute(href);
+  const isPlanLocked = (href: string) => {
+    const req = planFeatureForRoute(href);
+    return Boolean(req && !plan.loading && plan.entitlements && !plan.hasFeature(req));
+  };
 
   // Clean timeouts on unmount
   useEffect(() => {
@@ -276,6 +333,8 @@ export function DashboardSidebar() {
                 icon={item.icon}
                 active={isRouteActive(item.href)}
                 title={item.title}
+                planLocked={isPlanLocked(item.href)}
+                canManageBilling={canManageBilling}
               />
             ))}
           </div>
@@ -591,6 +650,8 @@ export function DashboardSidebar() {
                 icon={item.icon as SidebarIcon}
                 active={isRouteActive(item.href)}
                 onClick={pinned ? undefined : () => setHovered(false)}
+                planLocked={isPlanLocked(item.href)}
+                canManageBilling={canManageBilling}
               />
             ))}
 
@@ -605,6 +666,8 @@ export function DashboardSidebar() {
                 icon={item.icon as SidebarIcon}
                 active={isRouteActive(item.href)}
                 onClick={pinned ? undefined : () => setHovered(false)}
+                planLocked={isPlanLocked(item.href)}
+                canManageBilling={canManageBilling}
               />
             ))}
           </div>

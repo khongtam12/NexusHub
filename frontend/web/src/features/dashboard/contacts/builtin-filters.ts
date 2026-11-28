@@ -27,7 +27,7 @@ export const PEOPLE_BUILTIN_FILTERS: BuiltinFilter[] = [
   { key: "all-leads", label: "All leads", kind: "type", value: "GUEST", hideable: false },
   {
     key: "active",
-    label: "Active",
+    label: "Recently active",
     kind: "rule",
     rule: {
       operator: "AND",
@@ -49,7 +49,7 @@ export const COMPANY_BUILTIN_FILTERS: BuiltinFilter[] = [
   { key: "all-companies", label: "All companies", kind: "all", hideable: false },
   {
     key: "active",
-    label: "Active",
+    label: "Recently active",
     kind: "rule",
     rule: {
       operator: "AND",

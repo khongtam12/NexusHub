@@ -23,12 +23,11 @@ public class RoleDefaults {
 
     private static final List<String> ALL_MODULES = List.of(
             "copilot", "inbox", "reports", "settings", "data_security",
-            "apps_integrations", "knowledge", "automation", "operator", "outbound");
+            "knowledge", "automation", "operator", "outbound");
 
     private static final List<String> ADMIN_SETTINGS_GRANTED = List.of(
             "settings:general", "settings:teammates", "settings:profile_own",
-            "settings:profile_others", "settings:teams", "settings:status",
-            "settings:messenger", "settings:proactive_support", "settings:sender_domain");
+            "settings:teams", "settings:status", "settings:messenger");
 
     private final Map<String, Object> owner = buildOwner();
     private final Map<String, Object> admin = buildAdmin();
@@ -112,10 +111,10 @@ public class RoleDefaults {
         result.put("knowledge", some(List.of(
                 "knowledge:manage_content", "knowledge:draft_articles")));
         result.put("data_security", some(List.of(
-                "data:access_lists", "data:profiles", "data:team_details")));
+                "data:access_lists", "data:profiles")));
         result.put("settings", some(List.of(
                 "settings:profile_own", "settings:status")));
-        List.of("reports", "automation", "outbound", "apps_integrations", "operator")
+        List.of("reports", "automation", "outbound", "operator")
                 .forEach(key -> result.put(key, module(NONE)));
         return Map.copyOf(result);
     }

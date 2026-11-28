@@ -10,6 +10,7 @@ import {
   membershipService,
 } from "@/services/membership.service";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
+import { PERMISSION_PARENT } from "@/constants/permission-dependencies";
 import { toast } from "@/components/ui/toast";
 import { getActionErrorFeedback } from "@/lib/action-error";
 import { StatusBadge } from "./status-badge";
@@ -204,8 +205,22 @@ export function TeammateDetailDrawer({
       const isEnabling = !currentSet.has(permKey);
       if (isEnabling) {
         currentSet.add(permKey);
+        const parentKey = PERMISSION_PARENT[permKey];
+        if (parentKey && allKeys.includes(parentKey)) {
+          currentSet.add(parentKey);
+        }
+        for (const [childKey, parent] of Object.entries(PERMISSION_PARENT)) {
+          if (parent === permKey && allKeys.includes(childKey)) {
+            currentSet.add(childKey);
+          }
+        }
       } else {
         currentSet.delete(permKey);
+        for (const [childKey, parent] of Object.entries(PERMISSION_PARENT)) {
+          if (parent === permKey) {
+            currentSet.delete(childKey);
+          }
+        }
       }
       const nextGranted = Array.from(currentSet);
       const nextAccess =

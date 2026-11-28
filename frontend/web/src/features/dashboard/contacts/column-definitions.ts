@@ -16,7 +16,7 @@ export const CONTACT_BASE_COLUMNS: ColumnOption[] = [
   { key: "tags", label: "Tags" },
   { key: "channels", label: "Channels" },
   { key: "emailSubscribed", label: "Email subscribed" },
-  { key: "lastActivityAt", label: "Last activity" },
+  { key: "lastActivityAt", label: "Last seen" },
   { key: "createdAt", label: "Created" },
 ];
 
@@ -43,5 +43,5 @@ export const COMPANY_BASE_COLUMNS: ColumnOption[] = [
  * CONTACT_BASE_COLUMNS/COMPANY_BASE_COLUMNS must be opted into via ColumnPicker,
  * it doesn't show automatically.
  */
-export const DEFAULT_CONTACT_VISIBLE_COLUMNS = ["email", "phone", "company", "type", "status"];
-export const DEFAULT_COMPANY_VISIBLE_COLUMNS = ["website", "createdAt"];
+export const DEFAULT_CONTACT_VISIBLE_COLUMNS = ["email", "phone", "company", "type", "status", "lastActivityAt"];
+export const DEFAULT_COMPANY_VISIBLE_COLUMNS = ["website", "industry", "contactCount", "createdAt"];

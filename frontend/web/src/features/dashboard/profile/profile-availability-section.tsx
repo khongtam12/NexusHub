@@ -4,6 +4,8 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { ThunderboltOutlined } from "@ant-design/icons";
 import { useAgentAvailabilityStore } from "@/stores/agent-availability-store";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 
 const REFRESH_MS = 60 * 1000;
 
@@ -26,6 +28,8 @@ const STATUS_COPY = {
 } as const;
 
 export function ProfileAvailabilitySection() {
+  const { can } = usePermissions();
+  const canChangeStatus = can(PERMISSIONS.settings.status);
   const status = useAgentAvailabilityStore((state) => state.status);
   const awayBecauseIdle = useAgentAvailabilityStore((state) => state.awayBecauseIdle);
   const updating = useAgentAvailabilityStore((state) => state.updating);
@@ -52,14 +56,14 @@ export function ProfileAvailabilitySection() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5" title={!canChangeStatus ? "You do not have permission to change status" : undefined}>
           <span className="text-xs font-medium text-slate-300">Away mode</span>
           <button
             type="button"
             role="switch"
             aria-checked={status === "AWAY"}
-            disabled={status === null || updating}
-            onClick={() => setAway(status !== "AWAY")}
+            disabled={!canChangeStatus || status === null || updating}
+            onClick={() => canChangeStatus && setAway(status !== "AWAY")}
             className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus:outline-none disabled:cursor-not-allowed disabled:opacity-40 ${
               status === "AWAY" ? "bg-amber-600/80" : "bg-slate-700/60"
             }`}

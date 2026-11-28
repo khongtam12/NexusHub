@@ -77,10 +77,15 @@ export function usePermissions(userState?: UserPermissionState) {
     const isSuperAdmin = userRole === "OWNER" || userRole === "SYS_OWNER" || userRole === "SYS_ADMIN";
     const copilotEnabled = isSuperAdmin || (copilotAccess !== "OFF" && copilotAccess !== "NONE");
 
+    const PREFIX_TO_MODULE: Record<string, string> = {
+        data: "data_security",
+    };
+
     const hasModuleWildcard = (permissionKey: string): boolean => {
-        const [moduleKey] = permissionKey.split(":");
-        if (!moduleKey) return false;
-        return permissionSet.has(`${moduleKey}:*`);
+        const [prefix] = permissionKey.split(":");
+        if (!prefix) return false;
+        const moduleKey = PREFIX_TO_MODULE[prefix] ?? prefix;
+        return permissionSet.has(`${prefix}:*`) || permissionSet.has(`${moduleKey}:*`);
     };
 
     const hasPermission = (permissionKey: string): boolean => {
