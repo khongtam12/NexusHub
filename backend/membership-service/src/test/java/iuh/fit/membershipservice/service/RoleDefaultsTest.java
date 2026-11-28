@@ -29,8 +29,6 @@ class RoleDefaultsTest {
         assertThat(authorizationService.hasPermission(admin, "settings", "settings:general")).isTrue();
         assertThat(authorizationService.hasPermission(admin, "settings", "settings:teammates")).isTrue();
         assertThat(authorizationService.hasPermission(admin, "settings", "settings:billing")).isFalse();
-        assertThat(authorizationService.hasPermission(admin, "settings", "settings:usage_alerts")).isFalse();
-        assertThat(authorizationService.hasPermission(admin, "settings", "settings:hard_limits")).isFalse();
         assertThat(authorizationService.hasPermission(admin, "settings", "settings:delete_workspace")).isFalse();
     }
 
@@ -52,8 +50,7 @@ class RoleDefaultsTest {
         Map<String, Object> module = (Map<String, Object>) roleDefaults.adminPermissions().get("settings");
         List<String> granted = (List<String>) module.get("granted");
 
-        Set<String> excluded = Set.of("settings:billing", "settings:usage_alerts", "settings:hard_limits",
-                "settings:delete_workspace");
+        Set<String> excluded = Set.of("settings:billing", "settings:delete_workspace");
         assertThat(granted).containsExactlyInAnyOrderElementsOf(settings.getPermissions().stream()
                 .map(ModulePermissionSchemaDto.PermissionItemDto::getKey)
                 .filter(key -> !excluded.contains(key))

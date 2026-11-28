@@ -2,12 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import { conversationService, TeamInboxDetail } from "@/services/conversation.service";
-import { useAuthStore } from "@/stores/auth-store";
+import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { StatusToast } from "../../settings/components/status-toast";
 
 export function AssignmentsGeneralTab() {
-    const user = useAuthStore(state => state.user)
-    const tenantId = user?.lastActiveTenantId || "";
+    const tenantId = useActiveWorkspace() || "";
 
     const [inboxes, setInboxes] = useState<TeamInboxDetail[]>([]);
     const [defaultInboxId, setDefaultInboxId] = useState<string>("all");
@@ -128,16 +127,6 @@ export function AssignmentsGeneralTab() {
                 />
             )}
 
-            {/* Banner Intro */}
-            <div className="rounded-xl border border-white/5 bg-[#12141a]/60 p-6 flex items-start gap-4">
-                <div className="flex-1">
-                    <h2 className="text-sm font-bold text-white mb-1">Route conversations to the right teammate</h2>
-                    <p className="text-xs text-slate-400 leading-relaxed">
-                        Use assignment settings to route work to the right departments based on teammate availability and workload.
-                    </p>
-                </div>
-            </div>
-
             {/* Section 1: Select configured inbox and Default inbox */}
             <div className="rounded-xl border border-white/5 bg-[#12141a] p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
@@ -230,20 +219,6 @@ export function AssignmentsGeneralTab() {
                         <div className="w-9 h-5 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600"></div>
                             <span className="ml-3 text-xs text-slate-400">Enable presence for this inbox</span>
                     </label>
-                </div>
-            </div>
-
-            {/* Premium Sections - Disabled */}
-            <div className="opacity-40 select-none pointer-events-none space-y-6">
-                <div className="rounded-xl border border-white/5 bg-[#12141a] p-6 flex justify-between items-center">
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <h3 className="text-xs font-bold text-white">Automatic away mode</h3>
-                            <span className="text-[9px] bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded-full font-bold">Premium</span>
-                        </div>
-                            <p className="text-[11px] text-slate-400 mt-1">Automatically mark agents as away when they close the browser tab.</p>
-                    </div>
-                    <button className="text-xs font-bold text-indigo-400 underline">Get the feature</button>
                 </div>
             </div>
         </div>

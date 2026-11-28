@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Bot, MessageSquareText, Play, X } from "lucide-react";
 import { toast } from "sonner";
 import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 import { ApiError } from "@/services/api";
 import { KnowledgeMediaGallery } from "@/components/media/knowledge-media-gallery";
 import { TestLabHeader } from "./test-lab-header";
@@ -92,7 +93,7 @@ interface TestLabViewProps {
 }
 
 export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstructions, initialRunId, initialPromptVersionId }: TestLabViewProps) {
-  const { userRole } = usePermissions();
+  const { can } = usePermissions();
   const [section, setSection] = useState<"sandbox" | "golden">("sandbox");
   const [question, setQuestion] = useState("");
   const [promptVersions, setPromptVersions] = useState<VersionOption[]>([]);
@@ -126,8 +127,8 @@ export function TestLabView({ onOpenPolicies, onOpenKnowledge, onOpenInstruction
   const [pageVisible, setPageVisible] = useState(true);
   const restoredInitialRun = useRef(false);
   const suiteRunning = suiteStarting || suiteRun?.status === "PENDING" || suiteRun?.status === "RUNNING";
-  const canApproveBaseline = userRole === "OWNER" || userRole === "SYS_OWNER";
-  const canManageCases = ["OWNER", "ADMIN", "SYS_OWNER", "SYS_ADMIN"].includes(userRole ?? "");
+  const canApproveBaseline = can(PERMISSIONS.automation.releaseAgent);
+  const canManageCases = can(PERMISSIONS.automation.manageAgent);
 
   const load = useCallback(async () => {
     try {

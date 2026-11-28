@@ -109,12 +109,11 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.PUT, "/api/v1/macros/personal/{id}", "inbox:personal_macros"),
             rule(HttpMethod.DELETE, "/api/v1/macros/personal/{id}", "inbox:personal_macros"),
 
-            // SLA: quản lý policy là cài đặt workspace (Owner/Admin); gỡ SLA khỏi hội thoại
-            // cần quyền riêng.
-            // GET policy dùng module-level fallback (module settings).
-            rule(HttpMethod.POST, "/api/v1/sla-policies", "settings:general"),
-            rule(HttpMethod.PUT, "/api/v1/sla-policies/{id}", "settings:general"),
-            rule(HttpMethod.DELETE, "/api/v1/sla-policies/{id}", "settings:general"),
+            // SLA & Ticket types: tách sang quyền riêng inbox:manage_tickets_slas; gỡ SLA khỏi hội thoại
+            // cần quyền inbox:remove_sla.
+            rule(HttpMethod.POST, "/api/v1/sla-policies", "inbox:manage_tickets_slas"),
+            rule(HttpMethod.PUT, "/api/v1/sla-policies/{id}", "inbox:manage_tickets_slas"),
+            rule(HttpMethod.DELETE, "/api/v1/sla-policies/{id}", "inbox:manage_tickets_slas"),
             rule(HttpMethod.DELETE, "/api/v1/conversations/{id}/sla", "inbox:remove_sla"),
             rule(HttpMethod.GET, "/api/v1/conversations/tenant/{tenantId}/sla-warning", "inbox:view_management"),
             rule(HttpMethod.GET, "/api/v1/conversations/tenant/{tenantId}/resolved", "inbox:view_management"),
@@ -125,9 +124,9 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.GET, "/api/v1/conversations/escalated", "inbox:view_service_queue"),
             rule(HttpMethod.GET, "/api/v1/team-inboxes/tenant/{tenantId}/teammate-workloads", "inbox:workload_manage"),
 
-            rule(HttpMethod.POST, "/api/v1/ticket-types", "settings:general"),
-            rule(HttpMethod.PUT, "/api/v1/ticket-types/{id}", "settings:general"),
-            rule(HttpMethod.DELETE, "/api/v1/ticket-types/{id}", "settings:general"),
+            rule(HttpMethod.POST, "/api/v1/ticket-types", "inbox:manage_tickets_slas"),
+            rule(HttpMethod.PUT, "/api/v1/ticket-types/{id}", "inbox:manage_tickets_slas"),
+            rule(HttpMethod.DELETE, "/api/v1/ticket-types/{id}", "inbox:manage_tickets_slas"),
             rule(HttpMethod.POST, "/api/v1/conversations/{id}/ticket", "inbox:reply_conversations"),
             rule(HttpMethod.PUT, "/api/v1/tickets/{id}/type", "inbox:change_ticket_type"),
             rule(HttpMethod.PATCH, "/api/v1/tickets/{id}", "inbox:reply_conversations"),
