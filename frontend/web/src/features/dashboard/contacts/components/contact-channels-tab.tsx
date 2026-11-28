@@ -8,6 +8,7 @@ const CHANNEL_LABELS: Record<string, string> = {
   WEB_WIDGET: "Web Widget",
   TELEGRAM: "Telegram",
   FB_MESSENGER: "Messenger",
+  INSTAGRAM: "Instagram",
   ZALO: "Zalo",
   EMAIL: "Email",
 };

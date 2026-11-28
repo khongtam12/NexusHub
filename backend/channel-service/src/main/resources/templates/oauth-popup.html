@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+<body>
+<script>
+(function () {
+  var payload = {{PAYLOAD_JSON}};
+  if (window.opener) {
+    window.opener.postMessage(payload, {{TARGET_ORIGIN}});
+  }
+  window.close();
+})();
+</script>
+<p>{{MESSAGE_HTML}}</p>
+</body>
+</html>
+

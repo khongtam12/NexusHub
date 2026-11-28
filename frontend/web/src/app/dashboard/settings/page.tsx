@@ -9,6 +9,7 @@ import { TagSettings } from "@/features/dashboard/settings/components/data/tag-s
 import { AttributeDefinitionSettings } from "@/features/dashboard/settings/components/data/attribute-definition-settings";
 import { EmailSettings } from "@/features/dashboard/settings/components/channels/EmailSettings";
 import { FacebookSettings } from "@/features/dashboard/settings/components/channels/FacebookSettings";
+import { InstagramSettings } from "@/features/dashboard/settings/components/channels/InstagramSettings";
 import { BrandSettings } from "@/features/dashboard/settings/components/brands/brand-settings";
 import { OfficeHoursSettings } from "@/features/dashboard/settings/components/inbox/office-hours-settings";
 import { SecuritySettings } from "@/features/dashboard/settings/components/security/security-settings";
@@ -73,6 +74,9 @@ function renderSettingsTab(tab: string) {
   }
   if (tab === "facebook") {
     return <FacebookSettings />;
+  }
+  if (tab === "instagram") {
+    return <InstagramSettings />;
   }
   if (tab === "team-inbox") {
     return <TeamInboxSettings />;

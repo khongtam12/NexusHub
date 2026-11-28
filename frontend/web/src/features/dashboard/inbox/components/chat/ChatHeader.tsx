@@ -1,12 +1,13 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { ConversationDetailItem } from "@/services/conversation.service";
 import { resolveConversation } from "../../utils/resolve-conversation";
 import { Avatar } from "@/components/ui/avatar";
 import { TicketBadge } from "@/features/dashboard/tickets/components/ticket-badge";
 
 interface ChannelBadge {
-  icon: string;
+  icon: ReactNode;
   label: string;
   style: string;
 }

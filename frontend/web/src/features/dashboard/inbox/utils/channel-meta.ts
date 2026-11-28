@@ -1,5 +1,8 @@
+import React, { type ReactNode } from "react";
+import { InstagramBrandIcon, TelegramBrandIcon } from "@/components/icons/channel-brand-icons";
+
 export interface ChannelMeta {
-  icon: string;
+  icon: ReactNode;
   label: string;
   badgeBg: string;
   textColor: string;
@@ -35,11 +38,20 @@ export function getChannelMeta(channelType?: string): ChannelMeta {
       containerStyle: "bg-rose-500/15 text-rose-400 border border-rose-500/20",
     };
   }
+  if (normalized.includes("instagram")) {
+    return {
+      icon: React.createElement(InstagramBrandIcon),
+      label: "Instagram",
+      badgeBg: "bg-gradient-to-tr from-[#f9ce34] via-[#ee2a7b] to-[#6228d7]",
+      textColor: "text-pink-400",
+      containerStyle: "bg-pink-500/15 text-pink-400 border border-pink-500/20",
+    };
+  }
   if (normalized.includes("telegram")) {
     return {
-      icon: "✈️",
+      icon: React.createElement(TelegramBrandIcon),
       label: "Telegram",
-      badgeBg: "bg-sky-600",
+      badgeBg: "bg-[#229ED9]",
       textColor: "text-sky-400",
       containerStyle: "bg-sky-500/15 text-sky-400 border border-sky-500/20",
     };
