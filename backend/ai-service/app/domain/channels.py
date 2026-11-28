@@ -12,6 +12,7 @@ class ChannelType(str, Enum):
     TELEGRAM = "TELEGRAM"
     FB_MESSENGER = "FB_MESSENGER"
     EMAIL = "EMAIL"
+    ZALO_BOT = "ZALO_BOT"
 
     @classmethod
     def _missing_(cls, value: object):

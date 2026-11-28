@@ -11,6 +11,7 @@ public class InboundOutboxFeatureFlags {
     @Value("${channel.inbound.outbox.facebook.enabled:true}") private boolean facebookEnabled;
     @Value("${channel.inbound.outbox.telegram.enabled:true}") private boolean telegramEnabled;
     @Value("${channel.inbound.outbox.widget.enabled:true}") private boolean widgetEnabled;
+    @Value("${channel.inbound.outbox.zalo-bot.enabled:true}") private boolean zaloBotEnabled;
 
     public boolean isEnabledFor(ChannelType channelType) {
         if (channelType == null) {
@@ -20,6 +21,7 @@ public class InboundOutboxFeatureFlags {
             case FB_MESSENGER -> facebookEnabled;
             case TELEGRAM -> telegramEnabled;
             case WEB_WIDGET -> widgetEnabled;
+            case ZALO_BOT -> zaloBotEnabled;
             default -> false;
         };
     }

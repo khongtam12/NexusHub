@@ -29,7 +29,7 @@ from app.infrastructure.security.secret_box import SecretBoxError
 
 router = APIRouter(prefix="/api/v1/fin-ai/integrations", tags=["fin-ai-integrations"])
 
-_ALLOWED_PUBLIC_CHANNELS = frozenset({"WEB_WIDGET", "FB_MESSENGER", "TELEGRAM", "EMAIL"})
+_ALLOWED_PUBLIC_CHANNELS = frozenset({"WEB_WIDGET", "FB_MESSENGER", "TELEGRAM", "ZALO_BOT", "EMAIL"})
 
 
 def _require_editor(role: str | None) -> None:
