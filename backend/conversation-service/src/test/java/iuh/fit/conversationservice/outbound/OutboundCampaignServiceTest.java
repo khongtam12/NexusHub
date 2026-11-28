@@ -216,4 +216,88 @@ class OutboundCampaignServiceTest {
                         e -> assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CAMPAIGN_NOT_FOUND));
         verify(recipientRepository, times(1)).findByCampaign_IdOrderByContactNameAscIdAsc("camp-1");
     }
+
+    @Test
+    void scheduledCampaignGoesBackToDraftWithoutSchedule() {
+        OutboundCampaign campaign = stored(CampaignStatus.SCHEDULED, CampaignChannel.TELEGRAM);
+        campaign.setScheduledAt(NOW.plusSeconds(3600));
+
+        CampaignResponse response = service.unschedule("t1", "camp-1");
+
+        assertThat(response.getStatus()).isEqualTo(CampaignStatus.DRAFT);
+        assertThat(response.getScheduledAt()).isNull();
+        assertThat(campaign.getUpdatedAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void onlyScheduledCampaignCanGoBackToDraft() {
+        for (CampaignStatus status : List.of(CampaignStatus.DRAFT, CampaignStatus.SENDING, CampaignStatus.SENT,
+                CampaignStatus.CANCELLED, CampaignStatus.FAILED)) {
+            stored(status, CampaignChannel.TELEGRAM);
+
+            assertThatThrownBy(() -> service.unschedule("t1", "camp-1"))
+                    .extracting(e -> ((AppException) e).getErrorCode())
+                    .isEqualTo(ErrorCode.CAMPAIGN_NOT_UNSCHEDULABLE);
+        }
+        verify(campaignRepository, never()).save(any());
+    }
+
+    @Test
+    void duplicateCopiesContentIntoNewDraftOwnedByCaller() {
+        OutboundCampaign source = stored(CampaignStatus.SENT, CampaignChannel.EMAIL);
+        source.setReplyInbox(support);
+        source.setScheduledAt(NOW.minusSeconds(60));
+        source.setStartedAt(NOW.minusSeconds(60));
+        source.setFinishedAt(NOW);
+        source.setFailureReason("boom");
+        source.setCreatedBy("agent-1");
+
+        service.duplicate("t1", "agent-2", "camp-1");
+
+        ArgumentCaptor<OutboundCampaign> saved = ArgumentCaptor.forClass(OutboundCampaign.class);
+        verify(campaignRepository).save(saved.capture());
+        OutboundCampaign copy = saved.getValue();
+        assertThat(copy).isNotSameAs(source);
+        assertThat(copy.getId()).isEqualTo("camp-1");
+        assertThat(copy.getName()).isEqualTo("BF (bản sao)");
+        assertThat(copy.getTenantId()).isEqualTo("t1");
+        assertThat(copy.getChannel()).isEqualTo(CampaignChannel.EMAIL);
+        assertThat(copy.getChannelId()).isEqualTo("ch-1");
+        assertThat(copy.getSegmentId()).isEqualTo("s-1");
+        assertThat(copy.getReplyInbox()).isSameAs(support);
+        assertThat(copy.getSubject()).isEqualTo("Ưu đãi");
+        assertThat(copy.getBody()).isEqualTo("Hi");
+        assertThat(copy.getStatus()).isEqualTo(CampaignStatus.DRAFT);
+        assertThat(copy.getCreatedBy()).isEqualTo("agent-2");
+        assertThat(copy.getCreatedAt()).isEqualTo(NOW);
+        assertThat(copy.getScheduledAt()).isNull();
+        assertThat(copy.getStartedAt()).isNull();
+        assertThat(copy.getFinishedAt()).isNull();
+        assertThat(copy.getFailureReason()).isNull();
+        verifyNoInteractions(senderValidator, audienceResolver);
+    }
+
+    @Test
+    void duplicateNameSkipsTakenCopiesAndStaysWithinLimit() {
+        OutboundCampaign source = stored(CampaignStatus.CANCELLED, CampaignChannel.TELEGRAM);
+        when(campaignRepository.existsByTenantIdAndNameIgnoreCase("t1", "BF (bản sao)")).thenReturn(true);
+        when(campaignRepository.existsByTenantIdAndNameIgnoreCase("t1", "BF (bản sao 2)")).thenReturn(true);
+
+        assertThat(service.duplicate("t1", "agent-1", "camp-1").getName()).isEqualTo("BF (bản sao 3)");
+
+        source.setName("x".repeat(150));
+        String longCopy = service.duplicate("t1", "agent-1", "camp-1").getName();
+        assertThat(longCopy).hasSize(150).endsWith(" (bản sao)");
+    }
+
+    @Test
+    void duplicateDropsArchivedReplyInbox() {
+        OutboundCampaign source = stored(CampaignStatus.FAILED, CampaignChannel.TELEGRAM);
+        support.setArchived(true);
+        source.setReplyInbox(support);
+
+        CampaignResponse response = service.duplicate("t1", "agent-1", "camp-1");
+
+        assertThat(response.getReplyInboxId()).isNull();
+    }
 }

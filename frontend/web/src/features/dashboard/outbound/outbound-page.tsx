@@ -268,6 +268,10 @@ export function OutboundPage() {
             setEditor({ open: true, campaign });
           }}
           onChanged={() => reload()}
+          onDuplicated={(copy) => {
+            reload();
+            setDetailId(copy.id);
+          }}
         />
       </div>
     </CrmAntdProvider>

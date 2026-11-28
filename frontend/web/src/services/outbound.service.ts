@@ -156,6 +156,16 @@ class OutboundService {
     return unwrap<Campaign>(response.data);
   }
 
+  async unschedule(id: string): Promise<Campaign> {
+    const response = await apiClient.post(`${base}/${encodeURIComponent(id)}/unschedule`);
+    return unwrap<Campaign>(response.data);
+  }
+
+  async duplicate(id: string): Promise<Campaign> {
+    const response = await apiClient.post(`${base}/${encodeURIComponent(id)}/duplicate`);
+    return unwrap<Campaign>(response.data);
+  }
+
   async unsubscribeInfo(token: string): Promise<UnsubscribeInfo> {
     const response = await apiClient.get(`/public/outbound/unsubscribe/${encodeURIComponent(token)}`);
     return unwrap<UnsubscribeInfo>(response.data);

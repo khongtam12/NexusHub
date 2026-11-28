@@ -154,6 +154,24 @@ public class OutboundCampaignController {
         return ApiResponse.success(campaignService.cancel(tenantId, id));
     }
 
+    @PostMapping("/{id}/unschedule")
+    public ApiResponse<CampaignResponse> unschedule(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String userId,
+            @PathVariable String id) {
+        accessService.requireManage(tenantId, userId);
+        return ApiResponse.success(campaignService.unschedule(tenantId, id));
+    }
+
+    @PostMapping("/{id}/duplicate")
+    public ApiResponse<CampaignResponse> duplicate(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String userId,
+            @PathVariable String id) {
+        accessService.requireManage(tenantId, userId);
+        return ApiResponse.created(campaignService.duplicate(tenantId, userId, id));
+    }
+
     private static ZoneId zone(String tz) {
         if (tz == null || tz.isBlank()) {
             return ZoneId.of("UTC");

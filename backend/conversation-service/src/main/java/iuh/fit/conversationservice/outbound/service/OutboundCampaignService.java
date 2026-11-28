@@ -48,6 +48,8 @@ public class OutboundCampaignService {
     private static final int MAX_PAGE_SIZE = 100;
     private static final Duration SCHEDULE_TOLERANCE = Duration.ofMinutes(1);
     private static final String TEST_UNSUBSCRIBE_TOKEN = "preview";
+    private static final String COPY_SUFFIX = " (bản sao)";
+    private static final int MAX_COPY_ATTEMPTS = 50;
     private static final Pattern EMAIL =Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
     private final OutboundCampaignRepository campaignRepository;
@@ -198,6 +200,56 @@ public class OutboundCampaignService {
         campaign.setUpdatedAt(now);
         OutboundCampaign saved = campaignRepository.save(campaign);
         return toResponse(saved, stats(List.of(saved.getId())));
+    }
+
+    @Transactional
+    public CampaignResponse unschedule(String tenantId, String id) {
+        OutboundCampaign campaign = require(tenantId, id);
+        if (campaign.getStatus() != CampaignStatus.SCHEDULED) {
+            throw new AppException(ErrorCode.CAMPAIGN_NOT_UNSCHEDULABLE);
+        }
+        campaign.setStatus(CampaignStatus.DRAFT);
+        campaign.setScheduledAt(null);
+        campaign.setUpdatedAt(clock.instant());
+        return toResponse(campaignRepository.save(campaign), Stats.EMPTY);
+    }
+
+    @Transactional
+    public CampaignResponse duplicate(String tenantId, String userId, String id) {
+        OutboundCampaign source = require(tenantId, id);
+        Instant now = clock.instant();
+        TeamInbox replyInbox = source.getReplyInbox() != null && !source.getReplyInbox().isArchived()
+                ? source.getReplyInbox() : null;
+        OutboundCampaign copy = OutboundCampaign.builder()
+                .tenantId(tenantId)
+                .name(copyName(tenantId, source.getName()))
+                .channel(source.getChannel())
+                .channelId(source.getChannelId())
+                .segmentId(source.getSegmentId())
+                .replyInbox(replyInbox)
+                .subject(source.getSubject())
+                .body(source.getBody())
+                .status(CampaignStatus.DRAFT)
+                .createdBy(userId)
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+        return toResponse(campaignRepository.save(copy), Stats.EMPTY);
+    }
+
+    private String copyName(String tenantId, String sourceName) {
+        String base = sourceName == null ? "" : sourceName.trim();
+        for (int attempt = 1; attempt <= MAX_COPY_ATTEMPTS; attempt++) {
+            String suffix = attempt == 1 ? COPY_SUFFIX : " (bản sao " + attempt + ")";
+            String prefix = base.length() + suffix.length() > MAX_NAME_LENGTH
+                    ? base.substring(0, MAX_NAME_LENGTH - suffix.length()).trim()
+                    : base;
+            String candidate = prefix + suffix;
+            if (!campaignRepository.existsByTenantIdAndNameIgnoreCase(tenantId, candidate)) {
+                return candidate;
+            }
+        }
+        throw new AppException(ErrorCode.CAMPAIGN_NAME_DUPLICATED);
     }
 
     private void apply(OutboundCampaign campaign, String tenantId, String name, CampaignRequest request, Instant now) {

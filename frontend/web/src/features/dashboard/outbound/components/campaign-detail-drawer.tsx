@@ -41,6 +41,7 @@ interface CampaignDetailDrawerProps {
   onClose: () => void;
   onEdit: (campaign: Campaign) => void;
   onChanged: (campaign: Campaign | null, removedId?: string) => void;
+  onDuplicated: (campaign: Campaign) => void;
 }
 
 export function CampaignDetailDrawer({
@@ -51,6 +52,7 @@ export function CampaignDetailDrawer({
   onClose,
   onEdit,
   onChanged,
+  onDuplicated,
 }: CampaignDetailDrawerProps) {
   const userEmail = useAuthStore((state) => state.user?.email ?? "");
   const [campaign, setCampaign] = useState<Campaign | null>(null);
@@ -60,6 +62,7 @@ export function CampaignDetailDrawer({
   const [sendOpen, setSendOpen] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
 
   const load = useCallback(async (id: string, filter: RecipientStatus | undefined, pageIndex: number) => {
     try {
@@ -129,6 +132,25 @@ export function CampaignDetailDrawer({
     }
   };
 
+  const handleDuplicate = async () => {
+    if (!campaign) return;
+    setDuplicating(true);
+    try {
+      const copy = await outboundService.duplicate(campaign.id);
+      toast.success(`Đã tạo nháp "${copy.name}"`);
+      setRecipients(null);
+      setStatusFilter(undefined);
+      setPage(0);
+      onDuplicated(copy);
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 403)) {
+        toast.error(err instanceof ApiError && err.message ? err.message : "Không nhân bản được chiến dịch");
+      }
+    } finally {
+      setDuplicating(false);
+    }
+  };
+
   const handleExport = async () => {
     if (!campaign) return;
     setExporting(true);
@@ -148,6 +170,7 @@ export function CampaignDetailDrawer({
   const counts = campaign?.recipientCounts ?? {};
   const isDraft = campaign?.status === "DRAFT";
   const cancellable = campaign?.status === "SCHEDULED" || campaign?.status === "SENDING";
+  const isScheduled = campaign?.status === "SCHEDULED";
 
   return (
     <Drawer
@@ -169,6 +192,19 @@ export function CampaignDetailDrawer({
             {isDraft && (
               <Popconfirm title="Xoá chiến dịch nháp này?" okText="Xoá" cancelText="Huỷ" onConfirm={handleDelete}>
                 <Button danger>Xoá</Button>
+              </Popconfirm>
+            )}
+            <Button loading={duplicating} onClick={handleDuplicate}>
+              Nhân bản
+            </Button>
+            {isScheduled && (
+              <Popconfirm
+                title="Đưa chiến dịch về nháp? Lịch gửi sẽ bị bỏ, bạn có thể sửa rồi lên lịch lại."
+                okText="Về nháp"
+                cancelText="Đóng"
+                onConfirm={() => run(() => outboundService.unschedule(campaign.id), "Đã đưa chiến dịch về nháp")}
+              >
+                <Button>Về nháp</Button>
               </Popconfirm>
             )}
             {cancellable && (
