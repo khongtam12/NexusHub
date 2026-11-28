@@ -81,6 +81,8 @@ public enum ErrorCode {
     OUTBOUND_ACCESS_DENIED(1075, "Bạn không có quyền thực hiện thao tác này với Outbound", HttpStatus.FORBIDDEN),
     CAMPAIGN_AUDIENCE_UNAVAILABLE(1076, "Không lấy được danh sách người nhận của segment, vui lòng thử lại sau", HttpStatus.SERVICE_UNAVAILABLE),
     CAMPAIGN_NOT_UNSCHEDULABLE(1077, "Chỉ đưa về nháp được chiến dịch đã lên lịch và chưa bắt đầu gửi", HttpStatus.CONFLICT),
+    EMAIL_TEMPLATE_NOT_FOUND(1078, "Email template không tồn tại", HttpStatus.NOT_FOUND),
+    EMAIL_TEMPLATE_IN_USE(1079, "Email template đang được auto-reply rule sử dụng", HttpStatus.CONFLICT),
     CANNOT_DEACTIVATE_DEFAULT_INBOX(1080, "Hòm thư mặc định không thể vô hiệu hóa", HttpStatus.BAD_REQUEST),
     INBOX_HAS_OPEN_CONVERSATIONS(1081, "Hòm thư còn hội thoại đang mở, vui lòng giải quyết hết hoặc chọn chuyển sang hòm thư mặc định", HttpStatus.BAD_REQUEST),
     PLAN_UPGRADE_REQUIRED(1082, "Current plan does not include this feature", HttpStatus.FORBIDDEN),

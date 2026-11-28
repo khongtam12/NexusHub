@@ -31,4 +31,6 @@ public interface EmailAutoReplyRuleRepository extends JpaRepository<EmailAutoRep
     List<EmailAutoReplyRule> findByTenantIdAndEnabledTrueOrderByPriorityAsc(
             String tenantId
     );
+
+    long countByTemplate_Id(String templateId);
 }

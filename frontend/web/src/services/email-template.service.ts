@@ -190,6 +190,10 @@ export const emailTemplateService = {
         return unwrapApiData<EmailTemplate>(response.data) as EmailTemplate;
     },
 
+    async remove(id: string, tenantId: string): Promise<void> {
+        await apiClient.delete(`/email/templates/${id}?tenantId=${tenantId}`);
+    },
+
     async toggle(id: string, tenantId: string, active: boolean): Promise<EmailTemplate> {
         const response = await apiClient.patch(
             `/email/templates/${id}/toggle?tenantId=${tenantId}&active=${active}`

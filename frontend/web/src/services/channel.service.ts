@@ -25,18 +25,9 @@ export interface ChannelConfig {
   autoForward?: boolean;
   autoReplyEnabled?: boolean;
   autoReplyMessage?: string;
-  markAutoresponderAsSpam?: boolean;
-  createConvOnClosedReply?: boolean;
-  includeConversationHistory?: boolean;
-  replyToSenderOnly?: boolean;
   convertToTickets?: boolean;
   defaultTicketType?: string;
-  detectForwardedCustomers?: boolean;
-  splitOnSubjectChange?: boolean;
   defaultSignature?: string;
-  emailNotifConversationUpdates?: boolean;
-  emailNotifTicketUpdates?: boolean;
-  fileHostingMode?: "HOSTED" | "ATTACHED";
   mailProvider?: "GMAIL" | "MICROSOFT_GRAPH" | "IMAP" | "SMTP";
   mailboxEmail?: string;
   fromName?: string;

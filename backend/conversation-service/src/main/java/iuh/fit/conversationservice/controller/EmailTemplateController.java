@@ -50,6 +50,15 @@ public class EmailTemplateController {
         );
     }
 
+    @DeleteMapping("/{id}")
+    public ApiResponse<?> delete(
+            @PathVariable String id,
+            @RequestParam String tenantId
+    ) {
+        service.delete(id, tenantId);
+        return ApiResponse.success(null);
+    }
+
     @PostMapping("/preview")
     public ApiResponse<?> preview(@RequestBody EmailTemplatePreviewRequest request) {
         return ApiResponse.success(

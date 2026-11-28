@@ -4,10 +4,14 @@ import iuh.fit.conversationservice.dto.common.EmailTemplateAttachmentDto;
 import iuh.fit.conversationservice.dto.request.EmailTemplatePreviewRequest;
 import iuh.fit.conversationservice.dto.request.EmailTemplateRequest;
 import iuh.fit.conversationservice.dto.response.*;
+import iuh.fit.conversationservice.exception.AppException;
+import iuh.fit.conversationservice.exception.ErrorCode;
 import iuh.fit.conversationservice.mapper.EmailTemplateMapper;
 import iuh.fit.conversationservice.model.AutoReplyTriggerType;
 import iuh.fit.conversationservice.model.EmailTemplate;
 import iuh.fit.conversationservice.model.EmailTemplateType;
+import iuh.fit.conversationservice.repository.EmailAutoReplyLogRepository;
+import iuh.fit.conversationservice.repository.EmailAutoReplyRuleRepository;
 import iuh.fit.conversationservice.repository.EmailTemplateRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -15,6 +19,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.*;
 
@@ -25,6 +30,8 @@ public class EmailTemplateService {
     private final EmailTemplateRepository repository;
     private final EmailTemplateRenderer renderer;
     private final EmailTemplateMapper mapper;
+    private final EmailAutoReplyRuleRepository ruleRepository;
+    private final EmailAutoReplyLogRepository logRepository;
 
     public List<EmailTemplateResponse> list(String tenantId, EmailTemplateType templateType,Boolean active) {
         List<EmailTemplate> templates=new ArrayList<>();
@@ -108,6 +115,23 @@ public class EmailTemplateService {
 
         template.setActive(active);
         return mapper.toResponse(repository.save(template));
+    }
+
+    @Transactional
+    public void delete(String id, String tenantId) {
+        EmailTemplate template = repository.findById(id)
+                .filter(found -> found.getTenantId().equals(tenantId))
+                .orElseThrow(() -> new AppException(ErrorCode.EMAIL_TEMPLATE_NOT_FOUND));
+
+        long ruleCount = ruleRepository.countByTemplate_Id(template.getId());
+        if (ruleCount > 0) {
+            throw new AppException(
+                    ErrorCode.EMAIL_TEMPLATE_IN_USE,
+                    "Template đang được " + ruleCount + " auto-reply rule sử dụng, hãy đổi template của các rule đó trước khi xoá");
+        }
+
+        logRepository.detachTemplate(template.getId());
+        repository.delete(template);
     }
 
     public EmailTemplatePreviewResponse preview(EmailTemplatePreviewRequest request) {
