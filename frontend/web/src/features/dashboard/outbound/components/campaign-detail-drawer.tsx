@@ -34,6 +34,7 @@ const RECIPIENT_STATUSES: RecipientStatus[] = ["PENDING", "DISPATCHED", "SENT", 
 interface CampaignDetailDrawerProps {
   campaignId: string | null;
   canManage: boolean;
+  canSendEmail: boolean;
   canExport: boolean;
   onClose: () => void;
   onEdit: (campaign: Campaign) => void;
@@ -43,6 +44,7 @@ interface CampaignDetailDrawerProps {
 export function CampaignDetailDrawer({
   campaignId,
   canManage,
+  canSendEmail,
   canExport,
   onClose,
   onEdit,
@@ -68,7 +70,7 @@ export function CampaignDetailDrawer({
       return detail;
     } catch (err) {
       console.error("Failed to load campaign", err);
-      toast.error("Không tải được chiến dịch");
+      toast.error("Failed to load campaign");
       return null;
     }
   }, []);
@@ -110,7 +112,7 @@ export function CampaignDetailDrawer({
       return true;
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 403)) {
-        toast.error(err instanceof ApiError && err.message ? err.message : "Thao tác không thành công");
+        toast.error(err instanceof ApiError && err.message ? err.message : "Action failed");
       }
       return false;
     }
@@ -118,7 +120,7 @@ export function CampaignDetailDrawer({
 
   const handleDelete = async () => {
     if (!campaign) return;
-    const ok = await run(() => outboundService.remove(campaign.id), "Đã xoá chiến dịch");
+    const ok = await run(() => outboundService.remove(campaign.id), "Campaign deleted");
     if (ok) {
       onChanged(null, campaign.id);
       handleClose();
@@ -134,7 +136,7 @@ export function CampaignDetailDrawer({
     } catch (err) {
       console.error("Failed to export recipients", err);
       if (!(err instanceof ApiError && err.status === 403)) {
-        toast.error("Không xuất được danh sách người nhận");
+        toast.error("Failed to export recipient list");
       }
     } finally {
       setExporting(false);
@@ -144,37 +146,40 @@ export function CampaignDetailDrawer({
   const counts = campaign?.recipientCounts ?? {};
   const isDraft = campaign?.status === "DRAFT";
   const cancellable = campaign?.status === "SCHEDULED" || campaign?.status === "SENDING";
+  const canOperateChannel = canManage && (campaign?.channel !== "EMAIL" || canSendEmail);
 
   return (
     <Drawer
       open={!!campaignId}
       onClose={handleClose}
       width={860}
-      title={campaign?.name ?? "Chiến dịch"}
+      title={campaign?.name ?? "Campaign"}
       extra={
         campaign &&
         canManage && (
           <div className="flex gap-2">
-            {isDraft && <Button onClick={() => onEdit(campaign)}>Sửa</Button>}
-            {isDraft && campaign.channel === "EMAIL" && <Button onClick={() => setTestOpen(true)}>Gửi thử</Button>}
-            {isDraft && (
+            {isDraft && canOperateChannel && <Button onClick={() => onEdit(campaign)}>Edit</Button>}
+            {isDraft && campaign.channel === "EMAIL" && canSendEmail && (
+              <Button onClick={() => setTestOpen(true)}>Send test</Button>
+            )}
+            {isDraft && canOperateChannel && (
               <Button type="primary" onClick={() => setSendOpen(true)}>
-                Gửi
+                Send
               </Button>
             )}
             {isDraft && (
-              <Popconfirm title="Xoá chiến dịch nháp này?" okText="Xoá" cancelText="Huỷ" onConfirm={handleDelete}>
-                <Button danger>Xoá</Button>
+              <Popconfirm title="Delete this draft campaign?" okText="Delete" cancelText="Cancel" onConfirm={handleDelete}>
+                <Button danger>Delete</Button>
               </Popconfirm>
             )}
-            {cancellable && (
+            {cancellable && canOperateChannel && (
               <Popconfirm
-                title="Huỷ chiến dịch? Người nhận chưa được gửi sẽ không nhận tin."
-                okText="Huỷ chiến dịch"
-                cancelText="Đóng"
-                onConfirm={() => run(() => outboundService.cancel(campaign.id), "Đã huỷ chiến dịch")}
+                title="Cancel campaign? Recipients who haven't been sent to yet will not receive the message."
+                okText="Cancel campaign"
+                cancelText="Close"
+                onConfirm={() => run(() => outboundService.cancel(campaign.id), "Campaign cancelled")}
               >
-                <Button danger>Huỷ gửi</Button>
+                <Button danger>Cancel send</Button>
               </Popconfirm>
             )}
           </div>
@@ -186,37 +191,37 @@ export function CampaignDetailDrawer({
           <div className="flex flex-wrap items-center gap-2">
             <Tag color={STATUS_COLORS[campaign.status]}>{STATUS_LABELS[campaign.status]}</Tag>
             <Tag>{CHANNEL_LABELS[campaign.channel]}</Tag>
-            {campaign.replyInboxName && <Tag>Reply vào: {campaign.replyInboxName}</Tag>}
+            {campaign.replyInboxName && <Tag>Reply to: {campaign.replyInboxName}</Tag>}
             <span className="text-slate-400">
               {campaign.status === "SCHEDULED"
-                ? `Hẹn gửi: ${formatDateTime(campaign.scheduledAt)}`
+                ? `Scheduled: ${formatDateTime(campaign.scheduledAt)}`
                 : campaign.startedAt
-                  ? `Bắt đầu: ${formatDateTime(campaign.startedAt)}`
-                  : `Tạo lúc: ${formatDateTime(campaign.createdAt)}`}
+                  ? `Started: ${formatDateTime(campaign.startedAt)}`
+                  : `Created: ${formatDateTime(campaign.createdAt)}`}
             </span>
           </div>
 
           {campaign.status === "FAILED" && campaign.failureReason && (
-            <Alert type="error" showIcon message="Chiến dịch dừng do lỗi" description={campaign.failureReason} />
+            <Alert type="error" showIcon message="Campaign stopped due to an error" description={campaign.failureReason} />
           )}
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-6">
-            <Stat label="Chờ gửi" value={counts.PENDING ?? 0} />
-            <Stat label="Đã đẩy đi" value={counts.DISPATCHED ?? 0} />
-            <Stat label="Đã gửi" value={counts.SENT ?? 0} />
-            <Stat label="Lỗi" value={counts.FAILED ?? 0} />
-            <Stat label="Bỏ qua" value={counts.SKIPPED ?? 0} />
-            <Stat label="Đã trả lời" value={campaign.repliedCount} />
+            <Stat label="Pending" value={counts.PENDING ?? 0} />
+            <Stat label="Dispatched" value={counts.DISPATCHED ?? 0} />
+            <Stat label="Sent" value={counts.SENT ?? 0} />
+            <Stat label="Failed" value={counts.FAILED ?? 0} />
+            <Stat label="Skipped" value={counts.SKIPPED ?? 0} />
+            <Stat label="Replied" value={campaign.repliedCount} />
           </div>
 
           {campaign.channel === "EMAIL" && (
             <div className="rounded-lg border border-white/10 bg-white/5 p-3">
-              <div className="mb-1 text-xs text-slate-400">Tiêu đề</div>
+              <div className="mb-1 text-xs text-slate-400">Subject</div>
               <div className="font-medium text-white">{campaign.subject}</div>
             </div>
           )}
           <div className="rounded-lg border border-white/10 bg-white/5 p-3">
-            <div className="mb-1 text-xs text-slate-400">Nội dung</div>
+            <div className="mb-1 text-xs text-slate-400">Content</div>
             {campaign.channel === "EMAIL" ? (
               <div className="prose prose-invert max-w-none text-sm" dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(campaign.body, { USE_PROFILES: { html: true } }) }} />
             ) : (
@@ -226,16 +231,16 @@ export function CampaignDetailDrawer({
 
           <div>
             <div className="mb-2 flex items-center justify-between">
-              <div className="font-medium text-white">Người nhận</div>
+              <div className="font-medium text-white">Recipients</div>
               <div className="flex items-center gap-2">
                 {canExport && !isDraft && (
                   <Button icon={<DownloadOutlined />} loading={exporting} onClick={handleExport}>
-                    Xuất CSV
+                    Export CSV
                   </Button>
                 )}
                 <Select
                   allowClear
-                  placeholder="Mọi trạng thái"
+                  placeholder="All statuses"
                   className="w-44"
                   value={statusFilter}
                   onChange={(value) => {
@@ -251,7 +256,7 @@ export function CampaignDetailDrawer({
               size="small"
               dataSource={recipients?.items ?? []}
               locale={{
-                emptyText: isDraft ? "Danh sách người nhận được chốt khi chiến dịch bắt đầu gửi" : "Chưa có người nhận",
+                emptyText: isDraft ? "The recipient list is finalized when the campaign starts sending" : "No recipients yet",
               }}
               pagination={{
                 current: (recipients?.page ?? 0) + 1,
@@ -262,9 +267,9 @@ export function CampaignDetailDrawer({
               }}
               columns={[
                 { title: "Contact", dataIndex: "contactName", render: (value: string | null) => value || "—" },
-                { title: "Địa chỉ", dataIndex: "address", render: (value: string | null) => value || "—" },
+                { title: "Address", dataIndex: "address", render: (value: string | null) => value || "—" },
                 {
-                  title: "Trạng thái",
+                  title: "Status",
                   render: (_, row) => (
                     <div className="flex flex-col gap-0.5">
                       <Tag className="m-0 w-fit" color={RECIPIENT_STATUS_COLORS[row.status]}>
@@ -275,9 +280,9 @@ export function CampaignDetailDrawer({
                     </div>
                   ),
                 },
-                { title: "Gửi lúc", render: (_, row) => formatDateTime(row.sentAt ?? row.dispatchedAt) },
+                { title: "Sent at", render: (_, row) => formatDateTime(row.sentAt ?? row.dispatchedAt) },
                 {
-                  title: "Trả lời",
+                  title: "Replied",
                   render: (_, row) => (row.repliedAt ? formatDateTime(row.repliedAt) : "—"),
                 },
                 {
@@ -288,7 +293,7 @@ export function CampaignDetailDrawer({
                         href={`/dashboard/inbox?conversationId=${encodeURIComponent(row.conversationId)}`}
                         className="text-sky-400 hover:text-sky-300"
                       >
-                        Mở hội thoại
+                        Open conversation
                       </Link>
                     ) : null,
                 },
@@ -306,7 +311,7 @@ export function CampaignDetailDrawer({
           onSend={async (scheduledAt) => {
             const ok = await run(
               () => outboundService.schedule(campaign.id, scheduledAt),
-              scheduledAt ? "Đã lên lịch gửi" : "Chiến dịch sẽ bắt đầu gửi trong giây lát"
+              scheduledAt ? "Campaign scheduled" : "Campaign will start sending shortly"
             );
             if (ok) setSendOpen(false);
           }}
@@ -319,7 +324,7 @@ export function CampaignDetailDrawer({
           defaultEmail={userEmail}
           onClose={() => setTestOpen(false)}
           onSend={async (email) => {
-            const ok = await run(() => outboundService.sendTest(campaign.id, email), `Đã gửi thử tới ${email}`);
+            const ok = await run(() => outboundService.sendTest(campaign.id, email), `Test email sent to ${email}`);
             if (ok) setTestOpen(false);
           }}
         />
@@ -374,10 +379,10 @@ function SendModal({
   return (
     <Modal
       open={open}
-      title="Gửi chiến dịch"
+      title="Send campaign"
       onCancel={onClose}
-      okText={mode === "now" ? "Gửi ngay" : "Lên lịch"}
-      cancelText="Huỷ"
+      okText={mode === "now" ? "Send now" : "Schedule"}
+      cancelText="Cancel"
       confirmLoading={sending}
       okButtonProps={{ disabled }}
       onOk={async () => {
@@ -388,13 +393,13 @@ function SendModal({
     >
       <div className="space-y-4 text-sm">
         <div>
-          Gửi qua <b>{CHANNEL_LABELS[campaign.channel]}</b> tới{" "}
-          <b>{eligible === null ? "..." : eligible}</b> người nhận hợp lệ (tính tại thời điểm hiện tại; danh sách
-          được chốt khi bắt đầu gửi).
+          Send via <b>{CHANNEL_LABELS[campaign.channel]}</b> to{" "}
+          <b>{eligible === null ? "..." : eligible}</b> eligible recipients (estimated as of now; the final list is
+          locked when sending starts).
         </div>
         <Radio.Group value={mode} onChange={(e) => setMode(e.target.value)}>
-          <Radio value="now">Gửi ngay</Radio>
-          <Radio value="later">Hẹn giờ</Radio>
+          <Radio value="now">Send now</Radio>
+          <Radio value="later">Schedule for later</Radio>
         </Radio.Group>
         {mode === "later" && (
           <DatePicker
@@ -428,10 +433,10 @@ function TestModal({
   return (
     <Modal
       open={open}
-      title="Gửi thử email"
+      title="Send test email"
       onCancel={onClose}
-      okText="Gửi thử"
-      cancelText="Huỷ"
+      okText="Send test"
+      cancelText="Cancel"
       confirmLoading={sending}
       okButtonProps={{ disabled: !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) }}
       onOk={async () => {
@@ -441,8 +446,8 @@ function TestModal({
       }}
     >
       <div className="space-y-2 text-sm">
-        <div className="text-slate-400">Email thử dùng dữ liệu mẫu cho các biến và không tạo hội thoại.</div>
-        <Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@cua-ban.com" />
+        <div className="text-slate-400">Test emails use sample data for variables and do not create a conversation.</div>
+        <Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
       </div>
     </Modal>
   );

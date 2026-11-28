@@ -23,6 +23,9 @@ public class BillingCatalogSeeder implements ApplicationRunner {
         private final QuotaDefinitionRepository quotaRepository;
         private final PlanQuotaLimitRepository quotaLimitRepository;
 
+        private static final java.util.Set<String> OBSOLETE_FEATURES = java.util.Set.of(
+                        "WORKFLOWS_PRIVATE_HC", "SSO_HIPAA");
+
         private static final Map<String, Definition> FEATURES = Map.ofEntries(
                         Map.entry("CORE_INBOX", new Definition("Team inbox", "conversation-service")),
                         Map.entry("FIN_AI_AGENT", new Definition("Fin AI Agent", "ai-service")),
@@ -38,12 +41,9 @@ public class BillingCatalogSeeder implements ApplicationRunner {
                         Map.entry("BALANCED_ASSIGNMENT", new Definition("Balanced assignment", "conversation-service")),
                         Map.entry("OFFICE_HOURS", new Definition("Office hours", "conversation-service")),
                         Map.entry("ASSIGNMENT_LIMITS", new Definition("Assignment limits", "conversation-service")),
-                        Map.entry("WORKFLOWS_PRIVATE_HC",
-                                        new Definition("Workflows and private help center", "conversation-service")),
                         Map.entry("SKILL_BASED_ROUTING", new Definition("Skill based routing", "conversation-service")),
                         Map.entry("SLA_POLICIES", new Definition("SLA policies", "conversation-service")),
-                        Map.entry("MULTIBRAND", new Definition("Multiple brands", "workspace-service")),
-                        Map.entry("SSO_HIPAA", new Definition("SSO and compliance controls", "identity-service")));
+                        Map.entry("MULTIBRAND", new Definition("Multiple brands", "workspace-service")));
 
         private static final Map<String, QuotaSeed> QUOTAS = Map.ofEntries(
                         Map.entry("MAX_AGENTS", new QuotaSeed("Active teammates", "AGENTS", "membership-service")),
@@ -88,8 +88,7 @@ public class BillingCatalogSeeder implements ApplicationRunner {
                                                 Map.entry("MULTIPLE_TEAM_INBOXES", true),
                                                 Map.entry("ROUND_ROBIN_ASSIGNMENT", true),
                                                 Map.entry("BALANCED_ASSIGNMENT", true), Map.entry("OFFICE_HOURS", true),
-                                                Map.entry("ASSIGNMENT_LIMITS", true),
-                                                Map.entry("WORKFLOWS_PRIVATE_HC", true)),
+                                                Map.entry("ASSIGNMENT_LIMITS", true)),
                                 Map.of("MAX_AGENTS", 25L, "MAX_CHANNELS", 10L,
                                                 "MAX_TEAM_INBOXES", 10L, "MAX_BRANDS", 1L, "MAX_KB_SIZE_MB", 1000L),
                                 features, quotas);
@@ -101,6 +100,13 @@ public class BillingCatalogSeeder implements ApplicationRunner {
                                                 "MAX_TEAM_INBOXES", Long.MAX_VALUE, "MAX_BRANDS", Long.MAX_VALUE,
                                                 "MAX_KB_SIZE_MB", 10000L),
                                 features, quotas);
+
+                OBSOLETE_FEATURES.forEach(key -> featureRepository.findByFeatureKey(key).ifPresent(f -> {
+                        if (f.isActive()) {
+                                f.setActive(false);
+                                featureRepository.save(f);
+                        }
+                }));
         }
 
         private void seedPlan(String code, String name, String description, int rank, Map<String, Boolean> grants,
@@ -137,7 +143,16 @@ public class BillingCatalogSeeder implements ApplicationRunner {
 
         private void syncFeatureGrants(PlanVersion version, Map<String, Boolean> grants,
                         Map<String, FeatureDefinition> features) {
-                var currentByKey = featureGrantRepository.findByPlanVersionId(version.getId()).stream()
+                var existingGrants = featureGrantRepository.findByPlanVersionId(version.getId());
+                var obsoleteGrants = existingGrants.stream()
+                                .filter(grant -> OBSOLETE_FEATURES.contains(grant.getFeature().getFeatureKey()))
+                                .toList();
+                if (!obsoleteGrants.isEmpty()) {
+                        featureGrantRepository.deleteAll(obsoleteGrants);
+                }
+
+                var currentByKey = existingGrants.stream()
+                                .filter(grant -> !obsoleteGrants.contains(grant))
                                 .collect(java.util.stream.Collectors.toMap(
                                                 grant -> grant.getFeature().getFeatureKey(), grant -> grant));
 

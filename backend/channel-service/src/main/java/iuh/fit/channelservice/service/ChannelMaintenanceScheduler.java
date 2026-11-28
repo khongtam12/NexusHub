@@ -31,6 +31,7 @@ public class ChannelMaintenanceScheduler {
     private final ChannelInboundOutboxRepository inboundOutboxRepository;
     private final ChannelCleanupTaskRepository cleanupTaskRepository;
     private final ChannelOutboundDeliveryRepository outboundDeliveryRepository;
+    private final InstagramService instagramService;
 
     @Value("${channel.maintenance.inbound-retention-days:${telegram.maintenance.inbound-retention-days:7}}")
     private int inboundRetentionDays;
@@ -77,6 +78,15 @@ public class ChannelMaintenanceScheduler {
             }
         } catch (Exception ex) {
             log.error("Lỗi khi dọn dữ liệu cũ của các kênh: {}", ex.getMessage(), ex);
+        }
+    }
+
+    @Scheduled(cron = "${instagram.token.refresh-cron:0 30 3 * * *}")
+    public void refreshInstagramTokens() {
+        try {
+            instagramService.refreshExpiringTokens();
+        } catch (Exception ex) {
+            log.error("Lỗi khi tự động làm mới token Instagram: {}", ex.getMessage(), ex);
         }
     }
 }

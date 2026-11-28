@@ -2,7 +2,31 @@
 
 import DOMPurify from "dompurify";
 import Linkify from "linkify-react";
+import { Info } from "lucide-react";
 import { Attachment, Message } from "@/services/message.service";
+
+interface UnsupportedNotice {
+  title: string;
+  description: string;
+}
+
+function getUnsupportedNotice(content?: string): UnsupportedNotice | null {
+  const normalized = content?.trim().toLowerCase();
+  if (!normalized) return null;
+  if (normalized === "[unsupported instagram message]") {
+    return {
+      title: "Viewable only in the Instagram app",
+      description: "The customer sent a message type (such as live location, view-once media, or music) that isn't supported here.",
+    };
+  }
+  if (normalized === "[unsupported facebook message]" || normalized === "[unsupported content]") {
+    return {
+      title: "Viewable only in the original app",
+      description: "The customer sent a message format that isn't supported for display here.",
+    };
+  }
+  return null;
+}
 
 interface MessageBodyRendererProps {
   message: Message;
@@ -75,6 +99,25 @@ export function MessageBodyRenderer({ message }: MessageBodyRendererProps) {
         className="prose prose-slate max-w-none text-[13px] leading-relaxed bg-[#F8FAFC] text-slate-900 p-4 rounded-xl border border-white/15 shadow-sm overflow-x-auto email-message-body [&_img]:max-w-full [&_img]:h-auto [&_table]:max-w-full"
         dangerouslySetInnerHTML={{ __html: htmlWithBlankTargets }}
       />
+    );
+  }
+
+  const unsupportedNotice = getUnsupportedNotice(contentText);
+  if (unsupportedNotice) {
+    return (
+      <div className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 max-w-[320px]">
+        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-amber-300">
+          <Info className="h-3.5 w-3.5" />
+        </span>
+        <div className="min-w-0 space-y-0.5">
+          <p className="text-xs font-medium text-slate-200 leading-snug">
+            {unsupportedNotice.title}
+          </p>
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            {unsupportedNotice.description}
+          </p>
+        </div>
+      </div>
     );
   }
 

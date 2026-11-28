@@ -236,6 +236,11 @@ export function ContactsNavSidebar() {
 
   useEffect(() => {
     loadAll();
+    const handleChanged = () => {
+      void loadAll();
+    };
+    window.addEventListener("crm:segments-changed", handleChanged);
+    return () => window.removeEventListener("crm:segments-changed", handleChanged);
   }, [loadAll]);
 
   const isActive = (href: string) => {
@@ -345,6 +350,26 @@ export function ContactsNavSidebar() {
             />
           </svg>
           Conversations
+        </Link>
+      </div>
+
+      <div className="mb-2">
+        <Link
+          href="/dashboard/contacts/segments"
+          className={`flex items-center gap-2 rounded-lg px-1 py-1.5 text-xs font-bold uppercase tracking-wider transition ${
+            pathname === "/dashboard/contacts/segments"
+              ? "text-orange-300"
+              : "text-slate-300 hover:text-white"
+          }`}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-3.5 w-3.5">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M3 4h18l-7 8v6l-4 2v-8L3 4z"
+            />
+          </svg>
+          Segments
         </Link>
       </div>
     </div>

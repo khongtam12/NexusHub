@@ -76,7 +76,7 @@ export function ContentTable({
       title: (
         <span className="inline-flex items-center gap-1">
           Source
-          <Tooltip title="Bài này được tạo thủ công/AI gợi ý hay import từ 1 nguồn kết nối (Website/PDF/GitHub). Click vào để xem source gốc.">
+          <Tooltip title="Whether this item was created manually/via AI suggestion or imported from a connected source (Website, PDF, or GitHub).">
             <InfoCircleOutlined className="cursor-help text-slate-400" />
           </Tooltip>
         </span>
@@ -99,7 +99,7 @@ export function ContentTable({
       title: (
         <span className="inline-flex items-center gap-1">
           Status
-          <Tooltip title="Trạng thái xuất bản của BÀI VIẾT này (khác trạng thái đồng bộ của nguồn). DRAFT: mới tạo/mới sửa, chưa ai duyệt, chưa được dùng để trả lời khách. PUBLISHED: đã xuất bản — chỉ khi đó bài mới được lập chỉ mục (Qdrant/OpenSearch) nếu Fin AI/Copilot đang bật. ARCHIVED: đã ngừng dùng.">
+          <Tooltip title="Publishing status of this item (separate from source sync status). DRAFT: not yet published or indexed for AI answers. PUBLISHED: live and indexed when Fin AI or Copilot is enabled. ARCHIVED: inactive.">
             <InfoCircleOutlined className="cursor-help text-slate-400" />
           </Tooltip>
         </span>
@@ -116,7 +116,7 @@ export function ContentTable({
       title: (
         <span className="inline-flex items-center gap-1">
           Help Center
-          <Tooltip title="Live: đang hiển thị công khai trên trang Help Center. Pending: đã bật cờ nhưng bài còn DRAFT/ARCHIVED nên KHÔNG hiện cho tới khi Publish (nguyên nhân phổ biến nhất khi tưởng đã bật mà không thấy trên trang public). Off: chưa bật. -: loại bài này (Internal/Snippet) không áp dụng được lên Help Center.">
+          <Tooltip title="Live: visible on the public Help Center. Pending: enabled for Help Center, but still DRAFT or ARCHIVED so it remains hidden until published. Off: disabled. -: Internal articles and Snippets cannot be shown on Help Center.">
             <InfoCircleOutlined className="cursor-help text-slate-400" />
           </Tooltip>
         </span>
@@ -127,7 +127,7 @@ export function ContentTable({
         if (!record.helpcenterEnabled) return <Tag>Off</Tag>;
         if (record.status !== "PUBLISHED") {
           return (
-            <Tooltip title="Đã bật nhưng bài chưa Publish nên chưa hiện công khai">
+            <Tooltip title="Enabled for Help Center, but hidden until this article is published">
               <Tag color="orange">Pending</Tag>
             </Tooltip>
           );

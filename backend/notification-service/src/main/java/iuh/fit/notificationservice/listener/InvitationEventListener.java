@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -27,15 +28,18 @@ public class InvitationEventListener {
 
     @RabbitListener(queues = "tenant.invitations")
     public void handleInvitationCreated(TenantInvitationCreatedEvent event) {
+        if (event == null || event.getEmail() == null || event.getEmail().isBlank()) {
+            log.warn("Ignoring invitation event with missing recipient email: {}", event);
+            return;
+        }
         log.info("Received invitation event for email: {}", event.getEmail());
 
-        // Chuẩn bị các biến sẽ được inject vào template invitation.html
-        Map<String, Object> variables = Map.of(
-            "inviteLink",  event.getInviteLink(),
-            "invitedBy",   event.getInvitedBy(),
-            "tenantId",    event.getTenantId(),
-                "nameInvited",event.getNameInvited()
-        );
+        // Chuẩn bị các biến sẽ được inject vào template invitation.html (null-safe)
+        Map<String, Object> variables = new HashMap<>();
+        variables.put("inviteLink", event.getInviteLink() != null ? event.getInviteLink() : "");
+        variables.put("invitedBy", event.getInvitedBy() != null ? event.getInvitedBy() : "Admin");
+        variables.put("tenantId", event.getTenantId() != null ? event.getTenantId() : "");
+        variables.put("nameInvited", event.getNameInvited() != null ? event.getNameInvited() : event.getEmail());
 
         // Tạo bản ghi log trước khi gửi
         Notification notification = Notification.builder()

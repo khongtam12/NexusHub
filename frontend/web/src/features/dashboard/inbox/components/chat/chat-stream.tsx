@@ -1,6 +1,7 @@
 "use client";
 
 import { RefObject, useMemo } from "react";
+import { InstagramBrandIcon, TelegramBrandIcon } from "@/components/icons/channel-brand-icons";
 import { Message } from "@/services/message.service";
 import { ConversationDetailItem } from "@/services/conversation.service";
 import { ChatHeader } from "./ChatHeader";
@@ -83,6 +84,18 @@ function resolveChannelBadge(normalizedChannel: string) {
       icon: "☎️",
       label: "Phone/SMS",
       style: "bg-rose-500/15 text-rose-400 border-rose-500/20",
+    };
+  if (normalizedChannel.includes("instagram"))
+    return {
+      icon: <InstagramBrandIcon className="h-3.5 w-3.5 shrink-0" />,
+      label: "Instagram",
+      style: "bg-pink-500/15 text-pink-400 border-pink-500/20",
+    };
+  if (normalizedChannel.includes("telegram"))
+    return {
+      icon: <TelegramBrandIcon className="h-3.5 w-3.5 shrink-0" />,
+      label: "Telegram",
+      style: "bg-sky-500/15 text-sky-400 border-sky-500/20",
     };
   if (normalizedChannel.includes("zalo"))
     return {

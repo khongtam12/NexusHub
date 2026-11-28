@@ -10,7 +10,10 @@ import {
   membershipService,
 } from "@/services/membership.service";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
-import { PERMISSION_PARENT } from "@/constants/permission-dependencies";
+import {
+  AUTO_SELECT_CHILDREN_ON_PARENT,
+  PERMISSION_PARENT,
+} from "@/constants/permission-dependencies";
 import { toast } from "@/components/ui/toast";
 import { getActionErrorFeedback } from "@/lib/action-error";
 import { StatusBadge } from "./status-badge";
@@ -209,9 +212,11 @@ export function TeammateDetailDrawer({
         if (parentKey && allKeys.includes(parentKey)) {
           currentSet.add(parentKey);
         }
-        for (const [childKey, parent] of Object.entries(PERMISSION_PARENT)) {
-          if (parent === permKey && allKeys.includes(childKey)) {
-            currentSet.add(childKey);
+        if (AUTO_SELECT_CHILDREN_ON_PARENT.has(permKey)) {
+          for (const [childKey, parent] of Object.entries(PERMISSION_PARENT)) {
+            if (parent === permKey && allKeys.includes(childKey)) {
+              currentSet.add(childKey);
+            }
           }
         }
       } else {
@@ -462,7 +467,29 @@ export function TeammateDetailDrawer({
                     key={opt.value}
                     type="button"
                     disabled={!editable}
-                    onClick={() => setSeatType(opt.value)}
+                    onClick={() => {
+                      setSeatType(opt.value);
+                      if (opt.value === "LITE_SEAT") {
+                        setPermissions((prev) => {
+                          const next: Record<string, any> = { ...prev, copilot: { access: "OFF" } };
+                          for (const mod of catalog) {
+                            if (mod.controlType !== "CHECKBOX_LIST") continue;
+                            const perms = mod.permissions || [];
+                            const allowedSet = new Set(perms.filter((p) => p.liteAllowed).map((p) => p.key));
+                            const cur = prev[mod.key] || {};
+                            const currentKeys: string[] =
+                              cur.access === "ALL" ? perms.map((p) => p.key) : cur.granted || [];
+                            const kept = currentKeys.filter((k) => allowedSet.has(k));
+                            next[mod.key] = {
+                              ...cur,
+                              access: kept.length === 0 ? "NONE" : "SOME",
+                              granted: kept,
+                            };
+                          }
+                          return next;
+                        });
+                      }
+                    }}
                     className={`rounded-xl border p-3 text-left transition ${
                       seatType === opt.value
                         ? "border-orange-500/60 bg-orange-500/10 text-white"
@@ -525,6 +552,11 @@ export function TeammateDetailDrawer({
                         ? permsList.map((p) => p.key)
                         : modState.granted || [],
                     );
+                    const enabledCount = permsList.filter((perm) => {
+                      const lockedByLite =
+                        seatType === "LITE_SEAT" && !perm.liteAllowed;
+                      return !lockedByLite && grantedSet.has(perm.key);
+                    }).length;
 
                     return (
                       <div key={mod.key} className="p-3">
@@ -535,7 +567,7 @@ export function TeammateDetailDrawer({
                             </div>
                             {mod.controlType === "CHECKBOX_LIST" && (
                               <div className="text-[11px] text-slate-400">
-                                {grantedSet.size} / {permsList.length} enabled
+                                {enabledCount} / {permsList.length} enabled
                               </div>
                             )}
                           </div>
@@ -543,17 +575,22 @@ export function TeammateDetailDrawer({
                           {mod.controlType === "BOOLEAN" ||
                           mod.controlType === "SCOPE_SELECT" ? (
                             <select
-                              disabled={!canEditPermissions}
+                              disabled={
+                                !canEditPermissions ||
+                                (seatType === "LITE_SEAT" && mod.key === "copilot")
+                              }
                               value={
-                                mod.key === "copilot" &&
-                                (teammate.role === "OWNER" || !modState.access)
-                                  ? teammate.role === "OWNER" ||
-                                    teammate.copilotAccess !== "Off"
-                                    ? "UNLIMITED_USAGE"
-                                    : "OFF"
-                                  : modState.access ||
-                                    (mod.controlType === "SCOPE_SELECT" ? "" : mod.options?.[0]?.value) ||
-                                    ""
+                                seatType === "LITE_SEAT" && mod.key === "copilot"
+                                  ? "OFF"
+                                  : mod.key === "copilot" &&
+                                      (teammate.role === "OWNER" || !modState.access)
+                                    ? teammate.role === "OWNER" ||
+                                      teammate.copilotAccess !== "Off"
+                                      ? "UNLIMITED_USAGE"
+                                      : "OFF"
+                                    : modState.access ||
+                                      (mod.controlType === "SCOPE_SELECT" ? "" : mod.options?.[0]?.value) ||
+                                      ""
                               }
                               onChange={(e) =>
                                 setModuleAccess(mod.key, e.target.value)

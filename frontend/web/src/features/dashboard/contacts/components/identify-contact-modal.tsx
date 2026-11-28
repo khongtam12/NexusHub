@@ -15,14 +15,18 @@ export function IdentifyContactModal({ contact, isSubmitting, onSubmit, onClose 
   const [email, setEmail] = useState(contact.email || "");
   const [phone, setPhone] = useState(contact.phone || "");
 
-  const canSubmit = email.trim().length > 0 || phone.trim().length > 0;
+  const trimmedEmail = email.trim();
+  const trimmedPhone = phone.trim();
+  const emailInvalid = trimmedEmail.length > 0 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail);
+  const phoneInvalid = trimmedPhone.length > 0 && !/^[+\d\s().-]{7,20}$/.test(trimmedPhone);
+  const canSubmit = (trimmedEmail.length > 0 || trimmedPhone.length > 0) && !emailInvalid && !phoneInvalid;
 
   const handleSubmit = () => {
     if (!canSubmit) return;
     onSubmit({
       name: name.trim() || undefined,
-      email: email.trim() || undefined,
-      phone: phone.trim() || undefined,
+      email: trimmedEmail || undefined,
+      phone: trimmedPhone || undefined,
     });
   };
 
@@ -42,6 +46,7 @@ export function IdentifyContactModal({ contact, isSubmitting, onSubmit, onClose 
             <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-500">Name</span>
             <input
               type="text"
+              maxLength={120}
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="w-full rounded-xl border border-white/8 bg-white/5 px-3.5 py-2 text-sm text-white outline-none placeholder:text-slate-500 transition focus:border-orange-500/40 focus:ring-1 focus:ring-orange-500/20"
@@ -55,17 +60,22 @@ export function IdentifyContactModal({ contact, isSubmitting, onSubmit, onClose 
               onChange={(e) => setEmail(e.target.value)}
               className="w-full rounded-xl border border-white/8 bg-white/5 px-3.5 py-2 text-sm text-white outline-none placeholder:text-slate-500 transition focus:border-orange-500/40 focus:ring-1 focus:ring-orange-500/20"
             />
+            {emailInvalid && <p className="mt-1 text-xs text-rose-400">Please enter a valid email address.</p>}
           </label>
           <label className="block">
             <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-500">Phone</span>
             <input
               type="text"
+              maxLength={20}
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               className="w-full rounded-xl border border-white/8 bg-white/5 px-3.5 py-2 text-sm text-white outline-none placeholder:text-slate-500 transition focus:border-orange-500/40 focus:ring-1 focus:ring-orange-500/20"
             />
+            {phoneInvalid && <p className="mt-1 text-xs text-rose-400">Please enter a valid phone number.</p>}
           </label>
-          {!canSubmit && <p className="text-xs text-amber-400">Enter at least an email or phone number.</p>}
+          {trimmedEmail.length === 0 && trimmedPhone.length === 0 && (
+            <p className="text-xs text-amber-400">Enter at least an email or phone number.</p>
+          )}
         </div>
 
         <div className="flex justify-end gap-2.5 pt-2">

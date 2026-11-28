@@ -92,8 +92,8 @@ export function BulkActionToolbar({
       modal.confirm({
         title: "Use for Fin AI?",
         content:
-          "Một số nội dung đã chọn có thể là Internal article/Snippet — kiến thức trong đó có thể được dùng để trả lời khách hàng.",
-        okText: "Bật",
+          "Some selected items may be Internal articles or Snippets — their content can be used by Fin AI to answer customers.",
+        okText: "Enable",
         onOk: () => run("Enable Fin AI", "SET_FIN_ENABLED", undefined, true),
       });
       return;
@@ -173,9 +173,9 @@ export function BulkActionToolbar({
                 modal.confirm({
                   title: "Show on Help Center?",
                   content: hasUnpublished
-                    ? "Nội dung sẽ hiển thị công khai cho khách hàng trên trang Help Center. Lưu ý: một số item đã chọn còn DRAFT/ARCHIVED — bật cờ này KHÔNG tự publish, bài đó sẽ vẫn ẩn cho tới khi được Publish riêng."
-                    : "Nội dung sẽ hiển thị công khai cho khách hàng trên trang Help Center.",
-                  okText: "Bật",
+                    ? "Selected articles will become publicly visible on your Help Center. Note: some selected items are still DRAFT or ARCHIVED — enabling this flag does not publish them automatically; they will remain hidden until published."
+                    : "Selected articles will become publicly visible on your Help Center.",
+                  okText: "Enable",
                   onOk: () => run("Show on Help Center", "SET_HELPCENTER_ENABLED", undefined, true),
                 }),
             },
@@ -222,8 +222,8 @@ export function BulkActionToolbar({
   ].filter(Boolean) as MenuProps["items"];
 
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-orange-500/20 bg-orange-500/5 px-4 py-2.5">
-      <span className="text-sm font-semibold text-orange-300">{selectedIds.length} selected</span>
+    <div className="mb-3 flex flex-wrap items-center gap-2 py-1">
+      <span className="text-sm font-semibold text-white">{selectedIds.length} selected</span>
 
       <div className="ml-auto flex items-center gap-2">
         {isBusy && <Spin size="small" />}

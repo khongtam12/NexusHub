@@ -24,6 +24,7 @@ import {
   type SourceResponse,
   type SourceSyncRunResponse,
 } from "@/services/knowledge-source.service";
+import { knowledgeStatsService } from "@/services/knowledge-stats.service";
 import { CreateSourceModal } from "./components/create-source-modal";
 import { EditSourceModal } from "./components/edit-source-modal";
 import { DeleteSourceDialog } from "./components/delete-source-dialog";
@@ -65,10 +66,16 @@ export function ManageSourcesPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const connectorFilter = searchParams.get("connectorKind") as ConnectorKind | null;
+  const rawChannel = searchParams.get("channel");
+  const channelFilter: "fin" | "copilot" | null =
+    rawChannel === "fin" || rawChannel === "copilot" ? rawChannel : null;
   const { hasPermission } = usePermissions();
   const canManage = hasPermission("knowledge:manage_sources");
 
   const [sources, setSources] = useState<SourceResponse[]>([]);
+  const [channelCountsBySource, setChannelCountsBySource] = useState<
+    Record<string, { finCount: number; copilotCount: number }>
+  >({});
   const [isLoading, setIsLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingSource, setEditingSource] = useState<SourceResponse | null>(null);
@@ -122,8 +129,20 @@ export function ManageSourcesPage() {
   const loadSources = useCallback(async () => {
     setIsLoading(true);
     try {
-      const result = await knowledgeSourceService.listSources();
+      const [result, counts] = await Promise.all([
+        knowledgeSourceService.listSources(),
+        knowledgeStatsService.contentCounts().catch(() => []),
+      ]);
       setSources(result);
+      const nextCounts: Record<string, { finCount: number; copilotCount: number }> = {};
+      for (const row of counts) {
+        if (!row.sourceId) continue;
+        const prev = nextCounts[row.sourceId] ?? { finCount: 0, copilotCount: 0 };
+        prev.finCount += row.finCount;
+        prev.copilotCount += row.copilotCount;
+        nextCounts[row.sourceId] = prev;
+      }
+      setChannelCountsBySource(nextCounts);
     } catch (err) {
       console.error("Failed to load sources", err);
     } finally {
@@ -135,7 +154,19 @@ export function ManageSourcesPage() {
     queueMicrotask(() => void loadSources());
   }, [loadSources]);
 
-  const visibleSources = connectorFilter ? sources.filter((s) => s.connectorKind === connectorFilter) : sources;
+  const clearChannelFilter = () => {
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("channel");
+    const qs = nextParams.toString();
+    router.replace(qs ? `/dashboard/knowledge/sources/manage?${qs}` : "/dashboard/knowledge/sources/manage");
+  };
+
+  const visibleSources = sources.filter((s) => {
+    if (connectorFilter && s.connectorKind !== connectorFilter) return false;
+    if (channelFilter === "fin") return (channelCountsBySource[s.id]?.finCount ?? 0) > 0;
+    if (channelFilter === "copilot") return (channelCountsBySource[s.id]?.copilotCount ?? 0) > 0;
+    return true;
+  });
 
   const handleSync = async (source: SourceResponse) => {
     try {
@@ -278,32 +309,41 @@ export function ManageSourcesPage() {
   ];
 
   return (
-    <div className="flex-1 overflow-y-auto p-6">
-      <div className="mb-4 flex items-center justify-between">
+    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-[#1f212e]/60 bg-[#0d0e12]/40 px-8 backdrop-blur-md">
         <div className="flex items-center gap-3">
-          <Button
-            type="text"
-            icon={<ArrowLeftOutlined />}
+          <button
+            type="button"
             onClick={() => router.push("/dashboard/knowledge/sources")}
-          />
-          <h1 className="text-lg font-semibold text-white">
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/10 bg-white/5 text-slate-300 transition hover:bg-white/10 hover:text-white"
+            title="Back to Sources"
+          >
+            <ArrowLeftOutlined className="text-xs" />
+          </button>
+          <h1 className="text-lg font-bold tracking-tight text-white">
             {connectorFilter ? `Manage sources — ${CONNECTOR_LABELS[connectorFilter]}` : "Manage sources"}
           </h1>
+          {channelFilter && (
+            <Tag color="orange" closable onClose={clearChannelFilter}>
+              {channelFilter === "fin" ? "AI Agent" : "Copilot"}
+            </Tag>
+          )}
         </div>
         {canManage && (
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            loading={isCheckingGithubConnection}
+          <button
+            type="button"
+            disabled={isCheckingGithubConnection}
             onClick={handleNewSourceClick}
+            className="flex cursor-pointer items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-xs font-semibold text-white shadow transition hover:bg-orange-500 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            New source
-          </Button>
+            <PlusOutlined className="text-xs" />
+            <span>New source</span>
+          </button>
         )}
       </div>
 
-      {}
-      <GithubConnectionPanel canManage={canManage} onSourceCreated={loadSources} />
+      <div className="flex-1 overflow-y-auto p-6">
+        <GithubConnectionPanel canManage={canManage} onSourceCreated={loadSources} />
 
       <Table
         rowKey="id"
@@ -387,6 +427,7 @@ export function ManageSourcesPage() {
           />
         )}
       </Modal>
+      </div>
     </div>
   );
 }

@@ -97,7 +97,7 @@ function fetchStatus(tenantId: string): Promise<SetupStatus> {
       hasModule("knowledge")
         ? check(async () => (await knowledgeStatsService.contentCounts()).some((c) => c.totalActive > 0))
         : Promise.resolve(false),
-      hasModule("automation")
+      can("automation:view_settings")
         ? check(async () => (await finAiDeploymentService.get()).global_enabled === true)
         : Promise.resolve(false),
     ]);

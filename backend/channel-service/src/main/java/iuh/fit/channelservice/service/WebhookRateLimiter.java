@@ -28,8 +28,8 @@ public class WebhookRateLimiter {
 
     public boolean tryAcquire(String provider, String subjectId) {
         if (provider == null || provider.isBlank() || subjectId == null || subjectId.isBlank()) return true;
-        int maxRequests = "facebook".equals(provider) ? facebookMaxRequests : telegramMaxRequests;
-        int windowSeconds = "facebook".equals(provider) ? facebookWindowSeconds : telegramWindowSeconds;
+        int maxRequests = ("facebook".equals(provider) || "instagram".equals(provider)) ? facebookMaxRequests : telegramMaxRequests;
+        int windowSeconds = ("facebook".equals(provider) || "instagram".equals(provider)) ? facebookWindowSeconds : telegramWindowSeconds;
         long window = Instant.now().getEpochSecond() / windowSeconds;
         String key = KEY_PREFIX + provider + ":" + subjectId + ":" + window;
         try {

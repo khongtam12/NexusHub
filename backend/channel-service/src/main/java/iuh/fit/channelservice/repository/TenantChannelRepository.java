@@ -51,6 +51,16 @@ public interface TenantChannelRepository extends JpaRepository<TenantChannel, St
             """, nativeQuery = true)
     List<TenantChannel> findAllFacebookByPageId(@Param("pageId") String pageId);
 
+    @Query(value = """
+            SELECT * FROM tenant_channels
+            WHERE channel_type = 'INSTAGRAM'
+              AND deleted_at IS NULL
+              AND config ->> 'igUserId' = :igUserId
+            ORDER BY id DESC
+            LIMIT 1
+            """, nativeQuery = true)
+    List<TenantChannel> findAllInstagramByIgUserId(@Param("igUserId") String igUserId);
+
     @Modifying
     @Transactional
     @Query(value = """

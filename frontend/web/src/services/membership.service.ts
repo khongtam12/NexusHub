@@ -216,22 +216,24 @@ export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
   },
   {
     key: "data_security",
-    name: "Data and security",
+    name: "Contacts & CRM",
     icon: "lock",
     controlType: "CHECKBOX_LIST",
     permissions: [
       {
         key: "data:workspace",
         label: "Can create, edit and delete CRM data, segments & attributes",
+        liteAllowed: false,
       },
       {
         key: "data:access_lists",
         label: "Can view contacts, companies, segments & tags",
+        liteAllowed: true,
       },
-      { key: "data:profiles", label: "Can view custom attribute definitions" },
-      { key: "data:export", label: "Can export contacts to CSV" },
-      { key: "data:import", label: "Can create and import contacts" },
-      { key: "data:tags", label: "Can manage tags" },
+      { key: "data:profiles", label: "Can view custom attribute definitions", liteAllowed: true },
+      { key: "data:export", label: "Can export contacts to CSV", liteAllowed: false },
+      { key: "data:import", label: "Can create and import contacts", liteAllowed: false },
+      { key: "data:tags", label: "Can manage tags", liteAllowed: false },
     ],
   },
   {
@@ -242,80 +244,75 @@ export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
     permissions: [
       {
         key: "knowledge:manage_content",
-        label: "Can create and manage content in Knowledge",
+        label: "Can create Knowledge content and manage gap suggestions",
+        liteAllowed: false,
       },
       {
         key: "knowledge:draft_articles",
-        label: "Can create and update draft Help Center articles",
+        label: "Can edit Knowledge content, tags, and translations",
+        liteAllowed: false,
       },
       {
         key: "knowledge:publish_articles",
-        label: "Can manage and publish Help Center articles",
-        indented: true,
+        label: "Can publish, archive articles and manage Help Center settings",
+        liteAllowed: false,
       },
       {
         key: "knowledge:delete_content",
         label: "Can delete Knowledge content",
-        indented: true,
+        liteAllowed: false,
       },
       {
         key: "knowledge:manage_folders",
         label: "Can create, move and delete Knowledge folders",
+        liteAllowed: false,
       },
       {
         key: "knowledge:manage_sources",
-        label:
-          "Can manage external Knowledge sources (Website, GitHub, PDF...)",
+        label: "Can manage external Knowledge sources (Website, GitHub, PDF...)",
+        liteAllowed: false,
       },
       {
         key: "knowledge:view_analytics",
         label: "Can view Knowledge content performance analytics",
+        liteAllowed: true,
       },
       {
         key: "knowledge:saved_views",
-        label: "Can manage saved views for Help Center articles",
+        label: "Can create and delete Knowledge saved views",
+        liteAllowed: false,
       },
     ],
   },
   {
     key: "automation",
-    name: "Automation",
+    name: "Fin AI Agent",
     icon: "zap",
     controlType: "CHECKBOX_LIST",
     permissions: [
       {
         key: "automation:view_settings",
-        label: "Can view Fin and Automation settings",
+        label: "Can view Fin AI settings and API/MCP tools",
+        liteAllowed: true,
       },
       {
         key: "automation:manage_agent",
-        label: "Can edit Fin prompts, policies, handoff and tests",
+        label: "Can edit Fin AI instructions, policies, handoff, tests, and API/MCP tools",
+        indented: true,
+        liteAllowed: false,
       },
       {
         key: "automation:release_agent",
         label: "Can release, disable or roll back Fin AI",
+        indented: true,
+        liteAllowed: false,
       },
       {
         key: "automation:view_quality",
         label: "Can inspect Fin AI quality and response traces",
+        indented: true,
+        liteAllowed: true,
       },
-      {
-        key: "automation:manage_workflows",
-        label: "Can manage Automation settings and inbound Workflows",
-      },
-      {
-        key: "automation:outbound_workflows",
-        label: "Can manage outbound Workflows",
-      },
-    ],
-  },
-  {
-    key: "operator",
-    name: "Operator",
-    icon: "bot",
-    controlType: "CHECKBOX_LIST",
-    permissions: [
-      { key: "operator:access_fin", label: "Can access Fin Operator" },
     ],
   },
   {
@@ -326,23 +323,20 @@ export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
     permissions: [
       {
         key: "outbound:bulk_message",
-        label: "Can bulk message visitors, leads and users",
+        label: "Can create, edit and send Outbound campaigns",
+        liteAllowed: false,
       },
-      { key: "outbound:publish_news", label: "Can publish News" },
       {
         key: "outbound:send_emails",
         label: "Can send outbound emails from custom addresses",
+        indented: true,
+        liteAllowed: false,
       },
       {
         key: "outbound:export_data",
-        label: "Can export Proactive Support data",
+        label: "Can export Outbound campaign recipients (CSV)",
+        liteAllowed: false,
       },
-      {
-        key: "outbound:tours",
-        label: "Can set Product Tours, Tooltips and Checklists live",
-      },
-      { key: "outbound:surveys_live", label: "Can set Surveys live" },
-      { key: "outbound:surveys_data", label: "Can manage Surveys data" },
     ],
   },
   {
@@ -352,142 +346,115 @@ export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
     controlType: "CHECKBOX_LIST",
     permissions: [
       {
+        key: "inbox:view_service_queue",
+        label: "Can view Service Queue (Unassigned, Needs input, Escalated, Tickets)",
+        category: "Conversations",
+        liteAllowed: true,
+      },
+      {
+        key: "inbox:view_management",
+        label: "Can view Management dashboard (SLA Warning, Resolved & Archived, Spam & Trash)",
+        category: "Conversations",
+        liteAllowed: true,
+      },
+      {
+        key: "inbox:view_team_inboxes",
+        label: "Show Team Inboxes in sidebar",
+        category: "Conversations",
+        liteAllowed: true,
+      },
+      {
         key: "inbox:reply_conversations",
         label: "Can reply to customer conversations",
         category: "Conversations",
+        liteAllowed: false,
       },
       {
         key: "inbox:reassign_ownership",
         label: "Can reassign conversations and edit lead or user ownership",
         category: "Conversations",
-      },
-      {
-        key: "inbox:reassign_away",
-        label: "Can reassign conversations when going away",
-        category: "Conversations",
-      },
-      {
-        key: "inbox:manage_participants",
-        label: "Can manage conversation participants",
-        category: "Conversations",
-      },
-      {
-        key: "inbox:merge_conv",
-        label: "Can merge conversations",
-        category: "Conversations",
-      },
-      {
-        key: "inbox:undo_send_delay",
-        label: "Can enable undo send delay",
-        category: "Conversations",
-      },
-      {
-        key: "inbox:delete_replies",
-        label: "Can delete replies from a conversation",
-        category: "Conversations",
-      },
-      {
-        key: "inbox:delete_notes",
-        label: "Can delete notes from a conversation",
-        category: "Conversations",
+        liteAllowed: false,
       },
       {
         key: "inbox:remove_sla",
         label: "Can remove SLA from conversations",
         category: "Conversations",
-      },
-      {
-        key: "inbox:export_transcripts",
-        label: "Can export conversation transcripts",
-        category: "Conversations",
+        liteAllowed: false,
       },
       {
         key: "inbox:change_ticket_type",
         label: "Can change ticket type",
         category: "Conversations",
+        liteAllowed: false,
       },
       {
         key: "inbox:delete_tickets",
         label: "Can delete tickets",
         category: "Conversations",
+        liteAllowed: false,
       },
       {
         key: "inbox:edit_notes",
-        label: "Can edit notes",
+        label: "Can add and edit customer notes",
         category: "Conversations",
-      },
-      {
-        key: "inbox:manage_views",
-        label: "Can manage Views",
-        category: "Views",
+        liteAllowed: true,
       },
       {
         key: "inbox:workload_manage",
         label: "Can manage Balanced assignment and Workload management",
         category: "Workload Management",
+        liteAllowed: false,
       },
       {
         key: "inbox:round_robin",
         label: "Can manage Round Robin assignment",
         category: "Workload Management",
-      },
-      {
-        key: "inbox:teammate_presence",
-        label: "Can manage teammate presence",
-        category: "Workload Management",
+        liteAllowed: false,
       },
       {
         key: "inbox:manage_rules",
         label: "Can manage Email Auto-reply Rules & Templates",
         category: "Workload Management",
+        liteAllowed: false,
       },
       {
         key: "inbox:manage_tickets_slas",
         label: "Can manage Ticket types & SLA policies",
         category: "Workload Management",
-      },
-      {
-        key: "inbox:auto_away",
-        label: "Can manage Auto Away mode",
-        category: "Workload Management",
-      },
-      {
-        key: "inbox:listen_calls",
-        label: "Can listen on calls",
-        category: "Phone",
-      },
-      {
-        key: "inbox:delete_recordings",
-        label: "Can delete call recordings",
-        category: "Phone",
+        liteAllowed: false,
       },
       {
         key: "inbox:manage_shared_macros",
         label: "Can manage shared Macros",
         category: "Macros",
+        liteAllowed: false,
       },
       {
         key: "inbox:create_macros",
         label: "Can create Macros",
         category: "Macros",
         indented: true,
+        liteAllowed: false,
       },
       {
         key: "inbox:edit_macros",
         label: "Can edit Macros",
         category: "Macros",
         indented: true,
+        liteAllowed: false,
       },
       {
         key: "inbox:delete_macros",
         label: "Can delete Macros",
         category: "Macros",
         indented: true,
+        liteAllowed: false,
       },
       {
         key: "inbox:personal_macros",
         label: "Can use personal macros",
         category: "Macros",
+        liteAllowed: false,
       },
     ],
   },
@@ -497,29 +464,8 @@ export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
     icon: "bar-chart",
     controlType: "CHECKBOX_LIST",
     permissions: [
-      { key: "reports:access", label: "Can access Reports" },
-      { key: "reports:delete", label: "Can delete Reports", indented: true },
-      {
-        key: "reports:create_edit_share",
-        label: "Can create, edit and internally share Reports",
-        indented: true,
-      },
-      {
-        key: "reports:download_pdfs",
-        label: "Can schedule and download PDFs of Reports",
-        indented: true,
-      },
-      { key: "reports:export_csv", label: "Can export CSV", indented: true },
-      {
-        key: "reports:chart_drill_in",
-        label: "Can access Chart drill-in",
-        indented: true,
-      },
-      {
-        key: "reports:manage_folders",
-        label: "Can manage Workspace folders",
-        indented: true,
-      },
+      { key: "reports:access", label: "Can access Reports", liteAllowed: true },
+      { key: "reports:export_csv", label: "Can export CSV", indented: true, liteAllowed: false },
     ],
   },
 ];

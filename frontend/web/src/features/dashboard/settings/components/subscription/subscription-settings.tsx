@@ -709,96 +709,6 @@ export function SubscriptionSettings() {
           </section>
         )}
 
-        {orders.length > 0 && (
-          <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 shadow-sm">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-bold text-white">Recent orders</h2>
-                <p className="mt-0.5 text-xs text-slate-400">
-                  Payment and plan-fulfillment status for this workspace.
-                </p>
-              </div>
-              <span className="text-[11px] text-slate-500">
-                Latest {Math.min(orders.length, 5)}
-              </span>
-            </div>
-            <div className="mt-4 divide-y divide-white/5 overflow-hidden rounded-xl border border-white/10">
-              {orders.slice(0, 5).map((order) => (
-                <div
-                  key={order.id}
-                  className="grid gap-3 bg-[#161822] px-4 py-3 text-xs sm:grid-cols-[1.4fr_1fr_1fr_auto] sm:items-center"
-                >
-                  <div>
-                    <p className="font-semibold text-white">{order.targetPlanName}</p>
-                    <p className="mt-0.5 text-[11px] text-slate-500">
-                      {order.orderNumber} · {readableDate(order.createdAt)}
-                    </p>
-                  </div>
-                  <p className="text-slate-300">
-                    {order.billingCycle === "ANNUAL" ? "Annual" : "Monthly"}
-                  </p>
-                  <p className="font-semibold text-white">
-                    {new Intl.NumberFormat("vi-VN", {
-                      style: "currency",
-                      currency: order.currency,
-                      maximumFractionDigits: 0,
-                    }).format(order.totalMinor)}
-                  </p>
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    <span
-                      className={`w-fit rounded-full border px-2 py-1 text-[10px] font-semibold ${
-                        order.status === "PAID" && order.fulfilledAt
-                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                          : order.status === "PAID"
-                            ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
-                            : "border-white/10 bg-white/5 text-slate-300"
-                      }`}
-                    >
-                      {order.status === "PAID" && !order.fulfilledAt
-                        ? "PAID · NEEDS REVIEW"
-                        : order.status.replaceAll("_", " ")}
-                    </span>
-                    {(order.status === "PENDING_PAYMENT" ||
-                      order.status === "PAYMENT_FAILED") && (
-                      order.status === "PENDING_PAYMENT" ? (
-                        <button
-                          type="button"
-                          onClick={() => resumePayment(order)}
-                          className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-white/10 cursor-pointer"
-                        >
-                          Continue payment
-                        </button>
-                      ) : null
-                    )}
-                    {(order.status === "PENDING_PAYMENT" ||
-                      order.status === "PAYMENT_FAILED") && (
-                      <button
-                        type="button"
-                        disabled={updatingOrderId === order.id}
-                        onClick={() => void cancelOrder(order.id)}
-                        className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50 cursor-pointer"
-                      >
-                        Cancel
-                      </button>
-                    )}
-                    {(order.status === "EXPIRED" ||
-                      order.status === "PAYMENT_FAILED") && (
-                      <button
-                        type="button"
-                        disabled={updatingOrderId === order.id}
-                        onClick={() => void retryOrder(order.id)}
-                        className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-white/10 disabled:opacity-50 cursor-pointer"
-                      >
-                        Retry
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
-
         <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-5 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -1121,6 +1031,129 @@ export function SubscriptionSettings() {
                   </div>
                 );
               })}
+            </div>
+          </section>
+        )}
+
+        {orders.length > 0 && (
+          <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 shadow-sm">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-white tracking-tight">Recent orders</h2>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Payment and plan-fulfillment history for this workspace.
+                </p>
+              </div>
+              <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-[11px] font-medium text-slate-400">
+                Latest {Math.min(orders.length, 5)} of {orders.length}
+              </span>
+            </div>
+
+            <div className="mt-4 overflow-x-auto rounded-xl border border-white/10 bg-[#0e1017]">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead>
+                  <tr className="border-b border-white/8 bg-white/[0.02] text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    <th className="px-4 py-2.5">Plan &amp; Order</th>
+                    <th className="px-4 py-2.5">Cycle</th>
+                    <th className="px-4 py-2.5 text-right">Amount</th>
+                    <th className="px-4 py-2.5">Status</th>
+                    <th className="px-4 py-2.5 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/5">
+                  {orders.slice(0, 5).map((order) => {
+                    const statusStyle =
+                      order.status === "PAID" && order.fulfilledAt
+                        ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                        : order.status === "PAID"
+                          ? "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                          : order.status === "PENDING_PAYMENT"
+                            ? "border-sky-500/30 bg-sky-500/10 text-sky-300"
+                            : order.status === "PAYMENT_FAILED"
+                              ? "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                              : "border-white/10 bg-white/5 text-slate-400";
+
+                    const hasAction =
+                      order.status === "PENDING_PAYMENT" ||
+                      order.status === "PAYMENT_FAILED" ||
+                      order.status === "EXPIRED";
+
+                    return (
+                      <tr
+                        key={order.id}
+                        className="transition hover:bg-white/[0.025]"
+                      >
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-white">
+                            {order.targetPlanName}
+                          </div>
+                          <div className="mt-0.5 font-mono text-[11px] text-slate-500">
+                            {order.orderNumber} · {readableDate(order.createdAt)}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-slate-300">
+                          {order.billingCycle === "ANNUAL" ? "Annual" : "Monthly"}
+                        </td>
+                        <td className="px-4 py-3 text-right font-semibold tabular-nums text-white">
+                          {new Intl.NumberFormat("vi-VN", {
+                            style: "currency",
+                            currency: order.currency,
+                            maximumFractionDigits: 0,
+                          }).format(order.totalMinor)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-semibold tracking-wide ${statusStyle}`}
+                          >
+                            {order.status === "PAID" && !order.fulfilledAt
+                              ? "PAID · NEEDS REVIEW"
+                              : order.status.replaceAll("_", " ")}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {hasAction ? (
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              {order.status === "PENDING_PAYMENT" && (
+                                <button
+                                  type="button"
+                                  onClick={() => resumePayment(order)}
+                                  className="cursor-pointer rounded-lg bg-orange-600 px-2.5 py-1 text-[11px] font-semibold text-white transition hover:bg-orange-500"
+                                >
+                                  Pay now
+                                </button>
+                              )}
+                              {(order.status === "PENDING_PAYMENT" ||
+                                order.status === "PAYMENT_FAILED") && (
+                                <button
+                                  type="button"
+                                  disabled={updatingOrderId === order.id}
+                                  onClick={() => void cancelOrder(order.id)}
+                                  className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+                                >
+                                  Cancel
+                                </button>
+                              )}
+                              {(order.status === "EXPIRED" ||
+                                order.status === "PAYMENT_FAILED") && (
+                                <button
+                                  type="button"
+                                  disabled={updatingOrderId === order.id}
+                                  onClick={() => void retryOrder(order.id)}
+                                  className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white transition hover:bg-white/10 disabled:opacity-50"
+                                >
+                                  Retry
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-slate-600">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </section>
         )}

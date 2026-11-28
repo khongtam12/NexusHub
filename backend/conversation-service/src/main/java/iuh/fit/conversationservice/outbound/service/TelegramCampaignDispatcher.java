@@ -35,7 +35,7 @@ public class TelegramCampaignDispatcher implements CampaignChannelDispatcher {
             CampaignSenderValidator.Sender sender) {
         String text = renderer.renderText(campaign.getBody(), recipient);
         if (text.isEmpty()) {
-            throw new IllegalStateException("Nội dung tin nhắn rỗng sau khi thay biến");
+            throw new IllegalStateException("Message content is empty after rendering variables");
         }
         Conversation conversation = conversationRepository
                 .findActiveConversationsByContactIdAndChannelTypeAndChannelId(campaign.getTenantId(),

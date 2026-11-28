@@ -94,14 +94,29 @@ export function InboxContactEditModal({
         destroyOnHidden
       >
         <Form form={form} layout="vertical" onFinish={handleFinish} className="pt-2">
-          <Form.Item name="name" label="Full name" rules={[{ required: true, message: "Please enter customer name" }]}>
-            <Input placeholder="e.g. John Doe" autoFocus />
+          <Form.Item
+            name="name"
+            label="Full name"
+            rules={[
+              { required: true, whitespace: true, message: "Please enter customer name" },
+              { max: 120, message: "Name must be at most 120 characters" },
+            ]}
+          >
+            <Input placeholder="e.g. John Doe" maxLength={120} autoFocus />
           </Form.Item>
-          <Form.Item name="email" label="Email address">
+          <Form.Item
+            name="email"
+            label="Email address"
+            rules={[{ type: "email", message: "Please enter a valid email address" }]}
+          >
             <Input placeholder="e.g. john@example.com" type="email" />
           </Form.Item>
-          <Form.Item name="phone" label="Phone number">
-            <Input placeholder="e.g. +84 912 345 678" />
+          <Form.Item
+            name="phone"
+            label="Phone number"
+            rules={[{ pattern: /^[+\d\s().-]{7,20}$/, message: "Please enter a valid phone number" }]}
+          >
+            <Input placeholder="e.g. +84 912 345 678" maxLength={20} />
           </Form.Item>
         </Form>
       </Modal>

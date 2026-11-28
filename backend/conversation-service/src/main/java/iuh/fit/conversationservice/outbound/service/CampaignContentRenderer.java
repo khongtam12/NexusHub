@@ -36,8 +36,8 @@ public class CampaignContentRenderer {
                 : publicWebUrl + "/unsubscribe/" + recipient.getUnsubscribeToken();
         String footerHtml = unsubscribeUrl == null ? ""
                 : "<p style=\"margin-top:24px;font-size:12px;color:#6b7280\">"
-                        + "Không muốn nhận email này nữa? <a href=\"" + unsubscribeUrl + "\">Huỷ đăng ký</a></p>";
-        String text = toPlainText(html) + (unsubscribeUrl == null ? "" : "\n\nHuỷ đăng ký: " + unsubscribeUrl);
+                        + "Don't want to receive these emails anymore? <a href=\"" + unsubscribeUrl + "\">Unsubscribe</a></p>";
+        String text = toPlainText(html) + (unsubscribeUrl == null ? "" : "\n\nUnsubscribe: " + unsubscribeUrl);
         return new EmailContent(renderedSubject, html + footerHtml, text);
     }
 

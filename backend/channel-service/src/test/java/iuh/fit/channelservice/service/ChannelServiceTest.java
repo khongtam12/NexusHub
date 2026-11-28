@@ -83,6 +83,9 @@ class ChannelServiceTest {
     @Mock
     private RabbitTemplate rabbitTemplate;
 
+    @Mock
+    private InstagramService instagramService;
+
     private final ChannelConfigPolicies configPolicies = new ChannelConfigPolicies(List.of(new TelegramConfigPolicy()));
 
     private ChannelService channelService;
@@ -97,7 +100,7 @@ class ChannelServiceTest {
                 new TelegramChannelHandler(tenantChannelRepository, telegramService, secretCipher, cleanupTaskRepository),
                 new EmailChannelHandler(tenantChannelRepository, rabbitTemplate)));
         channelService = new ChannelService(tenantChannelRepository, channelMapper, workspaceClient,
-                conversationClient, telegramService, facebookService, configPolicies, handlers,
+                conversationClient, telegramService, facebookService, instagramService, configPolicies, handlers,
                 planEntitlementGuard);
     }
 

@@ -79,7 +79,7 @@ export function sanitizeApiMessage(
     (status !== undefined && status >= 500) ||
     TECHNICAL_ERROR_PATTERNS.some((pattern) => pattern.test(message));
   if (!technical) return message;
-  return "Hệ thống đang gặp sự cố tạm thời. Vui lòng thử lại sau ít phút.";
+  return "The system is experiencing a temporary issue. Please try again in a few minutes.";
 }
 
 // ─── Trích xuất message thô từ backend response ───

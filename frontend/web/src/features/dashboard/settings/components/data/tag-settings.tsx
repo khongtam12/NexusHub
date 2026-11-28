@@ -205,9 +205,12 @@ function TagSettingsContent() {
             <Form.Item
               name="name"
               label="Tag name"
-              rules={[{ required: true, message: "Please enter a tag name." }]}
+              rules={[
+                { required: true, whitespace: true, message: "Please enter a tag name." },
+                { max: 60, message: "Tag name must be at most 60 characters." },
+              ]}
             >
-              <Input placeholder="e.g. VIP" />
+              <Input placeholder="e.g. VIP" maxLength={60} />
             </Form.Item>
             <Form.Item name="color" label="Color (optional)" getValueFromEvent={(_, css: string) => css}>
               <ColorPicker format="hex" showText disabledAlpha />
