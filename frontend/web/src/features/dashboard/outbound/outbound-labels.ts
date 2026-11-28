@@ -1,3 +1,4 @@
+import { getActiveTenantTimezone } from "@/utils/timezone";
 import type { CampaignChannel, CampaignStatus, RecipientSkipReason, RecipientStatus } from "@/services/outbound.service";
 
 export const CHANNEL_LABELS: Record<CampaignChannel, string> = {
@@ -47,15 +48,29 @@ export const SKIP_REASON_LABELS: Record<RecipientSkipReason, string> = {
   MULTIPLE_TELEGRAM_IDENTITIES: "Nhiều tài khoản Telegram",
 };
 
-export const CAMPAIGN_VARIABLES = [
-  { token: "{{contact.name}}", label: "Tên" },
-  { token: "{{contact.email}}", label: "Email" },
-  { token: "{{contact.company}}", label: "Công ty" },
+export const CAMPAIGN_VARIABLES: { token: string; label: string; channels: CampaignChannel[] }[] = [
+  { token: "{{contact.name}}", label: "Tên", channels: ["EMAIL", "TELEGRAM"] },
+  { token: "{{contact.email}}", label: "Email", channels: ["EMAIL"] },
+  { token: "{{contact.company}}", label: "Công ty", channels: ["EMAIL", "TELEGRAM"] },
 ];
 
-export function formatDateTime(value?: string | null) {
+const DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
+  hour12: false,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+};
+
+export function formatDateTime(value?: string | null, timeZone: string = getActiveTenantTimezone()) {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("vi-VN", { hour12: false });
+  try {
+    return new Intl.DateTimeFormat("vi-VN", { ...DATE_TIME_OPTIONS, timeZone }).format(date);
+  } catch {
+    return date.toLocaleString("vi-VN", { hour12: false });
+  }
 }

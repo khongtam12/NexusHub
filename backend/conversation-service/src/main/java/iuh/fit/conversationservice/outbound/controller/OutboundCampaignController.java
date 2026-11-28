@@ -11,6 +11,7 @@ import iuh.fit.conversationservice.outbound.dto.CampaignRequest;
 import iuh.fit.conversationservice.outbound.dto.CampaignResponse;
 import iuh.fit.conversationservice.outbound.dto.ScheduleCampaignRequest;
 import iuh.fit.conversationservice.outbound.dto.TestSendRequest;
+import iuh.fit.conversationservice.outbound.model.CampaignChannel;
 import iuh.fit.conversationservice.outbound.model.CampaignStatus;
 import iuh.fit.conversationservice.outbound.model.RecipientStatus;
 import iuh.fit.conversationservice.outbound.service.OutboundAccessService;
@@ -44,10 +45,11 @@ public class OutboundCampaignController {
     public ApiResponse<PageResponse<CampaignResponse>> list(
             @RequestHeader(TENANT_HEADER) String tenantId,
             @RequestParam(required = false) CampaignStatus status,
+            @RequestParam(required = false) CampaignChannel channel,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         requireOutbound(tenantId);
-        return ApiResponse.success(campaignService.list(tenantId, status, page, size));
+        return ApiResponse.success(campaignService.list(tenantId, status, channel, page, size));
     }
 
     @GetMapping("/{id}")

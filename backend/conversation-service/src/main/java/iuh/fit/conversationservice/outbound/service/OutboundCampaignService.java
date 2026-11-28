@@ -60,11 +60,10 @@ public class OutboundCampaignService {
     private final Clock clock;
 
     @Transactional(readOnly = true)
-    public PageResponse<CampaignResponse> list(String tenantId, CampaignStatus status, int page, int size) {
+    public PageResponse<CampaignResponse> list(String tenantId, CampaignStatus status, CampaignChannel channel,
+            int page, int size) {
         PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE));
-        Page<OutboundCampaign> result = status == null
-                ? campaignRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, pageable)
-                : campaignRepository.findByTenantIdAndStatusOrderByCreatedAtDesc(tenantId, status, pageable);
+        Page<OutboundCampaign> result = campaignRepository.search(tenantId, status, channel, pageable);
         Stats stats = stats(result.getContent().stream().map(OutboundCampaign::getId).toList());
         return PageResponse.<CampaignResponse>builder()
                 .items(result.getContent().stream().map(campaign -> toResponse(campaign, stats)).toList())

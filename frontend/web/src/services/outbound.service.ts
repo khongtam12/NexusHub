@@ -87,7 +87,9 @@ function unwrap<T>(responseData: unknown): T {
 const base = "/outbound/campaigns";
 
 class OutboundService {
-  async list(params: { status?: CampaignStatus; page?: number; size?: number } = {}): Promise<PageResult<Campaign>> {
+  async list(
+    params: { status?: CampaignStatus; channel?: CampaignChannel; page?: number; size?: number } = {}
+  ): Promise<PageResult<Campaign>> {
     const response = await apiClient.get(base, { params });
     return unwrap<PageResult<Campaign>>(response.data);
   }

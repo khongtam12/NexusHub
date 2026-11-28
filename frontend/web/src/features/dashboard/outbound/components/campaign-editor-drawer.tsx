@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Drawer, Input, Radio, Select, Spin } from "antd";
+import { Alert, App, Button, Drawer, Input, Radio, Select, Spin } from "antd";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { channelService, type ChannelResponse, type EmailChannelResponse } from "@/services/channel.service";
@@ -18,6 +18,31 @@ import { EmailRichEditor } from "@/features/dashboard/inbox/components/chat/Emai
 import { CAMPAIGN_VARIABLES, SKIP_REASON_LABELS } from "../outbound-labels";
 
 const SENDABLE_MAIL_PROVIDERS = new Set(["IMAP", "SMTP"]);
+const EMAIL_VARIABLE = "{{contact.email}}";
+
+function plainText(value: string) {
+  return value.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function snapshot(fields: {
+  name: string;
+  channel: CampaignChannel;
+  channelId?: string;
+  segmentId?: string;
+  replyInboxId?: string;
+  subject: string;
+  body: string;
+}) {
+  return JSON.stringify([
+    fields.name.trim(),
+    fields.channel,
+    fields.channelId ?? "",
+    fields.segmentId ?? "",
+    fields.replyInboxId ?? "",
+    fields.channel === "EMAIL" ? fields.subject.trim() : "",
+    plainText(fields.body),
+  ]);
+}
 
 interface CampaignEditorDrawerProps {
   open: boolean;
@@ -28,6 +53,7 @@ interface CampaignEditorDrawerProps {
 }
 
 export function CampaignEditorDrawer({ open, tenantId, campaign, onClose, onSaved }: CampaignEditorDrawerProps) {
+  const { modal } = App.useApp();
   const [name, setName] = useState(campaign?.name ?? "");
   const [channel, setChannel] = useState<CampaignChannel>(campaign?.channel ?? "EMAIL");
   const [channelId, setChannelId] = useState<string | undefined>(campaign?.channelId);
@@ -35,6 +61,18 @@ export function CampaignEditorDrawer({ open, tenantId, campaign, onClose, onSave
   const [replyInboxId, setReplyInboxId] = useState<string | undefined>(campaign?.replyInboxId ?? undefined);
   const [subject, setSubject] = useState(campaign?.subject ?? "");
   const [body, setBody] = useState(campaign?.body ?? "");
+  const [autoInboxId, setAutoInboxId] = useState<string | undefined>();
+  const [initialSnapshot] = useState(() =>
+    snapshot({
+      name: campaign?.name ?? "",
+      channel: campaign?.channel ?? "EMAIL",
+      channelId: campaign?.channelId,
+      segmentId: campaign?.segmentId,
+      replyInboxId: campaign?.replyInboxId ?? undefined,
+      subject: campaign?.subject ?? "",
+      body: campaign?.body ?? "",
+    })
+  );
   const [insert, setInsert] = useState<{ text: string; key: number }>({ text: "", key: 0 });
 
   const [emailChannels, setEmailChannels] = useState<EmailChannelResponse[]>([]);
@@ -111,19 +149,46 @@ export function CampaignEditorDrawer({ open, tenantId, campaign, onClose, onSave
     return telegramChannels.map((item) => ({ value: item.id, label: item.displayName, disabled: false }));
   }, [channel, emailChannels, telegramChannels]);
 
+  const replyInboxUntouched = !replyInboxId || replyInboxId === autoInboxId;
+
   const handleChannelChange = (next: CampaignChannel) => {
     setChannel(next);
     setChannelId(undefined);
     setPreview(null);
+    if (replyInboxUntouched) {
+      setReplyInboxId(undefined);
+      setAutoInboxId(undefined);
+    }
   };
 
   const handleSenderChange = (value: string) => {
     setChannelId(value);
-    if (!replyInboxId && channel === "EMAIL") {
-      const target = emailChannels.find((item) => item.id === value)?.targetInboxId;
-      if (target) setReplyInboxId(target);
-    }
+    if (channel !== "EMAIL" || !replyInboxUntouched) return;
+    const target = emailChannels.find((item) => item.id === value)?.targetInboxId;
+    setReplyInboxId(target);
+    setAutoInboxId(target);
   };
+
+  const isDirty =
+    snapshot({ name, channel, channelId, segmentId, replyInboxId, subject, body }) !== initialSnapshot;
+
+  const requestClose = () => {
+    if (!isDirty || saving) {
+      if (!saving) onClose();
+      return;
+    }
+    modal.confirm({
+      title: "Bỏ thay đổi chưa lưu?",
+      content: "Nội dung đang soạn sẽ mất nếu đóng lúc này.",
+      okText: "Bỏ thay đổi",
+      okButtonProps: { danger: true },
+      cancelText: "Tiếp tục soạn",
+      onOk: onClose,
+    });
+  };
+
+  const variables = CAMPAIGN_VARIABLES.filter((variable) => variable.channels.includes(channel));
+  const unusableEmailVariable = channel === "TELEGRAM" && body.includes(EMAIL_VARIABLE);
 
   const insertVariable = (token: string) => {
     if (channel === "EMAIL") {
@@ -179,13 +244,13 @@ export function CampaignEditorDrawer({ open, tenantId, campaign, onClose, onSave
   return (
     <Drawer
       open={open}
-      onClose={onClose}
+      onClose={requestClose}
       width={720}
       title={campaign ? "Sửa chiến dịch" : "Tạo chiến dịch"}
       destroyOnHidden
       footer={
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>Huỷ</Button>
+          <Button onClick={requestClose}>Huỷ</Button>
           <Button type="primary" loading={saving} disabled={!canSave} onClick={handleSave}>
             Lưu nháp
           </Button>
@@ -248,14 +313,20 @@ export function CampaignEditorDrawer({ open, tenantId, campaign, onClose, onSave
             )}
           </Field>
 
-          <Field label="Team inbox nhận câu trả lời" hint="Khách trả lời sẽ vào hàng đợi của team inbox này.">
+          <Field
+            label="Team inbox nhận câu trả lời"
+            hint="Khách trả lời sẽ vào hàng đợi của team inbox này. Để trống: dùng team inbox gắn với kênh gửi, nếu không có thì inbox mặc định."
+          >
             <Select
               className="w-full"
               allowClear
               value={replyInboxId}
-              onChange={(value) => setReplyInboxId(value)}
+              onChange={(value) => {
+                setReplyInboxId(value);
+                setAutoInboxId(undefined);
+              }}
               options={inboxes.map((inbox) => ({ value: inbox.id, label: inbox.name }))}
-              placeholder="Mặc định theo kênh gửi"
+              placeholder="Theo kênh gửi"
             />
           </Field>
 
@@ -267,7 +338,7 @@ export function CampaignEditorDrawer({ open, tenantId, campaign, onClose, onSave
 
           <Field label="Nội dung">
             <div className="mb-2 flex flex-wrap gap-1.5">
-              {CAMPAIGN_VARIABLES.map((variable) => (
+              {variables.map((variable) => (
                 <Button key={variable.token} size="small" onClick={() => insertVariable(variable.token)}>
                   + {variable.label}
                 </Button>
@@ -294,6 +365,14 @@ export function CampaignEditorDrawer({ open, tenantId, campaign, onClose, onSave
                 maxLength={4000}
                 showCount
                 placeholder="Soạn tin nhắn Telegram..."
+              />
+            )}
+            {unusableEmailVariable && (
+              <Alert
+                className="mt-2"
+                type="warning"
+                showIcon
+                message="Biến Email sẽ để trống với Telegram. Nên xoá {{contact.email}} khỏi nội dung."
               />
             )}
             {channel === "EMAIL" && (

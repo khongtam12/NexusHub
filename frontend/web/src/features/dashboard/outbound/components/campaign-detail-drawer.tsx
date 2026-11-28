@@ -8,7 +8,7 @@ import { Alert, Button, DatePicker, Drawer, Input, Modal, Popconfirm, Radio, Sel
 import { DownloadOutlined } from "@ant-design/icons";
 import { toast } from "@/components/ui/toast";
 import { downloadBlob } from "@/lib/download";
-import { getActiveTenantTimezone } from "@/utils/timezone";
+import { getActiveTenantTimezone, getBrowserTimezone } from "@/utils/timezone";
 import { ApiError } from "@/services/api";
 import { useAuthStore } from "@/stores/auth-store";
 import {
@@ -27,12 +27,14 @@ import {
   STATUS_LABELS,
   formatDateTime,
 } from "../outbound-labels";
+import type { OutboundLookups } from "../use-outbound-lookups";
 
 const POLL_MS = 8000;
 const RECIPIENT_STATUSES: RecipientStatus[] = ["PENDING", "DISPATCHED", "SENT", "FAILED", "SKIPPED"];
 
 interface CampaignDetailDrawerProps {
   campaignId: string | null;
+  lookups: OutboundLookups;
   canManage: boolean;
   canExport: boolean;
   onClose: () => void;
@@ -42,6 +44,7 @@ interface CampaignDetailDrawerProps {
 
 export function CampaignDetailDrawer({
   campaignId,
+  lookups,
   canManage,
   canExport,
   onClose,
@@ -186,7 +189,6 @@ export function CampaignDetailDrawer({
           <div className="flex flex-wrap items-center gap-2">
             <Tag color={STATUS_COLORS[campaign.status]}>{STATUS_LABELS[campaign.status]}</Tag>
             <Tag>{CHANNEL_LABELS[campaign.channel]}</Tag>
-            {campaign.replyInboxName && <Tag>Reply vào: {campaign.replyInboxName}</Tag>}
             <span className="text-slate-400">
               {campaign.status === "SCHEDULED"
                 ? `Hẹn gửi: ${formatDateTime(campaign.scheduledAt)}`
@@ -194,6 +196,16 @@ export function CampaignDetailDrawer({
                   ? `Bắt đầu: ${formatDateTime(campaign.startedAt)}`
                   : `Tạo lúc: ${formatDateTime(campaign.createdAt)}`}
             </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-lg border border-white/10 bg-white/5 p-3 sm:grid-cols-2">
+            <Info label="Đối tượng" value={lookups.segmentName(campaign.segmentId)} />
+            <Info
+              label={campaign.channel === "EMAIL" ? "Gửi từ" : "Gửi qua bot"}
+              value={lookups.senderName(campaign.channelId)}
+            />
+            <Info label="Reply vào" value={campaign.replyInboxName || "—"} />
+            <Info label="Người tạo" value={lookups.creatorName(campaign.createdBy)} />
           </div>
 
           {campaign.status === "FAILED" && campaign.failureReason && (
@@ -337,6 +349,17 @@ function Stat({ label, value }: { label: string; value: number }) {
   );
 }
 
+function Info({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex min-w-0 gap-2">
+      <span className="shrink-0 text-slate-400">{label}:</span>
+      <span className="truncate text-white" title={value}>
+        {value}
+      </span>
+    </div>
+  );
+}
+
 function SendModal({
   open,
   campaign,
@@ -370,6 +393,8 @@ function SendModal({
   }, [open, campaign.channel, campaign.channelId, campaign.segmentId]);
 
   const disabled = mode === "later" && (!at || at.isBefore(dayjs()));
+  const workspaceZone = getActiveTenantTimezone();
+  const zoneDiffers = at !== null && formatDateTime(at.toISOString(), workspaceZone) !== formatDateTime(at.toISOString(), getBrowserTimezone());
 
   return (
     <Modal
@@ -405,6 +430,11 @@ function SendModal({
             disabledDate={(date) => date.isBefore(dayjs().startOf("day"))}
             format="DD/MM/YYYY HH:mm"
           />
+        )}
+        {mode === "later" && at && zoneDiffers && (
+          <div className="text-xs text-slate-400">
+            Giờ trên là giờ máy bạn, tương ứng {formatDateTime(at.toISOString(), workspaceZone)} giờ workspace ({workspaceZone}).
+          </div>
         )}
       </div>
     </Modal>

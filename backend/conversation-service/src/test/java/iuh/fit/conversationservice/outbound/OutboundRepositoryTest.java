@@ -80,6 +80,30 @@ class OutboundRepositoryTest {
     }
 
     @Test
+    void searchFiltersByStatusAndChannelWithinTenant() {
+        OutboundCampaign emailDraft = campaign("t1", "Email draft", CampaignStatus.DRAFT, null);
+        OutboundCampaign emailSent = campaign("t1", "Email sent", CampaignStatus.SENT, null);
+        OutboundCampaign telegramDraft = campaign("t1", "Telegram draft", CampaignStatus.DRAFT, null);
+        telegramDraft.setChannel(CampaignChannel.TELEGRAM);
+        campaignRepository.save(telegramDraft);
+        campaign("t2", "Other tenant", CampaignStatus.DRAFT, null);
+        PageRequest page = PageRequest.of(0, 10);
+
+        assertThat(campaignRepository.search("t1", null, null, page).getContent())
+                .extracting(OutboundCampaign::getId)
+                .containsExactlyInAnyOrder(emailDraft.getId(), emailSent.getId(), telegramDraft.getId());
+        assertThat(campaignRepository.search("t1", null, CampaignChannel.TELEGRAM, page).getContent())
+                .extracting(OutboundCampaign::getId)
+                .containsExactly(telegramDraft.getId());
+        assertThat(campaignRepository.search("t1", CampaignStatus.DRAFT, CampaignChannel.EMAIL, page).getContent())
+                .extracting(OutboundCampaign::getId)
+                .containsExactly(emailDraft.getId());
+        assertThat(campaignRepository.search("t1", CampaignStatus.SENT, null, page).getContent())
+                .extracting(OutboundCampaign::getId)
+                .containsExactly(emailSent.getId());
+    }
+
+    @Test
     void dueCampaignIsClaimedOnlyOnce() {
         OutboundCampaign due = campaign("t1", "Due", CampaignStatus.SCHEDULED, NOW.minusSeconds(60));
         campaign("t1", "Later", CampaignStatus.SCHEDULED, NOW.plusSeconds(3600));
