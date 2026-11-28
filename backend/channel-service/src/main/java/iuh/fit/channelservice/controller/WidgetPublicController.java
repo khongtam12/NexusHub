@@ -54,6 +54,7 @@ public class WidgetPublicController {
         if (!WidgetOriginPolicy.isAllowed(channel.getConfig(), origin)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
         }
+        channel.setAvailability(widgetPublicService.availability(channel.getTenantId(), channel.getId()));
         return ResponseEntity.ok(channel);
     }
 

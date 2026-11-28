@@ -18,6 +18,7 @@ interface WidgetModalFormProps {
   initialPrimaryColor: string;
   initialLogoUrl: string;
   initialWelcomeMessage: string;
+  initialPreChatForm?: PreChatFormMode;
   onClose: () => void;
   onSaveSuccess: (data: {
     displayName: string;
@@ -27,8 +28,17 @@ interface WidgetModalFormProps {
     primaryColor: string;
     logoUrl: string;
     welcomeMessage: string;
+    preChatForm: PreChatFormMode;
   }) => Promise<void>;
 }
+
+export type PreChatFormMode = "OFF" | "OPTIONAL" | "REQUIRED";
+
+const PRE_CHAT_OPTIONS: { value: PreChatFormMode; label: string; hint: string }[] = [
+  { value: "OFF", label: "Tắt", hint: "Không hỏi thông tin khách." },
+  { value: "OPTIONAL", label: "Không bắt buộc", hint: "Hiện form tên và email, khách có thể bỏ qua." },
+  { value: "REQUIRED", label: "Bắt buộc", hint: "Khách phải nhập tên và email hợp lệ trước khi gửi tin đầu tiên." },
+];
 
 export function WidgetModalForm({
   isOpen,
@@ -40,6 +50,7 @@ export function WidgetModalForm({
   initialPrimaryColor,
   initialLogoUrl,
   initialWelcomeMessage,
+  initialPreChatForm = "OPTIONAL",
   onClose,
   onSaveSuccess,
 }: WidgetModalFormProps) {
@@ -53,6 +64,7 @@ export function WidgetModalForm({
   const [logoUrl, setLogoUrl] = useState(initialLogoUrl);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [welcomeMessage, setWelcomeMessage] = useState(initialWelcomeMessage);
+  const [preChatForm, setPreChatForm] = useState<PreChatFormMode>(initialPreChatForm);
   const [isSaving, setIsSaving] = useState(false);
   const [targetInboxId, setTargetInboxId] = useState(initialTargetInboxId);
   const [teamInboxes, setTeamInboxes] = useState<TeamInboxItem[]>([]);
@@ -119,6 +131,7 @@ export function WidgetModalForm({
         primaryColor,
         logoUrl,
         welcomeMessage,
+        preChatForm,
       });
 
       onClose();
@@ -304,6 +317,27 @@ export function WidgetModalForm({
               onChange={(e) => setWelcomeMessage(e.target.value)}
               className="w-full bg-[#090a0d] border border-slate-800 rounded-xl p-2.5 text-xs text-white outline-none focus:border-orange-500 transition"
             />
+          </div>
+
+          <div>
+            <label htmlFor="widget-prechat-form" className="text-xs text-slate-400 block mb-1 font-medium">
+              Form Thông Tin Khách
+            </label>
+            <select
+              id="widget-prechat-form"
+              value={preChatForm}
+              onChange={(e) => setPreChatForm(e.target.value as PreChatFormMode)}
+              className="w-full bg-[#090a0d] border border-slate-800 rounded-xl p-2.5 text-xs text-white outline-none focus:border-orange-500 transition cursor-pointer"
+            >
+              {PRE_CHAT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-slate-500 mt-1">
+              {PRE_CHAT_OPTIONS.find((option) => option.value === preChatForm)?.hint}
+            </p>
           </div>
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-800">

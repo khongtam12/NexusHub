@@ -328,6 +328,14 @@ public class ContactService {
                 }
             }
 
+            if (isBlank(contact.getEmail()) && !isBlank(request.getEmail())) {
+                contact.setEmail(request.getEmail().trim().toLowerCase());
+                changed = true;
+            }
+            if (isBlank(contact.getPhone()) && !isBlank(request.getPhone())) {
+                contact.setPhone(request.getPhone().trim());
+                changed = true;
+            }
             if (request.getAvatarUrl() != null && !request.getAvatarUrl().isBlank()
                     && (contact.getAvatarUrl() == null || contact.getAvatarUrl().isBlank())) {
                 contact.setAvatarUrl(request.getAvatarUrl());
@@ -353,6 +361,8 @@ public class ContactService {
                 .tenantId(request.getTenantId())
                 .name(request.getName() != null ? request.getName() : "Khách hàng vãng lai")
                 .avatarUrl(request.getAvatarUrl())
+                .email(isBlank(request.getEmail()) ? null : request.getEmail().trim().toLowerCase())
+                .phone(isBlank(request.getPhone()) ? null : request.getPhone().trim())
                 .customAttributes(request.getCustomAttributes() != null ? new HashMap<>(request.getCustomAttributes()) : new HashMap<>())
                 .type(ContactType.GUEST)
                 .status(ContactStatus.ACTIVE)
@@ -593,5 +603,9 @@ public class ContactService {
      */
     private String exportPhoneAsText(String phone) {
         return (phone == null || phone.isBlank()) ? phone : "'" + phone;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
     }
 }

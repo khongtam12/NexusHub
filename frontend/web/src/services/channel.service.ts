@@ -10,6 +10,7 @@ export interface ChannelConfig {
   primaryColor?: string;
   logoUrl?: string;
   welcomeMessage?: string;
+  preChatForm?: "OFF" | "OPTIONAL" | "REQUIRED";
   /** Telegram: chỉ nhận giá trị thật khi gửi lên; server luôn trả về dạng đã che. */
   botToken?: string;
   /** Telegram: username của bot, không kèm @. */

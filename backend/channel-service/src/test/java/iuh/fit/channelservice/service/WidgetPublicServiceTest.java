@@ -54,6 +54,8 @@ class WidgetPublicServiceTest {
     private StorageClient storageClient;
     @Mock
     private TenantStatusGuard tenantStatusGuard;
+    @Mock
+    private iuh.fit.channelservice.client.InboxAvailabilityClient inboxAvailabilityClient;
 
     @InjectMocks
     private WidgetPublicService widgetPublicService;
@@ -179,5 +181,35 @@ class WidgetPublicServiceTest {
         verify(messageClient).saveMessage(message.capture());
         assertThat(message.getValue().getSentAt()).isNotNull();
 
+    }
+
+    @Test
+    void tinWidgetChuyenEmailKhachSangContact() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
+        when(tenantStatusGuard.isTenantActive("tenant-1")).thenReturn(true);
+        when(contactClient.getOrCreateGuestContact(any())).thenReturn("contact-1");
+        when(conversationClient.getOrCreateActiveConversation(any(), any(), any(), any())).thenReturn("conv-1");
+
+        widgetPublicService.processWidgetMessage(WidgetMessageRequest.builder()
+                .channelId(CHANNEL_ID)
+                .guestId("guest-1")
+                .guestName("Lan")
+                .guestEmail("Lan@Example.com")
+                .content("xin chào")
+                .build());
+
+        org.mockito.ArgumentCaptor<iuh.fit.channelservice.dto.request.CreateGuestContactRequest> captor =
+                org.mockito.ArgumentCaptor.forClass(iuh.fit.channelservice.dto.request.CreateGuestContactRequest.class);
+        verify(contactClient).getOrCreateGuestContact(captor.capture());
+        assertThat(captor.getValue().getEmail()).isEqualTo("lan@example.com");
+        assertThat(captor.getValue().getPhone()).isNull();
+    }
+
+    @Test
+    void loiLayGioLamViecThiTraNull() {
+        when(inboxAvailabilityClient.getChannelAvailability(CHANNEL_ID, "tenant-1"))
+                .thenThrow(new IllegalStateException("conversation-service down"));
+
+        assertThat(widgetPublicService.availability("tenant-1", CHANNEL_ID)).isNull();
     }
 }
