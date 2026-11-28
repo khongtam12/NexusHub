@@ -66,6 +66,7 @@ public class SecurityConfig {
                                                 // secret token trong header X-Telegram-Bot-Api-Secret-Token.
                                                 "/api/v1/public/telegram/**",
                                                 "/api/v1/public/facebook/**",
+                                                "/api/v1/public/instagram/**",
                                                 "/api/v1/public/billing/**",
                                                 "/api/v1/knowledge/public/**",
                                                 "/api/v1/public/outbound/**",

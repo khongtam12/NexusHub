@@ -100,7 +100,7 @@ export const SETTINGS_NAV_GROUPS: SettingsNavGroup[] = [
       { id: "email", name: "Email", tabKey: "email" },
       { id: "whatsapp", name: "WhatsApp", tabKey: "whatsapp", comingSoon: true },
       { id: "facebook", name: "Facebook", tabKey: "facebook" },
-      { id: "instagram", name: "Instagram", tabKey: "instagram", comingSoon: true },
+      { id: "instagram", name: "Instagram", tabKey: "instagram" },
       { id: "telegram", name: "Telegram", tabKey: "telegram" },
       { id: "viber", name: "Viber", tabKey: "viber", comingSoon: true },
       { id: "tiktok", name: "TikTok", tabKey: "tiktok", comingSoon: true },

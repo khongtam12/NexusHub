@@ -99,7 +99,8 @@ public class FacebookMediaStorageService {
             URI uri = URI.create(value);
             String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
             boolean facebookHost = host.endsWith(".facebook.com") || host.endsWith(".fbcdn.net")
-                    || host.endsWith(".fbsbx.com");
+                    || host.endsWith(".fbsbx.com") || host.endsWith(".cdninstagram.com")
+                    || host.endsWith(".instagram.com");
             if (!"https".equalsIgnoreCase(uri.getScheme()) || !facebookHost) {
                 throw new IllegalArgumentException("Facebook media URL is not an allowed HTTPS Facebook host");
             }
@@ -112,6 +113,7 @@ public class FacebookMediaStorageService {
     private String normalizedAudioContentType(String value) {
         String type = value == null ? "" : value.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
         if (type.startsWith("audio/")) return type;
+        if ("video/mp4".equals(type)) return "audio/mp4";
         return "audio/mpeg";
     }
 

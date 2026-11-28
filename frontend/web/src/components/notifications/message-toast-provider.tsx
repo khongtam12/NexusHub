@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useCallback, ReactNode } from "react";
 import { Avatar } from "@/components/ui/avatar";
+import { InstagramBrandIcon, TelegramBrandIcon } from "@/components/icons/channel-brand-icons";
 
 export interface MessageToast {
   id: string;
@@ -64,7 +65,17 @@ export function MessageToastProvider({ children, onSelectConversation }: Message
         {toasts.map((toast) => {
           const channel = (toast.channelType || "messenger").toLowerCase();
           const channelIcon =
-            channel === "email" ? "✉️" : channel === "whatsapp" ? "📞" : channel === "phone" ? "☎️" : "💬";
+            channel === "email"
+              ? "✉️"
+              : channel === "whatsapp"
+                ? "📞"
+                : channel === "phone"
+                  ? "☎️"
+                  : channel.includes("instagram")
+                    ? <InstagramBrandIcon />
+                    : channel.includes("telegram")
+                      ? <TelegramBrandIcon />
+                      : "💬";
           const channelBg =
             channel === "email"
               ? "bg-indigo-500"
@@ -72,7 +83,11 @@ export function MessageToastProvider({ children, onSelectConversation }: Message
                 ? "bg-green-500"
                 : channel === "phone"
                   ? "bg-rose-500"
-                  : "bg-sky-500";
+                  : channel.includes("instagram")
+                    ? "bg-gradient-to-tr from-[#f9ce34] via-[#ee2a7b] to-[#6228d7]"
+                    : channel.includes("telegram")
+                      ? "bg-[#229ED9]"
+                      : "bg-sky-500";
 
           return (
             <div

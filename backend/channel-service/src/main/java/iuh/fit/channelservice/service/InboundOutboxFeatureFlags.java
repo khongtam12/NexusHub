@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 @Getter
 public class InboundOutboxFeatureFlags {
     @Value("${channel.inbound.outbox.facebook.enabled:true}") private boolean facebookEnabled;
+    @Value("${channel.inbound.outbox.instagram.enabled:true}") private boolean instagramEnabled;
     @Value("${channel.inbound.outbox.telegram.enabled:true}") private boolean telegramEnabled;
     @Value("${channel.inbound.outbox.widget.enabled:true}") private boolean widgetEnabled;
 
@@ -18,6 +19,7 @@ public class InboundOutboxFeatureFlags {
         }
         return switch (channelType) {
             case FB_MESSENGER -> facebookEnabled;
+            case INSTAGRAM -> instagramEnabled;
             case TELEGRAM -> telegramEnabled;
             case WEB_WIDGET -> widgetEnabled;
             default -> false;

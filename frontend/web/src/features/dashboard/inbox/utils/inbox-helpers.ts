@@ -35,10 +35,23 @@ export function keepsServerOrder(view: InboxCategoryInfo): boolean {
 export function formatLastMessagePreview(content?: string) {
   const text = content?.trim();
   if (!text) return "No messages yet";
-  const facebookAttachmentMatch = text.match(/^\[Facebook\s+(.+?)\s+attachment\]$/i);
-  if (!facebookAttachmentMatch) return text;
 
-  const type = facebookAttachmentMatch[1]?.toLowerCase();
+  const lower = text.toLowerCase();
+  if (lower === "[unsupported instagram message]") return "Viewable only in Instagram";
+  if (lower === "[unsupported facebook message]" || lower === "[unsupported content]") {
+    return "Viewable only in original app";
+  }
+  if (lower === "[sticker]") return "Sent a sticker";
+  if (lower === "[image]") return "Sent an image";
+  if (lower === "[video]") return "Sent a video";
+  if (lower === "[audio]" || lower === "[voice]" || lower === "[voice message]") return "Sent an audio message";
+  if (lower === "[attachment]" || lower === "[file]") return "Sent an attachment";
+
+  const socialAttachmentMatch = text.match(/^\[(?:Facebook|Instagram)\s+(.+?)\s+attachment\]$/i);
+  if (!socialAttachmentMatch) return text;
+
+  const type = socialAttachmentMatch[1]?.toLowerCase();
+  if (type === "sticker") return "Sent a sticker";
   if (type === "image") return "Sent an image";
   if (type === "video") return "Sent a video";
   if (type === "audio") return "Sent an audio message";
@@ -225,7 +238,7 @@ function isUuidLike(value: string): boolean {
 export const CHANNEL_VIEW_TYPES: Record<ChannelViewKey, string[]> = {
   messenger: ["WEB_WIDGET"],
   email: ["EMAIL"],
-  whatsapp: ["FB_MESSENGER", "TELEGRAM"],
+  whatsapp: ["FB_MESSENGER", "INSTAGRAM", "TELEGRAM"],
 };
 
 const COMING_SOON_PRESETS = new Set<string>(

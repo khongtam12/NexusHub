@@ -7,6 +7,7 @@ import java.util.Optional;
 public final class ChannelMessageIds {
 
     public static final String FACEBOOK = "facebook";
+    public static final String INSTAGRAM = "instagram";
     public static final String TELEGRAM = "telegram";
 
     private static final String SEPARATOR = ":";
@@ -20,6 +21,7 @@ public final class ChannelMessageIds {
         }
         return switch (channelType) {
             case FB_MESSENGER -> FACEBOOK;
+            case INSTAGRAM -> INSTAGRAM;
             case TELEGRAM -> TELEGRAM;
             default -> null;
         };
