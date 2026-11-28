@@ -44,8 +44,8 @@ router = APIRouter(prefix="/api/v1/fin-ai/test-lab", tags=["fin-ai-test-lab"])
 
 
 def _require_tester(role: str | None) -> None:
-    if (role or "").strip().upper() not in {"OWNER", "ADMIN", "REVIEWER"}:
-        raise HTTPException(status_code=403, detail="Owner, Admin, or Reviewer role is required")
+    if (role or "").strip().upper() not in {"OWNER", "ADMIN", "AGENT", "CUSTOM"}:
+        raise HTTPException(status_code=403, detail="Workspace member role is required")
 
 
 def _require_approver(role: str | None) -> None:
@@ -54,8 +54,8 @@ def _require_approver(role: str | None) -> None:
 
 
 def _require_owner(role: str | None) -> None:
-    if (role or "").strip().upper() != "OWNER":
-        raise HTTPException(status_code=403, detail="Owner role is required")
+    if (role or "").strip().upper() not in {"OWNER", "ADMIN", "AGENT", "CUSTOM"}:
+        raise HTTPException(status_code=403, detail="Workspace member role is required")
 
 
 def _actor(user_id: str | None) -> str:

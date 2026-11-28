@@ -280,18 +280,22 @@ function AttributeDefinitionSettingsContent() {
               name="key"
               label="Key (technical identifier, cannot be changed later)"
               rules={[
-                { required: true, message: "Please enter a key." },
+                { required: true, whitespace: true, message: "Please enter a key." },
+                { max: 64, message: "Key must be at most 64 characters." },
                 { pattern: /^[a-z0-9_]+$/, message: "Use lowercase letters, numbers, and underscores only." },
               ]}
             >
-              <Input placeholder="e.g. utm_source" />
+              <Input placeholder="e.g. utm_source" maxLength={64} />
             </Form.Item>
             <Form.Item
               name="label"
               label="Display name"
-              rules={[{ required: true, message: "Please enter a display name." }]}
+              rules={[
+                { required: true, whitespace: true, message: "Please enter a display name." },
+                { max: 100, message: "Display name must be at most 100 characters." },
+              ]}
             >
-              <Input placeholder="e.g. UTM Source" />
+              <Input placeholder="e.g. UTM Source" maxLength={100} />
             </Form.Item>
             <Form.Item
               name="dataType"
@@ -317,9 +321,12 @@ function AttributeDefinitionSettingsContent() {
             <Form.Item
               name="label"
               label="Display name"
-              rules={[{ required: true, message: "Please enter a display name." }]}
+              rules={[
+                { required: true, whitespace: true, message: "Please enter a display name." },
+                { max: 100, message: "Display name must be at most 100 characters." },
+              ]}
             >
-              <Input />
+              <Input maxLength={100} />
             </Form.Item>
           </Form>
         </Modal>

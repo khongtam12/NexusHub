@@ -44,6 +44,7 @@ public class OutboundCampaignService {
 
     private static final int MAX_NAME_LENGTH = 150;
     private static final int MAX_SUBJECT_LENGTH = 255;
+    private static final int MAX_TELEGRAM_BODY_LENGTH = 4000;
     private static final int MAX_PAGE_SIZE = 100;
     private static final Duration SCHEDULE_TOLERANCE = Duration.ofMinutes(1);
     private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
@@ -206,8 +207,10 @@ public class OutboundCampaignService {
         audienceResolver.requireContactSegment(tenantId, request.getSegmentId());
         String body = request.getBody() == null ? "" : request.getBody().trim();
         String subject = request.getSubject() == null ? null : request.getSubject().trim();
-        if (body.isEmpty() || (request.getChannel() == CampaignChannel.EMAIL
-                && (subject == null || subject.isEmpty() || subject.length() > MAX_SUBJECT_LENGTH))) {
+        if (body.isEmpty()
+                || (request.getChannel() == CampaignChannel.TELEGRAM && body.length() > MAX_TELEGRAM_BODY_LENGTH)
+                || (request.getChannel() == CampaignChannel.EMAIL
+                        && (subject == null || subject.isEmpty() || subject.length() > MAX_SUBJECT_LENGTH))) {
             throw new AppException(ErrorCode.CAMPAIGN_CONTENT_REQUIRED);
         }
         campaign.setName(name);

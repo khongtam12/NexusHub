@@ -7,6 +7,7 @@ interface KnowledgeSyncStatusPanelProps {
   status: KnowledgeSyncStatus | null;
   loading: boolean;
   syncing: boolean;
+  canSync?: boolean;
   onSync: () => void;
 }
 
@@ -24,6 +25,7 @@ export function KnowledgeSyncStatusPanel({
   status,
   loading,
   syncing,
+  canSync = true,
   onSync,
 }: KnowledgeSyncStatusPanelProps) {
   if (loading) {
@@ -78,7 +80,7 @@ export function KnowledgeSyncStatusPanel({
         >
           Review duplicate titles
         </Link>
-      ) : (
+      ) : canSync ? (
         <button
           type="button"
           onClick={onSync}
@@ -89,7 +91,7 @@ export function KnowledgeSyncStatusPanel({
           {syncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
           {syncing ? "Syncing…" : "Sync updates"}
         </button>
-      )}
+      ) : null}
     </div>
   );
 }

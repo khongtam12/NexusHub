@@ -813,7 +813,7 @@ export function TeammatesSettings() {
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[#090a0d]">
       {/* ── Header ─────────────────────────────────────────────────── */}
-      <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-[#1f212e]/60 bg-[#0d0e12]/40 px-8 backdrop-blur-md">
+      <div className="relative z-30 flex h-[68px] shrink-0 items-center justify-between border-b border-[#1f212e]/60 bg-[#0d0e12]/40 px-8 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-gradient-to-b from-white/10 to-white/5 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.15)]">
             <SettingsIcon name="teammates" className="h-4.5 w-4.5 text-white" />

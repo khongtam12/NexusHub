@@ -2,10 +2,14 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+import logging
 from typing import Any
 from uuid import UUID, uuid4
 
+from pydantic import ValidationError
 from pymongo import ASCENDING, AsyncMongoClient, DESCENDING, ReturnDocument
+
+logger = logging.getLogger(__name__)
 
 from app.config.settings import settings
 from app.domain.evaluation.test_lab import (
@@ -425,7 +429,13 @@ async def get_run(tenant_id: UUID, bot_version_id: UUID, run_id: UUID) -> TestLa
 
 async def list_runs(tenant_id: UUID, bot_version_id: UUID, limit: int = 50) -> list[TestLabRunRecord]:
     cursor = _runs.find({"tenant_id": str(tenant_id)}).sort("created_at", DESCENDING).limit(limit)
-    return [_run_model(item) async for item in cursor]
+    records: list[TestLabRunRecord] = []
+    async for item in cursor:
+        try:
+            records.append(_run_model(item))
+        except ValidationError as exc:
+            logger.warning("Skipping malformed legacy test_lab_run id=%s: %s", item.get("id"), exc)
+    return records
 
 
 async def set_feedback(tenant_id: UUID, bot_version_id: UUID, run_id: UUID, feedback: TestLabFeedback, note: str | None, actor: str) -> TestLabRunRecord | None:

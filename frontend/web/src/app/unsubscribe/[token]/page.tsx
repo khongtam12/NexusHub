@@ -47,18 +47,18 @@ export default function UnsubscribePage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-        {state === "loading" && <p className="text-sm text-slate-500">Đang tải...</p>}
+        {state === "loading" && <p className="text-sm text-slate-500">Loading...</p>}
         {state === "not_found" && (
           <>
-            <h1 className="text-lg font-semibold text-slate-900">Link không hợp lệ</h1>
-            <p className="mt-2 text-sm text-slate-500">Link huỷ đăng ký không tồn tại hoặc đã hết hiệu lực.</p>
+            <h1 className="text-lg font-semibold text-slate-900">Invalid link</h1>
+            <p className="mt-2 text-sm text-slate-500">This unsubscribe link does not exist or has expired.</p>
           </>
         )}
         {state === "ready" && (
           <>
-            <h1 className="text-lg font-semibold text-slate-900">Huỷ nhận email</h1>
+            <h1 className="text-lg font-semibold text-slate-900">Unsubscribe from emails</h1>
             <p className="mt-2 text-sm text-slate-500">
-              Bạn sẽ không nhận email chiến dịch gửi tới <b>{info?.maskedEmail}</b> nữa.
+              You will no longer receive campaign emails sent to <b>{info?.maskedEmail}</b>.
             </p>
             <button
               type="button"
@@ -66,22 +66,22 @@ export default function UnsubscribePage() {
               disabled={submitting}
               className="mt-6 w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-60"
             >
-              {submitting ? "Đang xử lý..." : "Huỷ đăng ký"}
+              {submitting ? "Processing..." : "Unsubscribe"}
             </button>
           </>
         )}
         {state === "done" && (
           <>
-            <h1 className="text-lg font-semibold text-slate-900">Đã huỷ đăng ký</h1>
+            <h1 className="text-lg font-semibold text-slate-900">Unsubscribed</h1>
             <p className="mt-2 text-sm text-slate-500">
-              <b>{info?.maskedEmail}</b> sẽ không nhận email chiến dịch nữa.
+              <b>{info?.maskedEmail}</b> will no longer receive campaign emails.
             </p>
           </>
         )}
         {state === "error" && (
           <>
-            <h1 className="text-lg font-semibold text-slate-900">Chưa huỷ được</h1>
-            <p className="mt-2 text-sm text-slate-500">Đã có lỗi xảy ra, vui lòng thử lại sau.</p>
+            <h1 className="text-lg font-semibold text-slate-900">Unable to unsubscribe</h1>
+            <p className="mt-2 text-sm text-slate-500">Something went wrong. Please try again later.</p>
           </>
         )}
       </div>

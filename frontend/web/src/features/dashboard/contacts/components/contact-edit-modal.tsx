@@ -46,16 +46,20 @@ export function ContactEditModal({ contact, isSubmitting, onSubmit, onClose }: C
       destroyOnHidden
     >
       <Form form={form} layout="vertical" onFinish={handleFinish}>
-        <Form.Item name="name" label="Name">
+        <Form.Item name="name" label="Name" rules={[{ max: 120, message: "Name must be at most 120 characters" }]}>
+          <Input maxLength={120} />
+        </Form.Item>
+        <Form.Item name="email" label="Email" rules={[{ type: "email", message: "Please enter a valid email address" }]}>
           <Input />
         </Form.Item>
-        <Form.Item name="email" label="Email">
-          <Input />
+        <Form.Item
+          name="phone"
+          label="Phone"
+          rules={[{ pattern: /^[+\d\s().-]{7,20}$/, message: "Please enter a valid phone number" }]}
+        >
+          <Input maxLength={20} />
         </Form.Item>
-        <Form.Item name="phone" label="Phone">
-          <Input />
-        </Form.Item>
-        <Form.Item name="avatarUrl" label="Avatar URL">
+        <Form.Item name="avatarUrl" label="Avatar URL" rules={[{ type: "url", message: "Please enter a valid URL" }]}>
           <Input />
         </Form.Item>
         <Form.Item name="emailSubscribed" label="Subscribed to email" valuePropName="checked">

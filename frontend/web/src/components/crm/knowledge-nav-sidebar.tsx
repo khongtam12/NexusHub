@@ -191,13 +191,18 @@ export function KnowledgeNavSidebar() {
 
   const submitModal = async () => {
     if (!modalState) return;
+    const trimmedName = nameInput.trim();
+    if ((modalState.mode === "create" || modalState.mode === "rename") && !trimmedName) {
+      toast.error("Please enter a folder name");
+      return;
+    }
     setIsSaving(true);
     try {
       if (modalState.mode === "create") {
-        await knowledgeFolderService.createFolder({ parentId: modalState.parentId ?? null, name: nameInput });
+        await knowledgeFolderService.createFolder({ parentId: modalState.parentId ?? null, name: trimmedName });
         toast.success("Folder created");
       } else if (modalState.mode === "rename" && modalState.folder) {
-        await knowledgeFolderService.updateFolder(modalState.folder.id, { name: nameInput });
+        await knowledgeFolderService.updateFolder(modalState.folder.id, { name: trimmedName });
         toast.success("Folder renamed");
       } else if (modalState.mode === "move" && modalState.folder) {
         await knowledgeFolderService.moveFolder(modalState.folder.id, { newParentId: moveTargetId });
@@ -233,6 +238,30 @@ export function KnowledgeNavSidebar() {
     });
   };
 
+  const [draggingFolderId, setDraggingFolderId] = useState<string | null>(null);
+  const [dragOverFolderId, setDragOverFolderId] = useState<string | null>(null);
+  const [isOverRootDrop, setIsOverRootDrop] = useState(false);
+
+  const canDropFolderInto = (sourceId: string | null, targetParentId: string | null): boolean => {
+    if (!canManageFolders || !sourceId) return false;
+    const sourceFolder = folders.find((f) => f.id === sourceId);
+    if (!sourceFolder) return false;
+    if ((sourceFolder.parentId ?? null) === targetParentId) return false;
+    if (targetParentId && collectSubtreeIds(folders, sourceId).has(targetParentId)) return false;
+    return true;
+  };
+
+  const moveFolderToParent = async (folderId: string, newParentId: string | null) => {
+    if (!canDropFolderInto(folderId, newParentId)) return;
+    try {
+      await knowledgeFolderService.moveFolder(folderId, { newParentId });
+      toast.success(newParentId ? "Folder moved" : "Moved folder to root");
+      loadFolders();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to move folder");
+    }
+  };
+
   const menuFor = (folder: FolderResponse): MenuProps["items"] => [
     { key: "create-sub", label: "New sub-folder", onClick: () => openModal({ mode: "create", parentId: folder.id }) },
     { key: "rename", label: "Rename", onClick: () => openModal({ mode: "rename", folder }) },
@@ -259,7 +288,27 @@ export function KnowledgeNavSidebar() {
         <div className="mb-4">
           <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">Content</div>
 
-          <div className="mb-2 flex items-center gap-1 px-1 py-1">
+          <div
+            className={`mb-2 flex items-center gap-1 rounded-lg px-1 py-1 transition ${
+              isOverRootDrop ? "bg-orange-500/15 ring-1 ring-dashed ring-orange-400/70" : ""
+            }`}
+            onDragOver={(e) => {
+              if (!canDropFolderInto(draggingFolderId, null)) return;
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              setIsOverRootDrop(true);
+            }}
+            onDragLeave={() => setIsOverRootDrop(false)}
+            onDrop={(e) => {
+              const folderId = draggingFolderId || e.dataTransfer.getData("text/plain");
+              if (!canDropFolderInto(folderId, null)) return;
+              e.preventDefault();
+              setDraggingFolderId(null);
+              setDragOverFolderId(null);
+              setIsOverRootDrop(false);
+              void moveFolderToParent(folderId, null);
+            }}
+          >
             <Link
               href="/dashboard/knowledge/contents"
               className={`flex flex-1 items-center gap-2 text-xs font-bold uppercase tracking-wider ${
@@ -292,12 +341,64 @@ export function KnowledgeNavSidebar() {
                 if (key) router.push(contentHref(key));
               }}
               titleRender={(node) => {
-                const folder = folders.find((f) => f.id === node.key);
+                const nodeKey = String(node.key);
+                const folder = folders.find((f) => f.id === nodeKey);
                 const name = node.title as string;
+                const isDropTarget = dragOverFolderId === nodeKey;
+                const isBeingDragged = draggingFolderId === nodeKey;
+                const isSelected = activeFolderId === nodeKey;
                 return (
-                  <div className="flex w-full min-w-0 items-center gap-1.5 pr-1">
-                    <FolderOutlined className="shrink-0 text-[13px] text-slate-400" />
-                    <span className="min-w-0 flex-1 truncate text-sm text-slate-200" title={name}>
+                  <div
+                    draggable={canManageFolders && Boolean(folder)}
+                    onDragStart={(e) => {
+                      if (!canManageFolders || !folder) return;
+                      e.stopPropagation();
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", folder.id);
+                      setDraggingFolderId(folder.id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingFolderId(null);
+                      setDragOverFolderId(null);
+                      setIsOverRootDrop(false);
+                    }}
+                    onDragOver={(e) => {
+                      if (!canDropFolderInto(draggingFolderId, nodeKey)) {
+                        if (dragOverFolderId === nodeKey) setDragOverFolderId(null);
+                        return;
+                      }
+                      e.preventDefault();
+                      e.stopPropagation();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dragOverFolderId !== nodeKey) setDragOverFolderId(nodeKey);
+                    }}
+                    onDragLeave={(e) => {
+                      e.stopPropagation();
+                      if (dragOverFolderId === nodeKey) setDragOverFolderId(null);
+                    }}
+                    onDrop={(e) => {
+                      const folderId = draggingFolderId || e.dataTransfer.getData("text/plain");
+                      if (!canDropFolderInto(folderId, nodeKey)) return;
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setDraggingFolderId(null);
+                      setDragOverFolderId(null);
+                      setIsOverRootDrop(false);
+                      void moveFolderToParent(folderId, nodeKey);
+                    }}
+                    className={`flex w-full min-w-0 items-center gap-1.5 rounded-md px-1 py-0.5 transition ${
+                      isDropTarget
+                        ? "bg-orange-500/20 ring-1 ring-orange-400/80"
+                        : isBeingDragged
+                          ? "opacity-45"
+                          : ""
+                    }`}
+                  >
+                    <FolderOutlined className={`shrink-0 text-[13px] ${isSelected ? "text-orange-300" : "text-slate-400"}`} />
+                    <span
+                      className={`min-w-0 flex-1 truncate text-sm ${isSelected ? "font-medium text-orange-300" : "text-slate-200"}`}
+                      title={name}
+                    >
                       {name}
                     </span>
                     {canManageFolders && folder && (
@@ -394,6 +495,7 @@ export function KnowledgeNavSidebar() {
         ) : (
           <Input
             autoFocus
+            maxLength={100}
             placeholder="Folder name"
             value={nameInput}
             onChange={(e) => setNameInput(e.target.value)}

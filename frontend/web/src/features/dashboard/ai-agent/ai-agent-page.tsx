@@ -39,9 +39,7 @@ import { OverviewView } from "./components/views/overview-view";
 import { KnowledgeView } from "./components/views/knowledge-view";
 import { InstructionsView } from "./tabs/instructions";
 import { PolicyView } from "./tabs/policy";
-import { AttributesView } from "./components/views/attributes-view";
 import { HandoffView } from "./components/views/handoff-view";
-import { WorkflowsView } from "./components/views/workflows-view";
 import { TestLabView } from "./components/views/test-lab-view";
 import { ReleaseView } from "./components/views/release-view";
 import { QualityView } from "./components/views/quality-view";
@@ -88,10 +86,11 @@ export function AIAgentPageFeature({
   initialTestRunId,
 }: AIAgentPageFeatureProps) {
   const activeWorkspaceId = useActiveWorkspace();
-  const { can } = usePermissions();
+  const { can, canAccessRoute } = usePermissions();
   const canManageAgent = can(PERMISSIONS.automation.manageAgent);
   const canReleaseAgent = can(PERMISSIONS.automation.releaseAgent);
   const canViewQuality = can(PERMISSIONS.automation.viewQuality);
+  const canAccessKnowledge = canAccessRoute("/dashboard/knowledge");
   const canViewKnowledgeAnalytics = can(PERMISSIONS.knowledge.viewAnalytics);
 
   // Navigation & Mode States
@@ -130,8 +129,12 @@ export function AIAgentPageFeature({
     let cancelled = false;
 
     Promise.all([
-      knowledgeSourceService.searchSources({ page: 0, size: 1 }),
-      knowledgeGapSuggestionService.listSuggestions("NEW"),
+      canAccessKnowledge
+        ? knowledgeSourceService.searchSources({ page: 0, size: 1 })
+        : Promise.resolve<SourcePageResponse | null>(null),
+      canAccessKnowledge
+        ? knowledgeGapSuggestionService.listSuggestions("NEW")
+        : Promise.resolve<GapSuggestionResponse[]>([]),
       canViewKnowledgeAnalytics
         ? knowledgeAnalyticsService.getContentCitations()
         : Promise.resolve<ContentCitationRow[]>([]),
@@ -150,7 +153,7 @@ export function AIAgentPageFeature({
     return () => {
       cancelled = true;
     };
-  }, [activeWorkspaceId, canViewKnowledgeAnalytics]);
+  }, [activeWorkspaceId, canAccessKnowledge, canViewKnowledgeAnalytics]);
 
   useEffect(() => {
     if (!activeWorkspaceId) return;
@@ -205,22 +208,6 @@ export function AIAgentPageFeature({
       cancelled = true;
     };
   }, [activeWorkspaceId]);
-
-  useEffect(() => {
-    if (!activeWorkspaceId) return;
-    let cancelled = false;
-    finAiReleaseService
-      .preflight()
-      .then((nextPreflight) => {
-        if (!cancelled) setPreflight(nextPreflight);
-      })
-      .catch(() => {
-        // Silent: sidebar timeline falls back gracefully when preflight is unavailable
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeWorkspaceId, activeTab, releaseMode]);
 
   const saveDeployment = async (
     nextMode: ReleaseMode,
@@ -399,6 +386,7 @@ export function AIAgentPageFeature({
         activeTab={activeTab}
         onSelectTab={selectTab}
         releaseMode={releaseMode}
+        deploymentLoading={deploymentLoading}
         preflight={preflight}
         readySourceCount={readySourceCount}
         isMobileOpen={isMobileOpen}
@@ -465,16 +453,12 @@ export function AIAgentPageFeature({
             <PolicyView onOpenTestLab={() => selectTab("test")} />
           )}
 
-          {activeTab === "attributes" && <AttributesView />}
-
           {activeTab === "handoff" && (
             <HandoffView
               workspaceId={activeWorkspaceId}
               channels={releaseChannels}
             />
           )}
-
-          {activeTab === "workflows" && <WorkflowsView />}
 
           {activeTab === "test" && (
             <TestLabView

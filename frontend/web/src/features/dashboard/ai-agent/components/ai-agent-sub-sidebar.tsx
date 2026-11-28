@@ -5,9 +5,7 @@ import {
   LayoutGrid,
   BookOpen,
   MessageSquareText,
-  Tags,
   ArrowRightLeft,
-  Workflow,
   MessageSquare,
   Globe,
   BarChart2,
@@ -24,6 +22,7 @@ interface SubSidebarProps {
   activeTab: AgentTab;
   onSelectTab: (tab: AgentTab) => void;
   releaseMode: ReleaseMode;
+  deploymentLoading?: boolean;
   preflight?: FinAiReleasePreflight | null;
   readySourceCount?: number;
   isMobileOpen?: boolean;
@@ -46,6 +45,7 @@ export function AIAgentSubSidebar({
   activeTab,
   onSelectTab,
   releaseMode,
+  deploymentLoading = false,
   preflight = null,
   readySourceCount = 0,
   isMobileOpen = false,
@@ -174,7 +174,7 @@ export function AIAgentSubSidebar({
               <LayoutGrid className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
               <span className="truncate">Overview</span>
             </div>
-            {setupSteps.length > 0 && (
+            {!deploymentLoading && setupSteps.length > 0 && (
               <span
                 className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums shrink-0 ${
                   isLive
@@ -201,16 +201,29 @@ export function AIAgentSubSidebar({
                   setupOpen ? "rotate-0" : "-rotate-90"
                 }`}
               />
-              <span className="truncate">{showTimeline ? "Setup Flow" : "Agent Setup"}</span>
+              <span className="truncate">
+                {deploymentLoading ? "Agent Setup" : showTimeline ? "Setup Flow" : "Agent Setup"}
+              </span>
             </button>
-            {showTimeline && setupSteps.length > 0 && (
+            {!deploymentLoading && showTimeline && setupSteps.length > 0 && (
               <span className="text-[10px] font-medium tabular-nums text-[#7D8594]">
                 {completedCount}/{setupSteps.length}
               </span>
             )}
           </div>
 
-          {setupOpen && showTimeline && (
+          {setupOpen && deploymentLoading && (
+            <div className="space-y-1.5 px-2 pt-1" aria-busy="true" aria-label="Loading agent setup">
+              {setupSteps.map((step) => (
+                <div
+                  key={step.tab}
+                  className="h-7 w-full animate-pulse rounded-lg bg-white/[0.04]"
+                />
+              ))}
+            </div>
+          )}
+
+          {setupOpen && !deploymentLoading && showTimeline && (
             <div className="relative pl-1 pt-0.5">
               {setupSteps.map((step, index) => {
                 const done = isStepDone(step);
@@ -288,7 +301,7 @@ export function AIAgentSubSidebar({
             </div>
           )}
 
-          {setupOpen && !showTimeline && (
+          {setupOpen && !deploymentLoading && !showTimeline && (
             <div className="space-y-0.5 pt-0.5">
               {setupSteps.map((step) => {
                 const Icon = step.icon;
@@ -312,34 +325,6 @@ export function AIAgentSubSidebar({
             </div>
           )}
         </div>
-
-        {/* ADVANCED */}
-        {canManage && (
-          <div className="space-y-0.5">
-            <div className="px-2 py-1 text-[11px] font-medium text-[#7D8594]">
-              Advanced
-            </div>
-            <button
-              onClick={() => handleItemClick("attributes")}
-              className={getNavItemClass("attributes")}
-            >
-              <div className="flex items-center gap-2 truncate min-w-0">
-                <Tags className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
-                <span className="truncate">Customer Attributes</span>
-              </div>
-            </button>
-            <button
-              onClick={() => handleItemClick("workflows")}
-              className={getNavItemClass("workflows")}
-            >
-              <div className="flex items-center gap-2 truncate min-w-0">
-                <Workflow className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
-                <span className="truncate">Workflows</span>
-              </div>
-              <span className="text-[10px] font-medium text-[#7D8594]">Beta</span>
-            </button>
-          </div>
-        )}
 
         {/* MONITOR & SETTINGS */}
         {(canViewQuality || canManage) && (

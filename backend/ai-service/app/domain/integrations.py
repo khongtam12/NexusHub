@@ -98,7 +98,7 @@ class TenantTool(BaseModel):
     identity_policy: ToolIdentityPolicy = ToolIdentityPolicy.PUBLIC_READ
     identity_param_name: str | None = None
     allowed_channels: list[str] = Field(
-        default_factory=lambda: ["WEB_WIDGET", "FB_MESSENGER", "TELEGRAM"]
+        default_factory=lambda: ["WEB_WIDGET", "FB_MESSENGER", "INSTAGRAM", "TELEGRAM"]
     )
     router_param_schema: dict[str, Any] = Field(
         default_factory=lambda: {

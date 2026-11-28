@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Button, Dropdown, Input, Modal, type MenuProps } from "antd";
-import { BookOutlined, DownOutlined, SaveOutlined } from "@ant-design/icons";
+import { BookOutlined, DeleteOutlined, DownOutlined, SaveOutlined } from "@ant-design/icons";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -66,6 +66,7 @@ export function SavedViewsDropdown({ currentFilters, onApply }: SavedViewsDropdo
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const reload = useCallback(() => {
     knowledgeSavedViewService.listSavedViews().then(setViews).catch(() => setViews([]));
@@ -78,11 +79,15 @@ export function SavedViewsDropdown({ currentFilters, onApply }: SavedViewsDropdo
   if (!canManage) return null;
 
   const saveCurrentView = async () => {
-    if (!nameInput.trim()) return;
+    const trimmed = nameInput.trim();
+    if (!trimmed) {
+      toast.error("View name cannot be empty");
+      return;
+    }
     setIsSaving(true);
     try {
       await knowledgeSavedViewService.createSavedView({
-        name: nameInput.trim(),
+        name: trimmed,
         filterJson: toFilterJson(currentFilters),
       });
       toast.success("Saved view created");
@@ -96,10 +101,40 @@ export function SavedViewsDropdown({ currentFilters, onApply }: SavedViewsDropdo
     }
   };
 
+  const deleteView = async (view: SavedViewResponse) => {
+    setDeletingId(view.id);
+    try {
+      await knowledgeSavedViewService.deleteSavedView(view.id);
+      toast.success(`Deleted saved view "${view.name}"`);
+      reload();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to delete saved view");
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const items: MenuProps["items"] = [
     ...views.map((v) => ({
       key: v.id,
-      label: v.name,
+      label: (
+        <div className="flex items-center justify-between gap-3 min-w-[180px]">
+          <span className="truncate">{v.name}</span>
+          <button
+            type="button"
+            disabled={deletingId === v.id}
+            onClick={(e) => {
+              e.stopPropagation();
+              void deleteView(v);
+            }}
+            title="Delete saved view"
+            aria-label={`Delete saved view ${v.name}`}
+            className="shrink-0 rounded p-0.5 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-400 disabled:opacity-40 cursor-pointer"
+          >
+            <DeleteOutlined className="text-xs" />
+          </button>
+        </div>
+      ),
       onClick: () => onApply(fromFilterJson(v.filterJson)),
     })),
     views.length > 0 ? { type: "divider" as const } : null,
@@ -129,6 +164,7 @@ export function SavedViewsDropdown({ currentFilters, onApply }: SavedViewsDropdo
       >
         <Input
           autoFocus
+          maxLength={100}
           placeholder="View name"
           value={nameInput}
           onChange={(e) => setNameInput(e.target.value)}

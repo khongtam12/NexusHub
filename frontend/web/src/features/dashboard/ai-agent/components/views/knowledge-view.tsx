@@ -25,6 +25,8 @@ import {
   type KnowledgeSyncStatus,
 } from "@/services/fin-ai-knowledge-generation.service";
 import { toast } from "@/components/ui/toast";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 import { KnowledgeSyncStatusPanel } from "./knowledge-sync-status";
 import {
   knowledgeSourceService,
@@ -100,6 +102,13 @@ export function KnowledgeView({
   dataLoadFailed,
 }: KnowledgeViewProps) {
   const router = useRouter();
+  const { can, canAccessRoute } = usePermissions();
+  const canReleaseAgent = can(PERMISSIONS.automation.releaseAgent);
+  const canAccessKnowledge = canAccessRoute("/dashboard/knowledge");
+  const canViewKnowledgeAnalytics = can(PERMISSIONS.knowledge.viewAnalytics);
+  const canAddKnowledge =
+    can(PERMISSIONS.knowledge.manageSources) ||
+    can(PERMISSIONS.knowledge.manageContent);
   const [searchTerm, setSearchTerm] = useState("");
   const [sourceQuery, setSourceQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
@@ -193,7 +202,12 @@ export function KnowledgeView({
   }, [searchTerm]);
 
   useEffect(() => {
-    if (!workspaceId) return;
+    if (!workspaceId || !canAccessKnowledge) {
+      setSourceLoading(false);
+      setSourcePage(null);
+      setSourceLoadFailed(false);
+      return;
+    }
     let cancelled = false;
     const controller = new AbortController();
     queueMicrotask(() => {
@@ -233,7 +247,7 @@ export function KnowledgeView({
       cancelled = true;
       controller.abort();
     };
-  }, [sourcePageIndex, sourceQuery, statusFilter, workspaceId]);
+  }, [sourcePageIndex, sourceQuery, statusFilter, workspaceId, canAccessKnowledge]);
 
   const visibleGenerations = useMemo(
     () => (loadedWorkspaceId === workspaceId ? generations : []),
@@ -342,19 +356,25 @@ export function KnowledgeView({
         title="Help content Fin uses"
         description="Manage the help articles, guides, and files Fin references when answering customer questions."
         extraActions={
-          <Link
-            href="/dashboard/knowledge"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#12151C] px-3.5 text-xs font-medium text-[#D1D7E0] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] cursor-pointer"
-          >
-            <span>Knowledge Hub</span>
-            <ExternalLink className="h-3.5 w-3.5 text-[#8B93A1]" />
-          </Link>
+          canAccessKnowledge ? (
+            <Link
+              href="/dashboard/knowledge"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#12151C] px-3.5 text-xs font-medium text-[#D1D7E0] transition-colors duration-150 ease-out hover:bg-[#191E28] hover:text-[#F5F6F8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] cursor-pointer"
+            >
+              <span>Knowledge Hub</span>
+              <ExternalLink className="h-3.5 w-3.5 text-[#8B93A1]" />
+            </Link>
+          ) : undefined
         }
-        primaryAction={{
-          label: "Add content",
-          icon: <Plus className="h-3.5 w-3.5" />,
-          onClick: () => router.push("/dashboard/knowledge/sources/manage"),
-        }}
+        primaryAction={
+          canAddKnowledge
+            ? {
+                label: "Add content",
+                icon: <Plus className="h-3.5 w-3.5" />,
+                onClick: () => router.push("/dashboard/knowledge/sources/manage"),
+              }
+            : undefined
+        }
       />
 
       {dataLoadFailed && (
@@ -384,20 +404,26 @@ export function KnowledgeView({
         <div className="rounded-xl border border-white/[0.07] bg-[#12151C] p-5">
           <div className="text-xs text-[#8B93A1]">Cited replies</div>
           <div className="mt-2 text-2xl font-semibold tracking-tight text-[#F5F6F8] tabular-nums">
-            {citationCoverage}%
+            {canViewKnowledgeAnalytics ? `${citationCoverage}%` : "—"}
           </div>
-          <div className="mt-2 text-xs text-[#8B93A1]">Answers supported by your help articles</div>
+          <div className="mt-2 text-xs text-[#8B93A1]">
+            {canViewKnowledgeAnalytics
+              ? "Answers supported by your help articles"
+              : "Requires Knowledge analytics permission"}
+          </div>
         </div>
 
         <div className="rounded-xl border border-white/[0.07] bg-[#12151C] p-5">
           <div className="text-xs text-[#8B93A1]">Unanswered questions</div>
           <div className="mt-2 text-2xl font-semibold tracking-tight text-[#F5F6F8] tabular-nums">
-            {gapCount}
+            {canAccessKnowledge ? gapCount : "—"}
           </div>
-          <div className={`mt-2 text-xs ${gapCount > 0 ? "text-amber-300" : "text-emerald-400/90"}`}>
-            {gapCount > 0
-              ? "Customer topics needing extra help content"
-              : "All recent customer topics are covered"}
+          <div className={`mt-2 text-xs ${!canAccessKnowledge ? "text-[#8B93A1]" : gapCount > 0 ? "text-amber-300" : "text-emerald-400/90"}`}>
+            {!canAccessKnowledge
+              ? "Requires Knowledge access"
+              : gapCount > 0
+                ? "Customer topics needing extra help content"
+                : "All recent customer topics are covered"}
           </div>
         </div>
       </div>
@@ -426,6 +452,7 @@ export function KnowledgeView({
           status={knowledgeSyncStatus}
           loading={knowledgeSyncLoading}
           syncing={knowledgeSyncing}
+          canSync={canReleaseAgent}
           onSync={() => void resyncKnowledge()}
         />
 
@@ -462,7 +489,9 @@ export function KnowledgeView({
           <div className="divide-y divide-white/[0.06]">
             {orderedGenerations.map((generation, index) => {
               const isActive = generation.status === "ACTIVE";
-              const canActivate = generation.status === "RETIRED" || generation.status === "VALIDATED";
+              const canActivate =
+                canReleaseAgent &&
+                (generation.status === "RETIRED" || generation.status === "VALIDATED");
               const snapshots = Object.values(generation.sourceSnapshots ?? {});
               return (
                 <article
@@ -682,7 +711,9 @@ export function KnowledgeView({
               {!sourceLoading && !sourceLoadFailed && sourceRows.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-5 py-10 text-center text-xs text-[#8B93A1]">
-                    No help sources match these filters.
+                    {canAccessKnowledge
+                      ? "No help sources match these filters."
+                      : "Knowledge access is required to view connected sources."}
                   </td>
                 </tr>
               )}

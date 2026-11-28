@@ -16,6 +16,8 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 import {
   finAiTestLabService,
   type PolicyRule,
@@ -50,6 +52,8 @@ const ACTION_ICONS = {
 
 export function PolicyView(props: PolicyViewProps) {
   void props;
+  const { can } = usePermissions();
+  const canReleaseAgent = can(PERMISSIONS.automation.releaseAgent);
   const [versions, setVersions] = useState<PolicyVersion[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [rules, setRules] = useState<PolicyRule[]>(() => [emptyRule()]);
@@ -690,12 +694,14 @@ export function PolicyView(props: PolicyViewProps) {
                   {selected?.status === "DRAFT" && (
                     <button
                       type="button"
-                      disabled={publishing || isDirty}
+                      disabled={!canReleaseAgent || publishing || isDirty}
                       onClick={() => void publish()}
                       title={
-                        isDirty
-                          ? "Save your latest changes before publishing"
-                          : undefined
+                        !canReleaseAgent
+                          ? "Requires permission to release Fin AI."
+                          : isDirty
+                            ? "Save your latest changes before publishing"
+                            : undefined
                       }
                       className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#F5F6F8] px-4 text-xs font-medium text-[#0B0D12] transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
                     >
@@ -716,7 +722,9 @@ export function PolicyView(props: PolicyViewProps) {
           loading={loading}
           rollingBackId={rollingBackId}
           onSelect={choose}
-          onRollback={(version) => void rollback(version)}
+          onRollback={
+            canReleaseAgent ? (version) => void rollback(version) : undefined
+          }
           renderSubtitle={(version) => (
             <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#B5BBC5]">
               {version.note || "No change note added."}

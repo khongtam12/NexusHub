@@ -71,7 +71,7 @@ export const BalancedAssignmentLimitCard: React.FC<BalancedAssignmentLimitCardPr
                 min="0"
                 max="100"
                 value={maxAssignmentLimit}
-                onChange={(e) => setMaxAssignmentLimit(Math.max(0, parseInt(e.target.value) || 0))}
+                onChange={(e) => setMaxAssignmentLimit(Math.min(100, Math.max(0, parseInt(e.target.value, 10) || 0)))}
                 className="w-16 rounded-lg border border-white/10 bg-[#161820] px-2.5 py-1 text-xs font-bold text-white text-center outline-none focus:border-indigo-500 transition"
               />
             </div>

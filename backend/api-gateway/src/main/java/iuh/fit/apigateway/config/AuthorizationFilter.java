@@ -621,6 +621,9 @@ public class AuthorizationFilter implements WebFilter {
         if (path.equals("/api/v1/member") || path.startsWith("/api/v1/member/user/")) {
             return null;
         }
+        if (path.startsWith("/api/v1/knowledge/media/")) {
+            return null;
+        }
         if (path.startsWith("/api/v1/knowledge/ai/copilot")
                 || path.startsWith("/api/v1/conversations/copilot")
                 || path.contains("/copilot/")) {

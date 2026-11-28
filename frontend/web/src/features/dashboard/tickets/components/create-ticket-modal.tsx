@@ -181,7 +181,17 @@ function CreateTicketDialog({ conversationId, suggestedTitle, onClose, onCreated
               key={`${selectedType.id}-${field.key}`}
               name={["fieldValues", field.key]}
               label={field.label}
-              rules={field.required ? [{ required: true, message: `Enter ${field.label}` }] : undefined}
+              rules={
+                field.required
+                  ? [
+                      {
+                        required: true,
+                        ...(field.type === "TEXT" ? { whitespace: true } : {}),
+                        message: `Enter ${field.label}`,
+                      },
+                    ]
+                  : undefined
+              }
             >
               <TicketFieldInput field={field} />
             </Form.Item>

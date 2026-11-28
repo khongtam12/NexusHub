@@ -484,8 +484,8 @@ export function CreateSourceModal({
 
             {}
             <div className={currentStepLabel === "URL" ? "" : "hidden"}>
-              <Form.Item name="name" label="Name" rules={[{ required: true, message: "Enter a name" }]}>
-                <Input placeholder="e.g. Product handbook" />
+              <Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true, message: "Enter a name" }]}>
+                <Input placeholder="e.g. Product handbook" maxLength={150} />
               </Form.Item>
               <Form.Item name="url" label="URL" rules={[{ required: true, type: "url", message: "Enter a valid URL" }]}>
                 <Input placeholder="https://example.com/docs/" />
@@ -514,7 +514,7 @@ export function CreateSourceModal({
                     label="Max pages"
                     rules={[{ required: true, type: "number", min: 1, max: MAX_ALLOWED_PAGES }]}
                   >
-                    <InputNumber className="!w-full" min={1} max={MAX_ALLOWED_PAGES} />
+                    <InputNumber className="!w-full" min={1} max={MAX_ALLOWED_PAGES} precision={0} />
                   </Form.Item>
                   {crawlMode === "CRAWL" && (
                     <Form.Item
@@ -522,12 +522,12 @@ export function CreateSourceModal({
                       label="Max depth"
                       rules={[{ required: true, type: "number", min: 0, max: MAX_ALLOWED_DEPTH }]}
                     >
-                      <InputNumber className="!w-full" min={0} max={MAX_ALLOWED_DEPTH} />
+                      <InputNumber className="!w-full" min={0} max={MAX_ALLOWED_DEPTH} precision={0} />
                     </Form.Item>
                   )}
                 </div>
                 <div className="-mt-2 mb-4 text-xs text-slate-500">
-                  Trần cứng: tối đa {MAX_ALLOWED_PAGES} trang{crawlMode === "CRAWL" ? `, sâu tối đa ${MAX_ALLOWED_DEPTH}` : ""}.
+                  Hard limit: up to {MAX_ALLOWED_PAGES} pages{crawlMode === "CRAWL" ? `, max depth ${MAX_ALLOWED_DEPTH}` : ""}.
                 </div>
 
                 <Form.Item name="includePatterns" label="Only crawl URLs containing (optional)">
@@ -596,18 +596,18 @@ export function CreateSourceModal({
 
         {connectorKind === "GITHUB" && (
           <>
-            <Form.Item name="name" label="Name" rules={[{ required: true, message: "Enter a name" }]}>
-              <Input placeholder="e.g. Docs repo" />
+            <Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true, message: "Enter a name" }]}>
+              <Input placeholder="e.g. Docs repo" maxLength={150} />
             </Form.Item>
             <div className="grid grid-cols-2 gap-3">
-              <Form.Item name="owner" label="Owner" rules={[{ required: true, message: "Enter the repo owner" }]}>
+              <Form.Item name="owner" label="Owner" rules={[{ required: true, whitespace: true, message: "Enter the repo owner" }]}>
                 <Input placeholder="octocat" />
               </Form.Item>
-              <Form.Item name="repo" label="Repository" rules={[{ required: true, message: "Enter the repo name" }]}>
+              <Form.Item name="repo" label="Repository" rules={[{ required: true, whitespace: true, message: "Enter the repo name" }]}>
                 <Input placeholder="hello-world" />
               </Form.Item>
             </div>
-            <Form.Item name="branch" label="Branch" rules={[{ required: true, message: "Enter a branch" }]}>
+            <Form.Item name="branch" label="Branch" rules={[{ required: true, whitespace: true, message: "Enter a branch" }]}>
               <Input placeholder="main" />
             </Form.Item>
             <div className="mb-4 rounded-lg border border-white/8 bg-white/[0.03] px-3 py-2.5 text-xs text-slate-400">
@@ -634,6 +634,7 @@ export function CreateSourceModal({
                 className="!w-full"
                 min={1}
                 max={MAX_ALLOWED_GITHUB_FILES}
+                precision={0}
                 placeholder={`Up to ${MAX_ALLOWED_GITHUB_FILES}`}
               />
             </Form.Item>

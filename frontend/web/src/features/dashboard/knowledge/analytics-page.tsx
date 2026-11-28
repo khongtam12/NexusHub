@@ -275,12 +275,22 @@ export function AnalyticsPage() {
       : `${Math.round(overview.handoffRate * 100)}%`;
 
   return (
-    <div className="flex-1 overflow-y-auto p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-lg font-semibold text-white">Content performance</h1>
+    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-[#1f212e]/60 bg-[#0d0e12]/40 px-8 backdrop-blur-md">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-gradient-to-b from-white/10 to-white/5 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.15)]">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-white">
+              <path d="M3 3v18h18" />
+              <path d="m19 9-5 5-4-4-3 3" />
+            </svg>
+          </span>
+          <h1 className="text-lg font-bold tracking-tight text-white">Content performance</h1>
+        </div>
         <Segmented value={range} onChange={(v) => setRange(v as RangeKey)} options={RANGE_OPTIONS} />
       </div>
-      <p className="mb-4 text-xs text-slate-500">
+
+      <div className="flex-1 overflow-y-auto p-6">
+        <p className="mb-4 text-xs text-slate-500">
         How often each article was cited by Fin and Copilot, and how often the citation held up under verification.
         Unsupported/conflicting counts above zero are worth reviewing — the AI cited the article but its answer
         didn&apos;t match, which usually means the content is outdated or ambiguous.
@@ -400,6 +410,7 @@ export function AnalyticsPage() {
           onClose={() => setFeedbackTarget(null)}
         />
       )}
+      </div>
     </div>
   );
 }

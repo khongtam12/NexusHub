@@ -26,6 +26,7 @@ export function InviteTeammatePage() {
   // Form State: Multi-email tags
   const [emailList, setEmailList] = useState<string[]>([]);
   const [emailInput, setEmailInput] = useState("");
+  const [emailError, setEmailError] = useState<string | null>(null);
 
   const [primaryInboxes, setPrimaryInboxes] = useState<string[]>([]);
   const [secondaryInboxes, setSecondaryInboxes] = useState<string[]>([]);
@@ -158,27 +159,42 @@ export function InviteTeammatePage() {
     };
   }, [agentUsageRefreshKey]);
 
-  // Multi-email tag helper handlers
-  const addEmailsFromText = (text: string) => {
-    const rawEmails = text.split(/[\s,\n\t]+/);
-    const validNew = rawEmails
+  const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+
+  // Multi-email tag helper handlers — returns any invalid tokens so user can fix them in place
+  const addEmailsFromText = (text: string): string => {
+    const rawEmails = text
+      .split(/[\s,\n\t]+/)
       .map((e) => e.trim().toLowerCase())
-      .filter((e) => e.length > 0 && !emailList.includes(e));
+      .filter((e) => e.length > 0);
+    const invalid = rawEmails.filter((e) => !isValidEmail(e));
+    const validNew = Array.from(
+      new Set(rawEmails.filter((e) => isValidEmail(e) && !emailList.includes(e))),
+    );
 
     if (validNew.length > 0) {
       setEmailList((prev) => [...prev, ...validNew]);
     }
+    if (invalid.length > 0) {
+      setEmailError(
+        `Invalid email address: ${invalid.join(", ")}. Please use a valid format like name@company.com.`,
+      );
+      return invalid.join(", ");
+    }
+    setEmailError(null);
+    return "";
   };
 
   const handleKeyDownEmail = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     if (e.key === "Enter" || e.key === "," || e.key === " " || e.key === "Tab") {
       e.preventDefault();
       if (emailInput.trim()) {
-        addEmailsFromText(emailInput);
-        setEmailInput("");
+        const remaining = addEmailsFromText(emailInput);
+        setEmailInput(remaining);
       }
     } else if (e.key === "Backspace" && !emailInput && emailList.length > 0) {
       setEmailList((prev) => prev.slice(0, -1));
+      setEmailError(null);
     }
   };
 
@@ -186,8 +202,8 @@ export function InviteTeammatePage() {
     e.preventDefault();
     const pastedText = e.clipboardData.getData("text");
     if (pastedText) {
-      addEmailsFromText(pastedText);
-      setEmailInput("");
+      const remaining = addEmailsFromText(pastedText);
+      setEmailInput(remaining);
     }
   };
 
@@ -196,9 +212,10 @@ export function InviteTeammatePage() {
   };
 
   const getAllEmailsToInvite = (): string[] => {
-    const list = [...emailList];
-    if (emailInput.trim() && !list.includes(emailInput.trim().toLowerCase())) {
-      list.push(emailInput.trim().toLowerCase());
+    const list = emailList.filter(isValidEmail);
+    const pending = emailInput.trim().toLowerCase();
+    if (pending && isValidEmail(pending) && !list.includes(pending)) {
+      list.push(pending);
     }
     return list;
   };
@@ -214,8 +231,27 @@ export function InviteTeammatePage() {
     }));
   };
 
+  const switchToCustomPermissions = () => {
+    if (customRoleId) setCustomRoleId("");
+    if (role !== "CUSTOM") setRole("CUSTOM");
+  };
+
   const handleTogglePermission = (permKey: string) => {
+    if (seatType === "LITE_SEAT") {
+      const permItem = schemas.flatMap((m) => m.permissions || []).find((p) => p.key === permKey);
+      if (!permItem?.liteAllowed) return;
+    }
+    switchToCustomPermissions();
     setSelectedPermissions((prev) => togglePermissionWithDependencies(prev, permKey));
+  };
+
+  const handleSelectModuleOption = (moduleKey: string, value: string) => {
+    if (seatType === "LITE_SEAT" && moduleKey === "copilot") return;
+    switchToCustomPermissions();
+    setSelectedModuleValues((prev) => ({
+      ...prev,
+      [moduleKey]: value,
+    }));
   };
 
   const handleSelectAllModule = (moduleKey: string, targetChecked: boolean) => {
@@ -223,42 +259,57 @@ export function InviteTeammatePage() {
     if (!mod || !Array.isArray(mod.permissions)) return;
     const permissions = mod.permissions;
 
+    switchToCustomPermissions();
     setSelectedPermissions((prev) => {
       const updated = { ...prev };
       permissions.forEach((p) => {
-        updated[p.key] = targetChecked;
+        if (seatType === "LITE_SEAT" && !p.liteAllowed) {
+          updated[p.key] = false;
+        } else {
+          updated[p.key] = targetChecked;
+        }
       });
       return updated;
     });
   };
 
   const handleAllowAll = () => {
+    switchToCustomPermissions();
     const updated: Record<string, boolean> = {};
+    const updatedModules: Record<string, string> = {};
     (schemas || []).forEach((mod) => {
+      if (isStructuredModule(mod)) {
+        if (mod.key === "copilot") updatedModules[mod.key] = "UNLIMITED_USAGE";
+        else if (mod.key === "conversation_access") updatedModules[mod.key] = "ALL_CONVERSATIONS";
+      }
       (mod?.permissions || []).forEach((p) => {
         updated[p.key] = true;
       });
     });
     setSelectedPermissions(updated);
+    if (Object.keys(updatedModules).length > 0) {
+      setSelectedModuleValues((prev) => ({ ...prev, ...updatedModules }));
+    }
   };
 
   const handleSeatTypeChange = (newSeatType: "FULL_SEAT" | "LITE_SEAT") => {
     setSeatType(newSeatType);
     if (newSeatType === "LITE_SEAT") {
-      // Đọc thuộc tính phân quyền động từ Schema API (không hardcode chuỗi)
       const restrictedPermissions: Record<string, boolean> = {};
       (schemas || []).forEach((mod) => {
         (mod?.permissions || []).forEach((p) => {
-          // Quyền cho Lite Seat được tự động quyết định bởi thuộc tính liteAllowed / readOnly từ Schema
-          const isLiteCompatible = p.liteAllowed ?? (p.readOnly || (!p.key.includes("manage") && !p.key.includes("delete") && !p.key.includes("export") && !p.key.includes("billing") && !p.key.includes("teammates")));
-          restrictedPermissions[p.key] = isLiteCompatible;
+          restrictedPermissions[p.key] = Boolean(p.liteAllowed);
         });
       });
 
       setSelectedPermissions(restrictedPermissions);
+      setSelectedModuleValues((prev) => ({
+        ...prev,
+        copilot: "OFF",
+      }));
+      setCustomRoleId("");
       setRole("CUSTOM");
     } else {
-      // Cho phép tất cả quyền đối me với Full seat
       handleAllowAll();
     }
   };
@@ -391,25 +442,44 @@ export function InviteTeammatePage() {
           <button
             type="button"
             onClick={handleCancel}
-            className="text-slate-400 transition hover:text-white"
+            className="cursor-pointer text-slate-400 transition hover:text-white"
           >
             All teammates
           </button>
           <span className="text-slate-600">›</span>
-          <span className="font-semibold text-white">Invite teammates</span>
+          {step === "PERMISSIONS" ? (
+            <button
+              type="button"
+              onClick={() => setStep("INVITE")}
+              className="cursor-pointer text-slate-400 transition hover:text-white"
+            >
+              Invite teammates
+            </button>
+          ) : (
+            <span className="font-semibold text-white">Invite teammates</span>
+          )}
           {step === "PERMISSIONS" && (
             <>
               <span className="text-slate-600">›</span>
-              <span className="font-semibold text-indigo-400">Set permissions</span>
+              <span className="font-semibold text-orange-400">Set permissions</span>
             </>
           )}
         </div>
 
         <div className="flex items-center gap-3">
+          {step === "PERMISSIONS" && (
+            <button
+              type="button"
+              onClick={() => setStep("INVITE")}
+              className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-4 py-1.5 text-sm font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
+            >
+              Back
+            </button>
+          )}
           <button
             type="button"
             onClick={handleCancel}
-            className="rounded-lg border border-white/10 bg-white/5 px-4 py-1.5 text-sm font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
+            className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-4 py-1.5 text-sm font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
           >
             Cancel
           </button>
@@ -427,6 +497,11 @@ export function InviteTeammatePage() {
                   router.push("/dashboard/settings?tab=subscription");
                   return;
                 }
+                if (emailInput.trim()) {
+                  const remaining = addEmailsFromText(emailInput);
+                  setEmailInput(remaining);
+                  if (remaining) return;
+                }
                 setStep("PERMISSIONS");
               }}
               disabled={!planCheckSettled || (!planCheckError && hasAgentCapacity && allEmails.length === 0)}
@@ -435,8 +510,8 @@ export function InviteTeammatePage() {
                 !planCheckSettled || (!planCheckError && hasAgentCapacity && allEmails.length === 0)
                   ? "cursor-not-allowed bg-slate-700/60 text-slate-500"
                   : hasAgentCapacity
-                    ? "bg-indigo-600 text-white hover:bg-indigo-500"
-                    : "border border-violet-400/25 bg-violet-400/10 text-violet-100 hover:bg-violet-400/15",
+                    ? "cursor-pointer bg-orange-600 text-white hover:bg-orange-500"
+                    : "cursor-pointer border border-violet-400/25 bg-violet-400/10 text-violet-100 hover:bg-violet-400/15",
               ].join(" ")}
             >
               {!planCheckSettled
@@ -456,7 +531,7 @@ export function InviteTeammatePage() {
                 "rounded-lg px-4 py-1.5 text-sm font-semibold transition",
                 isSubmitting || allEmails.length === 0 || !hasAgentCapacity
                   ? "cursor-not-allowed bg-slate-700/60 text-slate-500"
-                  : "bg-white text-black hover:bg-slate-100",
+                  : "cursor-pointer bg-orange-600 text-white hover:bg-orange-500",
               ].join(" ")}
             >
               {isSubmitting ? "Sending…" : "Send Invite"}
@@ -530,13 +605,17 @@ export function InviteTeammatePage() {
               {/* Intercom-style Multi-email Chip Container */}
               <div
                 onClick={() => document.getElementById("invite-email-chip-input")?.focus()}
-                className="min-h-[120px] w-full cursor-text rounded-xl border border-white/10 bg-[#12131a] p-3 transition focus-within:border-indigo-500/50 focus-within:ring-1 focus-within:ring-indigo-500/20"
+                className={`min-h-[120px] w-full cursor-text rounded-xl border bg-[#12131a] p-3 transition ${
+                  emailError
+                    ? "border-rose-500/60 focus-within:border-rose-500 focus-within:ring-1 focus-within:ring-rose-500/30"
+                    : "border-white/10 focus-within:border-orange-500/50 focus-within:ring-1 focus-within:ring-orange-500/20"
+                }`}
               >
                 <div className="flex flex-wrap items-center gap-2">
                   {emailList.map((email, idx) => (
                     <span
                       key={idx}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-500/30 bg-[#1c1f2e] px-3 py-1 text-xs font-medium text-indigo-200 shadow-sm"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-orange-500/30 bg-orange-500/10 px-3 py-1 text-xs font-medium text-orange-200 shadow-sm"
                     >
                       {email}
                       <button
@@ -545,7 +624,7 @@ export function InviteTeammatePage() {
                           e.stopPropagation();
                           removeEmailChip(idx);
                         }}
-                        className="text-indigo-400 hover:text-white transition"
+                        className="cursor-pointer text-orange-300 hover:text-white transition"
                       >
                         ✕
                       </button>
@@ -559,17 +638,18 @@ export function InviteTeammatePage() {
                     onChange={(e) => {
                       const val = e.target.value;
                       if (val.includes(",") || val.includes(" ") || val.includes("\n")) {
-                        addEmailsFromText(val);
-                        setEmailInput("");
+                        const remaining = addEmailsFromText(val);
+                        setEmailInput(remaining);
                       } else {
                         setEmailInput(val);
+                        if (emailError) setEmailError(null);
                       }
                     }}
                     onKeyDown={handleKeyDownEmail}
                     onPaste={handlePasteEmail}
                     placeholder={
                       emailList.length === 0
-                        ? "Enter your teammates' email addresses "
+                        ? "e.g. alex@company.com, sarah@company.com"
                         : "Type next email and press Enter..."
                     }
                     className="min-w-[220px] flex-1 bg-transparent py-1 text-xs text-white outline-none placeholder:text-slate-500"
@@ -577,7 +657,13 @@ export function InviteTeammatePage() {
                 </div>
               </div>
 
-              {/* Helper Reminder Note */}
+              {emailError ? (
+                <p className="text-xs font-medium text-rose-400">{emailError}</p>
+              ) : (
+                <p className="text-xs text-slate-500">
+                  Format: <span className="text-slate-400">name@company.com</span> · Press Enter, Space, or Comma to add each teammate.
+                </p>
+              )}
 
             </section>
 
@@ -640,7 +726,7 @@ export function InviteTeammatePage() {
                 <div
                   onClick={() => handleSeatTypeChange("FULL_SEAT")}
                   className={`cursor-pointer rounded-xl border p-4 transition ${seatType === "FULL_SEAT"
-                    ? "border-indigo-500 bg-indigo-500/10 ring-1 ring-indigo-500/40"
+                    ? "border-orange-500 bg-orange-500/10 ring-1 ring-orange-500/40"
                     : "border-white/10 bg-[#12131a] hover:border-white/20"
                     }`}
                 >
@@ -649,7 +735,7 @@ export function InviteTeammatePage() {
                       type="radio"
                       checked={seatType === "FULL_SEAT"}
                       onChange={() => handleSeatTypeChange("FULL_SEAT")}
-                      className="accent-indigo-500"
+                      className="accent-orange-500"
                     />
                     <div>
                       <h4 className="text-sm font-semibold text-white">Full seat</h4>
@@ -692,12 +778,12 @@ export function InviteTeammatePage() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                   </svg>
                   <span>
-                    <strong>Lite Seat active:</strong> Action and response permissions (creating tickets, deleting replies, call control) are automatically locked.
+                    <strong>Lite Seat active:</strong> Restricted to internal notes &amp; read-only collaboration. Action permissions and AI Copilot require a Full Seat.
                   </span>
                 </div>
               ) : (
-                <div className="flex items-center gap-2.5 rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3 text-xs text-indigo-200">
-                  <svg className="h-4 w-4 text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <div className="flex items-center gap-2.5 rounded-xl border border-orange-500/20 bg-orange-500/5 p-3 text-xs text-orange-200">
+                  <svg className="h-4 w-4 text-orange-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
                   </svg>
                   <span>
@@ -765,7 +851,7 @@ export function InviteTeammatePage() {
                       }
                     }}
                     disabled={seatType === "LITE_SEAT"}
-                    className={`mt-2 rounded-lg border border-white/10 bg-[#12131a] px-3.5 py-2 text-xs font-semibold text-white outline-none focus:border-indigo-500/50 ${
+                    className={`mt-2 rounded-lg border border-white/10 bg-[#12131a] px-3.5 py-2 text-xs font-semibold text-white outline-none focus:border-orange-500/50 ${
                       seatType === "LITE_SEAT" ? "opacity-60 cursor-not-allowed" : ""
                     }`}
                   >
@@ -800,7 +886,7 @@ export function InviteTeammatePage() {
                   </select>
                   {seatType === "LITE_SEAT" && (
                     <p className="mt-1 text-[11px] text-amber-400/90 font-medium">
-                      * Lite Seat được cố định ở Custom Permissions (quyền rút gọn).
+                      * Lite Seat is locked to Custom Permissions (restricted view-only access).
                     </p>
                   )}
                 </div>
@@ -809,7 +895,7 @@ export function InviteTeammatePage() {
                   <button
                     type="button"
                     onClick={handleAllowAll}
-                    className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white"
+                    className="cursor-pointer rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-300 transition hover:bg-white/10 hover:text-white"
                   >
                     Allow all
                   </button>
@@ -817,7 +903,7 @@ export function InviteTeammatePage() {
               </div>
             </div>
 
-            {/* Dynamic Accordion Permissions List matching Intercom UI */}
+            {/* Dynamic Accordion Permissions List matching TeammateDetailDrawer */}
             <div className="space-y-3">
               {(schemas || []).map((mod) => {
                 if (!mod) return null;
@@ -826,8 +912,19 @@ export function InviteTeammatePage() {
                 const status = getModuleBadgeStatus(mod);
                 const isExpanded = expandedModules[mod.key];
                 const allKeys = perms.map((p) => p.key);
-                const isAllChecked = allKeys.length > 0 && allKeys.every((k) => selectedPermissions[k]);
-                const moduleValue = selectedModuleValues[mod.key] || getDefaultModuleValue(mod);
+                const selectablePerms =
+                  seatType === "LITE_SEAT" ? perms.filter((p) => p.liteAllowed) : perms;
+                const selectedCount = perms.filter((p) => {
+                  const lockedByLite = seatType === "LITE_SEAT" && !p.liteAllowed;
+                  return !lockedByLite && selectedPermissions[p.key];
+                }).length;
+                const isAllChecked =
+                  selectablePerms.length > 0 &&
+                  selectablePerms.every((p) => selectedPermissions[p.key]);
+                const moduleValue =
+                  seatType === "LITE_SEAT" && mod.key === "copilot"
+                    ? "OFF"
+                    : selectedModuleValues[mod.key] || getDefaultModuleValue(mod);
 
                 // Group permissions by Category (e.g. Inbox categories)
                 const categories: Record<string, PermissionItem[]> = {};
@@ -847,10 +944,15 @@ export function InviteTeammatePage() {
                       onClick={() => toggleModuleExpand(mod.key)}
                       className="flex cursor-pointer items-center justify-between px-5 py-4 hover:bg-white/[0.02]"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-col">
                         <span className="text-sm font-semibold text-white">
                           {mod.name}
                         </span>
+                        {!structuredModule && allKeys.length > 0 && (
+                          <span className="mt-0.5 text-[11px] text-slate-400">
+                            {selectedCount} / {allKeys.length} enabled
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-3" onClick={(e) => e.stopPropagation()}>
@@ -859,11 +961,13 @@ export function InviteTeammatePage() {
                           className={[
                             "rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition",
                             structuredModule
-                              ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
+                              ? moduleValue === "OFF"
+                                ? "bg-slate-800 text-slate-400 border border-slate-700"
+                                : "bg-orange-500/15 text-orange-300 border border-orange-500/30"
                               : status === "ALL"
-                                ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
+                                ? "bg-orange-500/15 text-orange-300 border border-orange-500/30"
                                 : status === "SOME"
-                                  ? "bg-blue-500/20 text-blue-300 border border-blue-500/30"
+                                  ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
                                   : "bg-slate-800 text-slate-400 border border-slate-700",
                           ].join(" ")}
                         >
@@ -883,7 +987,7 @@ export function InviteTeammatePage() {
                           viewBox="0 0 24 24"
                           strokeWidth={2}
                           stroke="currentColor"
-                          className={`h-4 w-4 text-slate-400 transition-transform ${isExpanded ? "rotate-180" : ""
+                          className={`h-4 w-4 cursor-pointer text-slate-400 transition-transform ${isExpanded ? "rotate-180" : ""
                             }`}
                         >
                           <path
@@ -897,51 +1001,120 @@ export function InviteTeammatePage() {
 
                     {/* Accordion Body */}
                     {isExpanded && (
-                      <div className="border-t border-white/5 bg-black/20 px-5 py-4 space-y-5">
-                        {/* Master Select All Row */}
-                        <div className="flex items-center justify-between border-b border-white/5 pb-3">
-                          <label className="flex items-center gap-2.5 cursor-pointer text-xs font-semibold text-slate-300 hover:text-white">
-                            <input
-                              type="checkbox"
-                              checked={isAllChecked}
-                              onChange={(e) => handleSelectAllModule(mod.key, e.target.checked)}
-                              className="h-4 w-4 rounded border-white/20 bg-slate-800 text-indigo-600 accent-indigo-500 focus:ring-0 focus:ring-offset-0"
-                            />
-                            Select all
-                          </label>
-                        </div>
-
-                        {/* Categorized Permissions */}
-                        {Object.entries(categories).map(([catName, items]) => (
-                          <div key={catName} className="space-y-3">
-                            {catName !== "__DEFAULT__" && (
-                              <h5 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                                {catName}
-                              </h5>
-                            )}
-
-                            <div className="space-y-2.5">
-                              {items.map((item) => (
+                      <div className="border-t border-white/5 bg-black/20 px-5 py-4 space-y-4">
+                        {structuredModule ? (
+                          <div className="space-y-2">
+                            {(mod.options || []).map((opt) => {
+                              const isOptionSelected = moduleValue === opt.value;
+                              const lockedByLite =
+                                seatType === "LITE_SEAT" &&
+                                mod.key === "copilot" &&
+                                opt.value !== "OFF";
+                              return (
                                 <label
-                                  key={item.key}
-                                  className={`flex items-center gap-2.5 cursor-pointer text-xs text-slate-300 hover:text-white transition ${item.indented ? "ml-6" : ""
-                                    }`}
+                                  key={opt.value}
+                                  className={`flex items-start gap-3 rounded-lg border px-3.5 py-2.5 transition ${
+                                    lockedByLite
+                                      ? "cursor-not-allowed border-white/5 bg-white/[0.01] opacity-50"
+                                      : isOptionSelected
+                                        ? "cursor-pointer border-orange-500/50 bg-orange-500/10"
+                                        : "cursor-pointer border-white/5 bg-white/[0.02] hover:border-white/15"
+                                  }`}
                                 >
-                                  {item.indented && (
-                                    <span className="text-slate-600 font-mono text-[11px]">└</span>
-                                  )}
                                   <input
-                                    type="checkbox"
-                                    checked={!!selectedPermissions[item.key]}
-                                    onChange={() => handleTogglePermission(item.key)}
-                                    className="h-4 w-4 rounded border-white/20 bg-slate-800 text-indigo-600 accent-indigo-500 focus:ring-0 focus:ring-offset-0"
+                                    type="radio"
+                                    name={`module-option-${mod.key}`}
+                                    disabled={lockedByLite}
+                                    checked={isOptionSelected}
+                                    onChange={() => handleSelectModuleOption(mod.key, opt.value)}
+                                    className="mt-0.5 h-3.5 w-3.5 accent-orange-500"
                                   />
-                                  <span>{item.label}</span>
+                                  <div className="min-w-0 flex items-center gap-2">
+                                    <span className="text-xs font-medium text-white">{opt.label}</span>
+                                    {lockedByLite && (
+                                      <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                                        Full seat only
+                                      </span>
+                                    )}
+                                  </div>
                                 </label>
-                              ))}
-                            </div>
+                              );
+                            })}
                           </div>
-                        ))}
+                        ) : (
+                          <>
+                            {/* Master Select All Row */}
+                            <div className="flex items-center justify-between border-b border-white/5 pb-3">
+                              <label
+                                className={`flex items-center gap-2.5 text-xs font-semibold ${
+                                  selectablePerms.length === 0
+                                    ? "cursor-not-allowed text-slate-500 opacity-50"
+                                    : "cursor-pointer text-slate-300 hover:text-white"
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  disabled={selectablePerms.length === 0}
+                                  checked={isAllChecked}
+                                  onChange={(e) => handleSelectAllModule(mod.key, e.target.checked)}
+                                  className="h-4 w-4 rounded border-white/20 bg-slate-800 accent-orange-500 focus:ring-0 focus:ring-offset-0"
+                                />
+                                {seatType === "LITE_SEAT"
+                                  ? selectablePerms.length === 0
+                                    ? "No Lite Seat permissions in this module"
+                                    : "Select all Lite Seat permissions"
+                                  : "Select all"}
+                              </label>
+                            </div>
+
+                            {/* Categorized Permissions */}
+                            {Object.entries(categories).map(([catName, items]) => (
+                              <div key={catName} className="space-y-3">
+                                {catName !== "__DEFAULT__" && (
+                                  <h5 className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                                    {catName}
+                                  </h5>
+                                )}
+
+                                <div className="space-y-2.5">
+                                  {items.map((item) => {
+                                    const lockedByLite =
+                                      seatType === "LITE_SEAT" && !item.liteAllowed;
+                                    const checked =
+                                      !lockedByLite && !!selectedPermissions[item.key];
+                                    return (
+                                      <label
+                                        key={item.key}
+                                        className={`flex items-center gap-2.5 text-xs transition ${item.indented ? "ml-6" : ""} ${
+                                          lockedByLite
+                                            ? "cursor-not-allowed text-slate-500 opacity-50"
+                                            : "cursor-pointer text-slate-300 hover:text-white"
+                                        }`}
+                                      >
+                                        {item.indented && (
+                                          <span className="text-slate-600 font-mono text-[11px]">└</span>
+                                        )}
+                                        <input
+                                          type="checkbox"
+                                          disabled={lockedByLite}
+                                          checked={checked}
+                                          onChange={() => handleTogglePermission(item.key)}
+                                          className="h-4 w-4 rounded border-white/20 bg-slate-800 accent-orange-500 focus:ring-0 focus:ring-offset-0"
+                                        />
+                                        <span>{item.label}</span>
+                                        {lockedByLite && (
+                                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-300">
+                                            Full seat only
+                                          </span>
+                                        )}
+                                      </label>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            ))}
+                          </>
+                        )}
                       </div>
                     )}
                   </div>

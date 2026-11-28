@@ -19,6 +19,10 @@ export const ROUTE_RULES: RouteRule[] = [
   // Vào được trang Settings nếu mở được ít nhất một tab; từng tab được chặn tiếp bởi SettingsTabGuard.
   { prefix: "/dashboard/settings", anyOf: SETTINGS_ROUTE_PERMISSIONS },
   { prefix: "/dashboard/ai-agent", anyOf: [PERMISSIONS.automation.viewSettings] },
+  { prefix: "/dashboard/knowledge/analytics", anyOf: [PERMISSIONS.knowledge.viewAnalytics] },
+  { prefix: "/dashboard/knowledge/help-center", anyOf: [PERMISSIONS.knowledge.publish] },
+  { prefix: "/dashboard/knowledge/gap-suggestions", anyOf: [PERMISSIONS.knowledge.manageContent] },
+  { prefix: "/dashboard/knowledge/github/callback", anyOf: [PERMISSIONS.knowledge.manageSources] },
   {
     prefix: "/dashboard/knowledge",
     anyOf: [
@@ -35,12 +39,8 @@ export const ROUTE_RULES: RouteRule[] = [
     prefix: "/dashboard/outbound",
     anyOf: [
       PERMISSIONS.outbound.bulkMessage,
-      PERMISSIONS.outbound.publishNews,
       PERMISSIONS.outbound.sendEmails,
       PERMISSIONS.outbound.exportData,
-      PERMISSIONS.outbound.tours,
-      PERMISSIONS.outbound.surveysLive,
-      PERMISSIONS.outbound.surveysData,
     ],
   },
   { prefix: "/dashboard/contacts", anyOf: [PERMISSIONS.data.accessLists] },

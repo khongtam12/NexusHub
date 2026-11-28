@@ -175,11 +175,11 @@ export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: Gith
           </div>
         )}
 
-        <Form.Item name="name" label="Name" rules={[{ required: true, message: "Enter a name" }]}>
-          <Input placeholder="e.g. Internal docs" />
+        <Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true, message: "Enter a name" }]}>
+          <Input placeholder="e.g. Internal docs" maxLength={150} />
         </Form.Item>
 
-        <Form.Item name="branch" label="Branch" rules={[{ required: true, message: "Enter a branch" }]}>
+        <Form.Item name="branch" label="Branch" rules={[{ required: true, whitespace: true, message: "Enter a branch" }]}>
           <Input placeholder="main" />
         </Form.Item>
 
@@ -198,7 +198,7 @@ export function GithubRepoPickerModal({ connectionId, onClose, onCreated }: Gith
           label="Max files per sync (optional)"
           rules={[{ type: "number", min: 1, max: MAX_ALLOWED_GITHUB_FILES }]}
         >
-          <InputNumber className="!w-full" min={1} max={MAX_ALLOWED_GITHUB_FILES} placeholder={`Up to ${MAX_ALLOWED_GITHUB_FILES}`} />
+          <InputNumber className="!w-full" min={1} max={MAX_ALLOWED_GITHUB_FILES} precision={0} placeholder={`Up to ${MAX_ALLOWED_GITHUB_FILES}`} />
         </Form.Item>
 
         <Form.Item name="folderId" label="Folder">
