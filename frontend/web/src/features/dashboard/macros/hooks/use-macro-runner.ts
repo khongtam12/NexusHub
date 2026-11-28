@@ -19,7 +19,7 @@ export interface MacroRunDeps {
   conversationId: string | null | undefined;
   conversationStatus?: string | null;
   /** Handler assign có sẵn của inbox (cập nhật danh sách hội thoại). Trả false nếu thất bại. */
-  assignAgent?: (agentId: string | null) => MaybeAsyncResult;
+  assignAgent?: (agentId: string | null, options?: { silent?: boolean }) => MaybeAsyncResult;
   /** Handler đổi team inbox có sẵn của inbox. Trả false nếu thất bại. */
   changeInbox?: (inboxId: string) => MaybeAsyncResult;
 }
@@ -56,7 +56,7 @@ export function useMacroRunner(deps: MacroRunDeps) {
               ok = changeInbox ? await changeInbox(action.params.inboxId) : false;
               break;
             case "ASSIGN_TEAMMATE":
-              ok = assignAgent ? await assignAgent(action.params.agentId || null) : false;
+              ok = assignAgent ? await assignAgent(action.params.agentId || null, { silent: true }) : false;
               break;
             case "SET_STATUS":
               if (conversationStatus !== "RESOLVED") await resolveConversation(conversationId);

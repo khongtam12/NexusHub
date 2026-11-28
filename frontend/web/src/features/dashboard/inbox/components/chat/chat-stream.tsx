@@ -55,7 +55,7 @@ interface ChatStreamProps {
   onReplyEmailMessage?: (message: Message) => void;
   onCancelEmailReply?: () => void;
   /** Handler có sẵn của inbox, dùng để chạy action "assign" / "chuyển team inbox" của macro. */
-  onAssignAgent?: (agentId: string | null) => Promise<boolean> | boolean | void;
+  onAssignAgent?: (agentId: string | null, options?: { silent?: boolean }) => Promise<boolean> | boolean | void;
   onChangeTeamInbox?: (inboxId: string) => Promise<boolean> | boolean | void;
   isDetailsOpen?: boolean;
   onToggleDetails?: () => void;
