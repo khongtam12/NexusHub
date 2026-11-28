@@ -62,18 +62,20 @@ public class TicketSummaryService {
     }
 
     @Transactional(readOnly = true)
-    public Page<String> ticketConversationIds(String tenantId, String status, String typeId, TicketPriority priority,
-                                              int page, int size) {
+    public Page<String> ticketConversationIds(String tenantId, InboxAccessService.Requester requester, String status,
+                                              String typeId, TicketPriority priority, int page, int size) {
         return ticketRepository.findConversationIds(tenantId, parseStatuses(status), blankToNull(typeId), priority,
+                !requester.admin(), requester.hasMemberId() ? requester.memberId() : null,
                 PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100)));
     }
 
     @Transactional(readOnly = true)
-    public int countOpen(String tenantId) {
+    public int countOpen(String tenantId, InboxAccessService.Requester requester) {
         if (tenantId == null || tenantId.isBlank()) {
             return 0;
         }
-        return (int) ticketRepository.countByTenantIdAndStatusIn(tenantId, OPEN_STATUSES);
+        return (int) ticketRepository.countVisible(tenantId, OPEN_STATUSES, !requester.admin(),
+                requester.hasMemberId() ? requester.memberId() : null);
     }
 
     static List<TicketStatus> parseStatuses(String status) {

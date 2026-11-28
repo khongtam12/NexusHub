@@ -41,18 +41,24 @@ class TicketControllersTest {
     private iuh.fit.conversationservice.service.SlaSummaryService slaSummaryService;
     @MockitoBean
     private iuh.fit.conversationservice.service.ConversationService conversationService;
+    @MockitoBean
+    private iuh.fit.conversationservice.service.InboxAccessService inboxAccessService;
+
+    private final iuh.fit.conversationservice.service.InboxAccessService.Requester requester =
+            new iuh.fit.conversationservice.service.InboxAccessService.Requester("m-1", false);
 
     @Test
     void ticketViewListsConversationsWithFiltersFromHeaderTenant() throws Exception {
         org.springframework.data.domain.Page<String> ids = new org.springframework.data.domain.PageImpl<>(List.of("c-2", "c-1"));
         iuh.fit.conversationservice.dto.response.ConversationPageResponse page =
                 iuh.fit.conversationservice.dto.response.ConversationPageResponse.builder().conversations(new java.util.ArrayList<>()).build();
-        when(ticketSummaryService.ticketConversationIds("t-1", "WAITING_ON_CUSTOMER", "tt-1", TicketPriority.URGENT, 1, 15)).thenReturn(ids);
+        when(inboxAccessService.resolve("t-1", "u-1")).thenReturn(requester);
+        when(ticketSummaryService.ticketConversationIds("t-1", requester, "WAITING_ON_CUSTOMER", "tt-1", TicketPriority.URGENT, 1, 15)).thenReturn(ids);
         when(conversationService.buildConversationPage(ids)).thenReturn(page);
         when(slaSummaryService.attach(page)).thenReturn(page);
         when(ticketSummaryService.attach(page)).thenReturn(page);
 
-        mvc.perform(get("/api/v1/tickets").header("X-Tenant-Id", "t-1")
+        mvc.perform(get("/api/v1/tickets").header("X-Tenant-Id", "t-1").header("X-User-Id", "u-1")
                         .param("status", "WAITING_ON_CUSTOMER").param("typeId", "tt-1")
                         .param("priority", "URGENT").param("page", "1"))
                 .andExpect(status().isOk());

@@ -6,6 +6,7 @@ import iuh.fit.conversationservice.dto.response.ApiResponse;
 import iuh.fit.conversationservice.dto.response.TicketResponse;
 import iuh.fit.conversationservice.model.TicketPriority;
 import iuh.fit.conversationservice.service.ConversationService;
+import iuh.fit.conversationservice.service.InboxAccessService;
 import iuh.fit.conversationservice.service.SlaSummaryService;
 import iuh.fit.conversationservice.service.TicketService;
 import iuh.fit.conversationservice.service.TicketSummaryService;
@@ -24,17 +25,20 @@ public class TicketController {
     private final TicketSummaryService ticketSummaryService;
     private final SlaSummaryService slaSummaryService;
     private final ConversationService conversationService;
+    private final InboxAccessService inboxAccessService;
 
     @GetMapping
     public ApiResponse<?> list(
             @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String userId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String typeId,
             @RequestParam(required = false) TicketPriority priority,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
         Object result = conversationService.buildConversationPage(
-                ticketSummaryService.ticketConversationIds(tenantId, status, typeId, priority, page, size));
+                ticketSummaryService.ticketConversationIds(tenantId, inboxAccessService.resolve(tenantId, userId),
+                        status, typeId, priority, page, size));
         return ApiResponse.success(ticketSummaryService.attach(slaSummaryService.attach(result)));
     }
 
@@ -50,8 +54,9 @@ public class TicketController {
     @DeleteMapping("/{id}")
     public ApiResponse<Void> delete(
             @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String userId,
             @PathVariable String id) {
-        ticketService.delete(tenantId, id);
+        ticketService.delete(tenantId, userId, id);
         return ApiResponse.noContent();
     }
 

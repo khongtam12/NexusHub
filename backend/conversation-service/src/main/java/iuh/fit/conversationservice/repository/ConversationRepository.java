@@ -5,7 +5,9 @@ import iuh.fit.conversationservice.model.Conversation;
 import iuh.fit.conversationservice.model.ConversationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -19,6 +21,10 @@ import java.util.Optional;
 @Repository
 public interface ConversationRepository extends JpaRepository<Conversation, String> {
         Optional<Conversation> findByIdAndTenantId(String id, String tenantId);
+
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
+        @Query("SELECT c FROM Conversation c WHERE c.id = :id AND c.tenantId = :tenantId")
+        Optional<Conversation> findByIdAndTenantIdForUpdate(@Param("id") String id, @Param("tenantId") String tenantId);
 
         @Query("SELECT c FROM Conversation c WHERE c.assignedAgentId = :assignedAgentId AND c.status = 'AGENT_HANDLED' " +
                         "ORDER BY CASE WHEN c.lastMessageSentAt IS NULL OR c.lastMessageSentAt < c.createdAt " +

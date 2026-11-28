@@ -68,8 +68,10 @@ class TicketSummaryServiceTest {
 
     @Test
     void countUsesOpenStatusesAndIgnoresMissingTenant() {
-        when(ticketRepository.countByTenantIdAndStatusIn("t-1", TicketSummaryService.OPEN_STATUSES)).thenReturn(7L);
-        assertThat(service.countOpen("t-1")).isEqualTo(7);
-        assertThat(service.countOpen(null)).isZero();
+        when(ticketRepository.countVisible("t-1", TicketSummaryService.OPEN_STATUSES, true, "m-1")).thenReturn(7L);
+        when(ticketRepository.countVisible("t-1", TicketSummaryService.OPEN_STATUSES, false, null)).thenReturn(12L);
+        assertThat(service.countOpen("t-1", new InboxAccessService.Requester("m-1", false))).isEqualTo(7);
+        assertThat(service.countOpen("t-1", new InboxAccessService.Requester(null, true))).isEqualTo(12);
+        assertThat(service.countOpen(null, new InboxAccessService.Requester("m-1", false))).isZero();
     }
 }

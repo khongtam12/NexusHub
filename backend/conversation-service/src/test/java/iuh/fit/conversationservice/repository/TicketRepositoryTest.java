@@ -333,27 +333,63 @@ class TicketRepositoryTest {
 
                 List<TicketStatus> open = List.of(TicketStatus.SUBMITTED, TicketStatus.IN_PROGRESS,
                                 TicketStatus.WAITING_ON_CUSTOMER);
-                var page = ticketRepository.findConversationIds("t-1", open, null, null, PageRequest.of(0, 3));
+                var page = ticketRepository.findConversationIds("t-1", open, null, null, false, null, PageRequest.of(0, 3));
                 assertThat(page.getContent()).containsExactly("c-urgent", "c-high", "c-normal-new");
                 assertThat(page.getTotalElements()).isEqualTo(5);
-                assertThat(ticketRepository.findConversationIds("t-1", open, null, null, PageRequest.of(1, 3))
+                assertThat(ticketRepository.findConversationIds("t-1", open, null, null, false, null, PageRequest.of(1, 3))
                                 .getContent())
                                 .containsExactly("c-normal-old", "c-low");
 
                 assertThat(ticketRepository
-                                .findConversationIds("t-1", open, refund.getId(), null, PageRequest.of(0, 10))
+                                .findConversationIds("t-1", open, refund.getId(), null, false, null, PageRequest.of(0, 10))
                                 .getContent())
                                 .containsExactly("c-high", "c-normal-old", "c-low");
                 assertThat(ticketRepository
-                                .findConversationIds("t-1", open, null, TicketPriority.NORMAL, PageRequest.of(0, 10))
+                                .findConversationIds("t-1", open, null, TicketPriority.NORMAL, false, null, PageRequest.of(0, 10))
                                 .getContent())
                                 .containsExactly("c-normal-new", "c-normal-old");
-                assertThat(ticketRepository.findConversationIds("t-1", List.of(TicketStatus.RESOLVED), null, null,
+                assertThat(ticketRepository.findConversationIds("t-1", List.of(TicketStatus.RESOLVED), null, null, false, null,
                                 PageRequest.of(0, 10)).getContent())
                                 .containsExactly("c-done");
                 assertThat(ticketRepository.countByTenantIdAndStatusIn("t-1", open)).isEqualTo(5);
                 assertThat(ticketRepository.findByConversationIdIn(List.of("c-low", "c-done", "c-missing")))
                                 .extracting(Ticket::getConversationId).containsExactlyInAnyOrder("c-low", "c-done");
+        }
+
+        @Test
+        void ticketViewForTeammatesOnlyShowsTheirInboxes() {
+                TicketType type = type("t-1", "Hoàn tiền");
+                TeamInbox sales = inbox("Sales");
+                TeamInbox billing = inbox("Billing");
+                entityManager.persist(TeamInboxMember.builder().tenantId("t-1").inbox(sales).memberId("m-1").build());
+                ticketRepository.save(ticket("t-1", "c-sales", 1, type.getId()));
+                ticketRepository.save(ticket("t-1", "c-billing", 2, type.getId()));
+                ticketRepository.save(ticket("t-1", "c-billing-mine", 3, type.getId()));
+                ticketRepository.save(ticket("t-1", "c-no-inbox", 4, type.getId()));
+                entityManager.flush();
+                jdbc.update("update conversations set inbox_id=? where id=?", sales.getId(), "c-sales");
+                jdbc.update("update conversations set inbox_id=? where id in ('c-billing','c-billing-mine')", billing.getId());
+                jdbc.update("update conversations set assigned_agent_id='m-1' where id='c-billing-mine'");
+                entityManager.clear();
+
+                List<TicketStatus> open = List.of(TicketStatus.SUBMITTED);
+                assertThat(ticketRepository.findConversationIds("t-1", open, null, null, true, "m-1",
+                                PageRequest.of(0, 10)).getContent())
+                                .containsExactlyInAnyOrder("c-sales", "c-billing-mine", "c-no-inbox");
+                assertThat(ticketRepository.findConversationIds("t-1", open, null, null, true, null,
+                                PageRequest.of(0, 10)).getContent())
+                                .containsExactly("c-no-inbox");
+                assertThat(ticketRepository.findConversationIds("t-1", open, null, null, false, null,
+                                PageRequest.of(0, 10)).getTotalElements())
+                                .isEqualTo(4);
+                assertThat(ticketRepository.countVisible("t-1", open, true, "m-1")).isEqualTo(3);
+                assertThat(ticketRepository.countVisible("t-1", open, false, null)).isEqualTo(4);
+        }
+
+        private TeamInbox inbox(String name) {
+                TeamInbox inbox = TeamInbox.builder().tenantId("t-1").name(name).build();
+                entityManager.persist(inbox);
+                return inbox;
         }
 
         @Test

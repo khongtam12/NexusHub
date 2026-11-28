@@ -38,6 +38,7 @@ public class TicketService {
     private final ConversationService conversationService;
     private final TicketFieldValidator fieldValidator;
     private final TicketPresenter presenter;
+    private final InboxAccessService inboxAccessService;
     private final Clock clock;
 
     @Transactional(readOnly = true)
@@ -48,7 +49,9 @@ public class TicketService {
 
     @Transactional
     public TicketResponse create(String tenantId, String userId, String conversationId, CreateTicketRequest request) {
-        Conversation conversation = requireConversation(tenantId, conversationId);
+        Conversation conversation = conversationRepository.findByIdAndTenantIdForUpdate(conversationId, tenantId)
+                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_EXISTED));
+        requireAccess(tenantId, userId, conversation);
         if (request == null) {
             throw new AppException(ErrorCode.TICKET_TITLE_REQUIRED);
         }
@@ -104,6 +107,7 @@ public class TicketService {
     @Transactional
     public TicketResponse update(String tenantId, String userId, String ticketId, UpdateTicketRequest request) {
         Ticket ticket = find(tenantId, ticketId);
+        requireAccess(tenantId, userId, ticket.getConversation());
         TicketType type = typeService.find(tenantId, ticket.getTypeId());
         if (request == null) {
             return presenter.toResponse(ticket, type);
@@ -119,7 +123,8 @@ public class TicketService {
         }
         if (request.getFieldValues() != null) {
             Map<String, Object> values = new LinkedHashMap<>(
-                    fieldValidator.normalizeValues(type.getFields(), request.getFieldValues(), true));
+                    fieldValidator.normalizeValues(type.getFields(), request.getFieldValues(), true,
+                            ticket.getFieldValues()));
             Set<String> definedKeys = new HashSet<>();
             type.getFields().forEach(field -> definedKeys.add(field.getKey()));
             if (ticket.getFieldValues() != null) {
@@ -142,8 +147,9 @@ public class TicketService {
     }
 
     @Transactional
-    public void delete(String tenantId, String ticketId) {
+    public void delete(String tenantId, String userId, String ticketId) {
         Ticket ticket = find(tenantId, ticketId);
+        requireAccess(tenantId, userId, ticket.getConversation());
         ticketRepository.delete(ticket);
         presenter.publishDeleted(ticket);
         log.info("Deleted ticket #{} id={} conversationId={} tenantId={}",
@@ -153,6 +159,7 @@ public class TicketService {
     @Transactional
     public TicketResponse changeType(String tenantId, String userId, String ticketId, ChangeTicketTypeRequest request) {
         Ticket ticket = find(tenantId, ticketId);
+        requireAccess(tenantId, userId, ticket.getConversation());
         TicketType current = typeService.find(tenantId, ticket.getTypeId());
         TicketType target = typeService.find(tenantId, request == null || request.getTypeId() == null ? "" : request.getTypeId());
         if (target.getId().equals(current.getId())) {
@@ -225,6 +232,12 @@ public class TicketService {
         }
         boolean assigned = conversation.getAssignedAgentId() != null && !conversation.getAssignedAgentId().isBlank();
         return assigned ? TicketStatus.IN_PROGRESS : TicketStatus.SUBMITTED;
+    }
+
+    private void requireAccess(String tenantId, String userId, Conversation conversation) {
+        if (!inboxAccessService.canHandle(inboxAccessService.resolve(tenantId, userId), conversation)) {
+            throw new AppException(ErrorCode.TICKET_ACCESS_DENIED);
+        }
     }
 
     private Ticket find(String tenantId, String ticketId) {

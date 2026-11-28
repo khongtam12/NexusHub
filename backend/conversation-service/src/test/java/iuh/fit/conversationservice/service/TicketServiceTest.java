@@ -42,8 +42,11 @@ class TicketServiceTest {
     private final TicketPresenter presenter = new TicketPresenter(validator, outbox);
     private final TicketTypeService typeService =
             new TicketTypeService(typeRepository, ticketRepository, validator, presenter);
+    private final InboxAccessService inboxAccessService = mock(InboxAccessService.class);
+    private final InboxAccessService.Requester requester = new InboxAccessService.Requester("m-1", false);
     private final TicketService service = new TicketService(ticketRepository, counterRepository, typeService,
-            conversationRepository, conversationService, validator, presenter, Clock.fixed(NOW, ZoneOffset.UTC));
+            conversationRepository, conversationService, validator, presenter, inboxAccessService,
+            Clock.fixed(NOW, ZoneOffset.UTC));
 
     private Conversation conversation;
     private TicketType refund;
@@ -63,6 +66,9 @@ class TicketServiceTest {
                         field("f_b_device", "Thiết bị", TicketFieldType.TEXT, true))))
                 .build();
         when(conversationRepository.findByIdAndTenantId("c-1", "t-1")).thenReturn(Optional.of(conversation));
+        when(conversationRepository.findByIdAndTenantIdForUpdate("c-1", "t-1")).thenReturn(Optional.of(conversation));
+        when(inboxAccessService.resolve("t-1", "u-1")).thenReturn(requester);
+        when(inboxAccessService.canHandle(eq(requester), any())).thenReturn(true);
         for (TicketType type : List.of(refund, bug)) {
             when(typeRepository.findByIdAndTenantId(type.getId(), "t-1")).thenReturn(Optional.of(type));
         }
@@ -95,6 +101,35 @@ class TicketServiceTest {
                 .fieldValues(new LinkedHashMap<>(Map.of("f_order", "A123", "f_amount", 5))).build();
         when(ticketRepository.findByIdAndTenantId("k-1", "t-1")).thenReturn(Optional.of(ticket));
         return ticket;
+    }
+
+    @Test
+    void teammateOutsideTheInboxCannotChangeTheTicket() {
+        existing(TicketStatus.IN_PROGRESS);
+        when(inboxAccessService.canHandle(eq(requester), any())).thenReturn(false);
+        UpdateTicketRequest request = new UpdateTicketRequest();
+        request.setStatus(TicketStatus.RESOLVED);
+
+        assertError(() -> service.update("t-1", "u-1", "k-1", request), ErrorCode.TICKET_ACCESS_DENIED);
+        assertError(() -> service.delete("t-1", "u-1", "k-1"), ErrorCode.TICKET_ACCESS_DENIED);
+        assertError(() -> service.create("t-1", "u-1", "c-1", createRequest()), ErrorCode.TICKET_ACCESS_DENIED);
+        verify(ticketRepository, never()).save(any());
+        verify(ticketRepository, never()).delete(any());
+    }
+
+    @Test
+    void ticketKeepsSelectValueRemovedFromTheTypeWhenItIsNotChanged() {
+        refund.getFields().add(TicketFieldDefinition.builder().key("f_reason").label("Lý do")
+                .type(TicketFieldType.SELECT).options(new ArrayList<>(List.of("Hàng lỗi"))).build());
+        Ticket ticket = existing(TicketStatus.IN_PROGRESS);
+        ticket.getFieldValues().put("f_reason", "Giao trễ");
+        when(conversationRepository.findByIdAndTenantId("c-1", "t-1")).thenReturn(Optional.of(conversation));
+        UpdateTicketRequest request = new UpdateTicketRequest();
+        request.setFieldValues(new HashMap<>(Map.of("f_order", "B456", "f_amount", 5, "f_reason", "Giao trễ")));
+
+        service.update("t-1", "u-1", "k-1", request);
+
+        assertThat(ticket.getFieldValues()).containsEntry("f_order", "B456").containsEntry("f_reason", "Giao trễ");
     }
 
     private static void assertError(Runnable call, ErrorCode expected) {
