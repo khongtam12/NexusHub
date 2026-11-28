@@ -118,9 +118,10 @@ export function WidgetModalForm({
 
       if (logoFile) {
         const res = await storageService.uploadViaPresignedUrl(logoFile);
-        if (res && res.url) {
-          finalLogoUrl = res.url;
+        if (!res?.url) {
+          throw new Error("Tải logo lên thất bại, vui lòng thử lại!");
         }
+        finalLogoUrl = res.url;
       }
 
       await onSaveSuccess({
@@ -129,7 +130,7 @@ export function WidgetModalForm({
         domain: cleanDomain,
         targetInboxId,
         primaryColor,
-        logoUrl,
+        logoUrl: finalLogoUrl,
         welcomeMessage,
         preChatForm,
       });

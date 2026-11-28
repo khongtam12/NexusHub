@@ -21,6 +21,7 @@ import java.util.List;
 @RequiredArgsConstructor
 @Slf4j
 public class EmailOutboundListener {
+    private static final String AUTO_REPLY_SENDER_ID = "system:auto-reply";
 
     private final MailboxConnectionRepository
             mailboxConnectionRepository;
@@ -136,6 +137,7 @@ public class EmailOutboundListener {
                         .inReplyTo(event.getInReplyTo())
                         .references(event.getReferences())
                         .attachments(event.getAttachments())
+                        .autoSubmitted(AUTO_REPLY_SENDER_ID.equals(event.getSenderId()))
                         .build();
 
         log.info(
