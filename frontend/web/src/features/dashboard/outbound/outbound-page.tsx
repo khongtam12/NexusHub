@@ -41,6 +41,7 @@ export function OutboundPage() {
   const tenantId = useActiveWorkspace();
   const { can } = usePermissions();
   const canManage = can(PERMISSIONS.outbound.bulkMessage);
+  const canSendEmail = can(PERMISSIONS.outbound.sendEmails);
   const canExport = can(PERMISSIONS.outbound.exportData);
   const { canViewReports } = useReportAccess();
   const router = useRouter();
@@ -77,7 +78,7 @@ export function OutboundPage() {
       .catch((err) => {
         console.error("Failed to load campaigns", err);
         if (cancelled) return;
-        toast.error("Không tải được danh sách chiến dịch");
+        toast.error("Failed to load campaigns");
         setLoaded((prev) => ({ key: requestKey, result: prev.result }));
       });
     return () => {
@@ -142,8 +143,8 @@ export function OutboundPage() {
     }
     return (
       <span className="text-xs text-slate-300">
-        {(counts.SENT ?? 0) + (counts.DISPATCHED ?? 0)} đã gửi · {counts.FAILED ?? 0} lỗi · {counts.SKIPPED ?? 0} bỏ qua ·{" "}
-        {campaign.repliedCount} trả lời
+        {(counts.SENT ?? 0) + (counts.DISPATCHED ?? 0)} sent · {counts.FAILED ?? 0} failed · {counts.SKIPPED ?? 0} skipped ·{" "}
+        {campaign.repliedCount} replied
       </span>
     );
   };
@@ -156,27 +157,31 @@ export function OutboundPage() {
             <div>
               <h1 className="text-2xl font-semibold text-white">Outbound</h1>
               <p className="mt-1 text-sm text-slate-400">
-                Gửi tin chủ động tới một segment qua Email hoặc Telegram. Khách trả lời sẽ vào Inbox.
+                Send proactive messages to a segment via Email or Telegram. Customer replies go directly to Inbox.
               </p>
             </div>
             <div className="flex items-center gap-2">
               {canViewReports && (
                 <Link href="/dashboard/reports?tab=outbound">
-                  <Button icon={<BarChartOutlined />}>Xem báo cáo</Button>
+                  <Button icon={<BarChartOutlined />}>View reports</Button>
                 </Link>
               )}
               {canManage && (
                 <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditor({ open: true, campaign: null })}>
-                  Tạo chiến dịch
+                  Create campaign
                 </Button>
               )}
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-2 text-sm">
+            <span className="rounded-lg bg-white/10 px-3 py-1.5 font-medium text-white">Campaigns</span>
+          </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <Select
               allowClear
-              placeholder="Mọi trạng thái"
+              placeholder="All statuses"
               className="w-48"
               value={status}
               onChange={(value) => {
@@ -187,7 +192,7 @@ export function OutboundPage() {
             />
             <Select
               allowClear
-              placeholder="Mọi kênh"
+              placeholder="All channels"
               className="w-40"
               value={channel}
               onChange={(value) => {
@@ -207,7 +212,7 @@ export function OutboundPage() {
               emptyText: (
                 <Empty
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description={status || channel ? "Không có chiến dịch khớp bộ lọc" : "Chưa có chiến dịch nào"}
+                  description={status || channel ? "No campaigns match these filters" : "No campaigns yet"}
                 />
               ),
             }}
@@ -219,9 +224,9 @@ export function OutboundPage() {
               onChange: (next) => setPage(next - 1),
             }}
             columns={[
-              { title: "Tên", dataIndex: "name", render: (value: string) => <span className="font-medium">{value}</span> },
+              { title: "Name", dataIndex: "name", render: (value: string) => <span className="font-medium">{value}</span> },
               {
-                title: "Kênh",
+                title: "Channel",
                 render: (_, campaign) => (
                   <div className="flex flex-col gap-0.5">
                     <Tag className="m-0 w-fit">{CHANNEL_LABELS[campaign.channel]}</Tag>
@@ -229,20 +234,20 @@ export function OutboundPage() {
                   </div>
                 ),
               },
-              { title: "Đối tượng", render: (_, campaign) => lookups.segmentName(campaign.segmentId) },
+              { title: "Audience", render: (_, campaign) => lookups.segmentName(campaign.segmentId) },
               {
-                title: "Trạng thái",
+                title: "Status",
                 dataIndex: "status",
                 render: (value: CampaignStatus) => <Tag color={STATUS_COLORS[value]}>{STATUS_LABELS[value]}</Tag>,
               },
               {
-                title: "Thời gian",
+                title: "Time",
                 render: (_, campaign) =>
                   campaign.status === "SCHEDULED"
-                    ? `Hẹn ${formatDateTime(campaign.scheduledAt)}`
+                    ? `Scheduled ${formatDateTime(campaign.scheduledAt)}`
                     : formatDateTime(campaign.startedAt ?? campaign.updatedAt),
               },
-              { title: "Kết quả", render: (_, campaign) => renderCounts(campaign) },
+              { title: "Results", render: (_, campaign) => renderCounts(campaign) },
             ]}
           />
         </div>
@@ -252,6 +257,7 @@ export function OutboundPage() {
             open={editor.open}
             tenantId={tenantId}
             campaign={editor.campaign}
+            canSendEmail={canSendEmail}
             onClose={() => setEditor({ open: false, campaign: null })}
             onSaved={handleSaved}
           />
@@ -261,6 +267,7 @@ export function OutboundPage() {
           campaignId={detailId}
           lookups={lookups}
           canManage={canManage}
+          canSendEmail={canSendEmail}
           canExport={canExport}
           onClose={closeDetail}
           onEdit={(campaign) => {

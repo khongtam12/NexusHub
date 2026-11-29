@@ -67,6 +67,7 @@ public class SecurityConfig {
                                                 "/api/v1/public/telegram/**",
                                                 "/api/v1/public/zalo-bot/**",
                                                 "/api/v1/public/facebook/**",
+                                                "/api/v1/public/instagram/**",
                                                 "/api/v1/public/billing/**",
                                                 "/api/v1/knowledge/public/**",
                                                 "/api/v1/public/outbound/**",

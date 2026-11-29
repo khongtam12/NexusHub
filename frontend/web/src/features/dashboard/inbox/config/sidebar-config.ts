@@ -36,7 +36,7 @@ export const SIDEBAR_SECTIONS: SidebarSectionConfig[] = [
                 label: "Mentions",
                 category: { kind: "preset", id: "mentions" },
                 countKey: "mentions",
-                permission: "inbox:view_assigned_to_me",
+                permission: "inbox:view_mentions",
             },
             {
                 id: "Created by you",
@@ -110,14 +110,13 @@ export const SIDEBAR_SECTIONS: SidebarSectionConfig[] = [
     {
         key: "management",
         title: "Management",
-        permission: "inbox:view_management",
         items: [
             {
                 id: "All",
                 label: "All conversations",
                 category: { kind: "preset", id: "all_conversations" },
                 countKey: "allConversations",
-                permission: "inbox:view_management",
+                permission: "inbox:view_all_conversations",
             },
             {
                 id: "SLA Warning",

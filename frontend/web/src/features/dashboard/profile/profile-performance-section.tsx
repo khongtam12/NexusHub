@@ -6,6 +6,9 @@ import { LineChartOutlined } from "@ant-design/icons";
 import { KpiCard } from "@/features/dashboard/reports/report-charts";
 import { formatDuration, shiftDate, todayInZone } from "@/features/dashboard/reports/report-format";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
+import { usePermissions } from "@/hooks/use-permissions";
+import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
+import { PERMISSIONS } from "@/constants/permission-keys";
 import { reportService, type ReportAgentPerformance, type ReportQuery } from "@/services/report.service";
 import type { WorkspaceResponse } from "@/services/workspace.service";
 import { getActiveTenantTimezone } from "@/utils/timezone";
@@ -35,6 +38,12 @@ function periods(days: number, timezone: string): { current: ReportQuery; previo
 
 export function ProfilePerformanceSection({ workspaces }: { workspaces: WorkspaceResponse[] | null }) {
   const tenantId = useActiveWorkspace();
+  const { can } = usePermissions();
+  const plan = useSubscriptionEntitlements();
+  const canAccessReports = can(PERMISSIONS.reports.access);
+  const planIncludesReports = !plan.loading && plan.hasFeature("REPORTING");
+  const canFetchPerformance = canAccessReports && planIncludesReports;
+
   const timezone = getActiveTenantTimezone();
   const [days, setDays] = useState(7);
   const [result, setResult] = useState<PerformanceResult | null>(null);
@@ -44,7 +53,7 @@ export function ProfilePerformanceSection({ workspaces }: { workspaces: Workspac
   const key = tenantId ? `${tenantId}|${days}|${timezone}` : null;
 
   useEffect(() => {
-    if (!key) return;
+    if (!key || !canFetchPerformance) return;
     let cancelled = false;
     Promise.all([reportService.getMyPerformance(range.current), reportService.getMyPerformance(range.previous)])
       .then(([current, previous]) => {
@@ -56,7 +65,11 @@ export function ProfilePerformanceSection({ workspaces }: { workspaces: Workspac
     return () => {
       cancelled = true;
     };
-  }, [key, range]);
+  }, [key, range, canFetchPerformance]);
+
+  if (!canAccessReports || (!plan.loading && !planIncludesReports)) {
+    return null;
+  }
 
   const loaded = result && result.key === key ? result : null;
   const current = loaded?.current;

@@ -22,7 +22,12 @@ public final class PermissionDependencies {
     static final Map<String, String> CHILD_TO_PARENT = Map.of(
             "inbox:create_macros", "inbox:manage_shared_macros",
             "inbox:edit_macros", "inbox:manage_shared_macros",
-            "inbox:delete_macros", "inbox:manage_shared_macros");
+            "inbox:delete_macros", "inbox:manage_shared_macros",
+            "automation:manage_agent", "automation:view_settings",
+            "automation:release_agent", "automation:view_settings",
+            "automation:view_quality", "automation:view_settings",
+            "outbound:send_emails", "outbound:bulk_message",
+            "reports:export_csv", "reports:access");
 
     private static final Set<String> MODULES = CHILD_TO_PARENT.keySet().stream()
             .map(key -> key.substring(0, key.indexOf(':')))

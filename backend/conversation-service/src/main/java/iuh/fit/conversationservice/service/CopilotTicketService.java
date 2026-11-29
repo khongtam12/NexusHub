@@ -51,16 +51,20 @@ public class CopilotTicketService {
 
     public Optional<AssignedTickets> getMyAssignedTickets(String tenantId, String userId) {
         var member = members.resolveActive(tenantId, userId).orElse(null);
-        if (member == null || !member.allows("inbox", "inbox:view_assigned_to_me")) {
+        if (member == null) {
             return Optional.empty();
         }
         var permissions = member.permissions();
-        var scope = permissions.path("conversation_access").path("access").asText("");
+        var inboxAccess = permissions.path("inbox").path("access").asText("");
+        if ("NONE".equalsIgnoreCase(inboxAccess) || "OFF".equalsIgnoreCase(inboxAccess)) {
+            return Optional.empty();
+        }
+        var scope = iuh.fit.conversationservice.service.access.ConversationVisibility.scope(member);
         if (!ALLOWED_COPILOT_ACCESS.contains(permissions.path("copilot").path("access").asText(""))
                 || !ALLOWED_MY_LIST_SCOPES.contains(scope)) {
             return Optional.empty();
         }
-        return Optional.of(queryRepository.findMyAssignedTickets(tenantId, member.memberId(), userId, scope));
+        return Optional.of(queryRepository.findMyAssignedTickets(tenantId, member.memberId(), userId));
     }
 
     public DetailsOutcome getConversationTicketDetails(String tenantId, String userId, String conversationId) {
@@ -72,7 +76,7 @@ public class CopilotTicketService {
         if (!ALLOWED_COPILOT_ACCESS.contains(permissions.path("copilot").path("access").asText(""))) {
             return DetailsOutcome.forbidden();
         }
-        String scope = permissions.path("conversation_access").path("access").asText("");
+        String scope = iuh.fit.conversationservice.service.access.ConversationVisibility.scope(member);
         var lookup = queryRepository.findConversationTicketDetails(
                 tenantId, conversationId, member.memberId(), userId, scope
         );

@@ -1,5 +1,8 @@
 import { create } from "zustand";
-import { knowledgeFolderService, type FolderResponse } from "@/services/knowledge-folder.service";
+import {
+  knowledgeFolderService,
+  type FolderResponse,
+} from "@/services/knowledge-folder.service";
 
 // Bug thật (2026-08-22): 4 nơi dùng folder list (sidebar, create-source-modal,
 // content-metadata-panel, bulk-action-toolbar) trước đây mỗi nơi gọi
@@ -19,28 +22,47 @@ interface KnowledgeFoldersState {
 // "list all" phẳng ở backend (giữ nguyên logic gốc từ use-knowledge-folders.ts).
 async function fetchAllFolders(): Promise<FolderResponse[]> {
   const root = await knowledgeFolderService.listFolders(null);
+  const visited = new Set<string>(root.map((f) => f.id));
   const all: FolderResponse[] = [...root];
   let frontier = root;
   while (frontier.length > 0) {
-    const childrenLists = await Promise.all(frontier.map((f) => knowledgeFolderService.listFolders(f.id)));
-    const next = childrenLists.flat();
+    const childrenLists = await Promise.all(
+      frontier.map((f) => knowledgeFolderService.listFolders(f.id)),
+    );
+    const next: FolderResponse[] = [];
+    for (const child of childrenLists.flat()) {
+      if (!visited.has(child.id)) {
+        visited.add(child.id);
+        next.push(child);
+      }
+    }
     all.push(...next);
     frontier = next;
   }
   return all;
 }
 
-export const useKnowledgeFoldersStore = create<KnowledgeFoldersState>((set) => ({
-  folders: [],
-  isLoading: false,
-  hasLoaded: false,
-  reload: async () => {
-    set({ isLoading: true });
-    try {
-      const folders = await fetchAllFolders();
-      set({ folders, isLoading: false, hasLoaded: true });
-    } catch {
-      set({ isLoading: false, hasLoaded: true });
-    }
-  },
-}));
+let inFlightReload: Promise<void> | null = null;
+
+export const useKnowledgeFoldersStore = create<KnowledgeFoldersState>(
+  (set) => ({
+    folders: [],
+    isLoading: false,
+    hasLoaded: false,
+    reload: async () => {
+      if (inFlightReload) return inFlightReload;
+      set({ isLoading: true });
+      inFlightReload = (async () => {
+        try {
+          const folders = await fetchAllFolders();
+          set({ folders, isLoading: false, hasLoaded: true });
+        } catch {
+          set({ isLoading: false, hasLoaded: true });
+        } finally {
+          inFlightReload = null;
+        }
+      })();
+      return inFlightReload;
+    },
+  }),
+);

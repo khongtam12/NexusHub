@@ -47,7 +47,6 @@ public class AuthorizationFilter implements WebFilter {
             Map.entry("/api/v1/automation", "automation"),
             Map.entry("/api/v1/outbound", "outbound"),
             Map.entry("/api/v1/operator", "operator"),
-            Map.entry("/api/v1/apps", "apps_integrations"),
             Map.entry("/api/v1/data", "data_security"),
             Map.entry("/api/v1/contacts", "data_security"),
             Map.entry("/api/v1/companies", "data_security"),
@@ -621,6 +620,14 @@ public class AuthorizationFilter implements WebFilter {
         }
         if (path.equals("/api/v1/member") || path.startsWith("/api/v1/member/user/")) {
             return null;
+        }
+        if (path.startsWith("/api/v1/knowledge/media/")) {
+            return null;
+        }
+        if (path.startsWith("/api/v1/knowledge/ai/copilot")
+                || path.startsWith("/api/v1/conversations/copilot")
+                || path.contains("/copilot/")) {
+            return "copilot";
         }
 
         for (Map.Entry<String, String> entry : PATH_MODULE_MAP.entrySet()) {

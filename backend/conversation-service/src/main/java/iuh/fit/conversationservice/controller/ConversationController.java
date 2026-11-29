@@ -14,7 +14,6 @@ import iuh.fit.conversationservice.outbound.service.CampaignNameResolver;
 import iuh.fit.conversationservice.service.AgentStatusService;
 import iuh.fit.conversationservice.service.ConversationService;
 import iuh.fit.conversationservice.service.EmailReplyService;
-import iuh.fit.conversationservice.service.InboxAccessService;
 import iuh.fit.conversationservice.service.TicketSummaryService;
 import iuh.fit.conversationservice.service.SlaSummaryService;
 import iuh.fit.conversationservice.exception.AppException;
@@ -25,6 +24,10 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+import iuh.fit.conversationservice.service.access.ConversationVisibility;
+import iuh.fit.conversationservice.model.Conversation;
+import iuh.fit.conversationservice.model.ConversationStatus;
+import org.springframework.data.jpa.domain.Specification;
 
 @RestController
 @RequestMapping("/api/v1/conversations")
@@ -36,19 +39,44 @@ public class ConversationController {
     private final SlaSummaryService slaSummaryService;
     private final TicketSummaryService ticketSummaryService;
     private final CampaignNameResolver campaignNameResolver;
-    private final InboxAccessService inboxAccessService;
+    private final ConversationVisibility visibility;
 
     public ConversationController(ConversationService conversationService, EmailReplyService emailReplyService,
             AgentStatusService agentStatusService, SlaSummaryService slaSummaryService,
             TicketSummaryService ticketSummaryService, CampaignNameResolver campaignNameResolver,
-            InboxAccessService inboxAccessService) {
+            ConversationVisibility visibility) {
         this.conversationService = conversationService;
         this.emailReplyService = emailReplyService;
         this.agentStatusService = agentStatusService;
         this.slaSummaryService = slaSummaryService;
         this.ticketSummaryService = ticketSummaryService;
         this.campaignNameResolver = campaignNameResolver;
-        this.inboxAccessService = inboxAccessService;
+        this.visibility = visibility;
+    }
+
+    private static Specification<Conversation> status(ConversationStatus status) {
+        return (c, q, cb) -> cb.equal(c.get("status"), status);
+    }
+
+    private static Specification<Conversation> active() {
+        return (c, q, cb) -> cb.notEqual(c.get("status"), ConversationStatus.RESOLVED);
+    }
+
+    private static Specification<Conversation> unassigned() {
+        return status(ConversationStatus.PENDING_AGENT).and((c, q, cb) -> cb.isNull(c.get("assignedAgentId")));
+    }
+
+    private static Specification<Conversation> notSpam() {
+        return (c, q, cb) -> cb.or(cb.isNull(c.get("isSpam")), cb.isFalse(c.get("isSpam")));
+    }
+
+    private static Specification<Conversation> escalated() {
+        return active().and(notSpam()).and((c, q, cb) -> cb.isNotNull(c.get("lastHandoffAt")));
+    }
+
+    private ConversationVisibility.Viewer viewerForPath(String tenant, String selectedTenant, String user) {
+        if (!tenant.equals(selectedTenant)) throw new AppException(ErrorCode.TENANT_ACCESS_DENIED);
+        return visibility.viewer(selectedTenant, user);
     }
 
     @PostMapping
@@ -60,13 +88,18 @@ public class ConversationController {
 
     @GetMapping("/{id}")
     public ApiResponse<ConversationDetailResponse> getConversationById(@PathVariable String id,
-            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId) {
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId,
+            @RequestHeader(value = "X-User-Id", required = false) String userId) {
+        // Existing private service clients do not send a staff identity.
+        if (userId != null) visibility.requireVisible(tenantId, userId, id);
         return ApiResponse.success(campaignNameResolver.attach((ConversationDetailResponse) enrich(
                 conversationService.getConversationById(id, tenantId))));
     }
 
     @GetMapping("/{id}/channel-sendability")
-    public ApiResponse<ConversationChannelSendabilityResponse> getChannelSendability(@PathVariable String id) {
+    public ApiResponse<ConversationChannelSendabilityResponse> getChannelSendability(@PathVariable String id,
+            @RequestHeader("X-Tenant-Id") String tenant, @RequestHeader("X-User-Id") String user) {
+        visibility.requireVisible(tenant, user, id);
         return ApiResponse.success(conversationService.getConversationChannelSendability(id));
     }
 
@@ -74,20 +107,23 @@ public class ConversationController {
     public ApiResponse<ConversationPageResponse> getRecentConversations(
             @PathVariable String id,
             @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestHeader("X-User-Id") String user,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "5") int size) {
-        return ApiResponse.success(conversationService.getRecentConversations(id, tenantId, page, size));
+        visibility.requireVisible(tenantId, user, id);
+        return ApiResponse.success(conversationService.scopedRecent(id, visibility.viewer(tenantId, user), page, size));
     }
 
     @GetMapping
     public ApiResponse<?> getAllConversationByAgentID(
-            @RequestParam String agentId,
+            @RequestHeader("X-Tenant-Id") String tenant,
+            @RequestHeader("X-User-Id") String user,
             @RequestParam(required = false) Integer page,
             @RequestParam(defaultValue = "15") int size) {
-        if (page != null) {
-            return ApiResponse.success(enrich(conversationService.getConversationsByAgentIdPaged(agentId, page, size)));
-        }
-        return ApiResponse.success(enrich(conversationService.getAllConversationsByAgentId(agentId)));
+        var viewer = visibility.viewer(tenant, user);
+        var result = conversationService.scopedPage(viewer.visible().and(viewer.assignedToViewer())
+                .and(status(ConversationStatus.AGENT_HANDLED)), page == null ? 0 : page, size);
+        return ApiResponse.success(page == null ? enrich(result.getConversations()) : enrich(result));
     }
 
     @PatchMapping("/{id}/status")
@@ -132,104 +168,130 @@ public class ConversationController {
     public ResponseEntity<InboxSidebarSummaryResponse> getSidebarSummary(
             @PathVariable("memberId") String memberId,
             @RequestParam(required = false) String tenantId,
-            @RequestHeader(value = "X-Tenant-Id", required = false) String headerTenantId,
-            @RequestHeader(value = "X-User-Id", required = false) String userId) {
-        InboxSidebarSummaryResponse summary = conversationService.getSidebarSummary(memberId, tenantId);
+            @RequestHeader("X-Tenant-Id") String headerTenantId,
+            @RequestHeader("X-User-Id") String user) {
+        var viewer = visibility.viewer(headerTenantId, user);
+        var base = viewer.visible();
+        var mine = base.and(viewer.assignedToViewer()).and(status(ConversationStatus.AGENT_HANDLED));
+        InboxSidebarSummaryResponse summary = new InboxSidebarSummaryResponse();
+        conversationService.addScopedSidebarMetadata(summary, viewer);
+        summary.addCount("assignedToMe", Math.toIntExact(conversationService.scopedCount(mine)));
+        summary.addCount("unassigned", Math.toIntExact(conversationService.scopedCount(base.and(unassigned()))));
+        summary.addCount("allConversations", Math.toIntExact(conversationService.scopedCount(base.and(active()))));
+        summary.addCount("needsInput", Math.toIntExact(conversationService.scopedCount(base.and(notSpam())
+                .and(status(ConversationStatus.BOT_HANDLED)))));
         // Đếm theo tenant gateway đã xác thực (header), không tin tenantId trên query.
-        summary.addCount("slaWarning", slaSummaryService.countWarning(headerTenantId != null ? headerTenantId : tenantId));
-        summary.addCount("tickets", ticketSummaryService.countOpen(headerTenantId,
-                headerTenantId == null || userId == null
-                        ? new InboxAccessService.Requester(null, false)
-                        : inboxAccessService.resolve(headerTenantId, userId)));
+        summary.addCount("slaWarning", Math.toIntExact(conversationService.scopedCount(base.and(slaSummaryService.warningScope()))));
+        summary.addCount("tickets", Math.toIntExact(conversationService.scopedCount(
+                base.and(ticketSummaryService.ticketScope(null, null, null)))));
         for (InboxChannelView view : InboxChannelView.values()) {
-            summary.addCount(view.getKey(), conversationService.countAssignedByChannelView(headerTenantId, memberId, view));
+            summary.addCount(view.getKey(), Math.toIntExact(conversationService.scopedCount(
+                    mine.and((c, q, cb) -> c.get("channelType").in(view.getChannelTypes())))));
         }
-        summary.addCount("escalated", conversationService.countEscalated(headerTenantId));
+        summary.addCount("escalated", Math.toIntExact(conversationService.scopedCount(base.and(escalated()))));
         return ResponseEntity.ok(summary);
     }
 
     @GetMapping("/needs-input")
     public ApiResponse<?> getNeedsTeammateInputConversations(
             @RequestHeader("X-Tenant-Id") String headerTenantId,
+            @RequestHeader("X-User-Id") String user,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
-        return ApiResponse.success(enrich(conversationService.getNeedsTeammateInputConversations(headerTenantId, page, size)));
+        return ApiResponse.success(enrich(conversationService.scopedPage(visibility.viewer(headerTenantId, user)
+                .visible().and(status(ConversationStatus.BOT_HANDLED)).and(notSpam()), page, size)));
     }
 
     @GetMapping("/escalated")
     public ApiResponse<?> getEscalatedConversations(
             @RequestHeader("X-Tenant-Id") String headerTenantId,
+            @RequestHeader("X-User-Id") String user,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
-        return ApiResponse.success(enrich(conversationService.getEscalatedConversations(headerTenantId, page, size)));
+        return ApiResponse.success(enrich(conversationService.scopedPage(visibility.viewer(headerTenantId, user)
+                .visible().and(escalated()), page, size)));
     }
 
     @GetMapping("/channel-view/{view}")
     public ApiResponse<?> getChannelViewConversations(
             @PathVariable String view,
             @RequestHeader("X-Tenant-Id") String headerTenantId,
-            @RequestParam String agentId,
+            @RequestHeader("X-User-Id") String user,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
-        return ApiResponse.success(enrich(conversationService.getAssignedConversationsByChannelView(
-                headerTenantId, agentId, InboxChannelView.fromKey(view), page, size)));
+        var viewer = visibility.viewer(headerTenantId, user);
+        var channels = InboxChannelView.fromKey(view).getChannelTypes();
+        return ApiResponse.success(enrich(conversationService.scopedPage(viewer.visible().and(viewer.assignedToViewer())
+                .and(status(ConversationStatus.AGENT_HANDLED)).and((c, q, cb) -> c.get("channelType").in(channels)),
+                page, size)));
     }
 
     @GetMapping("/unassigned")
     public ApiResponse<?> getUnassignedConversations(
-            @RequestParam String tenantId,
-            @RequestParam(required = false) String memberId,
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestHeader("X-User-Id") String user,
             @RequestParam(required = false) Integer page,
             @RequestParam(defaultValue = "15") int size) {
-        if (page != null) {
-            return ApiResponse
-                    .success(enrich(conversationService.getUnassignedConversationsPaged(tenantId, memberId, page, size)));
-        }
-        return ApiResponse.success(enrich(conversationService.getUnassignedConversations(tenantId)));
+        var result = conversationService.scopedPage(visibility.viewer(tenantId, user).visible().and(unassigned()),
+                page == null ? 0 : page, size);
+        return ApiResponse.success(page == null ? enrich(result.getConversations()) : enrich(result));
     }
 
     @GetMapping("/tenant/{tenantId}/unassigned")
     public ApiResponse<?> getUnassignedConversationsByTenant(
             @PathVariable String tenantId,
+            @RequestHeader("X-Tenant-Id") String selectedTenant,
             @RequestHeader("X-User-Id") String userId,
             @RequestParam(required = false) Integer page,
             @RequestParam(defaultValue = "15") int size) {
         int pageNum = page != null ? page : 0;
         return ApiResponse
-                .success(enrich(conversationService.getSecureUnassignedConversationsPaged(tenantId, userId, pageNum, size)));
+                .success(enrich(conversationService.scopedPage(viewerForPath(tenantId, selectedTenant, userId).visible()
+                        .and(unassigned()), pageNum, size)));
     }
 
     @GetMapping("/inbox/{inboxId}")
     public ApiResponse<?> getConversationsByInbox(
             @PathVariable String inboxId,
-            @RequestParam String tenantId,
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestHeader("X-User-Id") String user,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
-        return ApiResponse.success(enrich(conversationService.getConversationsByInbox(tenantId, inboxId, page, size)));
+        return ApiResponse.success(enrich(conversationService.scopedPage(visibility.viewer(tenantId, user)
+                .visible().and((c, q, cb) -> cb.equal(c.get("inbox").get("id"), inboxId)), page, size)));
     }
 
     @GetMapping("/tenant/{tenantId}/resolved")
     public ApiResponse<?> getResolvedConversationsByTenant(
             @PathVariable String tenantId,
+            @RequestHeader("X-Tenant-Id") String selectedTenant,
+            @RequestHeader("X-User-Id") String user,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
-        return ApiResponse.success(conversationService.getConvesationResolved(tenantId, page, size));
+        return ApiResponse.success(conversationService.scopedPage(viewerForPath(tenantId, selectedTenant, user)
+                .visible().and(status(ConversationStatus.RESOLVED)), page, size));
     }
 
     @GetMapping("/tenant/{tenantId}/spam")
     public ApiResponse<?> getIsSpamConversationsByTenant(
             @PathVariable String tenantId,
+            @RequestHeader("X-Tenant-Id") String selectedTenant,
+            @RequestHeader("X-User-Id") String user,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
-        return ApiResponse.success(conversationService.getConvesationIsSpam(tenantId, page, size));
+        return ApiResponse.success(conversationService.scopedPage(viewerForPath(tenantId, selectedTenant, user)
+                .visible().and((c, q, cb) -> cb.isTrue(c.get("isSpam"))), page, size));
     }
 
     @GetMapping("/tenant/{tenantId}/active")
     public ApiResponse<?> getAllConversationsActive(
             @PathVariable String tenantId,
+            @RequestHeader("X-Tenant-Id") String selectedTenant,
+            @RequestHeader("X-User-Id") String user,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
-        return ApiResponse.success(enrich(conversationService.getAllConvesationActive(tenantId, page, size)));
+        return ApiResponse.success(enrich(conversationService.scopedPage(viewerForPath(tenantId, selectedTenant, user)
+                .visible().and(active()), page, size)));
     }
 
     /** View SLA Warning: hội thoại có mục tiêu sắp trễ hoặc đã trễ, hạn sớm nhất trước (gateway: inbox:view_management). */
@@ -237,10 +299,15 @@ public class ConversationController {
     public ApiResponse<?> getSlaWarningConversations(
             @PathVariable String tenantId,
             @RequestHeader("X-Tenant-Id") String headerTenantId,
+            @RequestHeader("X-User-Id") String user,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
         if (!tenantId.equals(headerTenantId)) {
             throw new AppException(ErrorCode.TENANT_ACCESS_DENIED);
+        }
+        if (!"ALL_CONVERSATIONS".equals(ConversationVisibility.scope(visibility.viewer(tenantId, user).member()))) {
+            return ApiResponse.success(enrich(conversationService.scopedPage(
+                    visibility.viewer(tenantId, user).visible().and(slaSummaryService.warningScope()), page, size)));
         }
         return ApiResponse.success(enrich(
                 conversationService.buildConversationPage(slaSummaryService.warningConversationIds(tenantId, page, size))));
@@ -266,11 +333,11 @@ public class ConversationController {
 
     @GetMapping("/mentions")
     public ApiResponse<?> getMentions(
-            @RequestParam String tenantId,
-            @RequestParam String agentId,
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestHeader("X-User-Id") String user,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "15") int size) {
-        return ApiResponse.success(conversationService.getMentions(tenantId, agentId, page, size));
+        return ApiResponse.success(conversationService.getMentions(visibility.viewer(tenantId, user), page, size));
     }
 
     @PutMapping("/mentions/{mentionId}/read")
@@ -281,9 +348,9 @@ public class ConversationController {
 
     @GetMapping("/mentions/unread-count")
     public ApiResponse<Long> getUnreadMentionCount(
-            @RequestParam String tenantId,
-            @RequestParam String agentId) {
-        return ApiResponse.success(conversationService.countUnreadMentions(tenantId, agentId));
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestHeader("X-User-Id") String user) {
+        return ApiResponse.success(conversationService.scopedUnreadMentions(visibility.viewer(tenantId, user)));
     }
 
     @PutMapping("/{id}/mentions/read")

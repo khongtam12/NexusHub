@@ -136,7 +136,12 @@ export function SourcesPage() {
   const rowHref = (kind: SourceGroupKind): string => {
     const meta = GROUP_META[kind];
     if (meta.origin === "external") {
-      return `/dashboard/knowledge/sources/manage?connectorKind=${meta.connectorKind}`;
+      const params = new URLSearchParams();
+      if (meta.connectorKind) params.set("connectorKind", meta.connectorKind);
+      if (activeTab.key === "fin" || activeTab.key === "copilot") {
+        params.set("channel", activeTab.key);
+      }
+      return `/dashboard/knowledge/sources/manage?${params.toString()}`;
     }
     const params = new URLSearchParams({ type: kind });
     if (activeTab.channelParam) params.set(activeTab.channelParam, "true");
@@ -176,21 +181,28 @@ export function SourcesPage() {
   };
 
   return (
-    <div className="p-6">
-      <div className="mb-4 flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-white">Sources</h1>
+    <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-[#1f212e]/60 bg-[#0d0e12]/40 px-8 backdrop-blur-md">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-gradient-to-b from-white/10 to-white/5 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.15)]">
+            <GlobalOutlined className="text-sm text-white" />
+          </span>
+          <h1 className="text-lg font-bold tracking-tight text-white">Sources</h1>
+        </div>
         {canManageSources && (
-          <Button
-            type="text"
-            icon={<SettingOutlined />}
+          <button
+            type="button"
             onClick={() => router.push("/dashboard/knowledge/sources/manage")}
+            className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/10 hover:text-white"
           >
-            Manage sources
-          </Button>
+            <SettingOutlined className="text-xs" />
+            <span>Manage sources</span>
+          </button>
         )}
       </div>
 
-      <Tabs activeKey={activeTab.key} items={tabItems} onChange={goToTab} className="mb-2" />
+      <div className="flex-1 overflow-y-auto p-6">
+        <Tabs activeKey={activeTab.key} items={tabItems} onChange={goToTab} className="mb-2" />
 
       {}
       {activeTab.key === "helpcenter" && (
@@ -233,7 +245,7 @@ export function SourcesPage() {
         <Skeleton active paragraph={{ rows: 5 }} title={false} />
       ) : (
         <div className="flex flex-col gap-2">
-          {GROUP_ORDER.map((kind) => {
+          {(activeTab.key === "helpcenter" ? (["PUBLIC_ARTICLE"] as SourceGroupKind[]) : GROUP_ORDER).map((kind) => {
             const group = groups[kind];
             const meta = GROUP_META[kind];
             const canShowCta = meta.origin === "manual" ? canAddContent : canManageSources;
@@ -281,6 +293,7 @@ export function SourcesPage() {
           }}
         />
       )}
+      </div>
     </div>
   );
 }

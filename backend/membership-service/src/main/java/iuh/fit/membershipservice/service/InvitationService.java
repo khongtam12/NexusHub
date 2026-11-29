@@ -4,7 +4,9 @@ import iuh.fit.membershipservice.client.ConversationClient;
 import iuh.fit.membershipservice.client.IdentityClient;
 import iuh.fit.membershipservice.dto.event.TenantInvitationCreatedEvent;
 import iuh.fit.membershipservice.dto.request.AssignMemberInboxesRequest;
+import iuh.fit.membershipservice.dto.request.BulkInvitationRequest;
 import iuh.fit.membershipservice.dto.request.InvitationRequest;
+import iuh.fit.membershipservice.dto.response.BulkInvitationResponse;
 import iuh.fit.membershipservice.dto.response.TenantInvitationResponse;
 import iuh.fit.membershipservice.dto.response.UserResponse;
 import iuh.fit.membershipservice.exception.AppException;
@@ -29,14 +31,23 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.stream.Collectors;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class InvitationService {
+    private static final Pattern SIMPLE_EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+
     @Value("${frontend.invite-url:http://localhost:3000/accept-invite}")
     private String inviteUrl;
     private final InvitationRepository invitationRepository;
@@ -69,7 +80,99 @@ public class InvitationService {
         }
     }
 
-    private void sendSingleInvitation(InvitationRequest rq, String email) throws NoSuchAlgorithmException {
+    public BulkInvitationResponse bulkSendInvitations(BulkInvitationRequest req, String callerId)
+            throws NoSuchAlgorithmException {
+        if (req == null || req.getTenantId() == null || req.getTenantId().isBlank()) {
+            throw new AppException(ErrorCode.INVALID_KEY);
+        }
+        String tenantId = req.getTenantId();
+        TenantMember caller = memberAccessService.requireTeamManager(tenantId, callerId);
+        planAgentLimitService.assertCanAddAgent(tenantId);
+
+        List<BulkInvitationRequest.BulkInvitationItem> items = req.getItems() != null ? req.getItems() : List.of();
+        List<String> skippedDuplicates = new ArrayList<>();
+        List<BulkInvitationResponse.RowError> errors = new ArrayList<>();
+        List<BulkInvitationResponse.SentInvite> sentInvites = new ArrayList<>();
+
+        Set<String> existingEmails = collectExistingMemberAndPendingEmails(tenantId);
+        Set<String> seenInBatch = new HashSet<>();
+
+        for (int idx = 0; idx < items.size(); idx++) {
+            int rowNum = idx + 1;
+            BulkInvitationRequest.BulkInvitationItem item = items.get(idx);
+            String rawEmail = item != null && item.getEmail() != null ? item.getEmail().trim() : "";
+            String normalizedEmail = rawEmail.toLowerCase(Locale.ROOT);
+
+            if (normalizedEmail.isBlank() || !SIMPLE_EMAIL_PATTERN.matcher(normalizedEmail).matches()) {
+                errors.add(new BulkInvitationResponse.RowError(rowNum, rawEmail, "Invalid email address"));
+                continue;
+            }
+            if (!seenInBatch.add(normalizedEmail) || existingEmails.contains(normalizedEmail)) {
+                skippedDuplicates.add(rawEmail);
+                continue;
+            }
+
+            MembershipRole role = item.getRole() != null ? item.getRole() : MembershipRole.AGENT;
+            try {
+                memberAccessService.requireAssignableRole(caller, role);
+            } catch (AppException ex) {
+                errors.add(new BulkInvitationResponse.RowError(rowNum, rawEmail, ex.getErrorCode().getMessage()));
+                continue;
+            }
+
+            InvitationRequest singleReq = new InvitationRequest();
+            singleReq.setTenantId(tenantId);
+            singleReq.setEmail(rawEmail);
+            singleReq.setInvitedBy(callerId);
+            singleReq.setRole(role);
+            singleReq.setCustomRoleId(item.getCustomRoleId());
+            singleReq.setSeatType(item.getSeatType() != null ? item.getSeatType() : SeatType.FULL_SEAT);
+            singleReq.setPrimaryInbox(item.getPrimaryInbox());
+            singleReq.setNameInvited(item.getName());
+
+            try {
+                String link = sendSingleInvitation(singleReq, rawEmail);
+                existingEmails.add(normalizedEmail);
+                sentInvites.add(new BulkInvitationResponse.SentInvite(rawEmail, link));
+            } catch (AppException ex) {
+                errors.add(new BulkInvitationResponse.RowError(rowNum, rawEmail, ex.getErrorCode().getMessage()));
+            }
+        }
+
+        return BulkInvitationResponse.builder()
+                .sentCount(sentInvites.size())
+                .skippedDuplicates(skippedDuplicates)
+                .errors(errors)
+                .sentInvites(sentInvites)
+                .build();
+    }
+
+    private Set<String> collectExistingMemberAndPendingEmails(String tenantId) {
+        Set<String> emails = new HashSet<>();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+
+        for (TenantInvitation inv : invitationRepository.findByTenantIdAndStatus(tenantId,
+                TenantInvitationStatus.PENDING)) {
+            if (inv.getEmail() != null && (inv.getExpiresAt() == null || inv.getExpiresAt().isAfter(now))) {
+                emails.add(inv.getEmail().trim().toLowerCase(Locale.ROOT));
+            }
+        }
+        for (TenantMember member : memberRepository.findByTenantId(tenantId)) {
+            if (member.getUserId() == null)
+                continue;
+            try {
+                UserResponse user = identityClient.findUserById(member.getUserId());
+                if (user != null && user.getEmail() != null && !user.getEmail().isBlank()) {
+                    emails.add(user.getEmail().trim().toLowerCase(Locale.ROOT));
+                }
+            } catch (Exception e) {
+                log.warn("Could not look up email for userId={}: {}", member.getUserId(), e.getMessage());
+            }
+        }
+        return emails;
+    }
+
+    private String sendSingleInvitation(InvitationRequest rq, String email) throws NoSuchAlgorithmException {
         TenantInvitation invitation = new TenantInvitation();
         invitation.setTenantId(rq.getTenantId());
         invitation.setEmail(email);
@@ -110,11 +213,18 @@ public class InvitationService {
         invitationRepository.save(invitation);
         log.info("Saved invitation to DB successfully for email={}, tokenHash={}", email, tokenHash);
 
+        String link = (inviteUrl != null ? inviteUrl : "http://localhost:3000/accept-invite")
+                + "?token=" + token + "&email="
+                + java.net.URLEncoder.encode(invitation.getEmail(), StandardCharsets.UTF_8);
+
         try {
             TenantInvitationCreatedEvent event = TenantInvitationCreatedEvent.builder()
                     .tenantId(invitation.getTenantId())
                     .email(invitation.getEmail())
-                    .inviteLink(inviteUrl + "?token=" + token + "&email=" + java.net.URLEncoder.encode(invitation.getEmail(), java.nio.charset.StandardCharsets.UTF_8))
+                    .inviteLink(inviteUrl + "?token=" + token + "&email="
+                            + java.net.URLEncoder.encode(invitation.getEmail(),
+                                    java.nio.charset.StandardCharsets.UTF_8))
+                    .inviteLink(link)
                     .invitedBy(invitation.getInvitedBy())
                     .nameInvited(rq.getNameInvited())
                     .build();
@@ -125,6 +235,7 @@ public class InvitationService {
                     "Could not send RabbitMQ event (RabbitMQ offline or queue missing). Invitation is saved to DB. Exception: {}",
                     e.getMessage());
         }
+        return link;
     }
 
     @Transactional
@@ -144,7 +255,8 @@ public class InvitationService {
                 invitation.getExpiresAt());
 
         if (invitation.getExpiresAt().isBefore(LocalDateTime.now(ZoneOffset.UTC))) {
-            log.warn("Invitation EXPIRED: expiresAt={}, now={}", invitation.getExpiresAt(), LocalDateTime.now(ZoneOffset.UTC));
+            log.warn("Invitation EXPIRED: expiresAt={}, now={}", invitation.getExpiresAt(),
+                    LocalDateTime.now(ZoneOffset.UTC));
             throw new AppException(ErrorCode.INVITATION_EXPIRED);
         }
 
@@ -160,7 +272,8 @@ public class InvitationService {
         }
 
         if (currentUserId != null && !currentUserId.isBlank() && !currentUserId.equals(user.getId())) {
-            log.warn("Security Alert! Logged-in user ID {} does not match invitation user ID {}", currentUserId, user.getId());
+            log.warn("Security Alert! Logged-in user ID {} does not match invitation user ID {}", currentUserId,
+                    user.getId());
             throw new AppException(ErrorCode.UNAUTHORIZED);
         }
 
@@ -199,16 +312,74 @@ public class InvitationService {
     }
 
     public List<TenantInvitationResponse> getPendingInvitationsByTenantId(String tenantId, String callerId) {
+        return getPendingInvitationsByTenantId(tenantId, callerId, null, null);
+    }
+
+    public List<TenantInvitationResponse> getPendingInvitationsByTenantId(
+            String tenantId, String callerId, String query, String state) {
         memberAccessService.requireTeamManager(tenantId, callerId);
 
         List<TenantInvitation> list = invitationRepository.findByTenantIdAndStatus(tenantId,
                 TenantInvitationStatus.PENDING);
 
-        return list.stream().map(m -> tenantInvitationMapper.toTenantInvitationResponse(m)).toList();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        Map<String, String> inviterNames = new HashMap<>();
+
+        String normalizedQuery = query != null ? query.trim().toLowerCase(Locale.ROOT) : "";
+        String normalizedState = state != null ? state.trim().toUpperCase(Locale.ROOT) : "ALL";
+
+        return list.stream()
+                .map(inv -> {
+                    TenantInvitationResponse dto = tenantInvitationMapper.toTenantInvitationResponse(inv);
+                    boolean isExpired = inv.getExpiresAt() != null && inv.getExpiresAt().isBefore(now);
+                    dto.setExpired(isExpired);
+                    dto.setInvitedByName(resolveInviterName(inv.getInvitedBy(), inviterNames));
+                    return dto;
+                })
+                .filter(dto -> {
+                    if ("EXPIRED".equals(normalizedState))
+                        return dto.isExpired();
+                    if ("PENDING".equals(normalizedState) || "ACTIVE".equals(normalizedState))
+                        return !dto.isExpired();
+                    return true;
+                })
+                .filter(dto -> {
+                    if (normalizedQuery.isBlank())
+                        return true;
+                    boolean emailMatch = dto.getEmail() != null
+                            && dto.getEmail().toLowerCase(Locale.ROOT).contains(normalizedQuery);
+                    boolean inviterMatch = dto.getInvitedByName() != null
+                            && dto.getInvitedByName().toLowerCase(Locale.ROOT).contains(normalizedQuery);
+                    return emailMatch || inviterMatch;
+                })
+                .sorted(Comparator.comparing(
+                        TenantInvitationResponse::getExpiresAt,
+                        Comparator.nullsLast(Comparator.reverseOrder())))
+                .toList();
+    }
+
+    private String resolveInviterName(String userId, Map<String, String> cache) {
+        if (userId == null || userId.isBlank())
+            return null;
+        if (cache.containsKey(userId))
+            return cache.get(userId);
+        String resolved = null;
+        try {
+            UserResponse user = identityClient.findUserById(userId);
+            if (user != null) {
+                String full = ((user.getFirstName() != null ? user.getFirstName() : "") + " "
+                        + (user.getLastName() != null ? user.getLastName() : "")).trim();
+                resolved = !full.isBlank() ? full : user.getEmail();
+            }
+        } catch (Exception e) {
+            log.debug("Could not resolve inviter name for userId={}: {}", userId, e.getMessage());
+        }
+        cache.put(userId, resolved);
+        return resolved;
     }
 
     @Transactional
-    public void resendInvitation(String invitationId, String callerId) throws NoSuchAlgorithmException {
+    public String resendInvitation(String invitationId, String callerId) throws NoSuchAlgorithmException {
         TenantInvitation invitation = invitationRepository.findById(invitationId)
                 .orElseThrow(() -> new AppException(ErrorCode.INVITATION_NOT_FOUND));
         memberAccessService.requireTeamManager(invitation.getTenantId(), callerId);
@@ -228,18 +399,26 @@ public class InvitationService {
 
         invitation.setExpiresAt(LocalDateTime.now(ZoneOffset.UTC).plusHours(24));
         invitationRepository.save(invitation);
+
+        String link = (inviteUrl != null ? inviteUrl : "http://localhost:3000/accept-invite")
+                + "?token=" + token + "&email="
+                + java.net.URLEncoder.encode(invitation.getEmail(), StandardCharsets.UTF_8);
+
         try {
             TenantInvitationCreatedEvent event = TenantInvitationCreatedEvent.builder()
                     .tenantId(invitation.getTenantId())
                     .email(invitation.getEmail())
                     .inviteLink(inviteUrl + "?token=" + token)
+                    .inviteLink(link)
                     .invitedBy(invitation.getInvitedBy())
                     .build();
             rabbitTemplate.convertAndSend("tenant.invitation.exchange", "tenant.invitation.routingKey", event);
+            rabbitTemplate.convertAndSend("tenant.invitations", event);
             log.info("Resent invitation email event successfully for email={}", invitation.getEmail());
         } catch (Exception e) {
             log.error("Failed to send RabbitMQ resend invitation event: {}", e.getMessage());
         }
+        return link;
     }
 
     @Transactional

@@ -18,12 +18,13 @@ type PresenceManager interface {
 }
 
 type Client struct {
-	hub      *Hub
-	conn     *websocket.Conn
-	send     chan []byte
-	topics   map[string]struct{}
-	userID   string
-	presence PresenceManager
+	authUserID string
+	hub        *Hub
+	conn       *websocket.Conn
+	send       chan []byte
+	topics     map[string]struct{}
+	userID     string
+	presence   PresenceManager
 
 	sessionID string
 	tenantID  string
@@ -85,7 +86,7 @@ func (c *Client) subscribeAllowed(topic string) bool {
 
 func (c *Client) typingAllowed(topic string) bool {
 	if !c.guest {
-		return c.hub.isSubscribed(c, topic)
+		return c.hub.isSubscribed(c, topic) && c.staffTopicAllowed(topic)
 	}
 	return c.guestTopic != "" && topic == c.guestTopic && c.guestValid != nil && c.guestValid()
 }
@@ -191,6 +192,9 @@ func (c *Client) WritePump() {
 	for {
 		select {
 		case message, ok := <-c.send:
+			if ok && !c.guest && !c.staffEventAllowed(message) {
+				continue
+			}
 			if c.guest && (c.guestValid == nil || !c.guestValid()) {
 				return
 			}

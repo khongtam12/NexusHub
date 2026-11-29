@@ -243,6 +243,61 @@ public class TeamInboxService {
         }
     }
 
+    @Transactional
+    public List<String> syncMemberInboxes(String memberId, String tenantId, List<String> requestedInboxIds) {
+        if (memberId == null || memberId.isBlank() || tenantId == null || tenantId.isBlank()) {
+            return List.of();
+        }
+        Set<String> desiredIds = requestedInboxIds == null
+                ? Set.of()
+                : requestedInboxIds.stream()
+                        .filter(id -> id != null && !id.isBlank())
+                        .collect(Collectors.toCollection(java.util.LinkedHashSet::new));
+
+        Map<String, TeamInbox> validInboxes = new java.util.LinkedHashMap<>();
+        if (!desiredIds.isEmpty()) {
+            for (TeamInbox inbox : teamInboxRepository.findAllById(desiredIds)) {
+                if (tenantId.equals(inbox.getTenantId()) && !inbox.isArchived()) {
+                    validInboxes.put(inbox.getId(), inbox);
+                }
+            }
+        }
+
+        List<TeamInboxMember> existing = teamInboxMemberRepository.findByTenantIdAndMemberId(tenantId, memberId);
+        Set<String> existingInboxIds = new java.util.HashSet<>();
+        boolean hasPrimary = false;
+
+        for (TeamInboxMember membership : existing) {
+            String inboxId = membership.getInbox() != null ? membership.getInbox().getId() : null;
+            if (inboxId == null || !validInboxes.containsKey(inboxId)) {
+                teamInboxMemberRepository.delete(membership);
+            } else {
+                existingInboxIds.add(inboxId);
+                if (membership.isPrimary()) {
+                    hasPrimary = true;
+                }
+            }
+        }
+        teamInboxMemberRepository.flush();
+
+        for (Map.Entry<String, TeamInbox> entry : validInboxes.entrySet()) {
+            if (!existingInboxIds.contains(entry.getKey())) {
+                TeamInboxMember added = TeamInboxMember.builder()
+                        .memberId(memberId)
+                        .inbox(entry.getValue())
+                        .roleInInbox(InboxRole.AGENT)
+                        .roundRobinOrder(0)
+                        .isPrimary(!hasPrimary)
+                        .tenantId(tenantId)
+                        .build();
+                teamInboxMemberRepository.save(added);
+                hasPrimary = true;
+            }
+        }
+
+        return new ArrayList<>(validInboxes.keySet());
+    }
+
     @Transactional(readOnly = true)
     public List<TeamInboxMemberResponse> getMembersByInboxId(String inboxId, String memberId) {
         List<TeamInboxMember> members = teamInboxMemberRepository.findByInboxId(inboxId);
@@ -605,6 +660,28 @@ public class TeamInboxService {
         return list.stream()
                 .map(this::mapToDetailResponse)
                 .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<TeamInboxSummaryResponse> getInboxSummariesByTenantId(
+            String tenantId) {
+        List<TeamInboxRepository.ActiveInboxMemberRow> rows =
+                teamInboxRepository.findActiveInboxMemberRows(tenantId);
+        Map<String, TeamInboxSummaryResponse> byInbox = new java.util.LinkedHashMap<>();
+        for (TeamInboxRepository.ActiveInboxMemberRow row : rows) {
+            TeamInboxSummaryResponse summary = byInbox.computeIfAbsent(
+                    row.getInboxId(),
+                    id -> TeamInboxSummaryResponse.builder()
+                            .id(id)
+                            .name(row.getInboxName())
+                            .archived(row.isArchived())
+                            .members(new ArrayList<>())
+                            .build());
+            if (row.getMemberId() != null && !row.getMemberId().isBlank()) {
+                summary.getMembers().add(new TeamInboxSummaryResponse.MemberRef(row.getMemberId()));
+            }
+        }
+        return new ArrayList<>(byInbox.values());
     }
 
     @Transactional(readOnly = true)

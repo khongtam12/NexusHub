@@ -16,12 +16,15 @@ public class ConversationSlaController {
     private static final String USER_HEADER = "X-User-Id";
 
     private final SlaClockService slaClockService;
+    private final iuh.fit.conversationservice.service.access.ConversationVisibility visibility;
 
     /** data = null nếu hội thoại chưa từng được gắn SLA. */
     @GetMapping
     public ApiResponse<ConversationSlaResponse> get(
             @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String user,
             @PathVariable String conversationId) {
+        visibility.requireVisible(tenantId, user, conversationId);
         return ApiResponse.success(slaClockService.get(tenantId, conversationId));
     }
 

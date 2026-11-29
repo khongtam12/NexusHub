@@ -4,6 +4,7 @@ import iuh.fit.channelservice.dto.request.AssignChannelBrandRequest;
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
 import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
 import iuh.fit.channelservice.dto.request.FacebookOAuthConnectRequest;
+import iuh.fit.channelservice.dto.request.InstagramOAuthStartRequest;
 import iuh.fit.channelservice.dto.request.UpdateChannelRequest;
 import iuh.fit.channelservice.dto.response.ChannelStatusResponse;
 import iuh.fit.channelservice.dto.response.EmailChannelStatusResponse;
@@ -12,6 +13,8 @@ import iuh.fit.channelservice.dto.response.EmailChannelResponse;
 import iuh.fit.channelservice.dto.response.FacebookConnectionResponse;
 import iuh.fit.channelservice.dto.response.FacebookOAuthStartResponse;
 import iuh.fit.channelservice.dto.response.FacebookOAuthPageSelectionResponse;
+import iuh.fit.channelservice.dto.response.InstagramConnectionResponse;
+import iuh.fit.channelservice.dto.response.InstagramOAuthStartResponse;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.dto.response.TelegramBrandSyncResponse;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
@@ -180,6 +183,35 @@ public class ChannelController {
             @RequestHeader(TENANT_HEADER) String tenantId, @PathVariable String id,
             @RequestBody FacebookOAuthConnectRequest request) {
         return ResponseEntity.ok(channelService.reconnectFacebookSelectedPage(id, request, tenantId));
+    }
+
+    @GetMapping("/{id}/instagram/connection")
+    public ResponseEntity<InstagramConnectionResponse> getInstagramConnection(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id) {
+        return ResponseEntity.ok(channelService.getInstagramConnection(id, tenantId));
+    }
+
+    @PostMapping("/{id}/instagram/reconnect")
+    public ResponseEntity<InstagramConnectionResponse> reconnectInstagram(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id) {
+        return ResponseEntity.ok(channelService.reconnectInstagram(id, tenantId));
+    }
+
+    @PostMapping("/instagram/oauth/start")
+    public ResponseEntity<InstagramOAuthStartResponse> startInstagramOAuth(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestBody(required = false) InstagramOAuthStartRequest request) {
+        return ResponseEntity.ok(channelService.startInstagramOAuth(request, tenantId));
+    }
+
+    @PostMapping("/{id}/instagram/oauth/start")
+    public ResponseEntity<InstagramOAuthStartResponse> startInstagramReconnectOAuth(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @PathVariable String id,
+            @RequestBody(required = false) InstagramOAuthStartRequest request) {
+        return ResponseEntity.ok(channelService.startInstagramReconnectOAuth(id, request, tenantId));
     }
 
     @GetMapping("/verify-email")

@@ -121,8 +121,8 @@ export function EditSourceModal({ source, onClose, onUpdated }: EditSourceModalP
           ...initialConfig,
         }}
       >
-        <Form.Item name="name" label="Name" rules={[{ required: true, message: "Enter a name" }]}>
-          <Input />
+        <Form.Item name="name" label="Name" rules={[{ required: true, whitespace: true, message: "Enter a name" }]}>
+          <Input maxLength={150} />
         </Form.Item>
 
         {isWebsite && (
@@ -146,7 +146,7 @@ export function EditSourceModal({ source, onClose, onUpdated }: EditSourceModalP
                     label="Max pages"
                     rules={[{ required: true, type: "number", min: 1, max: MAX_ALLOWED_PAGES }]}
                   >
-                    <InputNumber className="!w-full" min={1} max={MAX_ALLOWED_PAGES} />
+                    <InputNumber className="!w-full" min={1} max={MAX_ALLOWED_PAGES} precision={0} />
                   </Form.Item>
                   {crawlMode === "CRAWL" && (
                     <Form.Item
@@ -154,7 +154,7 @@ export function EditSourceModal({ source, onClose, onUpdated }: EditSourceModalP
                       label="Max depth"
                       rules={[{ required: true, type: "number", min: 0, max: MAX_ALLOWED_DEPTH }]}
                     >
-                      <InputNumber className="!w-full" min={0} max={MAX_ALLOWED_DEPTH} />
+                      <InputNumber className="!w-full" min={0} max={MAX_ALLOWED_DEPTH} precision={0} />
                     </Form.Item>
                   )}
                 </div>
@@ -176,14 +176,14 @@ export function EditSourceModal({ source, onClose, onUpdated }: EditSourceModalP
         {isGithub && (
           <>
             <div className="grid grid-cols-2 gap-3">
-              <Form.Item name="owner" label="Owner" rules={[{ required: true, message: "Enter the repo owner" }]}>
+              <Form.Item name="owner" label="Owner" rules={[{ required: true, whitespace: true, message: "Enter the repo owner" }]}>
                 <Input placeholder="octocat" />
               </Form.Item>
-              <Form.Item name="repo" label="Repository" rules={[{ required: true, message: "Enter the repo name" }]}>
+              <Form.Item name="repo" label="Repository" rules={[{ required: true, whitespace: true, message: "Enter the repo name" }]}>
                 <Input placeholder="hello-world" />
               </Form.Item>
             </div>
-            <Form.Item name="branch" label="Branch" rules={[{ required: true, message: "Enter a branch" }]}>
+            <Form.Item name="branch" label="Branch" rules={[{ required: true, whitespace: true, message: "Enter a branch" }]}>
               <Input placeholder="main" />
             </Form.Item>
 
@@ -206,6 +206,7 @@ export function EditSourceModal({ source, onClose, onUpdated }: EditSourceModalP
                 className="!w-full"
                 min={1}
                 max={MAX_ALLOWED_GITHUB_FILES}
+                precision={0}
                 placeholder={`Up to ${MAX_ALLOWED_GITHUB_FILES}`}
               />
             </Form.Item>

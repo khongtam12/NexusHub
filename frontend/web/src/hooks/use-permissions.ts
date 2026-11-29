@@ -31,11 +31,12 @@ export function usePermissions(userState?: UserPermissionState) {
         ? user.role
         : undefined;
     const userRole = (user?.tenantRole || legacyRole || "MEMBER").toUpperCase();
-    const scope: ConversationAccessScope = user?.conversationAccess || "ALL_CONVERSATIONS";
+    const scope = user?.conversationAccess;
 
-    const permissionSet = useMemo(() => {
+    const { permissionSet, copilotAccess } = useMemo(() => {
         const rawPermissions = user?.permissions || [];
         const resultKeys = new Set<string>();
+        let resolvedCopilotAccess: string | null = null;
 
         rawPermissions.forEach((item: string) => {
             if (!item) return;
@@ -47,6 +48,10 @@ export function usePermissions(userState?: UserPermissionState) {
                         const moduleDetail = detail as PermissionDetail;
                         const access = moduleDetail?.access;
                         const granted = moduleDetail?.granted;
+
+                        if (moduleKey === "copilot" && typeof access === "string") {
+                            resolvedCopilotAccess = access.toUpperCase();
+                        }
 
                         if (access === "ALL" || access === "FULL") {
                             resultKeys.add(`${moduleKey}:*`);
@@ -66,18 +71,34 @@ export function usePermissions(userState?: UserPermissionState) {
             }
         });
 
-        return resultKeys;
+        return { permissionSet: resultKeys, copilotAccess: resolvedCopilotAccess };
     }, [user?.permissions]);
 
     const isSuperAdmin = userRole === "OWNER" || userRole === "SYS_OWNER" || userRole === "SYS_ADMIN";
+    const copilotEnabled = isSuperAdmin || (copilotAccess !== "OFF" && copilotAccess !== "NONE");
+
+    const PREFIX_TO_MODULE: Record<string, string> = {
+        data: "data_security",
+    };
 
     const hasModuleWildcard = (permissionKey: string): boolean => {
-        const [moduleKey] = permissionKey.split(":");
-        if (!moduleKey) return false;
-        return permissionSet.has(`${moduleKey}:*`);
+        const [prefix] = permissionKey.split(":");
+        if (!prefix) return false;
+        const moduleKey = PREFIX_TO_MODULE[prefix] ?? prefix;
+        return permissionSet.has(`${prefix}:*`) || permissionSet.has(`${moduleKey}:*`);
     };
 
     const hasPermission = (permissionKey: string): boolean => {
+        if (permissionKey === "inbox:view_all_conversations") {
+            return scope === "ALL_CONVERSATIONS";
+        }
+        if (permissionKey === "inbox:view_mentions") {
+            return isSuperAdmin ||
+                scope === "ALL_CONVERSATIONS" ||
+                scope === "ASSIGNED_TO_THEIR_TEAMS_ONLY" ||
+                scope === "ASSIGNED_TO_THEM_ONLY" ||
+                scope === "MENTIONS_OR_URL_ONLY";
+        }
         if (isSuperAdmin) return true;
 
         if (permissionKey === "inbox:view_team_inboxes") {
@@ -85,8 +106,9 @@ export function usePermissions(userState?: UserPermissionState) {
                 (scope === "ALL_CONVERSATIONS" || scope === "ASSIGNED_TO_THEIR_TEAMS_ONLY");
         }
         if (permissionKey === "inbox:view_assigned_to_me") {
-            return (permissionSet.has("inbox:view_assigned_to_me") || hasModuleWildcard(permissionKey)) &&
-                scope !== "MENTIONS_OR_URL_ONLY";
+            return scope === "ALL_CONVERSATIONS" ||
+                scope === "ASSIGNED_TO_THEIR_TEAMS_ONLY" ||
+                scope === "ASSIGNED_TO_THEM_ONLY";
         }
         return permissionSet.has(permissionKey) || hasModuleWildcard(permissionKey);
     };
@@ -106,6 +128,7 @@ export function usePermissions(userState?: UserPermissionState) {
         canAny,
         canAccessRoute,
         isSuperAdmin,
+        copilotEnabled,
         userRole,
         permissionSet,
         isLoading: authLoading || !initialized,

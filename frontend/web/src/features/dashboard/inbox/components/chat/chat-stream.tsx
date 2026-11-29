@@ -1,6 +1,7 @@
 "use client";
 
 import { RefObject, useMemo } from "react";
+import { InstagramBrandIcon, TelegramBrandIcon } from "@/components/icons/channel-brand-icons";
 import { Message } from "@/services/message.service";
 import { ConversationDetailItem } from "@/services/conversation.service";
 import { ChatHeader } from "./ChatHeader";
@@ -14,6 +15,8 @@ import { useMacroValues } from "@/features/dashboard/macros/hooks/use-macro-valu
 import { useMacroLookups } from "@/features/dashboard/macros/hooks/use-macro-lookups";
 import { useMacroRunner } from "@/features/dashboard/macros/hooks/use-macro-runner";
 import type { EmailReplyTarget } from "../../utils/email-reply-target";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 
 interface ChatStreamProps {
   onStatusChanged: (id: string, status: string) => void;
@@ -81,6 +84,18 @@ function resolveChannelBadge(normalizedChannel: string) {
       icon: "☎️",
       label: "Phone/SMS",
       style: "bg-rose-500/15 text-rose-400 border-rose-500/20",
+    };
+  if (normalizedChannel.includes("instagram"))
+    return {
+      icon: <InstagramBrandIcon className="h-3.5 w-3.5 shrink-0" />,
+      label: "Instagram",
+      style: "bg-pink-500/15 text-pink-400 border-pink-500/20",
+    };
+  if (normalizedChannel.includes("telegram"))
+    return {
+      icon: <TelegramBrandIcon className="h-3.5 w-3.5 shrink-0" />,
+      label: "Telegram",
+      style: "bg-sky-500/15 text-sky-400 border-sky-500/20",
     };
   if (normalizedChannel.includes("zalo"))
     return {
@@ -248,6 +263,9 @@ export function ChatStream({
     .map((id) => composer.mentionableAgents.find((a) => a.id === id))
     .filter(Boolean);
 
+  const { can } = usePermissions();
+  const canReplyConversations = can(PERMISSIONS.inbox.replyConversations);
+
   // ── Trạng thái chưa chọn conversation ──────────────────────────────────────
 
   if (!selectedConvId) {
@@ -315,10 +333,10 @@ export function ChatStream({
         formatTimestamp={formatTimestamp}
         highlightedMessageId={highlightedMessageId}
         currentUserId={currentUserId}
-        onToggleReaction={onToggleReaction}
+        onToggleReaction={canReplyConversations ? onToggleReaction : undefined}
         // onReplyMessage={onReplyMessage}
         onSelectQuotedMessage={onSelectQuotedMessage}
-        onReplyMessage={handleReplyMessage}
+        onReplyMessage={canReplyConversations ? handleReplyMessage : undefined}
       />
 
       {selectedConversation?.status === "RESOLVED" ? (

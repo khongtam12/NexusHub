@@ -5,8 +5,10 @@ import iuh.fit.channelservice.dto.facebook.OAuthState;
 import iuh.fit.channelservice.dto.request.CreateChannelRequest;
 import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
 import iuh.fit.channelservice.dto.request.FacebookOAuthConnectRequest;
+import iuh.fit.channelservice.dto.request.InstagramOAuthStartRequest;
 import iuh.fit.channelservice.dto.request.UpdateChannelRequest;
 import iuh.fit.channelservice.dto.facebook.FacebookPageAccount;
+import iuh.fit.channelservice.dto.instagram.InstagramAccountProfile;
 import iuh.fit.channelservice.dto.response.ChannelStatusResponse;
 import iuh.fit.channelservice.dto.response.EmailChannelStatusResponse;
 import iuh.fit.channelservice.dto.response.EmailChannelVerificationResponse;
@@ -14,6 +16,8 @@ import iuh.fit.channelservice.dto.response.EmailChannelResponse;
 import iuh.fit.channelservice.dto.response.FacebookConnectionResponse;
 import iuh.fit.channelservice.dto.response.FacebookOAuthStartResponse;
 import iuh.fit.channelservice.dto.response.FacebookOAuthPageSelectionResponse;
+import iuh.fit.channelservice.dto.response.InstagramConnectionResponse;
+import iuh.fit.channelservice.dto.response.InstagramOAuthStartResponse;
 import iuh.fit.channelservice.dto.facebook.FacebookOAuthPendingSelection;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
@@ -56,6 +60,7 @@ public class ChannelService {
     private final ConversationClient conversationClient;
     private final TelegramService telegramService;
     private final FacebookService facebookService;
+    private final InstagramService instagramService;
     private final ChannelConfigPolicies configPolicies;
     private final ChannelLifecycleHandlers lifecycleHandlers;
     private final PlanEntitlementGuard planEntitlementGuard;
@@ -576,6 +581,129 @@ public class ChannelService {
         TenantChannel channel = requireOwnedChannel(id, callerTenantId);
         if (channel.getChannelType() != ChannelType.FB_MESSENGER) {
             throw new IllegalArgumentException("Channel " + id + " is not a Facebook Messenger channel.");
+        }
+        return channel;
+    }
+
+    public InstagramConnectionResponse getInstagramConnection(String id, String callerTenantId) {
+        return instagramService.describeConnection(requireInstagramChannelOwnedBy(id, callerTenantId));
+    }
+
+    public InstagramConnectionResponse reconnectInstagram(String id, String callerTenantId) {
+        TenantChannel channel = requireInstagramChannelOwnedBy(id, callerTenantId);
+        boolean subscribed = instagramService.registerAccountSubscription(channel);
+        Map<String, Object> config = new HashMap<>(channel.getConfig() != null ? channel.getConfig() : Map.of());
+        config.put(InstagramService.CONFIG_WEBHOOK_SUBSCRIBED, subscribed);
+        channel.setConfig(config);
+        TenantChannel saved = tenantChannelRepository.save(channel);
+        return instagramService.describeConnection(saved);
+    }
+
+    public InstagramOAuthStartResponse startInstagramOAuth(InstagramOAuthStartRequest request, String callerTenantId) {
+        return instagramService.startOAuth(requireCallerTenant(callerTenantId), request);
+    }
+
+    public InstagramOAuthStartResponse startInstagramReconnectOAuth(String id, InstagramOAuthStartRequest request,
+            String callerTenantId) {
+        TenantChannel channel = requireInstagramChannelOwnedBy(id, callerTenantId);
+        InstagramOAuthStartRequest reconnectRequest = InstagramOAuthStartRequest.builder()
+                .targetInboxId(readString(channel.getConfig(), "targetInboxId"))
+                .popupOrigin(request != null ? request.getPopupOrigin() : null)
+                .channelId(channel.getId())
+                .build();
+        return instagramService.startOAuth(requireCallerTenant(callerTenantId), reconnectRequest);
+    }
+
+    @Transactional
+    public ChannelResponse completeInstagramOAuth(String code, String state) {
+        OAuthState oauthState = instagramService.verifyOAuthState(state);
+        InstagramService.CompletedOAuthAccount completed = instagramService.exchangeCodeForAccount(code, oauthState);
+        InstagramAccountProfile profile = completed.profile();
+        String igUserId = profile.effectiveAccountId();
+        String displayName = firstNonBlank(
+                profile.getUsername() != null ? "@" + profile.getUsername() : profile.getName(),
+                "Instagram Account");
+
+        // Reconnect existing channel if channelId was passed in OAuth state
+        if (oauthState.getChannelId() != null && !oauthState.getChannelId().isBlank()) {
+            TenantChannel existing = requireInstagramChannelOwnedBy(oauthState.getChannelId(), oauthState.getTenantId());
+            String connectedIgUserId = readString(existing.getConfig(), InstagramService.CONFIG_IG_USER_ID);
+            if (connectedIgUserId != null && !connectedIgUserId.equals(igUserId)) {
+                throw new IllegalArgumentException("Reconnect must use the Instagram account already connected to this channel.");
+            }
+            Map<String, Object> config = new HashMap<>(existing.getConfig() != null ? existing.getConfig() : Map.of());
+            config.put(InstagramService.CONFIG_ACCESS_TOKEN, completed.longLivedAccessToken());
+            config.put(InstagramService.CONFIG_IG_USER_ID, igUserId);
+            if (profile.getId() != null) config.put(InstagramService.CONFIG_IG_APP_SCOPED_ID, profile.getId());
+            if (profile.getUsername() != null) config.put(InstagramService.CONFIG_USERNAME, profile.getUsername());
+            if (profile.avatarUrl() != null) config.put(InstagramService.CONFIG_PROFILE_PIC, profile.avatarUrl());
+            config.put(InstagramService.CONFIG_APP_SECRET, instagramService.serverAppSecret());
+            config.put(InstagramService.CONFIG_TOKEN_EXPIRES_AT, completed.tokenExpiresAtEpochSeconds());
+            config.put(InstagramService.CONFIG_TOKEN_STATUS, InstagramService.TOKEN_STATUS_ACTIVE);
+            existing.setDisplayName(displayName);
+            existing.setConfig(config);
+            existing.setActive(true);
+            TenantChannel saved = tenantChannelRepository.save(existing);
+            boolean subscribed = instagramService.registerAccountSubscription(saved);
+            config.put(InstagramService.CONFIG_WEBHOOK_SUBSCRIBED, subscribed);
+            saved.setConfig(config);
+            saved = tenantChannelRepository.save(saved);
+            log.info("[channel-service] Reconnected Instagram channelId={} igUserId={} username={}",
+                    saved.getId(), igUserId, profile.getUsername());
+            return channelMapper.toChannelResponse(saved);
+        }
+
+        // Check if this Instagram account is already connected in the same tenant -> update in place
+        List<TenantChannel> existingMatches = tenantChannelRepository.findAllInstagramByIgUserId(igUserId);
+        if (!existingMatches.isEmpty()) {
+            TenantChannel existing = existingMatches.get(0);
+            if (!oauthState.getTenantId().equals(existing.getTenantId())) {
+                throw new IllegalArgumentException("This Instagram account is already connected to another workspace.");
+            }
+            Map<String, Object> config = new HashMap<>(existing.getConfig() != null ? existing.getConfig() : Map.of());
+            config.put(InstagramService.CONFIG_ACCESS_TOKEN, completed.longLivedAccessToken());
+            if (profile.getUsername() != null) config.put(InstagramService.CONFIG_USERNAME, profile.getUsername());
+            if (profile.avatarUrl() != null) config.put(InstagramService.CONFIG_PROFILE_PIC, profile.avatarUrl());
+            config.put(InstagramService.CONFIG_TOKEN_EXPIRES_AT, completed.tokenExpiresAtEpochSeconds());
+            config.put(InstagramService.CONFIG_TOKEN_STATUS, InstagramService.TOKEN_STATUS_ACTIVE);
+            existing.setDisplayName(displayName);
+            existing.setConfig(config);
+            existing.setActive(true);
+            TenantChannel saved = tenantChannelRepository.save(existing);
+            boolean subscribed = instagramService.registerAccountSubscription(saved);
+            config.put(InstagramService.CONFIG_WEBHOOK_SUBSCRIBED, subscribed);
+            saved.setConfig(config);
+            saved = tenantChannelRepository.save(saved);
+            return channelMapper.toChannelResponse(saved);
+        }
+
+        Map<String, Object> config = new HashMap<>();
+        config.put(InstagramService.CONFIG_ACCESS_TOKEN, completed.longLivedAccessToken());
+        config.put(InstagramService.CONFIG_IG_USER_ID, igUserId);
+        if (profile.getId() != null) config.put(InstagramService.CONFIG_IG_APP_SCOPED_ID, profile.getId());
+        if (profile.getUsername() != null) config.put(InstagramService.CONFIG_USERNAME, profile.getUsername());
+        if (profile.avatarUrl() != null) config.put(InstagramService.CONFIG_PROFILE_PIC, profile.avatarUrl());
+        config.put(InstagramService.CONFIG_APP_SECRET, instagramService.serverAppSecret());
+        config.put(InstagramService.CONFIG_TOKEN_EXPIRES_AT, completed.tokenExpiresAtEpochSeconds());
+        config.put(InstagramService.CONFIG_TOKEN_STATUS, InstagramService.TOKEN_STATUS_ACTIVE);
+        if (oauthState.getTargetInboxId() != null && !oauthState.getTargetInboxId().isBlank()) {
+            config.put("targetInboxId", oauthState.getTargetInboxId());
+        }
+
+        CreateChannelRequest createRequest = CreateChannelRequest.builder()
+                .tenantId(oauthState.getTenantId())
+                .channelType(ChannelType.INSTAGRAM)
+                .displayName(displayName)
+                .targetInboxId(oauthState.getTargetInboxId())
+                .config(config)
+                .build();
+        return createChannel(createRequest, oauthState.getTenantId());
+    }
+
+    private TenantChannel requireInstagramChannelOwnedBy(String id, String callerTenantId) {
+        TenantChannel channel = requireOwnedChannel(id, callerTenantId);
+        if (channel.getChannelType() != ChannelType.INSTAGRAM) {
+            throw new IllegalArgumentException("Channel " + id + " is not an Instagram channel.");
         }
         return channel;
     }

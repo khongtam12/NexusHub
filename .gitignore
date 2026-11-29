@@ -71,6 +71,9 @@ scripts/run_overnight_test.bat
 playwright-report/
 test-results/
 .pytest_cache/
+.pytest-tmp/
 __pycache__/
 *.trace.zip
 
+# Local docs & report files
+docs/

@@ -138,11 +138,31 @@ export function useInboxRealtime({
           (hasAttachments
             ? attachments.some(
               (a) =>
-                a.mime_type.startsWith("image/") ||
-                /\.(png|jpg|jpeg|gif|webp)$/i.test(a.file_name || a.file_url || "")
+                a.attachment_kind?.toLowerCase() === "sticker" ||
+                a.file_name?.toLowerCase().includes("sticker")
             )
-              ? "[Image]"
-              : "[Attachment]"
+              ? "[Sticker]"
+              : attachments.some(
+                (a) =>
+                  a.attachment_kind?.toLowerCase() === "audio" ||
+                  a.mime_type?.startsWith("audio/") ||
+                  /\.(mp3|m4a|ogg|wav)$/i.test(a.file_name || a.file_url || "")
+              )
+                ? "[Audio]"
+                : attachments.some(
+                  (a) =>
+                    a.attachment_kind?.toLowerCase() === "video" ||
+                    a.mime_type?.startsWith("video/") ||
+                    /\.(mp4|webm|mov)$/i.test(a.file_name || a.file_url || "")
+                )
+                  ? "[Video]"
+                  : attachments.some(
+                    (a) =>
+                      a.mime_type?.startsWith("image/") ||
+                      /\.(png|jpg|jpeg|gif|webp)$/i.test(a.file_name || a.file_url || "")
+                  )
+                    ? "[Image]"
+                    : "[Attachment]"
             : "");
         const conversationPreview =
           isEmailMessage && subject

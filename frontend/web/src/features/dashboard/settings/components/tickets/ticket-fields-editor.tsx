@@ -103,6 +103,9 @@ export function TicketFieldsEditor() {
                           { type: "array", max: TICKET_LIMITS.options, message: `Maximum ${TICKET_LIMITS.options} options` },
                           {
                             validator: async (_, options: string[] | undefined) => {
+                              if (options?.some((o) => o.trim().length === 0)) {
+                                throw new Error("Options cannot be blank or whitespace only");
+                              }
                               if (options?.some((o) => o.trim().length > TICKET_LIMITS.optionLength)) {
                                 throw new Error(`Each option max ${TICKET_LIMITS.optionLength} characters`);
                               }

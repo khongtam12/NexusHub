@@ -30,6 +30,14 @@ public class CustomRoleController {
         return ResponseEntity.ok(customRoleService.createCustomRole(tenantId, callerId, request));
     }
 
+    @PutMapping("/{roleId}")
+    public ResponseEntity<CustomRoleResponse> updateCustomRole(
+            @PathVariable String roleId,
+            @RequestHeader(value = "X-User-Id", required = false) String callerId,
+            @Valid @RequestBody CreateCustomRoleRequest request) {
+        return ResponseEntity.ok(customRoleService.updateCustomRole(roleId, callerId, request));
+    }
+
     @DeleteMapping("/{roleId}")
     public ResponseEntity<String> deleteCustomRole(
             @PathVariable String roleId,

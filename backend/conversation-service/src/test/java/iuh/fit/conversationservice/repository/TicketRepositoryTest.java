@@ -232,7 +232,7 @@ class TicketRepositoryTest {
                 assertThat(list.totalCount()).isEqualTo(6);
                 assertThat(list.items()).extracting(it -> it.number()).containsExactly(6L, 5L, 4L, 3L, 2L);
                 scope.put("access", "ASSIGNED_TO_THEIR_TEAMS_ONLY");
-                assertThat(endpoint.mine("tenant", "user-b").getBody().totalCount()).isZero();
+                assertThat(endpoint.mine("tenant", "user-b").getBody().totalCount()).isEqualTo(6);
                 scope.put("access", "MENTIONS_OR_URL_ONLY");
                 assertThat(endpoint.mine("tenant", "user-b").getStatusCode().value()).isEqualTo(403);
                 scope.put("access", "ALL_CONVERSATIONS");

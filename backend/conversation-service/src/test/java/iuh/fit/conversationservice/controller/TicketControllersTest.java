@@ -1,22 +1,32 @@
 package iuh.fit.conversationservice.controller;
 
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import iuh.fit.conversationservice.dto.response.ConversationPageResponse;
 import iuh.fit.conversationservice.dto.response.TicketResponse;
 import iuh.fit.conversationservice.dto.response.TicketTypeResponse;
 import iuh.fit.conversationservice.exception.AppException;
 import iuh.fit.conversationservice.exception.ErrorCode;
 import iuh.fit.conversationservice.model.TicketPriority;
 import iuh.fit.conversationservice.model.TicketStatus;
+import iuh.fit.conversationservice.service.InboxAccessService;
 import iuh.fit.conversationservice.service.TicketService;
 import iuh.fit.conversationservice.service.TicketTypeService;
+import iuh.fit.conversationservice.service.access.ConversationVisibility;
+import iuh.fit.conversationservice.service.access.MemberPermissions;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.ArrayList;
 import java.util.List;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -42,21 +52,29 @@ class TicketControllersTest {
     @MockitoBean
     private iuh.fit.conversationservice.service.ConversationService conversationService;
     @MockitoBean
-    private iuh.fit.conversationservice.service.InboxAccessService inboxAccessService;
+    private ConversationVisibility visibility;
 
-    private final iuh.fit.conversationservice.service.InboxAccessService.Requester requester =
-            new iuh.fit.conversationservice.service.InboxAccessService.Requester("m-1", false);
+    private ConversationVisibility.Viewer viewerWithScope(String scope) {
+        var permissions = JsonNodeFactory.instance.objectNode();
+        permissions.putObject("conversation_access").put("access", scope);
+        return new ConversationVisibility.Viewer("t-1", "u-1", new MemberPermissions("m-1", "AGENT", permissions));
+    }
 
-    @Test
-    void ticketViewListsConversationsWithFiltersFromHeaderTenant() throws Exception {
-        org.springframework.data.domain.Page<String> ids = new org.springframework.data.domain.PageImpl<>(List.of("c-2", "c-1"));
-        iuh.fit.conversationservice.dto.response.ConversationPageResponse page =
-                iuh.fit.conversationservice.dto.response.ConversationPageResponse.builder().conversations(new java.util.ArrayList<>()).build();
-        when(inboxAccessService.resolve("t-1", "u-1")).thenReturn(requester);
-        when(ticketSummaryService.ticketConversationIds("t-1", requester, "WAITING_ON_CUSTOMER", "tt-1", TicketPriority.URGENT, 1, 15)).thenReturn(ids);
-        when(conversationService.buildConversationPage(ids)).thenReturn(page);
+    private ConversationPageResponse stubAttach() {
+        ConversationPageResponse page = ConversationPageResponse.builder().conversations(new ArrayList<>()).build();
         when(slaSummaryService.attach(page)).thenReturn(page);
         when(ticketSummaryService.attach(page)).thenReturn(page);
+        return page;
+    }
+
+    @Test
+    void ticketViewWithAllConversationsScopeListsEveryTicketWithFilters() throws Exception {
+        Page<String> ids = new PageImpl<>(List.of("c-2", "c-1"));
+        ConversationPageResponse page = stubAttach();
+        when(visibility.viewer("t-1", "u-1")).thenReturn(viewerWithScope("ALL_CONVERSATIONS"));
+        when(ticketSummaryService.ticketConversationIds(eq("t-1"), argThat(InboxAccessService.Requester::admin),
+                eq("WAITING_ON_CUSTOMER"), eq("tt-1"), eq(TicketPriority.URGENT), eq(1), eq(15))).thenReturn(ids);
+        when(conversationService.buildConversationPage(ids)).thenReturn(page);
 
         mvc.perform(get("/api/v1/tickets").header("X-Tenant-Id", "t-1").header("X-User-Id", "u-1")
                         .param("status", "WAITING_ON_CUSTOMER").param("typeId", "tt-1")
@@ -64,6 +82,22 @@ class TicketControllersTest {
                 .andExpect(status().isOk());
 
         verify(ticketSummaryService).attach(page);
+        verify(conversationService, never()).scopedPage(any(), anyInt(), anyInt());
+    }
+
+    @Test
+    void ticketViewWithTeamScopeListsOnlyVisibleTickets() throws Exception {
+        ConversationPageResponse page = stubAttach();
+        when(visibility.viewer("t-1", "u-1")).thenReturn(viewerWithScope("ASSIGNED_TO_THEIR_TEAMS_ONLY"));
+        when(ticketSummaryService.ticketScope(null, null, null)).thenReturn((c, q, cb) -> cb.conjunction());
+        when(conversationService.scopedPage(any(), eq(0), eq(15))).thenReturn(page);
+
+        mvc.perform(get("/api/v1/tickets").header("X-Tenant-Id", "t-1").header("X-User-Id", "u-1"))
+                .andExpect(status().isOk());
+
+        verify(ticketSummaryService).ticketScope(null, null, null);
+        verify(ticketSummaryService).attach(page);
+        verify(ticketSummaryService, never()).ticketConversationIds(any(), any(), any(), any(), any(), anyInt(), anyInt());
     }
 
     @Test
@@ -103,7 +137,7 @@ class TicketControllersTest {
 
     @Test
     void conversationWithoutTicketReturnsNullData() throws Exception {
-        mvc.perform(get("/api/v1/conversations/c-1/ticket").header("X-Tenant-Id", "t-1"))
+        mvc.perform(get("/api/v1/conversations/c-1/ticket").header("X-Tenant-Id", "t-1").header("X-User-Id", "u-1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").doesNotExist());
         verify(ticketService).getByConversation("t-1", "c-1");

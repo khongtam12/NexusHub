@@ -1,8 +1,154 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Pause, Play } from "lucide-react";
 import { Attachment, Message, resolveMessageTimestamp } from "@/services/message.service";
 import { ImageModal } from "./image-modal";
+
+function formatAudioTime(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+function VoiceMessagePlayer({
+  src,
+  mimeType,
+  label,
+  sizeText,
+}: {
+  src: string;
+  mimeType?: string;
+  label?: string;
+  sizeText?: string;
+}) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [playbackRate, setPlaybackRate] = useState<1 | 1.5 | 2>(1);
+  const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.playbackRate = playbackRate;
+  }, [playbackRate]);
+
+  const togglePlay = async () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (isPlaying) {
+      audio.pause();
+      setIsPlaying(false);
+      return;
+    }
+    try {
+      setHasError(false);
+      await audio.play();
+      setIsPlaying(true);
+    } catch {
+      setIsPlaying(false);
+      setHasError(true);
+    }
+  };
+
+  const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const audio = audioRef.current;
+    const next = Number(e.target.value);
+    setCurrentTime(next);
+    if (audio && Number.isFinite(next)) {
+      audio.currentTime = next;
+    }
+  };
+
+  const cycleSpeed = () => {
+    setPlaybackRate((prev) => (prev === 1 ? 1.5 : prev === 1.5 ? 2 : 1));
+  };
+
+  const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+
+  return (
+    <div className="min-w-[260px] sm:min-w-[300px] rounded-xl border border-white/10 bg-black/35 px-3 py-2.5">
+      <audio
+        ref={audioRef}
+        preload="metadata"
+        onLoadedMetadata={(e) => {
+          const d = e.currentTarget.duration;
+          if (Number.isFinite(d) && d > 0) setDuration(d);
+        }}
+        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+        onEnded={() => {
+          setIsPlaying(false);
+          setCurrentTime(0);
+        }}
+        onPause={() => setIsPlaying(false)}
+        onPlay={() => setIsPlaying(true)}
+        onError={() => setHasError(true)}
+      >
+        <source src={src} type={mimeType || "audio/mp4"} />
+        <source src={src} />
+      </audio>
+
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={togglePlay}
+          aria-label={isPlaying ? "Pause voice message" : "Play voice message"}
+          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-sky-500 text-white shadow transition hover:bg-sky-400 active:scale-95"
+        >
+          {isPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="h-4 w-4 translate-x-[1px] fill-current" />}
+        </button>
+
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="relative flex items-center">
+            <input
+              type="range"
+              min={0}
+              max={duration || 1}
+              step={0.05}
+              value={Math.min(currentTime, duration || 1)}
+              onChange={handleSeek}
+              aria-label="Seek voice message"
+              className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-sky-400"
+              style={{
+                background: `linear-gradient(to right, rgb(56 189 248) ${progressPct}%, rgba(255,255,255,0.16) ${progressPct}%)`,
+              }}
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-2 text-[11px] text-slate-300/80">
+            <span className="font-mono tabular-nums">
+              {formatAudioTime(currentTime)} / {formatAudioTime(duration)}
+            </span>
+            <div className="flex items-center gap-2">
+              {label && <span className="max-w-[110px] truncate opacity-75">{label}</span>}
+              {sizeText && <span className="opacity-60">{sizeText}</span>}
+              <button
+                type="button"
+                onClick={cycleSpeed}
+                title="Playback speed"
+                className="cursor-pointer rounded-md bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-white transition hover:bg-white/20"
+              >
+                {playbackRate}x
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {hasError && (
+        <p className="mt-2 text-[11px] text-rose-300">
+          Unable to play this audio file in your browser.{" "}
+          <a href={src} target="_blank" rel="noopener noreferrer" className="underline hover:text-white">
+            Open file
+          </a>
+        </p>
+      )}
+    </div>
+  );
+}
 
 interface MessageAttachmentsRendererProps {
   message: Message;
@@ -70,19 +216,25 @@ const isDocumentAttachment = (att: Attachment) =>
   !isAudioAttachment(att) &&
   !/\.(png|jpg|jpeg|gif|webp|svg|mp4|webm|mov)$/i.test(att.file_name || "");
 
-const isGeneratedFacebookFileName = (name?: string) =>
-  Boolean(name?.trim().match(/^facebook-(file|image|sticker|video|audio)-\d+/i));
+const isGeneratedSocialFileName = (name?: string) =>
+  Boolean(name?.trim().match(/^(facebook|instagram)-(file|image|sticker|video|audio)-\d+/i));
 
 const shouldHideFileName = (att: Attachment) =>
-  isStickerAttachment(att) || isGeneratedFacebookFileName(att.file_name);
+  isStickerAttachment(att) || isGeneratedSocialFileName(att.file_name);
 
 const displayFileName = (att: Attachment) => {
   const name = att.file_name?.trim();
   if (shouldHideFileName(att)) {
     return "";
   }
-  if (!name || /^facebook-file-\d+$/i.test(name)) {
+  if (/^facebook-file-\d+$/i.test(name || "")) {
     return "Tệp đính kèm từ Facebook";
+  }
+  if (/^instagram-file-\d+$/i.test(name || "")) {
+    return "Tệp đính kèm từ Instagram";
+  }
+  if (!name) {
+    return "Tệp đính kèm";
   }
   return name;
 };
@@ -245,30 +397,33 @@ export function MessageAttachmentsRenderer({
             const failed = att.upload_status === "FAILED";
             const isFacebookVoice = att.facebook_type?.toLowerCase() === "audio";
             const audioLabel = displayFileName(att);
-            return (
-              <div key={att.id || index} className="rounded-xl border border-white/10 bg-black/30 p-3">
-                {!isFacebookVoice && (audioLabel || formatFileSize(att.file_size_byte)) && (
-                  <div className="mb-2 flex items-center gap-2 text-xs font-semibold">
-                    <span aria-hidden="true">🎙️</span>
-                    {audioLabel && <span className="truncate">{audioLabel}</span>}
-                    {formatFileSize(att.file_size_byte) && <span className="ml-auto opacity-60">{formatFileSize(att.file_size_byte)}</span>}
-                  </div>
-                )}
-                {failed ? (
+            const sizeText = formatFileSize(att.file_size_byte);
+            if (failed) {
+              return (
+                <div key={att.id || index} className="min-w-[260px] rounded-xl border border-white/10 bg-black/30 p-3">
                   <p className="text-xs text-rose-300">
                     {isFacebookVoice
                       ? "Không thể tải tin nhắn thoại từ Facebook."
                       : att.upload_error || "Không thể tải tệp âm thanh."}
                   </p>
-                ) : fileUrl ? (
-                  <audio controls preload="metadata" className="w-full">
-                    <source src={fileUrl} type={att.mime_type || "audio/mpeg"} />
-                    Trình duyệt không hỗ trợ phát âm thanh.
-                  </audio>
-                ) : (
+                </div>
+              );
+            }
+            if (!fileUrl) {
+              return (
+                <div key={att.id || index} className="min-w-[260px] rounded-xl border border-white/10 bg-black/30 p-3">
                   <p className="text-xs opacity-60">Đang chuẩn bị tin nhắn thoại…</p>
-                )}
-              </div>
+                </div>
+              );
+            }
+            return (
+              <VoiceMessagePlayer
+                key={att.id || index}
+                src={fileUrl}
+                mimeType={att.mime_type}
+                label={!isFacebookVoice ? audioLabel : undefined}
+                sizeText={sizeText}
+              />
             );
           })}
         </div>

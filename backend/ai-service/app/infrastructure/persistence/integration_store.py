@@ -350,7 +350,7 @@ async def sync_discovered_tools(
             else (
                 prev.allowed_channels
                 if prev and prev.identity_policy == ToolIdentityPolicy.PUBLIC_READ
-                else ["WEB_WIDGET", "FB_MESSENGER", "TELEGRAM", "ZALO_BOT"]
+                else ["WEB_WIDGET", "FB_MESSENGER", "INSTAGRAM", "TELEGRAM", "ZALO_BOT"]
             )
         )
         tool = TenantTool(

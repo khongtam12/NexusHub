@@ -29,12 +29,12 @@ from app.infrastructure.security.secret_box import SecretBoxError
 
 router = APIRouter(prefix="/api/v1/fin-ai/integrations", tags=["fin-ai-integrations"])
 
-_ALLOWED_PUBLIC_CHANNELS = frozenset({"WEB_WIDGET", "FB_MESSENGER", "TELEGRAM", "ZALO_BOT", "EMAIL"})
+_ALLOWED_PUBLIC_CHANNELS = frozenset({"WEB_WIDGET", "FB_MESSENGER", "INSTAGRAM", "TELEGRAM", "ZALO_BOT", "EMAIL"})
 
 
 def _require_editor(role: str | None) -> None:
-    if (role or "").strip().upper() not in {"OWNER", "ADMIN"}:
-        raise HTTPException(status_code=403, detail="Owner or Admin role is required")
+    if (role or "").strip().upper() not in {"OWNER", "ADMIN", "AGENT", "CUSTOM"}:
+        raise HTTPException(status_code=403, detail="Workspace member role is required")
 
 
 def _actor(user_id: str | None) -> str:

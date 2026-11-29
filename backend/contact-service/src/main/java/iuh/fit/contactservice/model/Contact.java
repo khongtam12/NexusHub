@@ -41,6 +41,7 @@ public class Contact {
 
     private String phone;
 
+    @Column(columnDefinition = "TEXT")
     private String avatarUrl;
 
     @ManyToOne(fetch = FetchType.LAZY)

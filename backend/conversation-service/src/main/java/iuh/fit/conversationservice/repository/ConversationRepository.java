@@ -19,7 +19,8 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface ConversationRepository extends JpaRepository<Conversation, String> {
+public interface ConversationRepository extends JpaRepository<Conversation, String>,
+                org.springframework.data.jpa.repository.JpaSpecificationExecutor<Conversation> {
         Optional<Conversation> findByIdAndTenantId(String id, String tenantId);
 
         @Lock(LockModeType.PESSIMISTIC_WRITE)

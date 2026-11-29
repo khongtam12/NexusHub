@@ -6,6 +6,7 @@ import iuh.fit.channelservice.client.ConversationClient;
 import iuh.fit.channelservice.client.MessageClient;
 import iuh.fit.channelservice.client.MessageStatusNotifier;
 import iuh.fit.channelservice.config.RabbitMQConfig;
+import iuh.fit.channelservice.dto.event.MessageAttachmentEvent;
 import iuh.fit.channelservice.dto.event.MessageCreatedEvent;
 import iuh.fit.channelservice.dto.event.MessageReactionChangedEvent;
 import iuh.fit.channelservice.dto.response.ApiResponse;
@@ -36,8 +37,10 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Gửi tin trả lời của agent ra các kênh chat ngoài. Kênh nào có {@link ChatChannelSender}
- * thì được gửi; các kênh khác như widget/email sẽ bị bỏ qua trước khi ghi trạng thái gửi.
+ * Gửi tin trả lời của agent ra các kênh chat ngoài. Kênh nào có
+ * {@link ChatChannelSender}
+ * thì được gửi; các kênh khác như widget/email sẽ bị bỏ qua trước khi ghi trạng
+ * thái gửi.
  */
 @Component
 @RequiredArgsConstructor
@@ -111,7 +114,8 @@ public class OutboundMessageListener {
             return;
         }
         if (!target.channel().isActive()) {
-            log.warn("KÃªnh Facebook {} Ä‘ang táº¯t, khÃ´ng gá»­i reaction {}", target.channel().getId(), event.getMessageId());
+            log.warn("Kênh Facebook {} đang tắt, không gửi reaction {}", target.channel().getId(),
+                    event.getMessageId());
             return;
         }
 
@@ -167,9 +171,13 @@ public class OutboundMessageListener {
         if (Boolean.TRUE.equals(event.getIsInternal())) {
             return;
         }
+        if (event.getSenderId() != null && event.getSenderId().startsWith("ig-app:")) {
+            return;
+        }
 
-        List<iuh.fit.channelservice.dto.event.MessageAttachmentEvent> attachments = new java.util.ArrayList<>();
-        if (event.getAttachments() != null) attachments.addAll(event.getAttachments());
+        List<MessageAttachmentEvent> attachments = new java.util.ArrayList<>();
+        if (event.getAttachments() != null)
+            attachments.addAll(event.getAttachments());
         attachments.addAll(knowledgeMediaService.outboundAttachments(event));
         event.setAttachments(attachments);
         int declaredAttachmentCount = event.getAttachmentCount() != null ? event.getAttachmentCount() : 0;
@@ -392,7 +400,8 @@ public class OutboundMessageListener {
         if (binding.isPresent()) {
             String boundChannelId = binding.get().getChannel().getId();
             if (!channel.getId().equals(boundChannelId)) {
-                log.error("Bỏ qua gửi tin {}: binding của conversation {} trỏ sang kênh {} nhưng conversation thuộc kênh {}",
+                log.error(
+                        "Bỏ qua gửi tin {}: binding của conversation {} trỏ sang kênh {} nhưng conversation thuộc kênh {}",
                         messageId, conversationId, boundChannelId, channel.getId());
                 skip(event, messageId, CampaignFailureCode.CHANNEL_UNAVAILABLE, "Binding hội thoại trỏ sang kênh khác");
                 return null;

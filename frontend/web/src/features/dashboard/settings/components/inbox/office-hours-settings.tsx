@@ -7,6 +7,7 @@ import { SettingsIcon } from "../ui/settings-icon";
 import { toast } from "@/components/ui/toast";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 import { conversationService, type TeamInboxDetail } from "@/services/conversation.service";
 import { OfficeHoursConfig, OfficeHoursSettingCard } from "./office-hours-setting-card";
 
@@ -89,8 +90,8 @@ function InboxOfficeHours({ inbox, canEdit }: { inbox: TeamInboxDetail; canEdit:
 
 export function OfficeHoursSettings() {
   const tenantId = useActiveWorkspace();
-  const { isSuperAdmin, userRole } = usePermissions();
-  const canEdit = isSuperAdmin || userRole === "ADMIN";
+  const { can } = usePermissions();
+  const canEdit = can(PERMISSIONS.settings.teams);
 
   const [inboxes, setInboxes] = useState<TeamInboxDetail[]>([]);
   const [isLoading, setIsLoading] = useState(true);

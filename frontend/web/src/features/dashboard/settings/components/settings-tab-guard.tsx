@@ -2,11 +2,13 @@
 
 import { useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { LockKeyhole } from "lucide-react";
 import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 import { ForbiddenState } from "@/components/auth/forbidden-state";
 import { canAccessSettingsTab, firstAccessibleSettingsTab } from "../settings-nav";
 import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
-import { SETTINGS_TAB_FEATURES } from "@/constants/plan-features";
+import { PLAN_FEATURE_LABELS, SETTINGS_TAB_FEATURES } from "@/constants/plan-features";
 import { PlanUpgradeModal } from "@/components/subscription/plan-upgrade-modal";
 
 interface SettingsTabGuardProps {
@@ -22,7 +24,8 @@ interface SettingsTabGuardProps {
  */
 export function SettingsTabGuard({ tab, explicit, children }: SettingsTabGuardProps) {
   const router = useRouter();
-  const { canAny, isLoading } = usePermissions();
+  const { can, canAny, isLoading } = usePermissions();
+  const canManageBilling = can(PERMISSIONS.settings.billing);
   const plan = useSubscriptionEntitlements();
 
   const allowed = !isLoading && canAccessSettingsTab(tab, canAny);
@@ -40,6 +43,21 @@ export function SettingsTabGuard({ tab, explicit, children }: SettingsTabGuardPr
   const requiredFeature = SETTINGS_TAB_FEATURES[tab];
   if (requiredFeature && plan.loading) return null;
   if (requiredFeature && (!plan.entitlements || !plan.hasFeature(requiredFeature))) {
+    if (!canManageBilling) {
+      const featureName = PLAN_FEATURE_LABELS[requiredFeature] ?? "This feature";
+      return (
+        <div className="flex min-h-[520px] flex-1 flex-col items-center justify-center bg-[#090a0d] px-6 text-center">
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-slate-300">
+            <LockKeyhole className="h-5 w-5" />
+          </div>
+          <p className="text-sm font-semibold text-white">{featureName} is locked</p>
+          <p className="mt-1 max-w-md text-xs leading-5 text-slate-400">
+            This feature is not included in your workspace&apos;s current plan. Please contact a workspace owner to upgrade.
+          </p>
+        </div>
+      );
+    }
+
     return (
       <div className="relative min-h-[520px] flex-1 bg-[#090a0d]">
         <PlanUpgradeModal

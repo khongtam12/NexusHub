@@ -13,12 +13,12 @@ export const CHANNEL_LABELS: Record<CampaignChannel, string> = {
 };
 
 export const STATUS_LABELS: Record<CampaignStatus, string> = {
-  DRAFT: "Nháp",
-  SCHEDULED: "Đã lên lịch",
-  SENDING: "Đang gửi",
-  SENT: "Đã gửi",
-  CANCELLED: "Đã huỷ",
-  FAILED: "Lỗi",
+  DRAFT: "Draft",
+  SCHEDULED: "Scheduled",
+  SENDING: "Sending",
+  SENT: "Sent",
+  CANCELLED: "Cancelled",
+  FAILED: "Failed",
 };
 
 export const STATUS_COLORS: Record<CampaignStatus, string> = {
@@ -31,11 +31,11 @@ export const STATUS_COLORS: Record<CampaignStatus, string> = {
 };
 
 export const RECIPIENT_STATUS_LABELS: Record<RecipientStatus, string> = {
-  PENDING: "Chờ gửi",
-  DISPATCHED: "Đã đẩy đi",
-  SENT: "Đã gửi",
-  FAILED: "Lỗi",
-  SKIPPED: "Bỏ qua",
+  PENDING: "Pending",
+  DISPATCHED: "Dispatched",
+  SENT: "Sent",
+  FAILED: "Failed",
+  SKIPPED: "Skipped",
 };
 
 export const RECIPIENT_STATUS_COLORS: Record<RecipientStatus, string> = {
@@ -47,27 +47,27 @@ export const RECIPIENT_STATUS_COLORS: Record<RecipientStatus, string> = {
 };
 
 export const SKIP_REASON_LABELS: Record<RecipientSkipReason, string> = {
-  NO_EMAIL: "Không có email",
-  UNSUBSCRIBED: "Đã huỷ đăng ký",
-  DUPLICATE_ADDRESS: "Trùng địa chỉ",
-  NO_TELEGRAM_CHAT: "Chưa nhắn bot này",
-  MULTIPLE_TELEGRAM_IDENTITIES: "Nhiều tài khoản Telegram",
+  NO_EMAIL: "No email",
+  UNSUBSCRIBED: "Unsubscribed",
+  DUPLICATE_ADDRESS: "Duplicate address",
+  NO_TELEGRAM_CHAT: "No Telegram chat with this bot",
+  MULTIPLE_TELEGRAM_IDENTITIES: "Multiple Telegram identities",
 };
 
 export const FAILURE_REASON_LABELS: Record<RecipientFailureReason, string> = {
-  BOT_BLOCKED: "Khách đã chặn bot",
-  RECIPIENT_UNAVAILABLE: "Tài khoản Telegram không còn nhận được tin",
-  NO_CHANNEL_IDENTITY: "Contact chưa có định danh Telegram",
-  MULTIPLE_CHANNEL_IDENTITIES: "Contact có nhiều tài khoản Telegram",
-  CHANNEL_UNAVAILABLE: "Kênh gửi đang tạm dừng hoặc không dùng được",
-  EMPTY_CONTENT: "Nội dung trống sau khi thay biến",
-  DELIVERY_FAILED: "Gửi không thành công",
+  BOT_BLOCKED: "Customer blocked the bot",
+  RECIPIENT_UNAVAILABLE: "Telegram account can no longer receive messages",
+  NO_CHANNEL_IDENTITY: "Contact has no Telegram identity",
+  MULTIPLE_CHANNEL_IDENTITIES: "Contact has multiple Telegram accounts",
+  CHANNEL_UNAVAILABLE: "Sender channel is paused or unavailable",
+  EMPTY_CONTENT: "Content is empty after rendering variables",
+  DELIVERY_FAILED: "Delivery failed",
 };
 
 export const CAMPAIGN_VARIABLES: { token: string; label: string; channels: CampaignChannel[] }[] = [
-  { token: "{{contact.name}}", label: "Tên", channels: ["EMAIL", "TELEGRAM"] },
+  { token: "{{contact.name}}", label: "Name", channels: ["EMAIL", "TELEGRAM"] },
   { token: "{{contact.email}}", label: "Email", channels: ["EMAIL"] },
-  { token: "{{contact.company}}", label: "Công ty", channels: ["EMAIL", "TELEGRAM"] },
+  { token: "{{contact.company}}", label: "Company", channels: ["EMAIL", "TELEGRAM"] },
 ];
 
 const DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
@@ -85,8 +85,8 @@ export function formatDateTime(value?: string | null, timeZone: string = getActi
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
   try {
-    return new Intl.DateTimeFormat("vi-VN", { ...DATE_TIME_OPTIONS, timeZone }).format(date);
+    return new Intl.DateTimeFormat("en-US", { ...DATE_TIME_OPTIONS, timeZone }).format(date);
   } catch {
-    return date.toLocaleString("vi-VN", { hour12: false });
+    return date.toLocaleString("en-US", { hour12: false });
   }
 }

@@ -226,6 +226,7 @@ export function MessageBubble({
                   : "bg-blue-600/90 border border-blue-400/25 text-white rounded-br-sm",
         ].join(" ")}
       >
+        {(onToggleReaction || onReplyMessage) && (
         <div className="absolute -top-3.5 right-3 hidden group-hover:flex items-center gap-1 bg-[#202028] border border-white/15 p-1 rounded-full shadow-2xl z-20 animate-in fade-in duration-150">
           {onToggleReaction &&
             QUICK_EMOJIS.map((emoji) => (
@@ -249,6 +250,7 @@ export function MessageBubble({
             </button>
           )}
         </div>
+        )}
 
         {showSenderHeader && (
           <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/5 mb-2">

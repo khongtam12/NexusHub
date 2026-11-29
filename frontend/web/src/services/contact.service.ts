@@ -3,7 +3,7 @@ import type { TagResponse } from "./tag.service";
 
 export type ContactType = "GUEST" | "IDENTIFIED";
 export type ContactStatus = "ACTIVE" | "ARCHIVED" | "MERGED" | "BLOCKED";
-export type ChannelType = "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER" | "ZALO" | "ZALO_BOT" | "EMAIL";
+export type ChannelType = "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER" | "INSTAGRAM" | "ZALO" | "ZALO_BOT" | "EMAIL";
 export type AttributeValue = string | number | boolean | null;
 
 export interface ContactChannelResponse {

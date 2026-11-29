@@ -6,11 +6,12 @@ import { useToast } from "./status-toast";
 import { workspaceService, WorkspaceSettings } from "@/services/workspace.service";
 import { ApiError } from "@/services/api";
 import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 
 export function GeneralSettings() {
   const { showToast, ToastComponent } = useToast();
-  const { userRole } = usePermissions();
-  const canDeleteWorkspace = userRole === "OWNER";
+  const { can } = usePermissions();
+  const canDeleteWorkspace = can(PERMISSIONS.settings.deleteWorkspace);
 
   const [activeTenantId, setActiveTenantId] = useState<string>("");
   const [loading, setLoading] = useState(true);

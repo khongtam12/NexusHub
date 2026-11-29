@@ -11,6 +11,7 @@ class ChannelType(str, Enum):
     WEB_WIDGET = "WEB_WIDGET"
     TELEGRAM = "TELEGRAM"
     FB_MESSENGER = "FB_MESSENGER"
+    INSTAGRAM = "INSTAGRAM"
     EMAIL = "EMAIL"
     ZALO_BOT = "ZALO_BOT"
 
@@ -22,6 +23,8 @@ class ChannelType(str, Enum):
             "WIDGET": cls.WEB_WIDGET,
             "FACEBOOK": cls.FB_MESSENGER,
             "MESSENGER": cls.FB_MESSENGER,
+            "IG": cls.INSTAGRAM,
+            "INSTAGRAM_DM": cls.INSTAGRAM,
         }
         return aliases.get(normalized) or cls._value2member_map_.get(normalized)
 

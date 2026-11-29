@@ -1,12 +1,14 @@
 package iuh.fit.membershipservice.config;
 
 import iuh.fit.membershipservice.model.MembershipRole;
+import iuh.fit.membershipservice.model.SeatType;
 import iuh.fit.membershipservice.model.TenantMember;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Nguồn duy nhất cho quyền mặc định của Owner / Admin / Agent.
@@ -23,12 +25,11 @@ public class RoleDefaults {
 
     private static final List<String> ALL_MODULES = List.of(
             "copilot", "inbox", "reports", "settings", "data_security",
-            "apps_integrations", "knowledge", "automation", "operator", "outbound");
+            "knowledge", "automation", "outbound");
 
     private static final List<String> ADMIN_SETTINGS_GRANTED = List.of(
             "settings:general", "settings:teammates", "settings:profile_own",
-            "settings:profile_others", "settings:teams", "settings:status",
-            "settings:messenger", "settings:proactive_support", "settings:sender_domain");
+            "settings:teams", "settings:status", "settings:messenger");
 
     private final Map<String, Object> owner = buildOwner();
     private final Map<String, Object> admin = buildAdmin();
@@ -74,7 +75,50 @@ public class RoleDefaults {
         if (perms == null || perms.isEmpty()) {
             perms = defaultsFor(member.getRole());
         }
-        return PermissionDependencies.normalize(perms);
+        Map<String, Object> resolved = PermissionDependencies.normalize(perms);
+        if (member.getSeatType() == SeatType.LITE_SEAT) {
+            return enforceLiteSeat(resolved);
+        }
+        return resolved;
+    }
+
+    /**
+     * Ép giới hạn quyền hiệu lực cho LITE_SEAT: Copilot luôn OFF và mọi module
+     * chỉ được giữ lại các quyền có trong {@link PermissionRegistry#LITE_ALLOWED_BY_MODULE}.
+     */
+    private static Map<String, Object> enforceLiteSeat(Map<String, Object> permissions) {
+        Map<String, Object> restricted = new LinkedHashMap<>(permissions);
+        restricted.put("copilot", module("OFF"));
+
+        for (Map.Entry<String, Set<String>> entry : PermissionRegistry.LITE_ALLOWED_BY_MODULE.entrySet()) {
+            String moduleKey = entry.getKey();
+            Set<String> allowedKeys = entry.getValue();
+            Object rawModule = restricted.get(moduleKey);
+            if (!(rawModule instanceof Map<?, ?> modMap)) {
+                continue;
+            }
+            String access = modMap.get("access") == null ? NONE : String.valueOf(modMap.get("access")).toUpperCase();
+            if (NONE.equals(access) || "OFF".equals(access) || allowedKeys.isEmpty()) {
+                restricted.put(moduleKey, Map.of("access", NONE, "granted", List.of()));
+                continue;
+            }
+            List<String> filtered;
+            if (ALL.equals(access)) {
+                filtered = allowedKeys.stream().sorted().toList();
+            } else if (modMap.get("granted") instanceof List<?> granted) {
+                filtered = granted.stream()
+                        .map(String::valueOf)
+                        .filter(allowedKeys::contains)
+                        .distinct()
+                        .toList();
+            } else {
+                filtered = List.of();
+            }
+            restricted.put(moduleKey, filtered.isEmpty()
+                    ? Map.of("access", NONE, "granted", List.of())
+                    : some(filtered));
+        }
+        return PermissionDependencies.normalize(restricted);
     }
 
     private static Map<String, Object> module(String access) {
@@ -106,16 +150,18 @@ public class RoleDefaults {
         result.put("conversation_access", module("ASSIGNED_TO_THEIR_TEAMS_ONLY"));
         result.put("copilot", module(ALL));
         result.put("inbox", some(List.of(
-                "inbox:view_assigned_to_me", "inbox:view_team_inboxes",
-                "inbox:view_service_queue", "inbox:create_conv",
-                "inbox:reply_conversations", "inbox:edit_notes", "inbox:personal_macros")));
+                "inbox:view_team_inboxes",
+                "inbox:view_service_queue",
+                "inbox:reply_conversations",
+                "inbox:edit_notes",
+                "inbox:personal_macros")));
         result.put("knowledge", some(List.of(
                 "knowledge:manage_content", "knowledge:draft_articles")));
         result.put("data_security", some(List.of(
-                "data:access_lists", "data:profiles", "data:team_details")));
+                "data:access_lists", "data:profiles")));
         result.put("settings", some(List.of(
                 "settings:profile_own", "settings:status")));
-        List.of("reports", "automation", "outbound", "apps_integrations", "operator")
+        List.of("reports", "automation", "outbound")
                 .forEach(key -> result.put(key, module(NONE)));
         return Map.copyOf(result);
     }

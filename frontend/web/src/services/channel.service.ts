@@ -1,6 +1,6 @@
 import { ApiError, apiClient } from "./api";
 
-export type ChannelType = "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER" | "EMAIL" | "ZALO_BOT";
+export type ChannelType = "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER" | "INSTAGRAM" | "EMAIL" | "ZALO_BOT";
 
 export interface ChannelConfig {
   title?: string;
@@ -122,6 +122,24 @@ export interface ZaloBotConnectionResponse {
   lastInboundErrorMessage?: string;
   lastInboundErrorAt?: number;
   message?: string;
+}
+
+export interface InstagramConnectionResponse {
+  channelId: string;
+  igUserId?: string;
+  username?: string;
+  status?: string;
+  expectedWebhookUrl?: string;
+  webhookSubscribed: boolean;
+  tokenExpiresAt?: number;
+  connectedAt?: number;
+  lastInboundError?: string;
+  lastInboundErrorAt?: number;
+}
+
+export interface InstagramOAuthStartResponse {
+  authorizationUrl: string;
+  state: string;
 }
 
 export interface FacebookConnectionResponse {
@@ -268,6 +286,26 @@ export class ChannelService {
   }
   async reconnectFacebookSelectedPage(id: string, selectionToken: string, pageId: string): Promise<ChannelResponse> {
     const response = await apiClient.post<ChannelResponse>(`/channels/${id}/facebook/oauth/connect`, { selectionToken, pageId });
+    return response.data;
+  }
+
+  async getInstagramConnection(id: string): Promise<InstagramConnectionResponse> {
+    const response = await apiClient.get<InstagramConnectionResponse>(`/channels/${id}/instagram/connection`);
+    return response.data;
+  }
+
+  async reconnectInstagram(id: string): Promise<InstagramConnectionResponse> {
+    const response = await apiClient.post<InstagramConnectionResponse>(`/channels/${id}/instagram/reconnect`);
+    return response.data;
+  }
+
+  async startInstagramOAuth(payload: { targetInboxId?: string; popupOrigin?: string }): Promise<InstagramOAuthStartResponse> {
+    const response = await apiClient.post<InstagramOAuthStartResponse>("/channels/instagram/oauth/start", payload);
+    return response.data;
+  }
+
+  async startInstagramReconnectOAuth(id: string, payload: { popupOrigin?: string }): Promise<InstagramOAuthStartResponse> {
+    const response = await apiClient.post<InstagramOAuthStartResponse>(`/channels/${id}/instagram/oauth/start`, payload);
     return response.data;
   }
 

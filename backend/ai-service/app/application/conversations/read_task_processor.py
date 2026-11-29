@@ -24,7 +24,6 @@ LABELS = {"SUBMITTED": "đã tiếp nhận", "IN_PROGRESS": "đang xử lý",
 
 
 def _history_field(message, snake, camel):
-    """GET history uses snake_case. Reject ambiguous identity data rather than guessing."""
     if snake in message and camel in message:
         if type(message[snake]) is not type(message[camel]) or message[snake] != message[camel]:
             return None
@@ -37,7 +36,12 @@ def verified_message(messages, message_id, tenant, conversation, contact, text, 
         return False
     def valid_proof(m):
         external_id = _history_field(m, "channel_message_id", "channelMessageId")
-        allowed_prefixes = (f"facebook:{channel}:", f"telegram:{channel}:", f"widget:{channel}:")
+        allowed_prefixes = (
+            f"facebook:{channel}:",
+            f"instagram:{channel}:",
+            f"telegram:{channel}:",
+            f"widget:{channel}:",
+        )
         if not isinstance(external_id, str) or not external_id.startswith(allowed_prefixes):
             return False
         claim = "\n".join(("fin-ticket-v1", tenant, channel, conversation, contact, external_id, text))

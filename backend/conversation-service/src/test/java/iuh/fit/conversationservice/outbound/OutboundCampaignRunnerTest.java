@@ -154,7 +154,7 @@ class OutboundCampaignRunnerTest {
 
         verify(recipientRepository, never()).markSentIfDispatched(anyString(), any());
         verify(recipientRepository, never()).markFailedIfDispatched(anyString(), anyString(), any());
-        verify(conversationRepository, never()).delete(any());
+        verify(conversationRepository, never()).delete(any(Conversation.class));
     }
 
     @Test
@@ -196,7 +196,7 @@ class OutboundCampaignRunnerTest {
 
         runner.processTick("camp-1");
 
-        verify(conversationRepository, never()).delete(any());
+        verify(conversationRepository, never()).delete(any(Conversation.class));
         verify(recipientRepository, never()).detachConversation(anyString());
     }
 
@@ -211,7 +211,7 @@ class OutboundCampaignRunnerTest {
 
         runner.processTick("camp-1");
 
-        verify(conversationRepository, never()).delete(any());
+        verify(conversationRepository, never()).delete(any(Conversation.class));
     }
 
     @Test

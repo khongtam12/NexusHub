@@ -105,6 +105,7 @@ export const TeamInboxCard: React.FC<TeamInboxCardProps> = ({
               type="text"
               value={inboxName}
               onChange={(e) => setInboxName(e.target.value)}
+              maxLength={100}
               placeholder="Inbox name..."
               className="bg-transparent text-sm md:text-base font-bold text-white outline-none focus:border-b border-indigo-500 transition w-full"
             />

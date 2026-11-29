@@ -12,6 +12,7 @@ import { useRouter } from "next/navigation";
 import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
 import { toast } from "@/components/ui/toast";
 import { getActionErrorFeedback } from "@/lib/action-error";
+import { usePermissions } from "@/hooks/use-permissions";
 
 const PAGE_SIZE = 6;
 const SEARCH_DEBOUNCE_MS = 400;
@@ -19,6 +20,8 @@ const SEARCH_DEBOUNCE_MS = 400;
 export function TeamInboxSettings() {
   const router = useRouter();
   const plan = useSubscriptionEntitlements();
+  const { hasPermission } = usePermissions();
+  const canManageTeams = hasPermission("settings:teams");
   const user = useAuthStore((state) => state.user);
   const tenantId =
     user?.lastActiveTenantId ||
@@ -242,19 +245,21 @@ export function TeamInboxSettings() {
         {/* Action Controls on Header */}
         <div className="flex items-center gap-2.5">
           {viewMode === "LIST" ? (
-            <button
-              type="button"
-              onClick={handleStartCreate}
-              title={canCreateInbox ? "Create a team inbox" : "Your plan's team inbox limit has been reached"}
-              className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer ${
-                canCreateInbox
-                  ? "bg-indigo-600 text-white hover:bg-indigo-500 shadow-md shadow-indigo-600/20"
-                  : "border border-violet-400/25 bg-violet-400/10 text-violet-200 hover:bg-violet-400/15"
-              }`}
-            >
-              <PlusOutlined className="text-xs" />
-              {canCreateInbox ? "New team inbox" : "View plans"}
-            </button>
+            canManageTeams && (
+              <button
+                type="button"
+                onClick={handleStartCreate}
+                title={canCreateInbox ? "Create a team inbox" : "Your plan's team inbox limit has been reached"}
+                className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+                  canCreateInbox
+                    ? "bg-indigo-600 text-white hover:bg-indigo-500 shadow-md shadow-indigo-600/20"
+                    : "border border-violet-400/25 bg-violet-400/10 text-violet-200 hover:bg-violet-400/15"
+                }`}
+              >
+                <PlusOutlined className="text-xs" />
+                {canCreateInbox ? "New team inbox" : "View plans"}
+              </button>
+            )
           ) : (
             <button
               type="button"
@@ -269,6 +274,12 @@ export function TeamInboxSettings() {
 
       {/* Main Content Area */}
       <div className="flex-1 overflow-y-auto px-8 py-6 space-y-6">
+        {!canManageTeams && (
+          <div className="rounded-xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+            You have read-only access to Team Inboxes. Ask an admin to grant{" "}
+            <strong className="text-amber-100">Settings → Can manage teams</strong> to create or edit team inboxes.
+          </div>
+        )}
         {viewMode === "LIST" ? (
           <TeamInboxList
             inboxes={inboxes}
@@ -282,10 +293,10 @@ export function TeamInboxSettings() {
             statusFilter={statusFilter}
             onStatusFilterChange={handleStatusFilterChange}
             isLoading={isLoading}
-            onCreateNew={handleStartCreate}
-            onEditInbox={handleStartEdit}
-            onDeactivateInbox={(inbox) => setDeactivatingInbox(inbox)}
-            onReactivateInbox={handleReactivateInbox}
+            onCreateNew={canManageTeams ? handleStartCreate : () => toast.error("Requires 'Settings → Can manage teams' permission")}
+            onEditInbox={canManageTeams ? handleStartEdit : () => toast.error("Requires 'Settings → Can manage teams' permission")}
+            onDeactivateInbox={canManageTeams ? (inbox) => setDeactivatingInbox(inbox) : undefined}
+            onReactivateInbox={canManageTeams ? handleReactivateInbox : undefined}
           />
         ) : (
           <TeamInboxFormView

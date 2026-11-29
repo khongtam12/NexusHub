@@ -91,7 +91,7 @@ public class OutboundCampaignController {
             @RequestHeader(TENANT_HEADER) String tenantId,
             @RequestHeader(USER_HEADER) String userId,
             @RequestBody CampaignRequest request) {
-        accessService.requireManage(tenantId, userId);
+        accessService.requireManageForChannel(tenantId, userId, request.getChannel());
         return ApiResponse.created(campaignService.create(tenantId, userId, request));
     }
 
@@ -101,7 +101,7 @@ public class OutboundCampaignController {
             @RequestHeader(USER_HEADER) String userId,
             @PathVariable String id,
             @RequestBody CampaignRequest request) {
-        accessService.requireManage(tenantId, userId);
+        accessService.requireManageForChannel(tenantId, userId, request.getChannel());
         return ApiResponse.success(campaignService.update(tenantId, id, request));
     }
 
@@ -120,7 +120,7 @@ public class OutboundCampaignController {
             @RequestHeader(TENANT_HEADER) String tenantId,
             @RequestHeader(USER_HEADER) String userId,
             @RequestBody AudiencePreviewRequest request) {
-        accessService.requireManage(tenantId, userId);
+        accessService.requireManageForChannel(tenantId, userId, request.getChannel());
         return ApiResponse.success(campaignService.preview(tenantId, request));
     }
 
@@ -131,6 +131,7 @@ public class OutboundCampaignController {
             @PathVariable String id,
             @RequestBody TestSendRequest request) {
         accessService.requireManage(tenantId, userId);
+        accessService.requireSendEmail(tenantId, userId);
         campaignService.sendTest(tenantId, id, request);
         return ApiResponse.noContent();
     }
@@ -141,7 +142,8 @@ public class OutboundCampaignController {
             @RequestHeader(USER_HEADER) String userId,
             @PathVariable String id,
             @RequestBody(required = false) ScheduleCampaignRequest request) {
-        accessService.requireManage(tenantId, userId);
+        CampaignResponse existing = campaignService.get(tenantId, id);
+        accessService.requireManageForChannel(tenantId, userId, existing.getChannel());
         return ApiResponse.success(campaignService.schedule(tenantId, id, request));
     }
 
@@ -150,7 +152,8 @@ public class OutboundCampaignController {
             @RequestHeader(TENANT_HEADER) String tenantId,
             @RequestHeader(USER_HEADER) String userId,
             @PathVariable String id) {
-        accessService.requireManage(tenantId, userId);
+        CampaignResponse existing = campaignService.get(tenantId, id);
+        accessService.requireManageForChannel(tenantId, userId, existing.getChannel());
         return ApiResponse.success(campaignService.cancel(tenantId, id));
     }
 

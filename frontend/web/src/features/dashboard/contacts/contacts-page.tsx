@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "antd";
 import { DownloadOutlined, PlusOutlined, UploadOutlined } from "@ant-design/icons";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 import { toast } from "@/components/ui/toast";
 import { contactService, type ContactResponse, type ContactStatus, type ContactType } from "@/services/contact.service";
 import { segmentService, type SegmentResponse } from "@/services/segment.service";
@@ -25,6 +27,9 @@ const PAGE_SIZE = 20;
 export function ContactsPage() {
 
   const activeTenantId = useActiveWorkspace();
+  const { can } = usePermissions();
+  const canImportContacts = can(PERMISSIONS.data.import);
+  const canExportContacts = can(PERMISSIONS.data.export);
   const router = useRouter();
   const searchParams = useSearchParams();
   const segmentId = searchParams.get("segmentId");
@@ -205,8 +210,8 @@ export function ContactsPage() {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-[#1f212e]/60 bg-[#0d0e12]/40 px-8 backdrop-blur-md">
           <div className="flex items-center gap-3">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-400">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-gradient-to-b from-white/10 to-white/5 text-white shadow-[inset_0_1px_1px_rgba(255,255,255,0.15)]">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-4 w-4 text-white">
                 <path d="M17 21v-2a4 4 0 0 0-3-3.87M9 21v-2a4 4 0 0 0-3-3.87" />
                 <circle cx="12" cy="7" r="4" />
                 <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
@@ -218,15 +223,37 @@ export function ContactsPage() {
             </h1>
           </div>
           <div className="flex items-center gap-2">
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setShowCreateModal(true)}>
-              New contact
-            </Button>
-            <Button icon={<UploadOutlined />} onClick={() => router.push("/dashboard/contacts/import")}>
-              Import
-            </Button>
-            <Button icon={<DownloadOutlined />} loading={isExporting} onClick={handleExport}>
-              Export
-            </Button>
+            {canImportContacts && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setShowCreateModal(true)}
+                  className="flex cursor-pointer items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-xs font-semibold text-white shadow transition hover:bg-orange-500"
+                >
+                  <PlusOutlined className="text-xs" />
+                  <span>New contact</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => router.push("/dashboard/contacts/import")}
+                  className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/10 hover:text-white"
+                >
+                  <UploadOutlined className="text-xs" />
+                  <span>Import</span>
+                </button>
+              </>
+            )}
+            {canExportContacts && (
+              <button
+                type="button"
+                disabled={isExporting}
+                onClick={handleExport}
+                className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-xs font-medium text-slate-200 transition hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <DownloadOutlined className="text-xs" />
+                <span>{isExporting ? "Exporting..." : "Export"}</span>
+              </button>
+            )}
           </div>
         </div>
 

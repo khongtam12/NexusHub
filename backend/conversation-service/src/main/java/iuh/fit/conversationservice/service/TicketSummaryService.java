@@ -30,6 +30,21 @@ public class TicketSummaryService {
     private final TicketRepository ticketRepository;
     private final TicketTypeRepository typeRepository;
 
+    public org.springframework.data.jpa.domain.Specification<iuh.fit.conversationservice.model.Conversation> ticketScope(
+            String status, String typeId, TicketPriority priority) {
+        var statuses = parseStatuses(status);
+        return (c, q, cb) -> {
+            var sub = q.subquery(Integer.class);
+            var ticket = sub.from(Ticket.class);
+            var match = cb.and(cb.equal(ticket.get("tenantId"), c.get("tenantId")),
+                    cb.equal(ticket.get("conversation"), c), ticket.get("status").in(statuses));
+            if (blankToNull(typeId) != null) match = cb.and(match, cb.equal(ticket.get("type").get("id"), typeId.trim()));
+            if (priority != null) match = cb.and(match, cb.equal(ticket.get("priority"), priority));
+            sub.select(cb.literal(1)).where(match);
+            return cb.exists(sub);
+        };
+    }
+
     @Transactional(readOnly = true)
     public Object attach(Object result) {
         if (result instanceof ConversationPageResponse page && page.getConversations() != null) {

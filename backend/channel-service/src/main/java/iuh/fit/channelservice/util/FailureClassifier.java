@@ -4,6 +4,7 @@ import feign.FeignException;
 import feign.RetryableException;
 import iuh.fit.channelservice.exception.ChannelApiException;
 import iuh.fit.channelservice.exception.FacebookApiException;
+import iuh.fit.channelservice.exception.InstagramApiException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.RecoverableDataAccessException;
 import org.springframework.dao.TransientDataAccessException;
@@ -22,6 +23,13 @@ public final class FailureClassifier {
         for (Throwable current = ex; current != null; current = nextCause(current)) {
             if (current instanceof FacebookApiException facebookApi) {
                 Integer code = facebookApi.getErrorCode();
+                return code != null && (code == 10 || code == 100 || code == 190 || code == 200);
+            }
+            if (current instanceof InstagramApiException instagramApi) {
+                if (instagramApi.isOutsideMessagingWindow() || instagramApi.isTokenExpiredOrInvalid()) {
+                    return true;
+                }
+                Integer code = instagramApi.getErrorCode();
                 return code != null && (code == 10 || code == 100 || code == 190 || code == 200);
             }
             if (current instanceof ChannelApiException channelApi) {

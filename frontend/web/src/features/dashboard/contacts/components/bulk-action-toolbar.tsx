@@ -133,8 +133,8 @@ export function BulkActionToolbar({
   ];
 
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-orange-500/20 bg-orange-500/5 px-4 py-2.5">
-      <span className="text-sm font-semibold text-orange-300">
+    <div className="mb-3 flex flex-wrap items-center gap-2 py-1">
+      <span className="text-sm font-semibold text-white">
         {applyToSegment ? `All ${targetCount} contacts in segment` : `${targetCount} selected`}
       </span>
 

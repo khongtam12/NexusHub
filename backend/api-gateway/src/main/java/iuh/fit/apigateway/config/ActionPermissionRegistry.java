@@ -26,8 +26,8 @@ public final class ActionPermissionRegistry {
             // Workspace lifecycle
             rule(HttpMethod.PUT, "/api/v1/tenant/{tenantId}/settings", "settings:general"),
             rule(HttpMethod.DELETE, "/api/v1/tenant/{tenantId}", "settings:delete_workspace"),
-            rule(HttpMethod.GET, "/api/v1/tenant/{tenantId}/subscription", "settings:billing"),
-            rule(HttpMethod.GET, "/api/v1/tenant/{tenantId}/subscription/entitlements", "settings:billing"),
+            // Read-only GET /subscription and /subscription/entitlements are needed by all active members
+            // to check workspace feature flags; billing mutations and orders remain restricted to settings:billing.
             rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/subscription/change-preview", "settings:billing"),
             rule(HttpMethod.POST, "/api/v1/tenant/{tenantId}/subscription/simulate-checkout", "settings:billing"),
             rule(HttpMethod.GET, "/api/v1/tenant/{tenantId}/subscription/changes/current", "settings:billing"),
@@ -41,6 +41,7 @@ public final class ActionPermissionRegistry {
             // Membership and role management
             rule(HttpMethod.PATCH, "/api/v1/member/{memberId}/permissions", "settings:teammates"),
             rule(HttpMethod.POST, "/api/v1/member/invitation/send", "settings:teammates"),
+            rule(HttpMethod.POST, "/api/v1/member/invitation/bulk", "settings:teammates"),
             rule(HttpMethod.GET, "/api/v1/member/invitation/tenant/{tenantId}/pending", "settings:teammates"),
             rule(HttpMethod.POST, "/api/v1/member/invitation/{invitationId}/resend", "settings:teammates"),
             rule(HttpMethod.DELETE, "/api/v1/member/invitation/{invitationId}", "settings:teammates"),
@@ -95,7 +96,7 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/team-inboxes/map-channel", "settings:teams"),
             rule(HttpMethod.PATCH, "/api/v1/team-inboxes/{inboxId}", "settings:teams"),
             rule(HttpMethod.PATCH, "/api/v1/team-inboxes/{inboxId}/**", "settings:teams"),
-            rule(HttpMethod.GET, "/api/v1/team-inboxes/{inboxId}/**", "settings:teams"),
+            rule(HttpMethod.GET, "/api/v1/team-inboxes/{inboxId}/deactivation-impact", "settings:teams"),
 
             // Macros: shared cần quyền con tương ứng (membership-service đảm bảo quyền con
             // luôn đi kèm quyền cha inbox:manage_shared_macros), personal cần
@@ -108,20 +109,24 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.PUT, "/api/v1/macros/personal/{id}", "inbox:personal_macros"),
             rule(HttpMethod.DELETE, "/api/v1/macros/personal/{id}", "inbox:personal_macros"),
 
-            // SLA: quản lý policy là cài đặt workspace (Owner/Admin); gỡ SLA khỏi hội thoại
-            // cần quyền riêng.
-            // GET policy dùng module-level fallback (module settings).
-            rule(HttpMethod.POST, "/api/v1/sla-policies", "settings:general"),
-            rule(HttpMethod.PUT, "/api/v1/sla-policies/{id}", "settings:general"),
-            rule(HttpMethod.DELETE, "/api/v1/sla-policies/{id}", "settings:general"),
+            // SLA & Ticket types: tách sang quyền riêng inbox:manage_tickets_slas; gỡ SLA khỏi hội thoại
+            // cần quyền inbox:remove_sla.
+            rule(HttpMethod.POST, "/api/v1/sla-policies", "inbox:manage_tickets_slas"),
+            rule(HttpMethod.PUT, "/api/v1/sla-policies/{id}", "inbox:manage_tickets_slas"),
+            rule(HttpMethod.DELETE, "/api/v1/sla-policies/{id}", "inbox:manage_tickets_slas"),
             rule(HttpMethod.DELETE, "/api/v1/conversations/{id}/sla", "inbox:remove_sla"),
             rule(HttpMethod.GET, "/api/v1/conversations/tenant/{tenantId}/sla-warning", "inbox:view_management"),
+            rule(HttpMethod.GET, "/api/v1/conversations/tenant/{tenantId}/resolved", "inbox:view_management"),
+            rule(HttpMethod.GET, "/api/v1/conversations/tenant/{tenantId}/spam", "inbox:view_management"),
+            rule(HttpMethod.GET, "/api/v1/conversations/unassigned", "inbox:view_service_queue"),
+            rule(HttpMethod.GET, "/api/v1/conversations/tenant/{tenantId}/unassigned", "inbox:view_service_queue"),
             rule(HttpMethod.GET, "/api/v1/conversations/needs-input", "inbox:view_service_queue"),
             rule(HttpMethod.GET, "/api/v1/conversations/escalated", "inbox:view_service_queue"),
+            rule(HttpMethod.GET, "/api/v1/team-inboxes/tenant/{tenantId}/teammate-workloads", "inbox:workload_manage"),
 
-            rule(HttpMethod.POST, "/api/v1/ticket-types", "settings:general"),
-            rule(HttpMethod.PUT, "/api/v1/ticket-types/{id}", "settings:general"),
-            rule(HttpMethod.DELETE, "/api/v1/ticket-types/{id}", "settings:general"),
+            rule(HttpMethod.POST, "/api/v1/ticket-types", "inbox:manage_tickets_slas"),
+            rule(HttpMethod.PUT, "/api/v1/ticket-types/{id}", "inbox:manage_tickets_slas"),
+            rule(HttpMethod.DELETE, "/api/v1/ticket-types/{id}", "inbox:manage_tickets_slas"),
             rule(HttpMethod.POST, "/api/v1/conversations/{id}/ticket", "inbox:reply_conversations"),
             rule(HttpMethod.PUT, "/api/v1/tickets/{id}/type", "inbox:change_ticket_type"),
             rule(HttpMethod.PATCH, "/api/v1/tickets/{id}", "inbox:reply_conversations"),
@@ -197,6 +202,7 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.PUT, "/api/v1/fin-ai/quality/**", "automation:view_quality"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/quality/**", "automation:view_quality"),
             rule(HttpMethod.GET, "/api/v1/fin-ai/traces/**", "automation:view_quality"),
+            rule(HttpMethod.GET, "/api/v1/fin-ai/release/preflight", "automation:view_settings"),
             rule(HttpMethod.GET, "/api/v1/fin-ai/release/**", "automation:release_agent"),
             rule(HttpMethod.PUT, "/api/v1/fin-ai/deployment", "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/knowledge-generations/resync", "automation:release_agent"),

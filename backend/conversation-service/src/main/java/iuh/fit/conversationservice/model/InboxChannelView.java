@@ -9,7 +9,7 @@ import java.util.List;
 public enum InboxChannelView {
     MESSENGER("messenger", List.of("WEB_WIDGET")),
     EMAIL("email", List.of("EMAIL")),
-    SOCIAL("whatsapp", List.of("FB_MESSENGER", "TELEGRAM", "ZALO_BOT"));
+    SOCIAL("whatsapp", List.of("FB_MESSENGER", "INSTAGRAM", "TELEGRAM", "ZALO_BOT"));
 
     private final String key;
     private final List<String> channelTypes;

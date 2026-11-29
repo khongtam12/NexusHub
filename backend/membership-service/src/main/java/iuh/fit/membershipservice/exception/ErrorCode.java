@@ -14,6 +14,7 @@ public enum ErrorCode {
     ROLE_ALREADY_EXISTS(409, "Role already exists"),
     ROLE_NOT_FOUND(404, "Role not found"),
     CANNOT_DELETE_SYSTEM_ROLE(400, "Cannot delete system role"),
+    CANNOT_EDIT_SYSTEM_ROLE(400, "Cannot edit system role"),
     OWNER_ROLE_NOT_ASSIGNABLE(400, "The owner role can only be assigned in Workspace owners"),
     ALREADY_OWNER(409, "This teammate is already an owner"),
     NOT_AN_OWNER(400, "This teammate is not an owner"),
