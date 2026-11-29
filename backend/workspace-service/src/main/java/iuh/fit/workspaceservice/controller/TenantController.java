@@ -64,7 +64,7 @@ public class TenantController {
             @PathVariable String tenantId,
             @RequestHeader(value = "X-User-Id", required = false) String callerId,
             @RequestBody UpdateWorkspaceSettingsRequest request) {
-        workspaceAccessGuard.requireOwnerOrAdmin(tenantId, callerId);
+        workspaceAccessGuard.requireSettingsPermission(tenantId, callerId, "settings:general");
         return ResponseEntity.ok(tenantService.updateWorkspaceSettings(tenantId, request));
     }
     @DeleteMapping("/{tenantId}")

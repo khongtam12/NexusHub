@@ -44,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * má»™t cÃ¡i) nÃªn @Import bÃ¬nh thÆ°á»ng Ä‘Æ°á»£c, miá»…n AdminAuditClient nÃ³ cáº§n Ä‘Ã£ Ä‘Æ°á»£c thay tháº¿ trÆ°á»›c.
  */
 @DataJpaTest
-@Import({AdminTenantService.class, BrandService.class, TenantService.class, AdminAuditRecorder.class,
+@Import({AdminTenantService.class, BrandService.class, WorkspaceAccessGuard.class, TenantService.class, AdminAuditRecorder.class,
         TenantCacheEvictor.class, TenantMapperImpl.class, RedisTestConfig.class, JacksonTestConfig.class})
 @ActiveProfiles("test")
 class AdminTenantSearchTest {

@@ -5,7 +5,48 @@ from fastapi import HTTPException
 
 from app.api.contracts.deployment import UpdateDeploymentSettingsRequest
 from app.api.routers import deployment
+from app.domain.channels import ChannelIdentity
 from app.domain.deployment import DeploymentMode, DeploymentSettings
+
+
+@pytest.mark.asyncio
+async def test_deployment_channels_are_scoped_to_current_tenant(monkeypatch):
+    tenant_id = uuid4()
+
+    class Directory:
+        async def list_channels(self, requested_tenant_id):
+            assert requested_tenant_id == tenant_id
+            return [ChannelIdentity(id="web", channel_type="WEB_WIDGET", display_name="Support")]
+
+    monkeypatch.setattr(deployment, "get_channel_directory", Directory)
+    channels = await deployment.read_deployment_channels(str(tenant_id), "CUSTOM")
+    assert [channel.model_dump() for channel in channels] == [{
+        "id": "web", "channel_type": "WEB_WIDGET", "display_name": "Support",
+        "active": True, "target_inbox_id": None,
+    }]
+
+    with pytest.raises(HTTPException) as denied:
+        await deployment.read_deployment_channels(str(tenant_id), "USER")
+    assert denied.value.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_channel_directory_unavailable_does_not_break_deployment_reads(monkeypatch):
+    tenant_id = uuid4()
+
+    def unavailable():
+        raise deployment.ChannelDirectoryUnavailableError("not reachable")
+
+    async def get_settings(requested_tenant_id):
+        assert requested_tenant_id == tenant_id
+        return DeploymentSettings(tenant_id=tenant_id, mode=DeploymentMode.SHADOW)
+
+    monkeypatch.setattr(deployment, "get_channel_directory", unavailable)
+    monkeypatch.setattr(deployment.deployment_control, "get_settings", get_settings)
+    with pytest.raises(HTTPException) as exc:
+        await deployment.read_deployment_channels(str(tenant_id), "CUSTOM")
+    assert exc.value.status_code == 503
+    assert (await deployment.read_deployment(str(tenant_id), "CUSTOM")).mode is DeploymentMode.SHADOW
 
 
 @pytest.mark.asyncio

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useRef, useEffect } from "react";
-import { LockKeyhole } from "lucide-react";
+import { LockOutlined } from "@ant-design/icons";
 import { primaryNav, secondaryNav } from "@/constants/navigation";
 import { planFeatureForRoute } from "@/constants/plan-features";
 import { PERMISSIONS } from "@/constants/permission-keys";
@@ -42,11 +42,11 @@ function SidebarRailIcon({
       <div
         aria-disabled="true"
         title={`${title} — Not included in your workspace's current plan. Contact a workspace owner to upgrade.`}
-        className="relative flex h-11 w-11 cursor-not-allowed select-none items-center justify-center rounded-2xl text-slate-600 opacity-60"
+        className="relative flex h-10 w-10 cursor-not-allowed select-none items-center justify-center rounded-2xl text-slate-600 opacity-60"
       >
         <DashboardIcon name={icon} />
-        <span className="absolute bottom-1.5 right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#0c0d11] text-slate-400">
-          <LockKeyhole className="h-2.5 w-2.5" />
+        <span className="absolute bottom-1 right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#0c0d11] text-slate-400">
+          <LockOutlined className="text-[9px] leading-none" />
         </span>
       </div>
     );
@@ -58,16 +58,16 @@ function SidebarRailIcon({
       title={planLocked ? `${title} — Available on another plan` : title}
       aria-current={active ? "page" : undefined}
       className={[
-        "group/item relative flex h-11 w-11 items-center justify-center rounded-2xl transition",
+        "group/item relative flex h-10 w-10 items-center justify-center rounded-2xl transition",
         active
           ? "bg-white/12 text-white shadow-[0_0_0_1px_rgba(255,255,255,0.08)]"
-          : "text-slate-500 hover:bg-white/8 hover:text-white",
+          : "text-slate-400 hover:bg-white/8 hover:text-white",
       ].join(" ")}
     >
       <DashboardIcon name={icon} />
       {planLocked && (
-        <span className="absolute bottom-1.5 right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#0c0d11] text-violet-300">
-          <LockKeyhole className="h-2.5 w-2.5" />
+        <span className="absolute bottom-1 right-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#0c0d11] text-violet-300">
+          <LockOutlined className="text-[9px] leading-none" />
         </span>
       )}
     </Link>
@@ -98,11 +98,11 @@ function SidebarRow({
         title="Not included in your workspace's current plan. Contact a workspace owner to upgrade."
         className="flex cursor-not-allowed select-none items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13.5px] text-slate-500 opacity-60"
       >
-        <span className="shrink-0">
-          <DashboardIcon name={icon} />
+        <span className="inline-flex shrink-0 items-center justify-center">
+          <DashboardIcon name={icon} className="text-[15px] leading-none" />
         </span>
         <span className="truncate font-medium">{label}</span>
-        <LockKeyhole className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-400" />
+        <LockOutlined className="ml-auto shrink-0 text-[12px] leading-none text-slate-400" />
       </div>
     );
   }
@@ -112,7 +112,7 @@ function SidebarRow({
       href={href}
       onClick={onClick}
       className={[
-        "flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13.5px] transition",
+        "group/row flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13.5px] transition",
         active
           ? "bg-white/10 text-white shadow-[0_0_0_1px_rgba(255,255,255,0.06)]"
           : "text-slate-300 hover:bg-white/5 hover:text-white",
@@ -120,14 +120,19 @@ function SidebarRow({
       aria-current={active ? "page" : undefined}
       title={planLocked ? `${label} — Available on another plan` : label}
     >
-      <span className="shrink-0">
-        <DashboardIcon name={icon} />
+      <span
+        className={[
+          "inline-flex shrink-0 items-center justify-center transition",
+          active ? "text-white" : "text-slate-400 group-hover/row:text-white",
+        ].join(" ")}
+      >
+        <DashboardIcon name={icon} className="text-[15px] leading-none" />
       </span>
       <span className="truncate font-medium">
         {label}
       </span>
       {planLocked && (
-        <LockKeyhole className="ml-auto h-3.5 w-3.5 shrink-0 text-violet-300" />
+        <LockOutlined className="ml-auto shrink-0 text-[12px] leading-none text-violet-300" />
       )}
     </Link>
   );
@@ -340,22 +345,19 @@ export function DashboardSidebar() {
             ))}
           </div>
 
-          <div className="mt-auto flex flex-col items-center gap-3">
-            <Link
-              href="/dashboard/settings"
-              title="Search"
-              className="flex h-10 w-10 items-center justify-center rounded-full text-slate-400 hover:bg-white/5 hover:text-white"
-            >
-              <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-5 w-5">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-              </svg>
-            </Link>
+          <div className="mt-auto flex flex-col items-center gap-2">
             <SystemAnnouncementBell placement="rail" />
             {canSee("/dashboard/settings") && (
               <Link
                 href="/dashboard/settings"
                 title="Settings"
-                className="flex h-10 w-10 items-center justify-center rounded-full text-slate-400 hover:bg-white/5 hover:text-white"
+                aria-current={isRouteActive("/dashboard/settings") ? "page" : undefined}
+                className={[
+                  "flex h-10 w-10 items-center justify-center rounded-2xl transition",
+                  isRouteActive("/dashboard/settings")
+                    ? "bg-white/12 text-white shadow-[0_0_0_1px_rgba(255,255,255,0.08)]"
+                    : "text-slate-400 hover:bg-white/8 hover:text-white",
+                ].join(" ")}
               >
                 <DashboardIcon name="gear" />
               </Link>

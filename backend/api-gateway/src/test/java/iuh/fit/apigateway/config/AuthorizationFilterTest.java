@@ -310,6 +310,50 @@ class AuthorizationFilterTest {
         assertDataRequest(HttpMethod.POST, "/api/v1/contacts/batch", true);
     }
 
+    @Test
+    void generalWithoutMessengerAllowsBrandWritesButNotChannelRequests() {
+        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083",
+                "http://localhost:8082", "enforce", "enforce");
+        cachedPermissions("""
+                {"settings":{"access":"SOME","granted":["settings:general"]}}
+                """);
+        assertDataRequest(HttpMethod.POST, "/api/v1/brands", true);
+        assertDataRequest(HttpMethod.PATCH, "/api/v1/brands/brand-1", true);
+        assertDataRequest(HttpMethod.GET, "/api/v1/channels/tenant/tenant-1", false);
+        assertDataRequest(HttpMethod.PUT, "/api/v1/channels/channel-1/brand", false);
+        assertDataRequest(HttpMethod.POST, "/api/v1/channels/channel-1/telegram/brand-sync", false);
+    }
+
+    @Test
+    void messengerPermissionAllowsChannelActionsButNotBrandMutations() {
+        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083",
+                "http://localhost:8082", "enforce", "enforce");
+        cachedPermissions("""
+                {"settings":{"access":"SOME","granted":["settings:messenger"]}}
+                """);
+        assertDataRequest(HttpMethod.POST, "/api/v1/brands", false);
+        assertDataRequest(HttpMethod.PUT, "/api/v1/brands/brand-1/archive", false);
+        assertDataRequest(HttpMethod.PUT, "/api/v1/channels/channel-1/brand", true);
+        assertDataRequest(HttpMethod.POST, "/api/v1/channels/channel-1/telegram/brand-sync", true);
+    }
+
+    @Test
+    void finDeploymentChannelReadDoesNotGrantChannelManagementOrFinDraftAccess() {
+        filter = new AuthorizationFilter(redisTemplate, WebClient.builder(), "http://localhost:8083",
+                "http://localhost:8082", "enforce", "enforce");
+        cachedPermissions("""
+                {"automation":{"access":"SOME","granted":["automation:view_settings","automation:release_agent"]},
+                 "settings":{"access":"NONE"}}
+                """);
+        when(valueOperations.get(startsWith("member-role:"))).thenReturn(Mono.just("CUSTOM"));
+        assertDataRequest(HttpMethod.GET, "/api/v1/fin-ai/deployment", true);
+        assertDataRequest(HttpMethod.GET, "/api/v1/fin-ai/deployment/channels", true);
+        assertDataRequest(HttpMethod.PUT, "/api/v1/fin-ai/deployment", true);
+        assertDataRequest(HttpMethod.GET, "/api/v1/channels/tenant/tenant-1", false);
+        assertDataRequest(HttpMethod.GET, "/api/v1/fin-ai/prompt-versions", false);
+        assertDataRequest(HttpMethod.GET, "/api/v1/fin-ai/test-lab/runs", false);
+    }
+
     private void assertDataRequest(HttpMethod method, String path, boolean allowed) {
         chainCalled.set(false);
         MockServerWebExchange exchange = MockServerWebExchange.from(

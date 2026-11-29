@@ -36,6 +36,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -135,8 +136,16 @@ public class MemberService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public TenantMember getMemberByTenantIdAndUserId(String tenantId, String userId) {
-        return memberRepository.findByTenantIdAndUserId(tenantId, userId).orElse(null);
+        TenantMember member = memberRepository.findByTenantIdAndUserId(tenantId, userId).orElse(null);
+        if (member != null) {
+            member.setEffectivePermissions(
+                    member.getStatus() == MembershipStatus.ACTIVE
+                            ? roleDefaults.resolve(member)
+                            : Map.of());
+        }
+        return member;
     }
 
     public List<TeammateResponse> getTeammatesByTenant(
@@ -487,7 +496,8 @@ public class MemberService {
         memberAccessService.requireAssignableRole(caller, request.getRole());
 
         if (request.getRole() != null) {
-            boolean roleChanged = request.getRole() != member.getRole();
+            MembershipRole previousRole = member.getRole();
+            String previousCustomRoleId = member.getCustomRole() == null ? null : member.getCustomRole().getId();
             member.setRole(request.getRole());
             if (request.getRole() == MembershipRole.CUSTOM) {
                 if (request.getCustomRoleId() != null && !request.getCustomRoleId().isBlank()
@@ -500,15 +510,20 @@ public class MemberService {
             } else {
                 member.setCustomRole(null);
             }
+            String currentCustomRoleId = member.getCustomRole() == null ? null : member.getCustomRole().getId();
+            boolean roleChanged = previousRole != member.getRole()
+                    || !Objects.equals(previousCustomRoleId, currentCustomRoleId);
             if (roleChanged && request.getCustomPermissions() == null) {
-                // Changing the built-in role must not retain a stale per-member snapshot.
+                // Replacing the assigned role also replaces the old per-member snapshot.
                 member.setCustomPermissions(null);
             }
         }
         if (request.getSeatType() != null) {
             member.setSeatType(request.getSeatType());
         }
-        if (request.getCustomPermissions() != null) {
+        if (Boolean.TRUE.equals(request.getClearCustomPermissions())) {
+            member.setCustomPermissions(null);
+        } else if (request.getCustomPermissions() != null) {
             member.setCustomPermissions(request.getCustomPermissions());
         }
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bell } from "lucide-react";
+import { BellOutlined } from "@ant-design/icons";
 import {
   announcementService,
   type ActiveAnnouncement,
@@ -145,14 +145,21 @@ export function SystemAnnouncementBell({
         aria-label="Thông báo hệ thống"
         aria-expanded={open}
         className={[
-          "relative flex items-center justify-center rounded-full transition",
+          "relative flex items-center justify-center rounded-2xl transition",
           placement === "mobile" ? "h-8 w-8" : "h-10 w-10",
           open
-            ? "bg-white/12 text-white"
-            : "text-slate-400 hover:bg-white/5 hover:text-white",
+            ? "bg-white/12 text-white shadow-[0_0_0_1px_rgba(255,255,255,0.08)]"
+            : "text-slate-400 hover:bg-white/8 hover:text-white",
         ].join(" ")}
       >
-        <Bell className={placement === "mobile" ? "h-4 w-4" : "h-[18px] w-[18px]"} />
+        <BellOutlined
+          className={
+            placement === "mobile"
+              ? "text-[15px] leading-none"
+              : "text-[17px] leading-none"
+          }
+          aria-hidden="true"
+        />
         {unreadCount > 0 && (
           <span
             className={`absolute right-1.5 top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-semibold leading-none text-white ${

@@ -369,7 +369,7 @@ export function KnowledgeView({
         primaryAction={
           canAddKnowledge
             ? {
-                label: "Add content",
+                label: "Connect source",
                 icon: <Plus className="h-3.5 w-3.5" />,
                 onClick: () => router.push("/dashboard/knowledge/sources/manage"),
               }

@@ -265,15 +265,6 @@ export function AdminPlansPage() {
         </button>
       </div>
 
-      {!isSuperAdmin && (
-        <Alert
-          type="info"
-          showIcon
-          title="Chế độ chỉ xem"
-          description="Chỉ tài khoản SUPER_ADMIN mới có quyền chỉnh sửa cấu hình gói dịch vụ."
-        />
-      )}
-
       {loadError && <Alert type="error" showIcon title={loadError} />}
 
       {/* 3 Plan Columns — Flat, Crisp, High-Craft Dark Surface */}

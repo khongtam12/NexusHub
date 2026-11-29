@@ -182,14 +182,19 @@ class AuthService {
     this.clearStoredUser();
   }
 
-  async getCurrentUser(): Promise<User | null> {
+  async getCurrentUser({
+    allowCachedOnError = true,
+    signal,
+  }: { allowCachedOnError?: boolean; signal?: AbortSignal } = {}): Promise<User | null> {
     if (typeof window === "undefined") return null;
 
     try {
       const response = await apiClient.get<BackendResponse<CurrentUserDto>>(
-        "/auth/me"
+        "/auth/me",
+        { signal }
       );
 
+      if (signal?.aborted) return null;
       const dto = response.data?.data;
       if (!dto) return null;
 
@@ -215,10 +220,12 @@ class AuthService {
       useAuthStore.getState().setUser(user);
       return user;
     } catch (error) {
+      if (signal?.aborted) return null;
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
         return null;
       }
 
+      if (!allowCachedOnError) throw error;
       return useAuthStore.getState().user;
     }
   }

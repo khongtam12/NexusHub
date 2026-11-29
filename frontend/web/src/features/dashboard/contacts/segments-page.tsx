@@ -6,6 +6,7 @@ import { PlusOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
+import { useWorkspaceSettings } from "@/hooks/use-workspace-settings";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
 import { useHiddenBuiltinSegments } from "@/hooks/use-hidden-builtin-segments";
@@ -376,9 +377,17 @@ function SegmentTabContent({ entityType }: { entityType: SegmentEntityType }) {
 }
 
 export function SegmentsPage() {
+  const { enableCompanies } = useWorkspaceSettings();
   const searchParams = useSearchParams();
   const entityTypeParam = searchParams.get("entityType");
-  const defaultTab = entityTypeParam === "COMPANY" ? "COMPANY" : "CONTACT";
+  const defaultTab = enableCompanies && entityTypeParam === "COMPANY" ? "COMPANY" : "CONTACT";
+
+  const tabItems = [
+    { key: "CONTACT", label: "People segments", children: <SegmentTabContent entityType="CONTACT" /> },
+    ...(enableCompanies
+      ? [{ key: "COMPANY", label: "Company segments", children: <SegmentTabContent entityType="COMPANY" /> }]
+      : []),
+  ];
 
   return (
     <div className="flex h-full overflow-hidden bg-[#090a0d]">
@@ -395,7 +404,9 @@ export function SegmentsPage() {
             <div>
               <h1 className="text-lg font-bold tracking-tight text-white">Segments</h1>
               <p className="text-xs text-slate-400">
-                Group contacts and companies dynamically by rules, or customize sidebar filters.
+                {enableCompanies
+                  ? "Group contacts and companies dynamically by rules, or customize sidebar filters."
+                  : "Group contacts dynamically by rules, or customize sidebar filters."}
               </p>
             </div>
           </div>
@@ -403,11 +414,9 @@ export function SegmentsPage() {
 
         <div className="flex-1 overflow-y-auto p-6 lg:px-8">
           <Tabs
+            key={enableCompanies ? "with-companies" : "people-only"}
             defaultActiveKey={defaultTab}
-            items={[
-              { key: "CONTACT", label: "People segments", children: <SegmentTabContent entityType="CONTACT" /> },
-              { key: "COMPANY", label: "Company segments", children: <SegmentTabContent entityType="COMPANY" /> },
-            ]}
+            items={tabItems}
           />
         </div>
       </div>

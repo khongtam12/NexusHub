@@ -58,7 +58,7 @@ export function useSetupChecklist() {
     if (!visible || !tenantId) return;
     load(tenantId);
     const refresh = () => {
-      if (document.visibilityState === "visible") load(tenantId, true);
+      if (document.visibilityState === "visible") void load(tenantId);
     };
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);

@@ -12,4 +12,5 @@ public class UpdateMemberPermissionsRequest {
     private String customRoleId;
     private SeatType seatType;
     private Map<String, Object> customPermissions;
+    private Boolean clearCustomPermissions;
 }

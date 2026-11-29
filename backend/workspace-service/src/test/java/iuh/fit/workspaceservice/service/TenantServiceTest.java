@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * khÃ´ng Ä‘Æ°á»£c lá»c theo status á»Ÿ báº¥t ká»³ vÃ²ng Ä‘á»i nÃ o.
  */
 @DataJpaTest
-@Import({TenantService.class, BrandService.class, TenantCacheEvictor.class, TenantMapperImpl.class, RedisTestConfig.class, JacksonTestConfig.class})
+@Import({TenantService.class, BrandService.class, WorkspaceAccessGuard.class, TenantCacheEvictor.class, TenantMapperImpl.class, RedisTestConfig.class, JacksonTestConfig.class})
 @ActiveProfiles("test")
 class TenantServiceTest {
 

@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * (MembershipClient, Redis, Jackson) Ä‘á»ƒ @DataJpaTest táº¡o Ä‘Æ°á»£c bean, dÃ¹ khÃ´ng dÃ¹ng tá»›i.
  */
 @DataJpaTest
-@Import({TenantDomainService.class, TenantService.class, BrandService.class, TenantCacheEvictor.class,
+@Import({TenantDomainService.class, TenantService.class, BrandService.class, WorkspaceAccessGuard.class, TenantCacheEvictor.class,
         TenantMapperImpl.class, RedisTestConfig.class, JacksonTestConfig.class})
 @ActiveProfiles("test")
 class TenantDomainServiceLockoutTest {

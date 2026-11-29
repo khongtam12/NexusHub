@@ -43,7 +43,7 @@ public class SubscriptionController {
             @PathVariable String tenantId,
             @RequestHeader(value = "X-User-Id", required = false) String callerUserId,
             @RequestBody SubscriptionChangePreviewRequest request) {
-        workspaceAccessGuard.requireOwner(tenantId, callerUserId);
+        workspaceAccessGuard.requireSettingsPermission(tenantId, callerUserId, "settings:billing");
         return ResponseEntity.ok(ApiResponse.success(subscriptionService.previewChange(tenantId, request)));
     }
 
@@ -52,7 +52,7 @@ public class SubscriptionController {
             @PathVariable String tenantId,
             @RequestHeader(value = "X-User-Id", required = false) String callerUserId,
             @RequestBody SubscriptionChangePreviewRequest request) {
-        workspaceAccessGuard.requireOwner(tenantId, callerUserId);
+        workspaceAccessGuard.requireSettingsPermission(tenantId, callerUserId, "settings:billing");
         return ResponseEntity.ok(ApiResponse.success(
                 subscriptionService.simulateCheckout(tenantId, callerUserId, request)));
     }
@@ -61,7 +61,7 @@ public class SubscriptionController {
     public ResponseEntity<ApiResponse<SubscriptionChangeResponse>> currentChange(
             @PathVariable String tenantId,
             @RequestHeader(value = "X-User-Id", required = false) String callerUserId) {
-        workspaceAccessGuard.requireOwner(tenantId, callerUserId);
+        workspaceAccessGuard.requireSettingsPermission(tenantId, callerUserId, "settings:billing");
         return ResponseEntity.ok(ApiResponse.success(
                 subscriptionService.getScheduledChange(tenantId).orElse(null)));
     }

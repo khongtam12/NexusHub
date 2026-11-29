@@ -208,10 +208,6 @@ export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
         label: "Can manage Channels (Web Widget, Facebook, Telegram, Email)",
       },
       { key: "settings:billing", label: "Can manage Billing settings" },
-      {
-        key: "settings:delete_workspace",
-        label: "Can permanently delete the workspace",
-      },
     ],
   },
   {
@@ -569,6 +565,7 @@ class MembershipService {
       customRoleId?: string | null;
       seatType?: "FULL_SEAT" | "LITE_SEAT";
       customPermissions?: Record<string, any> | null;
+      clearCustomPermissions?: boolean;
     },
   ): Promise<void> {
     await apiClient.patch(`/member/${memberId}/permissions`, payload);

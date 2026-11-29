@@ -7,8 +7,10 @@ import iuh.fit.membershipservice.exception.AppException;
 import iuh.fit.membershipservice.exception.ErrorCode;
 import iuh.fit.membershipservice.model.MembershipRole;
 import iuh.fit.membershipservice.model.MembershipStatus;
+import iuh.fit.membershipservice.model.TenantCustomRole;
 import iuh.fit.membershipservice.model.TenantMember;
 import iuh.fit.membershipservice.repository.MemberRepository;
+import iuh.fit.membershipservice.repository.TenantCustomRoleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,13 +45,16 @@ class MemberPermissionUpdateTest {
     private IdentityClient identityClient;
     @Mock
     private MemberCacheEvictor memberCacheEvictor;
+    @Mock
+    private TenantCustomRoleRepository customRoleRepository;
 
     private MemberService service;
 
     @BeforeEach
     void setUp() {
         MemberAccessService access = new MemberAccessService(memberRepository, new AuthorizationService(new RoleDefaults()));
-        service = new MemberService(memberRepository, redisTemplate, identityClient, new RoleDefaults(), access, memberCacheEvictor);
+        service = new MemberService(memberRepository, redisTemplate, identityClient, new RoleDefaults(), access,
+                memberCacheEvictor, null, null, customRoleRepository);
     }
 
     private TenantMember member(String id, MembershipRole role, Map<String, Object> permissions) {
@@ -148,6 +153,66 @@ class MemberPermissionUpdateTest {
         assertThat(agent.getRole()).isEqualTo(MembershipRole.MEMBER);
         verify(memberRepository).save(agent);
         verify(memberCacheEvictor).evictAfterCommit(TENANT_ID, "user-agent");
+    }
+
+    @Test
+    void switchingBetweenCustomRolesDropsOldOverridesAndUsesNewRolePermissions() {
+        member("admin", MembershipRole.ADMIN, null);
+        TenantMember teammate = member("agent", MembershipRole.CUSTOM,
+                Map.of("automation", Map.of("access", "ALL")));
+        teammate.setCustomRole(customRole("role-a", Map.of("automation", Map.of("access", "ALL"))));
+        Map<String, Object> newPermissions = Map.of("automation", Map.of("access", "NONE"));
+        TenantCustomRole roleB = customRole("role-b", newPermissions);
+
+        UpdateMemberPermissionsRequest request = role(MembershipRole.CUSTOM);
+        request.setCustomRoleId("role-b");
+        service.updateMemberPermissions("agent", "user-admin", request);
+
+        assertThat(teammate.getCustomRole()).isSameAs(roleB);
+        assertThat(teammate.getCustomPermissions()).isNull();
+        assertThat(new RoleDefaults().resolve(teammate)).isEqualTo(newPermissions);
+        verify(memberCacheEvictor).evictAfterCommit(TENANT_ID, "user-agent");
+    }
+
+    @Test
+    void savingTheSameCustomRoleKeepsUnchangedOverrides() {
+        member("admin", MembershipRole.ADMIN, null);
+        Map<String, Object> overrides = Map.of("automation", Map.of("access", "ALL"));
+        TenantMember teammate = member("agent", MembershipRole.CUSTOM, overrides);
+        teammate.setCustomRole(customRole("role-a", Map.of()));
+        // Re-resolve to a different object for the same persisted ID.
+        customRole("role-a", Map.of("automation", Map.of("access", "NONE")));
+
+        UpdateMemberPermissionsRequest request = role(MembershipRole.CUSTOM);
+        request.setCustomRoleId("role-a");
+        service.updateMemberPermissions("agent", "user-admin", request);
+
+        assertThat(teammate.getCustomPermissions()).isEqualTo(overrides);
+    }
+
+    @Test
+    void explicitClearCustomPermissionsRestoresAssignedRolePermissions() {
+        member("admin", MembershipRole.ADMIN, null);
+        Map<String, Object> rolePermissions = Map.of("automation", Map.of("access", "NONE"));
+        TenantMember teammate = member("agent", MembershipRole.CUSTOM,
+                Map.of("automation", Map.of("access", "ALL")));
+        teammate.setCustomRole(customRole("role-a", rolePermissions));
+
+        UpdateMemberPermissionsRequest request = role(MembershipRole.CUSTOM);
+        request.setCustomRoleId("role-a");
+        request.setClearCustomPermissions(true);
+        service.updateMemberPermissions("agent", "user-admin", request);
+
+        assertThat(teammate.getCustomPermissions()).isNull();
+        assertThat(new RoleDefaults().resolve(teammate)).isEqualTo(rolePermissions);
+        verify(memberCacheEvictor).evictAfterCommit(TENANT_ID, "user-agent");
+    }
+
+    private TenantCustomRole customRole(String id, Map<String, Object> permissions) {
+        TenantCustomRole role = TenantCustomRole.builder().id(id).tenantId(TENANT_ID)
+                .name(id).permissions(permissions).build();
+        when(customRoleRepository.findById(id)).thenReturn(Optional.of(role));
+        return role;
     }
 
     @Test

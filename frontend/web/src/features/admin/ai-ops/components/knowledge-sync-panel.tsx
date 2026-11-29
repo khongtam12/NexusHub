@@ -34,7 +34,9 @@ export function KnowledgeSyncPanel({
     <>
       <section className="flex flex-col rounded-xl border border-white/[0.08] bg-[#111318] lg:col-span-5">
         <div className="border-b border-white/[0.06] px-5 py-3.5">
-          <h2 className="text-sm font-semibold text-[#F5F6F8]">Đồng bộ cơ sở tri thức</h2>
+          <h2 className="text-sm font-semibold text-[#F5F6F8]">
+            {isSuperAdmin ? "Đồng bộ cơ sở tri thức" : "Cấu hình tri thức workspace"}
+          </h2>
         </div>
 
         <div className="flex flex-1 flex-col justify-between gap-4 p-5">
@@ -76,16 +78,16 @@ export function KnowledgeSyncPanel({
             </div>
           </div>
 
-          <div className="rounded-lg border border-white/[0.07] bg-[#141720] p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-medium text-[#F5F6F8]">Đồng bộ lại kho tri thức</div>
-                <p className="mt-0.5 text-[11px] text-[#6B7280]">
-                  Chạy lại quy trình tách đoạn, tạo vector và lập chỉ mục tài liệu cho workspace.
-                </p>
-              </div>
+          {isSuperAdmin && (
+            <div className="rounded-lg border border-white/[0.07] bg-[#141720] p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-medium text-[#F5F6F8]">Đồng bộ lại kho tri thức</div>
+                  <p className="mt-0.5 text-[11px] text-[#6B7280]">
+                    Chạy lại quy trình tách đoạn, tạo vector và lập chỉ mục tài liệu cho workspace.
+                  </p>
+                </div>
 
-              {isSuperAdmin ? (
                 <button
                   type="button"
                   disabled={!tenantId || resyncing}
@@ -95,24 +97,22 @@ export function KnowledgeSyncPanel({
                   <RefreshCw className={`h-3.5 w-3.5 ${resyncing ? "animate-spin" : ""}`} />
                   {resyncing ? "Đang đồng bộ..." : "Đồng bộ ngay"}
                 </button>
-              ) : (
-                <span className="text-[11px] text-[#6B7280]">Chỉ dành cho SUPER_ADMIN</span>
+              </div>
+
+              {!tenantId && (
+                <p className="mt-2 text-[11px] text-[#6B7280]">
+                  Chọn một workspace cụ thể ở góc phải phía trên để kích hoạt đồng bộ.
+                </p>
+              )}
+
+              {lastResyncInfo && (
+                <div className="mt-2.5 border-t border-white/[0.06] pt-2 text-[11px] text-emerald-300">
+                  Đã kích hoạt lúc {lastResyncInfo.at} ·{" "}
+                  <span className="text-[#9BA3B2]">{lastResyncInfo.summary}</span>
+                </div>
               )}
             </div>
-
-            {!tenantId && isSuperAdmin && (
-              <p className="mt-2 text-[11px] text-[#6B7280]">
-                Chọn một workspace cụ thể ở góc phải phía trên để kích hoạt đồng bộ.
-              </p>
-            )}
-
-            {lastResyncInfo && (
-              <div className="mt-2.5 border-t border-white/[0.06] pt-2 text-[11px] text-emerald-300">
-                Đã kích hoạt lúc {lastResyncInfo.at} ·{" "}
-                <span className="text-[#9BA3B2]">{lastResyncInfo.summary}</span>
-              </div>
-            )}
-          </div>
+          )}
         </div>
       </section>
 

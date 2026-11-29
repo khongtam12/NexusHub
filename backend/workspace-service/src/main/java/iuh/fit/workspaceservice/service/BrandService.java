@@ -1,8 +1,5 @@
 package iuh.fit.workspaceservice.service;
 
-import feign.FeignException;
-import iuh.fit.workspaceservice.client.MembershipClient;
-import iuh.fit.workspaceservice.dto.internal.MemberRoleResponse;
 import iuh.fit.workspaceservice.dto.request.BrandRequest;
 import iuh.fit.workspaceservice.dto.response.BrandResponse;
 import iuh.fit.workspaceservice.model.Brand;
@@ -21,8 +18,6 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
-import java.util.Locale;
-import java.util.Set;
 
 @Slf4j
 @Service
@@ -30,11 +25,10 @@ import java.util.Set;
 public class BrandService {
     private static final int MAX_NAME_LENGTH = 120;
     private static final int MAX_LOGO_URL_LENGTH = 500;
-    private static final Set<String> EDITOR_ROLES = Set.of("OWNER", "ADMIN");
 
     private final BrandRepository brandRepository;
     private final TenantRepository tenantRepository;
-    private final MembershipClient membershipClient;
+    private final WorkspaceAccessGuard workspaceAccessGuard;
     private final ObjectProvider<PlanEntitlementGuard> planEntitlementGuardProvider;
 
     @Transactional(readOnly = true)
@@ -131,19 +125,7 @@ public class BrandService {
     }
 
     private void requireEditor(String tenantId, String userId) {
-        if (userId == null || userId.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Owner or Admin role is required");
-        }
-        String role = null;
-        try {
-            MemberRoleResponse member = membershipClient.getMemberRole(tenantId, userId);
-            role = member != null ? member.role() : null;
-        } catch (FeignException e) {
-            log.warn("Could not resolve role of user {} in tenant {}: {}", userId, tenantId, e.getMessage());
-        }
-        if (role == null || !EDITOR_ROLES.contains(role.trim().toUpperCase(Locale.ROOT))) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Owner or Admin role is required");
-        }
+        workspaceAccessGuard.requireSettingsPermission(tenantId, userId, "settings:general");
     }
 
     private String normalizeName(BrandRequest request) {
@@ -163,7 +145,7 @@ public class BrandService {
     }
 
     private ResponseStatusException duplicateName() {
-        return new ResponseStatusException(HttpStatus.CONFLICT, "A brand with this name already exists");
+        return new ResponseStatusException(HttpStatus.CONFLICT, "BRAND_NAME_ALREADY_EXISTS: A brand with this name already exists");
     }
 
     private void requireBrandCapacity(String tenantId) {

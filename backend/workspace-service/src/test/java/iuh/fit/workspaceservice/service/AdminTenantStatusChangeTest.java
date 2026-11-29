@@ -35,7 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DataJpaTest
-@Import({AdminTenantService.class, BrandService.class, TenantService.class, AdminAuditRecorder.class,
+@Import({AdminTenantService.class, BrandService.class, WorkspaceAccessGuard.class, TenantService.class, AdminAuditRecorder.class,
         TenantCacheEvictor.class, TenantMapperImpl.class, RedisTestConfig.class, JacksonTestConfig.class})
 @ActiveProfiles("test")
 class AdminTenantStatusChangeTest {

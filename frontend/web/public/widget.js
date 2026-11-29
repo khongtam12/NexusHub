@@ -563,18 +563,19 @@
       const title = config.title || 'Hỗ Trợ Khách Hàng';
       const welcomeMsg = config.welcomeMessage || 'Xin chào! Chúng tôi có thể giúp gì cho bạn?';
       const logoUrl = config.logoUrl || '';
+      const showAttribution = config.showAttribution !== false;
 
       const initialChar = (title || 'W').charAt(0).toUpperCase();
 
       ensureVisitorSession().finally(() => {
-        renderWidget(primaryColor, title, welcomeMsg, logoUrl, initialChar);
+        renderWidget(primaryColor, title, welcomeMsg, logoUrl, initialChar, showAttribution);
       });
     })
     .catch((err) => {
       console.error('NexusHub Widget Error:', err.message);
     });
 
-  function renderWidget(primaryColor, title, welcomeMsg, logoUrl, initialChar) {
+  function renderWidget(primaryColor, title, welcomeMsg, logoUrl, initialChar, showAttribution) {
     const widgetContainer = document.createElement('div');
     widgetContainer.id = 'nexushub-widget-root';
     widgetContainer.innerHTML = `
@@ -782,6 +783,7 @@
   <input type="text" class="nh-input" id="nh-input-field" placeholder="Nhập tin nhắn..." />
   <button class="nh-send-btn" id="nh-send-btn">Gửi</button>
 </div>
+${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11px;color:#64748b;background:#0f172a;border-top:1px solid rgba(255,255,255,0.06);">Powered by <strong style="color:#94a3b8;font-weight:600;">NexusHub</strong></div>` : ''}
 
         </div>
       `;

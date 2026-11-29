@@ -24,7 +24,7 @@ public class BillingOrderController {
             @PathVariable String tenantId,
             @RequestHeader(value = "X-User-Id", required = false) String callerUserId,
             @RequestBody CreateBillingOrderRequest request) {
-        workspaceAccessGuard.requireOwner(tenantId, callerUserId);
+        workspaceAccessGuard.requireSettingsPermission(tenantId, callerUserId, "settings:billing");
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.created(checkoutService.createOrder(tenantId, callerUserId, request)));
     }
@@ -33,7 +33,7 @@ public class BillingOrderController {
     public ResponseEntity<ApiResponse<List<BillingOrderResponse>>> list(
             @PathVariable String tenantId,
             @RequestHeader(value = "X-User-Id", required = false) String callerUserId) {
-        workspaceAccessGuard.requireOwner(tenantId, callerUserId);
+        workspaceAccessGuard.requireSettingsPermission(tenantId, callerUserId, "settings:billing");
         return ResponseEntity.ok(ApiResponse.success(checkoutService.listOrders(tenantId)));
     }
 
@@ -42,7 +42,7 @@ public class BillingOrderController {
             @PathVariable String tenantId,
             @PathVariable String orderId,
             @RequestHeader(value = "X-User-Id", required = false) String callerUserId) {
-        workspaceAccessGuard.requireOwner(tenantId, callerUserId);
+        workspaceAccessGuard.requireSettingsPermission(tenantId, callerUserId, "settings:billing");
         return ResponseEntity.ok(ApiResponse.success(checkoutService.getOrder(tenantId, orderId)));
     }
 
@@ -51,7 +51,7 @@ public class BillingOrderController {
             @PathVariable String tenantId,
             @PathVariable String orderId,
             @RequestHeader(value = "X-User-Id", required = false) String callerUserId) {
-        workspaceAccessGuard.requireOwner(tenantId, callerUserId);
+        workspaceAccessGuard.requireSettingsPermission(tenantId, callerUserId, "settings:billing");
         return ResponseEntity.ok(ApiResponse.success(checkoutService.retry(tenantId, orderId)));
     }
 
@@ -60,7 +60,7 @@ public class BillingOrderController {
             @PathVariable String tenantId,
             @PathVariable String orderId,
             @RequestHeader(value = "X-User-Id", required = false) String callerUserId) {
-        workspaceAccessGuard.requireOwner(tenantId, callerUserId);
+        workspaceAccessGuard.requireSettingsPermission(tenantId, callerUserId, "settings:billing");
         return ResponseEntity.ok(ApiResponse.success(checkoutService.cancel(tenantId, orderId)));
     }
 
@@ -69,7 +69,7 @@ public class BillingOrderController {
             @PathVariable String tenantId,
             @PathVariable String orderId,
             @RequestHeader(value = "X-User-Id", required = false) String callerUserId) {
-        workspaceAccessGuard.requireOwner(tenantId, callerUserId);
+        workspaceAccessGuard.requireSettingsPermission(tenantId, callerUserId, "settings:billing");
         return ResponseEntity.ok(ApiResponse.success(checkoutService.confirmMockPayment(tenantId, orderId)));
     }
 }
