@@ -19,6 +19,19 @@ public final class ClientUploadKey {
         return folder + "/" + UUID.randomUUID() + "_" + cleanFileName(fileName);
     }
 
+    public static String forClient(String folder, String fileName, String tenantId) {
+        if ("knowledges".equals(folder)) {
+            if (tenantId == null || !tenantId.matches("[A-Za-z0-9_-]{1,64}")) {
+                throw new IllegalArgumentException("Tenant is required for PDF uploads");
+            }
+            return build("knowledges/pdf/" + tenantId, fileName);
+        }
+        if (folder != null && (folder.equals("knowledges/pdf") || folder.startsWith("knowledges/pdf/"))) {
+            throw new IllegalArgumentException("Reserved upload folder");
+        }
+        return build(folder, fileName);
+    }
+
     static String cleanFileName(String fileName) {
         if (fileName == null || fileName.isBlank()) {
             return "file";

@@ -8,6 +8,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ClientUploadKeyTest {
 
     @Test
+    void knowledgePdfUploadsUseGatewayTenantAndReserveTheirNamespace() {
+        assertThat(ClientUploadKey.forClient("knowledges", "report.pdf", "team-a"))
+                .startsWith("knowledges/pdf/team-a/");
+        assertThatThrownBy(() -> ClientUploadKey.forClient("knowledges/pdf/team-b", "report.pdf", "team-a"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ClientUploadKey.forClient("knowledges", "report.pdf", null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(ClientUploadKey.forClient("knowledges/images", "photo.png", null))
+                .startsWith("knowledges/images/");
+    }
+
+    @Test
     void keyIsPlacedUnderTheFolderWithAUniquePrefix() {
         String key = ClientUploadKey.build("chat/attachments", "report.pdf");
 

@@ -7,7 +7,7 @@ import iuh.fit.knowledgeservice.config.KnowledgeApiPaths;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import iuh.fit.knowledgeservice.service.SourceContentUpserter;
 import iuh.fit.knowledgeservice.service.SourceSyncRunService;
-import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
+import iuh.fit.knowledgeservice.service.KnowledgePdfStorage;
 import iuh.fit.knowledgeservice.service.media.MediaLimits;
 import iuh.fit.knowledgeservice.service.media.MediaMirrorService;
 import iuh.fit.knowledgeservice.service.media.MirroredMedia;
@@ -33,7 +33,7 @@ public class PdfUploadConnector implements SourceConnector {
 
     private final SourceContentUpserter upserter;
     private final KnowledgeSourceRepository sourceRepository;
-    private final SafeHttpFetcher fetcher;
+    private final KnowledgePdfStorage pdfStorage;
     private final MediaMirrorService mediaMirrorService;
     private final MediaLimits mediaLimits;
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -51,7 +51,7 @@ public class PdfUploadConnector implements SourceConnector {
             throw new IllegalArgumentException("config thiếu field \"fileUrl\"");
         }
         counters.found = 1;
-        byte[] pdfBytes = fetcher.fetchBytes(fileUrl);
+        byte[] pdfBytes = pdfStorage.read(tenantId, source.getConfig());
         String text = extractPdfText(pdfBytes);
         ImagesSectionResult imagesResult = appendImagesSection(tenantId, source, pdfBytes, text);
         applyOutcome(counters, upserter.upsertPage(tenantId, userId, source, fileUrl, source.getName(),
