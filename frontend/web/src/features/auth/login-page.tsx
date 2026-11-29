@@ -113,7 +113,10 @@ function parseApiFieldErrors(data: unknown): FieldErrors {
   return mapped;
 }
 
-function mapLoginError(err: unknown, mode: "password" | "google"): ParsedLoginError {
+function mapLoginError(
+  err: unknown,
+  mode: "password" | "google",
+): ParsedLoginError {
   if (err instanceof ApiError) {
     const backendFieldErrors = parseApiFieldErrors(err.data);
     if (backendFieldErrors.email || backendFieldErrors.password) {
@@ -128,11 +131,14 @@ function mapLoginError(err: unknown, mode: "password" | "google"): ParsedLoginEr
       case "PASSWORD_REQUIRED":
         return { fieldErrors: { password: "Password is required." } };
       case "PASSWORD_TOO_LONG":
-        return { fieldErrors: { password: "Password must not exceed 200 characters." } };
+        return {
+          fieldErrors: { password: "Password must not exceed 200 characters." },
+        };
       case "UNAUTHENTICATED":
       case "USER_NOT_EXISTED":
         return {
-          banner: "Incorrect email or password. Please check your credentials and try again.",
+          banner:
+            "Incorrect email or password. Please check your credentials and try again.",
         };
       case "TOO_MANY_ATTEMPTS":
         return {
@@ -147,11 +153,13 @@ function mapLoginError(err: unknown, mode: "password" | "google"): ParsedLoginEr
         };
       case "GOOGLE_TOKEN_INVALID":
         return {
-          banner: "Your Google sign-in token expired or is invalid. Please try again.",
+          banner:
+            "Your Google sign-in token expired or is invalid. Please try again.",
         };
       case "GOOGLE_EMAIL_NOT_VERIFIED":
         return {
-          banner: "Your Google email address is not verified. Verify it with Google and try again.",
+          banner:
+            "Your Google email address is not verified. Verify it with Google and try again.",
         };
       default:
         break;
@@ -211,7 +219,8 @@ function LoginForm() {
     sessionNotice?.tone === "error" ? sessionNotice.message : "",
   );
   const [suggestReset, setSuggestReset] = useState(false);
-  const successNotice = sessionNotice?.tone === "success" ? sessionNotice.message : "";
+  const successNotice =
+    sessionNotice?.tone === "success" ? sessionNotice.message : "";
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
 
   useEffect(() => {
@@ -262,7 +271,10 @@ function LoginForm() {
   const handlePasswordChange = (value: string) => {
     setPassword(value);
     if (fieldErrors.password) {
-      setFieldErrors((prev) => ({ ...prev, password: validatePasswordValue(value) }));
+      setFieldErrors((prev) => ({
+        ...prev,
+        password: validatePasswordValue(value),
+      }));
     }
     if (bannerError) {
       setBannerError("");
@@ -355,7 +367,9 @@ function LoginForm() {
         router.push(postLoginDestination(user, redirectUrl));
       } catch (err: unknown) {
         const parsed = mapLoginError(err, "google");
-        setBannerError(parsed.banner || "Google sign-in failed. Please try again.");
+        setBannerError(
+          parsed.banner || "Google sign-in failed. Please try again.",
+        );
       } finally {
         setLoading(false);
       }
@@ -365,7 +379,11 @@ function LoginForm() {
 
   // Render classic OAuth button rather than One Tap prompt() to avoid third-party cookie failures.
   const initializeGoogle = useCallback(() => {
-    if (!GOOGLE_CLIENT_ID || !window.google?.accounts?.id || !googleButtonRef.current) {
+    if (
+      !GOOGLE_CLIENT_ID ||
+      !window.google?.accounts?.id ||
+      !googleButtonRef.current
+    ) {
       return;
     }
 
@@ -375,7 +393,10 @@ function LoginForm() {
     });
 
     googleButtonRef.current.innerHTML = "";
-    const width = Math.min(Math.max(googleButtonRef.current.clientWidth || 356, 260), 400);
+    const width = Math.min(
+      Math.max(googleButtonRef.current.clientWidth || 356, 260),
+      400,
+    );
     window.google.accounts.id.renderButton(googleButtonRef.current, {
       theme: "filled_black",
       size: "large",
@@ -392,11 +413,24 @@ function LoginForm() {
   }, [initializeGoogle]);
 
   if (!authInitialized || authenticatedUser) {
+    const statusText = authenticatedUser
+      ? "Opening your workspace"
+      : "Signing you in";
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#FAF9F6] text-stone-700">
-        <div className="flex items-center gap-3 text-sm font-medium">
-          <Loader2 className="h-4 w-4 animate-spin text-stone-900" aria-hidden="true" />
-          Checking your session...
+      <div className="flex min-h-screen items-center justify-center bg-[#FAF9F6] text-stone-600">
+        <div
+          className="flex flex-col items-center gap-3"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="flex items-center gap-1.5" aria-hidden="true">
+            <span className="h-2 w-2 rounded-full bg-stone-800 animate-bounce [animation-delay:-0.3s]" />
+            <span className="h-2 w-2 rounded-full bg-stone-800/70 animate-bounce [animation-delay:-0.15s]" />
+            <span className="h-2 w-2 rounded-full bg-stone-800/45 animate-bounce" />
+          </div>
+          <span className="text-sm font-normal tracking-tight text-stone-600">
+            {statusText}
+          </span>
         </div>
       </div>
     );
@@ -459,181 +493,201 @@ function LoginForm() {
             </p>
           </div>
 
-            {successNotice && !bannerError && (
-              <div
-                role="status"
-                className="mb-5 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs leading-5 font-medium text-emerald-800"
-              >
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />
-                <span>{successNotice}</span>
-              </div>
-            )}
-
-            {bannerError && (
-              <div
-                role="alert"
-                className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs leading-5 font-medium text-red-700"
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" aria-hidden="true" />
-                <div>
-                  <p>{bannerError}</p>
-                  {suggestReset && (
-                    <Link
-                      href={buildForgotPasswordHref(email)}
-                      className="mt-1 inline-block font-semibold text-red-800 underline underline-offset-2 hover:text-red-950"
-                    >
-                      Reset your password
-                    </Link>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <div>
-              <div
-                ref={googleButtonRef}
-                className={`flex min-h-[44px] w-full justify-center ${loading ? "pointer-events-none opacity-60" : ""}`}
+          {successNotice && !bannerError && (
+            <div
+              role="status"
+              className="mb-5 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-xs leading-5 font-medium text-emerald-800"
+            >
+              <CheckCircle2
+                className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600"
+                aria-hidden="true"
               />
-              {!GOOGLE_CLIENT_ID && (
-                <p className="mt-2 rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs text-slate-500">
-                  Google Sign-In is not configured for this environment.
+              <span>{successNotice}</span>
+            </div>
+          )}
+
+          {bannerError && (
+            <div
+              role="alert"
+              className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs leading-5 font-medium text-red-700"
+            >
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
+                aria-hidden="true"
+              />
+              <div>
+                <p>{bannerError}</p>
+                {suggestReset && (
+                  <Link
+                    href={buildForgotPasswordHref(email)}
+                    className="mt-1 inline-block font-semibold text-red-800 underline underline-offset-2 hover:text-red-950"
+                  >
+                    Reset your password
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div>
+            <div
+              ref={googleButtonRef}
+              className={`flex min-h-[44px] w-full justify-center ${loading ? "pointer-events-none opacity-60" : ""}`}
+            />
+            {!GOOGLE_CLIENT_ID && (
+              <p className="mt-2 rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-2 text-center text-xs text-slate-500">
+                Google Sign-In is not configured for this environment.
+              </p>
+            )}
+          </div>
+
+          <div className="relative my-6 flex items-center justify-center">
+            <div className="w-full border-t border-slate-200" />
+            <span className="bg-white px-3 text-xs font-medium text-slate-400 whitespace-nowrap">
+              or sign in with email
+            </span>
+            <div className="w-full border-t border-slate-200" />
+          </div>
+
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
+            <div>
+              <label
+                htmlFor="email"
+                className="mb-1.5 block text-[13px] font-medium text-slate-700"
+              >
+                Work email
+              </label>
+              <input
+                ref={emailRef}
+                id="email"
+                name="email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                value={email}
+                onChange={(e) => handleEmailChange(e.target.value)}
+                onBlur={handleEmailBlur}
+                onAnimationStart={handleAutofillAnimation}
+                placeholder="name@company.com"
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? "email-error" : undefined}
+                disabled={loading}
+                className={[
+                  "nexushub-light-input w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition",
+                  fieldErrors.email
+                    ? "border-red-500 focus:border-red-600 focus:ring-2 focus:ring-red-500/15"
+                    : "border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10",
+                ].join(" ")}
+              />
+              {fieldErrors.email && (
+                <p
+                  id="email-error"
+                  role="alert"
+                  className="mt-1.5 text-xs font-medium text-red-600"
+                >
+                  {fieldErrors.email}
                 </p>
               )}
             </div>
 
-            <div className="relative my-6 flex items-center justify-center">
-              <div className="w-full border-t border-slate-200" />
-              <span className="bg-white px-3 text-xs font-medium text-slate-400 whitespace-nowrap">
-                or sign in with email
-              </span>
-              <div className="w-full border-t border-slate-200" />
-            </div>
-
-            <form onSubmit={handleSubmit} noValidate className="space-y-4">
-              <div>
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
                 <label
-                  htmlFor="email"
-                  className="mb-1.5 block text-[13px] font-medium text-slate-700"
+                  htmlFor="pass"
+                  className="text-[13px] font-medium text-slate-700"
                 >
-                  Work email
+                  Password
                 </label>
+                <Link
+                  href={buildForgotPasswordHref(email)}
+                  className="text-xs font-medium text-slate-600 transition hover:text-slate-950 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 rounded"
+                >
+                  Forgot password?
+                </Link>
+              </div>
+              <div className="relative">
                 <input
-                  ref={emailRef}
-                  id="email"
-                  name="email"
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  value={email}
-                  onChange={(e) => handleEmailChange(e.target.value)}
-                  onBlur={handleEmailBlur}
+                  ref={passwordRef}
+                  id="pass"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => handlePasswordChange(e.target.value)}
+                  onBlur={handlePasswordBlur}
                   onAnimationStart={handleAutofillAnimation}
-                  placeholder="name@company.com"
-                  aria-invalid={Boolean(fieldErrors.email)}
-                  aria-describedby={fieldErrors.email ? "email-error" : undefined}
+                  placeholder="Enter your password"
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  aria-describedby={
+                    fieldErrors.password ? "password-error" : undefined
+                  }
                   disabled={loading}
                   className={[
-                    "nexushub-light-input w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder-slate-400 outline-none transition",
-                    fieldErrors.email
+                    "nexushub-light-input w-full rounded-xl border bg-white py-2.5 pl-3.5 pr-11 text-sm text-slate-900 placeholder-slate-400 outline-none transition",
+                    fieldErrors.password
                       ? "border-red-500 focus:border-red-600 focus:ring-2 focus:ring-red-500/15"
                       : "border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10",
                   ].join(" ")}
                 />
-                {fieldErrors.email && (
-                  <p id="email-error" role="alert" className="mt-1.5 text-xs font-medium text-red-600">
-                    {fieldErrors.email}
-                  </p>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  disabled={loading}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-slate-400 transition hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-slate-900"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
               </div>
+              {fieldErrors.password && (
+                <p
+                  id="password-error"
+                  role="alert"
+                  className="mt-1.5 text-xs font-medium text-red-600"
+                >
+                  {fieldErrors.password}
+                </p>
+              )}
+            </div>
 
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label
-                    htmlFor="pass"
-                    className="text-[13px] font-medium text-slate-700"
-                  >
-                    Password
-                  </label>
-                  <Link
-                    href={buildForgotPasswordHref(email)}
-                    className="text-xs font-medium text-slate-600 transition hover:text-slate-950 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 rounded"
-                  >
-                    Forgot password?
-                  </Link>
-                </div>
-                <div className="relative">
-                  <input
-                    ref={passwordRef}
-                    id="pass"
-                    name="password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => handlePasswordChange(e.target.value)}
-                    onBlur={handlePasswordBlur}
-                    onAnimationStart={handleAutofillAnimation}
-                    placeholder="Enter your password"
-                    aria-invalid={Boolean(fieldErrors.password)}
-                    aria-describedby={fieldErrors.password ? "password-error" : undefined}
-                    disabled={loading}
-                    className={[
-                      "nexushub-light-input w-full rounded-xl border bg-white py-2.5 pl-3.5 pr-11 text-sm text-slate-900 placeholder-slate-400 outline-none transition",
-                      fieldErrors.password
-                        ? "border-red-500 focus:border-red-600 focus:ring-2 focus:ring-red-500/15"
-                        : "border-slate-300 focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10",
-                    ].join(" ")}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                    aria-pressed={showPassword}
-                    disabled={loading}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-slate-400 transition hover:text-slate-700 focus-visible:outline-2 focus-visible:outline-slate-900"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      <Eye className="h-4 w-4" aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
-                {fieldErrors.password && (
-                  <p id="password-error" role="alert" className="mt-1.5 text-xs font-medium text-red-600">
-                    {fieldErrors.password}
-                  </p>
-                )}
-              </div>
+            <button
+              type="submit"
+              disabled={loading}
+              aria-busy={loading}
+              className="mt-2 flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0B0D12] px-5 py-3.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1C222E] active:bg-black disabled:cursor-wait disabled:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950"
+            >
+              {loading && (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              )}
+              <span>{loading ? "Signing in..." : "Continue"}</span>
+            </button>
+          </form>
 
-              <button
-                type="submit"
-                disabled={loading}
-                aria-busy={loading}
-                className="mt-2 flex w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0B0D12] px-5 py-3.5 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1C222E] active:bg-black disabled:cursor-wait disabled:opacity-75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-950"
-              >
-                {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                <span>{loading ? "Signing in..." : "Continue"}</span>
-              </button>
-            </form>
-
-            <p className="mt-6 text-center text-xs text-slate-500">
-              Don&apos;t have a workspace yet?{" "}
-              <Link
-                href={buildRegisterHref(redirectUrl)}
-                className="font-semibold text-slate-900 underline-offset-2 hover:underline"
-              >
-                Register
-              </Link>
-            </p>
-          </div>
+          <p className="mt-6 text-center text-xs text-slate-500">
+            Don&apos;t have a workspace yet?{" "}
+            <Link
+              href={buildRegisterHref(redirectUrl)}
+              className="font-semibold text-slate-900 underline-offset-2 hover:underline"
+            >
+              Register
+            </Link>
+          </p>
+        </div>
       </main>
 
       <footer className="mx-auto flex w-full max-w-5xl items-center justify-between text-xs text-stone-400">
         <span>&copy; {new Date().getFullYear()} NexusHub</span>
-        <span>Need help? Use Forgot password or contact your workspace admin.</span>
+        <span>
+          Need help? Use Forgot password or contact your workspace admin.
+        </span>
       </footer>
     </div>
   );

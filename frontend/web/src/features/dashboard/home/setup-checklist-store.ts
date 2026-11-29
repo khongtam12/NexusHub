@@ -3,7 +3,10 @@ import { brandService } from "@/services/brand.service";
 import { channelService } from "@/services/channel.service";
 import { membershipService } from "@/services/membership.service";
 import { knowledgeStatsService } from "@/services/knowledge-stats.service";
-import { finAiDeploymentService } from "@/services/fin-ai-deployment.service";
+import {
+  finAiDeploymentService,
+  type FinAiDeploymentSettings,
+} from "@/services/fin-ai-deployment.service";
 import { useAuthStore } from "@/stores/auth-store";
 
 export type SetupStepId = "channel" | "teammates" | "brand" | "knowledge" | "fin";
@@ -14,10 +17,21 @@ type SetupChecklistState = {
   tenantId: string | null;
   status: SetupStatus | null;
   loading: boolean;
-  load: (tenantId: string, force?: boolean) => Promise<void>;
+  loadedAt: number | null;
+  finUpdate: { completed: boolean } | null;
+  load: (tenantId: string) => Promise<void>;
+  syncFinDeployment: (deployment: FinAiDeploymentSettings) => void;
 };
 
+const CHECKLIST_MAX_AGE_MS = 60_000;
 const inFlight = new Map<string, Promise<SetupStatus>>();
+
+function hasLiveFinDeployment(deployment: FinAiDeploymentSettings): boolean {
+  if (!deployment.global_enabled || deployment.mode === "OFF") return false;
+  return deployment.mode === "LIVE"
+    || Object.values(deployment.channel_type_modes).includes("LIVE")
+    || Object.values(deployment.channel_modes).includes("LIVE");
+}
 
 function resolveUserAccess() {
   const user = useAuthStore.getState().user;
@@ -98,7 +112,7 @@ function fetchStatus(tenantId: string): Promise<SetupStatus> {
         ? check(async () => (await knowledgeStatsService.contentCounts()).some((c) => c.totalActive > 0))
         : Promise.resolve(false),
       can("automation:view_settings")
-        ? check(async () => (await finAiDeploymentService.get()).global_enabled === true)
+        ? check(async () => hasLiveFinDeployment(await finAiDeploymentService.get()))
         : Promise.resolve(false),
     ]);
     return { channel, teammates, brand, knowledge, fin };
@@ -113,18 +127,42 @@ export const useSetupChecklistStore = create<SetupChecklistState>()((set, get) =
   tenantId: null,
   status: null,
   loading: false,
-  load: async (tenantId, force = false) => {
+  loadedAt: null,
+  finUpdate: null,
+  load: async (tenantId) => {
     if (!tenantId) return;
     const state = get();
-    if (!force && state.tenantId === tenantId && (state.status || state.loading)) return;
+    const sameTenant = state.tenantId === tenantId;
+    if (sameTenant && (state.loading ||
+      (state.loadedAt !== null && Date.now() - state.loadedAt < CHECKLIST_MAX_AGE_MS))) return;
+    const previousFinUpdate = sameTenant ? state.finUpdate : null;
     set((prev) => ({
       tenantId,
       loading: true,
       status: prev.tenantId === tenantId ? prev.status : null,
+      loadedAt: sameTenant ? prev.loadedAt : null,
+      finUpdate: previousFinUpdate,
     }));
     const status = await fetchStatus(tenantId);
-    if (get().tenantId === tenantId) {
-      set({ status, loading: false });
-    }
+    set((current) => {
+      if (current.tenantId !== tenantId) return current;
+      // A GET started before a successful PUT must not undo the checklist update.
+      const updated = current.finUpdate !== previousFinUpdate ? current.finUpdate : null;
+      return {
+        status: updated ? { ...status, fin: updated.completed } : status,
+        loading: false,
+        loadedAt: Date.now(),
+      };
+    });
+  },
+  syncFinDeployment: (deployment) => {
+    set((current) => {
+      if (current.tenantId !== deployment.tenant_id) return current;
+      const completed = hasLiveFinDeployment(deployment);
+      return {
+        finUpdate: { completed },
+        status: current.status ? { ...current.status, fin: completed } : null,
+      };
+    });
   },
 }));

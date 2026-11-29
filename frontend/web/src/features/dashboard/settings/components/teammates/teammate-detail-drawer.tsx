@@ -89,7 +89,11 @@ export function TeammateDetailDrawer({
   const [catalog, setCatalog] = useState<ModulePermissionSchema[]>(
     DEFAULT_PERMISSION_CATALOG,
   );
-  const [customRoles, setCustomRoles] = useState<CustomRole[]>([]);
+  const [roleList, setRoleList] = useState<{
+    tenantId: string;
+    teammateId: string;
+    roles: CustomRole[] | null;
+  } | null>(null);
   const [seatType, setSeatType] = useState<"FULL_SEAT" | "LITE_SEAT">(
     "FULL_SEAT",
   );
@@ -111,24 +115,46 @@ export function TeammateDetailDrawer({
   const editable = Boolean(
     teammate && canManage && !isSelf && teammate.role !== "OWNER",
   );
+  const teammateId = teammate?.id;
+  const currentRoleList = roleList?.tenantId === tenantId && roleList.teammateId === teammateId
+    ? roleList
+    : null;
+  const customRoles = currentRoleList?.roles ?? [];
+  const rolesLoading = editable && currentRoleList === null;
+  const rolesLoadFailed = currentRoleList?.roles === null;
 
   useEffect(() => {
     if (!tenantId) return;
     let active = true;
-    Promise.all([
-      membershipService
-        .getPermissionSchema()
-        .catch(() => DEFAULT_PERMISSION_CATALOG),
-      membershipService.getCustomRoles(tenantId).catch(() => [] as CustomRole[]),
-    ]).then(([schema, roles]) => {
-      if (!active) return;
-      if (schema && schema.length > 0) setCatalog(schema);
-      setCustomRoles((roles || []).filter((r: CustomRole) => !r.isSystem));
-    });
+    void membershipService.getPermissionSchema()
+      .then((schema) => {
+        if (active && schema?.length) setCatalog(schema);
+      })
+      .catch(() => {
+        if (active) setCatalog(DEFAULT_PERMISSION_CATALOG);
+      });
     return () => {
       active = false;
     };
   }, [tenantId]);
+
+  useEffect(() => {
+    if (!tenantId || !teammateId || !editable) return;
+    let active = true;
+    void membershipService.getCustomRoles(tenantId)
+      .then((roles) => {
+        if (active) setRoleList({ tenantId, teammateId, roles: roles.filter((role) => !role.isSystem) });
+      })
+      .catch(() => {
+        if (active) setRoleList({ tenantId, teammateId, roles: null });
+      });
+    return () => {
+      active = false;
+      setRoleList((current) => current?.tenantId === tenantId && current.teammateId === teammateId
+        ? null
+        : current);
+    };
+  }, [tenantId, teammateId, editable]);
 
   useEffect(() => {
     if (!teammate) return;
@@ -158,6 +184,7 @@ export function TeammateDetailDrawer({
   const currentRoleValue = teammate.role === "CUSTOM" && teammate.customRoleId
     ? `CUSTOM:${teammate.customRoleId}` : teammate.role;
   const rolePending = roleValue !== currentRoleValue;
+  const hasSavedOverrides = Object.keys(teammate.customPermissions ?? {}).length > 0;
   const canEditPermissions = editable && !rolePending;
 
   const statusDisplay =
@@ -510,7 +537,7 @@ export function TeammateDetailDrawer({
                 </label>
                 <select
                   value={roleValue}
-                  disabled={!editable}
+                  disabled={!editable || rolesLoading}
                   onChange={(e) =>
                     handleRoleChange(e.target.value as RoleOptionValue)
                   }
@@ -521,12 +548,24 @@ export function TeammateDetailDrawer({
                   )}
                   <option value="ADMIN">Admin — Complete Access</option>
                   <option value="AGENT">Agent — Standard Support Access</option>
+                  {roleValue.startsWith("CUSTOM:") &&
+                    !customRoles.some((role) => `CUSTOM:${role.id}` === roleValue) && (
+                      <option value={roleValue} disabled>
+                        Custom: {teammate.customRoleName ?? "Assigned role"}
+                      </option>
+                    )}
                   {customRoles.map((r) => (
                     <option key={r.id} value={`CUSTOM:${r.id}`}>
                       Custom: {r.name}
                     </option>
                   ))}
                 </select>
+                {rolesLoading && <p className="mt-1 text-xs text-slate-400">Loading custom roles...</p>}
+                {rolesLoadFailed && (
+                  <p className="mt-1 text-xs text-orange-300">
+                    Could not load custom roles. Close and reopen this panel to try again.
+                  </p>
+                )}
               </div>
 
               {/* Granular Module Permissions */}
@@ -535,12 +574,21 @@ export function TeammateDetailDrawer({
                   <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                     Module permissions
                   </span>
-                  {permissionsTouched && (
+                  {!rolePending && (permissionsTouched || hasSavedOverrides) && (
                     <span className="rounded bg-orange-500/15 px-2 py-0.5 text-[10px] font-medium text-orange-300">
                       Custom overrides
                     </span>
                   )}
                 </div>
+                {rolePending && hasSavedOverrides ? (
+                  <p className="text-xs text-orange-300">
+                    Saving the new role will replace this teammate’s current permission overrides with the new role’s permissions.
+                  </p>
+                ) : !rolePending && (permissionsTouched || hasSavedOverrides) ? (
+                  <p className="text-xs text-slate-400">
+                    These permissions override the assigned role for this teammate. Changes to that role do not replace these overrides.
+                  </p>
+                ) : null}
 
                 <div className="divide-y divide-white/5 overflow-hidden rounded-xl border border-white/8 bg-[#12141e]">
                   {catalog.map((mod) => {

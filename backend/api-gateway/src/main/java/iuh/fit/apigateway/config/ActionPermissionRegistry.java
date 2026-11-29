@@ -25,6 +25,11 @@ public final class ActionPermissionRegistry {
     private final List<Rule> rules = List.of(
             // Workspace lifecycle
             rule(HttpMethod.PUT, "/api/v1/tenant/{tenantId}/settings", "settings:general"),
+            rule(HttpMethod.POST, "/api/v1/brands", "settings:general"),
+            rule(HttpMethod.PATCH, "/api/v1/brands/{brandId}", "settings:general"),
+            rule(HttpMethod.PUT, "/api/v1/brands/{brandId}/default", "settings:general"),
+            rule(HttpMethod.PUT, "/api/v1/brands/{brandId}/archive", "settings:general"),
+            rule(HttpMethod.PUT, "/api/v1/brands/{brandId}/unarchive", "settings:general"),
             rule(HttpMethod.DELETE, "/api/v1/tenant/{tenantId}", "settings:delete_workspace"),
             // Read-only GET /subscription and /subscription/entitlements are needed by all active members
             // to check workspace feature flags; billing mutations and orders remain restricted to settings:billing.
@@ -215,6 +220,10 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.POST, "/api/v1/fin-ai/test-lab/golden-cases/runs/by-id/{runId}/baseline",
                     "automation:release_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/test-lab/**", "automation:manage_agent"),
+            rule(HttpMethod.GET, "/api/v1/fin-ai/prompt-versions/**", "automation:manage_agent"),
+            rule(HttpMethod.GET, "/api/v1/fin-ai/policy-versions/**", "automation:manage_agent"),
+            rule(HttpMethod.GET, "/api/v1/fin-ai/handoff", "automation:manage_agent"),
+            rule(HttpMethod.GET, "/api/v1/fin-ai/test-lab/**", "automation:manage_agent"),
             rule(HttpMethod.PUT, "/api/v1/fin-ai/**", "automation:manage_agent"),
             rule(HttpMethod.POST, "/api/v1/fin-ai/**", "automation:manage_agent"),
             rule(HttpMethod.PATCH, "/api/v1/fin-ai/**", "automation:manage_agent"),

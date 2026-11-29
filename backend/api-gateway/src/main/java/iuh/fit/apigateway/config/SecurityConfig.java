@@ -104,6 +104,8 @@ public class SecurityConfig {
                                                 // user lookup) are shared by workspace and system admins.
                                                 .pathMatchers("/api/v1/auth/**")
                                                 .authenticated()
+                                                .pathMatchers("/api/v1/admin/audit-logs", "/api/v1/admin/audit-logs/**")
+                                                .hasAuthority("SCOPE_SUPER_ADMIN")
                                                 .pathMatchers(HttpMethod.GET, "/api/v1/admin/**")
                                                 .hasAnyAuthority("SCOPE_SUPER_ADMIN", "SCOPE_SUPPORT_ADMIN")
                                                 .pathMatchers(HttpMethod.POST,

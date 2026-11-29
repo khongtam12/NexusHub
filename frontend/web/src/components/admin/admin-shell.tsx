@@ -34,6 +34,7 @@ interface NavItem {
   href: string;
   label: string;
   icon: ComponentType<{ className?: string }>;
+  superAdminOnly?: boolean;
 }
 
 interface NavGroup {
@@ -73,7 +74,13 @@ const NAV_GROUPS: NavGroup[] = [
         label: "Thông báo hệ thống",
         icon: Megaphone,
       },
-      { key: "audit", href: "/admin/audit-logs", label: "Nhật ký quản trị", icon: FileClock },
+      {
+        key: "audit",
+        href: "/admin/audit-logs",
+        label: "Nhật ký quản trị",
+        icon: FileClock,
+        superAdminOnly: true,
+      },
     ],
   },
 ];
@@ -82,6 +89,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { isSuperAdmin } = useAdminRole();
+  const visibleGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => !item.superAdminOnly || isSuperAdmin),
+  })).filter((group) => group.items.length > 0);
   const user = useAuthStore((state) => state.user);
   const [collapsed, setCollapsed] = useState(false);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -175,7 +186,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         {/* Navigation Groups */}
         <nav className="flex-1 overflow-y-auto px-2.5 py-3">
           <div className="flex flex-col gap-4">
-            {NAV_GROUPS.map((group) => (
+            {visibleGroups.map((group) => (
               <div key={group.title} className="flex flex-col gap-1">
                 {!collapsed && (
                   <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-[#5A6270]">

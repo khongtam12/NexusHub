@@ -124,9 +124,9 @@ class ActionPermissionRegistryTest {
 
     @Test
     void protectsSlaPolicyManagementAndSlaRemoval() {
-        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/sla-policies")).contains("settings:general");
-        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/sla-policies/p-1")).contains("settings:general");
-        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/sla-policies/p-1")).contains("settings:general");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/sla-policies")).contains("inbox:manage_tickets_slas");
+        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/sla-policies/p-1")).contains("inbox:manage_tickets_slas");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/sla-policies/p-1")).contains("inbox:manage_tickets_slas");
         assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/conversations/c-1/sla")).contains("inbox:remove_sla");
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/sla-policies")).isEmpty();
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/tenant/t-1/sla-warning"))
@@ -136,9 +136,9 @@ class ActionPermissionRegistryTest {
 
     @Test
     void protectsTicketTypesAndTickets() {
-        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/ticket-types")).contains("settings:general");
-        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/ticket-types/tt-1")).contains("settings:general");
-        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/ticket-types/tt-1")).contains("settings:general");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/ticket-types")).contains("inbox:manage_tickets_slas");
+        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/ticket-types/tt-1")).contains("inbox:manage_tickets_slas");
+        assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/ticket-types/tt-1")).contains("inbox:manage_tickets_slas");
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/ticket-types")).isEmpty();
         assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/conversations/c-1/ticket")).contains("inbox:reply_conversations");
         assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/conversations/c-1/ticket")).isEmpty();
@@ -191,6 +191,28 @@ class ActionPermissionRegistryTest {
                 .contains("settings:delete_workspace");
         assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/team-inboxes/members/assign"))
                 .contains("settings:teams");
+    }
+
+    @Test
+    void separatesFinAiReadManagementAndReleasePermissions() {
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/fin-ai/deployment"))
+                .contains("automation:view_settings");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/fin-ai/deployment/channels"))
+                .contains("automation:view_settings");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/fin-ai/release/preflight"))
+                .contains("automation:view_settings");
+        assertThat(registry.requiredPermission(HttpMethod.PUT, "/api/v1/fin-ai/deployment"))
+                .contains("automation:release_agent");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/fin-ai/prompt-versions"))
+                .contains("automation:manage_agent");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/fin-ai/policy-versions"))
+                .contains("automation:manage_agent");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/fin-ai/handoff"))
+                .contains("automation:manage_agent");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/fin-ai/test-lab/runs"))
+                .contains("automation:manage_agent");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/fin-ai/quality/overview"))
+                .contains("automation:view_quality");
     }
 
     @Test

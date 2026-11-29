@@ -92,9 +92,6 @@ public class PermissionRegistry {
                                         .label("Can manage Channels (Web Widget, Facebook, Telegram, Email)")
                                         .indented(false).liteAllowed(false).build(),
                                 PermissionItemDto.builder().key("settings:billing").label("Can manage Billing settings")
-                                        .indented(false).liteAllowed(false).build(),
-                                PermissionItemDto.builder().key("settings:delete_workspace")
-                                        .label("Can permanently delete the workspace").indented(false)
                                         .liteAllowed(false).build()))
                         .build(),
 

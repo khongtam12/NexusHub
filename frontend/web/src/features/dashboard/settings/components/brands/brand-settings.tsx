@@ -12,13 +12,27 @@ import { PERMISSIONS } from "@/constants/permission-keys";
 import { getChannelMeta } from "@/features/dashboard/inbox/utils/channel-meta";
 import { brandService, type BrandResponse } from "@/services/brand.service";
 import { ApiError } from "@/services/api";
-import { channelService, type ChannelResponse } from "@/services/channel.service";
+import {
+  channelService,
+  type ChannelResponse,
+} from "@/services/channel.service";
 import { storageService } from "@/services/storage.service";
 import { useRouter } from "next/navigation";
 import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
 
 interface BrandFormValues {
   name: string;
+}
+
+function brandActionError(error: unknown, fallback: string) {
+  if (!(error instanceof ApiError)) return fallback;
+  if (error.code === "BRAND_NAME_ALREADY_EXISTS")
+    return "A brand with this name already exists.";
+  if (error.code === "PLAN_UPGRADE_REQUIRED")
+    return "Your current plan does not allow this brand action.";
+  if (error.status === 403)
+    return "You don't have permission to perform this brand action.";
+  return fallback;
 }
 
 function BrandModal({
@@ -38,18 +52,25 @@ function BrandModal({
   const handleSubmit = async ({ name }: BrandFormValues) => {
     try {
       setIsSubmitting(true);
-      const uploaded = logoFile ? await storageService.uploadViaPresignedUrl(logoFile) : null;
-      const payload = { name: name.trim(), logoUrl: uploaded?.url || logoUrl || null };
+      const uploaded = logoFile
+        ? await storageService.uploadViaPresignedUrl(logoFile)
+        : null;
+      const payload = {
+        name: name.trim(),
+        logoUrl: uploaded?.url || logoUrl || null,
+      };
       if (brand) {
         await brandService.updateBrand(brand.id, payload);
       } else {
         await brandService.createBrand(payload);
       }
-      toast.success(brand ? "Brand updated successfully" : "Brand created successfully");
+      toast.success(
+        brand ? "Brand updated successfully" : "Brand created successfully",
+      );
       onSaved();
     } catch (err) {
       console.error("Failed to save brand", err);
-      toast.error("Failed to save brand. The name might already exist.");
+      toast.error(brandActionError(err, "Failed to save brand."));
     } finally {
       setIsSubmitting(false);
     }
@@ -67,18 +88,42 @@ function BrandModal({
       destroyOnHidden
       className="custom-dark-modal"
     >
-      <Form form={form} layout="vertical" initialValues={{ name: brand?.name }} onFinish={handleSubmit} className="pt-2">
+      <Form
+        form={form}
+        layout="vertical"
+        initialValues={{ name: brand?.name }}
+        onFinish={handleSubmit}
+        className="pt-2"
+      >
         <Form.Item
           name="name"
-          label={<span className="text-xs font-semibold text-slate-300">Brand name</span>}
+          label={
+            <span className="text-xs font-semibold text-slate-300">
+              Brand name
+            </span>
+          }
           rules={[
-            { required: true, whitespace: true, message: "Please enter brand name" },
+            {
+              required: true,
+              whitespace: true,
+              message: "Please enter brand name",
+            },
             { max: 120, message: "Maximum 120 characters" },
           ]}
         >
-          <Input placeholder="e.g. Acme Support, Global Store..." autoFocus className="rounded-xl border-white/10 bg-[#0d0e12] py-2 text-sm text-white" />
+          <Input
+            placeholder="e.g. Acme Support, Global Store..."
+            autoFocus
+            className="rounded-xl border-white/10 bg-[#0d0e12] py-2 text-sm text-white"
+          />
         </Form.Item>
-        <Form.Item label={<span className="text-xs font-semibold text-slate-300">Brand logo (Optional)</span>}>
+        <Form.Item
+          label={
+            <span className="text-xs font-semibold text-slate-300">
+              Brand logo (Optional)
+            </span>
+          }
+        >
           <div className="space-y-3">
             <input
               type="file"
@@ -88,8 +133,17 @@ function BrandModal({
             />
             {logoUrl && !logoFile && (
               <div className="flex items-center gap-3 p-2 rounded-xl bg-white/5 border border-white/5 w-fit">
-                <img src={logoUrl} alt="" className="h-8 w-8 rounded-lg object-cover ring-1 ring-white/10" />
-                <Button size="small" type="text" danger onClick={() => setLogoUrl("")}>
+                <img
+                  src={logoUrl}
+                  alt=""
+                  className="h-8 w-8 rounded-lg object-cover ring-1 ring-white/10"
+                />
+                <Button
+                  size="small"
+                  type="text"
+                  danger
+                  onClick={() => setLogoUrl("")}
+                >
                   Remove logo
                 </Button>
               </div>
@@ -101,52 +155,90 @@ function BrandModal({
   );
 }
 
-function BrandSettingsContent() {
+function BrandSettingsContent({ tenantId }: { tenantId: string }) {
   const router = useRouter();
-  const tenantId = useActiveWorkspace();
   const plan = useSubscriptionEntitlements();
-  const { can } = usePermissions();
-  const canEdit = can(PERMISSIONS.settings.general);
+  const { can, isLoading: permissionsLoading } = usePermissions();
+  const canEdit = !permissionsLoading && can(PERMISSIONS.settings.general);
+  const canManageChannels = canEdit && can(PERMISSIONS.settings.messenger);
 
-  const [brands, setBrands] = useState<BrandResponse[]>([]);
   const [channels, setChannels] = useState<ChannelResponse[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [brandResult, setBrandResult] = useState<{
+    revision: number;
+    data: BrandResponse[] | null;
+  }>();
+  const [channelState, setChannelState] = useState<
+    "loading" | "loaded" | "failed"
+  >("loading");
   const [reloadKey, setReloadKey] = useState(0);
   const [editing, setEditing] = useState<BrandResponse | "new" | null>(null);
   const [syncingChannelId, setSyncingChannelId] = useState<string | null>(null);
+  const currentBrandResult =
+    brandResult?.revision === reloadKey ? brandResult : undefined;
+  const isLoading = permissionsLoading || (canEdit && !currentBrandResult);
+  const brandsFailed = currentBrandResult?.data === null;
+  const brands = useMemo(
+    () => currentBrandResult?.data ?? [],
+    [currentBrandResult],
+  );
 
   useEffect(() => {
-    if (!tenantId) return;
+    if (!tenantId || !canEdit) return;
     let cancelled = false;
-    Promise.all([brandService.listBrands(true), channelService.getChannelsByTenant(tenantId)])
-      .then(([loadedBrands, loadedChannels]) => {
+    brandService
+      .listBrands(true)
+      .then((loadedBrands) => {
         if (cancelled) return;
-        setBrands(loadedBrands);
-        setChannels(loadedChannels);
+        setBrandResult({ revision: reloadKey, data: loadedBrands });
       })
       .catch((err) => {
         console.error("Failed to load brands", err);
-        if (!cancelled) toast.error("Failed to load brands");
-      })
-      .finally(() => {
-        if (!cancelled) setIsLoading(false);
+        if (!cancelled) setBrandResult({ revision: reloadKey, data: null });
       });
     return () => {
       cancelled = true;
     };
-  }, [tenantId, reloadKey]);
+  }, [tenantId, canEdit, reloadKey]);
+
+  useEffect(() => {
+    if (!tenantId || !canManageChannels) return;
+    let cancelled = false;
+    channelService
+      .getChannelsByTenant(tenantId)
+      .then((loadedChannels) => {
+        if (cancelled) return;
+        setChannels(loadedChannels);
+        setChannelState("loaded");
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("Failed to load channels for brand settings", err);
+        setChannels([]);
+        setChannelState("failed");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, canManageChannels]);
 
   const reload = () => setReloadKey((current) => current + 1);
-  const defaultBrand = useMemo(() => brands.find((brand) => brand.isDefault), [brands]);
-  const channelBrandId = (channel: ChannelResponse) => channel.brandId || defaultBrand?.id;
+  const defaultBrand = useMemo(
+    () => brands.find((brand) => brand.isDefault),
+    [brands],
+  );
+  const channelBrandId = (channel: ChannelResponse) =>
+    channel.brandId || defaultBrand?.id;
   const channelCount = (brand: BrandResponse) =>
     channels.filter((channel) => channelBrandId(channel) === brand.id).length;
   const activeBrandCount = brands.filter((brand) => !brand.archived).length;
-  const canAddBrand = !plan.loading && !isLoading
-    && plan.canAddWithinQuota("MAX_BRANDS", activeBrandCount);
+  const canAddBrand =
+    !plan.loading &&
+    !isLoading &&
+    !brandsFailed &&
+    plan.canAddWithinQuota("MAX_BRANDS", activeBrandCount);
 
   const handleCreateBrand = () => {
-    if (isLoading || plan.loading) return;
+    if (!canEdit || isLoading || brandsFailed || plan.loading) return;
     if (canAddBrand) {
       setEditing("new");
       return;
@@ -161,15 +253,18 @@ function BrandSettingsContent() {
       reload();
     } catch (err) {
       console.error("Brand action failed", err);
-      toast.error("Action failed");
+      toast.error(brandActionError(err, "Brand action failed."));
     }
   };
 
   const handleAssign = async (channel: ChannelResponse, brandId: string) => {
+    if (!canManageChannels) return;
     try {
       const updated = await channelService.assignBrand(channel.id, brandId);
       setChannels((current) =>
-        current.map((item) => (item.id === channel.id ? { ...item, brandId: updated.brandId } : item))
+        current.map((item) =>
+          item.id === channel.id ? { ...item, brandId: updated.brandId } : item,
+        ),
       );
       toast.success("Channel assigned to brand");
     } catch (err) {
@@ -179,6 +274,7 @@ function BrandSettingsContent() {
   };
 
   const handleTelegramSync = async (channel: ChannelResponse) => {
+    if (!canManageChannels) return;
     try {
       setSyncingChannelId(channel.id);
       const result = await channelService.syncTelegramBrand(channel.id);
@@ -186,7 +282,7 @@ function BrandSettingsContent() {
         toast.success(
           result.photoSkippedReason === "NO_LOGO"
             ? `Bot name updated to "${result.brandName}". The brand has no logo, so the photo was kept.`
-            : `Bot name and photo updated from brand "${result.brandName}"`
+            : `Bot name and photo updated from brand "${result.brandName}"`,
         );
       } else if (result.nameUpdated || result.photoUpdated) {
         toast.warning(`Partly synced: ${result.errors.join(" ")}`);
@@ -195,7 +291,11 @@ function BrandSettingsContent() {
       }
     } catch (err) {
       console.error("Failed to sync brand to Telegram", err);
-      toast.error(err instanceof ApiError && err.message ? err.message : "Failed to sync brand to Telegram");
+      toast.error(
+        err instanceof ApiError && err.message
+          ? err.message
+          : "Failed to sync brand to Telegram",
+      );
     } finally {
       setSyncingChannelId(null);
     }
@@ -216,9 +316,12 @@ function BrandSettingsContent() {
             <SettingsIcon name="brands" className="h-4.5 w-4.5 text-white" />
           </span>
           <div>
-            <h1 className="text-lg font-bold text-white tracking-tight">Brands</h1>
+            <h1 className="text-lg font-bold text-white tracking-tight">
+              Brands
+            </h1>
             <p className="text-xs text-slate-400 hidden sm:block">
-              Manage workspace brands. Unassigned channels automatically belong to the default brand.
+              Manage workspace brands. Unassigned channels automatically belong
+              to the default brand.
             </p>
           </div>
         </div>
@@ -227,7 +330,11 @@ function BrandSettingsContent() {
           <button
             type="button"
             onClick={handleCreateBrand}
-            title={canAddBrand ? "Create another brand" : "Your plan's brand limit has been reached"}
+            title={
+              canAddBrand
+                ? "Create another brand"
+                : "Your plan's brand limit has been reached"
+            }
             className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer ${
               canAddBrand
                 ? "bg-indigo-600 text-white hover:bg-indigo-500 shadow-md shadow-indigo-600/20"
@@ -245,9 +352,12 @@ function BrandSettingsContent() {
         {/* Section 1: Brand List */}
         <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-4 shadow-sm">
           <div>
-            <h2 className="text-sm font-bold text-white tracking-tight">Existing brands</h2>
+            <h2 className="text-sm font-bold text-white tracking-tight">
+              Existing brands
+            </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Brands represent your customer-facing identities and appearance across connected channels.
+              Brands represent your customer-facing identities and appearance
+              across connected channels.
             </p>
           </div>
 
@@ -256,19 +366,35 @@ function BrandSettingsContent() {
               <div className="h-5 w-5 mx-auto mb-2 animate-spin rounded-full border-2 border-indigo-500 border-t-transparent" />
               Loading brands...
             </div>
+          ) : !canEdit ? (
+            <p className="py-6 text-center text-xs text-slate-400">
+              You do not have permission to manage workspace brands.
+            </p>
+          ) : brandsFailed ? (
+            <p className="py-4 text-center text-xs text-slate-400">
+              Unable to load brands. Please try again.
+            </p>
           ) : brands.length === 0 ? (
             <div className="py-8 text-center text-xs text-slate-500 italic bg-white/2 rounded-xl border border-dashed border-white/5">
-              No brands created yet. Click &quot;New brand&quot; to add your first brand.
+              No brands created yet. Click &quot;New brand&quot; to add your
+              first brand.
             </div>
           ) : (
             <div className="divide-y divide-white/5">
               {brands.map((brand) => {
                 const count = channelCount(brand);
                 return (
-                  <div key={brand.id} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+                  <div
+                    key={brand.id}
+                    className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
+                  >
                     <div className="flex items-center gap-3 min-w-0">
                       {brand.logoUrl ? (
-                        <img src={brand.logoUrl} alt="" className="h-8 w-8 rounded-lg object-cover ring-1 ring-white/10 shrink-0" />
+                        <img
+                          src={brand.logoUrl}
+                          alt=""
+                          className="h-8 w-8 rounded-lg object-cover ring-1 ring-white/10 shrink-0"
+                        />
                       ) : (
                         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-indigo-500/10 text-xs font-bold text-indigo-400 border border-indigo-500/20">
                           {brand.name.slice(0, 2).toUpperCase()}
@@ -276,7 +402,9 @@ function BrandSettingsContent() {
                       )}
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className={`text-xs md:text-sm font-semibold truncate ${brand.archived ? "text-slate-500 line-through" : "text-white"}`}>
+                          <span
+                            className={`text-xs md:text-sm font-semibold truncate ${brand.archived ? "text-slate-500 line-through" : "text-white"}`}
+                          >
                             {brand.name}
                           </span>
                           {brand.isDefault && (
@@ -290,9 +418,14 @@ function BrandSettingsContent() {
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-slate-400 mt-0.5">
-                          {count} {count === 1 ? "connected channel" : "connected channels"}
-                        </p>
+                        {canManageChannels && channelState === "loaded" && (
+                          <p className="text-[11px] text-slate-400 mt-0.5">
+                            {count}{" "}
+                            {count === 1
+                              ? "connected channel"
+                              : "connected channels"}
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -308,7 +441,12 @@ function BrandSettingsContent() {
                         {!brand.isDefault && !brand.archived && (
                           <button
                             type="button"
-                            onClick={() => runAction(() => brandService.setDefaultBrand(brand.id), "Set as default")}
+                            onClick={() =>
+                              runAction(
+                                () => brandService.setDefaultBrand(brand.id),
+                                "Set as default",
+                              )
+                            }
                             className="px-2.5 py-1 text-xs font-medium text-emerald-400 hover:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/15 rounded-lg transition"
                           >
                             Set as default
@@ -318,7 +456,12 @@ function BrandSettingsContent() {
                           <Popconfirm
                             title="Archive this brand?"
                             description="The brand will still appear on existing conversations but cannot be newly assigned."
-                            onConfirm={() => runAction(() => brandService.archiveBrand(brand.id), "Brand archived")}
+                            onConfirm={() =>
+                              runAction(
+                                () => brandService.archiveBrand(brand.id),
+                                "Brand archived",
+                              )
+                            }
                             okText="Archive"
                             cancelText="Cancel"
                           >
@@ -333,10 +476,21 @@ function BrandSettingsContent() {
                         {brand.archived && (
                           <button
                             type="button"
-                            onClick={() => canAddBrand
-                              ? runAction(() => brandService.unarchiveBrand(brand.id), "Brand restored")
-                              : router.push("/dashboard/settings?tab=subscription")}
-                            title={canAddBrand ? "Restore this brand" : "Archive capacity is full on your current plan"}
+                            onClick={() =>
+                              canAddBrand
+                                ? runAction(
+                                    () => brandService.unarchiveBrand(brand.id),
+                                    "Brand restored",
+                                  )
+                                : router.push(
+                                    "/dashboard/settings?tab=subscription",
+                                  )
+                            }
+                            title={
+                              canAddBrand
+                                ? "Restore this brand"
+                                : "Archive capacity is full on your current plan"
+                            }
                             className="px-2.5 py-1 text-xs font-medium text-indigo-400 hover:text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/15 rounded-lg transition"
                           >
                             {canAddBrand ? "Restore" : "Upgrade to restore"}
@@ -352,64 +506,94 @@ function BrandSettingsContent() {
         </section>
 
         {/* Section 2: Assign Channel to Brand */}
-        <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-4 shadow-sm">
-          <div>
-            <h2 className="text-sm font-bold text-white tracking-tight">Assign channels to brands</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Messages received from each channel will automatically carry the assigned brand identity.
-            </p>
-          </div>
+        {canManageChannels && (
+          <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 space-y-4 shadow-sm">
+            <div>
+              <h2 className="text-sm font-bold text-white tracking-tight">
+                Assign channels to brands
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Messages received from each channel will automatically carry the
+                assigned brand identity.
+              </p>
+            </div>
 
-          {channels.length === 0 ? (
-            <p className="py-4 text-center text-xs text-slate-500 italic">No connected channels found in this workspace.</p>
-          ) : (
-            <div className="divide-y divide-white/5">
-              {channels.map((channel) => {
-                const meta = getChannelMeta(channel.channelType);
-                const assignedBrand = brands.find((brand) => brand.id === channelBrandId(channel));
-                return (
-                  <div key={channel.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                    <div className="min-w-0">
-                      <p className="text-xs md:text-sm font-semibold text-white truncate">{channel.displayName}</p>
-                      <span className="inline-block mt-0.5 text-[11px] font-medium text-slate-400">
-                        {meta.label}
-                      </span>
-                    </div>
+            {channelState === "loading" ? (
+              <p className="py-4 text-center text-xs text-slate-400">
+                Loading channels...
+              </p>
+            ) : channelState === "failed" ? (
+              <p className="py-4 text-center text-xs text-slate-400">
+                Unable to load channels. You can still manage brands above.
+              </p>
+            ) : channels.length === 0 ? (
+              <p className="py-4 text-center text-xs text-slate-500 italic">
+                No connected channels found in this workspace.
+              </p>
+            ) : (
+              <div className="divide-y divide-white/5">
+                {channels.map((channel) => {
+                  const meta = getChannelMeta(channel.channelType);
+                  const assignedBrand = brands.find(
+                    (brand) => brand.id === channelBrandId(channel),
+                  );
+                  return (
+                    <div
+                      key={channel.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs md:text-sm font-semibold text-white truncate">
+                          {channel.displayName}
+                        </p>
+                        <span className="inline-block mt-0.5 text-[11px] font-medium text-slate-400">
+                          {meta.label}
+                        </span>
+                      </div>
 
-                    <div className="flex w-full sm:w-auto shrink-0 items-center gap-2">
-                      {canEdit && channel.channelType === "TELEGRAM" && channel.isActive && assignedBrand && (
-                        <Popconfirm
-                          title="Sync brand to Telegram?"
-                          description={`The bot's name and profile photo will be replaced with the name and logo of "${assignedBrand.name}". Every customer chatting with this bot will see the change.`}
-                          onConfirm={() => handleTelegramSync(channel)}
-                          okText="Sync"
-                          cancelText="Cancel"
-                        >
-                          <Button size="small" loading={syncingChannelId === channel.id}>
-                            Sync to Telegram
-                          </Button>
-                        </Popconfirm>
-                      )}
-                      <div className="w-full sm:w-64">
-                        <Select
-                          className="w-full"
-                          disabled={!canEdit}
-                          value={channelBrandId(channel)}
-                          options={brandOptions}
-                          onChange={(brandId) => handleAssign(channel, brandId)}
-                          placeholder="Select brand..."
-                        />
+                      <div className="flex w-full sm:w-auto shrink-0 items-center gap-2">
+                        {canEdit &&
+                          channel.channelType === "TELEGRAM" &&
+                          channel.isActive &&
+                          assignedBrand && (
+                            <Popconfirm
+                              title="Sync brand to Telegram?"
+                              description={`The bot's name and profile photo will be replaced with the name and logo of "${assignedBrand.name}". Every customer chatting with this bot will see the change.`}
+                              onConfirm={() => handleTelegramSync(channel)}
+                              okText="Sync"
+                              cancelText="Cancel"
+                            >
+                              <Button
+                                size="small"
+                                loading={syncingChannelId === channel.id}
+                              >
+                                Sync to Telegram
+                              </Button>
+                            </Popconfirm>
+                          )}
+                        <div className="w-full sm:w-64">
+                          <Select
+                            className="w-full"
+                            disabled={isLoading || brandsFailed}
+                            value={channelBrandId(channel)}
+                            options={brandOptions}
+                            onChange={(brandId) =>
+                              handleAssign(channel, brandId)
+                            }
+                            placeholder="Select brand..."
+                          />
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
       </div>
 
-      {editing && (
+      {canEdit && editing && (
         <BrandModal
           brand={editing === "new" ? null : editing}
           onClose={() => setEditing(null)}
@@ -424,9 +608,10 @@ function BrandSettingsContent() {
 }
 
 export function BrandSettings() {
+  const tenantId = useActiveWorkspace();
   return (
     <CrmAntdProvider>
-      <BrandSettingsContent />
+      <BrandSettingsContent key={tenantId} tenantId={tenantId} />
     </CrmAntdProvider>
   );
 }

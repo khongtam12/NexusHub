@@ -208,10 +208,6 @@ export const DEFAULT_PERMISSION_CATALOG: ModulePermissionSchema[] = [
         label: "Can manage Channels (Web Widget, Facebook, Telegram, Email)",
       },
       { key: "settings:billing", label: "Can manage Billing settings" },
-      {
-        key: "settings:delete_workspace",
-        label: "Can permanently delete the workspace",
-      },
     ],
   },
   {

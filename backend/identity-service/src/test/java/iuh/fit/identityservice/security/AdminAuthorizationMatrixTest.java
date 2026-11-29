@@ -23,6 +23,8 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -39,6 +41,7 @@ class AdminAuthorizationMatrixTest {
 
     private static final String SIGNER_KEY = AdminTestTokens.SIGNER_KEY;
     private static final String AUDIT_ENDPOINT = "/api/v1/admin/audit-logs";
+    private static final String USERS_ENDPOINT = "/api/v1/admin/users";
 
     @Autowired
     private MockMvc mockMvc;
@@ -73,9 +76,11 @@ class AdminAuthorizationMatrixTest {
     }
 
     @Test
-    void allowsSupportAdminToRead() throws Exception {
-        mockMvc.perform(get(AUDIT_ENDPOINT).header("Authorization", bearer(supportAdmin)))
+    void allowsSupportAdminToReadSharedEndpointsButDeniesAuditLogs() throws Exception {
+        mockMvc.perform(get(USERS_ENDPOINT).header("Authorization", bearer(supportAdmin)))
                 .andExpect(status().isOk());
+        mockMvc.perform(get(AUDIT_ENDPOINT).header("Authorization", bearer(supportAdmin)))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -91,7 +96,9 @@ class AdminAuthorizationMatrixTest {
 
         // SUPER_ADMIN qua được tầng phân quyền; 405 chứng tỏ request đã tới tầng routing.
         mockMvc.perform(post(AUDIT_ENDPOINT).header("Authorization", bearer(superAdmin)))
-                .andExpect(status().isMethodNotAllowed());
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string("Allow", "GET"))
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
     }
 
     @Test
@@ -142,10 +149,12 @@ class AdminAuthorizationMatrixTest {
         superAdmin.setSystemRole(SystemRole.SUPPORT_ADMIN);
         userRepository.save(superAdmin);
 
-        // Đọc vẫn được (SUPPORT_ADMIN đọc được), nhưng ghi thì không còn được nữa dù
-        // token cũ vẫn mang chữ ký hợp lệ và ghi ngày hết hạn xa.
-        mockMvc.perform(get(AUDIT_ENDPOINT).header("Authorization", tokenTakenAsSuperAdmin))
+        // Đọc các trang hỗ trợ vẫn được (SUPPORT_ADMIN đọc được), nhưng audit-logs và thao tác ghi
+        // thì bị chặn ngay dù token cũ vẫn mang chữ ký hợp lệ và ghi ngày hết hạn xa.
+        mockMvc.perform(get(USERS_ENDPOINT).header("Authorization", tokenTakenAsSuperAdmin))
                 .andExpect(status().isOk());
+        mockMvc.perform(get(AUDIT_ENDPOINT).header("Authorization", tokenTakenAsSuperAdmin))
+                .andExpect(status().isForbidden());
         mockMvc.perform(post(AUDIT_ENDPOINT).header("Authorization", tokenTakenAsSuperAdmin))
                 .andExpect(status().isForbidden());
     }
@@ -181,8 +190,16 @@ class AdminAuthorizationMatrixTest {
         // Luồng auth cũ vẫn public: không có token vẫn vào được handler (400 vì thiếu body,
         // không phải 401/403 của tầng bảo mật).
         mockMvc.perform(post("/api/v1/auth/login"))
-                .andExpect(status().is4xxClientError())
-                .andExpect(result -> assertThat(result.getResponse().getStatus()).isNotIn(401, 403));
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
+    }
+
+    @Test
+    void missingRequiredQueryParameterReturnsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/v1/auth/user"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
     }
 
     private User save(String email, SystemRole role, UserStatus status) {

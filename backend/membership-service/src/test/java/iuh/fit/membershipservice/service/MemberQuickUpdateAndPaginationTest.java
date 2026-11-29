@@ -93,6 +93,20 @@ class MemberQuickUpdateAndPaginationTest {
     }
 
     @Test
+    void memberDetailPreservesStatusAndReturnsPermissionsOnlyForActiveMembership() {
+        buildMember("m-1", "u-1", "Zoe", MembershipRole.OWNER, MembershipStatus.ACTIVE);
+        buildMember("m-2", "u-2", "An", MembershipRole.OWNER, MembershipStatus.SUSPENDED);
+
+        var active = service.getMemberByTenantIdAndUserId(TENANT_ID, "u-1");
+        var suspended = service.getMemberByTenantIdAndUserId(TENANT_ID, "u-2");
+
+        assertThat(active.getStatus()).isEqualTo(MembershipStatus.ACTIVE);
+        assertThat(active.getEffectivePermissions()).containsEntry("settings", Map.of("access", "ALL"));
+        assertThat(suspended.getStatus()).isEqualTo(MembershipStatus.SUSPENDED);
+        assertThat(suspended.getEffectivePermissions()).isEmpty();
+    }
+
+    @Test
     void pagedListingPopulatesTeamsFiltersByInboxAndSortsByName() {
         TenantMember m1 = buildMember("m-1", "u-1", "Zoe", MembershipRole.OWNER, MembershipStatus.ACTIVE);
         TenantMember m2 = buildMember("m-2", "u-2", "An", MembershipRole.AGENT, MembershipStatus.ACTIVE);
