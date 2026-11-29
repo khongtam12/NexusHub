@@ -521,7 +521,9 @@ public class MemberService {
         if (request.getSeatType() != null) {
             member.setSeatType(request.getSeatType());
         }
-        if (request.getCustomPermissions() != null) {
+        if (Boolean.TRUE.equals(request.getClearCustomPermissions())) {
+            member.setCustomPermissions(null);
+        } else if (request.getCustomPermissions() != null) {
             member.setCustomPermissions(request.getCustomPermissions());
         }
 

@@ -565,6 +565,7 @@ class MembershipService {
       customRoleId?: string | null;
       seatType?: "FULL_SEAT" | "LITE_SEAT";
       customPermissions?: Record<string, any> | null;
+      clearCustomPermissions?: boolean;
     },
   ): Promise<void> {
     await apiClient.patch(`/member/${memberId}/permissions`, payload);

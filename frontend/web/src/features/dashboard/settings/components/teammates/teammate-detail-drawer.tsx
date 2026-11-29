@@ -100,6 +100,7 @@ export function TeammateDetailDrawer({
   const [roleValue, setRoleValue] = useState<RoleOptionValue>("AGENT");
   const [permissions, setPermissions] = useState<Record<string, any>>({});
   const [permissionsTouched, setPermissionsTouched] = useState(false);
+  const [clearOverridesPending, setClearOverridesPending] = useState(false);
   const [expandedModules, setExpandedModules] = useState<Record<string, boolean>>(
     {},
   );
@@ -119,7 +120,11 @@ export function TeammateDetailDrawer({
   const currentRoleList = roleList?.tenantId === tenantId && roleList.teammateId === teammateId
     ? roleList
     : null;
-  const customRoles = currentRoleList?.roles ?? [];
+  const allLoadedRoles = currentRoleList?.roles ?? [];
+  const customRoles = useMemo(
+    () => allLoadedRoles.filter((role) => !role.isSystem),
+    [allLoadedRoles],
+  );
   const rolesLoading = editable && currentRoleList === null;
   const rolesLoadFailed = currentRoleList?.roles === null;
 
@@ -143,7 +148,7 @@ export function TeammateDetailDrawer({
     let active = true;
     void membershipService.getCustomRoles(tenantId)
       .then((roles) => {
-        if (active) setRoleList({ tenantId, teammateId, roles: roles.filter((role) => !role.isSystem) });
+        if (active) setRoleList({ tenantId, teammateId, roles });
       })
       .catch(() => {
         if (active) setRoleList({ tenantId, teammateId, roles: null });
@@ -170,6 +175,7 @@ export function TeammateDetailDrawer({
     }
     setPermissions(buildInitialPermissions(teammate, catalog));
     setPermissionsTouched(false);
+    setClearOverridesPending(false);
     setSelectedInboxIds(teammate.teamIds ?? []);
     setExpandedModules({});
   }, [teammate, catalog]);
@@ -190,19 +196,22 @@ export function TeammateDetailDrawer({
   const statusDisplay =
     teammate.status === "SUSPENDED" ? "Suspended" : "Active";
 
-  const handleRoleChange = (next: RoleOptionValue) => {
-    setRoleValue(next);
-    setPermissionsTouched(false);
-    if (next === currentRoleValue) {
-      setPermissions(buildInitialPermissions(teammate, catalog));
-    } else if (next.startsWith("CUSTOM:")) {
-      const roleId = next.slice("CUSTOM:".length);
+  const resolveRolePermissions = (targetRole: RoleOptionValue): Record<string, any> => {
+    if (targetRole.startsWith("CUSTOM:")) {
+      const roleId = targetRole.slice("CUSTOM:".length);
       const found = customRoles.find((r) => r.id === roleId);
       if (found?.permissions) {
-        setPermissions(JSON.parse(JSON.stringify(found.permissions)));
-        setPermissionsTouched(false);
+        return JSON.parse(JSON.stringify(found.permissions));
       }
-    } else if (next === "ADMIN") {
+      return {};
+    }
+    const systemMatch = allLoadedRoles.find(
+      (r) => r.isSystem && r.name.trim().toUpperCase() === targetRole,
+    );
+    if (systemMatch?.permissions) {
+      return JSON.parse(JSON.stringify(systemMatch.permissions));
+    }
+    if (targetRole === "ADMIN") {
       const nextPerms: Record<string, any> = {};
       for (const mod of catalog) {
         if (mod.key === "copilot") {
@@ -216,15 +225,38 @@ export function TeammateDetailDrawer({
           };
         }
       }
-      setPermissions(nextPerms);
-      setPermissionsTouched(false);
-    } else {
-      setPermissions({});
+      return nextPerms;
     }
+    return {};
+  };
+
+  const handleRoleChange = (next: RoleOptionValue) => {
+    setRoleValue(next);
+    setPermissionsTouched(false);
+    setClearOverridesPending(false);
+    if (next === currentRoleValue) {
+      setPermissions(buildInitialPermissions(teammate, catalog));
+    } else {
+      setPermissions(resolveRolePermissions(next));
+    }
+  };
+
+  const handleResetToRole = () => {
+    if (!editable) return;
+    setPermissions(resolveRolePermissions(roleValue));
+    setPermissionsTouched(false);
+    setClearOverridesPending(hasSavedOverrides);
+  };
+
+  const handleUndoReset = () => {
+    setPermissions(buildInitialPermissions(teammate, catalog));
+    setPermissionsTouched(false);
+    setClearOverridesPending(false);
   };
 
   const toggleModulePermission = (moduleKey: string, permKey: string) => {
     setPermissionsTouched(true);
+    setClearOverridesPending(false);
     setPermissions((prev) => {
       const current = prev[moduleKey] || { access: "SOME", granted: [] };
       const modSchema = catalog.find((m) => m.key === moduleKey);
@@ -307,6 +339,7 @@ export function TeammateDetailDrawer({
 
   const setModuleAccess = (moduleKey: string, access: string) => {
     setPermissionsTouched(true);
+    setClearOverridesPending(false);
     setPermissions((prev) => ({
       ...prev,
       [moduleKey]: {
@@ -325,13 +358,17 @@ export function TeammateDetailDrawer({
         ? "CUSTOM"
         : (roleValue as "ADMIN" | "AGENT");
       const customRoleId = isCustom ? roleValue.slice("CUSTOM:".length) : null;
+      const shouldClearOverrides =
+        clearOverridesPending && !permissionsTouched && !rolePending;
 
       await membershipService.updateMemberPermissions(teammate.id, {
         role,
         customRoleId,
         seatType,
         customPermissions: permissionsTouched && !rolePending ? permissions : null,
+        clearCustomPermissions: shouldClearOverrides ? true : undefined,
       });
+      setClearOverridesPending(false);
       toast.success(`Updated role & permissions for ${teammate.name || teammate.email}`);
       await onUpdated();
     } catch (err) {
@@ -570,20 +607,45 @@ export function TeammateDetailDrawer({
 
               {/* Granular Module Permissions */}
               <div className="space-y-2 pt-1">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
                     Module permissions
                   </span>
-                  {!rolePending && (permissionsTouched || hasSavedOverrides) && (
-                    <span className="rounded bg-orange-500/15 px-2 py-0.5 text-[10px] font-medium text-orange-300">
-                      Custom overrides
-                    </span>
-                  )}
+                  {!rolePending &&
+                    (permissionsTouched || (hasSavedOverrides && !clearOverridesPending)) && (
+                      <div className="flex items-center gap-2">
+                        <span className="rounded bg-orange-500/15 px-2 py-0.5 text-[10px] font-medium text-orange-300">
+                          Custom overrides
+                        </span>
+                        {editable && !rolesLoading && (
+                          <button
+                            type="button"
+                            onClick={handleResetToRole}
+                            className="cursor-pointer rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[11px] font-medium text-slate-300 transition hover:border-white/20 hover:bg-white/10 hover:text-white"
+                          >
+                            Reset to role
+                          </button>
+                        )}
+                      </div>
+                    )}
                 </div>
                 {rolePending && hasSavedOverrides ? (
                   <p className="text-xs text-orange-300">
                     Saving the new role will replace this teammate’s current permission overrides with the new role’s permissions.
                   </p>
+                ) : !rolePending && clearOverridesPending && !permissionsTouched ? (
+                  <div className="flex items-center justify-between gap-2 rounded-lg border border-sky-500/20 bg-sky-500/10 px-3 py-2 text-xs text-sky-200">
+                    <span>
+                      Custom overrides will be removed when you click Save role &amp; permissions.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleUndoReset}
+                      className="shrink-0 cursor-pointer font-semibold text-sky-300 underline decoration-sky-300/40 underline-offset-2 hover:text-white"
+                    >
+                      Undo
+                    </button>
+                  </div>
                 ) : !rolePending && (permissionsTouched || hasSavedOverrides) ? (
                   <p className="text-xs text-slate-400">
                     These permissions override the assigned role for this teammate. Changes to that role do not replace these overrides.
