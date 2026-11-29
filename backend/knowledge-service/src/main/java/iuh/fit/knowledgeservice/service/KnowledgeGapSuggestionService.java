@@ -175,7 +175,6 @@ public class KnowledgeGapSuggestionService {
 
     private String buildDraftBody(ContentGapSuggestion suggestion) {
         StringBuilder body = new StringBuilder();
-        body.append("<!-- Draft created from a content gap suggestion — replace this with a real answer. -->\n\n");
         body.append("Customers have been asking about **").append(suggestion.getSuggestedTopic())
                 .append("**, for example:\n\n");
         for (String query : readJson(suggestion.getSampleQueries())) {
