@@ -1,12 +1,10 @@
 package iuh.fit.knowledgeservice.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import iuh.fit.knowledgeservice.model.ConnectorKind;
 import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.model.KnowledgeSource;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
-import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,9 +18,7 @@ public class KnowledgeOriginalFileService {
 
     private final KnowledgeContentRepository contentRepository;
     private final KnowledgeSourceRepository sourceRepository;
-    private final SafeHttpFetcher fetcher;
-
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final KnowledgePdfStorage pdfStorage;
 
     @Transactional(readOnly = true)
     public OriginalKnowledgeFile download(String tenantId, String contentId) {
@@ -38,35 +34,8 @@ public class KnowledgeOriginalFileService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Source is not a PDF upload");
         }
 
-        try {
-            String fileUrl = objectMapper.readTree(source.getConfig()).path("fileUrl").asText(null);
-            if (fileUrl == null || fileUrl.isBlank()) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Original PDF URL is missing");
-            }
-            SafeHttpFetcher.FetchResult result = fetcher.fetch(fileUrl);
-            String contentType = normalizeContentType(result.getContentType());
-            if (!PDF_CONTENT_TYPE.equals(contentType)) {
-                throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-                        "Original source is not a PDF");
-            }
-            return new OriginalKnowledgeFile(result.getBody(), contentType, pdfFileName(content.getTitle()));
-        } catch (ResponseStatusException exception) {
-            throw exception;
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                    "Original PDF download was interrupted", exception);
-        } catch (Exception exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "Could not download the original PDF", exception);
-        }
-    }
-
-    private static String normalizeContentType(String value) {
-        if (value == null || value.isBlank()) {
-            return "";
-        }
-        return value.split(";", 2)[0].trim().toLowerCase();
+        return new OriginalKnowledgeFile(pdfStorage.read(tenantId, source.getConfig()),
+                PDF_CONTENT_TYPE, pdfFileName(content.getTitle()));
     }
 
     private static String pdfFileName(String title) {

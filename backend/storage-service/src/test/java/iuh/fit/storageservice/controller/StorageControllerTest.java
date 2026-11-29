@@ -40,6 +40,7 @@ class StorageControllerTest {
     private static final class FakeS3Service extends S3Service {
         private final HeadObjectResponse metadata;
         private boolean metadataRequested;
+        private boolean pdfRequested;
 
         private FakeS3Service(HeadObjectResponse metadata) {
             super(null, null);
@@ -51,5 +52,26 @@ class StorageControllerTest {
             metadataRequested = true;
             return metadata;
         }
+
+        @Override
+        public byte[] downloadKnowledgePdf(String key) {
+            pdfRequested = true;
+            return new byte[]{1, 2};
+        }
+    }
+
+    @Test
+    void privatePdfDownloadRequiresServiceTokenAndPdfKey() {
+        FakeS3Service s3 = new FakeS3Service(null);
+        StorageController controller = new StorageController(s3, "internal-secret");
+        assertThat(controller.getInternalKnowledgePdf("wrong", "knowledges/old.pdf").getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(controller.getInternalKnowledgePdf("internal-secret", "chat/attachments/file.pdf").getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(controller.getInternalKnowledgePdf("internal-secret", "knowledges/old.pdf").getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(s3.pdfRequested).isFalse();
+        assertThat(controller.getInternalKnowledgePdf("internal-secret", "knowledges/pdf/team-a/file.pdf").getBody())
+                .containsExactly(1, 2);
     }
 }
