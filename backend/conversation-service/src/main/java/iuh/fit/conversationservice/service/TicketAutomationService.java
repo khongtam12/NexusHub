@@ -39,6 +39,8 @@ public class TicketAutomationService {
             next = TicketStatus.IN_PROGRESS;
         } else if (ticket.getStatus() == TicketStatus.SUBMITTED && newlyAssigned(conversation, fromAssignee)) {
             next = TicketStatus.IN_PROGRESS;
+        } else if (ticket.getStatus() == TicketStatus.IN_PROGRESS && returnedToQueue(conversation, fromAssignee)) {
+            next = TicketStatus.SUBMITTED;
         }
         apply(ticket, next);
     }
@@ -76,6 +78,12 @@ public class TicketAutomationService {
     private static boolean newlyAssigned(Conversation conversation, String fromAssignee) {
         String toAssignee = normalize(conversation.getAssignedAgentId());
         return toAssignee != null && !Objects.equals(toAssignee, normalize(fromAssignee));
+    }
+
+    private static boolean returnedToQueue(Conversation conversation, String fromAssignee) {
+        return conversation.getStatus() == ConversationStatus.PENDING_AGENT
+                && normalize(conversation.getAssignedAgentId()) == null
+                && normalize(fromAssignee) != null;
     }
 
     private static String normalize(String agentId) {

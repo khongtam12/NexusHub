@@ -5,7 +5,9 @@ import iuh.fit.conversationservice.model.Conversation;
 import iuh.fit.conversationservice.model.ConversationStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -20,6 +22,10 @@ import java.util.Optional;
 public interface ConversationRepository extends JpaRepository<Conversation, String>,
                 org.springframework.data.jpa.repository.JpaSpecificationExecutor<Conversation> {
         Optional<Conversation> findByIdAndTenantId(String id, String tenantId);
+
+        @Lock(LockModeType.PESSIMISTIC_WRITE)
+        @Query("SELECT c FROM Conversation c WHERE c.id = :id AND c.tenantId = :tenantId")
+        Optional<Conversation> findByIdAndTenantIdForUpdate(@Param("id") String id, @Param("tenantId") String tenantId);
 
         @Query("SELECT c FROM Conversation c WHERE c.assignedAgentId = :assignedAgentId AND c.status = 'AGENT_HANDLED' " +
                         "ORDER BY CASE WHEN c.lastMessageSentAt IS NULL OR c.lastMessageSentAt < c.createdAt " +
@@ -37,6 +43,12 @@ public interface ConversationRepository extends JpaRepository<Conversation, Stri
 
         long countByAssignedAgentIdAndStatusNot(String assignedAgentId,
                         iuh.fit.conversationservice.model.ConversationStatus status);
+
+        @Modifying
+        @Query("UPDATE Conversation c SET c.lastAwayMessageAt = :now WHERE c.id = :id "
+                        + "AND (c.lastAwayMessageAt IS NULL OR c.lastAwayMessageAt < :resendAfter)")
+        int claimAwayMessage(@Param("id") String id, @Param("now") LocalDateTime now,
+                        @Param("resendAfter") LocalDateTime resendAfter);
 
         @Modifying
         @Query("UPDATE Conversation c SET c.contactId = :newContactId WHERE c.contactId = :oldContactId")

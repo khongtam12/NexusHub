@@ -9,6 +9,7 @@ import iuh.fit.channelservice.dto.facebook.FacebookOAuthPendingSelection;
 import iuh.fit.channelservice.dto.facebook.FacebookPageAccount;
 import iuh.fit.channelservice.dto.facebook.OAuthState;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
+import iuh.fit.channelservice.dto.response.EmailChannelVerificationResponse;
 import iuh.fit.channelservice.dto.response.TelegramConnectionResponse;
 import iuh.fit.channelservice.exception.ChannelNotFoundException;
 import iuh.fit.channelservice.exception.TelegramApiException;
@@ -68,6 +69,8 @@ class ChannelServiceTest {
     @Mock
     private PlanEntitlementGuard planEntitlementGuard;
     @Mock
+    private TenantChannelSettingService channelSettingService;
+    @Mock
     private ChannelCleanupTaskRepository cleanupTaskRepository;
 
     @Spy
@@ -101,7 +104,7 @@ class ChannelServiceTest {
                 new EmailChannelHandler(tenantChannelRepository, rabbitTemplate)));
         channelService = new ChannelService(tenantChannelRepository, channelMapper, workspaceClient,
                 conversationClient, telegramService, facebookService, instagramService, configPolicies, handlers,
-                planEntitlementGuard);
+                planEntitlementGuard, channelSettingService);
     }
 
     private String vanTay(String botToken) {
@@ -1351,5 +1354,52 @@ class ChannelServiceTest {
 
         assertThatThrownBy(() -> channelService.updateChannel("widget-1", request, TENANT_ID))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private TenantChannel emailChannel(Map<String, Object> config) {
+        Map<String, Object> merged = new HashMap<>(config);
+        merged.put("mailboxEmail", "support@acme.test");
+        return TenantChannel.builder()
+                .id("email-1")
+                .tenantId(TENANT_ID)
+                .channelType(ChannelType.EMAIL)
+                .displayName("Support")
+                .config(merged)
+                .isActive(true)
+                .build();
+    }
+
+    @Test
+    void verifyEmailChannel_workspaceSettingsOverrideChannelConfig() {
+        when(tenantChannelRepository.findAll()).thenReturn(List.of(emailChannel(Map.of(
+                "convertToTickets", false,
+                "defaultTicketType", "old-type"))));
+        when(channelSettingService.emailInboundSettings(TENANT_ID)).thenReturn(Map.of(
+                "convertToTickets", true,
+                "defaultTicketType", "new-type",
+                "replyClosedConversationPolicy", "CREATE_NEW"));
+
+        EmailChannelVerificationResponse response = channelService.verifyEmailChannel("support@acme.test");
+
+        assertThat(response.getValid()).isTrue();
+        assertThat(response.getConfig())
+                .containsEntry("convertToTickets", true)
+                .containsEntry("defaultTicketType", "new-type")
+                .containsEntry("replyClosedConversationPolicy", "CREATE_NEW");
+    }
+
+    @Test
+    void verifyEmailChannel_keepsChannelConfigWhenWorkspaceHasNoValue() {
+        when(tenantChannelRepository.findAll()).thenReturn(List.of(emailChannel(Map.of(
+                "convertToTickets", true,
+                "defaultTicketType", "legacy-type"))));
+        when(channelSettingService.emailInboundSettings(TENANT_ID)).thenReturn(Map.of());
+
+        EmailChannelVerificationResponse response = channelService.verifyEmailChannel("support@acme.test");
+
+        assertThat(response.getConfig())
+                .containsEntry("convertToTickets", true)
+                .containsEntry("defaultTicketType", "legacy-type")
+                .doesNotContainKey("replyClosedConversationPolicy");
     }
 }

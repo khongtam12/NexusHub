@@ -8,17 +8,18 @@ import iuh.fit.conversationservice.outbound.model.CampaignChannel;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaign;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaignRecipient;
 import iuh.fit.conversationservice.outbound.model.RecipientStatus;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+@Slf4j
 @Component
 public class EmailCampaignDispatcher implements CampaignChannelDispatcher {
 
@@ -56,7 +57,7 @@ public class EmailCampaignDispatcher implements CampaignChannelDispatcher {
     }
 
     @Override
-    public void dispatch(OutboundCampaign campaign, OutboundCampaignRecipient recipient,
+    public PreparedDelivery prepare(OutboundCampaign campaign, OutboundCampaignRecipient recipient,
             CampaignSenderValidator.Sender sender) {
         MailboxResponse mailbox = sender.mailbox();
         boolean showAttribution = resolveShowAttribution(campaign.getTenantId());
@@ -67,11 +68,11 @@ public class EmailCampaignDispatcher implements CampaignChannelDispatcher {
 
         EmailOutboundEvent event = buildEvent(campaign.getTenantId(), conversation.getId(), campaign.senderId(),
                 mailbox, recipient.getAddress(), content);
-        publishAfterCommit(event);
 
         recipient.setConversationId(conversation.getId());
         recipient.setStatus(RecipientStatus.DISPATCHED);
         recipient.setDispatchedAt(clock.instant());
+        return new PreparedDelivery(conversation.getId(), true, () -> publish(event));
     }
 
     public void sendTest(String tenantId, String senderId, MailboxResponse mailbox, String to,
@@ -106,16 +107,13 @@ public class EmailCampaignDispatcher implements CampaignChannelDispatcher {
                 .build();
     }
 
-    private void publishAfterCommit(EmailOutboundEvent event) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    rabbitTemplate.convertAndSend(EMAIL_OUTBOUND_QUEUE, event);
-                }
-            });
-            return;
+    private DeliveryOutcome publish(EmailOutboundEvent event) {
+        try {
+            rabbitTemplate.convertAndSend(EMAIL_OUTBOUND_QUEUE, event);
+            return DeliveryOutcome.DISPATCHED;
+        } catch (AmqpException ex) {
+            log.warn("Không đẩy được email chiến dịch conversationId={}: {}", event.getConversationId(), ex.getMessage());
+            return DeliveryOutcome.REJECTED;
         }
-        rabbitTemplate.convertAndSend(EMAIL_OUTBOUND_QUEUE, event);
     }
 }

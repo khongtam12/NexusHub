@@ -68,6 +68,9 @@ public class Conversation {
     @Column(name = "last_handoff_at")
     private LocalDateTime lastHandoffAt;
 
+    @Column(name = "last_away_message_at")
+    private LocalDateTime lastAwayMessageAt;
+
     @Column(name = "last_message_content", columnDefinition = "TEXT")
     private String lastMessageContent;
 

@@ -22,6 +22,7 @@ const CHANNEL_TYPE_LABEL: Record<string, string> = {
   TELEGRAM: "Telegram",
   WEB_WIDGET: "Web Widget",
   ZALO: "Zalo OA",
+  ZALO_BOT: "Zalo Bot",
   WHATSAPP: "WhatsApp",
 };
 

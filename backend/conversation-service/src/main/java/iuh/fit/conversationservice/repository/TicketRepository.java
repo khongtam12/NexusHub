@@ -27,11 +27,15 @@ public interface TicketRepository extends JpaRepository<Ticket, String> {
     List<Ticket> findByConversationIdIn(Collection<String> conversationIds);
 
     @Query(value = """
-            select t.conversation.id from Ticket t
+            select c.id from Ticket t join t.conversation c left join c.inbox i
             where t.tenantId = :tenantId
               and t.status in :statuses
               and (:typeId is null or t.type.id = :typeId)
               and (:priority is null or t.priority = :priority)
+              and (:restricted = false or i is null
+                   or (:memberId is not null
+                       and (c.assignedAgentId = :memberId
+                            or i.id in (select tm.inbox.id from TeamInboxMember tm where tm.memberId = :memberId))))
             order by case t.priority
                        when iuh.fit.conversationservice.model.TicketPriority.URGENT then 0
                        when iuh.fit.conversationservice.model.TicketPriority.HIGH then 1
@@ -40,17 +44,37 @@ public interface TicketRepository extends JpaRepository<Ticket, String> {
                      t.updatedAt desc, t.number desc
             """,
             countQuery = """
-            select count(t) from Ticket t
+            select count(t) from Ticket t join t.conversation c left join c.inbox i
             where t.tenantId = :tenantId
               and t.status in :statuses
               and (:typeId is null or t.type.id = :typeId)
               and (:priority is null or t.priority = :priority)
+              and (:restricted = false or i is null
+                   or (:memberId is not null
+                       and (c.assignedAgentId = :memberId
+                            or i.id in (select tm.inbox.id from TeamInboxMember tm where tm.memberId = :memberId))))
             """)
     Page<String> findConversationIds(@Param("tenantId") String tenantId,
                                      @Param("statuses") Collection<TicketStatus> statuses,
                                      @Param("typeId") String typeId,
                                      @Param("priority") TicketPriority priority,
+                                     @Param("restricted") boolean restricted,
+                                     @Param("memberId") String memberId,
                                      Pageable pageable);
 
     long countByTenantIdAndStatusIn(String tenantId, Collection<TicketStatus> statuses);
+
+    @Query("""
+            select count(t) from Ticket t join t.conversation c left join c.inbox i
+            where t.tenantId = :tenantId
+              and t.status in :statuses
+              and (:restricted = false or i is null
+                   or (:memberId is not null
+                       and (c.assignedAgentId = :memberId
+                            or i.id in (select tm.inbox.id from TeamInboxMember tm where tm.memberId = :memberId))))
+            """)
+    long countVisible(@Param("tenantId") String tenantId,
+                      @Param("statuses") Collection<TicketStatus> statuses,
+                      @Param("restricted") boolean restricted,
+                      @Param("memberId") String memberId);
 }

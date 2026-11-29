@@ -9,6 +9,7 @@ public final class ChannelMessageIds {
     public static final String FACEBOOK = "facebook";
     public static final String INSTAGRAM = "instagram";
     public static final String TELEGRAM = "telegram";
+    public static final String ZALO_BOT = "zalo_bot";
 
     private static final String SEPARATOR = ":";
 
@@ -23,6 +24,7 @@ public final class ChannelMessageIds {
             case FB_MESSENGER -> FACEBOOK;
             case INSTAGRAM -> INSTAGRAM;
             case TELEGRAM -> TELEGRAM;
+            case ZALO_BOT -> ZALO_BOT;
             default -> null;
         };
     }

@@ -147,4 +147,34 @@ class TeamInboxOfficeHoursUpdateTest {
         assertThat(inbox.getMaxAssignmentLimit()).isEqualTo(7);
         verify(teamInboxRepository).save(inbox);
     }
+
+    @Test
+    void savesAwayMessageSettings() {
+        TeamInboxDetailResponse response = teamInboxService.updateInbox(INBOX_ID, TENANT_ID,
+                validSchedule().awayMessageEnabled(true).outOfOfficeMessage("  Chúng tôi sẽ trả lời lúc 8h.  ").build());
+
+        assertThat(response.isAwayMessageEnabled()).isTrue();
+        assertThat(response.getOutOfOfficeMessage()).isEqualTo("Chúng tôi sẽ trả lời lúc 8h.");
+    }
+
+    @Test
+    void blankAwayMessageFallsBackToDefault() {
+        inbox.setOutOfOfficeMessage("old");
+
+        teamInboxService.updateInbox(INBOX_ID, TENANT_ID, UpdateTeamInboxRequest.builder().outOfOfficeMessage(" ").build());
+
+        assertThat(inbox.getOutOfOfficeMessage()).isNull();
+    }
+
+    @Test
+    void tooLongAwayMessageIsRejected() {
+        assertRejected(UpdateTeamInboxRequest.builder().outOfOfficeMessage("x".repeat(1001)).build());
+    }
+
+    @Test
+    void enablingAwayMessageRequiresOfficeHoursFeature() {
+        teamInboxService.updateInbox(INBOX_ID, TENANT_ID, UpdateTeamInboxRequest.builder().awayMessageEnabled(true).build());
+
+        verify(planEntitlementGuard).requireFeature(TENANT_ID, "OFFICE_HOURS");
+    }
 }

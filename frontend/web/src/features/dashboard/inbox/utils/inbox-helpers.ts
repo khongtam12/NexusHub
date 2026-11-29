@@ -238,7 +238,7 @@ function isUuidLike(value: string): boolean {
 export const CHANNEL_VIEW_TYPES: Record<ChannelViewKey, string[]> = {
   messenger: ["WEB_WIDGET"],
   email: ["EMAIL"],
-  whatsapp: ["FB_MESSENGER", "INSTAGRAM", "TELEGRAM"],
+  whatsapp: ["FB_MESSENGER", "INSTAGRAM", "TELEGRAM", "ZALO_BOT"],
 };
 
 const COMING_SOON_PRESETS = new Set<string>(

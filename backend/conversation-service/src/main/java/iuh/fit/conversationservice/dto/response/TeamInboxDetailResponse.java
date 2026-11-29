@@ -30,5 +30,7 @@ public class TeamInboxDetailResponse {
     private String startTime;
     private String endTime;
     private String timezone;
+    private boolean awayMessageEnabled;
+    private String outOfOfficeMessage;
     private List<TeamInboxMemberResponse> members;
 }

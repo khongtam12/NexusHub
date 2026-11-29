@@ -6,5 +6,6 @@ public enum ChannelType {
     FB_MESSENGER,
     INSTAGRAM,
     ZALO,
+    ZALO_BOT,
     EMAIL
 }

@@ -62,6 +62,7 @@ public class GmailApiClient {
         String url = UriComponentsBuilder.fromHttpUrl(BASE_URL + "/history")
                 .queryParam("startHistoryId", startHistoryId)
                 .queryParam("historyTypes", "messageAdded")
+                .queryParam("labelId", "INBOX")
                 .build()
                 .encode()
                 .toUriString();

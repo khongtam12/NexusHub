@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Divider, Drawer, Form, Input, Modal, Radio, Select, Spin } from "antd";
+import { Alert, App, Button, Divider, Drawer, Form, Input, Modal, Radio, Select, Spin } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
@@ -22,6 +22,32 @@ import { EmailRichEditor } from "@/features/dashboard/inbox/components/chat/Emai
 import { CAMPAIGN_VARIABLES, SKIP_REASON_LABELS } from "../outbound-labels";
 
 const SENDABLE_MAIL_PROVIDERS = new Set(["IMAP", "SMTP"]);
+const EMAIL_VARIABLE = "{{contact.email}}";
+
+function plainText(value: string) {
+  return value.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function snapshot(fields: {
+  name: string;
+  channel: CampaignChannel;
+  channelId?: string;
+  segmentId?: string;
+  replyInboxId?: string;
+  subject: string;
+  body: string;
+}) {
+  return JSON.stringify([
+    fields.name.trim(),
+    fields.channel,
+    fields.channelId ?? "",
+    fields.segmentId ?? "",
+    fields.replyInboxId ?? "",
+    fields.channel === "EMAIL" ? fields.subject.trim() : "",
+    plainText(fields.body),
+  ]);
+}
+
 const EMPTY_SEGMENT_RULE: SegmentRule = { operator: "AND", conditions: [] };
 const UNARY_COMPARATORS = new Set(["IS_KNOWN", "IS_UNKNOWN"]);
 
@@ -35,6 +61,7 @@ interface CampaignEditorDrawerProps {
 }
 
 export function CampaignEditorDrawer({ open, tenantId, campaign, canSendEmail, onClose, onSaved }: CampaignEditorDrawerProps) {
+  const { modal } = App.useApp();
   const { can } = usePermissions();
   const canManageSegments = can(PERMISSIONS.data.workspace);
 
@@ -45,6 +72,18 @@ export function CampaignEditorDrawer({ open, tenantId, campaign, canSendEmail, o
   const [replyInboxId, setReplyInboxId] = useState<string | undefined>(campaign?.replyInboxId ?? undefined);
   const [subject, setSubject] = useState(campaign?.subject ?? "");
   const [body, setBody] = useState(campaign?.body ?? "");
+  const [autoInboxId, setAutoInboxId] = useState<string | undefined>();
+  const [initialSnapshot] = useState(() =>
+    snapshot({
+      name: campaign?.name ?? "",
+      channel: campaign?.channel ?? (canSendEmail ? "EMAIL" : "TELEGRAM"),
+      channelId: campaign?.channelId,
+      segmentId: campaign?.segmentId,
+      replyInboxId: campaign?.replyInboxId ?? undefined,
+      subject: campaign?.subject ?? "",
+      body: campaign?.body ?? "",
+    })
+  );
   const [insert, setInsert] = useState<{ text: string; key: number }>({ text: "", key: 0 });
 
   const [emailChannels, setEmailChannels] = useState<EmailChannelResponse[]>([]);
@@ -126,6 +165,8 @@ export function CampaignEditorDrawer({ open, tenantId, campaign, canSendEmail, o
     return telegramChannels.map((item) => ({ value: item.id, label: item.displayName, disabled: false }));
   }, [channel, emailChannels, telegramChannels]);
 
+  const replyInboxUntouched = !replyInboxId || replyInboxId === autoInboxId;
+
   const htmlToPlainText = (raw: string): string =>
     raw
       .replace(/<br\s*\/?>/gi, "\n")
@@ -142,15 +183,40 @@ export function CampaignEditorDrawer({ open, tenantId, campaign, canSendEmail, o
     setChannel(next);
     setChannelId(undefined);
     setPreview(null);
+    if (replyInboxUntouched) {
+      setReplyInboxId(undefined);
+      setAutoInboxId(undefined);
+    }
   };
 
   const handleSenderChange = (value: string) => {
     setChannelId(value);
-    if (!replyInboxId && channel === "EMAIL") {
-      const target = emailChannels.find((item) => item.id === value)?.targetInboxId;
-      if (target) setReplyInboxId(target);
-    }
+    if (channel !== "EMAIL" || !replyInboxUntouched) return;
+    const target = emailChannels.find((item) => item.id === value)?.targetInboxId;
+    setReplyInboxId(target);
+    setAutoInboxId(target);
   };
+
+  const isDirty =
+    snapshot({ name, channel, channelId, segmentId, replyInboxId, subject, body }) !== initialSnapshot;
+
+  const requestClose = () => {
+    if (!isDirty || saving) {
+      if (!saving) onClose();
+      return;
+    }
+    modal.confirm({
+      title: "Discard unsaved changes?",
+      content: "Your draft will be lost if you close now.",
+      okText: "Discard changes",
+      okButtonProps: { danger: true },
+      cancelText: "Keep editing",
+      onOk: onClose,
+    });
+  };
+
+  const variables = CAMPAIGN_VARIABLES.filter((variable) => variable.channels.includes(channel));
+  const unusableEmailVariable = channel === "TELEGRAM" && body.includes(EMAIL_VARIABLE);
 
   const insertVariable = (token: string) => {
     if (channel === "EMAIL") {
@@ -251,13 +317,13 @@ export function CampaignEditorDrawer({ open, tenantId, campaign, canSendEmail, o
     <>
     <Drawer
       open={open}
-      onClose={onClose}
+      onClose={requestClose}
       width={720}
       title={campaign ? "Edit campaign" : "Create campaign"}
       destroyOnHidden
       footer={
         <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>Cancel</Button>
+          <Button onClick={requestClose}>Cancel</Button>
           <Button type="primary" loading={saving} disabled={!canSave} onClick={handleSave}>
             Save draft
           </Button>
@@ -376,12 +442,18 @@ export function CampaignEditorDrawer({ open, tenantId, campaign, canSendEmail, o
             )}
           </Field>
 
-          <Field label="Reply inbox" hint="Customer replies will be routed to this team inbox queue.">
+          <Field
+            label="Reply inbox"
+            hint="Customer replies will be routed to this team inbox queue. Leave empty to use the sender channel's team inbox, or the default inbox if it has none."
+          >
             <Select
               className="w-full"
               allowClear
               value={replyInboxId}
-              onChange={(value) => setReplyInboxId(value)}
+              onChange={(value) => {
+                setReplyInboxId(value);
+                setAutoInboxId(undefined);
+              }}
               options={inboxes.map((inbox) => ({ value: inbox.id, label: inbox.name }))}
               placeholder="Default by sender channel"
             />
@@ -395,7 +467,7 @@ export function CampaignEditorDrawer({ open, tenantId, campaign, canSendEmail, o
 
           <Field label="Content" required>
             <div className="mb-2 flex flex-wrap gap-1.5">
-              {CAMPAIGN_VARIABLES.map((variable) => (
+              {variables.map((variable) => (
                 <Button key={variable.token} size="small" onClick={() => insertVariable(variable.token)}>
                   + {variable.label}
                 </Button>
@@ -422,6 +494,14 @@ export function CampaignEditorDrawer({ open, tenantId, campaign, canSendEmail, o
                 maxLength={4000}
                 showCount
                 placeholder="Write your Telegram message..."
+              />
+            )}
+            {unusableEmailVariable && (
+              <Alert
+                className="mt-2"
+                type="warning"
+                showIcon
+                message="The Email variable is empty for Telegram. Remove {{contact.email}} from the content."
               />
             )}
             {channel === "EMAIL" && (

@@ -16,6 +16,7 @@ import iuh.fit.conversationservice.outbound.model.CampaignChannel;
 import iuh.fit.conversationservice.outbound.model.CampaignStatus;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaign;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaignRecipient;
+import iuh.fit.conversationservice.outbound.model.RecipientFailureReason;
 import iuh.fit.conversationservice.outbound.model.RecipientStatus;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRecipientRepository;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRepository;
@@ -47,7 +48,10 @@ public class OutboundCampaignService {
     private static final int MAX_TELEGRAM_BODY_LENGTH = 4000;
     private static final int MAX_PAGE_SIZE = 100;
     private static final Duration SCHEDULE_TOLERANCE = Duration.ofMinutes(1);
-    private static final Pattern EMAIL = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
+    private static final String TEST_UNSUBSCRIBE_TOKEN = "preview";
+    private static final String COPY_SUFFIX = " (bản sao)";
+    private static final int MAX_COPY_ATTEMPTS = 50;
+    private static final Pattern EMAIL =Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
 
     private final OutboundCampaignRepository campaignRepository;
     private final OutboundCampaignRecipientRepository recipientRepository;
@@ -60,11 +64,10 @@ public class OutboundCampaignService {
     private final Clock clock;
 
     @Transactional(readOnly = true)
-    public PageResponse<CampaignResponse> list(String tenantId, CampaignStatus status, int page, int size) {
+    public PageResponse<CampaignResponse> list(String tenantId, CampaignStatus status, CampaignChannel channel,
+            int page, int size) {
         PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE));
-        Page<OutboundCampaign> result = status == null
-                ? campaignRepository.findByTenantIdOrderByCreatedAtDesc(tenantId, pageable)
-                : campaignRepository.findByTenantIdAndStatusOrderByCreatedAtDesc(tenantId, status, pageable);
+        Page<OutboundCampaign> result = campaignRepository.search(tenantId, status, channel, pageable);
         Stats stats = stats(result.getContent().stream().map(OutboundCampaign::getId).toList());
         return PageResponse.<CampaignResponse>builder()
                 .items(result.getContent().stream().map(campaign -> toResponse(campaign, stats)).toList())
@@ -163,6 +166,7 @@ public class OutboundCampaignService {
         OutboundCampaignRecipient sample = OutboundCampaignRecipient.builder()
                 .contactName("Test")
                 .address(email)
+                .unsubscribeToken(TEST_UNSUBSCRIBE_TOKEN)
                 .build();
         CampaignContentRenderer.EmailContent content =
                 renderer.renderEmail("[Test] " + campaign.getSubject(), campaign.getBody(), sample);
@@ -197,6 +201,56 @@ public class OutboundCampaignService {
         campaign.setUpdatedAt(now);
         OutboundCampaign saved = campaignRepository.save(campaign);
         return toResponse(saved, stats(List.of(saved.getId())));
+    }
+
+    @Transactional
+    public CampaignResponse unschedule(String tenantId, String id) {
+        OutboundCampaign campaign = require(tenantId, id);
+        if (campaign.getStatus() != CampaignStatus.SCHEDULED) {
+            throw new AppException(ErrorCode.CAMPAIGN_NOT_UNSCHEDULABLE);
+        }
+        campaign.setStatus(CampaignStatus.DRAFT);
+        campaign.setScheduledAt(null);
+        campaign.setUpdatedAt(clock.instant());
+        return toResponse(campaignRepository.save(campaign), Stats.EMPTY);
+    }
+
+    @Transactional
+    public CampaignResponse duplicate(String tenantId, String userId, String id) {
+        OutboundCampaign source = require(tenantId, id);
+        Instant now = clock.instant();
+        TeamInbox replyInbox = source.getReplyInbox() != null && !source.getReplyInbox().isArchived()
+                ? source.getReplyInbox() : null;
+        OutboundCampaign copy = OutboundCampaign.builder()
+                .tenantId(tenantId)
+                .name(copyName(tenantId, source.getName()))
+                .channel(source.getChannel())
+                .channelId(source.getChannelId())
+                .segmentId(source.getSegmentId())
+                .replyInbox(replyInbox)
+                .subject(source.getSubject())
+                .body(source.getBody())
+                .status(CampaignStatus.DRAFT)
+                .createdBy(userId)
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+        return toResponse(campaignRepository.save(copy), Stats.EMPTY);
+    }
+
+    private String copyName(String tenantId, String sourceName) {
+        String base = sourceName == null ? "" : sourceName.trim();
+        for (int attempt = 1; attempt <= MAX_COPY_ATTEMPTS; attempt++) {
+            String suffix = attempt == 1 ? COPY_SUFFIX : " (bản sao " + attempt + ")";
+            String prefix = base.length() + suffix.length() > MAX_NAME_LENGTH
+                    ? base.substring(0, MAX_NAME_LENGTH - suffix.length()).trim()
+                    : base;
+            String candidate = prefix + suffix;
+            if (!campaignRepository.existsByTenantIdAndNameIgnoreCase(tenantId, candidate)) {
+                return candidate;
+            }
+        }
+        throw new AppException(ErrorCode.CAMPAIGN_NAME_DUPLICATED);
     }
 
     private void apply(OutboundCampaign campaign, String tenantId, String name, CampaignRequest request, Instant now) {
@@ -302,6 +356,13 @@ public class OutboundCampaignService {
                 .build();
     }
 
+    static RecipientFailureReason publicFailureReason(OutboundCampaignRecipient recipient) {
+        if (recipient.getStatus() != RecipientStatus.FAILED) {
+            return null;
+        }
+        return recipient.getFailureReason() != null ? recipient.getFailureReason() : RecipientFailureReason.DELIVERY_FAILED;
+    }
+
     private static CampaignRecipientResponse toRecipientResponse(OutboundCampaignRecipient recipient) {
         return CampaignRecipientResponse.builder()
                 .id(recipient.getId())
@@ -310,7 +371,7 @@ public class OutboundCampaignService {
                 .address(recipient.getAddress())
                 .status(recipient.getStatus())
                 .skipReason(recipient.getSkipReason())
-                .error(RecipientPublicError.message(recipient.getError()))
+                .failureReason(publicFailureReason(recipient))
                 .conversationId(recipient.getConversationId())
                 .dispatchedAt(recipient.getDispatchedAt())
                 .sentAt(recipient.getSentAt())

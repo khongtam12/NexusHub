@@ -8,6 +8,8 @@ import iuh.fit.notificationservice.email.GmailApiClient;
 import iuh.fit.notificationservice.exception.GmailApiException;
 import iuh.fit.notificationservice.email.GmailAttachmentProcessor;
 import iuh.fit.notificationservice.email.dto.*;
+import iuh.fit.notificationservice.email.filter.EmailFilterDecision;
+import iuh.fit.notificationservice.email.filter.EmailInboundFilter;
 import iuh.fit.notificationservice.model.GmailMessageDedup;
 import iuh.fit.notificationservice.model.MailboxConnection;
 import iuh.fit.notificationservice.repository.GmailMessageDedupRepository;
@@ -36,6 +38,7 @@ public class GmailApiInboundAdapter implements MailboxInboundAdapter {
     private final GmailApiClient gmailApiClient;
     private final MailOAuthProperties mailOAuthProperties;
     private final GmailAttachmentProcessor attachmentProcessor;
+    private final EmailInboundFilter emailInboundFilter;
     @Override
     public boolean supports(String provider) {
         return "GMAIL".equalsIgnoreCase(provider);
@@ -140,7 +143,15 @@ public class GmailApiInboundAdapter implements MailboxInboundAdapter {
             return false;
         }
 
-       publisher.publishInboundEvent(event);
+        EmailFilterDecision decision = emailInboundFilter.decide(
+                name -> blankToNull(extractHeader(message, name)), event);
+        if (decision != EmailFilterDecision.PROCESS) {
+            log.info("[GMAIL] Ignored email reason={} mailbox={} from={} subject={}",
+                    decision, connection.getMailboxEmail(), event.getFromAddress(), event.getSubject());
+            return false;
+        }
+
+        publisher.publishInboundEvent(event);
         return true;
     }
 
@@ -233,6 +244,10 @@ public class GmailApiInboundAdapter implements MailboxInboundAdapter {
         }
 
         return accessToken;
+    }
+
+    private String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
     private String extractHeader(GmailMessageResponse message, String headerName) {

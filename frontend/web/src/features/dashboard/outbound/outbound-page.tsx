@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Button, Empty, Select, Table, Tag } from "antd";
@@ -11,13 +11,31 @@ import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/constants/permission-keys";
 import { useReportAccess } from "@/features/dashboard/reports/use-report-access";
-import { outboundService, type Campaign, type CampaignStatus, type PageResult } from "@/services/outbound.service";
+import {
+  outboundService,
+  type Campaign,
+  type CampaignChannel,
+  type CampaignStatus,
+  type PageResult,
+} from "@/services/outbound.service";
 import { CampaignEditorDrawer } from "./components/campaign-editor-drawer";
 import { CampaignDetailDrawer } from "./components/campaign-detail-drawer";
 import { CHANNEL_LABELS, STATUS_COLORS, STATUS_LABELS, formatDateTime } from "./outbound-labels";
+import { useOutboundLookups } from "./use-outbound-lookups";
 
 const PAGE_SIZE = 20;
+const POLL_MS = 8000;
 const STATUSES: CampaignStatus[] = ["DRAFT", "SCHEDULED", "SENDING", "SENT", "CANCELLED", "FAILED"];
+const CHANNELS: CampaignChannel[] = ["EMAIL", "TELEGRAM"];
+
+interface LoadedPage {
+  key: string;
+  result: PageResult<Campaign> | null;
+}
+
+function isRunning(campaign: Campaign) {
+  return campaign.status === "SCHEDULED" || campaign.status === "SENDING";
+}
 
 export function OutboundPage() {
   const tenantId = useActiveWorkspace();
@@ -30,33 +48,75 @@ export function OutboundPage() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const [data, setData] = useState<PageResult<Campaign> | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState<LoadedPage>({ key: "", result: null });
   const [status, setStatus] = useState<CampaignStatus | undefined>();
+  const [channel, setChannel] = useState<CampaignChannel | undefined>();
   const [page, setPage] = useState(0);
   const [editor, setEditor] = useState<{ open: boolean; campaign: Campaign | null }>({ open: false, campaign: null });
-  const [detailId, setDetailId] = useState<string | null>(() => searchParams.get("campaignId"));
+  const urlCampaignId = searchParams.get("campaignId");
+  const [seenUrlCampaignId, setSeenUrlCampaignId] = useState(urlCampaignId);
+  const [detailId, setDetailId] = useState<string | null>(urlCampaignId);
   const [reloadKey, setReloadKey] = useState(0);
+
+  if (urlCampaignId !== seenUrlCampaignId) {
+    setSeenUrlCampaignId(urlCampaignId);
+    if (urlCampaignId) setDetailId(urlCampaignId);
+  }
+
+  const requestKey = `${tenantId}|${status ?? ""}|${channel ?? ""}|${page}|${reloadKey}`;
+  const data = loaded.result;
+  const loading = loaded.key !== requestKey;
 
   useEffect(() => {
     if (!tenantId) return;
     let cancelled = false;
     outboundService
-      .list({ status, page, size: PAGE_SIZE })
+      .list({ status, channel, page, size: PAGE_SIZE })
       .then((result) => {
-        if (!cancelled) setData(result);
+        if (!cancelled) setLoaded({ key: requestKey, result });
       })
       .catch((err) => {
         console.error("Failed to load campaigns", err);
-        if (!cancelled) toast.error("Failed to load campaigns");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (cancelled) return;
+        toast.error("Failed to load campaigns");
+        setLoaded((prev) => ({ key: requestKey, result: prev.result }));
       });
     return () => {
       cancelled = true;
     };
-  }, [tenantId, status, page, reloadKey]);
+  }, [tenantId, status, channel, page, requestKey]);
+
+  const hasRunning = !loading && !!data?.items.some(isRunning);
+
+  useEffect(() => {
+    if (!tenantId || !hasRunning) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      if (document.hidden) {
+        setLoaded((prev) => ({ ...prev }));
+        return;
+      }
+      outboundService
+        .list({ status, channel, page, size: PAGE_SIZE })
+        .then((result) => {
+          if (!cancelled) setLoaded({ key: requestKey, result });
+        })
+        .catch((err) => {
+          console.error("Failed to refresh campaigns", err);
+          if (!cancelled) setLoaded((prev) => ({ ...prev }));
+        });
+    }, POLL_MS);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [tenantId, hasRunning, status, channel, page, requestKey, loaded]);
+
+  const creatorIds = useMemo(
+    () => (data?.items ?? []).map((item) => item.createdBy ?? "").filter(Boolean),
+    [data]
+  );
+  const lookups = useOutboundLookups(tenantId, creatorIds);
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), []);
 
@@ -118,7 +178,7 @@ export function OutboundPage() {
             <span className="rounded-lg bg-white/10 px-3 py-1.5 font-medium text-white">Campaigns</span>
           </div>
 
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center gap-2">
             <Select
               allowClear
               placeholder="All statuses"
@@ -129,6 +189,17 @@ export function OutboundPage() {
                 setPage(0);
               }}
               options={STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] }))}
+            />
+            <Select
+              allowClear
+              placeholder="All channels"
+              className="w-40"
+              value={channel}
+              onChange={(value) => {
+                setChannel(value);
+                setPage(0);
+              }}
+              options={CHANNELS.map((value) => ({ value, label: CHANNEL_LABELS[value] }))}
             />
           </div>
 
@@ -141,7 +212,7 @@ export function OutboundPage() {
               emptyText: (
                 <Empty
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
-                  description={status ? "No campaigns with this status" : "No campaigns yet"}
+                  description={status || channel ? "No campaigns match these filters" : "No campaigns yet"}
                 />
               ),
             }}
@@ -154,7 +225,16 @@ export function OutboundPage() {
             }}
             columns={[
               { title: "Name", dataIndex: "name", render: (value: string) => <span className="font-medium">{value}</span> },
-              { title: "Channel", dataIndex: "channel", render: (value: Campaign["channel"]) => <Tag>{CHANNEL_LABELS[value]}</Tag> },
+              {
+                title: "Channel",
+                render: (_, campaign) => (
+                  <div className="flex flex-col gap-0.5">
+                    <Tag className="m-0 w-fit">{CHANNEL_LABELS[campaign.channel]}</Tag>
+                    <span className="text-xs text-slate-400">{lookups.senderName(campaign.channelId)}</span>
+                  </div>
+                ),
+              },
+              { title: "Audience", render: (_, campaign) => lookups.segmentName(campaign.segmentId) },
               {
                 title: "Status",
                 dataIndex: "status",
@@ -185,6 +265,7 @@ export function OutboundPage() {
 
         <CampaignDetailDrawer
           campaignId={detailId}
+          lookups={lookups}
           canManage={canManage}
           canSendEmail={canSendEmail}
           canExport={canExport}
@@ -194,6 +275,10 @@ export function OutboundPage() {
             setEditor({ open: true, campaign });
           }}
           onChanged={() => reload()}
+          onDuplicated={(copy) => {
+            reload();
+            setDetailId(copy.id);
+          }}
         />
       </div>
     </CrmAntdProvider>

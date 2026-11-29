@@ -56,4 +56,14 @@ public interface ChatChannelSender {
             List<MessageAttachmentEvent> attachments, int alreadySentAttachments, IntConsumer onAttachmentSent) {
         throw new UnsupportedOperationException("Kênh " + displayName() + " chưa hỗ trợ gửi file đính kèm.");
     }
+
+    default boolean supportsCaption(String text, List<MessageAttachmentEvent> attachments) {
+        return false;
+    }
+
+    default String sendAttachmentsWithCaption(TenantChannel channel, String recipientExternalId,
+            List<MessageAttachmentEvent> attachments, String caption, int alreadySentAttachments,
+            IntConsumer onAttachmentSent) {
+        throw new UnsupportedOperationException("Kênh " + displayName() + " chưa hỗ trợ gửi chú thích kèm tệp.");
+    }
 }

@@ -28,6 +28,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   TELEGRAM: "Telegram",
   WEB_WIDGET: "Web Widget",
   ZALO: "Zalo OA",
+  ZALO_BOT: "Zalo Bot",
   WHATSAPP: "WhatsApp",
 };
 

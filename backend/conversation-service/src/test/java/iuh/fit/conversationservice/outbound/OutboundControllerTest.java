@@ -144,7 +144,9 @@ class OutboundControllerTest {
                 Arguments.of("test", post(base + "/camp-1/test").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"me@mail.test\"}")),
                 Arguments.of("schedule", post(base + "/camp-1/schedule")),
-                Arguments.of("cancel", post(base + "/camp-1/cancel")));
+                Arguments.of("cancel", post(base + "/camp-1/cancel")),
+                Arguments.of("unschedule", post(base + "/camp-1/unschedule")),
+                Arguments.of("duplicate", post(base + "/camp-1/duplicate")));
     }
 
     @ParameterizedTest(name = "{0}")

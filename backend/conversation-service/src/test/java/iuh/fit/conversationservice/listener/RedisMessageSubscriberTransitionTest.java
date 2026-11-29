@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -57,13 +58,16 @@ class RedisMessageSubscriberTransitionTest {
     @Mock
     private OutboundCampaignRecipientRepository campaignRecipientRepository;
 
+    @Mock
+    private iuh.fit.conversationservice.service.ChatAwayMessageService chatAwayMessageService;
+
     private RedisMessageSubscriber subscriber;
 
     @BeforeEach
     void setUp() {
         subscriber = new RedisMessageSubscriber(conversationRepository, conversationMentionRepository,
                 transitionRecorder, metricsService, slaClockService, ticketAutomationService,
-                campaignRecipientRepository);
+                campaignRecipientRepository, chatAwayMessageService);
         when(conversationRepository.save(any(Conversation.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -157,6 +161,33 @@ class RedisMessageSubscriberTransitionTest {
         subscriber.onMessage(message, null);
 
         verify(campaignRecipientRepository).markReplied(eq("conv-1"), any());
+    }
+
+    @Test
+    void customerMessageRequestsAwayMessage() {
+        conversation(null, true);
+        String json = """
+                {"messageId":"msg-4","conversationId":"conv-1","content":"hi","senderType":"CUSTOMER",
+                 "senderId":"contact-1","direction":"INBOUND","messageType":"TEXT",
+                 "sentAt":"2026-10-11T03:00:00Z","isInternal":false}
+                """;
+        Message message = mock(Message.class);
+        when(message.getBody()).thenReturn(json.getBytes(StandardCharsets.UTF_8));
+        doThrow(new IllegalStateException("message-service down")).when(chatAwayMessageService).requestFor("conv-1");
+
+        subscriber.onMessage(message, null);
+
+        verify(chatAwayMessageService).requestFor("conv-1");
+        verify(slaClockService).onMessage(any(), eq("CUSTOMER"), eq("contact-1"), any());
+    }
+
+    @Test
+    void agentReplyDoesNotRequestAwayMessage() {
+        conversation(null, true);
+
+        subscriber.onMessage(agentReply(), null);
+
+        verify(chatAwayMessageService, never()).requestFor(any());
     }
 
     @Test

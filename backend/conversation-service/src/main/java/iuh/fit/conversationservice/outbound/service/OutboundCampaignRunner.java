@@ -1,13 +1,17 @@
 package iuh.fit.conversationservice.outbound.service;
 
 import iuh.fit.conversationservice.exception.AppException;
+import iuh.fit.conversationservice.exception.ErrorCode;
+import iuh.fit.conversationservice.model.ConversationStatus;
 import iuh.fit.conversationservice.outbound.model.CampaignChannel;
 import iuh.fit.conversationservice.outbound.model.CampaignStatus;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaign;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaignRecipient;
+import iuh.fit.conversationservice.outbound.model.RecipientFailureReason;
 import iuh.fit.conversationservice.outbound.model.RecipientStatus;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRecipientRepository;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRepository;
+import iuh.fit.conversationservice.repository.ConversationRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
@@ -17,6 +21,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.EnumMap;
@@ -28,10 +33,12 @@ import java.util.Map;
 public class OutboundCampaignRunner {
 
     private static final int MAX_ERROR_LENGTH = 500;
+    private static final String DELIVERY_FAILED = "DELIVERY_FAILED";
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final OutboundCampaignRepository campaignRepository;
     private final OutboundCampaignRecipientRepository recipientRepository;
+    private final ConversationRepository conversationRepository;
     private final CampaignAudienceResolver audienceResolver;
     private final CampaignSenderValidator senderValidator;
     private final Map<CampaignChannel, CampaignChannelDispatcher> dispatchers = new EnumMap<>(CampaignChannel.class);
@@ -39,18 +46,22 @@ public class OutboundCampaignRunner {
     private final Clock clock;
     private final int emailPerTick;
     private final int telegramPerTick;
+    private final Duration snapshotTimeout;
 
     public OutboundCampaignRunner(OutboundCampaignRepository campaignRepository,
             OutboundCampaignRecipientRepository recipientRepository,
+            ConversationRepository conversationRepository,
             CampaignAudienceResolver audienceResolver,
             CampaignSenderValidator senderValidator,
             List<CampaignChannelDispatcher> dispatcherList,
             PlatformTransactionManager transactionManager,
             Clock clock,
             @Value("${app.outbound.email.per-tick:10}") int emailPerTick,
-            @Value("${app.outbound.telegram.per-tick:20}") int telegramPerTick) {
+            @Value("${app.outbound.telegram.per-tick:20}") int telegramPerTick,
+            @Value("${app.outbound.snapshot-timeout-minutes:15}") long snapshotTimeoutMinutes) {
         this.campaignRepository = campaignRepository;
         this.recipientRepository = recipientRepository;
+        this.conversationRepository = conversationRepository;
         this.audienceResolver = audienceResolver;
         this.senderValidator = senderValidator;
         dispatcherList.forEach(dispatcher -> dispatchers.put(dispatcher.channel(), dispatcher));
@@ -58,6 +69,7 @@ public class OutboundCampaignRunner {
         this.clock = clock;
         this.emailPerTick = emailPerTick;
         this.telegramPerTick = telegramPerTick;
+        this.snapshotTimeout = Duration.ofMinutes(Math.max(1, snapshotTimeoutMinutes));
     }
 
     public boolean claim(String campaignId) {
@@ -77,6 +89,12 @@ public class OutboundCampaignRunner {
                 fail(campaignId, ex.getErrorCode().getMessage());
                 return;
             } catch (RuntimeException ex) {
+                if (snapshotExpired(campaign)) {
+                    log.warn("Bỏ chiến dịch {} vì quá {} phút vẫn không lấy được danh sách người nhận: {}",
+                            campaignId, snapshotTimeout.toMinutes(), ex.getMessage());
+                    fail(campaignId, ErrorCode.CAMPAIGN_AUDIENCE_UNAVAILABLE.getMessage());
+                    return;
+                }
                 log.warn("Chưa lấy được danh sách người nhận của chiến dịch {}: {}", campaignId, ex.getMessage());
                 return;
             }
@@ -127,34 +145,95 @@ public class OutboundCampaignRunner {
         });
     }
 
+    private record Step(boolean proceed, PreparedDelivery delivery) {
+        static final Step STOP = new Step(false, null);
+        static final Step SKIP = new Step(true, null);
+    }
+
     private boolean dispatchOne(String campaignId, String recipientId, CampaignSenderValidator.Sender sender) {
+        Step step;
         try {
-            Boolean proceed = tx.execute(status -> {
+            step = tx.execute(status -> {
                 OutboundCampaign campaign = campaignRepository.findById(campaignId).orElse(null);
                 if (campaign == null || campaign.getStatus() != CampaignStatus.SENDING) {
-                    return false;
+                    return Step.STOP;
                 }
                 if (recipientRepository.claimPending(recipientId, clock.instant()) != 1) {
-                    return true;
+                    return Step.SKIP;
                 }
                 OutboundCampaign current = campaignRepository.findById(campaignId).orElseThrow();
                 OutboundCampaignRecipient recipient = recipientRepository.findById(recipientId).orElseThrow();
-                dispatchers.get(current.getChannel()).dispatch(current, recipient, sender);
+                PreparedDelivery delivery = dispatchers.get(current.getChannel()).prepare(current, recipient, sender);
                 recipientRepository.save(recipient);
-                return true;
+                return new Step(true, delivery);
             });
-            return Boolean.TRUE.equals(proceed);
         } catch (RuntimeException ex) {
-            log.warn("Gửi chiến dịch {} cho người nhận {} thất bại", campaignId, recipientId, ex);
-            markFailed(recipientId, "DELIVERY_FAILED");
+            log.warn("Chuẩn bị gửi chiến dịch {} cho người nhận {} thất bại", campaignId, recipientId, ex);
+            markFailed(recipientId, DELIVERY_FAILED, ex instanceof EmptyCampaignContentException
+                    ? RecipientFailureReason.EMPTY_CONTENT : RecipientFailureReason.DELIVERY_FAILED);
             return true;
+        }
+        if (step == null || !step.proceed()) {
+            return false;
+        }
+        if (step.delivery() == null) {
+            return true;
+        }
+
+        DeliveryOutcome outcome;
+        try {
+            outcome = step.delivery().deliver();
+        } catch (RuntimeException ex) {
+            log.warn("Không xác định được kết quả gửi chiến dịch {} cho người nhận {}", campaignId, recipientId, ex);
+            outcome = DeliveryOutcome.DISPATCHED;
+        }
+        try {
+            recordOutcome(campaignId, recipientId, step.delivery(), outcome);
+        } catch (RuntimeException ex) {
+            log.error("Không ghi được kết quả {} của chiến dịch {} cho người nhận {}", outcome, campaignId,
+                    recipientId, ex);
+        }
+        return true;
+    }
+
+    private void recordOutcome(String campaignId, String recipientId, PreparedDelivery delivery,
+            DeliveryOutcome outcome) {
+        if (outcome == DeliveryOutcome.SENT) {
+            tx.executeWithoutResult(status -> recipientRepository.markSentIfDispatched(recipientId, clock.instant()));
+        } else if (outcome == DeliveryOutcome.REJECTED) {
+            tx.executeWithoutResult(status -> {
+                if (recipientRepository.markFailedIfDispatched(recipientId, DELIVERY_FAILED,
+                        RecipientFailureReason.DELIVERY_FAILED) == 1
+                        && delivery.createdConversation()) {
+                    discardConversation(campaignId, recipientId, delivery.conversationId());
+                }
+            });
         }
     }
 
-    private void markFailed(String recipientId, String error) {
+    private void discardConversation(String campaignId, String recipientId, String conversationId) {
+        if (conversationId == null) {
+            return;
+        }
+        conversationRepository.findById(conversationId)
+                .filter(conversation -> conversation.getStatus() == ConversationStatus.RESOLVED
+                        && campaignId.equals(conversation.getOutboundCampaignId()))
+                .ifPresent(conversation -> {
+                    conversationRepository.delete(conversation);
+                    recipientRepository.detachConversation(recipientId);
+                });
+    }
+
+    private boolean snapshotExpired(OutboundCampaign campaign) {
+        Instant startedAt = campaign.getStartedAt();
+        return startedAt != null && !startedAt.plus(snapshotTimeout).isAfter(clock.instant());
+    }
+
+    private void markFailed(String recipientId, String error, RecipientFailureReason reason) {
         tx.executeWithoutResult(status -> recipientRepository.findById(recipientId).ifPresent(recipient -> {
             recipient.setStatus(RecipientStatus.FAILED);
             recipient.setError(truncate(error));
+            recipient.setFailureReason(reason);
             recipientRepository.save(recipient);
         }));
     }

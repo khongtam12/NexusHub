@@ -8,7 +8,7 @@ import { Alert, Button, DatePicker, Drawer, Input, Modal, Popconfirm, Radio, Sel
 import { DownloadOutlined } from "@ant-design/icons";
 import { toast } from "@/components/ui/toast";
 import { downloadBlob } from "@/lib/download";
-import { getActiveTenantTimezone } from "@/utils/timezone";
+import { getActiveTenantTimezone, getBrowserTimezone } from "@/utils/timezone";
 import { ApiError } from "@/services/api";
 import { useAuthStore } from "@/stores/auth-store";
 import {
@@ -20,6 +20,7 @@ import {
 } from "@/services/outbound.service";
 import {
   CHANNEL_LABELS,
+  FAILURE_REASON_LABELS,
   RECIPIENT_STATUS_COLORS,
   RECIPIENT_STATUS_LABELS,
   SKIP_REASON_LABELS,
@@ -27,28 +28,33 @@ import {
   STATUS_LABELS,
   formatDateTime,
 } from "../outbound-labels";
+import type { OutboundLookups } from "../use-outbound-lookups";
 
 const POLL_MS = 8000;
 const RECIPIENT_STATUSES: RecipientStatus[] = ["PENDING", "DISPATCHED", "SENT", "FAILED", "SKIPPED"];
 
 interface CampaignDetailDrawerProps {
   campaignId: string | null;
+  lookups: OutboundLookups;
   canManage: boolean;
   canSendEmail: boolean;
   canExport: boolean;
   onClose: () => void;
   onEdit: (campaign: Campaign) => void;
   onChanged: (campaign: Campaign | null, removedId?: string) => void;
+  onDuplicated: (campaign: Campaign) => void;
 }
 
 export function CampaignDetailDrawer({
   campaignId,
+  lookups,
   canManage,
   canSendEmail,
   canExport,
   onClose,
   onEdit,
   onChanged,
+  onDuplicated,
 }: CampaignDetailDrawerProps) {
   const userEmail = useAuthStore((state) => state.user?.email ?? "");
   const [campaign, setCampaign] = useState<Campaign | null>(null);
@@ -58,6 +64,7 @@ export function CampaignDetailDrawer({
   const [sendOpen, setSendOpen] = useState(false);
   const [testOpen, setTestOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
 
   const load = useCallback(async (id: string, filter: RecipientStatus | undefined, pageIndex: number) => {
     try {
@@ -127,6 +134,25 @@ export function CampaignDetailDrawer({
     }
   };
 
+  const handleDuplicate = async () => {
+    if (!campaign) return;
+    setDuplicating(true);
+    try {
+      const copy = await outboundService.duplicate(campaign.id);
+      toast.success(`Draft "${copy.name}" created`);
+      setRecipients(null);
+      setStatusFilter(undefined);
+      setPage(0);
+      onDuplicated(copy);
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 403)) {
+        toast.error(err instanceof ApiError && err.message ? err.message : "Failed to duplicate campaign");
+      }
+    } finally {
+      setDuplicating(false);
+    }
+  };
+
   const handleExport = async () => {
     if (!campaign) return;
     setExporting(true);
@@ -146,6 +172,7 @@ export function CampaignDetailDrawer({
   const counts = campaign?.recipientCounts ?? {};
   const isDraft = campaign?.status === "DRAFT";
   const cancellable = campaign?.status === "SCHEDULED" || campaign?.status === "SENDING";
+  const isScheduled = campaign?.status === "SCHEDULED";
   const canOperateChannel = canManage && (campaign?.channel !== "EMAIL" || canSendEmail);
 
   return (
@@ -172,6 +199,21 @@ export function CampaignDetailDrawer({
                 <Button danger>Delete</Button>
               </Popconfirm>
             )}
+            {canOperateChannel && (
+              <Button loading={duplicating} onClick={handleDuplicate}>
+                Duplicate
+              </Button>
+            )}
+            {isScheduled && canOperateChannel && (
+              <Popconfirm
+                title="Move campaign back to draft? The schedule will be cleared; you can edit and schedule it again."
+                okText="Move to draft"
+                cancelText="Close"
+                onConfirm={() => run(() => outboundService.unschedule(campaign.id), "Campaign moved back to draft")}
+              >
+                <Button>Move to draft</Button>
+              </Popconfirm>
+            )}
             {cancellable && canOperateChannel && (
               <Popconfirm
                 title="Cancel campaign? Recipients who haven't been sent to yet will not receive the message."
@@ -191,7 +233,6 @@ export function CampaignDetailDrawer({
           <div className="flex flex-wrap items-center gap-2">
             <Tag color={STATUS_COLORS[campaign.status]}>{STATUS_LABELS[campaign.status]}</Tag>
             <Tag>{CHANNEL_LABELS[campaign.channel]}</Tag>
-            {campaign.replyInboxName && <Tag>Reply to: {campaign.replyInboxName}</Tag>}
             <span className="text-slate-400">
               {campaign.status === "SCHEDULED"
                 ? `Scheduled: ${formatDateTime(campaign.scheduledAt)}`
@@ -199,6 +240,16 @@ export function CampaignDetailDrawer({
                   ? `Started: ${formatDateTime(campaign.startedAt)}`
                   : `Created: ${formatDateTime(campaign.createdAt)}`}
             </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-lg border border-white/10 bg-white/5 p-3 sm:grid-cols-2">
+            <Info label="Audience" value={lookups.segmentName(campaign.segmentId)} />
+            <Info
+              label={campaign.channel === "EMAIL" ? "Sent from" : "Sent via bot"}
+              value={lookups.senderName(campaign.channelId)}
+            />
+            <Info label="Reply to" value={campaign.replyInboxName || "—"} />
+            <Info label="Created by" value={lookups.creatorName(campaign.createdBy)} />
           </div>
 
           {campaign.status === "FAILED" && campaign.failureReason && (
@@ -276,7 +327,9 @@ export function CampaignDetailDrawer({
                         {RECIPIENT_STATUS_LABELS[row.status]}
                       </Tag>
                       {row.skipReason && <span className="text-xs text-slate-400">{SKIP_REASON_LABELS[row.skipReason]}</span>}
-                      {row.error && <span className="text-xs text-red-400">{row.error}</span>}
+                      {row.failureReason && (
+                        <span className="text-xs text-red-400">{FAILURE_REASON_LABELS[row.failureReason]}</span>
+                      )}
                     </div>
                   ),
                 },
@@ -342,6 +395,17 @@ function Stat({ label, value }: { label: string; value: number }) {
   );
 }
 
+function Info({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex min-w-0 gap-2">
+      <span className="shrink-0 text-slate-400">{label}:</span>
+      <span className="truncate text-white" title={value}>
+        {value}
+      </span>
+    </div>
+  );
+}
+
 function SendModal({
   open,
   campaign,
@@ -375,6 +439,8 @@ function SendModal({
   }, [open, campaign.channel, campaign.channelId, campaign.segmentId]);
 
   const disabled = mode === "later" && (!at || at.isBefore(dayjs()));
+  const workspaceZone = getActiveTenantTimezone();
+  const zoneDiffers = at !== null && formatDateTime(at.toISOString(), workspaceZone) !== formatDateTime(at.toISOString(), getBrowserTimezone());
 
   return (
     <Modal
@@ -410,6 +476,11 @@ function SendModal({
             disabledDate={(date) => date.isBefore(dayjs().startOf("day"))}
             format="DD/MM/YYYY HH:mm"
           />
+        )}
+        {mode === "later" && at && zoneDiffers && (
+          <div className="text-xs text-slate-400">
+            This is your local time, which is {formatDateTime(at.toISOString(), workspaceZone)} in the workspace timezone ({workspaceZone}).
+          </div>
         )}
       </div>
     </Modal>

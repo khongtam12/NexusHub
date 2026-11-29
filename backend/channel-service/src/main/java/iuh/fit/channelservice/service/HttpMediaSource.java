@@ -33,7 +33,8 @@ public class HttpMediaSource implements MediaSource {
             throw new MediaTransferException("Media URL is invalid", 400);
         }
         if (!"https".equalsIgnoreCase(uri.getScheme()) || !isAllowedHost(uri.getHost(), allowedHostSuffixes)) {
-            throw new MediaTransferException("Media URL is not an allowed HTTPS host", 400);
+            throw new MediaTransferException("Media URL is not an allowed HTTPS host: " + uri.getScheme() + "://"
+                    + uri.getHost(), 400);
         }
         return uri;
     }

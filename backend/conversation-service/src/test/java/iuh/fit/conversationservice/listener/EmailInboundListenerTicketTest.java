@@ -103,7 +103,39 @@ class EmailInboundListenerTicketTest {
     }
 
     @Test
-    void replyToClosedRegularConversationKeepsExistingBehaviour() {
+    void replyToClosedRegularConversationReopensItByDefault() {
+        Conversation regular = Conversation.builder().id("c-reg").tenantId("t-1").channelType("EMAIL")
+                .status(ConversationStatus.RESOLVED).closedAt(LocalDateTime.of(2026, 11, 1, 9, 0))
+                .unreadCount(0).build();
+        when(conversationRepository.findEmailConversationsByThreadIdAndChannelId("t-1", "thread-1", "ch-1"))
+                .thenReturn(List.of(regular));
+
+        listener.handle(email("thread-1"));
+
+        assertThat(regular.getStatus()).isEqualTo(ConversationStatus.PENDING_AGENT);
+        assertThat(regular.getClosedAt()).isNull();
+        verify(transitionRecorder).record(same(regular), eq(ConversationStatus.RESOLVED), isNull(),
+                eq(StateTrigger.CUSTOMER_NEW_MESSAGE), any());
+        verifyNoInteractions(ticketService);
+    }
+
+    @Test
+    void reopenedConversationKeepsAssigneeAndGoesBackToAgent() {
+        Conversation assigned = Conversation.builder().id("c-asg").tenantId("t-1").channelType("EMAIL")
+                .status(ConversationStatus.RESOLVED).assignedAgentId("agent-1").unreadCount(0).build();
+        when(conversationRepository.findEmailConversationsByThreadIdAndChannelId("t-1", "thread-1", "ch-1"))
+                .thenReturn(List.of(assigned));
+
+        listener.handle(email("thread-1"));
+
+        assertThat(assigned.getStatus()).isEqualTo(ConversationStatus.AGENT_HANDLED);
+        assertThat(assigned.getAssignedAgentId()).isEqualTo("agent-1");
+    }
+
+    @Test
+    void createNewPolicyStartsFreshConversationAndTicket() {
+        useConfig(Map.of("convertToTickets", true, "defaultTicketType", "tt-1",
+                "replyClosedConversationPolicy", "CREATE_NEW"));
         Conversation regular = Conversation.builder().id("c-reg").tenantId("t-1").channelType("EMAIL")
                 .status(ConversationStatus.RESOLVED).unreadCount(0).build();
         when(conversationRepository.findEmailConversationsByThreadIdAndChannelId("t-1", "thread-1", "ch-1"))
@@ -112,7 +144,30 @@ class EmailInboundListenerTicketTest {
         listener.handle(email("thread-1"));
 
         assertThat(regular.getStatus()).isEqualTo(ConversationStatus.RESOLVED);
-        verify(transitionRecorder, never()).record(same(regular), any(), any(), any(), any());
+        verify(conversationRepository, atLeastOnce()).save(argThat(c -> "c-new".equals(c.getId())
+                && "thread-1".equals(c.getEmailThreadId())
+                && c.getStatus() == ConversationStatus.PENDING_AGENT));
+        verify(ticketService).createFromInboundEmail(argThat(c -> "c-new".equals(c.getId())), any(), any());
+    }
+
+    @Test
+    void createNewPolicyStillReopensCampaignConversation() {
+        useConfig(Map.of("replyClosedConversationPolicy", "CREATE_NEW"));
+        Conversation campaignConversation = Conversation.builder().id("c-camp").tenantId("t-1").channelType("EMAIL")
+                .status(ConversationStatus.RESOLVED).outboundCampaignId("camp-1").unreadCount(0).build();
+        when(conversationRepository.findEmailConversationsByThreadIdAndChannelId("t-1", "thread-1", "ch-1"))
+                .thenReturn(List.of(campaignConversation));
+
+        listener.handle(email("thread-1"));
+
+        assertThat(campaignConversation.getStatus()).isEqualTo(ConversationStatus.PENDING_AGENT);
+        verifyNoInteractions(ticketService);
+    }
+
+    private void useConfig(Map<String, Object> config) {
+        when(channelClient.verifyEmailChannel("support@acme.test")).thenReturn(ResponseEntity.ok(
+                EmailChannelVerificationResponse.builder().channelId("ch-1").valid(true).isActive(true)
+                        .tenantId("t-1").channelType("EMAIL").config(config).build()));
     }
 
     @Test

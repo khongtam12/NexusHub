@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Select, Tooltip, Alert } from "antd";
 import {
+  Bot,
   ChevronDown,
   Globe,
   Mail,
@@ -34,6 +35,7 @@ const CHANNEL_ICONS: Record<string, React.ReactNode> = {
   WEB_WIDGET: <Globe className="h-4 w-4" />,
   FB_MESSENGER: <MessageCircle className="h-4 w-4" />,
   TELEGRAM: <Send className="h-4 w-4" />,
+  ZALO_BOT: <Bot className="h-4 w-4" />,
   EMAIL: <Mail className="h-4 w-4" />,
 };
 
@@ -45,6 +47,8 @@ function formatChannelTypeName(type: string): string {
       return "Messenger";
     case "TELEGRAM":
       return "Telegram";
+    case "ZALO_BOT":
+      return "Zalo Bot";
     case "EMAIL":
       return "Email";
     default:

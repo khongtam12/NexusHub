@@ -1,6 +1,6 @@
 import { ApiError, apiClient } from "./api";
 
-export type ChannelType = "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER" | "INSTAGRAM" | "EMAIL";
+export type ChannelType = "WEB_WIDGET" | "TELEGRAM" | "FB_MESSENGER" | "INSTAGRAM" | "EMAIL" | "ZALO_BOT";
 
 export interface ChannelConfig {
   title?: string;
@@ -10,10 +10,15 @@ export interface ChannelConfig {
   primaryColor?: string;
   logoUrl?: string;
   welcomeMessage?: string;
+  preChatForm?: "OFF" | "OPTIONAL" | "REQUIRED";
   /** Telegram: chỉ nhận giá trị thật khi gửi lên; server luôn trả về dạng đã che. */
   botToken?: string;
   /** Telegram: username của bot, không kèm @. */
   botUsername?: string;
+  /** Zalo Bot: tên hiển thị của bot, lấy từ getMe. */
+  botName?: string;
+  botId?: string;
+  accountType?: string;
   pageAccessToken?: string;
   pageId?: string;
   appSecret?: string;
@@ -25,18 +30,9 @@ export interface ChannelConfig {
   autoForward?: boolean;
   autoReplyEnabled?: boolean;
   autoReplyMessage?: string;
-  markAutoresponderAsSpam?: boolean;
-  createConvOnClosedReply?: boolean;
-  includeConversationHistory?: boolean;
-  replyToSenderOnly?: boolean;
   convertToTickets?: boolean;
   defaultTicketType?: string;
-  detectForwardedCustomers?: boolean;
-  splitOnSubjectChange?: boolean;
   defaultSignature?: string;
-  emailNotifConversationUpdates?: boolean;
-  emailNotifTicketUpdates?: boolean;
-  fileHostingMode?: "HOSTED" | "ATTACHED";
   mailProvider?: "GMAIL" | "MICROSOFT_GRAPH" | "IMAP" | "SMTP";
   mailboxEmail?: string;
   fromName?: string;
@@ -108,6 +104,22 @@ export interface TelegramConnectionResponse {
   /** Lỗi của chính hệ thống khi xử lý tin nhắn tới (Telegram không thấy vì webhook luôn trả 200). */
   lastInboundErrorMessage?: string;
   /** Unix time (giây) của lỗi xử lý nói trên. */
+  lastInboundErrorAt?: number;
+  message?: string;
+}
+
+export interface ZaloBotConnectionResponse {
+  channelId: string;
+  botName?: string;
+  botId?: string;
+  accountType?: string;
+  connected: boolean;
+  webhookUrl?: string;
+  expectedWebhookUrl?: string;
+  verificationOk?: boolean;
+  verificationOutcome?: string;
+  verificationHint?: string;
+  lastInboundErrorMessage?: string;
   lastInboundErrorAt?: number;
   message?: string;
 }
@@ -242,6 +254,16 @@ export class ChannelService {
   /** Đăng ký lại webhook - cần khi URL công khai đổi (tunnel dev đổi địa chỉ). */
   async reconnectTelegram(id: string): Promise<TelegramConnectionResponse> {
     const response = await apiClient.post<TelegramConnectionResponse>(`/channels/${id}/telegram/reconnect`);
+    return response.data;
+  }
+
+  async getZaloBotConnection(id: string): Promise<ZaloBotConnectionResponse> {
+    const response = await apiClient.get<ZaloBotConnectionResponse>(`/channels/${id}/zalo-bot/connection`);
+    return response.data;
+  }
+
+  async reconnectZaloBot(id: string): Promise<ZaloBotConnectionResponse> {
+    const response = await apiClient.post<ZaloBotConnectionResponse>(`/channels/${id}/zalo-bot/reconnect`);
     return response.data;
   }
 

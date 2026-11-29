@@ -57,6 +57,7 @@ const CHANNEL_OPTIONS = [
   { label: "All channels", value: "" },
   { label: "Web widget", value: "WEB_WIDGET" },
   { label: "Telegram", value: "TELEGRAM" },
+  { label: "Zalo Bot", value: "ZALO_BOT" },
   { label: "Facebook Messenger", value: "FB_MESSENGER" },
   { label: "Email", value: "EMAIL" },
 ];

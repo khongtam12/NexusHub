@@ -46,6 +46,7 @@ const CHANNEL_TYPE_LABELS: Record<string, string> = {
   FB_MESSENGER: "Facebook Messenger",
   WEB_WIDGET: "Web Chat Widget",
   TELEGRAM: "Telegram",
+  ZALO_BOT: "Zalo Bot",
 };
 
 function formatChannelType(type: string): string {

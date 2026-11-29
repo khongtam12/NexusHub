@@ -128,4 +128,49 @@ class ContactServiceGuestContactTest {
                 .isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("loi rang buoc khac");
     }
+
+    @Test
+    void khachMoi_luuEmailVaPhoneDaChuanHoa() {
+        when(contactRepository.findByTenantAndChannelUser(TENANT_ID, ChannelType.TELEGRAM, GUEST_ID))
+                .thenReturn(Optional.empty());
+        when(contactRepository.saveAndFlush(any(Contact.class))).thenAnswer(inv -> inv.getArgument(0));
+        CreateGuestContactRequest request = request();
+        request.setEmail(" Lan@Example.com ");
+        request.setPhone(" 0901234567 ");
+
+        service.getOrCreateGuestContact(request);
+
+        ArgumentCaptor<Contact> saved = ArgumentCaptor.forClass(Contact.class);
+        verify(contactRepository).saveAndFlush(saved.capture());
+        assertThat(saved.getValue().getEmail()).isEqualTo("lan@example.com");
+        assertThat(saved.getValue().getPhone()).isEqualTo("0901234567");
+    }
+
+    @Test
+    void khachDaCoEmail_khongBiGhiDe() {
+        Contact existing = Contact.builder().id("contact-cu").tenantId(TENANT_ID).name("Lan")
+                .email("cu@example.com").build();
+        when(contactRepository.findByTenantAndChannelUser(TENANT_ID, ChannelType.TELEGRAM, GUEST_ID))
+                .thenReturn(Optional.of(existing));
+        CreateGuestContactRequest request = request();
+        request.setEmail("moi@example.com");
+
+        service.getOrCreateGuestContact(request);
+
+        assertThat(existing.getEmail()).isEqualTo("cu@example.com");
+    }
+
+    @Test
+    void khachChuaCoEmail_thiDuocDien() {
+        Contact existing = Contact.builder().id("contact-cu").tenantId(TENANT_ID).name("Lan").build();
+        when(contactRepository.findByTenantAndChannelUser(TENANT_ID, ChannelType.TELEGRAM, GUEST_ID))
+                .thenReturn(Optional.of(existing));
+        CreateGuestContactRequest request = request();
+        request.setEmail("moi@example.com");
+
+        service.getOrCreateGuestContact(request);
+
+        assertThat(existing.getEmail()).isEqualTo("moi@example.com");
+        verify(contactRepository).save(existing);
+    }
 }

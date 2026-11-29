@@ -87,6 +87,22 @@ class WidgetPublicControllerTest {
     }
 
     @Test
+    void configKemTrangThaiNgoaiGio() {
+        ChannelResponse channel = widgetChannel();
+        when(channelService.getChannelStatus(CHANNEL_ID)).thenReturn(sendableStatus());
+        when(channelService.getChannelById(CHANNEL_ID)).thenReturn(channel);
+        when(tenantStatusGuard.isTenantActive(TENANT_ID)).thenReturn(true);
+        iuh.fit.channelservice.dto.response.WidgetAvailability availability =
+                new iuh.fit.channelservice.dto.response.WidgetAvailability(true, "Ngoài giờ");
+        when(widgetPublicService.availability(TENANT_ID, CHANNEL_ID)).thenReturn(availability);
+
+        ResponseEntity<?> response = controller().getWidgetConfig(CHANNEL_ID, null);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(((ChannelResponse) response.getBody()).getAvailability()).isSameAs(availability);
+    }
+
+    @Test
     void kenhKhongGuiDuocKhongChamToiTenantStatusGuard() {
         when(channelService.getChannelStatus(CHANNEL_ID)).thenReturn(ChannelStatusResponse.builder()
                 .channelId(CHANNEL_ID)
