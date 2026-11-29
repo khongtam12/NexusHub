@@ -1,5 +1,6 @@
 package iuh.fit.conversationservice.outbound.repository;
 
+import iuh.fit.conversationservice.outbound.model.CampaignChannel;
 import iuh.fit.conversationservice.outbound.model.CampaignStatus;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaign;
 import org.springframework.data.domain.Page;
@@ -18,10 +19,9 @@ public interface OutboundCampaignRepository extends JpaRepository<OutboundCampai
 
     Optional<OutboundCampaign> findByIdAndTenantId(String id, String tenantId);
 
-    Page<OutboundCampaign> findByTenantIdOrderByCreatedAtDesc(String tenantId, Pageable pageable);
-
-    Page<OutboundCampaign> findByTenantIdAndStatusOrderByCreatedAtDesc(String tenantId, CampaignStatus status,
-            Pageable pageable);
+    @Query("SELECT c FROM OutboundCampaign c WHERE c.tenantId = :tenantId AND (:status IS NULL OR c.status = :status) AND (:channel IS NULL OR c.channel = :channel) ORDER BY c.createdAt DESC")
+    Page<OutboundCampaign> search(@Param("tenantId") String tenantId, @Param("status") CampaignStatus status,
+            @Param("channel") CampaignChannel channel, Pageable pageable);
 
     boolean existsByTenantIdAndNameIgnoreCase(String tenantId, String name);
 

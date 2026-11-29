@@ -60,6 +60,12 @@ const CHANNEL_DISPLAY: Array<{
     helper: "Support bot",
     icon: Send,
   },
+  {
+    type: "ZALO_BOT",
+    label: "Zalo Bot",
+    helper: "Zalo chatbot",
+    icon: Bot,
+  },
 ];
 
 function channelLabel(channelType?: string): string {
@@ -70,6 +76,8 @@ function channelLabel(channelType?: string): string {
       return "Messenger";
     case "TELEGRAM":
       return "Telegram";
+    case "ZALO_BOT":
+      return "Zalo Bot";
     default:
       return "Web Chat";
   }

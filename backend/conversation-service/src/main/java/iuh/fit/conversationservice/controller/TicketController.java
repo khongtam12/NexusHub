@@ -6,6 +6,7 @@ import iuh.fit.conversationservice.dto.response.ApiResponse;
 import iuh.fit.conversationservice.dto.response.TicketResponse;
 import iuh.fit.conversationservice.model.TicketPriority;
 import iuh.fit.conversationservice.service.ConversationService;
+import iuh.fit.conversationservice.service.InboxAccessService;
 import iuh.fit.conversationservice.service.SlaSummaryService;
 import iuh.fit.conversationservice.service.TicketService;
 import iuh.fit.conversationservice.service.TicketSummaryService;
@@ -39,7 +40,8 @@ public class TicketController {
         Object result = "ALL_CONVERSATIONS".equals(
                 iuh.fit.conversationservice.service.access.ConversationVisibility.scope(viewer.member()))
                 ? conversationService.buildConversationPage(
-                        ticketSummaryService.ticketConversationIds(tenantId, status, typeId, priority, page, size))
+                        ticketSummaryService.ticketConversationIds(tenantId, new InboxAccessService.Requester(null, true),
+                                status, typeId, priority, page, size))
                 : conversationService.scopedPage(viewer.visible().and(ticketSummaryService.ticketScope(status, typeId, priority)), page, size);
         return ApiResponse.success(ticketSummaryService.attach(slaSummaryService.attach(result)));
     }
@@ -56,8 +58,9 @@ public class TicketController {
     @DeleteMapping("/{id}")
     public ApiResponse<Void> delete(
             @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String userId,
             @PathVariable String id) {
-        ticketService.delete(tenantId, id);
+        ticketService.delete(tenantId, userId, id);
         return ApiResponse.noContent();
     }
 

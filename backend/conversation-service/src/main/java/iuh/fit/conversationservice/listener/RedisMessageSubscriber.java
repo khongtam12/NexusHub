@@ -9,6 +9,7 @@ import iuh.fit.conversationservice.model.StateTrigger;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRecipientRepository;
 import iuh.fit.conversationservice.repository.ConversationMentionRepository;
 import iuh.fit.conversationservice.repository.ConversationRepository;
+import iuh.fit.conversationservice.service.ChatAwayMessageService;
 import iuh.fit.conversationservice.service.ConversationMetricsService;
 import iuh.fit.conversationservice.service.ConversationTransitionRecorder;
 import iuh.fit.conversationservice.service.SlaClockService;
@@ -39,6 +40,7 @@ public class RedisMessageSubscriber implements MessageListener {
     private final SlaClockService slaClockService;
     private final TicketAutomationService ticketAutomationService;
     private final OutboundCampaignRecipientRepository campaignRecipientRepository;
+    private final ChatAwayMessageService chatAwayMessageService;
 
     // @Value("${app.timezone:Asia/Ho_Chi_Minh}")
     // private String appTimezone;
@@ -49,7 +51,8 @@ public class RedisMessageSubscriber implements MessageListener {
             ConversationMetricsService metricsService,
             SlaClockService slaClockService,
             TicketAutomationService ticketAutomationService,
-            OutboundCampaignRecipientRepository campaignRecipientRepository) {
+            OutboundCampaignRecipientRepository campaignRecipientRepository,
+            ChatAwayMessageService chatAwayMessageService) {
         this.conversationRepository = conversationRepository;
         this.conversationMentionRepository = conversationMentionRepository;
         this.transitionRecorder = transitionRecorder;
@@ -57,6 +60,7 @@ public class RedisMessageSubscriber implements MessageListener {
         this.slaClockService = slaClockService;
         this.ticketAutomationService = ticketAutomationService;
         this.campaignRecipientRepository = campaignRecipientRepository;
+        this.chatAwayMessageService = chatAwayMessageService;
     }
 
     @Override
@@ -108,6 +112,11 @@ public class RedisMessageSubscriber implements MessageListener {
                             campaignRecipientRepository.markReplied(saved.getId(), Instant.now());
                         } catch (Exception e) {
                             log.error("Failed to mark campaign reply for conversationId={}", event.getConversationId(), e);
+                        }
+                        try {
+                            chatAwayMessageService.requestFor(saved.getId());
+                        } catch (Exception e) {
+                            log.error("Failed to send away message for conversationId={}", event.getConversationId(), e);
                         }
                     }
                     log.info("Successfully updated lastMessage for conversationId={}", event.getConversationId());

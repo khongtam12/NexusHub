@@ -1,6 +1,7 @@
 package iuh.fit.conversationservice.outbound;
 
 import iuh.fit.conversationservice.outbound.model.OutboundCampaignRecipient;
+import iuh.fit.conversationservice.outbound.model.RecipientFailureReason;
 import iuh.fit.conversationservice.outbound.model.RecipientSkipReason;
 import iuh.fit.conversationservice.outbound.model.RecipientStatus;
 import iuh.fit.conversationservice.outbound.service.CampaignRecipientCsvWriter;
@@ -31,18 +32,23 @@ class CampaignRecipientCsvWriterTest {
                         .build(),
                 OutboundCampaignRecipient.builder()
                         .contactId("c-3").address("@cmd").status(RecipientStatus.FAILED).error("SMTP \"550\"")
+                        .failureReason(RecipientFailureReason.BOT_BLOCKED)
+                        .build(),
+                OutboundCampaignRecipient.builder()
+                        .contactId("c-4").status(RecipientStatus.FAILED).error("legacy")
                         .build()),
                 ZoneId.of("Asia/Ho_Chi_Minh"));
 
         String text = new String(csv, StandardCharsets.UTF_8);
         assertThat(text).startsWith("﻿");
         String[] lines = text.substring(1).split("\r\n");
-        assertThat(lines[0]).isEqualTo("contact_id,contact_name,address,status,skip_reason,error,conversation_id,"
+        assertThat(lines[0]).isEqualTo("contact_id,contact_name,address,status,skip_reason,failure_reason,conversation_id,"
                 + "dispatched_at,sent_at,replied_at,unsubscribed_at");
         assertThat(lines[1]).isEqualTo("c-1,\"'=Nguyễn, An\",an@mail.test,SENT,,,conv-1,"
                 + "2026-11-07 00:00:00,2026-11-07 00:00:05,2026-11-07 08:00:00,");
         assertThat(lines[2]).isEqualTo("c-2,Bình,,SKIPPED,NO_EMAIL,,,,,,");
-        assertThat(lines[3]).isEqualTo("c-3,,'@cmd,FAILED,,Delivery failed. Please check the channel and try again.,,,,,");
-        assertThat(text).doesNotContain("SMTP");
+        assertThat(lines[3]).isEqualTo("c-3,,'@cmd,FAILED,,BOT_BLOCKED,,,,,");
+        assertThat(lines[4]).isEqualTo("c-4,,,FAILED,,DELIVERY_FAILED,,,,,");
+        assertThat(text).doesNotContain("SMTP").doesNotContain("legacy");
     }
 }

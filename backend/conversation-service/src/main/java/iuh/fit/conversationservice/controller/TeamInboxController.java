@@ -5,6 +5,7 @@ import iuh.fit.conversationservice.dto.request.CreateTeamInboxRequest;
 import iuh.fit.conversationservice.dto.request.DeactivateInboxRequest;
 import iuh.fit.conversationservice.dto.request.SyncMemberInboxesRequest;
 import iuh.fit.conversationservice.dto.request.UpdateTeamInboxRequest;
+import iuh.fit.conversationservice.dto.response.InboxAvailabilityResponse;
 import iuh.fit.conversationservice.dto.response.InboxDeactivationImpactResponse;
 import iuh.fit.conversationservice.dto.response.PageResponse;
 import iuh.fit.conversationservice.dto.response.PaginatedTeammateWorkload;
@@ -13,6 +14,7 @@ import iuh.fit.conversationservice.dto.response.TeamInboxMemberResponse;
 import iuh.fit.conversationservice.dto.response.TeamInboxSummaryResponse;
 import iuh.fit.conversationservice.dto.response.TenantInboxResponse;
 import iuh.fit.conversationservice.model.TeamInbox;
+import iuh.fit.conversationservice.service.InboxAvailabilityService;
 import iuh.fit.conversationservice.service.TeamInboxService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +27,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class TeamInboxController {
     private final TeamInboxService teamInboxService;
+    private final InboxAvailabilityService inboxAvailabilityService;
 
     @PostMapping
     public ResponseEntity<?> saveTeamInbox(@RequestBody CreateTeamInboxRequest teamInbox) {
@@ -80,6 +83,13 @@ public class TeamInboxController {
             @PathVariable String tenantId,
             @PathVariable String memberId) {
         return ResponseEntity.ok(teamInboxService.getMembersByTenantAndAgentId(tenantId, memberId));
+    }
+
+    @GetMapping("/channel/{channelId}/availability")
+    public ResponseEntity<InboxAvailabilityResponse> getChannelAvailability(
+            @PathVariable String channelId,
+            @RequestParam String tenantId) {
+        return ResponseEntity.ok(inboxAvailabilityService.forChannel(tenantId, channelId));
     }
 
     @GetMapping("/{inboxId}")

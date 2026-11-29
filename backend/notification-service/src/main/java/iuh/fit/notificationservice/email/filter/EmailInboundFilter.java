@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Function;
 
 @Slf4j
 @Component
@@ -47,14 +48,18 @@ public class EmailInboundFilter {
     private String socialDomains;
 
     public EmailFilterDecision decide(Message message, EmailInboundEvent event) {
+        return decide(name -> firstHeader(message, name), event);
+    }
+
+    public EmailFilterDecision decide(Function<String, String> headers, EmailInboundEvent event) {
         String from = normalize(firstNonBlank(event.getFromAddress(), event.getFrom()));
         String subject = normalize(event.getSubject());
 
-        if (ignoreBounce && isBounce(message, from, subject)) {
+        if (ignoreBounce && isBounce(headers, from, subject)) {
             return EmailFilterDecision.IGNORE_BOUNCE;
         }
 
-        if (ignoreSpam && isSpam(message)) {
+        if (ignoreSpam && isSpam(headers)) {
             return EmailFilterDecision.IGNORE_SPAM;
         }
 
@@ -62,11 +67,11 @@ public class EmailInboundFilter {
             return EmailFilterDecision.IGNORE_BLOCKED_SENDER;
         }
 
-        if (ignoreAutomated && isAutomated(message, from, subject)) {
+        if (ignoreAutomated && isAutomated(headers, from, subject)) {
             return EmailFilterDecision.IGNORE_AUTOMATED;
         }
 
-        if (ignoreNewsletter && isNewsletter(message, subject)) {
+        if (ignoreNewsletter && isNewsletter(headers, subject)) {
             return EmailFilterDecision.IGNORE_NEWSLETTER;
         }
 
@@ -118,10 +123,10 @@ public class EmailInboundFilter {
         return trimmed.toLowerCase(Locale.ROOT);
     }
 
-    private boolean isNewsletter(Message message, String subject) {
-        String listUnsubscribe = firstHeader(message, "List-Unsubscribe");
-        String listId = firstHeader(message, "List-ID");
-        String listPost = firstHeader(message, "List-Post");
+    private boolean isNewsletter(Function<String, String> headers, String subject) {
+        String listUnsubscribe = headers.apply("List-Unsubscribe");
+        String listId = headers.apply("List-ID");
+        String listPost = headers.apply("List-Post");
 
         if (ignoreMailingList
                 && (listUnsubscribe != null
@@ -156,10 +161,10 @@ public class EmailInboundFilter {
                                 || domain.endsWith("." + socialDomain));
     }
 
-    private boolean isBounce(Message message, String from, String subject) {
-        String failedRecipients = firstHeader(message, "X-Failed-Recipients");
-        String contentType = firstHeader(message, "Content-Type");
-        String autoSubmitted = firstHeader(message, "Auto-Submitted");
+    private boolean isBounce(Function<String, String> headers, String from, String subject) {
+        String failedRecipients = headers.apply("X-Failed-Recipients");
+        String contentType = headers.apply("Content-Type");
+        String autoSubmitted = headers.apply("Auto-Submitted");
 
         if (failedRecipients != null && !failedRecipients.isBlank()) {
             return true;
@@ -187,10 +192,10 @@ public class EmailInboundFilter {
                 && containsIgnoreCase(subject, "failure");
     }
 
-    private boolean isAutomated(Message message, String from, String subject) {
-        String autoSubmitted = firstHeader(message, "Auto-Submitted");
-        String precedence = firstHeader(message, "Precedence");
-        String autoResponseSuppress = firstHeader(message, "X-Auto-Response-Suppress");
+    private boolean isAutomated(Function<String, String> headers, String from, String subject) {
+        String autoSubmitted = headers.apply("Auto-Submitted");
+        String precedence = headers.apply("Precedence");
+        String autoResponseSuppress = headers.apply("X-Auto-Response-Suppress");
 
         if (autoSubmitted != null && !autoSubmitted.equalsIgnoreCase("no")) {
             return true;
@@ -246,9 +251,9 @@ public class EmailInboundFilter {
 
     }
 
-    private boolean isSpam(Message message) {
-        String spamFlag = firstHeader(message, "X-Spam-Flag");
-        String spamStatus = firstHeader(message, "X-Spam-Status");
+    private boolean isSpam(Function<String, String> headers) {
+        String spamFlag = headers.apply("X-Spam-Flag");
+        String spamStatus = headers.apply("X-Spam-Status");
         return containsIgnoreCase(spamFlag, "yes")
                 || containsIgnoreCase(spamFlag, "true")
                 || containsIgnoreCase(spamStatus, "yes")

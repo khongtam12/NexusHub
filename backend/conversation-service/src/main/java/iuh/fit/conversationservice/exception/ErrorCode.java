@@ -79,10 +79,16 @@ public enum ErrorCode {
     CAMPAIGN_TEST_NOT_SUPPORTED(1073, "Test send is only supported for email campaigns with a valid email address"),
     CAMPAIGN_UNSUBSCRIBE_NOT_FOUND(1074, "Invalid unsubscribe link", HttpStatus.NOT_FOUND),
     OUTBOUND_ACCESS_DENIED(1075, "You do not have permission to perform this Outbound action", HttpStatus.FORBIDDEN),
+    CAMPAIGN_AUDIENCE_UNAVAILABLE(1076, "Could not load the segment's recipients, please try again later", HttpStatus.SERVICE_UNAVAILABLE),
+    CAMPAIGN_NOT_UNSCHEDULABLE(1077, "Only scheduled campaigns that have not started sending can be moved back to draft", HttpStatus.CONFLICT),
+    EMAIL_TEMPLATE_NOT_FOUND(1078, "Email template not found", HttpStatus.NOT_FOUND),
+    EMAIL_TEMPLATE_IN_USE(1079, "Email template is used by an auto-reply rule", HttpStatus.CONFLICT),
     CANNOT_DEACTIVATE_DEFAULT_INBOX(1080, "Default inbox cannot be deactivated", HttpStatus.BAD_REQUEST),
     INBOX_HAS_OPEN_CONVERSATIONS(1081, "Inbox still has open conversations; please resolve them or transfer them to the default inbox", HttpStatus.BAD_REQUEST),
     PLAN_UPGRADE_REQUIRED(1082, "Current plan does not include this feature", HttpStatus.FORBIDDEN),
     PLAN_ENTITLEMENTS_UNAVAILABLE(1083, "Plan entitlements are temporarily unavailable", HttpStatus.SERVICE_UNAVAILABLE),
+    AGENT_NOT_IN_INBOX(1084, "Teammate is not a member of this conversation's team inbox"),
+    TICKET_ACCESS_DENIED(1085, "You are not a member of the team inbox handling this ticket", HttpStatus.FORBIDDEN),
     INVALID_REQUEST(400, "Invalid request");
 
     private final int code;

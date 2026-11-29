@@ -23,6 +23,8 @@ function toConfig(inbox: TeamInboxDetail): OfficeHoursConfig {
     startTime: inbox.startTime || DEFAULT_START_TIME,
     endTime: inbox.endTime || DEFAULT_END_TIME,
     timezone: inbox.timezone || DEFAULT_TIMEZONE,
+    awayMessageEnabled: Boolean(inbox.awayMessageEnabled),
+    awayMessage: inbox.outOfOfficeMessage ?? "",
   };
 }
 
@@ -53,6 +55,8 @@ function InboxOfficeHours({ inbox, canEdit }: { inbox: TeamInboxDetail; canEdit:
         startTime: config.startTime,
         endTime: config.endTime,
         timezone: config.timezone,
+        awayMessageEnabled: config.awayMessageEnabled,
+        outOfOfficeMessage: config.awayMessage.trim(),
       });
       setIsDirty(false);
       toast.success(`Office hours saved for ${inbox.name}`);

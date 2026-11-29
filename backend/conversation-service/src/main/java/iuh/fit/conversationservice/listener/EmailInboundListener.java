@@ -38,6 +38,8 @@ public class EmailInboundListener {
     private final EmailAutoReplyService emailAutoReplyService;
     private final ConversationTransitionRecorder transitionRecorder;
     private final TicketService ticketService;
+    private static final String REPLY_CLOSED_POLICY = "replyClosedConversationPolicy";
+    private static final String CREATE_NEW_ON_CLOSED_REPLY = "CREATE_NEW";
 
     @RabbitListener(queues = "email.inbound")
     @Transactional
@@ -112,17 +114,19 @@ public class EmailInboundListener {
                     tenantId,
                     contactId,
                     targetInboxId,
-                    currentChannelId
+                    currentChannelId,
+                    createsNewOnClosedReply(channelInfo)
             );
             Conversation conv = resolution.conversation();
             boolean firstMessageInConversation = resolution.created();
             conversationId = conv.getId();
             ConversationStatus statusBeforeReply = conv.getStatus();
             String assigneeBeforeReply = conv.getAssignedAgentId();
-            boolean reopenCampaign = conv.getOutboundCampaignId() != null
-                    && statusBeforeReply == ConversationStatus.RESOLVED;
-            if (reopenCampaign) {
-                conv.setStatus(ConversationStatus.PENDING_AGENT);
+            boolean reopenClosed = statusBeforeReply == ConversationStatus.RESOLVED;
+            if (reopenClosed) {
+                conv.setStatus(isBlank(assigneeBeforeReply)
+                        ? ConversationStatus.PENDING_AGENT
+                        : ConversationStatus.AGENT_HANDLED);
                 conv.setClosedAt(null);
             }
             String lastMessagePreview = buildEmailPreview(event);
@@ -146,9 +150,12 @@ public class EmailInboundListener {
             conv.setLastMessageSenderType("CUSTOMER");
             conv.setUnreadCount(conv.getUnreadCount() + 1);
             conversationRepository.save(conv);
-            if (reopenCampaign) {
+            if (reopenClosed) {
                 transitionRecorder.record(conv, statusBeforeReply, assigneeBeforeReply,
-                        StateTrigger.CUSTOMER_NEW_MESSAGE, "Khách hàng trả lời email chiến dịch");
+                        StateTrigger.CUSTOMER_NEW_MESSAGE,
+                        conv.getOutboundCampaignId() != null
+                                ? "Khách hàng trả lời email chiến dịch"
+                                : "Khách hàng trả lời hội thoại email đã đóng");
             }
             if (firstMessageInConversation) {
                 createTicketIfEnabled(conv, channelInfo, event);
@@ -273,7 +280,7 @@ public class EmailInboundListener {
                 .toList();
     }
     private ConversationResolution findOrCreate(EmailInboundEvent event, String tenantId, String contactId,
-            String targetInboxId, String currentChannelId) {
+            String targetInboxId, String currentChannelId, boolean createNewOnClosedReply) {
         if (event.getThreadId() != null && !event.getThreadId().isBlank()) {
             Optional<Conversation> existing = findExistingEmailConversationByThread(
                     tenantId,
@@ -282,6 +289,10 @@ public class EmailInboundListener {
                     event.getMailboxConnectionId()
             );
             if (existing.isPresent()) {
+                if (startsNewConversation(existing.get(), createNewOnClosedReply)) {
+                    return createConversation(event, tenantId, contactId, targetInboxId, currentChannelId,
+                            event.getThreadId());
+                }
                 return new ConversationResolution(existing.get(), false);
             }
         }
@@ -295,6 +306,10 @@ public class EmailInboundListener {
             );
             if (existing.isPresent()) {
                 Conversation conv = existing.get();
+                if (startsNewConversation(conv, createNewOnClosedReply)) {
+                    return createConversation(event, tenantId, contactId, targetInboxId, currentChannelId,
+                            event.getMessageId());
+                }
                 if (event.getMessageId() != null && !event.getMessageId().isBlank()) {
                     conv.setEmailThreadId(event.getMessageId());
                     conversationRepository.save(conv);
@@ -322,8 +337,23 @@ public class EmailInboundListener {
             return new ConversationResolution(activeConv, false);
         }
 
-        // 3. Nếu không có cuộc trò chuyện EMAIL nào đang mở -> TẠO MỚI Conversation
-        // EMAIL
+        return createConversation(event, tenantId, contactId, targetInboxId, currentChannelId,
+                event.getMessageId());
+    }
+
+    private boolean startsNewConversation(Conversation conversation, boolean createNewOnClosedReply) {
+        return createNewOnClosedReply
+                && conversation.getStatus() == ConversationStatus.RESOLVED
+                && conversation.getOutboundCampaignId() == null;
+    }
+
+    private boolean createsNewOnClosedReply(EmailChannelVerificationResponse channelInfo) {
+        Map<String, Object> config = channelInfo.getConfig();
+        return config != null && CREATE_NEW_ON_CLOSED_REPLY.equals(config.get(REPLY_CLOSED_POLICY));
+    }
+
+    private ConversationResolution createConversation(EmailInboundEvent event, String tenantId, String contactId,
+            String targetInboxId, String currentChannelId, String threadKey) {
         TeamInbox inbox = null;
         if (targetInboxId != null && !targetInboxId.isBlank()) {
             inbox = teamInboxRepository.findById(targetInboxId).orElse(null);
@@ -342,7 +372,7 @@ public class EmailInboundListener {
                 .inbox(inbox)
                 .status(ConversationStatus.PENDING_AGENT)
                 .emailSubject(event.getSubject())
-                .emailThreadId(event.getMessageId())
+                .emailThreadId(threadKey)
                 .emailFrom(event.getFromAddress())
                 .emailMailbox(resolveMailboxEmail(event))
                 .mailboxConnectionId(event.getMailboxConnectionId())

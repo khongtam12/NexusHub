@@ -64,6 +64,7 @@ public class ChannelService {
     private final ChannelConfigPolicies configPolicies;
     private final ChannelLifecycleHandlers lifecycleHandlers;
     private final PlanEntitlementGuard planEntitlementGuard;
+    private final TenantChannelSettingService channelSettingService;
 
     private TenantChannel requireOwnedChannel(String id, String callerTenantId) {
         TenantChannel channel = tenantChannelRepository.findById(id)
@@ -727,6 +728,14 @@ public class ChannelService {
         log.info("[channel-service] Soft deleted channel id={}", id);
     }
 
+    private Map<String, Object> emailInboundConfig(TenantChannel channel) {
+        Map<String, Object> config = channel.getConfig() != null
+                ? new HashMap<>(channel.getConfig())
+                : new HashMap<>();
+        config.putAll(channelSettingService.emailInboundSettings(channel.getTenantId()));
+        return config;
+    }
+
     public EmailChannelVerificationResponse verifyEmailChannel(String email) {
         String normalizedEmail = normalizeEmail(extractEmailAddress(email));
 
@@ -762,7 +771,7 @@ public class ChannelService {
                         .tenantId(c.getTenantId())
                                     .targetInboxId(targetInboxId)
                         .isActive(c.isActive())
-                        .config(c.getConfig())
+                        .config(emailInboundConfig(c))
                         .build();
                 })
                 .orElse(EmailChannelVerificationResponse.builder().valid(false).build());

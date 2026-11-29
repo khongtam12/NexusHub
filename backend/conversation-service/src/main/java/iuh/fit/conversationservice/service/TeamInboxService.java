@@ -38,6 +38,7 @@ public class TeamInboxService {
     private final MembershipClient membershipClient;
     private final ConversationOutboxRepository conversationOutboxRepository;
     private final OfficeHoursEvaluator officeHoursEvaluator;
+    private static final int MAX_AWAY_MESSAGE_LENGTH = 1000;
     private final PlanEntitlementGuard planEntitlementGuard;
 
     @Transactional
@@ -462,6 +463,7 @@ public class TeamInboxService {
         }
 
         applyOfficeHours(inbox, req);
+        applyAwayMessage(inbox, req);
 
         if (req.getMemberIds() != null || req.getSecondaryMemberIds() != null || req.getManagerId() != null) {
             syncInboxMembers(inbox, req);
@@ -596,6 +598,20 @@ public class TeamInboxService {
         inbox.setTimezone(timezone);
     }
 
+    private void applyAwayMessage(TeamInbox inbox, UpdateTeamInboxRequest req) {
+        if (req.getOutOfOfficeMessage() != null) {
+            String message = req.getOutOfOfficeMessage().trim();
+            if (message.length() > MAX_AWAY_MESSAGE_LENGTH) {
+                throw new AppException(ErrorCode.INVALID_REQUEST,
+                        "Tin nhắn ngoài giờ tối đa " + MAX_AWAY_MESSAGE_LENGTH + " ký tự");
+            }
+            inbox.setOutOfOfficeMessage(message.isEmpty() ? null : message);
+        }
+        if (req.getAwayMessageEnabled() != null) {
+            inbox.setAwayMessageEnabled(req.getAwayMessageEnabled());
+        }
+    }
+
     private void validateCreateEntitlements(CreateTeamInboxRequest request) {
         String tenantId = request.getTenantId();
         long currentInboxes = teamInboxRepository.countByTenantIdAndIsArchivedFalse(tenantId);
@@ -622,7 +638,8 @@ public class TeamInboxService {
         boolean resultingOfficeHoursEnabled = request.getOfficeHoursEnabled() != null
                 ? request.getOfficeHoursEnabled()
                 : inbox.isOfficeHoursEnabled();
-        if (officeHoursTouched && resultingOfficeHoursEnabled) {
+        if ((officeHoursTouched && resultingOfficeHoursEnabled)
+                || Boolean.TRUE.equals(request.getAwayMessageEnabled())) {
             planEntitlementGuard.requireFeature(tenantId, "OFFICE_HOURS");
         }
     }
@@ -914,6 +931,8 @@ public class TeamInboxService {
                 .startTime(inbox.getStartTime())
                 .endTime(inbox.getEndTime())
                 .timezone(inbox.getTimezone())
+                .awayMessageEnabled(Boolean.TRUE.equals(inbox.getAwayMessageEnabled()))
+                .outOfOfficeMessage(inbox.getOutOfOfficeMessage())
                 .members(memberResponses)
                 .build();
     }

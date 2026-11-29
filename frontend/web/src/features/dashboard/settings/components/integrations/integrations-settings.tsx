@@ -36,6 +36,7 @@ const CHANNEL_LABELS: Record<string, string> = {
   WEB_WIDGET: "Web Widget",
   FB_MESSENGER: "Facebook",
   TELEGRAM: "Telegram",
+  ZALO_BOT: "Zalo Bot",
   EMAIL: "Email",
 };
 

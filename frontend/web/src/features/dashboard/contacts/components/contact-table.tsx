@@ -14,6 +14,7 @@ const CHANNEL_LABELS: Record<string, string> = {
   FB_MESSENGER: "Messenger",
   INSTAGRAM: "Instagram",
   ZALO: "Zalo",
+  ZALO_BOT: "Zalo Bot",
   EMAIL: "Email",
 };
 

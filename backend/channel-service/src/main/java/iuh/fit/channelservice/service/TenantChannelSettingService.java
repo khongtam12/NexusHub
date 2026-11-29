@@ -10,11 +10,21 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 public class TenantChannelSettingService {
+    public static final String REPLY_CLOSED_POLICY = "replyClosedConversationPolicy";
+    public static final String CONVERT_TO_TICKETS = "convertToTickets";
+    public static final String DEFAULT_TICKET_TYPE = "defaultTicketType";
+
+    private static final List<String> EMAIL_INBOUND_KEYS = List.of(
+            CONVERT_TO_TICKETS,
+            DEFAULT_TICKET_TYPE,
+            REPLY_CLOSED_POLICY);
+
     private final TenantChannelSettingMapper tenantChannelSettingMapper;
 
     private final TenantChannelSettingRepository repository;
@@ -74,6 +84,23 @@ public class TenantChannelSettingService {
                 .orElse(false);
     }
 
+    @Transactional(readOnly = true)
+    public Map<String, Object> emailInboundSettings(String tenantId) {
+        Map<String, Object> stored = repository
+                .findByTenantIdAndChannelType(tenantId, ChannelType.EMAIL)
+                .map(TenantChannelSetting::getSettings)
+                .orElse(Map.of());
+
+        Map<String, Object> result = new HashMap<>();
+        for (String key : EMAIL_INBOUND_KEYS) {
+            Object value = stored.get(key);
+            if (value != null) {
+                result.put(key, value);
+            }
+        }
+        return result;
+    }
+
     private TenantChannelSetting buildDefaultSetting(String tenantId, ChannelType channelType) {
         return TenantChannelSetting.builder()
                 .tenantId(tenantId)
@@ -87,7 +114,7 @@ public class TenantChannelSettingService {
             return Map.of(
                     "autoReplyEnabled", false,
                     "markAutoresponderAsSpam", true,
-                    "replyClosedConversationPolicy", "KEEP_CLOSED"
+                    REPLY_CLOSED_POLICY, "REOPEN"
             );
         }
 

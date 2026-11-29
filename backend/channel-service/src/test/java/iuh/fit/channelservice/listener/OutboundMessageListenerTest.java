@@ -4,6 +4,7 @@ import iuh.fit.channelservice.client.ContactClient;
 import iuh.fit.channelservice.client.ConversationClient;
 import iuh.fit.channelservice.client.MessageClient;
 import iuh.fit.channelservice.client.MessageStatusNotifier;
+import iuh.fit.channelservice.dto.event.MessageCreatedEvent;
 import iuh.fit.channelservice.dto.response.ApiResponse;
 import iuh.fit.channelservice.dto.response.ContactChannelResponse;
 import iuh.fit.channelservice.dto.response.ConversationDetailResponse;
@@ -11,6 +12,8 @@ import iuh.fit.channelservice.exception.TelegramApiException;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.ChannelConversationBinding;
 import iuh.fit.channelservice.model.TenantChannel;
+import iuh.fit.channelservice.outbound.CampaignDeliveryReporter;
+import iuh.fit.channelservice.outbound.CampaignFailureCode;
 import iuh.fit.channelservice.outbound.ChatChannelSender;
 import iuh.fit.channelservice.outbound.ChatChannelSenders;
 import iuh.fit.channelservice.outbound.FacebookChatSender;
@@ -35,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -80,6 +84,8 @@ class OutboundMessageListenerTest {
     private FacebookService facebookService;
     @Mock
     private ChannelKnowledgeMediaService knowledgeMediaService;
+    @Mock
+    private CampaignDeliveryReporter campaignDeliveryReporter;
 
     private OutboundMessageListener listener() {
         when(deliveryTracker.claimOutbound(anyString(), any())).thenReturn(true);
@@ -94,7 +100,8 @@ class OutboundMessageListenerTest {
                 new TelegramChatSender(telegramService), new FacebookChatSender(facebookService)));
         return new OutboundMessageListener(objectMapper, conversationClient, contactClient,
                 tenantChannelRepository, bindingRepository, senders, deliveryTracker, statusNotifier, messageClient,
-                facebookService, new ReactionSyncService(messageClient), knowledgeMediaService);
+                facebookService, new ReactionSyncService(messageClient), knowledgeMediaService,
+                campaignDeliveryReporter);
     }
 
     private OutboundMessageListener listenerWithTextOnlyTelegram() {
@@ -121,7 +128,7 @@ class OutboundMessageListenerTest {
         return new OutboundMessageListener(objectMapper, conversationClient, contactClient,
                 tenantChannelRepository, bindingRepository, new ChatChannelSenders(List.of(textOnly)),
                 deliveryTracker, statusNotifier, messageClient, facebookService, new ReactionSyncService(messageClient),
-                knowledgeMediaService);
+                knowledgeMediaService, campaignDeliveryReporter);
     }
 
     private String eventWithAttachmentList(String content) {
@@ -139,6 +146,18 @@ class OutboundMessageListenerTest {
                 {"messageId":"m1","conversationId":"%s","tenantId":"%s","content":"%s",
                  "senderType":"%s","senderId":"agent-1","isInternal":%s}
                 """.formatted(CONVERSATION_ID, TENANT_ID, content, senderType, internal);
+    }
+
+    private String campaignEvent(String content) {
+        return """
+                {"messageId":"m1","conversationId":"%s","tenantId":"%s","content":"%s",
+                 "senderType":"AGENT","senderId":"system:campaign:camp-1","isInternal":false}
+                """.formatted(CONVERSATION_ID, TENANT_ID, content);
+    }
+
+    private static MessageCreatedEvent tuChienDich() {
+        return argThat(e -> e != null && "system:campaign:camp-1".equals(e.getSenderId())
+                && CONVERSATION_ID.equals(e.getConversationId()));
     }
 
     private String eventWithAttachments(String content, int attachmentCount) {
@@ -410,6 +429,59 @@ class OutboundMessageListenerTest {
     }
 
     @Test
+    void kenhHoTroCaption_thiGopChuVaoTepThanhMotTin() {
+        stubTelegramConversation();
+        when(deliveryTracker.claimOutbound(anyString(), any())).thenReturn(true);
+        when(knowledgeMediaService.outboundAttachments(any())).thenReturn(List.of());
+        java.util.List<String> captions = new java.util.ArrayList<>();
+        ChatChannelSender captionSender = new ChatChannelSender() {
+            @Override
+            public ChannelType type() {
+                return ChannelType.TELEGRAM;
+            }
+
+            @Override
+            public String displayName() {
+                return "Caption";
+            }
+
+            @Override
+            public String sendText(TenantChannel channel, String recipientExternalId, String text,
+                    int alreadySentParts, java.util.function.IntConsumer onPartSent) {
+                throw new AssertionError("Không được gửi chữ thành tin riêng");
+            }
+
+            @Override
+            public boolean supportsAttachments() {
+                return true;
+            }
+
+            @Override
+            public boolean supportsCaption(String text, List<iuh.fit.channelservice.dto.event.MessageAttachmentEvent> attachments) {
+                return true;
+            }
+
+            @Override
+            public String sendAttachmentsWithCaption(TenantChannel channel, String recipientExternalId,
+                    List<iuh.fit.channelservice.dto.event.MessageAttachmentEvent> attachments, String caption,
+                    int alreadySentAttachments, java.util.function.IntConsumer onAttachmentSent) {
+                captions.add(caption);
+                return "z-1";
+            }
+        };
+        OutboundMessageListener listener = new OutboundMessageListener(objectMapper, conversationClient,
+                contactClient, tenantChannelRepository, bindingRepository,
+                new ChatChannelSenders(List.of(captionSender)), deliveryTracker, statusNotifier, messageClient,
+                facebookService, new ReactionSyncService(messageClient), knowledgeMediaService,
+                campaignDeliveryReporter);
+
+        listener.onMessage(eventWithAttachmentList("Gửi bạn hợp đồng"));
+
+        assertThat(captions).containsExactly("Gửi bạn hợp đồng");
+        verify(deliveryTracker).markSent(eq("m1"), any(), eq("555"));
+    }
+
+    @Test
     void lanGiaoLai_guiTiepTuPhanChuaGui() {
         stubTelegramConversation();
         when(deliveryTracker.sentParts("m1")).thenReturn(1);
@@ -507,6 +579,39 @@ class OutboundMessageListenerTest {
         verify(deliveryTracker).markSkipped(eq("m1"), contains("blocked"));
         verify(statusNotifier).failed("m1");
         verify(deliveryTracker, never()).markFailed(anyString(), any(), any(), anyString());
+    }
+
+    @Test
+    void tinChienDich_khachChanBot_thiBaoChienDichGuiThatBai() {
+        stubTelegramConversation();
+        doThrow(new TelegramApiException("Telegram từ chối yêu cầu sendMessage: Forbidden: bot was blocked by the user", 403))
+                .when(telegramService).sendOutboundText(any(), anyString(), anyString(), anyInt(), any(), any());
+
+        listener().onMessage(campaignEvent("Ưu đãi"));
+
+        verify(campaignDeliveryReporter).failed(tuChienDich(), eq(CampaignFailureCode.BOT_BLOCKED), contains("blocked"));
+        verify(statusNotifier).failed("m1");
+    }
+
+    @Test
+    void tinChienDich_contactKhongCoDinhDanh_thiBaoChienDichGuiThatBai() {
+        stubTelegramConversation();
+        when(contactClient.getContactChannels(CONTACT_ID, TENANT_ID)).thenReturn(List.of());
+
+        listener().onMessage(campaignEvent("Ưu đãi"));
+
+        verify(telegramService, never()).sendOutboundText(any(), anyString(), anyString(), anyInt(), any(), any());
+        verify(campaignDeliveryReporter).failed(tuChienDich(), eq(CampaignFailureCode.NO_CHANNEL_IDENTITY), contains("định danh"));
+    }
+
+    @Test
+    void tinChienDich_guiThanhCong_thiKhongBaoThatBai() {
+        stubTelegramConversation();
+
+        listener().onMessage(campaignEvent("Ưu đãi"));
+
+        verify(telegramService).sendOutboundText(any(TenantChannel.class), eq("555"), eq("Ưu đãi"), anyInt(), any(), any());
+        verify(campaignDeliveryReporter, never()).failed(any(), any(), any());
     }
 
     @Test

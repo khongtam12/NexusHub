@@ -19,7 +19,6 @@ public class EmailChannelVerificationResponse {
     private ChannelType channelType;
     private String displayName;
     private Map<String, Object> config;
-    /** Only settings needed by conversation-service to create inbound tickets. */
     public Map<String, Object> getConfig() {
         if (config == null) return null;
         Map<String, Object> safe = new HashMap<>();
@@ -27,6 +26,8 @@ public class EmailChannelVerificationResponse {
         if (convert instanceof Boolean || convert instanceof String) safe.put("convertToTickets", convert);
         Object ticketType = config.get("defaultTicketType");
         if (ticketType instanceof String) safe.put("defaultTicketType", ticketType);
+        Object closedPolicy = config.get("replyClosedConversationPolicy");
+        if (closedPolicy instanceof String) safe.put("replyClosedConversationPolicy", closedPolicy);
         return safe;
     }
     private Boolean isActive;

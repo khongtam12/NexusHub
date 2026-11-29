@@ -26,16 +26,16 @@ export function DeleteConfirmModal({
                         <Trash2 className="w-4 h-4 text-red-400" />
                     </div>
                     <div>
-                        <h3 className="text-sm font-bold text-white">Disable Template</h3>
-                        <p className="text-xs text-slate-500">This action will deactivate the template.</p>
+                        <h3 className="text-sm font-bold text-white">Delete Template</h3>
+                        <p className="text-xs text-slate-500">This action cannot be undone.</p>
                     </div>
                 </div>
 
                 {/* Body */}
                 <p className="text-xs text-slate-400 mb-5">
-                    Are you sure you want to disable{" "}
-                    <span className="font-semibold text-white">"{templateName}"</span>?
-                    It will no longer be used in email flows.
+                    Are you sure you want to delete{" "}
+                    <span className="font-semibold text-white">&quot;{templateName}&quot;</span>?
+                    Templates used by auto-reply rules cannot be deleted.
                 </p>
 
                 {/* Actions */}
@@ -53,7 +53,7 @@ export function DeleteConfirmModal({
                         className="flex-1 rounded-xl bg-red-500 py-2 text-xs font-bold text-white hover:bg-red-600 transition disabled:opacity-50 flex items-center justify-center gap-2"
                     >
                         {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                        {loading ? "Disabling…" : "Disable"}
+                        {loading ? "Deleting…" : "Delete"}
                     </button>
                 </div>
             </div>

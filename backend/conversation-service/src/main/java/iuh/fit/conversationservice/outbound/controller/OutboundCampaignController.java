@@ -11,6 +11,7 @@ import iuh.fit.conversationservice.outbound.dto.CampaignRequest;
 import iuh.fit.conversationservice.outbound.dto.CampaignResponse;
 import iuh.fit.conversationservice.outbound.dto.ScheduleCampaignRequest;
 import iuh.fit.conversationservice.outbound.dto.TestSendRequest;
+import iuh.fit.conversationservice.outbound.model.CampaignChannel;
 import iuh.fit.conversationservice.outbound.model.CampaignStatus;
 import iuh.fit.conversationservice.outbound.model.RecipientStatus;
 import iuh.fit.conversationservice.outbound.service.OutboundAccessService;
@@ -44,10 +45,11 @@ public class OutboundCampaignController {
     public ApiResponse<PageResponse<CampaignResponse>> list(
             @RequestHeader(TENANT_HEADER) String tenantId,
             @RequestParam(required = false) CampaignStatus status,
+            @RequestParam(required = false) CampaignChannel channel,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         requireOutbound(tenantId);
-        return ApiResponse.success(campaignService.list(tenantId, status, page, size));
+        return ApiResponse.success(campaignService.list(tenantId, status, channel, page, size));
     }
 
     @GetMapping("/{id}")
@@ -153,6 +155,24 @@ public class OutboundCampaignController {
         CampaignResponse existing = campaignService.get(tenantId, id);
         accessService.requireManageForChannel(tenantId, userId, existing.getChannel());
         return ApiResponse.success(campaignService.cancel(tenantId, id));
+    }
+
+    @PostMapping("/{id}/unschedule")
+    public ApiResponse<CampaignResponse> unschedule(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String userId,
+            @PathVariable String id) {
+        accessService.requireManage(tenantId, userId);
+        return ApiResponse.success(campaignService.unschedule(tenantId, id));
+    }
+
+    @PostMapping("/{id}/duplicate")
+    public ApiResponse<CampaignResponse> duplicate(
+            @RequestHeader(TENANT_HEADER) String tenantId,
+            @RequestHeader(USER_HEADER) String userId,
+            @PathVariable String id) {
+        accessService.requireManage(tenantId, userId);
+        return ApiResponse.created(campaignService.duplicate(tenantId, userId, id));
     }
 
     private static ZoneId zone(String tz) {

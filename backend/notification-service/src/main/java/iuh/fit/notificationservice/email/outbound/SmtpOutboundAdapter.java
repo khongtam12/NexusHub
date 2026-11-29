@@ -56,6 +56,10 @@ public class SmtpOutboundAdapter implements  EmailOutboundAdapter{
        if(request.getReferences()!=null && !request.getReferences().isEmpty()){
            message.setHeader("References",request.getReferences());
        }
+            if (request.isAutoSubmitted()) {
+                message.setHeader("Auto-Submitted", "auto-replied");
+                message.setHeader("X-Auto-Response-Suppress", "All");
+            }
 
 //            message.saveChanges();
 //

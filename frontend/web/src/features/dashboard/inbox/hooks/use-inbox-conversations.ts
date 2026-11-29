@@ -280,7 +280,7 @@ export function useInboxConversations({
   }, [isLoadingMoreConvs, convHasMore, convPage, currentAgentId, tenantId, inboxCategory, inboxView, ticketFilters]);
 
   /** Trả true nếu assign thành công. */
-  const handleAssignAgent = useCallback(async (targetAgentId: string | null): Promise<boolean> => {
+  const handleAssignAgent = useCallback(async (targetAgentId: string | null, options?: { silent?: boolean }): Promise<boolean> => {
     if (!selectedConvId) return false;
     const currentConv = realConversations.find(c => c.id === selectedConvId);
     const version = currentConv?.version;
@@ -301,7 +301,7 @@ export function useInboxConversations({
           )
         );
         setRealtimeRefreshKey((prev) => prev + 1);
-        toast.success("Conversation assignment updated successfully!");
+        if (!options?.silent) toast.success("Conversation assignment updated successfully!");
         return true;
       }
       return false;
@@ -317,7 +317,14 @@ export function useInboxConversations({
   /** Trả true nếu đổi team inbox thành công. */
   const handleChangeTeamInbox = useCallback(async (targetInboxId: string): Promise<boolean> => {
     if (!selectedConvId) return false;
-    const updated = await conversationService.changeConversationInbox(selectedConvId, targetInboxId);
+    let updated: Awaited<ReturnType<typeof conversationService.changeConversationInbox>>;
+    try {
+      updated = await conversationService.changeConversationInbox(selectedConvId, targetInboxId);
+    } catch (err) {
+      const data = (err as { data?: { message?: string } })?.data;
+      toast.error(data?.message || (err instanceof Error ? err.message : "") || "Could not move the conversation to this team inbox.");
+      return false;
+    }
     if (updated) {
       setRealConversations((prev) => {
         return reconcileConversationInVisibleList(prev, selectedConvId, inboxView, currentAgentId, (current) =>

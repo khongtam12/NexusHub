@@ -9,6 +9,14 @@ export type RecipientSkipReason =
   | "DUPLICATE_ADDRESS"
   | "NO_TELEGRAM_CHAT"
   | "MULTIPLE_TELEGRAM_IDENTITIES";
+export type RecipientFailureReason =
+  | "BOT_BLOCKED"
+  | "RECIPIENT_UNAVAILABLE"
+  | "NO_CHANNEL_IDENTITY"
+  | "MULTIPLE_CHANNEL_IDENTITIES"
+  | "CHANNEL_UNAVAILABLE"
+  | "EMPTY_CONTENT"
+  | "DELIVERY_FAILED";
 
 export interface Campaign {
   id: string;
@@ -39,7 +47,7 @@ export interface CampaignRecipient {
   address?: string | null;
   status: RecipientStatus;
   skipReason?: RecipientSkipReason | null;
-  error?: string | null;
+  failureReason?: RecipientFailureReason | null;
   conversationId?: string | null;
   dispatchedAt?: string | null;
   sentAt?: string | null;
@@ -87,7 +95,9 @@ function unwrap<T>(responseData: unknown): T {
 const base = "/outbound/campaigns";
 
 class OutboundService {
-  async list(params: { status?: CampaignStatus; page?: number; size?: number } = {}): Promise<PageResult<Campaign>> {
+  async list(
+    params: { status?: CampaignStatus; channel?: CampaignChannel; page?: number; size?: number } = {}
+  ): Promise<PageResult<Campaign>> {
     const response = await apiClient.get(base, { params });
     return unwrap<PageResult<Campaign>>(response.data);
   }
@@ -143,6 +153,16 @@ class OutboundService {
 
   async cancel(id: string): Promise<Campaign> {
     const response = await apiClient.post(`${base}/${encodeURIComponent(id)}/cancel`);
+    return unwrap<Campaign>(response.data);
+  }
+
+  async unschedule(id: string): Promise<Campaign> {
+    const response = await apiClient.post(`${base}/${encodeURIComponent(id)}/unschedule`);
+    return unwrap<Campaign>(response.data);
+  }
+
+  async duplicate(id: string): Promise<Campaign> {
+    const response = await apiClient.post(`${base}/${encodeURIComponent(id)}/duplicate`);
     return unwrap<Campaign>(response.data);
   }
 

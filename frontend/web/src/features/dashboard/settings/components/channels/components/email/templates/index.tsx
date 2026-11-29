@@ -8,6 +8,7 @@ import {
     emailTemplateService,
 } from "@/services/email-template.service";
 import { toast } from "@/components/ui/toast";
+import { ApiError } from "@/services/api";
 import { TemplateListPanel } from "./TemplateListPanel";
 import { TemplateEditor } from "./TemplateEditor";
 import { DeleteConfirmModal } from "./DeleteConfirmModal";
@@ -267,12 +268,15 @@ export function EmailTemplatesPanel({ tenantId, currentUserId }: Props) {
     /* ── Delete ──────────────────────────────────────────────────── */
     const handleDeleteConfirm = async () => {
         if (!deleteTarget) return;
-        // TODO: wire up real delete API when available
-        // For now: just remove from local state
-        setTemplates((prev) => prev.filter((t) => t.id !== deleteTarget.id));
-        if (selected?.id === deleteTarget.id) handleClose();
-        toast.success("Template removed.");
-        setDeleteTarget(null);
+        try {
+            await emailTemplateService.remove(deleteTarget.id, tenantId);
+            setTemplates((prev) => prev.filter((t) => t.id !== deleteTarget.id));
+            if (selected?.id === deleteTarget.id) handleClose();
+            toast.success("Template deleted.");
+            setDeleteTarget(null);
+        } catch (error) {
+            toast.error(error instanceof ApiError ? error.message : "Failed to delete template.");
+        }
     };
 
     /* ── Render ──────────────────────────────────────────────────── */

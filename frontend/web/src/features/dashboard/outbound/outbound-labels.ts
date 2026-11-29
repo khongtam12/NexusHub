@@ -1,4 +1,11 @@
-import type { CampaignChannel, CampaignStatus, RecipientSkipReason, RecipientStatus } from "@/services/outbound.service";
+import { getActiveTenantTimezone } from "@/utils/timezone";
+import type {
+  CampaignChannel,
+  CampaignStatus,
+  RecipientFailureReason,
+  RecipientSkipReason,
+  RecipientStatus,
+} from "@/services/outbound.service";
 
 export const CHANNEL_LABELS: Record<CampaignChannel, string> = {
   EMAIL: "Email",
@@ -47,15 +54,39 @@ export const SKIP_REASON_LABELS: Record<RecipientSkipReason, string> = {
   MULTIPLE_TELEGRAM_IDENTITIES: "Multiple Telegram identities",
 };
 
-export const CAMPAIGN_VARIABLES = [
-  { token: "{{contact.name}}", label: "Name" },
-  { token: "{{contact.email}}", label: "Email" },
-  { token: "{{contact.company}}", label: "Company" },
+export const FAILURE_REASON_LABELS: Record<RecipientFailureReason, string> = {
+  BOT_BLOCKED: "Customer blocked the bot",
+  RECIPIENT_UNAVAILABLE: "Telegram account can no longer receive messages",
+  NO_CHANNEL_IDENTITY: "Contact has no Telegram identity",
+  MULTIPLE_CHANNEL_IDENTITIES: "Contact has multiple Telegram accounts",
+  CHANNEL_UNAVAILABLE: "Sender channel is paused or unavailable",
+  EMPTY_CONTENT: "Content is empty after rendering variables",
+  DELIVERY_FAILED: "Delivery failed",
+};
+
+export const CAMPAIGN_VARIABLES: { token: string; label: string; channels: CampaignChannel[] }[] = [
+  { token: "{{contact.name}}", label: "Name", channels: ["EMAIL", "TELEGRAM"] },
+  { token: "{{contact.email}}", label: "Email", channels: ["EMAIL"] },
+  { token: "{{contact.company}}", label: "Company", channels: ["EMAIL", "TELEGRAM"] },
 ];
 
-export function formatDateTime(value?: string | null) {
+const DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
+  hour12: false,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+};
+
+export function formatDateTime(value?: string | null, timeZone: string = getActiveTenantTimezone()) {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("en-US", { hour12: false });
+  try {
+    return new Intl.DateTimeFormat("en-US", { ...DATE_TIME_OPTIONS, timeZone }).format(date);
+  } catch {
+    return date.toLocaleString("en-US", { hour12: false });
+  }
 }

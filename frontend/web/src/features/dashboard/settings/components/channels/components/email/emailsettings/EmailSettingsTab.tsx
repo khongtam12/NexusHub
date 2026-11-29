@@ -4,7 +4,6 @@ import { useState, useEffect, useCallback } from "react";
 import { Loader2 } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
 import { ApiError } from "@/services/api";
-import { channelService, ChannelResponse, ChannelConfig } from "@/services/channel.service";
 import { toast } from "@/components/ui/toast";
 import { WorkspaceEmailCard } from "./WorkspaceEmailCard";
 import { SettingSection } from "./SettingSection";
@@ -15,23 +14,16 @@ import { channelSettingsService } from "@/services/channel-settings.service";
 import { ticketService, type TicketType } from "@/services/ticket.service";
 import Link from "next/link";
 
+type ClosedReplyPolicy = "REOPEN" | "CREATE_NEW";
+
 export function EmailSettingsTab() {
   const user = useAuthStore((s) => s.user);
   const tenantId = user?.lastActiveTenantId ?? "";
 
-  const [emailChannel, setEmailChannel] = useState<ChannelResponse | null>(null);
-  const [config, setConfig] = useState<ChannelConfig>({
-    markAutoresponderAsSpam: true,
-    emailNotifConversationUpdates: true,
-    emailNotifTicketUpdates: true,
-    fileHostingMode: "HOSTED",
-  });
+  const [settings, setSettings] = useState<Record<string, unknown>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [showAutoReplyModal, setShowAutoReplyModal] = useState(false);
-  const [emailSettings, setEmailSettings] = useState<Record<string, unknown>>({});
-  const [autoReplyEnabled, setAutoReplyEnabled] = useState(false);
-  const [loadingAutoReplySetting, setLoadingAutoReplySetting] = useState(false);
   const [ticketTypes, setTicketTypes] = useState<TicketType[]>([]);
 
   const loadEmailSettings = useCallback(async () => {
@@ -39,28 +31,13 @@ export function EmailSettingsTab() {
       setIsLoading(false);
       return;
     }
-
-    setIsLoading(true);
     try {
-      const [channels, settingsData, types] = await Promise.all([
-        channelService.getEmailChannelsByTenant(tenantId),
+      const [settingsData, types] = await Promise.all([
         channelSettingsService.getSettings(tenantId, "EMAIL"),
         ticketService.listTypes(true).catch(() => [] as TicketType[]),
       ]);
       setTicketTypes(types);
-
-      const firstChannel = channels[0] as unknown as ChannelResponse | undefined;
-      setEmailChannel(firstChannel ?? null);
-
-      if (firstChannel?.config) {
-        setConfig((current) => ({
-          ...current,
-          ...(firstChannel.config as ChannelConfig),
-        }));
-      }
-
-      setEmailSettings(settingsData.settings ?? {});
-      setAutoReplyEnabled(Boolean(settingsData.settings?.autoReplyEnabled));
+      setSettings(settingsData.settings ?? {});
     } catch {
       toast.error("Failed to load email settings.");
     } finally {
@@ -72,66 +49,44 @@ export function EmailSettingsTab() {
     loadEmailSettings();
   }, [loadEmailSettings]);
 
+  const autoReplyEnabled = Boolean(settings.autoReplyEnabled);
+  const convertToTickets = Boolean(settings.convertToTickets);
+  const defaultTicketType = typeof settings.defaultTicketType === "string" ? settings.defaultTicketType : undefined;
+  const closedReplyPolicy: ClosedReplyPolicy =
+    settings.replyClosedConversationPolicy === "CREATE_NEW" ? "CREATE_NEW" : "REOPEN";
 
   const handleToggleAutoReply = async (enabled: boolean) => {
     const previous = autoReplyEnabled;
+    setSettings((current) => ({ ...current, autoReplyEnabled: enabled }));
+    setSavingKey("autoReplyEnabled");
     try {
-      setLoadingAutoReplySetting(true);
-
-
-      setAutoReplyEnabled(enabled);
-
-      const data = await channelSettingsService.updateAutoReplyEnabled(
-        tenantId,
-        "EMAIL",
-        enabled
-      );
-
-      setEmailSettings(data.settings ?? {});
-      setAutoReplyEnabled(Boolean(data.settings?.autoReplyEnabled));
-
+      const data = await channelSettingsService.updateAutoReplyEnabled(tenantId, "EMAIL", enabled);
+      setSettings((current) => ({ ...current, ...(data.settings ?? {}) }));
       toast.success(enabled ? "Auto replies enabled." : "Auto replies disabled.");
     } catch {
-      setAutoReplyEnabled(previous);
+      setSettings((current) => ({ ...current, autoReplyEnabled: previous }));
       toast.error("Failed to update auto reply setting.");
     } finally {
-      setLoadingAutoReplySetting(false);
+      setSavingKey(null);
     }
   };
 
-  const saveSetting = useCallback(
-    async (key: keyof ChannelConfig, value: unknown) => {
-      const prev = config[key];
-      setConfig((c) => ({ ...c, [key]: value }));
-      setSavingKey(key);
-
-      if (emailChannel) {
-        try {
-          const updated = await channelService.updateChannel(emailChannel.id, {
-            config: { ...config, [key]: value },
-          });
-          setConfig((c) => ({ ...c, ...updated.config }));
-          toast.success("Settings updated successfully");
-        } catch (error) {
-          setConfig((c) => ({ ...c, [key]: prev }));
-          toast.error(
-            error instanceof ApiError
-              ? error.message
-              : "Failed to save settings"
-          );
-        } finally {
-          setSavingKey(null);
-        }
-      } else {
-        // Fallback local save feedback if no channel created yet
-        setTimeout(() => {
-          setSavingKey(null);
-          toast.success("Default configuration updated");
-        }, 300);
-      }
-    },
-    [emailChannel, config]
-  );
+  const saveSetting = async (key: string, value: unknown) => {
+    if (!tenantId) return;
+    const previous = settings[key];
+    setSettings((current) => ({ ...current, [key]: value }));
+    setSavingKey(key);
+    try {
+      const data = await channelSettingsService.updateSettings(tenantId, "EMAIL", { [key]: value });
+      setSettings((current) => ({ ...current, ...(data.settings ?? {}) }));
+      toast.success("Settings updated successfully");
+    } catch (error) {
+      setSettings((current) => ({ ...current, [key]: previous }));
+      toast.error(error instanceof ApiError ? error.message : "Failed to save settings");
+    } finally {
+      setSavingKey(null);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -155,7 +110,7 @@ export function EmailSettingsTab() {
             <div className="flex flex-col items-start md:items-end gap-2.5">
               <ToggleSwitch
                 enabled={autoReplyEnabled}
-                saving={loadingAutoReplySetting}
+                saving={savingKey === "autoReplyEnabled"}
                 onChange={handleToggleAutoReply}
               />
               <LinkAction label="Configure auto reply" onClick={() => setShowAutoReplyModal(true)} />
@@ -170,28 +125,27 @@ export function EmailSettingsTab() {
         />
 
         <SettingRow
-          title="Autoresponders"
-          description="Make sure autoresponder emails from customers go straight to your spam."
-          control={
-            <ToggleSwitch
-              enabled={config.markAutoresponderAsSpam !== false}
-              label="Mark autoresponder emails as spam"
-              saving={savingKey === "markAutoresponderAsSpam"}
-              onChange={(v) => saveSetting("markAutoresponderAsSpam", v)}
-            />
-          }
-        />
-
-        <SettingRow
           title="Replies to closed conversations"
-          description="When a customer responds to a closed conversation, create a new conversation."
+          description="Choose what happens when a customer replies to an email conversation that is already closed."
           control={
-            <ToggleSwitch
-              enabled={!!config.createConvOnClosedReply}
-              label="Create new conversations when customers reply to closed conversations"
-              saving={savingKey === "createConvOnClosedReply"}
-              onChange={(v) => saveSetting("createConvOnClosedReply", v)}
-            />
+            <div className="flex flex-col gap-3 text-xs text-[#D0D1D6]">
+              <ClosedReplyOption
+                value="REOPEN"
+                selected={closedReplyPolicy}
+                saving={savingKey === "replyClosedConversationPolicy"}
+                title="Reopen the conversation"
+                description="The reply goes back into the same conversation and it returns to the queue."
+                onSelect={(policy) => saveSetting("replyClosedConversationPolicy", policy)}
+              />
+              <ClosedReplyOption
+                value="CREATE_NEW"
+                selected={closedReplyPolicy}
+                saving={savingKey === "replyClosedConversationPolicy"}
+                title="Start a new conversation"
+                description="The closed conversation stays closed and the reply opens a new one."
+                onSelect={(policy) => saveSetting("replyClosedConversationPolicy", policy)}
+              />
+            </div>
           }
         />
       </SettingSection>
@@ -201,27 +155,8 @@ export function EmailSettingsTab() {
         <SettingRow
           title="Conversation history"
           description="Turn on conversation history to show the current message and all previous messages in a conversation."
-          control={
-            <ToggleSwitch
-              enabled={!!config.includeConversationHistory}
-              label="Include conversation history in replies"
-              saving={savingKey === "includeConversationHistory"}
-              onChange={(v) => saveSetting("includeConversationHistory", v)}
-            />
-          }
-        />
-
-        <SettingRow
-          title="Reply to the sender only"
-          description="When this is on, replying to an email pre-fills only the person who wrote in. Anyone else who was on the original To or CC line is left off the reply, so teammates don't accidentally reply to everyone on the thread. Recipients can still be added back manually."
-          control={
-            <ToggleSwitch
-              enabled={!!config.replyToSenderOnly}
-              label="Only pre-fill the original sender"
-              saving={savingKey === "replyToSenderOnly"}
-              onChange={(v) => saveSetting("replyToSenderOnly", v)}
-            />
-          }
+          comingSoon
+          control={<ToggleSwitch enabled={false} disabled label="Include conversation history in replies" onChange={() => {}} />}
         />
 
         <SettingRow
@@ -230,15 +165,15 @@ export function EmailSettingsTab() {
           control={
             <div className="flex flex-col items-start md:items-end gap-3">
               <ToggleSwitch
-                enabled={!!config.convertToTickets}
+                enabled={convertToTickets}
                 label="Convert inbound emails to tickets"
                 saving={savingKey === "convertToTickets"}
                 onChange={(v) => saveSetting("convertToTickets", v)}
               />
-              {config.convertToTickets && (
+              {convertToTickets && (
                 <DefaultTicketTypePicker
                   types={ticketTypes}
-                  value={config.defaultTicketType}
+                  value={defaultTicketType}
                   saving={savingKey === "defaultTicketType"}
                   onChange={(id) => saveSetting("defaultTicketType", id)}
                 />
@@ -249,40 +184,30 @@ export function EmailSettingsTab() {
 
         <SettingRow
           title="Detect customers in forwarded emails"
-          description={`When a teammate manually forwards an email to your workspace address (dwjh59ys@qqq-${tenantId.substring(0, 8)}.intercom-mail.com), automatically detect the customer's email address and add it to the conversation.`}
-          control={
-            <ToggleSwitch
-              enabled={!!config.detectForwardedCustomers}
-              label="Enable auto-detection of customer emails"
-              saving={savingKey === "detectForwardedCustomers"}
-              onChange={(v) => saveSetting("detectForwardedCustomers", v)}
-            />
-          }
+          description="When a teammate forwards a customer's email to your support address, automatically detect the customer's email address and add it to the conversation."
+          comingSoon
+          control={<ToggleSwitch enabled={false} disabled label="Enable auto-detection of customer emails" onChange={() => {}} />}
         />
 
         <SettingRow
           title="Split conversations on subject change"
           description="When enabled, emails with a different subject line will create a new conversation instead of threading into the existing one."
-          control={
-            <ToggleSwitch
-              enabled={!!config.splitOnSubjectChange}
-              label="Create new conversations when email subject changes"
-              saving={savingKey === "splitOnSubjectChange"}
-              onChange={(v) => saveSetting("splitOnSubjectChange", v)}
-            />
-          }
+          comingSoon
+          control={<ToggleSwitch enabled={false} disabled label="Create new conversations when email subject changes" onChange={() => {}} />}
         />
 
         <SettingRow
           title="Ignored addresses"
           description="Prevent your email addresses from being incorrectly added to conversations as users."
-          control={<LinkAction label="Configure ignored addresses" onClick={() => toast.info("Ignored address configuration will be available soon.")} />}
+          comingSoon
+          control={<LinkAction label="Configure ignored addresses" disabled />}
         />
 
         <SettingRow
           title="Trusted senders"
           description="Emails from these addresses or domains will not be marked as spam."
-          control={<LinkAction label="Configure trusted senders" onClick={() => toast.info("Trusted sender configuration will be available soon.")} />}
+          comingSoon
+          control={<LinkAction label="Configure trusted senders" disabled />}
         />
       </SettingSection>
 
@@ -291,7 +216,8 @@ export function EmailSettingsTab() {
         <SettingRow
           title="Email signatures"
           description="Customize the email signature for your business. This signature will be applied to all support emails written by your team inbox, including replies. Learn more."
-          control={<LinkAction label="Customize default signature" onClick={() => toast.info("Email signature customization will be available soon.")} />}
+          comingSoon
+          control={<LinkAction label="Customize default signature" disabled />}
         />
       </SettingSection>
 
@@ -300,27 +226,29 @@ export function EmailSettingsTab() {
         <SettingRow
           title="Deliverability notifications"
           description="Control which teammates are notified about email deliverability issues."
-          control={<LinkAction label="Configure deliverability notifications" onClick={() => toast.info("Deliverability notification settings will be available soon.")} />}
+          comingSoon
+          control={<LinkAction label="Configure deliverability notifications" disabled />}
         />
 
         <SettingRow
           title="Email notifications"
           description="Control when you want to send updates to your customers when they go offline."
+          comingSoon
           control={
             <div className="flex flex-col gap-3 items-start md:items-end">
               <ToggleSwitch
-                enabled={config.emailNotifConversationUpdates !== false}
+                enabled={false}
+                disabled
                 label="Conversation updates"
                 sublabel="Share conversation updates by email when customers go offline."
-                saving={savingKey === "emailNotifConversationUpdates"}
-                onChange={(v) => saveSetting("emailNotifConversationUpdates", v)}
+                onChange={() => {}}
               />
               <ToggleSwitch
-                enabled={config.emailNotifTicketUpdates !== false}
+                enabled={false}
+                disabled
                 label="Ticket updates"
                 sublabel="Share status updates for shared tickets by email."
-                saving={savingKey === "emailNotifTicketUpdates"}
-                onChange={(v) => saveSetting("emailNotifTicketUpdates", v)}
+                onChange={() => {}}
               />
             </div>
           }
@@ -332,32 +260,21 @@ export function EmailSettingsTab() {
         <SettingRow
           title="Sending files"
           description="For outbound emails and replying to inbound emails, choose how to send files."
+          comingSoon
           control={
             <div className="flex flex-col gap-3 text-xs text-[#D0D1D6]">
-              <label className="flex items-start gap-2.5 cursor-pointer">
-                <input
-                  type="radio"
-                  name="fileHosting"
-                  checked={(config.fileHostingMode ?? "HOSTED") === "HOSTED"}
-                  onChange={() => saveSetting("fileHostingMode", "HOSTED")}
-                  className="mt-0.5 accent-[#F48A5B]"
-                />
+              <label className="flex items-start gap-2.5 cursor-not-allowed opacity-50">
+                <input type="radio" name="fileHosting" checked disabled readOnly className="mt-0.5 accent-[#F48A5B]" />
                 <div>
                   <span className="font-bold text-white">Hosted (recommended)</span>
                   <p className="text-[12px] text-[#A1A3AF] leading-tight mt-0.5">
-                    Files are hosted by Intercom and sent as links. There&apos;s no size limit.
+                    Files are hosted and sent as links. There&apos;s no size limit.
                   </p>
                 </div>
               </label>
 
-              <label className="flex items-start gap-2.5 cursor-pointer">
-                <input
-                  type="radio"
-                  name="fileHosting"
-                  checked={config.fileHostingMode === "ATTACHED"}
-                  onChange={() => saveSetting("fileHostingMode", "ATTACHED")}
-                  className="mt-0.5 accent-[#F48A5B]"
-                />
+              <label className="flex items-start gap-2.5 cursor-not-allowed opacity-50">
+                <input type="radio" name="fileHosting" checked={false} disabled readOnly className="mt-0.5 accent-[#F48A5B]" />
                 <div>
                   <span className="font-bold text-white">Attached</span>
                   <p className="text-[12px] text-[#A1A3AF] leading-tight mt-0.5">
@@ -428,5 +345,38 @@ function DefaultTicketTypePicker({
         <span className="text-xs text-amber-300">Chưa chọn loại ticket (hoặc loại cũ đã bị tắt/xoá), email sẽ chưa tự thành ticket.</span>
       )}
     </div>
+  );
+}
+
+function ClosedReplyOption({
+  value,
+  selected,
+  saving,
+  title,
+  description,
+  onSelect,
+}: {
+  value: ClosedReplyPolicy;
+  selected: ClosedReplyPolicy;
+  saving: boolean;
+  title: string;
+  description: string;
+  onSelect: (policy: ClosedReplyPolicy) => void;
+}) {
+  return (
+    <label className={`flex items-start gap-2.5 ${saving ? "cursor-wait opacity-60" : "cursor-pointer"}`}>
+      <input
+        type="radio"
+        name="closedReplyPolicy"
+        checked={selected === value}
+        disabled={saving}
+        onChange={() => onSelect(value)}
+        className="mt-0.5 accent-[#F48A5B]"
+      />
+      <div>
+        <span className="font-bold text-white">{title}</span>
+        <p className="text-[12px] text-[#A1A3AF] leading-tight mt-0.5 max-w-xs">{description}</p>
+      </div>
+    </label>
   );
 }

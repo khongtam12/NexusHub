@@ -1,6 +1,7 @@
 package iuh.fit.conversationservice.outbound.repository;
 
 import iuh.fit.conversationservice.outbound.model.OutboundCampaignRecipient;
+import iuh.fit.conversationservice.outbound.model.RecipientFailureReason;
 import iuh.fit.conversationservice.outbound.model.RecipientStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -60,14 +61,37 @@ public interface OutboundCampaignRecipientRepository extends JpaRepository<Outbo
 
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE OutboundCampaignRecipient r SET r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.SENT, r.sentAt = :now WHERE r.id = :id AND r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.DISPATCHED")
+    int markSentIfDispatched(@Param("id") String id, @Param("now") Instant now);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE OutboundCampaignRecipient r SET r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.FAILED, r.error = :error, r.failureReason = :reason WHERE r.id = :id AND r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.DISPATCHED")
+    int markFailedIfDispatched(@Param("id") String id, @Param("error") String error,
+            @Param("reason") RecipientFailureReason reason);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE OutboundCampaignRecipient r SET r.conversationId = NULL WHERE r.id = :id")
+    int detachConversation(@Param("id") String id);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE OutboundCampaignRecipient r SET r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.SENT, r.sentAt = :now WHERE r.conversationId = :conversationId AND r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.DISPATCHED")
     int markSentByConversation(@Param("conversationId") String conversationId, @Param("now") Instant now);
 
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("UPDATE OutboundCampaignRecipient r SET r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.FAILED, r.error = :error WHERE r.conversationId = :conversationId AND r.campaign.id = :campaignId AND r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.DISPATCHED")
+    @Query("UPDATE OutboundCampaignRecipient r SET r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.FAILED, r.error = :error, r.failureReason = :reason WHERE r.conversationId = :conversationId AND r.campaign.id = :campaignId AND r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.DISPATCHED")
     int markFailedByConversation(@Param("conversationId") String conversationId,
-            @Param("campaignId") String campaignId, @Param("error") String error);
+            @Param("campaignId") String campaignId, @Param("error") String error,
+            @Param("reason") RecipientFailureReason reason);
+
+    @Transactional
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE OutboundCampaignRecipient r SET r.status = iuh.fit.conversationservice.outbound.model.RecipientStatus.FAILED, r.error = :error, r.failureReason = :reason WHERE r.conversationId = :conversationId AND r.campaign.id = :campaignId AND r.repliedAt IS NULL AND r.status IN (iuh.fit.conversationservice.outbound.model.RecipientStatus.SENT, iuh.fit.conversationservice.outbound.model.RecipientStatus.DISPATCHED)")
+    int markDeliveryFailed(@Param("conversationId") String conversationId, @Param("campaignId") String campaignId,
+            @Param("error") String error, @Param("reason") RecipientFailureReason reason);
 
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)

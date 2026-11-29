@@ -89,10 +89,19 @@ public class TicketFieldValidator {
 
     public Map<String, Object> normalizeValues(List<TicketFieldDefinition> definitions, Map<String, Object> raw,
                                                boolean requireAll) {
+        return normalizeValues(definitions, raw, requireAll, null);
+    }
+
+    public Map<String, Object> normalizeValues(List<TicketFieldDefinition> definitions, Map<String, Object> raw,
+                                               boolean requireAll, Map<String, Object> stored) {
         Map<String, Object> result = new LinkedHashMap<>();
         Map<String, Object> input = raw == null ? Map.of() : raw;
+        Map<String, Object> previous = stored == null ? Map.of() : stored;
         for (TicketFieldDefinition field : definitions == null ? List.<TicketFieldDefinition>of() : definitions) {
-            Object value = normalizeValue(field, input.get(field.getKey()));
+            Object incoming = input.get(field.getKey());
+            Object value = incoming != null && incoming.equals(previous.get(field.getKey()))
+                    ? incoming
+                    : normalizeValue(field, incoming);
             if (value != null) {
                 result.put(field.getKey(), value);
             }

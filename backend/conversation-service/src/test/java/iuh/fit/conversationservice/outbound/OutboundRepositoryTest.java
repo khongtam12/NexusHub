@@ -7,6 +7,7 @@ import iuh.fit.conversationservice.outbound.model.CampaignChannel;
 import iuh.fit.conversationservice.outbound.model.CampaignStatus;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaign;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaignRecipient;
+import iuh.fit.conversationservice.outbound.model.RecipientFailureReason;
 import iuh.fit.conversationservice.outbound.model.RecipientStatus;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRecipientRepository;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRepository;
@@ -80,6 +81,30 @@ class OutboundRepositoryTest {
     }
 
     @Test
+    void searchFiltersByStatusAndChannelWithinTenant() {
+        OutboundCampaign emailDraft = campaign("t1", "Email draft", CampaignStatus.DRAFT, null);
+        OutboundCampaign emailSent = campaign("t1", "Email sent", CampaignStatus.SENT, null);
+        OutboundCampaign telegramDraft = campaign("t1", "Telegram draft", CampaignStatus.DRAFT, null);
+        telegramDraft.setChannel(CampaignChannel.TELEGRAM);
+        campaignRepository.save(telegramDraft);
+        campaign("t2", "Other tenant", CampaignStatus.DRAFT, null);
+        PageRequest page = PageRequest.of(0, 10);
+
+        assertThat(campaignRepository.search("t1", null, null, page).getContent())
+                .extracting(OutboundCampaign::getId)
+                .containsExactlyInAnyOrder(emailDraft.getId(), emailSent.getId(), telegramDraft.getId());
+        assertThat(campaignRepository.search("t1", null, CampaignChannel.TELEGRAM, page).getContent())
+                .extracting(OutboundCampaign::getId)
+                .containsExactly(telegramDraft.getId());
+        assertThat(campaignRepository.search("t1", CampaignStatus.DRAFT, CampaignChannel.EMAIL, page).getContent())
+                .extracting(OutboundCampaign::getId)
+                .containsExactly(emailDraft.getId());
+        assertThat(campaignRepository.search("t1", CampaignStatus.SENT, null, page).getContent())
+                .extracting(OutboundCampaign::getId)
+                .containsExactly(emailSent.getId());
+    }
+
+    @Test
     void dueCampaignIsClaimedOnlyOnce() {
         OutboundCampaign due = campaign("t1", "Due", CampaignStatus.SCHEDULED, NOW.minusSeconds(60));
         campaign("t1", "Later", CampaignStatus.SCHEDULED, NOW.plusSeconds(3600));
@@ -133,13 +158,67 @@ class OutboundRepositoryTest {
         OutboundCampaignRecipient dispatched = recipient(c, "a", RecipientStatus.DISPATCHED, "conv-f");
         recipient(c, "b", RecipientStatus.SENT, "conv-s");
 
-        assertThat(recipientRepository.markFailedByConversation("conv-f", other.getId(), "boom")).isZero();
-        assertThat(recipientRepository.markFailedByConversation("conv-s", c.getId(), "boom")).isZero();
-        assertThat(recipientRepository.markFailedByConversation("conv-f", c.getId(), "SMTP 550")).isEqualTo(1);
+        assertThat(recipientRepository.markFailedByConversation("conv-f", other.getId(), "boom", RecipientFailureReason.DELIVERY_FAILED)).isZero();
+        assertThat(recipientRepository.markFailedByConversation("conv-s", c.getId(), "boom", RecipientFailureReason.DELIVERY_FAILED)).isZero();
+        assertThat(recipientRepository.markFailedByConversation("conv-f", c.getId(), "SMTP 550", RecipientFailureReason.DELIVERY_FAILED)).isEqualTo(1);
 
         OutboundCampaignRecipient failed = recipientRepository.findById(dispatched.getId()).orElseThrow();
         assertThat(failed.getStatus()).isEqualTo(RecipientStatus.FAILED);
         assertThat(failed.getError()).isEqualTo("SMTP 550");
+        assertThat(failed.getFailureReason()).isEqualTo(RecipientFailureReason.DELIVERY_FAILED);
+    }
+
+    @Test
+    void deliveryOutcomeMarksOnlyApplyToDispatchedRecipients() {
+        OutboundCampaign c = campaign("t1", "Outcomes", CampaignStatus.SENDING, NOW);
+        OutboundCampaignRecipient dispatched = recipient(c, "a", RecipientStatus.DISPATCHED, "conv-a");
+        OutboundCampaignRecipient alreadySent = recipient(c, "b", RecipientStatus.SENT, "conv-b");
+        OutboundCampaignRecipient rejected = recipient(c, "c", RecipientStatus.DISPATCHED, "conv-c");
+
+        assertThat(recipientRepository.markSentIfDispatched(dispatched.getId(), NOW)).isEqualTo(1);
+        assertThat(recipientRepository.markFailedIfDispatched(dispatched.getId(), "DELIVERY_FAILED", RecipientFailureReason.DELIVERY_FAILED)).isZero();
+        assertThat(recipientRepository.markFailedIfDispatched(alreadySent.getId(), "DELIVERY_FAILED", RecipientFailureReason.DELIVERY_FAILED)).isZero();
+        assertThat(recipientRepository.markFailedIfDispatched(rejected.getId(), "DELIVERY_FAILED", RecipientFailureReason.DELIVERY_FAILED)).isEqualTo(1);
+        assertThat(recipientRepository.detachConversation(rejected.getId())).isEqualTo(1);
+
+        assertThat(recipientRepository.findById(dispatched.getId()).orElseThrow())
+                .extracting(OutboundCampaignRecipient::getStatus, OutboundCampaignRecipient::getSentAt)
+                .containsExactly(RecipientStatus.SENT, NOW);
+        assertThat(recipientRepository.findById(alreadySent.getId()).orElseThrow().getStatus())
+                .isEqualTo(RecipientStatus.SENT);
+        OutboundCampaignRecipient failed = recipientRepository.findById(rejected.getId()).orElseThrow();
+        assertThat(failed.getStatus()).isEqualTo(RecipientStatus.FAILED);
+        assertThat(failed.getError()).isEqualTo("DELIVERY_FAILED");
+        assertThat(failed.getConversationId()).isNull();
+    }
+
+    @Test
+    void channelDeliveryFailureOnlyHitsUnrepliedSentRecipientOfSameCampaign() {
+        OutboundCampaign c = campaign("t1", "Telegram", CampaignStatus.SENDING, NOW);
+        OutboundCampaign other = campaign("t1", "Telegram other", CampaignStatus.SENDING, NOW);
+        OutboundCampaignRecipient sent = recipient(c, "a", RecipientStatus.SENT, "conv-tg");
+        OutboundCampaignRecipient otherSent = recipient(other, "a", RecipientStatus.SENT, "conv-tg");
+        OutboundCampaignRecipient dispatched = recipient(c, "b", RecipientStatus.DISPATCHED, "conv-d");
+        OutboundCampaignRecipient replied = recipient(c, "r", RecipientStatus.SENT, "conv-r");
+        replied.setRepliedAt(NOW);
+        recipientRepository.save(replied);
+        recipient(c, "s", RecipientStatus.SKIPPED, "conv-s");
+
+        assertThat(recipientRepository.markDeliveryFailed("conv-tg", c.getId(), "blocked", RecipientFailureReason.BOT_BLOCKED)).isEqualTo(1);
+        assertThat(recipientRepository.markDeliveryFailed("conv-d", c.getId(), "blocked", RecipientFailureReason.BOT_BLOCKED)).isEqualTo(1);
+        assertThat(recipientRepository.markDeliveryFailed("conv-r", c.getId(), "blocked", RecipientFailureReason.BOT_BLOCKED)).isZero();
+        assertThat(recipientRepository.markDeliveryFailed("conv-s", c.getId(), "blocked", RecipientFailureReason.BOT_BLOCKED)).isZero();
+
+        assertThat(recipientRepository.findById(sent.getId()).orElseThrow())
+                .extracting(OutboundCampaignRecipient::getStatus, OutboundCampaignRecipient::getError,
+                        OutboundCampaignRecipient::getFailureReason)
+                .containsExactly(RecipientStatus.FAILED, "blocked", RecipientFailureReason.BOT_BLOCKED);
+        assertThat(recipientRepository.findById(otherSent.getId()).orElseThrow().getStatus())
+                .isEqualTo(RecipientStatus.SENT);
+        assertThat(recipientRepository.findById(dispatched.getId()).orElseThrow().getStatus())
+                .isEqualTo(RecipientStatus.FAILED);
+        assertThat(recipientRepository.findById(replied.getId()).orElseThrow().getStatus())
+                .isEqualTo(RecipientStatus.SENT);
     }
 
     @Test

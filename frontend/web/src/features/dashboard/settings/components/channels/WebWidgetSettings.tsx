@@ -8,8 +8,12 @@ import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { Plus, Globe, MessageSquare, Loader2 } from "lucide-react";
 
 import { ChannelCard } from "./components/webwidget/ChannelCard";
-import { WidgetModalForm } from "./components/webwidget/WidgetModalForm";
+import { WidgetModalForm, type PreChatFormMode } from "./components/webwidget/WidgetModalForm";
 import { CodeSnippetModal } from "./components/webwidget/CodeSnippetModal";
+
+function toPreChatMode(value: unknown): PreChatFormMode {
+    return value === "OFF" || value === "REQUIRED" ? value : "OPTIONAL";
+}
 
 export function WebWidgetSettings() {
     const user = useAuthStore((state) => state.user);
@@ -80,6 +84,7 @@ export function WebWidgetSettings() {
         primaryColor: string;
         logoUrl: string;
         welcomeMessage: string;
+        preChatForm: PreChatFormMode;
     }) => {
         if (editingChannel) {
             // API Update
@@ -94,6 +99,7 @@ export function WebWidgetSettings() {
                     primaryColor: formData.primaryColor,
                     logoUrl: formData.logoUrl,
                     welcomeMessage: formData.welcomeMessage,
+                    preChatForm: formData.preChatForm,
                 },
             });
 
@@ -114,6 +120,7 @@ export function WebWidgetSettings() {
                     primaryColor: formData.primaryColor,
                     logoUrl: formData.logoUrl,
                     welcomeMessage: formData.welcomeMessage,
+                    preChatForm: formData.preChatForm,
                 },
             });
 
@@ -212,6 +219,7 @@ export function WebWidgetSettings() {
                 initialPrimaryColor={String(editingChannel?.config?.primaryColor || "#f97316")}
                 initialLogoUrl={String(editingChannel?.config?.logoUrl || "")}
                 initialWelcomeMessage={String(editingChannel?.config?.welcomeMessage || "Hello! How can we help you?")}
+                initialPreChatForm={toPreChatMode(editingChannel?.config?.preChatForm)}
                 onClose={() => setIsModalOpen(false)}
                 onSaveSuccess={handleSaveChannel}
             />

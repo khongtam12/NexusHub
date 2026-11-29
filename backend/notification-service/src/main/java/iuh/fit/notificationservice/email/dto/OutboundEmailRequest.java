@@ -24,6 +24,7 @@ public class OutboundEmailRequest {
 
     private String inReplyTo;
     private String references;
+    private boolean autoSubmitted;
 
     private List<EmailAttachmentDto> attachments;
 

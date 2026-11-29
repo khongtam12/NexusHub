@@ -57,6 +57,10 @@ public class OutboundCampaignRecipient {
     @Column(length = 500)
     private String error;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "failure_reason", length = 40)
+    private RecipientFailureReason failureReason;
+
     @Column(name = "conversation_id", length = 36)
     private String conversationId;
 

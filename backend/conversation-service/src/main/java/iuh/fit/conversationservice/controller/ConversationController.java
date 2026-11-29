@@ -315,16 +315,20 @@ public class ConversationController {
 
     @PutMapping("/{id}/assign")
     public ApiResponse<ConversationDetailResponse> assignAgent(
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestHeader("X-User-Id") String userId,
             @PathVariable String id,
             @RequestBody AssignAgentRequest request) {
-        return ApiResponse.success(conversationService.assignAgent(id, request.getAgentId(), request.getVersion()));
+        return ApiResponse.success(
+                conversationService.assignAgent(tenantId, userId, id, request.getAgentId(), request.getVersion()));
     }
 
     @PutMapping("/{id}/inbox")
     public ApiResponse<ConversationDetailResponse> changeConversationInbox(
+            @RequestHeader("X-Tenant-Id") String tenantId,
             @PathVariable String id,
             @RequestBody ChangeConversationInboxRequest request) {
-        return ApiResponse.success(conversationService.changeConversationInbox(id, request.getInboxId()));
+        return ApiResponse.success(conversationService.changeConversationInbox(tenantId, id, request.getInboxId()));
     }
 
     @GetMapping("/mentions")

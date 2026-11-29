@@ -3,6 +3,7 @@ package iuh.fit.conversationservice.listener;
 import iuh.fit.conversationservice.config.RabbitMQConfig;
 import iuh.fit.conversationservice.dto.event.EmailSendFailedEvent;
 import iuh.fit.conversationservice.outbound.model.OutboundCampaign;
+import iuh.fit.conversationservice.outbound.model.RecipientFailureReason;
 import iuh.fit.conversationservice.outbound.repository.OutboundCampaignRecipientRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,7 +26,8 @@ public class EmailSendFailedListener {
         }
         OutboundCampaign.campaignIdFromSender(event.getSenderId()).ifPresent(campaignId -> {
             int updated = recipientRepository.markFailedByConversation(
-                    event.getConversationId(), campaignId, errorOf(event.getReason()));
+                    event.getConversationId(), campaignId, errorOf(event.getReason()),
+                    RecipientFailureReason.DELIVERY_FAILED);
             log.warn("[EMAIL_FAILED] Campaign email failed campaignId={} conversationId={} updated={} reason={}",
                     campaignId, event.getConversationId(), updated, event.getReason());
         });

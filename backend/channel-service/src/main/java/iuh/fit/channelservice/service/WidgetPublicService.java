@@ -1,6 +1,9 @@
 package iuh.fit.channelservice.service;
 
+import iuh.fit.channelservice.client.InboxAvailabilityClient;
+import iuh.fit.channelservice.dto.response.WidgetAvailability;
 import iuh.fit.channelservice.util.FinTicketIngressProof;
+import iuh.fit.channelservice.util.GuestContactInfo;
 import iuh.fit.channelservice.util.WidgetOriginPolicy;
 import iuh.fit.channelservice.util.WidgetVisitorToken;
 import iuh.fit.channelservice.util.WidgetVisitorToken.IssuedSession;
@@ -52,6 +55,7 @@ public class WidgetPublicService {
         private final KnowledgeClient knowledgeClient;
         private final TenantStatusGuard tenantStatusGuard;
         private final WidgetOrderIdentity identities;
+        private final InboxAvailabilityClient inboxAvailabilityClient;
 
         public WidgetOrderIdentity.Access access(String channel, String origin, String guest, String token,
                         UUID session) {
@@ -76,6 +80,15 @@ public class WidgetPublicService {
 
         public void setWidgetVisitorTokenSecret(String widgetVisitorTokenSecret) {
                 this.widgetVisitorTokenSecret = widgetVisitorTokenSecret;
+        }
+
+        public WidgetAvailability availability(String tenantId, String channelId) {
+                try {
+                        return inboxAvailabilityClient.getChannelAvailability(channelId, tenantId);
+                } catch (Exception e) {
+                        log.warn("Không lấy được giờ làm việc cho widget channelId={}: {}", channelId, e.getMessage());
+                        return null;
+                }
         }
 
         public IssuedSession createVisitorSession(String channelId) {
@@ -144,6 +157,9 @@ public class WidgetPublicService {
                                 .name(guestName)
                                 .channelType(channel.getChannelType().name())
                                 .build();
+                GuestContactInfo contactInfo = GuestContactInfo.parse(request.getGuestEmail());
+                contactReq.setEmail(contactInfo.email());
+                contactReq.setPhone(contactInfo.phone());
                 String contactId = contactClient.getOrCreateGuestContact(contactReq);
 
                 String conversationId = conversationClient.getOrCreateActiveConversation(

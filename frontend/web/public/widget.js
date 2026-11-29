@@ -152,6 +152,7 @@
     if (typeof session !== 'string' || !session) throw new Error('Invalid widget session response');
     sessionStorage.setItem(revokeKey, session);
     activeSession = session;
+    document.getElementById('nh-prechat-form')?.style.setProperty('display', 'none');
     epoch++;
     refreshHistory?.();
   }
@@ -566,16 +567,26 @@
       const showAttribution = config.showAttribution !== false;
 
       const initialChar = (title || 'W').charAt(0).toUpperCase();
+      const availability = channelData.availability || null;
+      const preChatMode = ['OFF', 'OPTIONAL', 'REQUIRED'].includes(config.preChatForm) ? config.preChatForm : 'OPTIONAL';
 
       ensureVisitorSession().finally(() => {
-        renderWidget(primaryColor, title, welcomeMsg, logoUrl, initialChar, showAttribution);
+        renderWidget(primaryColor, title, welcomeMsg, logoUrl, initialChar, availability, preChatMode, showAttribution);
       });
     })
     .catch((err) => {
       console.error('NexusHub Widget Error:', err.message);
     });
 
-  function renderWidget(primaryColor, title, welcomeMsg, logoUrl, initialChar, showAttribution) {
+  function isValidEmail(value) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((value || '').trim());
+  }
+
+  function renderWidget(primaryColor, title, welcomeMsg, logoUrl, initialChar, availability, preChatMode, showAttribution) {
+    const preChatRequired = preChatMode === 'REQUIRED';
+    const showPreChat = preChatMode !== 'OFF' && !activeSession && (preChatRequired
+      ? !(guestName && isValidEmail(guestEmail))
+      : (!guestName && localStorage.getItem('nexushub_widget_dismiss_prechat') !== 'true'));
     const widgetContainer = document.createElement('div');
     widgetContainer.id = 'nexushub-widget-root';
     widgetContainer.innerHTML = `
@@ -723,6 +734,22 @@
           .nh-prechat-input::placeholder {
             color: #64748b;
           }
+          .nh-prechat-error {
+            display: none;
+            margin-top: 8px;
+            color: #f87171;
+            font-size: 11px;
+          }
+          .nh-away-banner {
+            display: none;
+            padding: 10px 16px;
+            background: #422006;
+            border-bottom: 1px solid #854d0e;
+            color: #fde68a;
+            font-size: 12px;
+            line-height: 1.4;
+            white-space: pre-line;
+          }
           .nh-send-btn {
             background: ${primaryColor}; border: none; color: #fff; padding: 8px 14px;
             border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 13px;
@@ -758,16 +785,18 @@
             </div>
             <button id="nh-close-btn" style="background:none;border:none;color:#ffffff;cursor:pointer;font-size:16px;">✕</button>
           </div>
-          ${(!guestName && localStorage.getItem('nexushub_widget_dismiss_prechat') !== 'true') ? `
+          <div id="nh-away-banner" class="nh-away-banner"></div>
+          ${showPreChat ? `
           <div id="nh-prechat-form" class="nh-prechat-card">
             <div class="nh-prechat-title" style="display:flex;justify-content:space-between;align-items:center;">
-              <span>Giới thiệu thông tin để nhận hỗ trợ tốt hơn:</span>
-              <button id="nh-dismiss-prechat-btn" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:14px;padding:0 2px;line-height:1;" title="Đóng form">✕</button>
+              <span>${preChatRequired ? 'Vui lòng cho chúng tôi biết tên và email để bắt đầu:' : 'Giới thiệu thông tin để nhận hỗ trợ tốt hơn:'}</span>
+              ${preChatRequired ? '' : `<button id="nh-dismiss-prechat-btn" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:14px;padding:0 2px;line-height:1;" title="Đóng form">✕</button>`}
             </div>
             <div class="nh-prechat-input-group">
               <input id="nh-input-name" class="nh-prechat-input" placeholder="Họ và tên của bạn" />
-              <input id="nh-input-email" class="nh-prechat-input" placeholder="Email hoặc Số điện thoại" />
+              <input id="nh-input-email" class="nh-prechat-input" ${preChatRequired ? 'type="email" placeholder="Email của bạn"' : 'placeholder="Email hoặc Số điện thoại"'} />
             </div>
+            <div id="nh-prechat-error" class="nh-prechat-error"></div>
           </div>
           ` : ''}
           <div class="nh-messages" id="nh-msg-list">
@@ -802,6 +831,16 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
     const cancelReplyBtn = document.getElementById('nh-cancel-reply-btn');
     const attachBtn = document.getElementById('nh-attach-btn');
     const fileInput = document.getElementById('nh-file-input');
+
+    const awayBanner = document.getElementById('nh-away-banner');
+    if (awayBanner && availability && availability.outsideOfficeHours && availability.message) {
+      awayBanner.textContent = availability.message;
+      awayBanner.style.display = 'block';
+    }
+    const prefillName = document.getElementById('nh-input-name');
+    if (prefillName && guestName) prefillName.value = guestName;
+    const prefillEmail = document.getElementById('nh-input-email');
+    if (prefillEmail && guestEmail) prefillEmail.value = guestEmail;
 
     if (dismissPrechatBtn) {
       dismissPrechatBtn.onclick = () => {
@@ -979,6 +1018,23 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
       const inputField = document.getElementById('nh-input-field');
       const text = inputField.value.trim();
       if (!text && selectedFilesToUpload.length === 0) return;
+
+      const preChatForm = document.getElementById('nh-prechat-form');
+      if (preChatRequired && !activeSession && preChatForm && preChatForm.style.display !== 'none') {
+        const nameVal = (document.getElementById('nh-input-name')?.value || '').trim();
+        const emailVal = (document.getElementById('nh-input-email')?.value || '').trim();
+        const errorBox = document.getElementById('nh-prechat-error');
+        const problem = !nameVal ? 'Vui lòng nhập tên của bạn.'
+          : !isValidEmail(emailVal) ? 'Vui lòng nhập email hợp lệ.' : '';
+        if (problem) {
+          if (errorBox) {
+            errorBox.textContent = problem;
+            errorBox.style.display = 'block';
+          }
+          return;
+        }
+        if (errorBox) errorBox.style.display = 'none';
+      }
 
       // 1. Upload trực tiếp tất cả file đã chọn lên AWS S3 qua Presigned URL khi bấm Gửi
       let uploadedAttachments = [];

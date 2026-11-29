@@ -29,6 +29,8 @@ export interface TeamInboxDetail {
   startTime?: string | null;
   endTime?: string | null;
   timezone?: string | null;
+  awayMessageEnabled?: boolean;
+  outOfOfficeMessage?: string | null;
   members?: TeamInboxMemberResponse[];
 }
 
@@ -635,16 +637,11 @@ export class ConversationService {
     conversationId: string,
     inboxId: string
   ): Promise<ConversationDetailItem | null> {
-    try {
-      const res = await apiClient.put<ApiResponse<ConversationDetailItem>>(
-        `/conversations/${conversationId}/inbox`,
-        { inboxId } satisfies ChangeConversationInboxRequest
-      );
-      return res.data?.data || null;
-    } catch (err) {
-      console.error("Lỗi đổi team inbox của cuộc hội thoại:", err);
-      return null;
-    }
+    const res = await apiClient.put<ApiResponse<ConversationDetailItem>>(
+      `/conversations/${conversationId}/inbox`,
+      { inboxId } satisfies ChangeConversationInboxRequest
+    );
+    return res.data?.data || null;
   }
 
   async getMentionedConversationsPaged(
