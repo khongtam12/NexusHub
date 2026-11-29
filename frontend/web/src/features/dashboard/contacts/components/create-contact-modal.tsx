@@ -6,6 +6,7 @@ import type { Rule } from "antd/es/form";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { contactService, type CreateContactRequest } from "@/services/contact.service";
+import { useWorkspaceSettings } from "@/hooks/use-workspace-settings";
 import { ContactCompanyPicker } from "./contact-company-picker";
 
 interface CreateContactModalProps {
@@ -22,6 +23,7 @@ interface FormValues {
 const PHONE_PATTERN = /^[0-9+][0-9\s-]{6,19}$/;
 
 export function CreateContactModal({ onClose, onCreated }: CreateContactModalProps) {
+  const { enableCompanies } = useWorkspaceSettings();
   const [form] = Form.useForm<FormValues>();
   const [company, setCompany] = useState<{ id: string; name: string } | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -44,7 +46,7 @@ export function CreateContactModal({ onClose, onCreated }: CreateContactModalPro
       name: values.name?.trim() || undefined,
       email: values.email?.trim() || undefined,
       phone: values.phone?.trim() || undefined,
-      companyId: company?.id,
+      companyId: enableCompanies ? company?.id : undefined,
     };
     try {
       setIsSubmitting(true);
@@ -104,12 +106,14 @@ export function CreateContactModal({ onClose, onCreated }: CreateContactModalPro
         >
           <Input placeholder="+84901234567" />
         </Form.Item>
-        <Form.Item label="Company (optional)">
-          <ContactCompanyPicker
-            value={company}
-            onChange={(id, name) => setCompany(id ? { id, name: name ?? "" } : null)}
-          />
-        </Form.Item>
+        {enableCompanies && (
+          <Form.Item label="Company (optional)">
+            <ContactCompanyPicker
+              value={company}
+              onChange={(id, name) => setCompany(id ? { id, name: name ?? "" } : null)}
+            />
+          </Form.Item>
+        )}
         <p className="text-xs text-slate-500">Enter at least an email or phone number.</p>
       </Form>
     </Modal>

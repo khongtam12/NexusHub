@@ -13,13 +13,13 @@ import {
 } from "lucide-react";
 
 import { toast } from "@/components/ui/toast";
-import type { ChannelResponse } from "@/services/channel.service";
+import type { FinAiDeploymentChannel } from "@/services/fin-ai-deployment.service";
 import { finAiHandoffService } from "@/services/fin-ai-handoff.service";
 import { conversationService } from "@/services/conversation.service";
 
 interface HandoffViewProps {
   workspaceId?: string | null;
-  channels: ChannelResponse[];
+  channels: FinAiDeploymentChannel[];
 }
 
 const AUTOMATIC_HANDOFF_CASES = [
@@ -53,10 +53,8 @@ function formatChannelType(type: string): string {
   return CHANNEL_TYPE_LABELS[type] ?? type.replaceAll("_", " ");
 }
 
-function targetInbox(channel: ChannelResponse): string | null {
-  const value = (channel.config as Record<string, unknown> | undefined)
-    ?.targetInboxId;
-  return typeof value === "string" && value.trim() ? value.trim() : null;
+function targetInbox(channel: FinAiDeploymentChannel): string | null {
+  return channel.targetInboxId;
 }
 
 export function HandoffView({ workspaceId, channels }: HandoffViewProps) {

@@ -1,5 +1,6 @@
 package iuh.fit.channelservice.controller;
 
+import iuh.fit.channelservice.client.WorkspaceClient;
 import iuh.fit.channelservice.dto.request.WidgetMessageRequest;
 import iuh.fit.channelservice.dto.response.ChannelResponse;
 import iuh.fit.channelservice.dto.response.ChannelStatusResponse;
@@ -10,27 +11,45 @@ import iuh.fit.channelservice.service.ChannelService;
 import iuh.fit.channelservice.service.TenantStatusGuard;
 import iuh.fit.channelservice.service.WidgetPublicService;
 import iuh.fit.channelservice.util.WidgetOriginPolicy;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping("/api/v1/public/widget")
-@RequiredArgsConstructor
 @Slf4j
 public class WidgetPublicController {
 
     private final ChannelService channelService;
     private final WidgetPublicService widgetPublicService;
     private final TenantStatusGuard tenantStatusGuard;
+    private final WorkspaceClient workspaceClient;
+
+    public WidgetPublicController(ChannelService channelService,
+            WidgetPublicService widgetPublicService,
+            TenantStatusGuard tenantStatusGuard) {
+        this(channelService, widgetPublicService, tenantStatusGuard, null);
+    }
+
+    @Autowired
+    public WidgetPublicController(ChannelService channelService,
+            WidgetPublicService widgetPublicService,
+            TenantStatusGuard tenantStatusGuard,
+            WorkspaceClient workspaceClient) {
+        this.channelService = channelService;
+        this.widgetPublicService = widgetPublicService;
+        this.tenantStatusGuard = tenantStatusGuard;
+        this.workspaceClient = workspaceClient;
+    }
 
     private static final String ORIGIN_HEADER = "Origin";
     private static final String ORIGIN_DENIED = "Widget không được phép chạy trên tên miền này";
@@ -55,6 +74,21 @@ public class WidgetPublicController {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
         }
         channel.setAvailability(widgetPublicService.availability(channel.getTenantId(), channel.getId()));
+        boolean showAttribution = true;
+        try {
+            Map<String, Object> wsSettings = workspaceClient.getWorkspaceSettings(channel.getTenantId());
+            if (wsSettings != null && wsSettings.get("showAttribution") instanceof Boolean flag) {
+                showAttribution = flag;
+            }
+        } catch (Exception e) {
+            log.debug("Could not load showAttribution for tenant {}: {}", channel.getTenantId(), e.getMessage());
+        }
+        Map<String, Object> configWithFlags = new HashMap<>();
+        if (channel.getConfig() != null) {
+            configWithFlags.putAll(channel.getConfig());
+        }
+        configWithFlags.put("showAttribution", showAttribution);
+        channel.setConfig(configWithFlags);
         return ResponseEntity.ok(channel);
     }
 

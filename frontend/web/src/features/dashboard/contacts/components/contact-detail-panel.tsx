@@ -12,6 +12,7 @@ import {
 } from "@/services/contact.service";
 import { toast } from "@/components/ui/toast";
 import { Avatar } from "@/components/ui/avatar";
+import { useWorkspaceSettings } from "@/hooks/use-workspace-settings";
 import { ContactStatusBadge } from "./contact-status-badge";
 import { ContactTypeBadge } from "./contact-type-badge";
 import { ContactEditModal } from "./contact-edit-modal";
@@ -30,6 +31,7 @@ interface ContactDetailPanelProps {
 }
 
 export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchContact }: ContactDetailPanelProps) {
+  const { enableCompanies } = useWorkspaceSettings();
   const router = useRouter();
   const searchParams = useSearchParams();
   const conversationId = searchParams.get("conversationId");
@@ -213,16 +215,18 @@ export function ContactDetailPanel({ contactId, onClose, onChanged, onSwitchCont
                 <span className="text-slate-500">Phone</span>
                 <span className="text-slate-200">{contact.phone || "-"}</span>
               </div>
-              <div className="flex items-center justify-between gap-3">
-                <span className="shrink-0 text-slate-500">Company</span>
-                <div className="w-[220px]">
-                  <ContactCompanyPicker
-                    value={contact.companyId ? { id: contact.companyId, name: contact.companyName || "" } : null}
-                    onChange={handleLinkCompany}
-                    disabled={isLinkingCompany}
-                  />
+              {enableCompanies && (
+                <div className="flex items-center justify-between gap-3">
+                  <span className="shrink-0 text-slate-500">Company</span>
+                  <div className="w-[220px]">
+                    <ContactCompanyPicker
+                      value={contact.companyId ? { id: contact.companyId, name: contact.companyName || "" } : null}
+                      onChange={handleLinkCompany}
+                      disabled={isLinkingCompany}
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
               <div className="flex items-center justify-between">
                 <span className="text-slate-500">Last activity</span>
                 <span className="text-slate-200">

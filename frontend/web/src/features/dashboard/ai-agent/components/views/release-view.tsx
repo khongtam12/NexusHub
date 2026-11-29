@@ -6,7 +6,7 @@ import { PauseCircle } from "lucide-react";
 
 import type { AgentTab, ReleaseMode } from "../../types";
 import type { FinAiChannel } from "@/services/fin-ai-deployment.service";
-import type { ChannelResponse } from "@/services/channel.service";
+import type { FinAiDeploymentChannel } from "@/services/fin-ai-deployment.service";
 import { finAiReleaseService, type FinAiReleasePreflight } from "@/services/fin-ai-release.service";
 
 import { ConfirmationModal } from "../shared/confirmation-modal";
@@ -19,10 +19,12 @@ import {
 interface ReleaseViewProps {
   workspaceId?: string | null;
   releaseMode: ReleaseMode;
-  channels: ChannelResponse[];
+  channels: FinAiDeploymentChannel[];
   channelTypeModes: Partial<Record<FinAiChannel, ReleaseMode>>;
   channelModes: Record<string, ReleaseMode>;
   channelsLoadFailed: boolean;
+  channelsLoading: boolean;
+  deploymentLoadFailed: boolean;
   globalEnabled: boolean;
   loading: boolean;
   saving: boolean;
@@ -30,6 +32,7 @@ interface ReleaseViewProps {
   onChangeChannelTypeMode: (channelType: FinAiChannel, mode: ReleaseMode | null) => void;
   onChangeChannelMode: (channelId: string, mode: ReleaseMode | null) => void;
   onOpenGate: (tab: AgentTab) => void;
+  canOpenTab: (tab: AgentTab) => boolean;
 }
 
 export function ReleaseView({
@@ -39,6 +42,8 @@ export function ReleaseView({
   channelTypeModes,
   channelModes,
   channelsLoadFailed,
+  channelsLoading,
+  deploymentLoadFailed,
   globalEnabled,
   loading,
   saving,
@@ -46,8 +51,9 @@ export function ReleaseView({
   onChangeChannelTypeMode,
   onChangeChannelMode,
   onOpenGate,
+  canOpenTab,
 }: ReleaseViewProps) {
-  const disabled = loading || saving || !globalEnabled;
+  const disabled = loading || saving || !globalEnabled || deploymentLoadFailed;
 
   const [isHaltModalOpen, setIsHaltModalOpen] = useState(false);
   const [isLiveGateModalOpen, setIsLiveGateModalOpen] = useState(false);
@@ -201,6 +207,7 @@ export function ReleaseView({
         loading={preflightLoading}
         onRetry={loadPreflight}
         onOpenGate={onOpenGate}
+        canOpenTab={canOpenTab}
       />
 
       {/* 3. Per-channel Settings */}
@@ -210,6 +217,7 @@ export function ReleaseView({
         channelTypeModes={channelTypeModes}
         channelModes={channelModes}
         channelsLoadFailed={channelsLoadFailed}
+        channelsLoading={channelsLoading}
         disabled={disabled}
         customOverrideCount={customOverrideCount}
         onChangeChannelTypeMode={onChangeChannelTypeMode}

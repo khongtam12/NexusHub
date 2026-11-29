@@ -1,7 +1,5 @@
 """Owner/Admin API for tenant and channel runtime controls."""
 
-from uuid import UUID
-
 from fastapi import APIRouter, Header, HTTPException
 
 from app.api.dependencies import require_tenant_id
@@ -9,8 +7,9 @@ from app.application import deployment_control
 from app.application import release_preflight
 from app.config.settings import settings
 from app.domain.deployment import DeploymentSettings
-from app.application.ports.channel_directory import ChannelDirectoryUnavailableError
+from app.application.ports.channel_directory import ChannelDirectoryUnavailableError, get_channel_directory
 from app.api.contracts.deployment import DeploymentSettingsResponse, UpdateDeploymentSettingsRequest
+from app.domain.channels import ChannelIdentity
 
 router = APIRouter(prefix="/api/v1/fin-ai/deployment", tags=["fin-ai-deployment"])
 
@@ -35,6 +34,19 @@ async def read_deployment(
     tenant_id = require_tenant_id(x_tenant_id)
     current = await deployment_control.get_settings(tenant_id)
     return DeploymentSettingsResponse(**current.model_dump(), global_enabled=settings.fin_ai_global_enabled)
+
+
+@router.get("/channels", response_model=list[ChannelIdentity])
+async def read_deployment_channels(
+    x_tenant_id: str | None = Header(default=None, alias="X-Tenant-Id"),
+    x_user_role: str | None = Header(default=None, alias="X-User-Role"),
+) -> list[ChannelIdentity]:
+    _require_editor(x_user_role)
+    tenant_id = require_tenant_id(x_tenant_id)
+    try:
+        return await get_channel_directory().list_channels(tenant_id)
+    except ChannelDirectoryUnavailableError as exc:
+        raise HTTPException(status_code=503, detail={"code": "CHANNEL_DIRECTORY_UNAVAILABLE"}) from exc
 
 
 @router.put("", response_model=DeploymentSettingsResponse)

@@ -13,9 +13,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.GetMapping;
 
 import java.util.List;
+import java.util.Map;
 
 @FeignClient(name = "workspace-service", url = "${workspace.service.base-url:http://localhost:8082}")
 public interface WorkspaceClient {
+
+    @GetMapping("/api/v1/tenant/{tenantId}/settings")
+    Map<String, Object> getWorkspaceSettings(@PathVariable("tenantId") String tenantId);
 
     @PostMapping("/api/v1/domains/register-verified")
     void registerVerifiedDomain(

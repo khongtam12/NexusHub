@@ -56,4 +56,7 @@ public class TenantMember {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "custom_role_id")
     private TenantCustomRole customRole;
+
+    @Transient
+    private Map<String, Object> effectivePermissions;
 }

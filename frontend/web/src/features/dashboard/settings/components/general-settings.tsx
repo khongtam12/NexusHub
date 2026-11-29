@@ -4,14 +4,14 @@ import React, { useState, useEffect } from "react";
 import { SettingsIcon } from "./ui/settings-icon";
 import { useToast } from "./status-toast";
 import { workspaceService, WorkspaceSettings } from "@/services/workspace.service";
+import { notifyWorkspaceSettingsChanged } from "@/hooks/use-workspace-settings";
 import { ApiError } from "@/services/api";
 import { usePermissions } from "@/hooks/use-permissions";
-import { PERMISSIONS } from "@/constants/permission-keys";
 
 export function GeneralSettings() {
   const { showToast, ToastComponent } = useToast();
-  const { can } = usePermissions();
-  const canDeleteWorkspace = can(PERMISSIONS.settings.deleteWorkspace);
+  const { userRole, isLoading: permissionsLoading } = usePermissions();
+  const canDeleteWorkspace = !permissionsLoading && userRole === "OWNER";
 
   const [activeTenantId, setActiveTenantId] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -90,6 +90,7 @@ export function GeneralSettings() {
     try {
       const updated = await workspaceService.updateSettings(activeTenantId, settings);
       setSettings(updated);
+      notifyWorkspaceSettingsChanged(updated);
       showToast("Workspace settings saved successfully!", "success");
     } catch (err) {
       console.error("Failed to save settings:", err);
@@ -100,7 +101,7 @@ export function GeneralSettings() {
   };
 
   const handleDeleteWorkspace = async () => {
-    if (!activeTenantId || deleteConfirmName !== settings.name) return;
+    if (!canDeleteWorkspace || !activeTenantId || deleteConfirmName !== settings.name) return;
     setIsDeleting(true);
     try {
       await workspaceService.deleteWorkspace(activeTenantId, deleteConfirmName);
@@ -277,56 +278,42 @@ export function GeneralSettings() {
           <div className="lg:col-span-4 space-y-2">
             <h3 className="text-[15px] font-bold text-white tracking-tight">Companies</h3>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Groups all the users from the same company together.
+              Groups all the users from the same company together. Disable for B2C workspaces.
             </p>
           </div>
 
-          <div className="lg:col-span-8 space-y-4">
-            <div className="flex items-center justify-between">
-              <label htmlFor="enable-companies" className="cursor-pointer text-xs font-semibold text-slate-200">
-                Enable company related features
-              </label>
-              <input
-                id="enable-companies"
-                type="checkbox"
-                checked={settings.enableCompanies}
-                onChange={(e) => setSettings({ ...settings, enableCompanies: e.target.checked })}
-                className="h-4 w-4 accent-indigo-500 cursor-pointer focus-visible:ring-2 focus-visible:ring-indigo-500/50"
-              />
-            </div>
-            <div className="flex items-center justify-between">
-              <label htmlFor="prevent-company-updates" className="cursor-pointer text-xs font-semibold text-slate-200">
-                Prevent company attribute updates on Messenger
-              </label>
-              <input
-                id="prevent-company-updates"
-                type="checkbox"
-                checked={settings.preventCompanyUpdates}
-                onChange={(e) => setSettings({ ...settings, preventCompanyUpdates: e.target.checked })}
-                className="h-4 w-4 accent-indigo-500 cursor-pointer focus-visible:ring-2 focus-visible:ring-indigo-500/50"
-              />
-            </div>
+          <div className="lg:col-span-8 flex items-center justify-between">
+            <label htmlFor="enable-companies" className="cursor-pointer text-xs font-semibold text-slate-200">
+              Enable company related features
+            </label>
+            <input
+              id="enable-companies"
+              type="checkbox"
+              checked={settings.enableCompanies}
+              onChange={(e) => setSettings({ ...settings, enableCompanies: e.target.checked })}
+              className="h-4 w-4 accent-orange-500 cursor-pointer focus-visible:ring-2 focus-visible:ring-orange-500/50"
+            />
           </div>
         </div>
 
-        {/* Card 3: Test workspace */}
+        {/* Card 3: Attribution Message */}
         <div className="grid grid-cols-1 gap-6 rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 lg:grid-cols-12">
           <div className="lg:col-span-4 space-y-2">
-            <h3 className="text-[15px] font-bold text-white tracking-tight">Test workspace</h3>
+            <h3 className="text-[15px] font-bold text-white tracking-tight">NexusHub Attribution Message</h3>
             <p className="text-xs text-slate-400 leading-relaxed">
-              Experiment with features and integrations in a risk-free environment.
+              Adds a subtle &ldquo;Powered by NexusHub&rdquo; message at the bottom of the Web Widget and outbound emails.
             </p>
           </div>
           <div className="lg:col-span-8 flex items-center justify-between">
-            <label htmlFor="enable-test-workspace" className="cursor-pointer text-xs font-semibold text-slate-200">
-              Enable test workspace
+            <label htmlFor="show-attribution" className="cursor-pointer text-xs font-semibold text-slate-200">
+              Show NexusHub attribution message
             </label>
             <input
-              id="enable-test-workspace"
+              id="show-attribution"
               type="checkbox"
-              checked={settings.enableTestWorkspace}
-              onChange={(e) => setSettings({ ...settings, enableTestWorkspace: e.target.checked })}
-              className="h-4 w-4 accent-indigo-500 cursor-pointer focus-visible:ring-2 focus-visible:ring-indigo-500/50"
+              checked={settings.showAttribution}
+              onChange={(e) => setSettings({ ...settings, showAttribution: e.target.checked })}
+              className="h-4 w-4 accent-orange-500 cursor-pointer focus-visible:ring-2 focus-visible:ring-orange-500/50"
             />
           </div>
         </div>
@@ -370,72 +357,6 @@ export function GeneralSettings() {
           </div>
         </div>
         )}
-
-        {/* Card 5: Attribution Message */}
-        <div className="grid grid-cols-1 gap-6 rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 lg:grid-cols-12">
-          <div className="lg:col-span-4 space-y-2">
-            <h3 className="text-[15px] font-bold text-white tracking-tight">NexusHub Attribution Message</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Adds a subtle attribution message at the bottom of Messenger and emails.
-            </p>
-          </div>
-          <div className="lg:col-span-8 flex items-center justify-between">
-            <label htmlFor="show-attribution" className="cursor-pointer text-xs font-semibold text-slate-200">
-              Show NexusHub attribution message
-            </label>
-            <input
-              id="show-attribution"
-              type="checkbox"
-              checked={settings.showAttribution}
-              onChange={(e) => setSettings({ ...settings, showAttribution: e.target.checked })}
-              className="h-4 w-4 accent-indigo-500 cursor-pointer focus-visible:ring-2 focus-visible:ring-indigo-500/50"
-            />
-          </div>
-        </div>
-
-        {/* Card 6: Team mentions */}
-        <div className="grid grid-cols-1 gap-6 rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 lg:grid-cols-12">
-          <div className="lg:col-span-4 space-y-2">
-            <h3 className="text-[15px] font-bold text-white tracking-tight">Team mentions</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Control whether teammates can @mention teams in notes.
-            </p>
-          </div>
-          <div className="lg:col-span-8 flex items-center justify-between">
-            <label htmlFor="disable-team-mentions" className="cursor-pointer text-xs font-semibold text-slate-200">
-              Disable team mentions in notes
-            </label>
-            <input
-              id="disable-team-mentions"
-              type="checkbox"
-              checked={settings.disableTeamMentions}
-              onChange={(e) => setSettings({ ...settings, disableTeamMentions: e.target.checked })}
-              className="h-4 w-4 accent-indigo-500 cursor-pointer focus-visible:ring-2 focus-visible:ring-indigo-500/50"
-            />
-          </div>
-        </div>
-
-        {/* Card 7: CSAT score visibility */}
-        <div className="grid grid-cols-1 gap-6 rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 lg:grid-cols-12">
-          <div className="lg:col-span-4 space-y-2">
-            <h3 className="text-[15px] font-bold text-white tracking-tight">CSAT score visibility</h3>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              Control whether agents can see CSAT scores in the conversation inbox.
-            </p>
-          </div>
-          <div className="lg:col-span-8 flex items-center justify-between">
-            <label htmlFor="hide-csat-scores" className="cursor-pointer text-xs font-semibold text-slate-200">
-              Hide CSAT scores from agents
-            </label>
-            <input
-              id="hide-csat-scores"
-              type="checkbox"
-              checked={settings.hideCsatScores}
-              onChange={(e) => setSettings({ ...settings, hideCsatScores: e.target.checked })}
-              className="h-4 w-4 accent-indigo-500 cursor-pointer focus-visible:ring-2 focus-visible:ring-indigo-500/50"
-            />
-          </div>
-        </div>
 
       </div>
 

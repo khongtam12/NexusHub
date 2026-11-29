@@ -11,6 +11,7 @@ interface ReleaseGatesChecklistProps {
   loading: boolean;
   onRetry: () => void;
   onOpenGate: (tab: AgentTab) => void;
+  canOpenTab: (tab: AgentTab) => boolean;
 }
 
 const FRIENDLY_GATE_TITLES: Record<string, string> = {
@@ -37,6 +38,7 @@ export function ReleaseGatesChecklist({
   loading,
   onRetry,
   onOpenGate,
+  canOpenTab,
 }: ReleaseGatesChecklistProps) {
   return (
     <section className="rounded-xl border border-white/[0.07] bg-[#12151C] p-5 sm:p-6 space-y-4">
@@ -77,6 +79,7 @@ export function ReleaseGatesChecklist({
               <button
                 key={gate.code}
                 type="button"
+                disabled={!canOpenTab(gate.actionTab)}
                 onClick={() => onOpenGate(gate.actionTab)}
                 className={`group flex flex-col justify-between min-h-26 rounded-xl border p-3.5 text-left transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DCE6F2] cursor-pointer ${cardTone}`}
               >

@@ -3,6 +3,22 @@ import type { ReleaseMode } from "@/features/dashboard/ai-agent/types";
 
 export type FinAiChannel = "WEB_WIDGET" | "FB_MESSENGER" | "INSTAGRAM" | "TELEGRAM" | "ZALO_BOT" | "EMAIL";
 
+export interface FinAiDeploymentChannel {
+  id: string;
+  channelType: FinAiChannel;
+  displayName: string;
+  isActive: boolean;
+  targetInboxId: string | null;
+}
+
+interface DeploymentChannelDto {
+  id: string;
+  channel_type: FinAiChannel;
+  display_name: string;
+  active: boolean;
+  target_inbox_id: string | null;
+}
+
 export interface FinAiDeploymentSettings {
   tenant_id: string;
   mode: ReleaseMode;
@@ -17,6 +33,17 @@ export interface FinAiDeploymentSettings {
 export const finAiDeploymentService = {
   async get(): Promise<FinAiDeploymentSettings> {
     return (await apiClient.get<FinAiDeploymentSettings>("/fin-ai/deployment")).data;
+  },
+
+  async listChannels(): Promise<FinAiDeploymentChannel[]> {
+    const { data } = await apiClient.get<DeploymentChannelDto[]>("/fin-ai/deployment/channels");
+    return data.map(({ id, channel_type, display_name, active, target_inbox_id }) => ({
+      id,
+      channelType: channel_type,
+      displayName: display_name,
+      isActive: active,
+      targetInboxId: target_inbox_id,
+    }));
   },
 
   async update(

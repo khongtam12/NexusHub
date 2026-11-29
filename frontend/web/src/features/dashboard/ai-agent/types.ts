@@ -19,4 +19,5 @@ export interface ReadinessItem {
   detail: string;
   state: "ready" | "review" | "danger";
   targetTab?: AgentTab;
+  optional?: boolean;
 }

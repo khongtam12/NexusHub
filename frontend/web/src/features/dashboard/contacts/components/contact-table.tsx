@@ -4,6 +4,7 @@ import { Table, Tag, type TableColumnsType } from "antd";
 import type { ContactResponse } from "@/services/contact.service";
 import type { AttributeDefinitionResponse } from "@/services/attribute-definition.service";
 import { Avatar } from "@/components/ui/avatar";
+import { useWorkspaceSettings } from "@/hooks/use-workspace-settings";
 import { ContactStatusBadge } from "./contact-status-badge";
 import { ContactTypeBadge } from "./contact-type-badge";
 
@@ -55,6 +56,7 @@ export function ContactTable({
   visibleKeys,
   attributeColumns,
 }: ContactTableProps) {
+  const { enableCompanies } = useWorkspaceSettings();
   const baseColumns: TableColumnsType<ContactResponse> = [
     {
       title: "Name",
@@ -117,7 +119,9 @@ export function ContactTable({
 
   const columns: TableColumnsType<ContactResponse> = [
     baseColumns[0],
-    ...baseColumns.slice(1).filter((col) => visibleKeys.includes(String(col.key))),
+    ...baseColumns
+      .slice(1)
+      .filter((col) => visibleKeys.includes(String(col.key)) && (enableCompanies || col.key !== "company")),
     ...attributeColumns
       .filter((attr) => visibleKeys.includes(attr.key))
       .map((attr) => ({

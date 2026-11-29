@@ -267,6 +267,28 @@ function processQueue(error: AxiosError | null) {
   failedQueue = [];
 }
 
+function hasStoredSession(): boolean {
+  const storeState = useAuthStore.getState();
+  if (storeState.isAuthenticated || storeState.user) {
+    return true;
+  }
+  try {
+    if (localStorage.getItem("currentUser")) {
+      return true;
+    }
+    const rawAuth = localStorage.getItem("auth-storage");
+    if (rawAuth) {
+      const parsed = JSON.parse(rawAuth) as {
+        state?: { isAuthenticated?: boolean; user?: unknown };
+      };
+      return Boolean(parsed?.state?.isAuthenticated || parsed?.state?.user);
+    }
+  } catch {
+    // Ignore storage read/parse errors
+  }
+  return false;
+}
+
 /**
  * Chuyển hướng về login khi refresh token cũng hết hạn.
  *
@@ -276,6 +298,8 @@ function processQueue(error: AxiosError | null) {
  */
 export function handleUnauthorized(reason: SessionEndReason = "session-ended") {
   if (typeof window === "undefined") return;
+
+  const hadPriorSession = hasStoredSession();
 
   localStorage.removeItem("currentUser");
   localStorage.removeItem("auth-storage");
@@ -295,7 +319,9 @@ export function handleUnauthorized(reason: SessionEndReason = "session-ended") {
 
   if (!isAuthPage && isProtectedRoute) {
     const currentUrl = window.location.pathname + window.location.search;
-    window.location.href = `${loginPath}?redirect=${encodeURIComponent(currentUrl)}&reason=${reason}`;
+    const shouldIncludeReason = reason === "account-suspended" || hadPriorSession;
+    const reasonSuffix = shouldIncludeReason ? `&reason=${reason}` : "";
+    window.location.href = `${loginPath}?redirect=${encodeURIComponent(currentUrl)}${reasonSuffix}`;
   }
 }
 
@@ -311,7 +337,8 @@ apiClient.interceptors.response.use(
     const isAuthEndpoint =
       originalRequest?.url?.includes("/auth/login") ||
       originalRequest?.url?.includes("/auth/google") ||
-      originalRequest?.url?.includes("/auth/refresh");
+      originalRequest?.url?.includes("/auth/refresh") ||
+      originalRequest?.url?.includes("/auth/logout");
 
     if (
       error.response?.status !== 401 ||

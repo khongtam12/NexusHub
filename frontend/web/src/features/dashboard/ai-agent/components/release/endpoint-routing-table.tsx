@@ -16,14 +16,15 @@ import {
 
 import type { ReleaseMode } from "../../types";
 import type { FinAiChannel } from "@/services/fin-ai-deployment.service";
-import type { ChannelResponse } from "@/services/channel.service";
+import type { FinAiDeploymentChannel } from "@/services/fin-ai-deployment.service";
 
 interface EndpointRoutingTableProps {
-  channels: ChannelResponse[];
+  channels: FinAiDeploymentChannel[];
   releaseMode: ReleaseMode;
   channelTypeModes: Partial<Record<FinAiChannel, ReleaseMode>>;
   channelModes: Record<string, ReleaseMode>;
   channelsLoadFailed: boolean;
+  channelsLoading: boolean;
   disabled: boolean;
   customOverrideCount: number;
   onChangeChannelTypeMode: (channelType: FinAiChannel, mode: ReleaseMode | null) => void;
@@ -67,6 +68,7 @@ export function EndpointRoutingTable({
   channelTypeModes,
   channelModes,
   channelsLoadFailed,
+  channelsLoading,
   disabled,
   customOverrideCount,
   onChangeChannelTypeMode,
@@ -178,7 +180,9 @@ export function EndpointRoutingTable({
       )}
 
       {/* Channel List Table */}
-      {channelsLoadFailed ? (
+      {channelsLoading ? (
+        <p className="text-sm text-[#8B93A1]">Loading channels...</p>
+      ) : channelsLoadFailed ? (
         <Alert
           type="warning"
           showIcon
@@ -209,8 +213,10 @@ export function EndpointRoutingTable({
               {filteredChannels.map((channel) => {
                 const Icon = CHANNEL_ICONS[channel.channelType] || <Globe className="h-4 w-4" />;
                 const configuredMode = channelModes[channel.id];
-                const inheritedMode = channelTypeModes[channel.channelType] ?? releaseMode;
-                const effectiveMode = configuredMode ?? inheritedMode;
+                const inheritedMode =
+                  channelTypeModes[channel.channelType as FinAiChannel] ?? releaseMode;
+                const effectiveMode: ReleaseMode =
+                  releaseMode === "OFF" ? "OFF" : (configuredMode ?? inheritedMode);
 
                 return (
                   <tr

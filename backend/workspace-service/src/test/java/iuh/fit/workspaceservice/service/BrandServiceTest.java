@@ -26,6 +26,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -55,12 +56,18 @@ class BrandServiceTest {
     @Mock
     private ObjectProvider<PlanEntitlementGuard> planEntitlementGuardProvider;
 
-    @InjectMocks
     private BrandService brandService;
 
     @BeforeEach
     void setUp() {
-        when(membershipClient.getMemberRole(TENANT_ID, USER_ID)).thenReturn(new MemberRoleResponse("ADMIN"));
+        brandService = new BrandService(
+                brandRepository,
+                tenantRepository,
+                new WorkspaceAccessGuard(membershipClient),
+                planEntitlementGuardProvider);
+        when(membershipClient.getMemberRole(TENANT_ID, USER_ID)).thenReturn(new MemberRoleResponse(
+                "ADMIN",
+                Map.of("settings", Map.of("access", "SOME", "granted", List.of("settings:general")))));
         when(tenantRepository.findById(TENANT_ID)).thenReturn(Optional.of(Tenant.builder().id(TENANT_ID).build()));
         when(brandRepository.saveAndFlush(any(Brand.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(planEntitlementGuardProvider.getIfAvailable()).thenReturn(planEntitlementGuard);
@@ -72,8 +79,8 @@ class BrandServiceTest {
 
     private void assertStatus(Runnable action, HttpStatus status) {
         assertThatThrownBy(action::run)
-                .isInstanceOfSatisfying(ResponseStatusException.class, exception ->
-                        assertThat(exception.getStatusCode()).isEqualTo(status));
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        exception -> assertThat(exception.getStatusCode()).isEqualTo(status));
     }
 
     @Test
@@ -90,7 +97,7 @@ class BrandServiceTest {
     void rejectsBrandWhenPlanQuotaIsFull() {
         when(brandRepository.countByTenant_IdAndArchivedAtIsNull(TENANT_ID)).thenReturn(1L);
         org.mockito.Mockito.doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        "PLAN_UPGRADE_REQUIRED"))
+                "PLAN_UPGRADE_REQUIRED"))
                 .when(planEntitlementGuard).requireQuotaCapacity(TENANT_ID, "MAX_BRANDS", 1L);
 
         assertStatus(() -> brandService.createBrand(TENANT_ID, USER_ID,

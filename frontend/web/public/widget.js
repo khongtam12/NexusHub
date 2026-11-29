@@ -564,13 +564,14 @@
       const title = config.title || 'Hỗ Trợ Khách Hàng';
       const welcomeMsg = config.welcomeMessage || 'Xin chào! Chúng tôi có thể giúp gì cho bạn?';
       const logoUrl = config.logoUrl || '';
+      const showAttribution = config.showAttribution !== false;
 
       const initialChar = (title || 'W').charAt(0).toUpperCase();
       const availability = channelData.availability || null;
       const preChatMode = ['OFF', 'OPTIONAL', 'REQUIRED'].includes(config.preChatForm) ? config.preChatForm : 'OPTIONAL';
 
       ensureVisitorSession().finally(() => {
-        renderWidget(primaryColor, title, welcomeMsg, logoUrl, initialChar, availability, preChatMode);
+        renderWidget(primaryColor, title, welcomeMsg, logoUrl, initialChar, availability, preChatMode, showAttribution);
       });
     })
     .catch((err) => {
@@ -581,7 +582,7 @@
     return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((value || '').trim());
   }
 
-  function renderWidget(primaryColor, title, welcomeMsg, logoUrl, initialChar, availability, preChatMode) {
+  function renderWidget(primaryColor, title, welcomeMsg, logoUrl, initialChar, availability, preChatMode, showAttribution) {
     const preChatRequired = preChatMode === 'REQUIRED';
     const showPreChat = preChatMode !== 'OFF' && !activeSession && (preChatRequired
       ? !(guestName && isValidEmail(guestEmail))
@@ -811,6 +812,7 @@
   <input type="text" class="nh-input" id="nh-input-field" placeholder="Nhập tin nhắn..." />
   <button class="nh-send-btn" id="nh-send-btn">Gửi</button>
 </div>
+${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11px;color:#64748b;background:#0f172a;border-top:1px solid rgba(255,255,255,0.06);">Powered by <strong style="color:#94a3b8;font-weight:600;">NexusHub</strong></div>` : ''}
 
         </div>
       `;
