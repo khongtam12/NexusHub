@@ -32,7 +32,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.net.URI;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
@@ -57,6 +56,7 @@ public class KnowledgeSourceService {
     private final SourceSyncRunner syncRunner;
     private final KnowledgeMapper mapper;
     private final StorageObjectMetadataService storageMetadataService;
+    private final KnowledgePdfStorage pdfStorage;
     private final PlanEntitlementGuard planEntitlementGuard;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -65,7 +65,8 @@ public class KnowledgeSourceService {
             KnowledgeContentService contentService,
             StorageServiceClient storageServiceClient, SourceSyncRunService runService,
             SourceSyncRunRepository runRepository, SourceSyncRunner syncRunner, KnowledgeMapper mapper,
-            StorageObjectMetadataService storageMetadataService, PlanEntitlementGuard planEntitlementGuard) {
+            StorageObjectMetadataService storageMetadataService, PlanEntitlementGuard planEntitlementGuard,
+            KnowledgePdfStorage pdfStorage) {
         this.sourceRepository = sourceRepository;
         this.contentRepository = contentRepository;
         this.folderRepository = folderRepository;
@@ -76,6 +77,7 @@ public class KnowledgeSourceService {
         this.syncRunner = syncRunner;
         this.mapper = mapper;
         this.storageMetadataService = storageMetadataService;
+        this.pdfStorage = pdfStorage;
         this.planEntitlementGuard = planEntitlementGuard;
     }
 
@@ -84,7 +86,7 @@ public class KnowledgeSourceService {
         String displayName = requireSourceName(request.getName());
         String normalizedName = KnowledgeSource.normalizeName(displayName);
         rejectDuplicateName(tenantId, request.getConnectorKind(), normalizedName, null, displayName);
-        long sourceSizeBytes = resolveSourceSizeBytes(request.getConnectorKind(), request.getConfig());
+        long sourceSizeBytes = resolveSourceSizeBytes(tenantId, request.getConnectorKind(), request.getConfig());
         if (request.getConnectorKind() == ConnectorKind.PDF_UPLOAD) {
             reconcileLegacyPdfSizes(tenantId);
         }
@@ -195,7 +197,7 @@ public class KnowledgeSourceService {
             if (source.getConnectorKind() == ConnectorKind.PDF_UPLOAD) {
                 reconcileLegacyPdfSizes(tenantId);
             }
-            long replacementSize = resolveSourceSizeBytes(source.getConnectorKind(), request.getConfig());
+            long replacementSize = resolveSourceSizeBytes(tenantId, source.getConnectorKind(), request.getConfig());
             requireStorageCapacity(tenantId, source.getSourceSizeBytes(), replacementSize);
             source.setConfig(request.getConfig());
             source.setSourceSizeBytes(replacementSize);
@@ -284,7 +286,7 @@ public class KnowledgeSourceService {
                 "A source named \"" + displayName + "\" already exists for this source type");
     }
 
-    private long resolveSourceSizeBytes(ConnectorKind connectorKind, String config) {
+    private long resolveSourceSizeBytes(String tenantId, ConnectorKind connectorKind, String config) {
         if (connectorKind != ConnectorKind.PDF_UPLOAD) {
             return 0L;
         }
@@ -296,24 +298,14 @@ public class KnowledgeSourceService {
                     "Invalid PDF source config JSON", exception);
         }
 
-        String rawStorageKey = node.path("storageKey").asText(null);
-        String fileUrl = node.path("fileUrl").asText(null);
         long fallbackSizeBytes = Math.max(
                 node.path("sizeBytes").asLong(0L),
                 node.path("fileSize").asLong(0L));
 
-        String derivedKey = (fileUrl != null && !fileUrl.isBlank()) ? deriveS3KeyFromUrl(fileUrl) : null;
-        String primaryKey = (rawStorageKey != null && !rawStorageKey.isBlank() && !rawStorageKey.startsWith("upload-"))
-                ? rawStorageKey
-                : derivedKey;
-
-        if (primaryKey == null || primaryKey.isBlank()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "PDF source config requires storageKey or fileUrl");
-        }
+        String primaryKey = pdfStorage.requireOwnedKey(tenantId, config);
 
         try {
-            long sizeBytes = fetchMetadataSizeWithFallbackKey(primaryKey, derivedKey);
+            long sizeBytes = storageMetadataService.requireMetadata(primaryKey).sizeBytes();
             if (sizeBytes < 0) {
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                         "STORAGE_METADATA_INVALID: object size cannot be negative");
@@ -334,17 +326,6 @@ public class KnowledgeSourceService {
             }
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "STORAGE_METADATA_UNAVAILABLE: Could not verify uploaded PDF size", exception);
-        }
-    }
-
-    private long fetchMetadataSizeWithFallbackKey(String primaryKey, String derivedKey) {
-        try {
-            return storageMetadataService.requireMetadata(primaryKey).sizeBytes();
-        } catch (Exception primaryError) {
-            if (derivedKey != null && !derivedKey.isBlank() && !derivedKey.equals(primaryKey)) {
-                return storageMetadataService.requireMetadata(derivedKey).sizeBytes();
-            }
-            throw primaryError;
         }
     }
 
@@ -373,7 +354,7 @@ public class KnowledgeSourceService {
         List<KnowledgeSource> updated = new java.util.ArrayList<>();
         for (KnowledgeSource existing : unresolved) {
             try {
-                long resolvedBytes = resolveSourceSizeBytes(existing.getConnectorKind(), existing.getConfig());
+                long resolvedBytes = resolveSourceSizeBytes(tenantId, existing.getConnectorKind(), existing.getConfig());
                 if (resolvedBytes > 0) {
                     existing.setSourceSizeBytes(resolvedBytes);
                     updated.add(existing);
@@ -399,7 +380,7 @@ public class KnowledgeSourceService {
         boolean changed = false;
         for (KnowledgeSource source : pdfSources) {
             try {
-                long actualBytes = resolveSourceSizeBytes(source.getConnectorKind(), source.getConfig());
+                long actualBytes = resolveSourceSizeBytes(tenantId, source.getConnectorKind(), source.getConfig());
                 if (actualBytes > 0 && actualBytes != source.getSourceSizeBytes()) {
                     source.setSourceSizeBytes(actualBytes);
                     changed = true;
@@ -496,19 +477,10 @@ public class KnowledgeSourceService {
 
     private void deleteSourceFileIfPresent(KnowledgeSource source) {
         try {
-            JsonNode node = objectMapper.readTree(source.getConfig());
-            String fileUrl = node.path("fileUrl").asText(null);
-            if (fileUrl != null && !fileUrl.isBlank()) {
-                storageServiceClient.deleteFile(deriveS3KeyFromUrl(fileUrl));
-            }
+            storageServiceClient.deleteFile(pdfStorage.requireOwnedKey(source.getTenantId(), source.getConfig()));
         } catch (Exception e) {
             log.warn("Không xoá được file S3 cho source {}: {}", source.getId(), e.getMessage());
         }
-    }
-
-    private String deriveS3KeyFromUrl(String fileUrl) {
-        String path = URI.create(fileUrl).getPath();
-        return path.startsWith("/") ? path.substring(1) : path;
     }
 
     public SyncStartedResponse startSync(String tenantId, String id, String userId) {

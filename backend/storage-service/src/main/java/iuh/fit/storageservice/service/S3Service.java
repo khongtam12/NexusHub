@@ -48,8 +48,8 @@ private  String bucketName ;
 
 
     }
-    public Map<String, String> createClientUpload(String folder, String fileName, String contentType) {
-        String key = ClientUploadKey.build(folder, fileName);
+    public Map<String, String> createClientUpload(String folder, String fileName, String contentType, String tenantId) {
+        String key = ClientUploadKey.forClient(folder, fileName, tenantId);
         return Map.of(
                 "uploadUrl", generatePresignedUrl(key, contentType),
                 "fileUrl", getFileUrl(key),
@@ -146,6 +146,25 @@ private  String bucketName ;
                 .build();
 
         return s3Client.getObjectAsBytes(request).asByteArray();
+    }
+
+    public byte[] downloadKnowledgePdf(String key) throws java.io.IOException {
+        final int limit = 100 * 1024 * 1024;
+        var request = GetObjectRequest.builder().bucket(bucketName).key(key).build();
+        try (var stream = s3Client.getObject(request)) {
+            Long length = stream.response().contentLength();
+            if (length == null || length < 0 || length > limit) {
+                stream.abort();
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.PAYLOAD_TOO_LARGE, "PDF exceeds the download size limit");
+            }
+            byte[] bytes = stream.readNBytes(length.intValue());
+            if (bytes.length != length || stream.read() != -1) {
+                stream.abort();
+                throw new java.io.IOException("Unexpected PDF download length");
+            }
+            return bytes;
+        }
     }
 
 }

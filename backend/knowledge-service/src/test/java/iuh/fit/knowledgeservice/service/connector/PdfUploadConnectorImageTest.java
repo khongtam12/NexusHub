@@ -5,7 +5,7 @@ import iuh.fit.knowledgeservice.model.KnowledgeSource;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import iuh.fit.knowledgeservice.service.SourceContentUpserter;
 import iuh.fit.knowledgeservice.service.SourceSyncRunService;
-import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
+import iuh.fit.knowledgeservice.service.KnowledgePdfStorage;
 import iuh.fit.knowledgeservice.service.media.MediaLimits;
 import iuh.fit.knowledgeservice.service.media.MediaMirrorService;
 import iuh.fit.knowledgeservice.service.media.MirroredMedia;
@@ -44,13 +44,13 @@ class PdfUploadConnectorImageTest {
     @Mock
     private KnowledgeSourceRepository sourceRepository;
     @Mock
-    private SafeHttpFetcher fetcher;
+    private KnowledgePdfStorage pdfStorage;
     @Mock
     private MediaMirrorService mediaMirrorService;
 
     private PdfUploadConnector connector() {
         MediaLimits limits = new MediaLimits(5L * 1024 * 1024, 30, 100, List.of("image/png"));
-        return new PdfUploadConnector(upserter, sourceRepository, fetcher, mediaMirrorService, limits);
+        return new PdfUploadConnector(upserter, sourceRepository, pdfStorage, mediaMirrorService, limits);
     }
 
     private static KnowledgeSource source() {
@@ -96,7 +96,7 @@ class PdfUploadConnectorImageTest {
     @Test
     void mirroredImage_appendedAtEndWithPageCaption() throws Exception {
         byte[] pdfBytes = onePagePdfWithImage("Page one content", randomImage(200, 200, 1));
-        when(fetcher.fetchBytes("https://s3/original.pdf")).thenReturn(pdfBytes);
+        when(pdfStorage.read(eq("t1"), anyString())).thenReturn(pdfBytes);
         when(mediaMirrorService.mirrorBytes(eq("t1"), eq("src-1"), any(), eq("image/png"), eq("pdf-page-1")))
                 .thenReturn(new MirroredMedia("asset-1", "https://s3/mirrored.png"));
         when(upserter.upsertPage(anyString(), anyString(), any(), anyString(), anyString(), anyString(),
@@ -119,7 +119,7 @@ class PdfUploadConnectorImageTest {
     @Test
     void mirrorFails_imageSkipped_bodyUnchanged() throws Exception {
         byte[] pdfBytes = onePagePdfWithImage("Page one content", randomImage(200, 200, 2));
-        when(fetcher.fetchBytes("https://s3/original.pdf")).thenReturn(pdfBytes);
+        when(pdfStorage.read(eq("t1"), anyString())).thenReturn(pdfBytes);
         when(mediaMirrorService.mirrorBytes(eq("t1"), eq("src-1"), any(), eq("image/png"), eq("pdf-page-1")))
                 .thenReturn(null);
         when(upserter.upsertPage(anyString(), anyString(), any(), anyString(), anyString(), anyString(),
@@ -137,7 +137,7 @@ class PdfUploadConnectorImageTest {
     @Test
     void afterMirroring_linksAssetToTheSavedContent() throws Exception {
         byte[] pdfBytes = onePagePdfWithImage("Page one content", randomImage(200, 200, 3));
-        when(fetcher.fetchBytes("https://s3/original.pdf")).thenReturn(pdfBytes);
+        when(pdfStorage.read(eq("t1"), anyString())).thenReturn(pdfBytes);
         when(mediaMirrorService.mirrorBytes(eq("t1"), eq("src-1"), any(), eq("image/png"), eq("pdf-page-1")))
                 .thenReturn(new MirroredMedia("asset-1", "https://s3/mirrored.png"));
         when(upserter.upsertPage(anyString(), anyString(), any(), anyString(), anyString(), anyString(),
@@ -154,7 +154,7 @@ class PdfUploadConnectorImageTest {
     @Test
     void mirrorFails_stillResolvesContentIdButDoesNotLinkAssets() throws Exception {
         byte[] pdfBytes = onePagePdfWithImage("Page one content", randomImage(200, 200, 4));
-        when(fetcher.fetchBytes("https://s3/original.pdf")).thenReturn(pdfBytes);
+        when(pdfStorage.read(eq("t1"), anyString())).thenReturn(pdfBytes);
         when(mediaMirrorService.mirrorBytes(eq("t1"), eq("src-1"), any(), eq("image/png"), eq("pdf-page-1")))
                 .thenReturn(null);
         when(upserter.upsertPage(anyString(), anyString(), any(), anyString(), anyString(), anyString(),

@@ -21,6 +21,11 @@ public interface StorageServiceClient {
     @GetMapping("/api/v1/storage/download")
     byte[] downloadFile(@RequestParam("key") String key);
 
+    @GetMapping("/api/v1/storage/internal/knowledge-pdf")
+    byte[] downloadKnowledgePdf(
+            @RequestHeader("X-Internal-Service-Token") String internalToken,
+            @RequestParam("key") String key);
+
     @GetMapping("/api/v1/storage/internal/metadata")
     StorageObjectMetadataResponse getMetadata(
             @RequestHeader("X-Internal-Service-Token") String internalToken,

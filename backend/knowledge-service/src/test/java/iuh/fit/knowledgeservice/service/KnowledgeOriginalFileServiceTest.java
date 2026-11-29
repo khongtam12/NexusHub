@@ -5,7 +5,6 @@ import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.model.KnowledgeSource;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
-import iuh.fit.knowledgeservice.service.crawl.SafeHttpFetcher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -29,7 +28,7 @@ class KnowledgeOriginalFileServiceTest {
 
     @Mock private KnowledgeContentRepository contentRepository;
     @Mock private KnowledgeSourceRepository sourceRepository;
-    @Mock private SafeHttpFetcher fetcher;
+    @Mock private KnowledgePdfStorage pdfStorage;
 
     private KnowledgeOriginalFileService service;
 
@@ -38,7 +37,7 @@ class KnowledgeOriginalFileServiceTest {
         service = new KnowledgeOriginalFileService(
                 contentRepository,
                 sourceRepository,
-                fetcher);
+                pdfStorage);
     }
 
     @Test
@@ -61,11 +60,7 @@ class KnowledgeOriginalFileServiceTest {
                 .thenReturn(Optional.of(content));
         when(sourceRepository.findByIdAndTenantId("source-1", "tenant-1"))
                 .thenReturn(Optional.of(source));
-        when(fetcher.fetch("https://storage.example/handbook.pdf"))
-                .thenReturn(new SafeHttpFetcher.FetchResult(
-                        pdf,
-                        "application/pdf; charset=binary",
-                        "https://storage.example/handbook.pdf"));
+        when(pdfStorage.read("tenant-1", source.getConfig())).thenReturn(pdf);
 
         OriginalKnowledgeFile result = service.download("tenant-1", "content-1");
 
@@ -110,7 +105,7 @@ class KnowledgeOriginalFileServiceTest {
                 () -> service.download("tenant-1", "content-1"));
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
-        verify(fetcher, never()).fetch("https://example.com");
+        org.mockito.Mockito.verifyNoInteractions(pdfStorage);
     }
 
     @Test
@@ -130,11 +125,8 @@ class KnowledgeOriginalFileServiceTest {
                 .thenReturn(Optional.of(content));
         when(sourceRepository.findByIdAndTenantId("source-1", "tenant-1"))
                 .thenReturn(Optional.of(source));
-        when(fetcher.fetch("https://storage.example/file"))
-                .thenReturn(new SafeHttpFetcher.FetchResult(
-                        "not a pdf".getBytes(StandardCharsets.UTF_8),
-                        "text/html",
-                        "https://storage.example/file"));
+        when(pdfStorage.read("tenant-1", source.getConfig()))
+                .thenThrow(new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE));
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,

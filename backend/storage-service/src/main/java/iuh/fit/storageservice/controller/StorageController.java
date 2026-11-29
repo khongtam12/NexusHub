@@ -47,11 +47,12 @@ public class StorageController {
 
     @GetMapping("/presigned-upload")
     public ResponseEntity<?> getClientPresignedUpload(
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId,
             @RequestParam String folder,
             @RequestParam String fileName,
             @RequestParam String contentType) {
         try {
-            return ResponseEntity.ok(s3Service.createClientUpload(folder, fileName, contentType));
+            return ResponseEntity.ok(s3Service.createClientUpload(folder, fileName, contentType, tenantId));
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
                     "INVALID_UPLOAD_REQUEST: The upload request is invalid", e);
@@ -95,6 +96,26 @@ public class StorageController {
         return MessageDigest.isEqual(
                 internalToken.getBytes(StandardCharsets.UTF_8),
                 suppliedToken.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @GetMapping("/internal/knowledge-pdf")
+    public ResponseEntity<byte[]> getInternalKnowledgePdf(
+            @RequestHeader(value = "X-Internal-Service-Token", required = false) String suppliedToken,
+            @RequestParam String key) {
+        if (!validInternalToken(suppliedToken)) {
+            return ResponseEntity.status(401).build();
+        }
+        if (!key.matches("knowledges/pdf/[A-Za-z0-9_-]{1,64}/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,199}")) {
+            return ResponseEntity.badRequest().build();
+        }
+        try {
+            return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM)
+                    .body(s3Service.downloadKnowledgePdf(key));
+        } catch (S3Exception e) {
+            return ResponseEntity.status(e.statusCode() == 404 ? 404 : 502).build();
+        } catch (java.io.IOException e) {
+            return ResponseEntity.status(502).build();
+        }
     }
 
     @PostMapping(value = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

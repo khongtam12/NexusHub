@@ -99,6 +99,12 @@ class StorageRouteAccessTest {
         assertThat(status).isEqualTo(HttpStatus.UNAUTHORIZED);
     }
 
+    @Test
+    void privatePdfReadIsNotRoutedForWorkspaceUsers() {
+        assertThat(statusOf(HttpMethod.GET, "/api/v1/storage/internal/knowledge-pdf?key=knowledges/pdf/tenant-1/file.pdf"))
+                .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
     private HttpStatus statusOf(HttpMethod method, String path) {
         return HttpStatus.valueOf(webTestClient.method(method)
                 .uri(path)
