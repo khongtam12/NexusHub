@@ -7,6 +7,7 @@ import { Input, Popover } from "antd";
 import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { useHiddenBuiltinSegments } from "@/hooks/use-hidden-builtin-segments";
+import { useWorkspaceSettings } from "@/hooks/use-workspace-settings";
 import { contactService } from "@/services/contact.service";
 import { companyService } from "@/services/company.service";
 import { segmentService, type SegmentResponse } from "@/services/segment.service";
@@ -190,6 +191,7 @@ function QuickPickerContent({
 
 export function ContactsNavSidebar() {
   const activeTenantId = useActiveWorkspace();
+  const { enableCompanies } = useWorkspaceSettings();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const activeBuiltin = searchParams.get("builtin");
@@ -310,28 +312,30 @@ export function ContactsNavSidebar() {
         }
       />
 
-      <NavGroup
-        title="Companies"
-        icon={
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-3.5 w-3.5">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1m-1 4h1m4-4h1m-1 4h1m-5 8v-4h4v4" />
-          </svg>
-        }
-        expanded={companiesExpanded}
-        onToggleExpand={() => setCompaniesExpanded((v) => !v)}
-        rootHref="/dashboard/companies"
-        rows={companyRows}
-        isActive={isActive}
-        onOpenCreatePopover
-        createPopoverContent={
-          <QuickPickerContent
-            builtinFilters={COMPANY_BUILTIN_FILTERS}
-            segments={companySegments}
-            hrefFor={companiesHref}
-            manageHref="/dashboard/contacts/segments?entityType=COMPANY"
-          />
-        }
-      />
+      {enableCompanies && (
+        <NavGroup
+          title="Companies"
+          icon={
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} className="h-3.5 w-3.5">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M3 21h18M5 21V7l7-4 7 4v14M9 9h1m-1 4h1m4-4h1m-1 4h1m-5 8v-4h4v4" />
+            </svg>
+          }
+          expanded={companiesExpanded}
+          onToggleExpand={() => setCompaniesExpanded((v) => !v)}
+          rootHref="/dashboard/companies"
+          rows={companyRows}
+          isActive={isActive}
+          onOpenCreatePopover
+          createPopoverContent={
+            <QuickPickerContent
+              builtinFilters={COMPANY_BUILTIN_FILTERS}
+              segments={companySegments}
+              hrefFor={companiesHref}
+              manageHref="/dashboard/contacts/segments?entityType=COMPANY"
+            />
+          }
+        />
+      )}
 
       <div className="mb-2">
         <Link

@@ -19,6 +19,7 @@ import {
   adminPlanService,
   type AdminPlanResponse,
 } from "@/services/admin-plan.service";
+import { useAdminRole } from "@/hooks/use-admin-role";
 import { ACTION_LABEL, OUTCOME_LABEL } from "./admin-audit-log-page";
 
 const RECENT_LOGS_SIZE = 10;
@@ -29,10 +30,23 @@ interface LoadState<T> {
   error: string | null;
 }
 
-function useAdminLoad<T>(loader: () => Promise<T>, errorMessage: string, refreshKey: number) {
-  const [state, setState] = useState<LoadState<T>>({ data: null, loading: true, error: null });
+function useAdminLoad<T>(
+  loader: () => Promise<T>,
+  errorMessage: string,
+  refreshKey: number,
+  enabled = true,
+) {
+  const [state, setState] = useState<LoadState<T>>({
+    data: null,
+    loading: enabled,
+    error: null,
+  });
 
   useEffect(() => {
+    if (!enabled) {
+      setState({ data: null, loading: false, error: null });
+      return;
+    }
     let cancelled = false;
     loader()
       .then((data) => {
@@ -51,7 +65,7 @@ function useAdminLoad<T>(loader: () => Promise<T>, errorMessage: string, refresh
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshKey]);
+  }, [refreshKey, enabled]);
 
   return [state, setState] as const;
 }
@@ -75,6 +89,7 @@ const OUTCOME_STYLE: Record<
 };
 
 export function AdminHomePage() {
+  const { isSuperAdmin } = useAdminRole();
   const [refreshKey, setRefreshKey] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
@@ -100,6 +115,7 @@ export function AdminHomePage() {
         .then((page) => page.content),
     "Không tải được hoạt động gần đây",
     refreshKey,
+    isSuperAdmin,
   );
 
   const refresh = () => {
@@ -107,12 +123,15 @@ export function AdminHomePage() {
     setUsers((prev) => ({ ...prev, ...loading }));
     setTenants((prev) => ({ ...prev, ...loading }));
     setPlans((prev) => ({ ...prev, ...loading }));
-    setLogs((prev) => ({ ...prev, ...loading }));
+    if (isSuperAdmin) {
+      setLogs((prev) => ({ ...prev, ...loading }));
+    }
     setUpdatedAt(new Date());
     setRefreshKey((key) => key + 1);
   };
 
-  const isAnyLoading = users.loading || tenants.loading || plans.loading || logs.loading;
+  const isAnyLoading =
+    users.loading || tenants.loading || plans.loading || (isSuperAdmin && logs.loading);
 
   const pendingUsers = users.data?.byStatus?.PENDING_VERIFICATION ?? 0;
   const suspendedUsers = users.data?.byStatus?.SUSPENDED ?? 0;
@@ -469,40 +488,42 @@ export function AdminHomePage() {
       </section>
 
       {/* Row 3: Recent Admin Activity */}
-      <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#111318]">
-        <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
-          <div>
-            <h2 className="text-sm font-semibold text-[#F5F6F8] m-0">
-              Hoạt động quản trị gần đây
-            </h2>
-            <p className="mt-0.5 text-[11px] text-[#8B93A1] m-0">
-              {RECENT_LOGS_SIZE} thao tác mới nhất được ghi nhận trên hệ thống
-            </p>
+      {isSuperAdmin && (
+        <section className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#111318]">
+          <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
+            <div>
+              <h2 className="text-sm font-semibold text-[#F5F6F8] m-0">
+                Hoạt động quản trị gần đây
+              </h2>
+              <p className="mt-0.5 text-[11px] text-[#8B93A1] m-0">
+                {RECENT_LOGS_SIZE} thao tác mới nhất được ghi nhận trên hệ thống
+              </p>
+            </div>
+            <Link
+              href="/admin/audit-logs"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#9BA3B2] transition-colors hover:text-[#F5F6F8]"
+            >
+              <span>Xem tất cả</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </div>
-          <Link
-            href="/admin/audit-logs"
-            className="inline-flex items-center gap-1 text-xs font-medium text-[#9BA3B2] transition-colors hover:text-[#F5F6F8]"
-          >
-            <span>Xem tất cả</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
 
-        {logs.error ? (
-          <div className="p-5">
-            <Alert type="error" showIcon title={logs.error} />
-          </div>
-        ) : (
-          <Table<AdminAuditLogResponse>
-            rowKey="id"
-            loading={logs.loading}
-            columns={logColumns}
-            dataSource={logs.data ?? []}
-            pagination={false}
-            locale={{ emptyText: "Chưa có hoạt động quản trị nào" }}
-          />
-        )}
-      </section>
+          {logs.error ? (
+            <div className="p-5">
+              <Alert type="error" showIcon title={logs.error} />
+            </div>
+          ) : (
+            <Table<AdminAuditLogResponse>
+              rowKey="id"
+              loading={logs.loading}
+              columns={logColumns}
+              dataSource={logs.data ?? []}
+              pagination={false}
+              locale={{ emptyText: "Chưa có hoạt động quản trị nào" }}
+            />
+          )}
+        </section>
+      )}
     </div>
   );
 }

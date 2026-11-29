@@ -109,9 +109,12 @@ export function AdminUserDetailPage() {
     try {
       setLoading(true);
       setLoadError(null);
+      setRecentAudits([]);
       const [result, auditPage] = await Promise.all([
         adminService.getUserById(userId),
-        adminService.listAuditLogs({ targetId: userId, page: 0, size: 20 }).catch(() => null),
+        isSuperAdmin
+          ? adminService.listAuditLogs({ targetId: userId, page: 0, size: 20 }).catch(() => null)
+          : Promise.resolve(null),
       ]);
       setDetail(result);
       if (auditPage) {
@@ -124,7 +127,7 @@ export function AdminUserDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [userId]);
+  }, [userId, isSuperAdmin]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadDetail(), 0);
@@ -399,44 +402,46 @@ export function AdminUserDetailPage() {
           </section>
 
           {/* Recent Admin Audit Logs on this User */}
-          <section className="rounded-xl border border-white/[0.08] bg-[#111318] p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <History className="h-4 w-4 text-[#8B93A1]" />
-                <h2 className="text-sm font-semibold text-[#F5F6F8] m-0">
-                  Nhật ký quản trị trên tài khoản này
-                </h2>
+          {isSuperAdmin && (
+            <section className="rounded-xl border border-white/[0.08] bg-[#111318] p-5">
+              <div className="mb-3 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <History className="h-4 w-4 text-[#8B93A1]" />
+                  <h2 className="text-sm font-semibold text-[#F5F6F8] m-0">
+                    Nhật ký quản trị trên tài khoản này
+                  </h2>
+                </div>
               </div>
-            </div>
 
-            {recentAudits.length === 0 ? (
-              <div className="rounded-lg border border-white/[0.06] bg-white/[0.015] p-4 text-xs text-[#8B93A1]">
-                Chưa có thao tác quản trị nào được ghi nhận trên tài khoản này.
-              </div>
-            ) : (
-              <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.06]">
-                {recentAudits.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-wrap items-start justify-between gap-2 px-3.5 py-2.5 text-xs"
-                  >
-                    <div>
-                      <div className="font-medium text-[#E2E7F0]">
-                        {AUDIT_ACTION_LABELS[item.action] ?? item.action}
+              {recentAudits.length === 0 ? (
+                <div className="rounded-lg border border-white/[0.06] bg-white/[0.015] p-4 text-xs text-[#8B93A1]">
+                  Chưa có thao tác quản trị nào được ghi nhận trên tài khoản này.
+                </div>
+              ) : (
+                <div className="divide-y divide-white/[0.06] rounded-lg border border-white/[0.06]">
+                  {recentAudits.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex flex-wrap items-start justify-between gap-2 px-3.5 py-2.5 text-xs"
+                    >
+                      <div>
+                        <div className="font-medium text-[#E2E7F0]">
+                          {AUDIT_ACTION_LABELS[item.action] ?? item.action}
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-[#8B93A1]">
+                          Bởi <span className="text-[#C8CFD9]">{item.actorEmail ?? "Hệ thống"}</span>
+                          {item.reason ? ` · Lý do: "${item.reason}"` : ""}
+                        </div>
                       </div>
-                      <div className="mt-0.5 text-[11px] text-[#8B93A1]">
-                        Bởi <span className="text-[#C8CFD9]">{item.actorEmail ?? "Hệ thống"}</span>
-                        {item.reason ? ` · Lý do: "${item.reason}"` : ""}
-                      </div>
+                      <span className="text-[11px] text-[#7D8594] tabular-nums">
+                        {formatDate(item.createdAt)}
+                      </span>
                     </div>
-                    <span className="text-[11px] text-[#7D8594] tabular-nums">
-                      {formatDate(item.createdAt)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
         </div>
 
         {/* Right Column: Structured Admin Actions */}

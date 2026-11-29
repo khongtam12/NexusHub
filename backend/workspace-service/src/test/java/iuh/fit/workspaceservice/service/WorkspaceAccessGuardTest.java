@@ -36,7 +36,8 @@ class WorkspaceAccessGuardTest {
     private WorkspaceAccessGuard guard;
 
     private void memberHasRole(String role) {
-        when(membershipClient.getMemberRole(TENANT_ID, USER_ID)).thenReturn(new MemberRoleResponse(role));
+        when(membershipClient.getMemberRole(TENANT_ID, USER_ID))
+                .thenReturn(new MemberRoleResponse(role, "ACTIVE", null));
     }
 
     private void assertForbidden(Runnable action) {
@@ -81,6 +82,22 @@ class WorkspaceAccessGuardTest {
     void missingCallerIsForbiddenWithoutCallingMembership() {
         assertForbidden(() -> guard.requireOwner(TENANT_ID, null));
         verifyNoInteractions(membershipClient);
+    }
+
+    @Test
+    void oldResponseWithoutEffectivePermissionsDoesNotGrantSettingsToAdmin() {
+        when(membershipClient.getMemberRole(TENANT_ID, USER_ID)).thenReturn(new MemberRoleResponse("ADMIN"));
+        assertForbidden(() -> guard.requireSettingsPermission(TENANT_ID, USER_ID, "settings:general"));
+    }
+
+    @Test
+    void customRoleWithGeneralCanEditSettingsButNotBilling() {
+        when(membershipClient.getMemberRole(TENANT_ID, USER_ID)).thenReturn(new MemberRoleResponse(
+                "CUSTOM", "ACTIVE", Map.of("settings", Map.of("access", "SOME",
+                "granted", java.util.List.of("settings:general")))));
+        assertThatCode(() -> guard.requireSettingsPermission(TENANT_ID, USER_ID, "settings:general"))
+                .doesNotThrowAnyException();
+        assertForbidden(() -> guard.requireSettingsPermission(TENANT_ID, USER_ID, "settings:billing"));
     }
 
     @Test

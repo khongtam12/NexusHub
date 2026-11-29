@@ -53,8 +53,10 @@ class AdminProductIsolationTest {
 
     @Test
     void adminAreaStaysReachableForAdmins() {
+        assertNotForbidden("SUPER_ADMIN", "/api/v1/admin/users");
+        assertNotForbidden("SUPPORT_ADMIN", "/api/v1/admin/users");
         assertNotForbidden("SUPER_ADMIN", "/api/v1/admin/audit-logs");
-        assertNotForbidden("SUPPORT_ADMIN", "/api/v1/admin/audit-logs");
+        assertForbidden("SUPPORT_ADMIN", "/api/v1/admin/audit-logs");
     }
 
     @Test

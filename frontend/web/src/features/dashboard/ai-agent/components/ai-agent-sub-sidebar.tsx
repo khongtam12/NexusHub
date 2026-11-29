@@ -22,14 +22,13 @@ interface SubSidebarProps {
   activeTab: AgentTab;
   onSelectTab: (tab: AgentTab) => void;
   releaseMode: ReleaseMode;
+  liveChannelCount?: number;
   deploymentLoading?: boolean;
   preflight?: FinAiReleasePreflight | null;
   readySourceCount?: number;
   isMobileOpen?: boolean;
   onCloseMobile?: () => void;
-  canManage?: boolean;
-  canRelease?: boolean;
-  canViewQuality?: boolean;
+  canOpenTab: (tab: AgentTab) => boolean;
 }
 
 interface SetupStepConfig {
@@ -38,23 +37,22 @@ interface SetupStepConfig {
   icon: ComponentType<{ className?: string }>;
   gateCodes: string[];
   badge?: "Required" | "Optional";
-  visible: boolean;
 }
 
 export function AIAgentSubSidebar({
   activeTab,
   onSelectTab,
   releaseMode,
+  liveChannelCount = 0,
   deploymentLoading = false,
   preflight = null,
   readySourceCount = 0,
   isMobileOpen = false,
   onCloseMobile,
-  canManage = false,
-  canRelease = false,
-  canViewQuality = false,
+  canOpenTab,
 }: SubSidebarProps) {
   const [setupOpen, setSetupOpen] = useState(true);
+  const hasLiveChannels = releaseMode === "LIVE" || liveChannelCount > 0;
 
   const handleItemClick = (tab: AgentTab) => {
     onSelectTab(tab);
@@ -83,14 +81,12 @@ export function AIAgentSubSidebar({
       icon: BookOpen,
       gateCodes: ["KNOWLEDGE_SYNCED", "KNOWLEDGE_READY"],
       badge: "Required",
-      visible: true,
     },
     {
       tab: "instructions",
       label: "Tone & Instructions",
       icon: MessageSquareText,
       gateCodes: ["PROMPT_PUBLISHED", "INSTRUCTIONS_PUBLISHED"],
-      visible: canManage,
     },
     {
       tab: "policies",
@@ -98,14 +94,12 @@ export function AIAgentSubSidebar({
       icon: Shield,
       gateCodes: ["POLICY_PUBLISHED", "POLICIES_PUBLISHED"],
       badge: "Required",
-      visible: canManage,
     },
     {
       tab: "handoff",
       label: "Team Handoff",
       icon: ArrowRightLeft,
       gateCodes: ["HANDOFF_AVAILABLE", "HANDOFF_READY"],
-      visible: canManage,
     },
     {
       tab: "test",
@@ -113,27 +107,25 @@ export function AIAgentSubSidebar({
       icon: MessageSquare,
       gateCodes: ["EVALUATION_PASSED"],
       badge: "Optional",
-      visible: canManage,
     },
     {
       tab: "release",
       label: "Go Live",
       icon: Globe,
       gateCodes: [],
-      visible: canRelease,
     },
   ];
-  const setupSteps = allSetupSteps.filter((step) => step.visible);
+  const setupSteps = allSetupSteps.filter((step) => canOpenTab(step.tab));
 
   const isStepDone = (step: SetupStepConfig): boolean => {
-    if (step.tab === "release") return releaseMode === "LIVE";
+    if (step.tab === "release") return hasLiveChannels;
     if (step.tab === "knowledge") return isGatePassed(step.gateCodes, readySourceCount > 0);
     return isGatePassed(step.gateCodes, false);
   };
 
   const completedCount = setupSteps.filter(isStepDone).length;
-  const isLive = releaseMode === "LIVE";
-  const showTimeline = !isLive;
+  const isLive = hasLiveChannels;
+  const showTimeline = releaseMode !== "LIVE";
 
   const renderContent = () => (
     <div className="flex h-full flex-col overflow-hidden bg-[#0B0D12] text-[#B5BBC5] font-sans border-r border-white/[0.07]">
@@ -174,15 +166,9 @@ export function AIAgentSubSidebar({
               <LayoutGrid className="h-3.5 w-3.5 shrink-0 text-[#8B93A1]" />
               <span className="truncate">Overview</span>
             </div>
-            {!deploymentLoading && setupSteps.length > 0 && (
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums shrink-0 ${
-                  isLive
-                    ? "bg-emerald-500/15 text-emerald-300"
-                    : "bg-white/[0.06] text-[#9BA3B2]"
-                }`}
-              >
-                {isLive ? "Live" : `${completedCount}/${setupSteps.length}`}
+            {!deploymentLoading && isLive && (
+              <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300 shrink-0">
+                Live
               </span>
             )}
           </button>
@@ -270,17 +256,27 @@ export function AIAgentSubSidebar({
                       {step.tab === "release" ? (
                         <span
                           className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium shrink-0 ${
-                            releaseMode === "SHADOW"
-                              ? "bg-amber-500/15 text-amber-300"
-                              : "bg-white/[0.06] text-[#8B93A1]"
+                            hasLiveChannels
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : releaseMode === "SHADOW"
+                                ? "bg-amber-500/15 text-amber-300"
+                                : "bg-white/[0.06] text-[#8B93A1]"
                           }`}
                         >
                           <span
                             className={`h-1.5 w-1.5 rounded-full ${
-                              releaseMode === "SHADOW" ? "bg-amber-400" : "bg-[#8B93A1]"
+                              hasLiveChannels
+                                ? "bg-emerald-400"
+                                : releaseMode === "SHADOW"
+                                  ? "bg-amber-400"
+                                  : "bg-[#8B93A1]"
                             }`}
                           />
-                          {releaseMode === "SHADOW" ? "Preview" : "Draft"}
+                          {hasLiveChannels
+                            ? `Live (${liveChannelCount})`
+                            : releaseMode === "SHADOW"
+                              ? "Preview"
+                              : "Draft"}
                         </span>
                       ) : (
                         !done &&
@@ -327,12 +323,12 @@ export function AIAgentSubSidebar({
         </div>
 
         {/* MONITOR & SETTINGS */}
-        {(canViewQuality || canManage) && (
+        {(canOpenTab("quality") || canOpenTab("settings")) && (
           <div className="space-y-0.5">
             <div className="px-2 py-1 text-[11px] font-medium text-[#7D8594]">
               Monitor &amp; Settings
             </div>
-            {canViewQuality && (
+            {canOpenTab("quality") && (
               <button
                 onClick={() => handleItemClick("quality")}
                 className={getNavItemClass("quality")}
@@ -343,7 +339,7 @@ export function AIAgentSubSidebar({
                 </div>
               </button>
             )}
-            {canManage && (
+            {canOpenTab("settings") && (
               <button
                 onClick={() => handleItemClick("settings")}
                 className={getNavItemClass("settings")}

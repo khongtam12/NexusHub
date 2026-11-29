@@ -5,6 +5,9 @@ import { useEffect } from "react";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/stores/auth-store";
 
+const FOCUS_REFRESH_INTERVAL_MS = 30_000;
+const DENIED_REFRESH_INTERVAL_MS = 2_000;
+
 export function AuthBootstrap() {
   const initialized = useAuthStore((state) => state.initialized);
   const setLoading = useAuthStore((state) => state.setLoading);
@@ -46,17 +49,43 @@ export function AuthBootstrap() {
   }, [initialized, setLoading, setInitialized, clearUser, setError]);
 
   useEffect(() => {
-    let lastRefreshAt = 0;
-    const refreshPermissions = () => {
+    if (!initialized) return;
+
+    let lastRefreshAt = -Infinity;
+    let pending: AbortController | null = null;
+    const refreshPermissions = (minInterval: number) => {
+      if (!useAuthStore.getState().isAuthenticated || pending) return;
       const now = Date.now();
-      if (now - lastRefreshAt < 2000) return;
+      if (now - lastRefreshAt < minInterval) return;
       lastRefreshAt = now;
-      void authService.getCurrentUser();
+      const controller = new AbortController();
+      pending = controller;
+      void authService.getCurrentUser({ signal: controller.signal }).finally(() => {
+        if (pending === controller) pending = null;
+      });
+    };
+    const onDenied = () => refreshPermissions(DENIED_REFRESH_INTERVAL_MS);
+    const onFocus = () => {
+      if (document.visibilityState === "visible") refreshPermissions(FOCUS_REFRESH_INTERVAL_MS);
+    };
+    const cancelRefresh = () => {
+      pending?.abort();
+      pending = null;
+      lastRefreshAt = -Infinity;
     };
 
-    window.addEventListener("permissions-stale", refreshPermissions);
-    return () => window.removeEventListener("permissions-stale", refreshPermissions);
-  }, []);
+    window.addEventListener("permissions-stale", onDenied);
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("workspace-changed", cancelRefresh);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("permissions-stale", onDenied);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("workspace-changed", cancelRefresh);
+      document.removeEventListener("visibilitychange", onFocus);
+      cancelRefresh();
+    };
+  }, [initialized]);
 
   return null;
 }

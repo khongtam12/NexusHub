@@ -30,15 +30,34 @@ public class CampaignContentRenderer {
     }
 
     public EmailContent renderEmail(String subject, String bodyHtml, OutboundCampaignRecipient recipient) {
+        return renderEmail(subject, bodyHtml, recipient, true);
+    }
+
+    public EmailContent renderEmail(String subject, String bodyHtml, OutboundCampaignRecipient recipient,
+            boolean showAttribution) {
         String renderedSubject = templateRenderer.render(subject, variables(recipient, false)).trim();
         String html = templateRenderer.render(bodyHtml, variables(recipient, true));
         String unsubscribeUrl = recipient.getUnsubscribeToken() == null ? null
                 : publicWebUrl + "/unsubscribe/" + recipient.getUnsubscribeToken();
-        String footerHtml = unsubscribeUrl == null ? ""
-                : "<p style=\"margin-top:24px;font-size:12px;color:#6b7280\">"
-                        + "Don't want to receive these emails anymore? <a href=\"" + unsubscribeUrl + "\">Unsubscribe</a></p>";
-        String text = toPlainText(html) + (unsubscribeUrl == null ? "" : "\n\nUnsubscribe: " + unsubscribeUrl);
-        return new EmailContent(renderedSubject, html + footerHtml, text);
+        String attributionHtml = showAttribution ? " &middot; Powered by <strong>NexusHub</strong>" : "";
+        String footerHtml;
+        if (unsubscribeUrl != null) {
+            footerHtml = "<p style=\"margin-top:24px;font-size:12px;color:#6b7280\">"
+                    + "Don't want to receive these emails anymore? <a href=\"" + unsubscribeUrl + "\">Unsubscribe</a>"
+                    + attributionHtml + "</p>";
+        } else if (showAttribution) {
+            footerHtml = "<p style=\"margin-top:24px;font-size:12px;color:#6b7280\">Powered by <strong>NexusHub</strong></p>";
+        } else {
+            footerHtml = "";
+        }
+        StringBuilder textBuilder = new StringBuilder(toPlainText(html));
+        if (unsubscribeUrl != null) {
+            textBuilder.append("\n\nUnsubscribe: ").append(unsubscribeUrl);
+        }
+        if (showAttribution) {
+            textBuilder.append("\nPowered by NexusHub");
+        }
+        return new EmailContent(renderedSubject, html + footerHtml, textBuilder.toString());
     }
 
     private Map<String, String> variables(OutboundCampaignRecipient recipient, boolean escapeHtml) {

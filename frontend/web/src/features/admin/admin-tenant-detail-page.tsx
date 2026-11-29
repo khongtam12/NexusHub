@@ -191,9 +191,12 @@ export function AdminTenantDetailPage() {
     try {
       setLoading(true);
       setLoadError(null);
+      setRecentAudits([]);
       const [result, auditPage] = await Promise.all([
         adminTenantService.getById(tenantId),
-        adminService.listAuditLogs({ targetId: tenantId, page: 0, size: 20 }).catch(() => null),
+        isSuperAdmin
+          ? adminService.listAuditLogs({ targetId: tenantId, page: 0, size: 20 }).catch(() => null)
+          : Promise.resolve(null),
       ]);
       setDetail(result);
       if (auditPage) {
@@ -206,7 +209,7 @@ export function AdminTenantDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [tenantId]);
+  }, [tenantId, isSuperAdmin]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadDetail(), 0);
@@ -436,7 +439,7 @@ export function AdminTenantDetailPage() {
       {/* Main 2-column grid */}
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
         {/* Left Column */}
-        <div className="flex flex-col gap-5 lg:col-span-8">
+        <div className={`flex flex-col gap-5 ${isSuperAdmin ? "lg:col-span-8" : "lg:col-span-12"}`}>
           {/* Info & Quota */}
           <section className="rounded-xl border border-white/[0.08] bg-[#111318]">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-5 py-4">
@@ -586,72 +589,69 @@ export function AdminTenantDetailPage() {
           </section>
 
           {/* Recent Admin Activity for this Tenant */}
-          <section className="rounded-xl border border-white/[0.08] bg-[#111318]">
-            <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
-              <div className="flex items-center gap-2">
-                <History className="h-4 w-4 text-[#9BA3B2]" />
-                <h2 className="text-sm font-semibold text-[#F5F6F8]">
-                  Hoạt động quản trị gần đây
-                </h2>
-              </div>
-              <Link
-                href="/admin/audit-logs"
-                className="inline-flex items-center gap-1 text-xs text-[#9BA3B2] transition hover:text-[#F5F6F8]"
-              >
-                Xem nhật ký
-                <ArrowUpRight className="h-3.5 w-3.5" />
-              </Link>
-            </div>
-
-            <div className="p-5">
-              {recentAudits.length === 0 ? (
-                <p className="text-xs text-[#6B7280]">
-                  Chưa ghi nhận thao tác quản trị nào lên workspace này.
-                </p>
-              ) : (
-                <div className="divide-y divide-white/[0.06]">
-                  {recentAudits.map((log) => (
-                    <div
-                      key={log.id}
-                      className="flex flex-wrap items-start justify-between gap-2 py-3 first:pt-0 last:pb-0"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-medium text-[#F5F6F8]">
-                            {AUDIT_ACTION_LABELS[log.action] ?? log.action}
-                          </span>
-                          <span className="text-xs text-[#6B7280]">
-                            bởi {log.actorEmail ?? "system"}
-                          </span>
-                        </div>
-                        {log.reason && (
-                          <p className="mt-0.5 text-xs text-[#9BA3B2]">{log.reason}</p>
-                        )}
-                      </div>
-                      <span className="shrink-0 text-[11px] tabular-nums text-[#6B7280]">
-                        {formatDate(log.createdAt)}
-                      </span>
-                    </div>
-                  ))}
+          {isSuperAdmin && (
+            <section className="rounded-xl border border-white/[0.08] bg-[#111318]">
+              <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
+                <div className="flex items-center gap-2">
+                  <History className="h-4 w-4 text-[#9BA3B2]" />
+                  <h2 className="text-sm font-semibold text-[#F5F6F8]">
+                    Hoạt động quản trị gần đây
+                  </h2>
                 </div>
-              )}
-            </div>
-          </section>
+                <Link
+                  href="/admin/audit-logs"
+                  className="inline-flex items-center gap-1 text-xs text-[#9BA3B2] transition hover:text-[#F5F6F8]"
+                >
+                  Xem nhật ký
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+
+              <div className="p-5">
+                {recentAudits.length === 0 ? (
+                  <p className="text-xs text-[#6B7280]">
+                    Chưa ghi nhận thao tác quản trị nào lên workspace này.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-white/[0.06]">
+                    {recentAudits.map((log) => (
+                      <div
+                        key={log.id}
+                        className="flex flex-wrap items-start justify-between gap-2 py-3 first:pt-0 last:pb-0"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-medium text-[#F5F6F8]">
+                              {AUDIT_ACTION_LABELS[log.action] ?? log.action}
+                            </span>
+                            <span className="text-xs text-[#6B7280]">
+                              bởi {log.actorEmail ?? "system"}
+                            </span>
+                          </div>
+                          {log.reason && (
+                            <p className="mt-0.5 text-xs text-[#9BA3B2]">{log.reason}</p>
+                          )}
+                        </div>
+                        <span className="shrink-0 text-[11px] tabular-nums text-[#6B7280]">
+                          {formatDate(log.createdAt)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
         </div>
 
         {/* Right Sticky Column: Admin Actions */}
-        <aside className="flex flex-col gap-4 lg:sticky lg:top-6 lg:col-span-4">
-          <section className="rounded-xl border border-white/[0.08] bg-[#111318]">
-            <div className="border-b border-white/[0.06] px-5 py-4">
-              <h2 className="text-sm font-semibold text-[#F5F6F8]">Thao tác quản trị</h2>
-            </div>
-
-            {!isSuperAdmin ? (
-              <div className="p-5 text-xs text-[#9BA3B2]">
-                Tài khoản <span className="font-medium text-[#D1D7E0]">SUPPORT_ADMIN</span> chỉ có
-                quyền xem thông tin và chẩn đoán kết nối kênh của tenant.
+        {isSuperAdmin && (
+          <aside className="flex flex-col gap-4 lg:sticky lg:top-6 lg:col-span-4">
+            <section className="rounded-xl border border-white/[0.08] bg-[#111318]">
+              <div className="border-b border-white/[0.06] px-5 py-4">
+                <h2 className="text-sm font-semibold text-[#F5F6F8]">Thao tác quản trị</h2>
               </div>
-            ) : (
+
               <div className="flex flex-col gap-4 p-5">
                 {/* Configuration action */}
                 <div>
@@ -741,9 +741,9 @@ export function AdminTenantDetailPage() {
                   </div>
                 )}
               </div>
-            )}
-          </section>
-        </aside>
+            </section>
+          </aside>
+        )}
       </div>
 
       {/* Modals */}
