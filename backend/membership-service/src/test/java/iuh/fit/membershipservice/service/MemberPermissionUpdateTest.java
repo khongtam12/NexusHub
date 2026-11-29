@@ -190,6 +190,24 @@ class MemberPermissionUpdateTest {
         assertThat(teammate.getCustomPermissions()).isEqualTo(overrides);
     }
 
+    @Test
+    void explicitClearCustomPermissionsRestoresAssignedRolePermissions() {
+        member("admin", MembershipRole.ADMIN, null);
+        Map<String, Object> rolePermissions = Map.of("automation", Map.of("access", "NONE"));
+        TenantMember teammate = member("agent", MembershipRole.CUSTOM,
+                Map.of("automation", Map.of("access", "ALL")));
+        teammate.setCustomRole(customRole("role-a", rolePermissions));
+
+        UpdateMemberPermissionsRequest request = role(MembershipRole.CUSTOM);
+        request.setCustomRoleId("role-a");
+        request.setClearCustomPermissions(true);
+        service.updateMemberPermissions("agent", "user-admin", request);
+
+        assertThat(teammate.getCustomPermissions()).isNull();
+        assertThat(new RoleDefaults().resolve(teammate)).isEqualTo(rolePermissions);
+        verify(memberCacheEvictor).evictAfterCommit(TENANT_ID, "user-agent");
+    }
+
     private TenantCustomRole customRole(String id, Map<String, Object> permissions) {
         TenantCustomRole role = TenantCustomRole.builder().id(id).tenantId(TENANT_ID)
                 .name(id).permissions(permissions).build();
