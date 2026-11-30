@@ -27,10 +27,26 @@ export const isPrivateChatAttachment = (attachment: Attachment) =>
   attachment.id?.startsWith("chat/attachments/v2/");
 
 export interface PrivateChatAttachmentLink {
-  id: string;
+  /** Empty for inbound channel media saved before v2; match those by `index`. */
+  id?: string;
+  /** Position of the attachment in `message.attachments` (and in a reply's copied attachments). */
+  index: number;
   url: string;
   expiresAt: string;
 }
+
+/** A URL the attachment can be opened with directly: a legacy public URL or a channel's own URL. */
+export const directAttachmentUrl = (attachment: Attachment) => {
+  const legacy = attachment as unknown as Record<string, string | undefined>;
+  return attachment.file_url || legacy.fileUrl || legacy.url || "";
+};
+
+/**
+ * True when the file lives only in the private bucket: there is a storage key but no direct URL, so the
+ * browser has to ask message-service for a short-lived signed link.
+ */
+export const needsSignedAttachmentUrl = (attachment: Attachment) =>
+  Boolean(attachment.storage_key) && !directAttachmentUrl(attachment);
 
 /** A private image extracted from a cited Knowledge document. */
 export interface KnowledgeMediaAttachment {
@@ -138,6 +154,14 @@ export class MessageService {
       `/messages/by-id/${encodeURIComponent(messageId)}/attachment-urls`, { signal },
     );
     return response.data.data;
+  }
+
+  /** Signed links for several messages; messages the agent cannot see are absent from the result. */
+  async getAttachmentLinksBatch(messageIds: string[], signal?: AbortSignal): Promise<Record<string, PrivateChatAttachmentLink[]>> {
+    const response = await apiClient.post<ApiResponse<Record<string, PrivateChatAttachmentLink[]>>>(
+      "/messages/attachment-urls", { message_ids: messageIds }, { signal },
+    );
+    return response.data.data ?? {};
   }
 
   async sendPrivateAttachments(payload: {

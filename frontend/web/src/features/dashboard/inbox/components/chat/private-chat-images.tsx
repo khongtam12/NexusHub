@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { messageService, type Attachment, type PrivateChatAttachmentLink } from "@/services/message.service";
+import type { Attachment, PrivateChatAttachmentLink } from "@/services/message.service";
+import { loadAttachmentLinks } from "../../utils/signed-attachment-links";
 import { ImageModal } from "./image-modal";
 
 export function PrivateChatImages({ messageId, attachments, previewFiles }: {
@@ -24,13 +25,14 @@ export function PrivateChatImages({ messageId, attachments, previewFiles }: {
     return () => urls.forEach((url) => URL.revokeObjectURL(url));
   }, [previewFiles]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
     if (!messageId || request.current) return;
     const controller = new AbortController();
     request.current = controller;
     setFailed(false);
     try {
-      const next = await messageService.getPrivateAttachmentLinks(messageId, controller.signal);
+      // Shared, batched and cached with the other attachment renderers of this conversation.
+      const next = await loadAttachmentLinks(messageId, { force });
       if (!controller.signal.aborted) {
         setLinks(next);
         setLoaded(true);
@@ -70,7 +72,7 @@ export function PrivateChatImages({ messageId, attachments, previewFiles }: {
       return;
     }
     retried.current = true;
-    void load();
+    void load(true);
   };
   const files = attachments.length ? attachments : (previewFiles ?? []).map((file, index) => ({
     id: `preview-${index}`, file_name: file.name,
@@ -86,7 +88,7 @@ export function PrivateChatImages({ messageId, attachments, previewFiles }: {
     const expiresAt = images[index]?.expiresAt;
     if (expiresAt && Date.parse(expiresAt) <= Date.now()) {
       retried.current = false;
-      void load();
+      void load(true);
     }
     setSelected(index);
   };
@@ -114,7 +116,7 @@ export function PrivateChatImages({ messageId, attachments, previewFiles }: {
         ))}
       </div>
       {failed && (
-        <button type="button" className="text-xs underline" onClick={() => { retried.current = false; void load(); }}>
+        <button type="button" className="text-xs underline" onClick={() => { retried.current = false; void load(true); }}>
           Try again
         </button>
       )}
