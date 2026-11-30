@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	_ "image/gif"
 	_ "image/jpeg"
 	_ "image/png"
 	"io"
@@ -23,7 +24,6 @@ import (
 	"iuh.fit/message-service/internal/domain"
 )
 
-const MaxSize = 10 * 1024 * 1024
 const Prefix = "chat/attachments/v2/"
 
 const (
@@ -104,9 +104,30 @@ func (s *Service) SignRead(ctx context.Context, tenant, key string) (ReadGrant, 
 	if !scopedKey(Scope{Tenant: tenant}, key) {
 		return ReadGrant{}, ErrInvalid
 	}
+	return s.signRead(ctx, map[string]any{"tenantId": tenant, "key": key})
+}
+
+// SignAttachment signs a stored attachment of any type. The key always comes from the saved message;
+// ReadableKey applies the D6 rules first. Storage-service forces the response type and disposition,
+// so a file that is not an image, PDF, audio or video is always served as a download.
+func (s *Service) SignAttachment(ctx context.Context, tenant string, att domain.Attachment) (ReadGrant, error) {
+	legacy, ok := ReadableKey(tenant, att)
+	if !ok {
+		return ReadGrant{}, ErrInvalid
+	}
+	input := map[string]any{"tenantId": tenant, "key": att.StorageKey, "legacy": legacy}
+	if att.MimeType != "" {
+		input["contentType"] = att.MimeType
+	}
+	if name := strings.TrimSpace(att.FileName); name != "" {
+		input["fileName"] = name
+	}
+	return s.signRead(ctx, input)
+}
+
+func (s *Service) signRead(ctx context.Context, input map[string]any) (ReadGrant, error) {
 	var grant ReadGrant
-	if err := s.storage(ctx, http.MethodPost, "/internal/chat-attachments/read-url",
-		map[string]string{"tenantId": tenant, "key": key}, &grant); err != nil {
+	if err := s.storage(ctx, http.MethodPost, "/internal/chat-attachments/read-url", input, &grant); err != nil {
 		return ReadGrant{}, err
 	}
 	parsed, err := url.Parse(grant.URL)
@@ -115,12 +136,6 @@ func (s *Service) SignRead(ctx context.Context, tenant, key string) (ReadGrant, 
 		return ReadGrant{}, ErrUnavailable
 	}
 	return grant, nil
-}
-
-func validFile(file File) bool {
-	return strings.TrimSpace(file.Name) != "" && len(file.Name) <= 200 &&
-		!strings.ContainsAny(file.Name, "/\\\r\n\x00") &&
-		(file.MIME == "image/png" || file.MIME == "image/jpeg") && file.Size > 0 && file.Size <= MaxSize
 }
 
 func scopedKey(scope Scope, key string) bool {
@@ -133,8 +148,8 @@ func (s *Service) Start(ctx context.Context, scope Scope, file File) (Grant, err
 	if !validFile(file) {
 		return grant, ErrInvalid
 	}
-	err := s.storage(ctx, http.MethodPost, "/internal/chat-attachments/upload-url", map[string]string{
-		"tenantId": scope.Tenant, "fileName": file.Name, "contentType": file.MIME,
+	err := s.storage(ctx, http.MethodPost, "/internal/chat-attachments/upload-url", map[string]any{
+		"tenantId": scope.Tenant, "fileName": file.Name, "contentType": file.MIME, "size": file.Size,
 	}, &grant)
 	expires := grant.ExpiresAt.Unix()
 	if err != nil || grant.URL == "" || !scopedKey(scope, grant.Key) || expires <= s.now().Unix() {
@@ -174,7 +189,7 @@ func (s *Service) verify(scope Scope, token string) (claims, error) {
 }
 
 func (s *Service) VerifyUploads(ctx context.Context, scope Scope, tokens []string) ([]domain.Attachment, error) {
-	if len(tokens) == 0 || len(tokens) > 4 {
+	if len(tokens) == 0 || len(tokens) > MaxFilesPerMessage {
 		return nil, ErrInvalid
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
@@ -203,7 +218,7 @@ func (s *Service) VerifyUploads(ctx context.Context, scope Scope, tokens []strin
 		if metadata.Key != obj.Key || metadata.Size != obj.File.Size || metadata.MIME != obj.File.MIME {
 			return nil, ErrInvalid
 		}
-		if err := s.verifyImage(ctx, scope.Tenant, obj); err != nil {
+		if err := s.verifyContent(ctx, scope.Tenant, obj); err != nil {
 			return nil, err
 		}
 		id, err := newAttachmentID()
@@ -216,19 +231,56 @@ func (s *Service) VerifyUploads(ctx context.Context, scope Scope, tokens []strin
 	return attachments, nil
 }
 
-func (s *Service) verifyImage(ctx context.Context, tenant string, obj claims) error {
+// verifyContent checks that the uploaded bytes match the declared type. PNG, JPEG and GIF are decoded;
+// WebP is checked by its RIFF signature. Other types are bounded by the MIME and extension allowlist and
+// the metadata size check, and storage-service always serves them as downloads.
+func (s *Service) verifyContent(ctx context.Context, tenant string, obj claims) error {
+	switch obj.File.MIME {
+	case "image/png", "image/jpeg", "image/gif":
+		return s.verifyImage(ctx, tenant, obj)
+	case "image/webp":
+		return s.verifyWebP(ctx, tenant, obj)
+	default:
+		return nil
+	}
+}
+
+func (s *Service) signedObjectURL(ctx context.Context, tenant string, obj claims) (string, error) {
 	var grant struct {
 		URL string `json:"url"`
 	}
 	if err := s.storage(ctx, http.MethodPost, "/internal/chat-attachments/read-url",
 		map[string]string{"tenantId": tenant, "key": obj.Key}, &grant); err != nil {
-		return err
+		return "", err
 	}
 	parsed, err := url.Parse(grant.URL)
 	if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil {
-		return ErrUnavailable
+		return "", ErrUnavailable
 	}
-	data, err := s.readImagePrefix(ctx, parsed.String(), imageHeaderLimit)
+	return parsed.String(), nil
+}
+
+func (s *Service) verifyWebP(ctx context.Context, tenant string, obj claims) error {
+	signed, err := s.signedObjectURL(ctx, tenant, obj)
+	if err != nil {
+		return err
+	}
+	data, err := s.readImagePrefix(ctx, signed, 16)
+	if err != nil {
+		return err
+	}
+	if len(data) < 16 || string(data[0:4]) != "RIFF" || string(data[8:12]) != "WEBP" {
+		return ErrInvalid
+	}
+	return nil
+}
+
+func (s *Service) verifyImage(ctx context.Context, tenant string, obj claims) error {
+	signed, err := s.signedObjectURL(ctx, tenant, obj)
+	if err != nil {
+		return err
+	}
+	data, err := s.readImagePrefix(ctx, signed, imageHeaderLimit)
 	if err != nil {
 		return err
 	}
@@ -238,7 +290,7 @@ func (s *Service) verifyImage(ctx context.Context, tenant string, obj claims) er
 		(errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF)) {
 		// A JPEG can have several metadata segments before its frame header.
 		// Retry only when the initial read was clipped, within the same deadline.
-		data, err = s.readImagePrefix(ctx, parsed.String(), jpegLargeHeaderLimit)
+		data, err = s.readImagePrefix(ctx, signed, jpegLargeHeaderLimit)
 		if err != nil {
 			return err
 		}

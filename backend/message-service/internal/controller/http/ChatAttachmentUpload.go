@@ -129,7 +129,7 @@ func containsPrivateChatAttachments(attachments []domain.Attachment) bool {
 
 func writeChatUploadError(c *gin.Context, err error) {
 	if errors.Is(err, chatattachment.ErrInvalid) {
-		c.JSON(http.StatusBadRequest, gin.H{"message": "Invalid attachment. Upload a PNG or JPEG up to 10 MiB for this conversation."})
+		c.JSON(http.StatusBadRequest, gin.H{"message": "Invalid attachment. Images (PNG, JPEG, WebP, GIF) may be up to 10 MiB and other supported files up to 25 MiB."})
 		return
 	}
 	c.JSON(http.StatusServiceUnavailable, gin.H{"message": "Attachment storage is temporarily unavailable."})

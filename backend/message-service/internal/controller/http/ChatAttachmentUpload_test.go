@@ -99,3 +99,21 @@ func TestLegacySendCannotAttachPrivateObjectDirectly(t *testing.T) {
 		t.Fatalf("got %d, want 400", res.Code)
 	}
 }
+
+func TestClientCannotMarkLegacyAttachmentAsVerified(t *testing.T) {
+	r := gin.New()
+	svc := &capturedChatMessage{}
+	ctrl := newMessageController(svc, nil)
+	ctrl.registerRoutes(r)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/messages", strings.NewReader(`{
+	  "conversation_id":"one","direction":"OUTBOUND","sender_type":"AGENT","sender_id":"agent","message_type":"MEDIA",
+	  "attachments":[{"storage_key":"chat/attachments/123e4567-e89b-12d3-a456-426614174000_a.png",
+	    "legacy_verified":true,"LegacyVerified":true}]
+	}`))
+	req.Header.Set("Content-Type", "application/json")
+	res := httptest.NewRecorder()
+	r.ServeHTTP(res, req)
+	if svc.message == nil || len(svc.message.Attachments) != 1 || svc.message.Attachments[0].LegacyVerified {
+		t.Fatalf("client-controlled verification flag was accepted: %d %+v", res.Code, svc.message)
+	}
+}

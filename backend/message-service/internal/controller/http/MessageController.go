@@ -39,6 +39,7 @@ func (ctrl *MessageController) registerRoutes(r *gin.Engine) {
 		api.GET("/by-channel-message-id", ctrl.GetByChannelMessageID)
 		api.GET("/by-id/:messageId", ctrl.GetByID)
 		api.GET("/by-id/:messageId/attachment-urls", ctrl.GetChatAttachmentURLs)
+		api.POST("/attachment-urls", ctrl.GetChatAttachmentURLsBatch)
 		api.PATCH("/:messageId/channel-message-id", ctrl.UpdateChannelMessageID)
 		api.POST("/:messageId/channel-message-id", ctrl.UpdateChannelMessageID)
 		api.PATCH("/:messageId/status", ctrl.UpdateStatus)
