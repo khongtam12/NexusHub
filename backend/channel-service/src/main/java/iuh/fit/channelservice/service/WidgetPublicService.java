@@ -56,6 +56,7 @@ public class WidgetPublicService {
         private final TenantStatusGuard tenantStatusGuard;
         private final WidgetOrderIdentity identities;
         private final InboxAvailabilityClient inboxAvailabilityClient;
+        private final WidgetAttachmentService attachmentService;
 
         public WidgetOrderIdentity.Access access(String channel, String origin, String guest, String token,
                         UUID session) {
@@ -194,6 +195,11 @@ public class WidgetPublicService {
                                 }
                         }
                 }
+                List<Map<String, Object>> attachments = visitorAttachments(channel, request, access);
+                String messageType = request.getMessageType() != null ? request.getMessageType() : "TEXT";
+                if (!attachments.isEmpty() && "TEXT".equals(messageType)) {
+                        messageType = "MEDIA";
+                }
                 SaveMessageRequest msgReq = SaveMessageRequest.builder()
                                 .conversationId(conversationId)
                                 .tenantId(channel.getTenantId())
@@ -201,13 +207,13 @@ public class WidgetPublicService {
                                 .senderName(guestName)
                                 .senderType("CUSTOMER")
                                 .direction("INBOUND")
-                                .messageType(request.getMessageType() != null ? request.getMessageType() : "TEXT")
+                                .messageType(messageType)
                                 .content(request.getContent())
                                 .channelMessageId(channelMessageId)
                                 .sentAt(acceptedAt)
                                 .payload(payload)
                                 .reply(request.getReply())
-                                .attachments(request.getAttachments())
+                                .attachments(attachments.isEmpty() ? null : attachments)
                                 .build();
                 if (inboundOutboxFeatureFlags.isWidgetEnabled()) {
                         inboundMessageOutboxService.enqueue("WIDGET", channel.getId(), channelMessageId, msgReq);
@@ -224,6 +230,44 @@ public class WidgetPublicService {
                                 .senderType("CUSTOMER")
                                 .sentAt(acceptedAt.toString())
                                 .build();
+        }
+
+        /**
+         * Files on a visitor message. Upload tokens are always honoured; files the browser names itself are
+         * accepted only while the legacy public-URL flow is still in use.
+         */
+        private List<Map<String, Object>> visitorAttachments(TenantChannel channel, WidgetMessageRequest request,
+                        WidgetOrderIdentity.Access access) {
+                List<Map<String, Object>> result = new java.util.ArrayList<>();
+                if (request.getAttachmentTokens() != null && !request.getAttachmentTokens().isEmpty()) {
+                        if (access == null) {
+                                throw new IllegalArgumentException("Widget attachments require a visitor session");
+                        }
+                        result.addAll(attachmentService.attachmentsFromTokens(channel, access.chatGuest(),
+                                        request.getAttachmentTokens()));
+                }
+                if (request.getAttachments() != null && !request.getAttachments().isEmpty()
+                                && !attachmentService.privateAttachmentsEnabled()) {
+                        result.addAll(request.getAttachments());
+                }
+                return result;
+        }
+
+        /** Stores a visitor file through channel-service; the widget cannot PUT to S3 from customer domains. */
+        public Map<String, Object> uploadAttachment(String channelId, WidgetOrderIdentity.Access access,
+                        String fileName, String contentType, byte[] bytes) {
+                TenantChannel channel = findChannelByIdentifier(channelId);
+                assertChannelAvailable(channel);
+                return attachmentService.upload(channel, access.chatGuest(), fileName, contentType, bytes);
+        }
+
+        /** Signed links for a message in the visitor's own conversation. */
+        public List<Map<String, Object>> attachmentLinks(String channelId, WidgetOrderIdentity.Access access,
+                        String messageId) {
+                TenantChannel channel = findChannelByIdentifier(channelId);
+                assertChannelAvailable(channel);
+                return attachmentService.links(channel, resolveWidgetConversation(channel, access.chatGuest()),
+                                messageId);
         }
 
         public Map<String, Object> toggleReaction(String messageId, Map<String, Object> body) {
@@ -320,6 +364,10 @@ public class WidgetPublicService {
         public Map<String, Object> generateWidgetPresignedUrl(WidgetPresignedUrlRequest req) {
                 TenantChannel channel = findChannelByIdentifier(req.getChannelId());
                 assertChannelAvailable(channel);
+                if (attachmentService.privateAttachmentsEnabled()) {
+                        // The legacy flow stores a permanent public URL, which a private bucket cannot serve.
+                        throw new IllegalStateException("Use POST /api/v1/public/widget/attachments instead.");
+                }
 
                 long maxSizeBytes = 10 * 1024 * 1024L;
                 if (req.getFileSize() != null && req.getFileSize() > maxSizeBytes) {

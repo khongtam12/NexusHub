@@ -56,6 +56,8 @@ class WidgetPublicServiceTest {
     private TenantStatusGuard tenantStatusGuard;
     @Mock
     private iuh.fit.channelservice.client.InboxAvailabilityClient inboxAvailabilityClient;
+    @Mock
+    private WidgetAttachmentService attachmentService;
 
     @InjectMocks
     private WidgetPublicService widgetPublicService;
@@ -211,5 +213,74 @@ class WidgetPublicServiceTest {
                 .thenThrow(new IllegalStateException("conversation-service down"));
 
         assertThat(widgetPublicService.availability("tenant-1", CHANNEL_ID)).isNull();
+    }
+
+    private void stubActiveWidget() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
+        when(tenantStatusGuard.isTenantActive("tenant-1")).thenReturn(true);
+        when(contactClient.getOrCreateGuestContact(any())).thenReturn("contact-1");
+        when(conversationClient.getOrCreateActiveConversation(any(), any(), any(), any())).thenReturn("conv-1");
+    }
+
+    private iuh.fit.channelservice.dto.request.SaveMessageRequest savedMessage() {
+        ArgumentCaptor<iuh.fit.channelservice.dto.request.SaveMessageRequest> captor =
+                ArgumentCaptor.forClass(iuh.fit.channelservice.dto.request.SaveMessageRequest.class);
+        verify(messageClient).saveMessage(captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    void visitorFilesComeOnlyFromUploadTokensOncePrivateAttachmentsAreOn() {
+        stubActiveWidget();
+        var access = new WidgetOrderIdentity.Access("guest-1", "", "", 0);
+        var stored = Map.<String, Object>of("id", "a1", "storage_key", "chat/attachments/v2/tenant-1/x_photo.png");
+        when(attachmentService.privateAttachmentsEnabled()).thenReturn(true);
+        when(attachmentService.attachmentsFromTokens(any(), org.mockito.ArgumentMatchers.eq("guest-1"),
+                org.mockito.ArgumentMatchers.eq(java.util.List.of("token-1")))).thenReturn(java.util.List.of(stored));
+
+        widgetPublicService.processWidgetMessage(WidgetMessageRequest.builder()
+                .channelId(CHANNEL_ID).guestId("guest-1").content("")
+                .attachmentTokens(java.util.List.of("token-1"))
+                .attachments(java.util.List.of(Map.of("storage_key", "telegram/other/c/m/forged.jpg",
+                        "file_url", "https://evil.example/x")))
+                .build(), access);
+
+        var saved = savedMessage();
+        assertThat(saved.getAttachments()).containsExactly(stored);
+        assertThat(saved.getMessageType()).isEqualTo("MEDIA");
+    }
+
+    @Test
+    void uploadTokensNeedAVisitorSession() {
+        stubActiveWidget();
+        assertThatThrownBy(() -> widgetPublicService.processWidgetMessage(WidgetMessageRequest.builder()
+                .channelId(CHANNEL_ID).guestId("guest-1").attachmentTokens(java.util.List.of("token-1")).build()))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(messageClient, never()).saveMessage(any());
+    }
+
+    @Test
+    void legacyBrowserNamedFilesStillWorkWhilePrivateAttachmentsAreOff() {
+        stubActiveWidget();
+        when(attachmentService.privateAttachmentsEnabled()).thenReturn(false);
+        var legacy = Map.<String, Object>of("file_url", "https://bucket.s3.amazonaws.com/widget/a.png");
+
+        widgetPublicService.processWidgetMessage(WidgetMessageRequest.builder()
+                .channelId(CHANNEL_ID).guestId("guest-1").messageType("MEDIA")
+                .attachments(java.util.List.of(legacy)).build());
+
+        assertThat(savedMessage().getAttachments()).containsExactly(legacy);
+    }
+
+    @Test
+    void legacyPresignedUploadIsClosedOncePrivateAttachmentsAreOn() {
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(channelOfType(ChannelType.WEB_WIDGET)));
+        when(tenantStatusGuard.isTenantActive("tenant-1")).thenReturn(true);
+        when(attachmentService.privateAttachmentsEnabled()).thenReturn(true);
+
+        assertThatThrownBy(() -> widgetPublicService.generateWidgetPresignedUrl(WidgetPresignedUrlRequest.builder()
+                .channelId(CHANNEL_ID).fileName("a.png").contentType("image/png").fileSize(10L).build()))
+                .isInstanceOf(IllegalStateException.class);
+        verify(storageClient, never()).getPresignedUrl(any(), any());
     }
 }
