@@ -171,10 +171,19 @@ class KnowledgeContentService {
     return response.data;
   }
 
-  async getOriginalFile(id: string): Promise<Blob> {
-    const response = await apiClient.get<Blob>(`/knowledge/contents/${id}/original-file`, {
-      responseType: "blob",
-    });
+  async getPreviewImageUrls(id: string, assetIds: string[]): Promise<Record<string, { url: string; expiresAt: string }>> {
+    const response = await apiClient.post<Record<string, { url: string; expiresAt: string }>>(
+      `/knowledge/contents/${encodeURIComponent(id)}/preview-image-urls`,
+      { assetIds },
+    );
+    return response.data;
+  }
+
+  async getOriginalFileUrl(id: string, signal?: AbortSignal): Promise<{ url: string; expiresAt: string }> {
+    const response = await apiClient.get<{ url: string; expiresAt: string }>(
+      `/knowledge/contents/${encodeURIComponent(id)}/original-file-url`,
+      { signal },
+    );
     return response.data;
   }
 

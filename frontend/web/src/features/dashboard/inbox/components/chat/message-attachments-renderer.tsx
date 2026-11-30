@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
-import { Attachment, Message, resolveMessageTimestamp } from "@/services/message.service";
+import { Attachment, Message, isPrivateChatAttachment, resolveMessageTimestamp } from "@/services/message.service";
 import { ImageModal } from "./image-modal";
+import { PrivateChatImages } from "./private-chat-images";
 
 function formatAudioTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
@@ -251,7 +252,8 @@ export function MessageAttachmentsRenderer({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedImgIndex, setSelectedImgIndex] = useState(0);
   const s3BaseUrl = process.env.NEXT_PUBLIC_S3_BASE_URL;
-  const attachments = normalizeAttachments(message.attachments || [], s3BaseUrl);
+  const privateAttachments = (message.attachments || []).filter(isPrivateChatAttachment);
+  const attachments = normalizeAttachments((message.attachments || []).filter((att) => !isPrivateChatAttachment(att)), s3BaseUrl);
   const audioAttachments = attachments.filter(isAudioAttachment);
   const failedAttachments = attachments.filter((att) => isFailedUpload(att) && !isAudioAttachment(att));
   const loadedAttachments = attachments.filter((att) => !isFailedUpload(att));
@@ -260,12 +262,17 @@ export function MessageAttachmentsRenderer({
   const videoAttachments = loadedAttachments.filter(isVideoAttachment);
   const documentAttachments = loadedAttachments.filter(isDocumentAttachment);
 
-  if (attachments.length === 0) {
+  if (attachments.length === 0 && privateAttachments.length === 0 && !message.localImageSend) {
     return null;
   }
 
   return (
     <div className="mt-2.5 pt-2 border-t border-white/10 space-y-2">
+      {(privateAttachments.length > 0 || message.localImageSend) && (
+        <PrivateChatImages key={message.localImageSend?.id || message.id}
+          messageId={!message.localImageSend || message.localImageSend.phase === "saved" ? message.id : undefined}
+          attachments={privateAttachments} previewFiles={message.localImageSend?.files} />
+      )}
       {stickerAttachments.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {stickerAttachments.map((att, index) => {

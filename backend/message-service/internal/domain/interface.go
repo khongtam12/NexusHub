@@ -17,6 +17,9 @@ type MessageRepository interface {
 	Create(ctx context.Context, msg *Message) error
 	FindByID(ctx context.Context, messageID string) (*Message, error)
 	FindByChannelMessageID(ctx context.Context, tenantID string, channelMessageID string) (*Message, error)
+	FindProviderReplyTarget(ctx context.Context, tenantID, conversationID, mid string) (*Message, error)
+	FindInstagramReactionTarget(ctx context.Context, tenantID, mid string) (*Message, error)
+	RememberPrivatePart(ctx context.Context, messageID, tenantID, conversationID, mid string) (bool, error)
 	GetByConversationID(ctx context.Context, conversationID string, limit int, beforeID string, excludeInternal bool) ([]*Message, bool, error)
 	UpdateChannelMessageID(ctx context.Context, messageID string, channelMessageID string) error
 	UpdateStatus(ctx context.Context, messageId string, status DeliveryStatus) (string, error)
@@ -37,6 +40,9 @@ type MessageService interface {
 	SendMessage(ctx context.Context, msg *Message) (*Message, error)
 	FindByID(ctx context.Context, messageID string) (*Message, error)
 	FindByChannelMessageID(ctx context.Context, tenantID string, channelMessageID string) (*Message, error)
+	FindProviderReplyTarget(ctx context.Context, tenantID, conversationID, mid string) (*Message, error)
+	FindInstagramReactionTarget(ctx context.Context, tenantID, mid string) (*Message, error)
+	RememberPrivatePart(ctx context.Context, messageID, tenantID, conversationID, mid string) (bool, error)
 	GetConversationMessages(ctx context.Context, conversationID string, limit int, beforeID string) (*MessagePage, error)
 	GetConversationMessagesByContact(ctx context.Context, conversationID string, limit int, beforeID string) (*MessagePage, error)
 

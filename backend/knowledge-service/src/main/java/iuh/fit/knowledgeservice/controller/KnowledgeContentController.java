@@ -8,6 +8,7 @@ import iuh.fit.knowledgeservice.dto.response.BulkActionResult;
 import iuh.fit.knowledgeservice.dto.response.ContentResponse;
 import iuh.fit.knowledgeservice.dto.response.ContentSummaryResponse;
 import iuh.fit.knowledgeservice.dto.response.ContentVersionResponse;
+import iuh.fit.knowledgeservice.dto.response.KnowledgePdfReadResponse;
 import iuh.fit.knowledgeservice.dto.response.PageResponse;
 import iuh.fit.knowledgeservice.dto.response.TagResponse;
 import iuh.fit.knowledgeservice.model.ConnectorKind;
@@ -20,6 +21,8 @@ import iuh.fit.knowledgeservice.service.KnowledgeContentService;
 import iuh.fit.knowledgeservice.service.KnowledgeOriginalFileService;
 import iuh.fit.knowledgeservice.service.KnowledgeTagService;
 import iuh.fit.knowledgeservice.service.OriginalKnowledgeFile;
+import iuh.fit.knowledgeservice.service.media.KnowledgePreviewImages;
+import iuh.fit.knowledgeservice.client.StorageServiceClient.KnowledgeImageRead;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -40,13 +43,16 @@ public class KnowledgeContentController {
     private final KnowledgeTagService tagService;
     private final KnowledgeContentBulkService bulkService;
     private final KnowledgeOriginalFileService originalFileService;
+    private final KnowledgePreviewImages previewImages;
 
     public KnowledgeContentController(KnowledgeContentService contentService, KnowledgeTagService tagService,
-            KnowledgeContentBulkService bulkService, KnowledgeOriginalFileService originalFileService) {
+            KnowledgeContentBulkService bulkService, KnowledgeOriginalFileService originalFileService,
+            KnowledgePreviewImages previewImages) {
         this.contentService = contentService;
         this.tagService = tagService;
         this.bulkService = bulkService;
         this.originalFileService = originalFileService;
+        this.previewImages = previewImages;
     }
 
     @PostMapping
@@ -112,6 +118,32 @@ public class KnowledgeContentController {
     public ResponseEntity<ContentResponse> getContent(@RequestHeader("X-Tenant-Id") String tenantId,
             @PathVariable String id) {
         return ResponseEntity.ok(contentService.getContent(tenantId, id));
+    }
+
+    public record PreviewImagesRequest(List<String> assetIds) {
+    }
+
+    @PostMapping("/{id}/preview-image-urls")
+    public ResponseEntity<java.util.Map<String, KnowledgeImageRead>> getPreviewImageUrls(
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestHeader("X-User-Id") String userId,
+            @PathVariable String id,
+            @RequestBody PreviewImagesRequest request) {
+        if (userId.isBlank() || tenantId.isBlank()) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(previewImages.readUrls(tenantId, id, request.assetIds()));
+    }
+
+    @GetMapping("/{id}/original-file-url")
+    public ResponseEntity<KnowledgePdfReadResponse> getOriginalFileUrl(
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestHeader("X-User-Id") String userId,
+            @PathVariable String id) {
+        if (userId.isBlank() || tenantId.isBlank()) {
+            return ResponseEntity.status(403).build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(originalFileService.createReadUrl(tenantId, id));
     }
 
     @GetMapping("/{id}/original-file")

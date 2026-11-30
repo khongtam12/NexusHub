@@ -9,6 +9,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.function.IntConsumer;
 
 @Component
@@ -52,6 +54,19 @@ public class InstagramChatSender implements ChatChannelSender {
     @Override
     public boolean supportsAttachments() {
         return true;
+    }
+
+    @Override
+    public boolean supportsPrivateImages() {
+        return true;
+    }
+
+    @Override
+    public void sendPrivateImages(TenantChannel channel, String recipient, String text, String replyTo,
+            List<MessageAttachmentEvent> attachments, int alreadySent, Function<MessageAttachmentEvent, String> sign,
+            BiConsumer<Integer, String> onPartSent) {
+        // Keep the existing Instagram outbound text behavior; inbound replies have their own MID mapping.
+        instagramService.sendPrivateOutbound(channel, recipient, text, attachments, alreadySent, sign, onPartSent);
     }
 
     @Override

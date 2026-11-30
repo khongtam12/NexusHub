@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.Map;
@@ -35,4 +36,8 @@ public interface MessageClient {
     Map<String, Object> setReaction(@PathVariable("messageId") String messageId, @RequestBody Map<String, Object> body);
     @PostMapping("/api/v1/messages/{messageId}/channel-message-id")
     Map<String, Object> updateChannelMessageId(@PathVariable("messageId") String messageId, @RequestBody Map<String, Object> body);
+
+    @PostMapping("/internal/messages/{messageId}/private-parts")
+    void rememberPrivatePart(@PathVariable("messageId") String messageId,
+            @RequestHeader("X-Internal-Service-Token") String token, @RequestBody Map<String, String> body);
 }

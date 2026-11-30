@@ -9,6 +9,7 @@ import { ArrowLeftOutlined, CheckOutlined, DeleteOutlined, FilePdfOutlined, Inbo
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { usePermissions } from "@/hooks/use-permissions";
+import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import {
   knowledgeContentService,
   type ContentResponse,
@@ -21,6 +22,7 @@ import { ContentTagsPanel } from "./components/content-tags-panel";
 import { ContentTranslationsPanel } from "./components/content-translations-panel";
 import { ContentVersionsPanel } from "./components/content-versions-panel";
 import { PdfOriginalPreview } from "./components/pdf-original-preview";
+import { createSignedMarkdownImageRenderer } from "@/components/knowledge/signed-markdown-images";
 import { createAttachmentCommand, createImageCommand, createVideoUploadCommand, videoLinkCommand } from "./components/editor-commands";
 import { PendingUploadRegistry, type UploadProgress } from "./lib/pending-uploads";
 import { getKnowledgeReturnLabel, getSafeDashboardReturnPath } from "@/lib/knowledge-navigation";
@@ -36,6 +38,7 @@ function EditorFields({
   onTitleChange,
   onBodyChange,
   uploadRegistry,
+  pdfContentId,
 }: {
   title: string;
   body: string;
@@ -43,6 +46,7 @@ function EditorFields({
   onTitleChange: (value: string) => void;
   onBodyChange: (value: string) => void;
   uploadRegistry: PendingUploadRegistry;
+  pdfContentId?: string;
 }) {
   const [mode, setMode] = useState<"edit" | "preview">("edit");
   const editorCommands = useMemo(
@@ -55,6 +59,10 @@ function EditorFields({
     ],
     [uploadRegistry]
   );
+  const components = useMemo(() => pdfContentId
+    ? { ...videoAwareMarkdownComponents,
+        img: createSignedMarkdownImageRenderer((ids) => knowledgeContentService.getPreviewImageUrls(pdfContentId, ids)) }
+    : videoAwareMarkdownComponents, [pdfContentId]);
 
   return (
     <>
@@ -82,7 +90,7 @@ function EditorFields({
           onChange={(v) => onBodyChange(v || "")}
           height="100%"
           preview={mode}
-          previewOptions={{ rehypePlugins: [rehypeExtractVideoFence], components: videoAwareMarkdownComponents }}
+          previewOptions={{ rehypePlugins: [rehypeExtractVideoFence], components }}
           commands={editorCommands}
           hideToolbar={!editable || mode === "preview"}
           textareaProps={{ disabled: !editable }}
@@ -93,6 +101,7 @@ function EditorFields({
 }
 
 export function ContentEditorPage() {
+  const workspaceId = useActiveWorkspace();
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -365,6 +374,8 @@ export function ContentEditorPage() {
                 </div>
               ) : (
                 <EditorFields
+                  key={`${workspaceId}:${content.id}`}
+                  pdfContentId={content.id}
                   title={title}
                   body={body}
                   editable={editableFields}

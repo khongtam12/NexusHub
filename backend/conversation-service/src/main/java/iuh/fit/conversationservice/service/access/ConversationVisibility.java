@@ -5,6 +5,7 @@ import iuh.fit.conversationservice.model.ConversationMention;
 import iuh.fit.conversationservice.model.TeamInboxMember;
 import iuh.fit.conversationservice.repository.ConversationRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -20,6 +21,8 @@ import jakarta.persistence.criteria.Predicate;
 public class ConversationVisibility {
     private final MemberPermissionResolver members;
     private final ConversationRepository conversations;
+    @Value("${CHAT_PRIVATE_INSTAGRAM_ATTACHMENTS_ENABLED:false}")
+    private boolean privateInstagramAttachmentsEnabled;
 
     public static String scope(MemberPermissions member) {
         return member.permissions().path("conversation_access").path("access").asText("");
@@ -71,7 +74,25 @@ public class ConversationVisibility {
     }
 
     public void requireVisible(String tenant, String user, String id) {
-        if (!conversations.exists(viewer(tenant, user).visible().and((c, q, cb) -> cb.equal(c.get("id"), id)))) {
+        requireVisible(viewer(tenant, user), id);
+    }
+
+    public String requireReplyMember(String tenant, String user, String id) {
+        Viewer viewer = viewer(tenant, user);
+        if (!conversations.exists(viewer.visible().and((c, q, cb) -> cb.and(
+                cb.equal(c.get("id"), id), privateInstagramAttachmentsEnabled
+                        ? c.get("channelType").in("FB_MESSENGER", "INSTAGRAM")
+                        : cb.equal(c.get("channelType"), "FB_MESSENGER"))))) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        if (!viewer.member().allows("inbox", "inbox:reply_conversations")) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        return viewer.member().memberId();
+    }
+
+    private void requireVisible(Viewer viewer, String id) {
+        if (!conversations.exists(viewer.visible().and((c, q, cb) -> cb.equal(c.get("id"), id)))) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
     }

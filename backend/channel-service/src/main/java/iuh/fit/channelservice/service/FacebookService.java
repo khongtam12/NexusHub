@@ -6,6 +6,7 @@ import iuh.fit.channelservice.client.FacebookApiClient;
 import iuh.fit.channelservice.client.MessageClient;
 import iuh.fit.channelservice.dto.facebook.*;
 import iuh.fit.channelservice.exception.FacebookApiException;
+import iuh.fit.channelservice.exception.ChannelApiException;
 import iuh.fit.channelservice.dto.event.MessageAttachmentEvent;
 import iuh.fit.channelservice.dto.event.InboundReactionChangedEvent;
 import iuh.fit.channelservice.dto.request.CreateGuestContactRequest;
@@ -49,6 +50,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 @Service
 @RequiredArgsConstructor
@@ -843,6 +846,10 @@ public class FacebookService {
             if (fileUrl == null || fileUrl.isBlank()) {
                 throw new IllegalArgumentException("Facebook outbound attachment is missing fileUrl.");
             }
+            if ("image/svg+xml".equalsIgnoreCase(attachment.getMimeType())) {
+                throw new ChannelApiException(
+                        "Messenger image must be PNG or JPEG instead of SVG.", 400, null);
+            }
             String facebookMessageId = facebookApiClient.sendAttachmentMessage(pageAccessToken, recipientPsid,
                     facebookSendAttachmentType(attachment), fileUrl);
             if (firstFacebookMessageId == null && facebookMessageId != null && !facebookMessageId.isBlank()) {
@@ -855,6 +862,39 @@ public class FacebookService {
         log.info("Sent Facebook Messenger attachments channelId={} recipientPsid={} count={}",
                 channel.getId(), recipientPsid, attachments.size());
         return firstFacebookMessageId;
+    }
+
+    public void sendPrivateOutbound(TenantChannel channel, String recipientPsid, String text, String replyToMid,
+            List<MessageAttachmentEvent> attachments, int alreadySent,
+            Function<MessageAttachmentEvent, String> sign,
+            BiConsumer<Integer, String> onPartSent) {
+        String pageAccessToken = requirePageAccessToken(channel);
+        List<String> textParts = text == null ? List.of() : splitForFacebook(text);
+        // One counter covers both text and images, including the single-text-part case.
+        for (int i = Math.max(alreadySent, 0); i < textParts.size() + attachments.size(); i++) {
+            String mid;
+            if (i < textParts.size()) {
+                mid = facebookApiClient.sendTextMessage(pageAccessToken, recipientPsid, textParts.get(i),
+                        i == 0 ? replyToMid : null);
+            } else {
+                String url = sign.apply(attachments.get(i - textParts.size()));
+                try {
+                    mid = facebookApiClient.sendAttachmentMessage(pageAccessToken, recipientPsid, "image", url, false);
+                } catch (RuntimeException ex) {
+                    // Provider errors may echo the URL. Preserve retry classification without
+                    // retaining the cause.
+                    Integer code = ex instanceof FacebookApiException api
+                            ? api.getErrorCode()
+                            : null;
+                    throw new FacebookApiException(
+                            "Facebook could not deliver private chat image.", code);
+                }
+            }
+            if (mid == null || mid.isBlank()) {
+                throw new IllegalStateException("Facebook did not acknowledge outbound message.");
+            }
+            onPartSent.accept(i + 1, mid);
+        }
     }
 
     public void sendOutboundReaction(TenantChannel channel, String recipientPsid, String messageId,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -56,19 +57,33 @@ func (r *messageRepository) EnsureMessageQueryIndexes(ctx context.Context) error
 	if err != nil {
 		return fmt.Errorf("create %s index: %w", ConversationCreatedAtIndexName, err)
 	}
-	return nil
+	_, err = r.collection.Indexes().CreateOne(ctx, mongo.IndexModel{
+		Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "conversation_id", Value: 1}, {Key: "channel_message_aliases", Value: 1}},
+		Options: options.Index().SetName("idx_facebook_reply_aliases").
+			SetPartialFilterExpression(bson.M{"channel_message_aliases": bson.M{"$exists": true}}),
+	})
+	return err
 }
 
 func (r *messageRepository) EnsureOutboxIndex(ctx context.Context) error {
-	_, err := r.collection.Indexes().CreateMany(ctx, []mongo.IndexModel{{
+	_, err := r.collection.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys:    bson.D{{Key: "event_published_at", Value: 1}, {Key: "created_at", Value: 1}},
 		Options: options.Index().SetName(OutboxIndexName),
-	}, {
+	})
+	if err != nil {
+		return fmt.Errorf("create %s index: %w", OutboxIndexName, err)
+	}
+	_, err = r.collection.Indexes().CreateOne(ctx, mongo.IndexModel{
 		Keys: bson.D{{Key: "tenant_id", Value: 1}, {Key: "channel_message_id", Value: 1}},
+		// Partial indexes support $gt, but not $ne. With a string comparison
+		// to "" only non-empty strings enter the unique index.
 		Options: options.Index().SetName(ChannelMessageUniqueIndexName).SetUnique(true).
-			SetPartialFilterExpression(bson.M{"channel_message_id": bson.M{"$type": "string", "$ne": ""}}),
-	}})
-	return err
+			SetPartialFilterExpression(bson.M{"channel_message_id": bson.M{"$gt": ""}}),
+	})
+	if err != nil {
+		return fmt.Errorf("create %s index: %w", ChannelMessageUniqueIndexName, err)
+	}
+	return nil
 }
 
 func (r *messageRepository) MarkEventPublished(ctx context.Context, messageID string) error {
@@ -131,6 +146,65 @@ func (r *messageRepository) FindByChannelMessageID(ctx context.Context, tenantID
 		return nil, err
 	}
 	return &message, nil
+}
+
+func (r *messageRepository) FindProviderReplyTarget(ctx context.Context, tenantID, conversationID, mid string) (*domain.Message, error) {
+	return r.findProviderTarget(ctx, tenantID, &conversationID, mid)
+}
+
+func (r *messageRepository) FindInstagramReactionTarget(ctx context.Context, tenantID, mid string) (*domain.Message, error) {
+	// Reactions carry a channel-qualified MID, but no NexusHub conversation ID.
+	if tenantID == "" || !strings.HasPrefix(mid, "instagram:") {
+		return nil, mongo.ErrNoDocuments
+	}
+	return r.findProviderTarget(ctx, tenantID, nil, mid)
+}
+
+func (r *messageRepository) findProviderTarget(ctx context.Context, tenantID string, conversationID *string, mid string) (*domain.Message, error) {
+	original, err := r.findProviderReplyTarget(ctx, tenantID, conversationID, mid)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		if alternative := domain.InstagramReplyMIDAlternative(mid); alternative != "" {
+			return r.findProviderReplyTarget(ctx, tenantID, conversationID, alternative)
+		}
+	}
+	return original, err
+}
+
+func (r *messageRepository) findProviderReplyTarget(ctx context.Context, tenantID string, conversationID *string, mid string) (*domain.Message, error) {
+	var message domain.Message
+	filter := bson.M{
+		"tenant_id":   tenantID,
+		"is_internal": bson.M{"$ne": true}, "direction": bson.M{"$ne": domain.DirectionInternal},
+		"$or": bson.A{
+			bson.M{"channel_message_id": mid},
+			bson.M{"channel_message_aliases": bson.M{"$eq": mid, "$exists": true}},
+		},
+	}
+	if conversationID != nil {
+		filter["conversation_id"] = *conversationID
+	}
+	err := r.collection.FindOne(ctx, filter).Decode(&message)
+	if err != nil {
+		return nil, err
+	}
+	return &message, nil
+}
+
+func (r *messageRepository) RememberPrivatePart(ctx context.Context, messageID, tenantID, conversationID, mid string) (bool, error) {
+	result, err := r.collection.UpdateOne(ctx, bson.M{
+		"_id": messageID, "tenant_id": tenantID, "conversation_id": conversationID,
+		"direction": domain.DirectionOutbound, "sender_type": domain.SenderAgent, "is_internal": false,
+	}, mongo.Pipeline{bson.D{{Key: "$set", Value: bson.M{
+		"channel_message_aliases": bson.M{"$setUnion": bson.A{
+			bson.M{"$ifNull": bson.A{"$channel_message_aliases", bson.A{}}},
+			bson.M{"$literal": bson.A{mid}},
+		}},
+		"channel_message_id": bson.M{"$cond": bson.A{
+			bson.M{"$eq": bson.A{bson.M{"$ifNull": bson.A{"$channel_message_id", ""}}, ""}},
+			bson.M{"$literal": mid}, "$channel_message_id",
+		}},
+	}}}})
+	return err == nil && result.MatchedCount == 1, err
 }
 
 func (r *messageRepository) FindByID(ctx context.Context, messageID string) (*domain.Message, error) {

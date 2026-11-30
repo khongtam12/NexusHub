@@ -8,6 +8,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.function.IntConsumer;
 
 @Component
@@ -42,6 +44,18 @@ public class FacebookChatSender implements ChatChannelSender {
     @Override
     public boolean supportsAttachments() {
         return true;
+    }
+
+    @Override
+    public boolean supportsPrivateImages() {
+        return true;
+    }
+
+    @Override
+    public void sendPrivateImages(TenantChannel channel, String recipient, String text, String replyTo,
+            List<MessageAttachmentEvent> attachments, int alreadySent, Function<MessageAttachmentEvent, String> sign,
+            BiConsumer<Integer, String> onPartSent) {
+        facebookService.sendPrivateOutbound(channel, recipient, text, replyTo, attachments, alreadySent, sign, onPartSent);
     }
 
     @Override

@@ -6,6 +6,7 @@ import {
   Message,
   getReactionUserName,
   getReactionUserAvatar,
+  isPrivateChatAttachment,
   resolveMessageTimestamp,
 } from "@/services/message.service";
 import { DeliveryStatusBadge } from "./delivery-status-badge";
@@ -45,7 +46,7 @@ const isAttachmentPlaceholder = (content?: string) => {
 };
 
 const getAttachmentUrl = (att: Attachment, s3BaseUrl?: string) =>
-  att.file_url ||
+  isPrivateChatAttachment(att) ? "" : att.file_url ||
   (att as unknown as Record<string, string>).fileUrl ||
   (att as unknown as Record<string, string>).url ||
   (att.storage_key ? `${s3BaseUrl || ""}/${att.storage_key}` : "");
@@ -415,7 +416,16 @@ export function MessageBubble({
 
         <div className="flex items-center justify-end gap-2 mt-2 pt-1 border-t border-white/5 text-[10px] text-slate-300/80">
           <span>{formatTimestamp(resolveMessageTimestamp(message.sent_at, message.created_at))}</span>
-          {(isAgent || message.direction === "OUTBOUND") && (
+          {message.localImageSend && message.localImageSend.phase !== "saved" ? (
+            <span role="status" className="text-slate-200">
+              {{
+                uploading: "Uploading images…",
+                saving: "Confirming message…",
+                upload_failed: "Images not sent",
+                unconfirmed: "Send not confirmed — check before retrying",
+              }[message.localImageSend.phase]}
+            </span>
+          ) : (isAgent || message.direction === "OUTBOUND") && (
             <DeliveryStatusBadge status={message.delivery_status} />
           )}
         </div>

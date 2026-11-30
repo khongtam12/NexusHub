@@ -9,12 +9,15 @@ import software.amazon.awssdk.services.s3.model.*;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 import java.io.InputStream;
 import java.net.URLEncoder;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.List;
 import java.util.UUID;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -23,6 +26,8 @@ import static org.springframework.util.StringUtils.hasText;
 
 @Service
 public class S3Service {
+    private static final Duration PRIVATE_CHAT_URL_TTL = Duration.ofMinutes(5);
+    private static final Duration KNOWLEDGE_PDF_URL_TTL = Duration.ofMinutes(5);
 private final S3Presigner s3Presigner;
 private final S3Client s3Client;
 @Value("${AWS_BUCKET}")
@@ -35,6 +40,9 @@ private  String bucketName ;
 
 
     public String generatePresignedUrl(String key, String contentType) {
+        if (ClientUploadKey.isPrivateChatNamespace(key)) {
+            throw new IllegalArgumentException("Reserved upload key");
+        }
         PutObjectRequest objectRequest=PutObjectRequest.builder()
                 .bucket(bucketName)
                 .key(key)
@@ -56,12 +64,84 @@ private  String bucketName ;
                 "key", key);
     }
 
+    public record PrivateChatUpload(String key, String uploadUrl, Instant expiresAt,
+                                    Map<String, List<String>> requiredHeaders) {}
+
+    public record PrivateChatRead(String url, Instant expiresAt) {}
+
+    public record KnowledgePdfRead(String url, Instant expiresAt) {}
+
+    public record KnowledgeImageRead(String url, Instant expiresAt) {}
+
+    public Map<String, KnowledgeImageRead> createKnowledgeImageReads(String tenantId, List<String> keys) {
+        if (tenantId == null || !tenantId.matches("[A-Za-z0-9_-]{1,64}")
+                || keys == null || keys.isEmpty() || keys.size() > 25) {
+            throw new IllegalArgumentException("Invalid workspace image request");
+        }
+        var pattern = java.util.regex.Pattern.compile("knowledge/" + tenantId
+                + "/[0-9a-f]{64}\\.(png|jpg|gif|webp)");
+        Map<String, KnowledgeImageRead> results = new HashMap<>();
+        for (String key : keys) {
+            if (key == null) throw new IllegalArgumentException("Missing workspace image key");
+            var match = pattern.matcher(key);
+            if (!match.matches()) throw new IllegalArgumentException("Invalid workspace image key");
+            String type = "image/" + ("jpg".equals(match.group(1)) ? "jpeg" : match.group(1));
+            var object = GetObjectRequest.builder().bucket(bucketName).key(key)
+                    .responseContentType(type).responseContentDisposition("inline")
+                    .responseCacheControl("private, no-store").build();
+            var signed = s3Presigner.presignGetObject(GetObjectPresignRequest.builder()
+                    .signatureDuration(Duration.ofMinutes(5)).getObjectRequest(object).build());
+            results.put(key, new KnowledgeImageRead(signed.url().toString(), signed.expiration()));
+        }
+        return results;
+    }
+
+    public KnowledgePdfRead createKnowledgePdfRead(String tenantId, String key) {
+        ClientUploadKey.requireKnowledgePdfKey(tenantId, key);
+        var object = GetObjectRequest.builder().bucket(bucketName).key(key)
+                .responseContentType("application/pdf")
+                .responseContentDisposition("inline")
+                .responseCacheControl("private, no-store").build();
+        var signed = s3Presigner.presignGetObject(GetObjectPresignRequest.builder()
+                .signatureDuration(KNOWLEDGE_PDF_URL_TTL).getObjectRequest(object).build());
+        return new KnowledgePdfRead(signed.url().toString(), signed.expiration());
+    }
+
+    public PrivateChatUpload createPrivateChatUpload(String tenantId, String fileName, String contentType) {
+        if (contentType == null || !contentType.matches("[A-Za-z0-9!#&^_.+-]{1,64}/[A-Za-z0-9!#&^_.+-]{1,64}")) {
+            throw new IllegalArgumentException("Invalid chat attachment content type");
+        }
+        String key = ClientUploadKey.privateChat(tenantId, fileName);
+        var object = PutObjectRequest.builder().bucket(bucketName).key(key).contentType(contentType)
+                .overrideConfiguration(config -> config.putHeader("If-None-Match", "*")).build();
+        var signed = s3Presigner.presignPutObject(PutObjectPresignRequest.builder()
+                .signatureDuration(PRIVATE_CHAT_URL_TTL).putObjectRequest(object).build());
+        Map<String, List<String>> headers = new HashMap<>(signed.signedHeaders());
+        headers.keySet().removeIf("host"::equalsIgnoreCase);
+        if (headers.entrySet().stream().noneMatch(entry -> "If-None-Match".equalsIgnoreCase(entry.getKey())
+                && List.of("*").equals(entry.getValue()))) {
+            throw new IllegalStateException("Conditional upload header was not signed");
+        }
+        return new PrivateChatUpload(key, signed.url().toString(), signed.expiration(), Map.copyOf(headers));
+    }
+
+    public PrivateChatRead createPrivateChatRead(String tenantId, String key) {
+        ClientUploadKey.requirePrivateChatKey(tenantId, key);
+        var object = GetObjectRequest.builder().bucket(bucketName).key(key).build();
+        var signed = s3Presigner.presignGetObject(GetObjectPresignRequest.builder()
+                .signatureDuration(PRIVATE_CHAT_URL_TTL).getObjectRequest(object).build());
+        return new PrivateChatRead(signed.url().toString(), signed.expiration());
+    }
+
     public String getFileUrl(String key) {
         return s3Client.utilities()
                 .getUrl(builder -> builder.bucket(bucketName).key(key))
                 .toExternalForm();
     }
     public void deleteFile(String key) {
+        if (ClientUploadKey.isPrivateChatNamespace(key)) {
+            throw new IllegalArgumentException("Reserved attachment key");
+        }
         DeleteObjectRequest request = DeleteObjectRequest.builder()
                 .bucket(bucketName)
                 .key(key)
@@ -136,6 +216,9 @@ private  String bucketName ;
 
 
     public byte[] downloadFile(String key) {
+        if (ClientUploadKey.isPrivateChatNamespace(key)) {
+            throw new IllegalArgumentException("Reserved attachment key");
+        }
         if (key == null || key.isBlank()) {
             throw new IllegalArgumentException("Storage key is required");
         }

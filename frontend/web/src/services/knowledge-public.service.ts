@@ -34,6 +34,15 @@ export interface HelpCenterCategory {
 const publicApiBaseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080/api/v1";
 
 class KnowledgePublicService {
+  async getArticleImageUrls(tenantId: string, id: string, assetIds: string[]) {
+    const response = await axios.post<Record<string, { url: string; expiresAt: string }>>(
+      `${publicApiBaseUrl}/knowledge/public/${encodeURIComponent(tenantId)}/contents/${encodeURIComponent(id)}/image-urls`,
+      { assetIds },
+      { withCredentials: false },
+    );
+    return response.data;
+  }
+
   async listContents(tenantId: string): Promise<PublicContentSummary[]> {
     const response = await axios.get<PublicContentSummary[]>(
       `${publicApiBaseUrl}/knowledge/public/${tenantId}/contents`

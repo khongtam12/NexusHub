@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"os"
@@ -24,6 +25,43 @@ var ErrNotFound = errors.New("conversation tenant not found")
 type Lookup func(ctx context.Context, conversationID string) (string, error)
 
 type Visibility func(context.Context, string, string, string) bool
+
+type ReplyAccess func(context.Context, string, string, string) (string, int)
+
+func NewHTTPReplyAccess() ReplyAccess {
+	base := strings.TrimRight(os.Getenv("CONVERSATION_SERVICE_URL"), "/")
+	if base == "" {
+		base = "http://localhost:8086"
+	}
+	client := &http.Client{Timeout: lookupTimeout, CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	return func(ctx context.Context, tenant, user, conversation string) (string, int) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+			base+"/internal/conversation-visibility/"+url.PathEscape(conversation)+"/reply", nil)
+		if err != nil {
+			return "", http.StatusServiceUnavailable
+		}
+		req.Header.Set("X-Tenant-Id", tenant)
+		req.Header.Set("X-User-Id", user)
+		res, err := client.Do(req)
+		if err != nil {
+			return "", http.StatusServiceUnavailable
+		}
+		defer res.Body.Close()
+		if res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusNotFound {
+			return "", res.StatusCode
+		}
+		var reply struct {
+			MemberID string `json:"memberId"`
+		}
+		if res.StatusCode != http.StatusOK ||
+			json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&reply) != nil || reply.MemberID == "" {
+			return "", http.StatusServiceUnavailable
+		}
+		return reply.MemberID, http.StatusOK
+	}
+}
 
 func NewHTTPVisibility() Visibility {
 	base := strings.TrimRight(os.Getenv("CONVERSATION_SERVICE_URL"), "/")
