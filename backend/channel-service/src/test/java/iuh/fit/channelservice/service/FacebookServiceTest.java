@@ -4,9 +4,11 @@ import iuh.fit.channelservice.client.ContactClient;
 import iuh.fit.channelservice.client.ConversationClient;
 import iuh.fit.channelservice.client.FacebookApiClient;
 import iuh.fit.channelservice.client.MessageClient;
+import iuh.fit.channelservice.dto.event.MessageAttachmentEvent;
 import iuh.fit.channelservice.dto.facebook.*;
 import iuh.fit.channelservice.dto.request.FacebookOAuthStartRequest;
 import iuh.fit.channelservice.dto.request.SaveMessageRequest;
+import iuh.fit.channelservice.exception.FacebookApiException;
 import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
@@ -283,6 +285,52 @@ class FacebookServiceTest {
 
         assertThat(sentMid).isEqualTo("mid-new");
         verify(facebookApiClient).sendTextMessage("page-token", "psid-1", "oke", "mid-original");
+    }
+
+    @Test
+    void privateDeliveryResumesWithoutSigningTheFirstImageOrRepeatingText() {
+        var first = MessageAttachmentEvent.builder().id("first").build();
+        var second = MessageAttachmentEvent.builder().id("second").build();
+        var signed = new java.util.ArrayList<String>();
+        var progress = new java.util.ArrayList<String>();
+        when(facebookApiClient.sendAttachmentMessage("page-token", "psid-1", "image",
+                "https://storage.example/second", false)).thenReturn("mid-second");
+
+        facebookService.sendPrivateOutbound(channel(), "psid-1", "caption", null,
+                List.of(first, second), 2, attachment -> {
+                    signed.add(attachment.getId());
+                    return "https://storage.example/" + attachment.getId();
+                }, (count, mid) -> progress.add(count + ":" + mid));
+
+        assertThat(signed).containsExactly("second");
+        assertThat(progress).containsExactly("3:mid-second");
+        verify(facebookApiClient, never()).sendTextMessage("page-token", "psid-1", "caption", null);
+    }
+
+    @Test
+    void privateDeliveryDoesNotExposeSignedUrlInProviderError() {
+        String url = "https://storage.example/image?signature=test";
+        when(facebookApiClient.sendAttachmentMessage("page-token", "psid-1", "image", url, false))
+                .thenThrow(new FacebookApiException("Failed to fetch " + url, 100));
+        var attachment = MessageAttachmentEvent.builder().id("attachment").build();
+        var progress = new java.util.ArrayList<Integer>();
+
+        assertThatThrownBy(() -> facebookService.sendPrivateOutbound(channel(), "psid-1", null, null,
+                List.of(attachment), 0, ignored -> url, (count, mid) -> progress.add(count)))
+                .isInstanceOf(FacebookApiException.class)
+                .hasMessage("Facebook could not deliver private chat image.")
+                .hasNoCause();
+        assertThat(progress).isEmpty();
+    }
+
+    @Test
+    void messengerRejectsLegacySvgBeforeCallingGraph() {
+        var attachment = MessageAttachmentEvent.builder().mimeType("image/svg+xml")
+                .fileUrl("https://storage.example/image.svg").build();
+
+        assertThatThrownBy(() -> facebookService.sendOutboundAttachments(channel(), "psid-1",
+                List.of(attachment), 0, null)).hasMessageContaining("instead of SVG");
+        org.mockito.Mockito.verifyNoInteractions(facebookApiClient);
     }
 
     @Test

@@ -9,6 +9,34 @@ import static org.assertj.core.api.Assertions.assertThat;
 class StorageControllerTest {
 
     @Test
+    void pdfSigningRejectsMissingWrongAndDefaultTokens() {
+        var request = new StorageController.KnowledgePdfReadRequest("team-a", "knowledges/pdf/team-a/file.pdf");
+        var service = org.mockito.Mockito.mock(S3Service.class);
+        var controller = new StorageController(service, "internal-secret");
+        assertThat(controller.createKnowledgePdfRead(null, request).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(controller.createKnowledgePdfRead("wrong", request).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        var defaults = new StorageController(service, "desk-internal-storage-token");
+        assertThat(defaults.createKnowledgePdfRead("desk-internal-storage-token", request).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        org.mockito.Mockito.verifyNoInteractions(service);
+    }
+
+    @Test
+    void privateChatSigningRequiresInternalAuthentication() {
+        var controller = new StorageController(new FakeS3Service(null), "internal-secret");
+        assertThat(controller.createPrivateChatUpload(null,
+                new StorageController.PrivateChatUploadRequest("team-a", "test.png", "image/png")).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(controller.createPrivateChatRead("wrong",
+                new StorageController.PrivateChatReadRequest("team-a", "anything")).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        var defaultToken = new StorageController(new FakeS3Service(null), "desk-internal-storage-token");
+        assertThat(defaultToken.createPrivateChatRead("desk-internal-storage-token",
+                new StorageController.PrivateChatReadRequest("team-a", "anything")).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
     void internalMetadataRejectsRequestsWithoutServiceToken() {
         FakeS3Service s3Service = new FakeS3Service(null);
         StorageController controller = new StorageController(s3Service, "internal-secret");

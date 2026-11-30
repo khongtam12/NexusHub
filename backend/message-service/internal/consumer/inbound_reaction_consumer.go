@@ -91,17 +91,29 @@ func (c *InboundReactionConsumer) handle(ctx context.Context, ch *amqp091.Channe
 		_ = d.Reject(false)
 		return
 	}
-	original, err := c.service.FindByChannelMessageID(ctx, event.TenantID, event.TargetChannelMessageID)
-	if err == nil {
-		_, _, err = c.service.SetReaction(ctx, original.ID, domain.Reaction{Emoji: event.Emoji, UserID: event.UserID,
-			UserName: event.UserName, UserAvatar: event.UserAvatar}, strings.EqualFold(event.Action, "unreact"), "CUSTOMER", "facebook")
-	}
+	err := c.apply(ctx, event)
 	if err != nil {
 		log.Printf("[InboundReactionConsumer] apply reaction failed: %v", err)
 		c.retryOrDeadLetter(ch, d)
 		return
 	}
 	_ = d.Ack(false)
+}
+
+func (c *InboundReactionConsumer) apply(ctx context.Context, event dto.InboundReactionChangedEvent) error {
+	source := "facebook"
+	lookup := c.service.FindByChannelMessageID
+	if strings.HasPrefix(event.TargetChannelMessageID, "instagram:") {
+		source = "instagram"
+		lookup = c.service.FindInstagramReactionTarget
+	}
+	original, err := lookup(ctx, event.TenantID, event.TargetChannelMessageID)
+	if err != nil {
+		return err
+	}
+	_, _, err = c.service.SetReaction(ctx, original.ID, domain.Reaction{Emoji: event.Emoji, UserID: event.UserID,
+		UserName: event.UserName, UserAvatar: event.UserAvatar}, strings.EqualFold(event.Action, "unreact"), "CUSTOMER", source)
+	return err
 }
 
 func (c *InboundReactionConsumer) retryOrDeadLetter(ch *amqp091.Channel, d amqp091.Delivery) {

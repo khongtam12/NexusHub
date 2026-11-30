@@ -14,20 +14,31 @@ import (
 )
 
 type MessageController struct {
-	service    domain.MessageService
-	visibility conversationtenant.Visibility
+	service         domain.MessageService
+	visibility      conversationtenant.Visibility
+	chatUploads     chatUploadService
+	chatReads       chatReadService
+	chatReplyAccess conversationtenant.ReplyAccess
 }
 
 func NewMessageController(r *gin.Engine, svc domain.MessageService, visibility conversationtenant.Visibility) {
-	ctrl := &MessageController{service: svc, visibility: visibility}
+	ctrl := newMessageController(svc, visibility)
+	ctrl.registerRoutes(r)
+}
+
+func (ctrl *MessageController) registerRoutes(r *gin.Engine) {
+	r.POST("/internal/messages/:messageId/facebook-parts", ctrl.rememberPrivatePart)
+	r.POST("/internal/messages/:messageId/private-parts", ctrl.rememberPrivatePart)
 
 	api := r.Group("/api/v1/messages")
 	{
 		api.POST("", ctrl.SendMessage)
+		api.POST("/conversation/:conversationId/attachment-uploads", ctrl.StartChatUpload)
 		api.GET("/conversation/:conversationId", ctrl.GetMessages)
 		api.GET("/conversation/:conversationId/portal", ctrl.GetMessagesByContact)
 		api.GET("/by-channel-message-id", ctrl.GetByChannelMessageID)
 		api.GET("/by-id/:messageId", ctrl.GetByID)
+		api.GET("/by-id/:messageId/attachment-urls", ctrl.GetChatAttachmentURLs)
 		api.PATCH("/:messageId/channel-message-id", ctrl.UpdateChannelMessageID)
 		api.POST("/:messageId/channel-message-id", ctrl.UpdateChannelMessageID)
 		api.PATCH("/:messageId/status", ctrl.UpdateStatus)
@@ -53,6 +64,14 @@ func (h *MessageController) SendMessage(c *gin.Context) {
 		return
 	}
 
+	if req.AttachmentUploadTokens != nil {
+		h.sendVerifiedChatAttachments(c, req)
+		return
+	}
+	if containsPrivateChatAttachments(req.Attachments) {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "Chat upload tokens are required for private attachments."})
+		return
+	}
 	msg := req.ToDomain()
 	res, err := h.service.SendMessage(c.Request.Context(), msg)
 	if err != nil {

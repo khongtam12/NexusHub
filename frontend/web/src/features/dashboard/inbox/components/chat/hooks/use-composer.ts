@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useMentionAgents } from "../../../hooks/use-mention-agents";
 import { MentionRange, MentionableAgent } from "../../../types/mention.types";
@@ -44,6 +44,9 @@ export function useComposer({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const isTypingLocal = useRef(false);
+  const sending = useRef(false);
+  const composerScope = useRef<object | null>(null);
+  const latestExternalFiles = useRef(externalSelectedFiles);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const { mentionableAgents } = useMentionAgents({
@@ -88,6 +91,15 @@ export function useComposer({
 
   // ── Reset khi đổi conversation ────────────────────────────────────────────────
 
+  useLayoutEffect(() => {
+    composerScope.current = {};
+    return () => { composerScope.current = null; };
+  }, [tenantId, selectedConvId]);
+
+  useLayoutEffect(() => {
+    latestExternalFiles.current = externalSelectedFiles;
+  }, [externalSelectedFiles]);
+
   useEffect(() => {
     setMentionRange(null);
     setShowMentionPicker(false);
@@ -104,8 +116,9 @@ export function useComposer({
     if (externalOnSelectFiles) {
       const nextFiles =
         typeof files === "function"
-          ? files(externalSelectedFiles || [])
+          ? files(latestExternalFiles.current || [])
           : files;
+      latestExternalFiles.current = nextFiles;
       externalOnSelectFiles(nextFiles);
     } else {
       setInternalFiles(files);
@@ -233,25 +246,49 @@ export function useComposer({
 
   // ── Send ─────────────────────────────────────────────────────────────────────
 
-  const handleSend = () => {
+  const handleSend = async () => {
+    if (sending.current) return false;
     forceStopLocalTyping();
     const activeMentionIds = selectedMentionIds.filter((id) => {
       const agent = mentionableAgents.find((a) => a.id === id);
       return agent && replyText.includes(`@${agent.name}`);
     });
 
-    const result = onSendMessage(currentFiles, {
-      isInternal: activeMentionIds.length > 0,
-      mentionedAgentIds: activeMentionIds,
-    });
+    const sendScope = composerScope.current;
+    const filesToSend = currentFiles;
+    const restoreFiles = () => {
+      if (composerScope.current !== sendScope || !sendScope || !filesToSend.length) return;
+      setCurrentFiles((previous) => [
+        ...filesToSend.filter((file) => !previous.includes(file)),
+        ...previous,
+      ]);
+    };
+    sending.current = true;
+    if (filesToSend.length) {
+      setCurrentFiles((previous) => previous.filter((file) => !filesToSend.includes(file)));
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
 
-    setCurrentFiles([]);
+    let result: boolean | void;
+    try {
+      result = await onSendMessage(filesToSend, {
+        isInternal: activeMentionIds.length > 0,
+        mentionedAgentIds: activeMentionIds,
+      });
+    } catch (error) {
+      restoreFiles();
+      throw error;
+    } finally {
+      sending.current = false;
+    }
+
+    if (result === false) restoreFiles();
+    if (result === false || composerScope.current !== sendScope) return false;
     setShowEmojiPicker(false);
     setShowMentionPicker(false);
     setMentionRange(null);
     setMentionActiveIndex(0);
     setSelectedMentionIds([]);
-    if (fileInputRef.current) fileInputRef.current.value = "";
     return result;
   };
 

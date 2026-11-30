@@ -21,6 +21,7 @@ import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.repository.ChannelConversationBindingRepository;
 import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.util.ChannelMessageIds;
+import iuh.fit.channelservice.util.InstagramMessageIds;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -47,6 +48,8 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.function.IntConsumer;
 
 @Service
@@ -484,7 +487,9 @@ public class InstagramService {
         String action = firstNonBlank(reaction.getAction(), "react");
         String emoji = firstNonBlank(reaction.getEmoji(), "❤️");
 
-        if (isShopSelfReaction && consumeRecentOutbound(channel.getId(), reaction.getMid(), "react:" + action + ":" + emoji)) {
+        if (isShopSelfReaction && (consumeRecentOutbound(channel.getId(), reaction.getMid(), "react:" + action + ":" + emoji)
+                || InstagramMessageIds.alternative(reaction.getMid()).filter(mid ->
+                        consumeRecentOutbound(channel.getId(), mid, "react:" + action + ":" + emoji)).isPresent())) {
             log.debug("Skipping Instagram reaction echo for NexusHub-sent reaction channelId={} mid={} action={} emoji={}",
                     channel.getId(), reaction.getMid(), action, emoji);
             return;
@@ -768,6 +773,48 @@ public class InstagramService {
         return lastMessageId;
     }
 
+    public void sendPrivateOutbound(TenantChannel channel, String recipientIgsid, String text,
+            List<MessageAttachmentEvent> attachments, int alreadySent, Function<MessageAttachmentEvent, String> sign,
+            BiConsumer<Integer, String> onPartSent) {
+        String token = configValue(channel, CONFIG_ACCESS_TOKEN);
+        String account = configValue(channel, CONFIG_IG_USER_ID);
+        List<String> textParts = text == null ? List.of() : splitText(text, MAX_INSTAGRAM_TEXT_LENGTH);
+        for (int i = Math.max(alreadySent, 0); i < textParts.size() + attachments.size(); i++) {
+            String mid;
+            String echo;
+            if (i < textParts.size()) {
+                String part = textParts.get(i);
+                try {
+                    mid = instagramApiClient.sendTextMessage(token, account, recipientIgsid, part, isUnifiedLogin());
+                } catch (InstagramApiException ex) {
+                    handleOutboundApiException(channel, ex);
+                    throw ex;
+                }
+                echo = "text:" + part.trim();
+            } else {
+                String url = sign.apply(attachments.get(i - textParts.size()));
+                try {
+                    mid = instagramApiClient.sendAttachmentMessage(token, account, recipientIgsid, "image", url, isUnifiedLogin());
+                } catch (InstagramApiException ex) {
+                    // Provider errors can echo the signed URL. Preserve error classification without its text or cause.
+                    var safe = new InstagramApiException("Instagram could not deliver private chat image.",
+                            ex.getHttpStatus(), ex.getErrorCode(), ex.getErrorSubcode());
+                    handleOutboundApiException(channel, safe);
+                    throw safe;
+                } catch (RuntimeException ex) {
+                    throw new InstagramApiException("Instagram could not deliver private chat image.", 502);
+                }
+                echo = "att:image";
+            }
+            if (mid == null || mid.isBlank()) {
+                throw new IllegalStateException("Instagram did not acknowledge outbound message.");
+            }
+            markRecentOutbound(channel.getId(), recipientIgsid, echo);
+            markSentByNexusHub(channel.getId(), mid);
+            onPartSent.accept(i + 1, mid);
+        }
+    }
+
     public void sendOutboundReaction(TenantChannel channel, String recipientIgsid, String targetMid, String emojiOrNull) {
         if (channel == null || channel.getChannelType() != ChannelType.INSTAGRAM) {
             throw new IllegalArgumentException("Channel is not an Instagram channel.");
@@ -778,15 +825,36 @@ public class InstagramService {
         String accessToken = configValue(channel, CONFIG_ACCESS_TOKEN);
         String igUserId = configValue(channel, CONFIG_IG_USER_ID);
         try {
-            if (emojiOrNull == null || emojiOrNull.isBlank()) {
-                markRecentOutbound(channel.getId(), targetMid, "react:unreact:❤️");
-                instagramApiClient.removeMessageReaction(accessToken, igUserId, recipientIgsid, targetMid, isUnifiedLogin());
-            } else {
-                markRecentOutbound(channel.getId(), targetMid, "react:react:" + emojiOrNull);
-                instagramApiClient.sendMessageReaction(accessToken, igUserId, recipientIgsid, targetMid, emojiOrNull, isUnifiedLogin());
+            try {
+                sendReaction(channel, accessToken, igUserId, recipientIgsid, targetMid, emojiOrNull);
+            } catch (InstagramApiException ex) {
+                if (!Integer.valueOf(100).equals(ex.getErrorCode()) || !Integer.valueOf(2534002).equals(ex.getErrorSubcode())) {
+                    throw ex;
+                }
+                String alternative = InstagramMessageIds.alternative(targetMid).orElseThrow(() -> ex);
+                sendReaction(channel, accessToken, igUserId, recipientIgsid, alternative, emojiOrNull);
             }
         } catch (InstagramApiException ex) {
             handleOutboundApiException(channel, ex);
+            throw ex;
+        }
+    }
+
+    private void sendReaction(TenantChannel channel, String accessToken, String igUserId, String recipientIgsid,
+            String targetMid, String emojiOrNull) {
+        boolean remove = emojiOrNull == null || emojiOrNull.isBlank();
+        String fingerprint = remove ? "react:unreact:❤️" : "react:react:" + emojiOrNull;
+        markRecentOutbound(channel.getId(), targetMid, fingerprint);
+        try {
+            if (remove) {
+                instagramApiClient.removeMessageReaction(accessToken, igUserId, recipientIgsid, targetMid, isUnifiedLogin());
+            } else {
+                instagramApiClient.sendMessageReaction(accessToken, igUserId, recipientIgsid, targetMid, emojiOrNull, isUnifiedLogin());
+            }
+        } catch (InstagramApiException ex) {
+            if (Integer.valueOf(100).equals(ex.getErrorCode()) && Integer.valueOf(2534002).equals(ex.getErrorSubcode())) {
+                consumeRecentOutbound(channel.getId(), targetMid, fingerprint);
+            }
             throw ex;
         }
     }

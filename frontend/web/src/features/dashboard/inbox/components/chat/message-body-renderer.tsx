@@ -3,7 +3,7 @@
 import DOMPurify from "dompurify";
 import Linkify from "linkify-react";
 import { Info } from "lucide-react";
-import { Attachment, Message } from "@/services/message.service";
+import { Attachment, Message, isPrivateChatAttachment } from "@/services/message.service";
 
 interface UnsupportedNotice {
   title: string;
@@ -33,6 +33,7 @@ interface MessageBodyRendererProps {
 }
 
 const getAttachmentUrl = (attachment: Attachment, s3BaseUrl?: string) => {
+  if (isPrivateChatAttachment(attachment)) return "";
   const legacyAttachment = attachment as unknown as Record<string, string>;
   const directUrl = attachment.file_url || legacyAttachment.fileUrl || legacyAttachment.url;
 

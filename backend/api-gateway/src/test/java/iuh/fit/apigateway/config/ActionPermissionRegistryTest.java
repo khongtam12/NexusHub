@@ -10,6 +10,12 @@ class ActionPermissionRegistryTest {
     private final ActionPermissionRegistry registry = new ActionPermissionRegistry();
 
     @Test
+    void requiresInboxReplyPermissionForChatAttachmentUpload() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/messages/conversation/c-1/attachment-uploads"))
+                .contains("inbox:reply_conversations");
+    }
+
+    @Test
     void resolvesSpecificReleaseRuleBeforeGenericFinMutation() {
         assertThat(registry.requiredPermission(
                 HttpMethod.POST,

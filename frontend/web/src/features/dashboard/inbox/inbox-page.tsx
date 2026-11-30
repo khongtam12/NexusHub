@@ -141,6 +141,7 @@ function InboxPageContent() {
     onReplyEmailMessage,
     onCancelEmailReply,
   } = useInboxMessages({
+    tenantId,
     selectedConvId,
     selectedConversation,
     user,
@@ -258,6 +259,7 @@ function InboxPageContent() {
         />
 
         <ChatStream
+          key={tenantId}
           onStatusChanged={(id, status) => {
             setSelectedConversation((prev) =>
               prev?.id === id ? { ...prev, status } : prev,

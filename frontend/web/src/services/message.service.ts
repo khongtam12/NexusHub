@@ -1,4 +1,4 @@
-import { apiClient } from "./api";
+import { apiClient, type ApiResponse } from "./api";
 
 export type MessageDirection = "INBOUND" | "OUTBOUND" | "INTERNAL";
 export type SenderType = "CUSTOMER" | "AGENT" | "BOT" | "SYSTEM";
@@ -20,6 +20,16 @@ export interface Attachment {
   upload_status?: "READY" | "FAILED" | string;
   upload_error?: string;
   facebook_payload?: Record<string, unknown>;
+}
+
+export const isPrivateChatAttachment = (attachment: Attachment) =>
+  attachment.storage_key?.startsWith("chat/attachments/v2/") ||
+  attachment.id?.startsWith("chat/attachments/v2/");
+
+export interface PrivateChatAttachmentLink {
+  id: string;
+  url: string;
+  expiresAt: string;
 }
 
 /** A private image extracted from a cited Knowledge document. */
@@ -64,6 +74,12 @@ export const getReactionUserAvatar = (r: Record<string, unknown>): string => {
 };
 
 export interface Message {
+  /** Inbox-only state; never serialized to the API. */
+  localImageSend?: {
+    id: string;
+    files: File[];
+    phase: "uploading" | "saving" | "upload_failed" | "unconfirmed" | "saved";
+  };
   id: string;
   conversation_id: string;
   direction: MessageDirection;
@@ -117,6 +133,34 @@ function normalizeMessageTimestamp(message: Message): Message {
 }
 
 export class MessageService {
+  async getPrivateAttachmentLinks(messageId: string, signal?: AbortSignal): Promise<PrivateChatAttachmentLink[]> {
+    const response = await apiClient.get<ApiResponse<PrivateChatAttachmentLink[]>>(
+      `/messages/by-id/${encodeURIComponent(messageId)}/attachment-urls`, { signal },
+    );
+    return response.data.data;
+  }
+
+  async sendPrivateAttachments(payload: {
+    conversationId: string;
+    senderId: string;
+    senderName: string;
+    content: string;
+    uploadTokens: string[];
+    replyTo?: string;
+  }): Promise<Message> {
+    const response = await apiClient.post<ApiResponse<Message>>("/messages", {
+      conversation_id: payload.conversationId,
+      direction: "OUTBOUND",
+      sender_type: "AGENT",
+      sender_id: payload.senderId,
+      message_type: "MEDIA",
+      content: payload.content,
+      attachment_upload_tokens: payload.uploadTokens,
+      reply: payload.replyTo ? { original_message_id: payload.replyTo } : undefined,
+    });
+    if (!response.data.data?.id) throw new Error("Message was not confirmed by the server.");
+    return normalizeMessageTimestamp({ ...response.data.data, sender_name: payload.senderName });
+  }
 
   async getMessagesByConversation(
     conversationId: string,

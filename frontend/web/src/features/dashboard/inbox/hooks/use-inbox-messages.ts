@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { messageService, Message, Attachment, resolveMessageTimestamp } from "@/services/message.service";
+import { messageService, Message, Attachment, isPrivateChatAttachment, resolveMessageTimestamp } from "@/services/message.service";
 import { storageService } from "@/services/storage.service";
 import { CardChannel } from "../types/inbox.types";
 import { formatTimestamp } from "../utils/inbox-helpers";
@@ -8,6 +8,7 @@ import { toast } from "@/components/ui/toast";
 import { buildEmailReplyTarget, EmailReplyTarget } from "../utils/email-reply-target";
 
 interface UseInboxMessagesOptions {
+  tenantId: string;
   selectedConvId: string;
   selectedConversation: ConversationDetailItem | null;
   user: { id?: string; name?: string; firstName?: string; lastName?: string; email?: string; avatarUrl?: string } | null;
@@ -23,6 +24,7 @@ interface SendMessageOptions {
 }
 
 export function useInboxMessages({
+  tenantId,
   selectedConvId,
   selectedConversation,
   user,
@@ -31,8 +33,37 @@ export function useInboxMessages({
   setSelectedConversation,
   setSelectedConvId,
 }: UseInboxMessagesOptions) {
+  const sendScope = JSON.stringify([tenantId, user?.id, selectedConvId]);
+  const currentSendScope = useRef(sendScope);
+  useEffect(() => {
+    currentSendScope.current = sendScope;
+    return () => { currentSendScope.current = ""; };
+  }, [sendScope]);
   const [replyText, setReplyText] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
+  const [imageDraft, setImageDraft] = useState<{
+    scope: string; message: Message; serverId?: string; keys?: string[];
+  } | null>(null);
+  useEffect(() => {
+    setImageDraft((draft) => draft?.scope === sendScope ? draft : null);
+  }, [sendScope]);
+  const visibleMessages = useMemo(() => {
+    if (!imageDraft || imageDraft.scope !== sendScope) return messages;
+    const keys = imageDraft.keys;
+    // WebSocket may report the message before the POST returns. Match exact server-issued object keys.
+    const serverId = imageDraft.serverId || (keys?.length ? messages.find((message) =>
+      message.conversation_id === imageDraft.message.conversation_id &&
+      message.direction === "OUTBOUND" && message.attachments?.length === keys.length &&
+      keys.every((key, index) => message.attachments?.[index]?.storage_key === key),
+    )?.id : undefined);
+    if (!serverId) return [...messages, imageDraft.message];
+    const preview = imageDraft.message.localImageSend;
+    return messages.map((message) => message.id === serverId && preview
+      ? { ...message, localImageSend: { ...preview, phase: "saved" as const },
+        delivery_status: !imageDraft.serverId && message.delivery_status === "SENT"
+          ? "PENDING" as const : message.delivery_status }
+      : message);
+  }, [messages, imageDraft, sendScope]);
   const [isLoadingMessages, setIsLoadingMessages] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -120,7 +151,7 @@ export function useInboxMessages({
     if (!isLoadingMessages && messages.length > 0) {
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
-  }, [messages.length, isLoadingMessages]);
+  }, [visibleMessages.length, isLoadingMessages]);
 
   // Cursor-based pagination to load older messages
   const loadMoreMessages = useCallback(async () => {
@@ -181,6 +212,7 @@ export function useInboxMessages({
     messages.forEach((msg) => {
       if (msg.attachments && msg.attachments.length > 0) {
         msg.attachments.forEach((att, idx) => {
+          if (isPrivateChatAttachment(att)) return;
           const attachmentKind = (att.attachment_kind || att.facebook_type || "").toLowerCase();
           const isSticker =
             attachmentKind === "sticker" ||
@@ -224,6 +256,51 @@ export function useInboxMessages({
     if (!selectedConvId) return false;
 
     const textToSend = replyText.trim();
+    const channelType = selectedConversation?.channelType?.toUpperCase();
+    const privateUpload = Boolean(hasFiles && !options?.isInternal &&
+      process.env.NEXT_PUBLIC_CHAT_PRIVATE_ATTACHMENTS_ENABLED === "true" &&
+      selectedConversation?.id === selectedConvId &&
+      (channelType === "FB_MESSENGER" ||
+        (channelType === "INSTAGRAM" && process.env.NEXT_PUBLIC_CHAT_PRIVATE_INSTAGRAM_ATTACHMENTS_ENABLED === "true")));
+    if (privateUpload && filesToSend?.some(
+      (file) => file.type.toLowerCase() === "image/svg+xml" || /\.svgz?$/i.test(file.name),
+    )) {
+      toast.error("SVG is not supported for this channel. Export the image as PNG or JPEG and try again.");
+      return false;
+    }
+    if (privateUpload && (!filesToSend || filesToSend.length > 4 || filesToSend.some(
+      (file) => !["image/png", "image/jpeg"].includes(file.type) || file.size < 1 || file.size > 10 * 1024 * 1024,
+    ))) {
+      toast.error("Choose up to 4 PNG or JPEG images, each no larger than 10 MiB.");
+      return false;
+    }
+    const draftId = privateUpload ? `local-image-${crypto.randomUUID()}` : undefined;
+    const updateImageDraft = (
+      phase: NonNullable<Message["localImageSend"]>["phase"], serverId?: string, keys?: string[],
+    ) => {
+      if (!draftId || currentSendScope.current !== sendScope) return;
+      setImageDraft((draft) => {
+        if (draft?.message.id !== draftId || !draft.message.localImageSend) return draft;
+        return { ...draft, serverId, keys: keys ?? draft.keys, message: {
+          ...draft.message, localImageSend: { ...draft.message.localImageSend, phase },
+        } };
+      });
+    };
+    if (draftId && filesToSend) {
+      setImageDraft({ scope: sendScope, message: {
+        id: draftId,
+        conversation_id: selectedConvId,
+        direction: "OUTBOUND",
+        sender_type: "AGENT",
+        sender_id: currentAgentId || user?.id || "agent-current",
+        sender_name: user?.name || "Agent",
+        message_type: "MEDIA",
+        content: textToSend,
+        delivery_status: "PENDING",
+        sent_at: new Date().toISOString(),
+        localImageSend: { id: draftId, files: filesToSend, phase: "uploading" },
+      } });
+    }
     setReplyText("");
 
     if (!selectedConversation?.assignedAgentId && selectedConversation?.selfAssignOnReply) {
@@ -248,6 +325,8 @@ export function useInboxMessages({
           );
         }
       } catch (err: any) {
+        updateImageDraft("upload_failed");
+        if (privateUpload && currentSendScope.current !== sendScope) return false;
         const errMsg = err?.data?.message || err?.message || "This conversation has already been taken by another teammate.";
         toast.error(errMsg);
         setReplyText(textToSend);
@@ -287,25 +366,34 @@ export function useInboxMessages({
     }
 
     let attachments: Attachment[] = [];
+    let uploadGrants: { key: string; token: string }[] = [];
 
     if (hasFiles && filesToSend) {
       try {
-        const uploadPromises = filesToSend.map(async (file, idx) => {
-          const uploadRes = await storageService.uploadViaPresignedUrl(file);
-          return {
-            id: uploadRes.id || `att-${Date.now()}-${idx}`,
-            storage_key: uploadRes.id,
-            file_name: uploadRes.fileName || file.name,
-            file_size_byte: file.size,
-            mime_type: file.type || "application/octet-stream",
-            file_url: uploadRes.url,
-          };
-        });
-
-        attachments = await Promise.all(uploadPromises);
-      } catch (err) {
-        console.error("Failed to upload files to S3:", err);
+        if (privateUpload) {
+          if (currentSendScope.current !== sendScope) return false;
+          uploadGrants = await Promise.all(filesToSend.map(
+            (file) => storageService.uploadPrivateMessengerImage(selectedConvId, file),
+          ));
+          if (currentSendScope.current !== sendScope) return false;
+        } else {
+          attachments = await Promise.all(filesToSend.map(async (file, idx) => {
+            const uploadRes = await storageService.uploadViaPresignedUrl(file);
+            return {
+              id: uploadRes.id || `att-${Date.now()}-${idx}`,
+              storage_key: uploadRes.id,
+              file_name: uploadRes.fileName || file.name,
+              file_size_byte: file.size,
+              mime_type: file.type || "application/octet-stream",
+              file_url: uploadRes.url,
+            };
+          }));
+        }
+      } catch {
+        if (privateUpload && currentSendScope.current !== sendScope) return false;
+        updateImageDraft("upload_failed");
         toast.error("File upload failed. Please try again.");
+        setReplyText((draft) => draft || textToSend);
         return false;
       }
     }
@@ -321,7 +409,9 @@ export function useInboxMessages({
           /\.(png|jpg|jpeg|gif|webp|svg)$/i.test(a.file_name || "")
       );
 
-    let displayContent = textToSend;
+    let displayContent = textToSend || (privateUpload
+      ? (uploadGrants.length === 1 ? "[Image]" : `[${uploadGrants.length} images]`)
+      : "");
     if (!displayContent && hasUploadedFiles) {
       if (isOnlyImages) {
         displayContent =
@@ -336,7 +426,14 @@ export function useInboxMessages({
       }
     }
 
-    const newMsg = await messageService.sendMessage({
+    const send = () => privateUpload ? messageService.sendPrivateAttachments({
+      conversationId: targetConvId,
+      senderId: currentAgentId || user?.id || "agent-current",
+      senderName: user?.name || "Agent",
+      content: displayContent,
+      uploadTokens: uploadGrants.map(({ token }) => token),
+      replyTo: replyingToMessage?.conversation_id === targetConvId ? replyingToMessage.id : undefined,
+    }) : messageService.sendMessage({
       conversation_id: targetConvId,
       direction: options?.isInternal ? "INTERNAL" : "OUTBOUND",
       sender_type: "AGENT",
@@ -362,10 +459,28 @@ export function useInboxMessages({
       mentioned_agent_ids: options?.mentionedAgentIds ?? [],
     });
 
+    let newMsg: Message;
+    updateImageDraft("saving", undefined, uploadGrants.map(({ key }) => key));
+    try {
+      newMsg = await send();
+    } catch {
+      updateImageDraft("unconfirmed");
+      if (!privateUpload || currentSendScope.current === sendScope) {
+        setReplyText((draft) => draft || textToSend);
+        toast.error("Message was not confirmed. Check the conversation before trying again.");
+      }
+      return false;
+    }
+    if (privateUpload && currentSendScope.current !== sendScope) return true;
+
+    updateImageDraft("saved", newMsg.id);
     setReplyingToMessage(null);
     setMessages((prev) => {
-      if (newMsg?.id && prev.some((m) => m.id === newMsg.id)) {
-        return prev;
+      if (prev.some((m) => m.id === newMsg.id)) {
+        return privateUpload ? prev.map((message) => message.id === newMsg.id ? {
+          ...message, ...newMsg, delivery_status: message.delivery_status === "SENT"
+            ? newMsg.delivery_status : message.delivery_status,
+        } : message) : prev;
       }
       return [...prev, newMsg];
     });
@@ -400,7 +515,8 @@ export function useInboxMessages({
       ];
     });
     return true;
-  }, [replyText, selectedConvId, user, replyingToMessage, selectedConversation, setRealConversations]);
+  }, [replyText, selectedConvId, user, replyingToMessage, selectedConversation, setRealConversations,
+    currentAgentId, sendScope, setSelectedConvId, setSelectedConversation]);
 
   const handleToggleReaction = useCallback(async (messageId: string, emoji: string) => {
     const userId = user?.id || currentAgentId || user?.email || "agent-current";
@@ -531,7 +647,7 @@ export function useInboxMessages({
   return {
     replyText,
     setReplyText,
-    messages,
+    messages: visibleMessages,
     setMessages,
     isLoadingMessages,
     isLoadingMore,

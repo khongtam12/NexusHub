@@ -13,6 +13,7 @@ public class PublicRequestRateLimiter {
 
     public enum Action {
         VIEW(120, Duration.ofMinutes(1)),
+        ARTICLE_IMAGES(120, Duration.ofMinutes(1)),
         FEEDBACK(20, Duration.ofMinutes(10));
 
         final int maxRequests;

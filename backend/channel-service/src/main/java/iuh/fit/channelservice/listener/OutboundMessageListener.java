@@ -13,7 +13,9 @@ import iuh.fit.channelservice.dto.response.ApiResponse;
 import iuh.fit.channelservice.dto.response.ContactChannelResponse;
 import iuh.fit.channelservice.dto.response.ConversationDetailResponse;
 import iuh.fit.channelservice.model.ChannelConversationBinding;
+import iuh.fit.channelservice.model.ChannelType;
 import iuh.fit.channelservice.model.TenantChannel;
+import iuh.fit.channelservice.exception.ChannelApiException;
 import iuh.fit.channelservice.outbound.CampaignDeliveryReporter;
 import iuh.fit.channelservice.outbound.CampaignFailureCode;
 import iuh.fit.channelservice.outbound.ChatChannelSender;
@@ -24,6 +26,7 @@ import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.service.ChannelDeliveryTracker;
 import iuh.fit.channelservice.service.ChannelKnowledgeMediaService;
 import iuh.fit.channelservice.service.FacebookService;
+import iuh.fit.channelservice.service.PrivateChatAttachmentService;
 import iuh.fit.channelservice.util.ChannelMessageIds;
 import iuh.fit.channelservice.util.FailureClassifier;
 import lombok.RequiredArgsConstructor;
@@ -60,6 +63,7 @@ public class OutboundMessageListener {
     private final ReactionSyncService reactionSyncService;
     private final ChannelKnowledgeMediaService knowledgeMediaService;
     private final CampaignDeliveryReporter campaignDeliveryReporter;
+    private final PrivateChatAttachmentService privateChatAttachments;
 
     @RabbitListener(queues = RabbitMQConfig.TELEGRAM_OUTBOUND_QUEUE)
     public void onMessage(String payload) {
@@ -270,6 +274,30 @@ public class OutboundMessageListener {
         context.recipientId = recipientId;
 
         boolean shouldSendText = hasText && !isAttachmentOnlyPlaceholder(event.getContent(), hasAttachments);
+        if (event.getAttachments().stream().anyMatch(PrivateChatAttachmentService::isPrivate)) {
+            String platform = platformKeyOf(channel, sender);
+            if (!sender.supportsPrivateImages()
+                    || !(ChannelMessageIds.FACEBOOK.equals(platform) || ChannelMessageIds.INSTAGRAM.equals(platform))
+                    || channel.getTenantId() == null || !channel.getTenantId().equals(conversation.getTenantId())
+                    || !channel.getTenantId().equals(event.getTenantId())
+                    || !"AGENT".equals(event.getSenderType())) {
+                throw new ChannelApiException("Private image has an invalid delivery scope.", 403, null);
+            }
+            String tenant = channel.getTenantId();
+            privateChatAttachments.verify(tenant, event.getConversationId(), messageId, event.getAttachments());
+            sender.sendPrivateImages(channel, recipientId,
+                    shouldSendText ? event.getContent() : null, resolveReplyToPlatformMessageId(event, channel, sender),
+                    event.getAttachments(), deliveryTracker.sentParts(messageId),
+                    attachment -> privateChatAttachments.sign(tenant, attachment),
+                    (count, mid) -> {
+                        privateChatAttachments.rememberPrivatePart(tenant, event.getConversationId(), messageId,
+                                ChannelMessageIds.build(platform, channel.getId(), mid));
+                        deliveryTracker.markPartSent(messageId, count);
+                    });
+            deliveryTracker.markSent(messageId, channel, recipientId);
+            statusNotifier.delivered(messageId);
+            return;
+        }
         if (hasAttachments && !sender.supportsAttachments()) {
             if (!shouldSendText) {
                 skip(event, messageId, CampaignFailureCode.DELIVERY_FAILED, "Chưa hỗ trợ gửi file đính kèm ra " + sender.displayName());

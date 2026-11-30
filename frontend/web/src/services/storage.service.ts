@@ -1,4 +1,11 @@
-import { apiClient } from "./api";
+import { apiClient, type ApiResponse } from "./api";
+
+interface ChatUploadGrant {
+  key: string;
+  uploadUrl: string;
+  requiredHeaders: Record<string, string[]>;
+  upload_token: string;
+}
 
 export interface PresignedUploadResponse {
   uploadUrl: string;
@@ -13,6 +20,24 @@ export interface UploadResponse {
 }
 
 export class StorageService {
+  async uploadPrivateMessengerImage(conversationId: string, file: File): Promise<{ key: string; token: string }> {
+    const response = await apiClient.post<ApiResponse<ChatUploadGrant>>(
+      `/messages/conversation/${encodeURIComponent(conversationId)}/attachment-uploads`,
+      { file_name: file.name, mime_type: file.type, size_bytes: file.size },
+    );
+    const { key, uploadUrl, requiredHeaders, upload_token } = response.data.data;
+    const headers = new Headers();
+    for (const [name, values] of Object.entries(requiredHeaders)) {
+      for (const value of values) headers.append(name, value);
+    }
+    // Keep the signed conditional PUT header, and use a separate request with no session credentials.
+    headers.set("Content-Type", file.type);
+    const uploaded = await fetch(uploadUrl, {
+      method: "PUT", headers, body: file, credentials: "omit", redirect: "error",
+    });
+    if (!uploaded.ok) throw new Error("Private image upload failed.");
+    return { key, token: upload_token };
+  }
   async uploadViaPresignedUrl(
     file: File,
     folder = "chat/attachments",

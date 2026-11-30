@@ -94,6 +94,7 @@ public final class ActionPermissionRegistry {
             rule(HttpMethod.PUT, "/api/v1/conversations/{id}/inbox", "inbox:reassign_ownership"),
             rule(HttpMethod.PUT, "/api/v1/conversations/agent-status", "settings:status"),
             rule(HttpMethod.POST, "/api/v1/messages", "inbox:reply_conversations"),
+            rule(HttpMethod.POST, "/api/v1/messages/conversation/{conversationId}/attachment-uploads", "inbox:reply_conversations"),
             rule(HttpMethod.POST, "/api/v1/messages/{messageId}/reactions", "inbox:reply_conversations"),
             rule(HttpMethod.POST, "/api/v1/messages/{messageId}/reactions/set", "inbox:reply_conversations"),
             rule(HttpMethod.POST, "/api/v1/team-inboxes", "settings:teams"),

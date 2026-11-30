@@ -95,14 +95,14 @@ export function MessageList({
 
           return (
             <MessageBubble
-              key={msg.id}
+              key={msg.localImageSend?.id || msg.id}
               message={msg}
               showSenderHeader={showSenderHeader}
               showAvatar={showAvatar}
               contactAvatarUrl={selectedConversation?.contactAvatarUrl}
               formatTimestamp={formatTimestamp}
-              onToggleReaction={onToggleReaction}
-              onReplyMessage={onReplyMessage}
+              onToggleReaction={msg.localImageSend && msg.localImageSend.phase !== "saved" ? undefined : onToggleReaction}
+              onReplyMessage={msg.localImageSend && msg.localImageSend.phase !== "saved" ? undefined : onReplyMessage}
               onSelectQuotedMessage={onSelectQuotedMessage}
               isHighlighted={msg.id === highlightedMessageId}
               currentUserId={currentUserId}

@@ -1,7 +1,12 @@
 package iuh.fit.storageservice.controller;
 
 import iuh.fit.storageservice.service.S3Service;
+import iuh.fit.storageservice.service.S3Service.KnowledgePdfRead;
+import iuh.fit.storageservice.service.S3Service.PrivateChatRead;
+import iuh.fit.storageservice.service.S3Service.PrivateChatUpload;
+
 import org.springframework.http.MediaType;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -77,7 +82,8 @@ public class StorageController {
             return ResponseEntity.ok(Map.of(
                     "key", key,
                     "sizeBytes", metadata.contentLength(),
-                    "contentType", metadata.contentType() == null ? "application/octet-stream" : metadata.contentType()));
+                    "contentType",
+                    metadata.contentType() == null ? "application/octet-stream" : metadata.contentType()));
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,
                     "INVALID_STORAGE_KEY: The storage key is invalid", e);
@@ -96,6 +102,83 @@ public class StorageController {
         return MessageDigest.isEqual(
                 internalToken.getBytes(StandardCharsets.UTF_8),
                 suppliedToken.getBytes(StandardCharsets.UTF_8));
+    }
+
+    public record PrivateChatUploadRequest(String tenantId, String fileName, String contentType) {
+    }
+
+    public record PrivateChatReadRequest(String tenantId, String key) {
+    }
+
+    private boolean validSigningToken(String suppliedToken) {
+        return !"desk-internal-storage-token".equals(internalToken)
+                && !"replace-with-a-long-random-service-token".equals(internalToken)
+                && validInternalToken(suppliedToken);
+    }
+
+    @PostMapping("/internal/chat-attachments/upload-url")
+    public ResponseEntity<PrivateChatUpload> createPrivateChatUpload(
+            @RequestHeader(value = "X-Internal-Service-Token", required = false) String suppliedToken,
+            @RequestBody PrivateChatUploadRequest request) {
+        if (!validSigningToken(suppliedToken)) {
+            return ResponseEntity.status(401).build();
+        }
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(s3Service.createPrivateChatUpload(request.tenantId(), request.fileName(),
+                            request.contentType()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+    @PostMapping("/internal/chat-attachments/read-url")
+    public ResponseEntity<PrivateChatRead> createPrivateChatRead(
+            @RequestHeader(value = "X-Internal-Service-Token", required = false) String suppliedToken,
+            @RequestBody PrivateChatReadRequest request) {
+        if (!validSigningToken(suppliedToken)) {
+            return ResponseEntity.status(401).build();
+        }
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(s3Service.createPrivateChatRead(request.tenantId(), request.key()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+    public record KnowledgePdfReadRequest(String tenantId, String key) {
+    }
+
+    public record KnowledgeImageReadRequest(String tenantId, java.util.List<String> keys) {
+    }
+
+    @PostMapping("/internal/knowledge-images/read-urls")
+    public ResponseEntity<Map<String, S3Service.KnowledgeImageRead>> createKnowledgeImageReads(
+            @RequestHeader(value = "X-Internal-Service-Token", required = false) String suppliedToken,
+            @RequestBody KnowledgeImageReadRequest request) {
+        if (!validSigningToken(suppliedToken)) return ResponseEntity.status(401).build();
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(s3Service.createKnowledgeImageReads(request.tenantId(), request.keys()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+    @PostMapping("/internal/knowledge-pdf/read-url")
+    public ResponseEntity<KnowledgePdfRead> createKnowledgePdfRead(
+            @RequestHeader(value = "X-Internal-Service-Token", required = false) String suppliedToken,
+            @RequestBody KnowledgePdfReadRequest request) {
+        if (!validSigningToken(suppliedToken)) {
+            return ResponseEntity.status(401).build();
+        }
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(s3Service.createKnowledgePdfRead(request.tenantId(), request.key()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
     }
 
     @GetMapping("/internal/knowledge-pdf")
@@ -131,6 +214,7 @@ public class StorageController {
             throw new IllegalStateException("Could not upload file", e);
         }
     }
+
     @GetMapping("/download")
     public ResponseEntity<byte[]> downloadFile(@RequestParam String key) {
         try {

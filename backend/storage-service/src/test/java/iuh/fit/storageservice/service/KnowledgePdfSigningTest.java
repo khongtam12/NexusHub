@@ -1,0 +1,50 @@
+package iuh.fit.storageservice.service;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
+import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.regions.Region;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class KnowledgePdfSigningTest {
+    @Test
+    void signsOnlyRasterImagesInTheRequestedTenantNamespace() {
+        try (var signer = S3Presigner.builder().region(Region.AP_SOUTHEAST_1)
+                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test")))
+                .build()) {
+            var storage = new S3Service(signer, null);
+            ReflectionTestUtils.setField(storage, "bucketName", "test-private-bucket");
+            String key = "knowledge/team-a/" + "a".repeat(64) + ".jpg";
+            assertThat(storage.createKnowledgeImageReads("team-a", java.util.List.of(key)).get(key).url())
+                    .contains("/" + key, "X-Amz-Expires=300", "response-content-type=image%2Fjpeg");
+            assertThatThrownBy(() -> storage.createKnowledgeImageReads("team-b", java.util.List.of(key)))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> storage.createKnowledgeImageReads("team-a",
+                    java.util.List.of(key.replace(".jpg", ".svg")))).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+    @Test
+    void createsBrowserPdfGetUrlOnlyForTheWorkspaceNamespace() {
+        try (var signer = S3Presigner.builder().region(Region.AP_SOUTHEAST_1)
+                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test")))
+                .build()) {
+            var storage = new S3Service(signer, null);
+            ReflectionTestUtils.setField(storage, "bucketName", "test-private-bucket");
+            var key = "knowledges/pdf/team-a/file.pdf";
+
+            assertThat(storage.createKnowledgePdfRead("team-a", key).url())
+                    .startsWith("https://test-private-bucket.")
+                    .contains("/" + key, "X-Amz-Expires=300", "X-Amz-SignedHeaders=host",
+                            "response-content-type=application%2Fpdf", "response-content-disposition=inline",
+                            "response-cache-control=private%2C%20no-store");
+            assertThatThrownBy(() -> storage.createKnowledgePdfRead("team-b", key))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> storage.createKnowledgePdfRead("team-a", "knowledges/legacy.pdf"))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+}

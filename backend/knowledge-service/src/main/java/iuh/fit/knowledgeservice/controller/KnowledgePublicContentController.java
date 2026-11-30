@@ -7,13 +7,17 @@ import iuh.fit.knowledgeservice.dto.response.PublicHelpCenterSettingsResponse;
 import iuh.fit.knowledgeservice.service.HelpCenterEngagementService;
 import iuh.fit.knowledgeservice.service.KnowledgePublicContentService;
 import iuh.fit.knowledgeservice.service.PublicRequestRateLimiter;
+import iuh.fit.knowledgeservice.service.media.PublicArticleImages;
+import iuh.fit.knowledgeservice.client.StorageServiceClient.KnowledgeImageRead;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/knowledge/public/{tenantId}")
@@ -21,14 +25,16 @@ public class KnowledgePublicContentController {
     private final KnowledgePublicContentService publicContentService;
     private final HelpCenterEngagementService engagementService;
     private final PublicRequestRateLimiter rateLimiter;
+    private final PublicArticleImages articleImages;
     private final int trustedProxyHops;
 
     public KnowledgePublicContentController(KnowledgePublicContentService publicContentService,
-            HelpCenterEngagementService engagementService, PublicRequestRateLimiter rateLimiter,
+            HelpCenterEngagementService engagementService, PublicRequestRateLimiter rateLimiter, PublicArticleImages articleImages,
             @Value("${knowledge.help-center.trusted-proxy-hops:1}") int trustedProxyHops) {
         this.publicContentService = publicContentService;
         this.engagementService = engagementService;
         this.rateLimiter = rateLimiter;
+        this.articleImages = articleImages;
         this.trustedProxyHops = trustedProxyHops;
     }
 
@@ -45,6 +51,19 @@ public class KnowledgePublicContentController {
     public ResponseEntity<PublicContentResponse> getPublicContent(@PathVariable String tenantId,
             @PathVariable String id) {
         return ResponseEntity.ok(publicContentService.getPublicContent(tenantId, id));
+    }
+
+    public record ArticleImagesRequest(List<String> assetIds) {}
+
+    @PostMapping("/contents/{id}/image-urls")
+    public ResponseEntity<Map<String, KnowledgeImageRead>> getImageUrls(@PathVariable String tenantId,
+            @PathVariable String id, @RequestBody ArticleImagesRequest body, HttpServletRequest request) {
+        if (!rateLimiter.tryAcquire(PublicRequestRateLimiter.Action.ARTICLE_IMAGES,
+                ClientIp.of(request, trustedProxyHops))) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS).build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(articleImages.readUrls(tenantId, id, body.assetIds()));
     }
 
     @PostMapping("/contents/{id}/view")

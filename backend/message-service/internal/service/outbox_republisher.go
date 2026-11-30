@@ -38,6 +38,8 @@ func (o *OutboxRepublisher) Run(ctx context.Context) {
 
 	if err := o.repo.EnsureOutboxIndex(ctx); err != nil {
 		log.Printf("Outbox: khong tao duoc index cho truy van outbox (van chay tiep): %v", err)
+	} else {
+		log.Print("Outbox: indexes are ready")
 	}
 
 	if marked, err := o.repo.MarkExistingEventsPublishedOnce(ctx); err != nil {

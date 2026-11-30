@@ -3,6 +3,7 @@ package iuh.fit.knowledgeservice.service;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import feign.FeignException;
 import iuh.fit.knowledgeservice.client.StorageServiceClient;
+import iuh.fit.knowledgeservice.dto.response.KnowledgePdfReadResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -59,5 +60,17 @@ public class KnowledgePdfStorage {
             throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Stored file is not a PDF");
         }
         return bytes;
+    }
+
+    public KnowledgePdfReadResponse createReadUrl(String tenantId, String config) {
+        String key = requireOwnedKey(tenantId, config);
+        if (token == null || token.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "PDF storage authentication is not configured");
+        }
+        try {
+            return client.createKnowledgePdfRead(token, new StorageServiceClient.KnowledgePdfReadRequest(tenantId, key));
+        } catch (FeignException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Could not prepare PDF preview");
+        }
     }
 }
