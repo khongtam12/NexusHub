@@ -65,6 +65,40 @@ public final class ClientUploadKey {
         }
     }
 
+    /**
+     * Keys written by the pre-v2 flows. Callers only pass keys read from their own records, never from a
+     * browser, and must apply the D6 rules before asking for a legacy key to be signed.
+     * <ul>
+     *   <li>Inbound channel media: {@code {platform}/{tenant}/{channel}/{hint}/{uuid}[.ext]}</li>
+     *   <li>Widget visitor uploads: {@code widget/{tenant}/{channel}/{millis}_{8 hex}_{name}}</li>
+     *   <li>Agent uploads, which never carried a tenant: {@code chat/attachments/{uuid}_{name}}</li>
+     * </ul>
+     */
+    private static final Pattern LEGACY_TENANTLESS_CHAT_KEY = Pattern.compile(
+            "chat/attachments/[0-9a-f-]{36}_[A-Za-z0-9_.-]{1,100}");
+
+    static boolean isLegacyChatKey(String tenantId, String key) {
+        if (tenantId == null || !tenantId.matches(TENANT_PATTERN) || key == null || key.contains("..")) {
+            return false;
+        }
+        String tenant = Pattern.quote(tenantId);
+        return key.matches("(facebook|instagram|telegram|zalo_bot)/" + tenant
+                        + "/[A-Za-z0-9_-]{1,128}/[A-Za-z0-9_-]{1,128}/[0-9a-f-]{36}(\\.[A-Za-z0-9]{1,10})?")
+                || key.matches("widget/" + tenant + "/[A-Za-z0-9_-]{1,128}/[0-9]{1,19}_[0-9a-f]{8}_[A-Za-z0-9_.-]{1,200}")
+                || LEGACY_TENANTLESS_CHAT_KEY.matcher(key).matches();
+    }
+
+    /** v2 keys must belong to the tenant; legacy keys are accepted only when the caller asks for them. */
+    public static void requireReadableChatKey(String tenantId, String key, boolean allowLegacy) {
+        if (isPrivateChatNamespace(key)) {
+            requirePrivateChatKey(tenantId, key);
+            return;
+        }
+        if (!allowLegacy || !isLegacyChatKey(tenantId, key)) {
+            throw new IllegalArgumentException("Invalid workspace chat attachment key");
+        }
+    }
+
     static String cleanFileName(String fileName) {
         if (fileName == null || fileName.isBlank()) {
             return "file";

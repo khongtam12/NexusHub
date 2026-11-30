@@ -104,10 +104,20 @@ public class StorageController {
                 suppliedToken.getBytes(StandardCharsets.UTF_8));
     }
 
-    public record PrivateChatUploadRequest(String tenantId, String fileName, String contentType) {
+    /** {@code size} is optional; when present it is checked against the limit for the content type. */
+    public record PrivateChatUploadRequest(String tenantId, String fileName, String contentType, Long size) {
     }
 
-    public record PrivateChatReadRequest(String tenantId, String key) {
+    /**
+     * Only {@code tenantId} and {@code key} are required. {@code contentType} and {@code fileName} should come
+     * from the stored attachment; {@code legacy} lets pre-v2 keys through after the caller's own D6 checks.
+     */
+    public record PrivateChatReadRequest(String tenantId, String key, String contentType, String fileName,
+                                         String disposition, Integer ttlSeconds, Boolean legacy) {
+        S3Service.PrivateChatReadOptions options() {
+            return new S3Service.PrivateChatReadOptions(contentType, fileName, disposition, ttlSeconds,
+                    Boolean.TRUE.equals(legacy));
+        }
     }
 
     private boolean validSigningToken(String suppliedToken) {
@@ -126,7 +136,7 @@ public class StorageController {
         try {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                     .body(s3Service.createPrivateChatUpload(request.tenantId(), request.fileName(),
-                            request.contentType()));
+                            request.contentType(), request.size()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();
         }
@@ -141,9 +151,37 @@ public class StorageController {
         }
         try {
             return ResponseEntity.ok().cacheControl(CacheControl.noStore())
-                    .body(s3Service.createPrivateChatRead(request.tenantId(), request.key()));
+                    .body(s3Service.createPrivateChatRead(request.tenantId(), request.key(), request.options()));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().build();
+        }
+    }
+
+    /** Bytes of a chat attachment, for channels that upload files instead of passing a URL. */
+    @GetMapping("/internal/chat-attachments/object")
+    public ResponseEntity<byte[]> getPrivateChatObject(
+            @RequestHeader(value = "X-Internal-Service-Token", required = false) String suppliedToken,
+            @RequestParam String tenantId,
+            @RequestParam String key,
+            @RequestParam(defaultValue = "false") boolean legacy) {
+        if (!validSigningToken(suppliedToken)) {
+            return ResponseEntity.status(401).build();
+        }
+        try {
+            var object = s3Service.downloadPrivateChatObject(tenantId, key, legacy);
+            MediaType type;
+            try {
+                type = MediaType.parseMediaType(object.contentType());
+            } catch (org.springframework.util.InvalidMimeTypeException e) {
+                type = MediaType.APPLICATION_OCTET_STREAM;
+            }
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(type).body(object.bytes());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        } catch (S3Exception e) {
+            return ResponseEntity.status(e.statusCode() == 404 ? 404 : 502).build();
+        } catch (java.io.IOException e) {
+            return ResponseEntity.status(502).build();
         }
     }
 

@@ -108,9 +108,12 @@ private  String bucketName ;
     }
 
     public PrivateChatUpload createPrivateChatUpload(String tenantId, String fileName, String contentType) {
-        if (contentType == null || !contentType.matches("[A-Za-z0-9!#&^_.+-]{1,64}/[A-Za-z0-9!#&^_.+-]{1,64}")) {
-            throw new IllegalArgumentException("Invalid chat attachment content type");
-        }
+        return createPrivateChatUpload(tenantId, fileName, contentType, null);
+    }
+
+    public PrivateChatUpload createPrivateChatUpload(String tenantId, String fileName, String requestedType,
+                                                     Long size) {
+        String contentType = ChatAttachmentPolicy.requireUpload(requestedType, size);
         String key = ClientUploadKey.privateChat(tenantId, fileName);
         var object = PutObjectRequest.builder().bucket(bucketName).key(key).contentType(contentType)
                 .overrideConfiguration(config -> config.putHeader("If-None-Match", "*")).build();
@@ -131,6 +134,58 @@ private  String bucketName ;
         var signed = s3Presigner.presignGetObject(GetObjectPresignRequest.builder()
                 .signatureDuration(PRIVATE_CHAT_URL_TTL).getObjectRequest(object).build());
         return new PrivateChatRead(signed.url().toString(), signed.expiration());
+    }
+
+    /**
+     * Read options for a chat attachment link. Every field is optional: {@code contentType} and
+     * {@code fileName} come from the caller's stored record, {@code disposition} is {@code inline} or
+     * {@code attachment}, and {@code legacy} allows pre-v2 keys (plan decision D6, enforced by the caller).
+     */
+    public record PrivateChatReadOptions(String contentType, String fileName, String disposition,
+                                         Integer ttlSeconds, boolean legacy) {
+        public static final PrivateChatReadOptions DEFAULT = new PrivateChatReadOptions(null, null, null, null, false);
+    }
+
+    public PrivateChatRead createPrivateChatRead(String tenantId, String key, PrivateChatReadOptions options) {
+        PrivateChatReadOptions read = options == null ? PrivateChatReadOptions.DEFAULT : options;
+        ClientUploadKey.requireReadableChatKey(tenantId, key, read.legacy());
+        Duration ttl = ChatAttachmentPolicy.readTtl(read.ttlSeconds());
+        var object = GetObjectRequest.builder().bucket(bucketName).key(key)
+                .responseCacheControl("private, no-store");
+        if (read.contentType() != null || read.disposition() != null || read.fileName() != null) {
+            String type = ChatAttachmentPolicy.responseContentType(read.contentType());
+            object.responseContentType(type)
+                    .responseContentDisposition(
+                            ChatAttachmentPolicy.contentDisposition(read.disposition(), type, read.fileName()));
+        }
+        var signed = s3Presigner.presignGetObject(GetObjectPresignRequest.builder()
+                .signatureDuration(ttl).getObjectRequest(object.build()).build());
+        return new PrivateChatRead(signed.url().toString(), signed.expiration());
+    }
+
+    public record PrivateChatObject(byte[] bytes, String contentType) {}
+
+    /** Downloads a chat attachment for services that must send bytes (Telegram, Zalo Bot, email). */
+    public PrivateChatObject downloadPrivateChatObject(String tenantId, String key, boolean legacy)
+            throws java.io.IOException {
+        ClientUploadKey.requireReadableChatKey(tenantId, key, legacy);
+        var request = GetObjectRequest.builder().bucket(bucketName).key(key).build();
+        try (var stream = s3Client.getObject(request)) {
+            Long length = stream.response().contentLength();
+            if (length == null || length < 0 || length > ChatAttachmentPolicy.MAX_DOWNLOAD_BYTES) {
+                stream.abort();
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.PAYLOAD_TOO_LARGE,
+                        "Attachment exceeds the download size limit");
+            }
+            byte[] bytes = stream.readNBytes(length.intValue());
+            if (bytes.length != length || stream.read() != -1) {
+                stream.abort();
+                throw new java.io.IOException("Unexpected attachment download length");
+            }
+            String type = stream.response().contentType();
+            return new PrivateChatObject(bytes, hasText(type) ? type : "application/octet-stream");
+        }
     }
 
     public String getFileUrl(String key) {
