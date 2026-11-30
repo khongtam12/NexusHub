@@ -1,6 +1,7 @@
 package iuh.fit.knowledgeservice.service;
 
 import iuh.fit.knowledgeservice.model.ConnectorKind;
+import iuh.fit.knowledgeservice.dto.response.KnowledgePdfReadResponse;
 import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.model.KnowledgeSource;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
@@ -79,7 +80,27 @@ class KnowledgeOriginalFileServiceTest {
                 () -> service.download("tenant-2", "content-1"));
 
         assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
+                () -> service.createReadUrl("tenant-2", "content-1")).getStatusCode());
         verify(sourceRepository, never()).findByIdAndTenantId("source-1", "tenant-2");
+        org.mockito.Mockito.verifyNoInteractions(pdfStorage);
+    }
+
+    @Test
+    void signsOnlyThePdfSourceResolvedForTheRequestedTenant() {
+        var content = KnowledgeContent.builder().sourceId("source-1").build();
+        var config = "{\"storageKey\":\"knowledges/pdf/tenant-1/file.pdf\"}";
+        var source = KnowledgeSource.builder().connectorKind(ConnectorKind.PDF_UPLOAD).config(config).build();
+        var signed = new KnowledgePdfReadResponse("https://bucket.example/file.pdf", java.time.Instant.now());
+        when(contentRepository.findByIdAndTenantId("content-1", "tenant-1")).thenReturn(Optional.of(content));
+        when(sourceRepository.findByIdAndTenantId("source-1", "tenant-1")).thenReturn(Optional.of(source));
+        when(pdfStorage.createReadUrl("tenant-1", config)).thenReturn(signed);
+
+        assertEquals(signed, service.createReadUrl("tenant-1", "content-1"));
+        verify(pdfStorage, never()).read("tenant-1", config);
+
+        assertEquals(HttpStatus.NOT_FOUND, assertThrows(ResponseStatusException.class,
+                () -> service.createReadUrl("tenant-1", "content-2")).getStatusCode());
     }
 
     @Test

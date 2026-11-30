@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Skeleton } from "antd";
 import ReactMarkdown from "react-markdown";
 import { formatServerTime, fromNowServer } from "@/lib/datetime";
 import { videoAwareMarkdownComponents } from "@/components/knowledge/video-embed-block";
+import { createSignedMarkdownImageRenderer } from "@/components/knowledge/signed-markdown-images";
 import { rehypeExtractVideoFence } from "@/lib/rehype-video-fence";
+import { parseKnowledgeAttachmentReference } from "@/lib/knowledge-attachment-reference";
+import type { ComponentPropsWithoutRef } from "react";
 import {
   knowledgePublicService,
   type HelpCenterCategory,
@@ -23,11 +26,21 @@ interface HelpCenterDetailPageProps {
 }
 
 export function HelpCenterDetailPage({ tenantId, contentId }: HelpCenterDetailPageProps) {
+  return <HelpCenterArticle key={`${tenantId}:${contentId}`} tenantId={tenantId} contentId={contentId} />;
+}
+
+function HelpCenterArticle({ tenantId, contentId }: HelpCenterDetailPageProps) {
   const [content, setContent] = useState<PublicContentDetail | null>(null);
   const invalidParams = !UUID_RE.test(tenantId) || !UUID_RE.test(contentId);
   const [fetchFailed, setFetchFailed] = useState(false);
   const error = invalidParams || fetchFailed;
   const [categories, setCategories] = useState<HelpCenterCategory[] | null>(null);
+  const markdownComponents = useMemo(() => ({
+    ...videoAwareMarkdownComponents,
+    a: ({ href, children }: ComponentPropsWithoutRef<"a">) =>
+      parseKnowledgeAttachmentReference(href) ? <span>{children}</span> : <a href={href}>{children}</a>,
+    img: createSignedMarkdownImageRenderer((ids) => knowledgePublicService.getArticleImageUrls(tenantId, contentId, ids)),
+  }), [tenantId, contentId]);
 
   useEffect(() => {
     if (invalidParams) return;
@@ -103,7 +116,7 @@ export function HelpCenterDetailPage({ tenantId, contentId }: HelpCenterDetailPa
             [&_p]:mt-4 [&_pre]:mt-4 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-slate-950 [&_pre]:p-4 [&_pre]:text-slate-100
             [&_ul]:mt-4 [&_ul]:list-disc [&_ul]:pl-6"
         >
-          <ReactMarkdown rehypePlugins={[rehypeExtractVideoFence]} components={videoAwareMarkdownComponents}>
+          <ReactMarkdown rehypePlugins={[rehypeExtractVideoFence]} components={markdownComponents}>
             {content.body}
           </ReactMarkdown>
         </article>

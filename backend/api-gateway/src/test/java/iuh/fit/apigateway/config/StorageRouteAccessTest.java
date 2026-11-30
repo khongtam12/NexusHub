@@ -103,6 +103,16 @@ class StorageRouteAccessTest {
     void privatePdfReadIsNotRoutedForWorkspaceUsers() {
         assertThat(statusOf(HttpMethod.GET, "/api/v1/storage/internal/knowledge-pdf?key=knowledges/pdf/tenant-1/file.pdf"))
                 .isEqualTo(HttpStatus.NOT_FOUND);
+        assertThat(statusOf(HttpMethod.POST, "/api/v1/storage/internal/knowledge-pdf/read-url"))
+                .isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void privateChatSignersAreNotRoutedForWorkspaceUsers() {
+        for (String action : new String[]{"upload-url", "read-url"}) {
+            assertThat(statusOf(HttpMethod.POST, "/api/v1/storage/internal/chat-attachments/" + action))
+                    .isEqualTo(HttpStatus.NOT_FOUND);
+        }
     }
 
     private HttpStatus statusOf(HttpMethod method, String path) {

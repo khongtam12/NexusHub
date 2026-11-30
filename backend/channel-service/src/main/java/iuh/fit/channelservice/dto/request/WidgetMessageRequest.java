@@ -21,5 +21,8 @@ public class WidgetMessageRequest {
     private String content;
     private String messageType;
     private Map<String, Object> reply;
+    /** Legacy: files named by the browser. Ignored once private attachments are enabled. */
     private List<Map<String, Object>> attachments;
+    /** Tokens returned by POST /public/widget/attachments, one per file. */
+    private List<String> attachmentTokens;
 }

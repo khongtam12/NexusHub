@@ -92,3 +92,40 @@ Configure AWS Budgets email alerts before provisioning and monitor RAM/disk,
 Docker logs and EC2 CPU credits. Alerts are delayed, not a hard spending cap.
 Do not run destructive image/volume cleanup automatically without a retention
 policy and verified backups.
+
+## Private Messenger images: staging check
+
+- Keep both upload flags off in production until the staging check passes.
+  Set `CHAT_PRIVATE_ATTACHMENTS_ENABLED=true` in message-service only for the
+  staging rollout, and build the staging frontend with
+  `NEXT_PUBLIC_CHAT_PRIVATE_ATTACHMENTS_ENABLED=true`. Set a distinct real
+  `CHAT_ATTACHMENT_UPLOAD_SECRET` and configure the same real
+  `STORAGE_INTERNAL_TOKEN` in storage-service, message-service and channel-service.
+- On the staging bucket, allow the staging frontend origin for PUT with the
+  headers returned in `requiredHeaders`, including `Content-Type` and
+  `If-None-Match`. Keep the object private.
+- Send a PNG from Inbox as agent A. Check that the browser PUT succeeds, the
+  message is created with a private key and no stored file URL, and the actual
+  image arrives on Messenger. If Meta cannot fetch it, keep the feature off.
+- Reassign the conversation to agent B, open the history as B and verify the
+  image loads. A member without conversation visibility must not receive new
+  links. Links already issued can remain usable for their five-minute lifetime.
+- Turning off the backend upload flag blocks new grants but leaves reads
+  available for older private attachments while the internal token is set.
+
+### Instagram private attachments
+
+- The separate Instagram flags were removed (plan D3). The Messenger flags
+  above now cover every chat channel: Messenger, Instagram, Telegram, Zalo Bot,
+  and internal notes. channel-service also reads
+  `CHAT_PRIVATE_ATTACHMENTS_ENABLED`: with it on, inbound media is stored as a
+  private key only, so deploy the frontend that requests signed links first.
+- Deploy message-service before channel-service so the internal private-part
+  route is available.
+- Keep `channel.inbound.outbox.instagram.enabled` enabled (its default)
+  so new Instagram webhook replies go through the quote resolver.
+- In a test Instagram DM, send two PNG/JPEG images with a short text. Check
+  that each arrives once, no permanent S3 URL is stored, and replying to each
+  image in Instagram quotes the same Inbox message. Check that a reassigned
+  teammate can open the images and a member outside the conversation cannot
+  obtain new links.

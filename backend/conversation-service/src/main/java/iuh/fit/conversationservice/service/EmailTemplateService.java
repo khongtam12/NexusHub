@@ -1,6 +1,5 @@
 package iuh.fit.conversationservice.service;
 
-import iuh.fit.conversationservice.dto.common.EmailTemplateAttachmentDto;
 import iuh.fit.conversationservice.dto.request.EmailTemplatePreviewRequest;
 import iuh.fit.conversationservice.dto.request.EmailTemplateRequest;
 import iuh.fit.conversationservice.dto.response.*;
@@ -32,6 +31,7 @@ public class EmailTemplateService {
     private final EmailTemplateMapper mapper;
     private final EmailAutoReplyRuleRepository ruleRepository;
     private final EmailAutoReplyLogRepository logRepository;
+    private final EmailAttachmentKeyPolicy attachmentKeyPolicy;
 
     public List<EmailTemplateResponse> list(String tenantId, EmailTemplateType templateType,Boolean active) {
         List<EmailTemplate> templates=new ArrayList<>();
@@ -66,7 +66,8 @@ public class EmailTemplateService {
                 .active(request.getActive() == null || request.getActive())
                 .createdBy(clean(request.getActorId()))
                 .updatedBy(clean(request.getActorId()))
-                .attachments(defaultAttachments(request.getAttachments()))
+                .attachments(attachmentKeyPolicy.templateAttachments(
+                        request.getTenantId(), request.getAttachments(), List.of()))
                 .build();
 
         return mapper.toResponse(repository.save(template));
@@ -91,7 +92,8 @@ public class EmailTemplateService {
         template.setBodyHtml(clean(request.getBodyHtml()));
         template.setBodyText(clean(request.getBodyText()));
         template.setVariablesSchema(defaultVariablesSchema(request.getVariablesSchema()));
-        template.setAttachments(defaultAttachments(request.getAttachments()));
+        template.setAttachments(attachmentKeyPolicy.templateAttachments(
+                request.getTenantId(), request.getAttachments(), template.getAttachments()));
         if (request.getActive() != null) {
             template.setActive(request.getActive());
         }
@@ -99,11 +101,6 @@ public class EmailTemplateService {
         template.setUpdatedBy(clean(request.getActorId()));
 
         return mapper.toResponse(repository.save(template));
-    }
-    private List<EmailTemplateAttachmentDto> defaultAttachments(
-            List<EmailTemplateAttachmentDto> attachments
-    ) {
-        return attachments == null ? List.of() : attachments;
     }
     public EmailTemplateResponse toggle(String id, String tenantId, boolean active) {
         EmailTemplate template = repository.findById(id)

@@ -5,6 +5,8 @@ import iuh.fit.channelservice.model.TenantChannel;
 import iuh.fit.channelservice.dto.event.MessageAttachmentEvent;
 
 import java.util.List;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 import java.util.function.IntConsumer;
 
 /**
@@ -50,6 +52,24 @@ public interface ChatChannelSender {
 
     default boolean supportsAttachments() {
         return false;
+    }
+
+    default boolean supportsPrivateImages() {
+        return false;
+    }
+
+    /**
+     * True when the sender uploads attachment bytes itself and reads private v2 files by key through
+     * storage-service, so private attachments can go through {@link #sendAttachments}.
+     */
+    default boolean supportsPrivateAttachmentBytes() {
+        return false;
+    }
+
+    default void sendPrivateImages(TenantChannel channel, String recipient, String text, String replyTo,
+            List<MessageAttachmentEvent> attachments, int alreadySent, Function<MessageAttachmentEvent, String> sign,
+            BiConsumer<Integer, String> onPartSent) {
+        throw new UnsupportedOperationException("Private image delivery is not enabled for this sender.");
     }
 
     default String sendAttachments(TenantChannel channel, String recipientExternalId,

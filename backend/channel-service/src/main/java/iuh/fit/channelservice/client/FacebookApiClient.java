@@ -99,6 +99,11 @@ public class FacebookApiClient {
     }
 
     public String sendAttachmentMessage(String pageAccessToken, String recipientPsid, String attachmentType, String fileUrl) {
+        return sendAttachmentMessage(pageAccessToken, recipientPsid, attachmentType, fileUrl, true);
+    }
+
+    public String sendAttachmentMessage(String pageAccessToken, String recipientPsid, String attachmentType,
+            String fileUrl, boolean reusable) {
         if (pageAccessToken == null || pageAccessToken.isBlank()) {
             throw new FacebookApiException("Missing Facebook Page Access Token.", 401);
         }
@@ -114,7 +119,7 @@ public class FacebookApiClient {
 
         Map<String, Object> attachment = new LinkedHashMap<>();
         attachment.put("type", attachmentType);
-        attachment.put("payload", Map.of("url", fileUrl, "is_reusable", true));
+        attachment.put("payload", Map.of("url", fileUrl, "is_reusable", reusable));
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("recipient", Map.of("id", recipientPsid));

@@ -77,7 +77,7 @@ class GmailApiInboundAdapterFilterTest {
         message.setId("m-1");
         message.setPayload(payload);
         when(gmailApiClient.getMessage("token", "m-1")).thenReturn(message);
-        when(attachmentProcessor.extractAndUpload(any(), any())).thenReturn(List.of());
+        when(attachmentProcessor.extractAndUpload(any(), any(), any())).thenReturn(List.of());
     }
 
     @Test

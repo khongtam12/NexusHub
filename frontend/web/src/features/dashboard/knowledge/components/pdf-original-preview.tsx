@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Button, Spin } from "antd";
 import { FilePdfOutlined, ReloadOutlined } from "@ant-design/icons";
+import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import { knowledgeContentService } from "@/services/knowledge-content.service";
 
 interface PdfOriginalPreviewProps {
@@ -11,35 +12,67 @@ interface PdfOriginalPreviewProps {
   onShowExtracted: () => void;
 }
 
-export function PdfOriginalPreview({ contentId, title, onShowExtracted }: PdfOriginalPreviewProps) {
-  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+export function PdfOriginalPreview(props: PdfOriginalPreviewProps) {
+  const workspaceId = useActiveWorkspace();
+  return <PdfOriginalViewer key={`${workspaceId}:${props.contentId}`} {...props} />;
+}
+
+function PdfOriginalViewer({ contentId, title, onShowExtracted }: PdfOriginalPreviewProps) {
+  const [preview, setPreview] = useState<{ url: string; expiresAt: number } | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
 
   useEffect(() => {
-    let cancelled = false;
-    let createdUrl: string | null = null;
+    const controller = new AbortController();
+    let timer: number | undefined;
+    let renewAt = Infinity;
 
-    knowledgeContentService
-      .getOriginalFile(contentId)
-      .then((file) => {
-        if (cancelled) return;
-        createdUrl = URL.createObjectURL(file);
-        setObjectUrl(createdUrl);
+    async function loadPreview() {
+      try {
+        const { url, expiresAt } = await knowledgeContentService.getOriginalFileUrl(contentId, controller.signal);
+        if (controller.signal.aborted) return;
+        const link = new URL(url);
+        const deadline = Date.parse(expiresAt);
+        const remaining = deadline - Date.now();
+        if (link.protocol !== "https:" || link.username || link.password ||
+            !Number.isFinite(remaining) || remaining <= 0) {
+          throw new Error("Invalid PDF preview link");
+        }
+        setPreview({ url: link.href, expiresAt: deadline });
         setStatus("ready");
-      })
-      .catch(() => {
-        if (!cancelled) setStatus("error");
-      });
 
+        // Leave the current iframe visible while requesting a fresh link.
+        const delay = Math.max(1_000, remaining - Math.min(10_000, remaining / 10));
+        renewAt = Date.now() + delay;
+        timer = window.setTimeout(renewIfDue, delay);
+      } catch {
+        if (!controller.signal.aborted) setStatus("error");
+      }
+    }
+
+    function renewIfDue() {
+      if (document.hidden || !Number.isFinite(renewAt)) return;
+      window.clearTimeout(timer);
+      const delay = renewAt - Date.now();
+      if (delay > 0) {
+        timer = window.setTimeout(renewIfDue, delay);
+        return;
+      }
+      renewAt = Infinity; // A timer and visibility change must not both renew.
+      void loadPreview();
+    }
+
+    document.addEventListener("visibilitychange", renewIfDue);
+    void loadPreview();
     return () => {
-      cancelled = true;
-      if (createdUrl) URL.revokeObjectURL(createdUrl);
+      controller.abort();
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", renewIfDue);
     };
   }, [contentId, loadAttempt]);
 
   const retry = () => {
-    setObjectUrl(null);
+    setPreview(null);
     setStatus("loading");
     setLoadAttempt((value) => value + 1);
   };
@@ -68,7 +101,7 @@ export function PdfOriginalPreview({ contentId, title, onShowExtracted }: PdfOri
     );
   }
 
-  if (status === "loading" || !objectUrl) {
+  if (status === "loading" || !preview) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 text-sm text-slate-400">
         <Spin />
@@ -79,12 +112,20 @@ export function PdfOriginalPreview({ contentId, title, onShowExtracted }: PdfOri
 
   return (
     <div className="relative h-full w-full">
-      <iframe src={objectUrl} title={`Original PDF - ${title}`} className="h-full w-full border-0" />
+      <iframe
+        src={preview.url}
+        title={`Original PDF - ${title}`}
+        referrerPolicy="no-referrer"
+        className="h-full w-full border-0"
+      />
       <Button
-        className="absolute right-4 top-4 shadow-lg"
-        href={objectUrl}
+        className="absolute right-4 top-4"
+        href={preview.url}
         target="_blank"
-        rel="noreferrer"
+        rel="noopener noreferrer"
+        onClick={(event) => {
+          if (Date.now() >= preview.expiresAt) event.preventDefault();
+        }}
       >
         Open in new tab
       </Button>

@@ -5,6 +5,7 @@ import iuh.fit.channelservice.client.ConversationClient;
 import iuh.fit.channelservice.client.MessageClient;
 import iuh.fit.channelservice.client.MessageStatusNotifier;
 import iuh.fit.channelservice.dto.event.MessageCreatedEvent;
+import iuh.fit.channelservice.dto.event.MessageAttachmentEvent;
 import iuh.fit.channelservice.dto.response.ApiResponse;
 import iuh.fit.channelservice.dto.response.ContactChannelResponse;
 import iuh.fit.channelservice.dto.response.ConversationDetailResponse;
@@ -24,6 +25,7 @@ import iuh.fit.channelservice.repository.TenantChannelRepository;
 import iuh.fit.channelservice.service.ChannelDeliveryTracker;
 import iuh.fit.channelservice.service.ChannelKnowledgeMediaService;
 import iuh.fit.channelservice.service.FacebookService;
+import iuh.fit.channelservice.service.PrivateChatAttachmentService;
 import iuh.fit.channelservice.service.TelegramService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -56,6 +58,19 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class OutboundMessageListenerTest {
+    @Test
+    void checksChannelRestrictionsBeforeOutboundDelivery() {
+        var office = List.of(MessageAttachmentEvent.builder().fileName("report.xlsx")
+                .mimeType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").build());
+        var pdf = List.of(MessageAttachmentEvent.builder().fileName("report.pdf").mimeType("application/pdf").build());
+        var webm = List.of(MessageAttachmentEvent.builder().fileName("recording.webm").mimeType("video/webm").build());
+        assertThat(OutboundMessageListener.unsupportedAgentAttachments("facebook", office)).isNull();
+        assertThat(OutboundMessageListener.unsupportedAgentAttachments("instagram", office)).contains("Instagram");
+        assertThat(OutboundMessageListener.unsupportedAgentAttachments("instagram", pdf)).isNull();
+        assertThat(OutboundMessageListener.unsupportedAgentAttachments("zalo_bot", office)).isNull();
+        assertThat(OutboundMessageListener.unsupportedAgentAttachments("zalo_bot", webm)).contains("Zalo");
+        assertThat(OutboundMessageListener.unsupportedAgentAttachments("telegram", webm)).isNull();
+    }
 
     private static final String CONVERSATION_ID = "conv-1";
     private static final String CHANNEL_ID = "channel-1";
@@ -83,9 +98,13 @@ class OutboundMessageListenerTest {
     @Mock
     private FacebookService facebookService;
     @Mock
+    private iuh.fit.channelservice.service.InstagramService instagramService;
+    @Mock
     private ChannelKnowledgeMediaService knowledgeMediaService;
     @Mock
     private CampaignDeliveryReporter campaignDeliveryReporter;
+    @Mock
+    private PrivateChatAttachmentService privateChatAttachments;
 
     private OutboundMessageListener listener() {
         when(deliveryTracker.claimOutbound(anyString(), any())).thenReturn(true);
@@ -97,11 +116,12 @@ class OutboundMessageListenerTest {
         // Sender thật bọc TelegramService giả: các verify trên telegramService bên dưới vẫn
         // kiểm tra đúng những gì thực sự được gửi ra Telegram.
         ChatChannelSenders senders = new ChatChannelSenders(List.of(
-                new TelegramChatSender(telegramService), new FacebookChatSender(facebookService)));
+                new TelegramChatSender(telegramService), new FacebookChatSender(facebookService),
+                new iuh.fit.channelservice.outbound.InstagramChatSender(instagramService)));
         return new OutboundMessageListener(objectMapper, conversationClient, contactClient,
                 tenantChannelRepository, bindingRepository, senders, deliveryTracker, statusNotifier, messageClient,
                 facebookService, new ReactionSyncService(messageClient), knowledgeMediaService,
-                campaignDeliveryReporter);
+                campaignDeliveryReporter, privateChatAttachments);
     }
 
     private OutboundMessageListener listenerWithTextOnlyTelegram() {
@@ -128,7 +148,7 @@ class OutboundMessageListenerTest {
         return new OutboundMessageListener(objectMapper, conversationClient, contactClient,
                 tenantChannelRepository, bindingRepository, new ChatChannelSenders(List.of(textOnly)),
                 deliveryTracker, statusNotifier, messageClient, facebookService, new ReactionSyncService(messageClient),
-                knowledgeMediaService, campaignDeliveryReporter);
+                knowledgeMediaService, campaignDeliveryReporter, privateChatAttachments);
     }
 
     private String eventWithAttachmentList(String content) {
@@ -473,7 +493,7 @@ class OutboundMessageListenerTest {
                 contactClient, tenantChannelRepository, bindingRepository,
                 new ChatChannelSenders(List.of(captionSender)), deliveryTracker, statusNotifier, messageClient,
                 facebookService, new ReactionSyncService(messageClient), knowledgeMediaService,
-                campaignDeliveryReporter);
+                campaignDeliveryReporter, privateChatAttachments);
 
         listener.onMessage(eventWithAttachmentList("Gửi bạn hợp đồng"));
 
@@ -698,6 +718,110 @@ class OutboundMessageListenerTest {
         when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(facebookChannel(active)));
         when(contactClient.getContactChannels(CONTACT_ID, TENANT_ID)).thenReturn(List.of(
                 ContactChannelResponse.builder().channelType("FB_MESSENGER").externalUserId("psid-1").build()));
+    }
+
+    private String privateAttachmentEvent(String tenant) {
+        return """
+                {"messageId":"m1","conversationId":"%s","tenantId":"%s","content":"[Image]",
+                 "senderType":"AGENT","isInternal":false,
+                 "attachments":[{"id":"att-1","storage_key":"chat/attachments/v2/tenant-1/image.png","mime_type":"image/png"}]}
+                """.formatted(CONVERSATION_ID, tenant);
+    }
+
+    @Test
+    void privateMessengerAttachmentIsVerifiedBeforeDeliveryAndSignedOnDemand() {
+        stubFacebookConversation(true);
+        var listener = listener();
+        org.mockito.Mockito.doAnswer(call -> {
+                    List<MessageAttachmentEvent> files = call.getArgument(4);
+                    java.util.function.Function<MessageAttachmentEvent, String> sign = call.getArgument(6);
+                    assertThat(sign.apply(files.get(0))).isEqualTo("https://storage.example/image");
+                    java.util.function.BiConsumer<Integer, String> onPartSent = call.getArgument(7);
+                    onPartSent.accept(1, "mid-private");
+                    return null;
+                }).when(facebookService).sendPrivateOutbound(any(), eq("psid-1"), isNull(), isNull(),
+                        any(), eq(0), any(), any());
+        when(privateChatAttachments.sign(eq(TENANT_ID), any())).thenReturn("https://storage.example/image");
+
+        listener.onMessage(privateAttachmentEvent(TENANT_ID));
+
+        var order = org.mockito.Mockito.inOrder(privateChatAttachments, facebookService, deliveryTracker);
+        order.verify(privateChatAttachments).verify(eq(TENANT_ID), eq(CONVERSATION_ID), eq("m1"), any());
+        order.verify(facebookService).sendPrivateOutbound(any(), eq("psid-1"), isNull(), isNull(),
+                any(), eq(0), any(), any());
+        order.verify(privateChatAttachments).sign(eq(TENANT_ID), any());
+        order.verify(privateChatAttachments).rememberPrivatePart(TENANT_ID, CONVERSATION_ID, "m1",
+                "facebook:" + CHANNEL_ID + ":mid-private");
+        order.verify(deliveryTracker).markPartSent("m1", 1);
+        verify(messageClient, never()).updateChannelMessageId(any(), any());
+        verify(statusNotifier).delivered("m1");
+    }
+
+    @Test
+    void privateTelegramFileIsVerifiedThenSentAsBytesWithoutSigningAUrl() {
+        stubTelegramConversation();
+        when(telegramService.sendOutboundAttachments(any(), anyString(), any(), anyInt(), any()))
+                .thenReturn("555:300");
+
+        listener().onMessage(privateAttachmentEvent(TENANT_ID));
+
+        var order = org.mockito.Mockito.inOrder(privateChatAttachments, telegramService);
+        order.verify(privateChatAttachments).verify(eq(TENANT_ID), eq(CONVERSATION_ID), eq("m1"), any());
+        order.verify(telegramService).sendOutboundAttachments(kenhDich(), eq("555"),
+                argThat(list -> list != null && list.size() == 1
+                        && "chat/attachments/v2/tenant-1/image.png".equals(list.get(0).getStorageKey())),
+                eq(0), any());
+        verify(privateChatAttachments, never()).sign(any(), any());
+        verify(statusNotifier).delivered("m1");
+    }
+
+    @Test
+    void privateFileForChannelWithoutKeyReadsIsRejectedBeforeVerification() {
+        stubTelegramConversation();
+        listenerWithTextOnlyTelegram().onMessage(privateAttachmentEvent(TENANT_ID));
+
+        verifyNoInteractions(privateChatAttachments);
+        verify(telegramService, never()).sendOutboundText(any(), anyString(), anyString(), anyInt(), any(), any());
+        verify(deliveryTracker).markSkipped(eq("m1"), anyString());
+    }
+
+    @Test
+    void privateAttachmentFromWrongTenantNeverReachesSignerOrFacebook() {
+        stubFacebookConversation(true);
+        listener().onMessage(privateAttachmentEvent("wrong-tenant"));
+
+        verifyNoInteractions(privateChatAttachments, facebookService);
+        verify(deliveryTracker).markSkipped(eq("m1"), anyString());
+    }
+
+    @Test
+    void privateInstagramImageStoresInstagramMIDBeforeMarkingProgress() {
+        stubConversation(conversation("INSTAGRAM", CHANNEL_ID));
+        when(tenantChannelRepository.findById(CHANNEL_ID)).thenReturn(Optional.of(TenantChannel.builder()
+                .id(CHANNEL_ID).tenantId(TENANT_ID).channelType(ChannelType.INSTAGRAM).isActive(true).build()));
+        when(contactClient.getContactChannels(CONTACT_ID, TENANT_ID)).thenReturn(List.of(
+                ContactChannelResponse.builder().channelType("INSTAGRAM").externalUserId("igsid-1").build()));
+        var listener = listener();
+        when(privateChatAttachments.sign(eq(TENANT_ID), any())).thenReturn("https://storage.example/image");
+        org.mockito.Mockito.doAnswer(call -> {
+            List<MessageAttachmentEvent> attachments = call.getArgument(3);
+            java.util.function.Function<MessageAttachmentEvent, String> sign = call.getArgument(5);
+            java.util.function.BiConsumer<Integer, String> progress = call.getArgument(6);
+            assertThat(sign.apply(attachments.get(0))).isEqualTo("https://storage.example/image");
+            progress.accept(1, "ig-mid");
+            return null;
+        }).when(instagramService).sendPrivateOutbound(any(), eq("igsid-1"), isNull(), any(), eq(0), any(), any());
+
+        listener.onMessage(privateAttachmentEvent(TENANT_ID));
+
+        var order = org.mockito.Mockito.inOrder(privateChatAttachments, deliveryTracker, statusNotifier);
+        order.verify(privateChatAttachments).verify(eq(TENANT_ID), eq(CONVERSATION_ID), eq("m1"), any());
+        order.verify(privateChatAttachments).sign(eq(TENANT_ID), any());
+        order.verify(privateChatAttachments).rememberPrivatePart(TENANT_ID, CONVERSATION_ID, "m1",
+                "instagram:" + CHANNEL_ID + ":ig-mid");
+        order.verify(deliveryTracker).markPartSent("m1", 1);
+        order.verify(statusNotifier).delivered("m1");
+        verifyNoInteractions(facebookService);
     }
 
     private String replyEvent(String content, String originalMessageId) {

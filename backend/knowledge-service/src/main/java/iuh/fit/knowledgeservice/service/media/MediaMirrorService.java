@@ -15,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
 
@@ -50,6 +51,45 @@ public class MediaMirrorService {
     private final SafeHttpFetcher fetcher;
     private final MediaUploader uploader;
     private final StorageServiceClient storageServiceClient;
+    private final KnowledgeArticleAttachments articleAttachments;
+
+    @Transactional
+    public String uploadArticleImage(String tenantId, String contentId, MultipartFile file) throws IOException {
+        var content = contentRepository.findByIdAndTenantId(contentId, tenantId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Content not found"));
+        if (content.getStatus() == ContentStatus.ARCHIVED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Archived content cannot be edited");
+        }
+        if (file.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image is empty");
+        if (file.getSize() > limits.getMaxImageBytes()) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Image is too large");
+        }
+        byte[] bytes = file.getBytes();
+        String contentType = detectArticleImageType(bytes);
+        MirroredMedia mirrored = mirrorBytes(tenantId, content.getSourceId(), bytes, contentType, "editor-upload");
+        if (mirrored == null) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported image format");
+        }
+        String assetId = mirrored.getAssetId();
+        if (contentMediaRepository.findByContentIdAndAsset_Id(contentId, assetId).isEmpty()) {
+            contentMediaRepository.save(ContentMedia.builder()
+                    .content(content)
+                    .asset(assetRepository.getReferenceById(assetId))
+                    .displayOrder(Integer.MAX_VALUE)
+                    .build());
+        }
+        // Do not update any published snapshot until the article is published again.
+        return KnowledgeApiPaths.mediaAsset(assetId);
+    }
+
+    static String detectArticleImageType(byte[] bytes) {
+        String header = HexFormat.of().formatHex(bytes, 0, Math.min(12, bytes.length));
+        if (header.startsWith("89504e470d0a1a0a")) return "image/png";
+        if (header.startsWith("ffd8ff")) return "image/jpeg";
+        if (header.startsWith("474946383761") || header.startsWith("474946383961")) return "image/gif";
+        if (header.length() == 24 && header.startsWith("52494646") && header.endsWith("57454250")) return "image/webp";
+        return null;
+    }
 
     public MirroredMedia mirror(String tenantId, String sourceId, String remoteUrl)
             throws IOException, InterruptedException {
@@ -145,6 +185,7 @@ public class MediaMirrorService {
             return List.of();
         }
         return links.stream()
+                .filter(link -> !KnowledgeArticleAttachments.isAttachment(link.getAsset()))
                 .map(link -> attachmentResponse(link, link.getAsset()))
                 .toList();
     }
@@ -156,6 +197,7 @@ public class MediaMirrorService {
     @Transactional(readOnly = true)
     public MediaDownload downloadForTenant(String tenantId, String assetId) {
         MediaAsset asset = assetRepository.findByIdAndTenantId(assetId, tenantId)
+                .filter(item -> !KnowledgeArticleAttachments.isAttachment(item))
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Media asset not found"));
         return new MediaDownload(storageServiceClient.downloadFile(asset.getS3Key()), asset.getContentType());
     }
@@ -216,7 +258,11 @@ public class MediaMirrorService {
 
     private void deleteAssetPermanently(String assetId) {
         assetRepository.findById(assetId).ifPresent(asset -> {
-            storageServiceClient.deleteFile(asset.getS3Key());
+            if (KnowledgeArticleAttachments.isAttachment(asset)) {
+                articleAttachments.delete(asset);
+            } else {
+                storageServiceClient.deleteFile(asset.getS3Key());
+            }
             assetRepository.delete(asset);
         });
     }
@@ -231,7 +277,7 @@ public class MediaMirrorService {
         };
     }
 
-    private static String sha256Hex(byte[] bytes) {
+    static String sha256Hex(byte[] bytes) {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(digest.digest(bytes));

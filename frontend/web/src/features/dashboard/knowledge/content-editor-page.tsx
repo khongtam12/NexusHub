@@ -9,21 +9,54 @@ import { ArrowLeftOutlined, CheckOutlined, DeleteOutlined, FilePdfOutlined, Inbo
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { usePermissions } from "@/hooks/use-permissions";
+import { useActiveWorkspace } from "@/hooks/use-active-workspace";
 import {
   knowledgeContentService,
   type ContentResponse,
   type UpdateContentRequest,
 } from "@/services/knowledge-content.service";
-import { videoAwareMarkdownComponents } from "@/components/knowledge/video-embed-block";
+import { createVideoMarkdownComponents } from "@/components/knowledge/video-embed-block";
+import { PrivateArticleVideo } from "./components/private-article-video";
 import { rehypeExtractVideoFence } from "@/lib/rehype-video-fence";
 import { ContentMetadataPanel } from "./components/content-metadata-panel";
 import { ContentTagsPanel } from "./components/content-tags-panel";
 import { ContentTranslationsPanel } from "./components/content-translations-panel";
 import { ContentVersionsPanel } from "./components/content-versions-panel";
 import { PdfOriginalPreview } from "./components/pdf-original-preview";
+import { createSignedMarkdownImageRenderer } from "@/components/knowledge/signed-markdown-images";
 import { createAttachmentCommand, createImageCommand, createVideoUploadCommand, videoLinkCommand } from "./components/editor-commands";
 import { PendingUploadRegistry, type UploadProgress } from "./lib/pending-uploads";
 import { getKnowledgeReturnLabel, getSafeDashboardReturnPath } from "@/lib/knowledge-navigation";
+import { parseKnowledgeAttachmentReference } from "@/lib/knowledge-attachment-reference";
+import type { ComponentPropsWithoutRef } from "react";
+
+function EditorAttachmentLink({ href, children }: ComponentPropsWithoutRef<"a">) {
+  const attachment = parseKnowledgeAttachmentReference(href);
+  const [loading, setLoading] = useState(false);
+  if (!attachment) return <a href={href}>{children}</a>;
+  return (
+    <button type="button" className="cursor-pointer text-blue-400 hover:underline disabled:opacity-60"
+      disabled={loading} onClick={async () => {
+        setLoading(true);
+        try {
+          const url = await knowledgeContentService.getAttachmentDownloadUrl(attachment.contentId, attachment.assetId);
+          const link = document.createElement("a");
+          link.href = url;
+          link.referrerPolicy = "no-referrer";
+          link.download = "";
+          document.body.append(link);
+          link.click();
+          link.remove();
+        } catch {
+          toast.error("Không tải được tệp đính kèm.");
+        } finally {
+          setLoading(false);
+        }
+      }}>
+      {children}
+    </button>
+  );
+}
 
 const MDEditor = dynamic(() => import("@uiw/react-md-editor"), { ssr: false });
 
@@ -36,6 +69,7 @@ function EditorFields({
   onTitleChange,
   onBodyChange,
   uploadRegistry,
+  contentId,
 }: {
   title: string;
   body: string;
@@ -43,6 +77,7 @@ function EditorFields({
   onTitleChange: (value: string) => void;
   onBodyChange: (value: string) => void;
   uploadRegistry: PendingUploadRegistry;
+  contentId: string;
 }) {
   const [mode, setMode] = useState<"edit" | "preview">("edit");
   const editorCommands = useMemo(
@@ -55,6 +90,13 @@ function EditorFields({
     ],
     [uploadRegistry]
   );
+  const components = useMemo(() => ({
+    ...createVideoMarkdownComponents((assetId) => (
+      <PrivateArticleVideo key={assetId} contentId={contentId} assetId={assetId} />
+    )),
+    a: EditorAttachmentLink,
+    img: createSignedMarkdownImageRenderer((ids) => knowledgeContentService.getPreviewImageUrls(contentId, ids)),
+  }), [contentId]);
 
   return (
     <>
@@ -82,7 +124,7 @@ function EditorFields({
           onChange={(v) => onBodyChange(v || "")}
           height="100%"
           preview={mode}
-          previewOptions={{ rehypePlugins: [rehypeExtractVideoFence], components: videoAwareMarkdownComponents }}
+          previewOptions={{ rehypePlugins: [rehypeExtractVideoFence], components }}
           commands={editorCommands}
           hideToolbar={!editable || mode === "preview"}
           textareaProps={{ disabled: !editable }}
@@ -93,6 +135,7 @@ function EditorFields({
 }
 
 export function ContentEditorPage() {
+  const workspaceId = useActiveWorkspace();
   const params = useParams<{ id: string }>();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -177,12 +220,12 @@ export function ContentEditorPage() {
 
   const resolvePendingUploads = async (currentBody: string): Promise<string | null> => {
     try {
-      const { body: resolvedBody, failed } = await uploadRegistry.resolve(currentBody, setUploadProgress);
+      const { body: resolvedBody, failed } = await uploadRegistry.resolve(currentBody, content.id, setUploadProgress);
+      if (resolvedBody !== currentBody) setBody(resolvedBody);
       if (failed.length > 0) {
         toast.error(`Không tải lên được: ${failed.join(", ")} -- thử lưu lại`);
         return null;
       }
-      if (resolvedBody !== currentBody) setBody(resolvedBody);
       return resolvedBody;
     } finally {
       setUploadProgress(null);
@@ -365,6 +408,8 @@ export function ContentEditorPage() {
                 </div>
               ) : (
                 <EditorFields
+                  key={`${workspaceId}:${content.id}`}
+                  contentId={content.id}
                   title={title}
                   body={body}
                   editable={editableFields}
@@ -376,6 +421,8 @@ export function ContentEditorPage() {
             </>
           ) : (
             <EditorFields
+              key={`${workspaceId}:${content.id}`}
+              contentId={content.id}
               title={title}
               body={body}
               editable={editableFields}

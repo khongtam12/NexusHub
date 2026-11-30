@@ -25,7 +25,8 @@ class EmailTemplateServiceDeleteTest {
             mock(EmailTemplateRenderer.class),
             mock(EmailTemplateMapper.class),
             ruleRepository,
-            logRepository);
+            logRepository,
+            new EmailAttachmentKeyPolicy(true));
 
     private EmailTemplate template(String tenantId) {
         EmailTemplate template = new EmailTemplate();

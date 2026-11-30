@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { toast } from "@/components/ui/toast";
+import { chatAttachmentAccept, chatUploadProblem } from "@/services/chat-upload-policy";
 
 import { useMentionAgents } from "../../../hooks/use-mention-agents";
 import { MentionRange, MentionableAgent } from "../../../types/mention.types";
@@ -19,6 +21,7 @@ interface UseComposerOptions {
   inboxId?: string;
   sendCommand?: (action: string, topic: string) => void;
   presenceEnabled?: boolean;
+  channelType?: string;
 }
 
 export function useComposer({
@@ -33,6 +36,7 @@ export function useComposer({
   inboxId,
   sendCommand,
   presenceEnabled = true,
+  channelType,
 }: UseComposerOptions) {
   const [internalFiles, setInternalFiles] = useState<File[]>([]);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -44,6 +48,9 @@ export function useComposer({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const isTypingLocal = useRef(false);
+  const sending = useRef(false);
+  const composerScope = useRef<object | null>(null);
+  const latestExternalFiles = useRef(externalSelectedFiles);
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const { mentionableAgents } = useMentionAgents({
@@ -88,6 +95,15 @@ export function useComposer({
 
   // ── Reset khi đổi conversation ────────────────────────────────────────────────
 
+  useLayoutEffect(() => {
+    composerScope.current = {};
+    return () => { composerScope.current = null; };
+  }, [tenantId, selectedConvId]);
+
+  useLayoutEffect(() => {
+    latestExternalFiles.current = externalSelectedFiles;
+  }, [externalSelectedFiles]);
+
   useEffect(() => {
     setMentionRange(null);
     setShowMentionPicker(false);
@@ -104,19 +120,36 @@ export function useComposer({
     if (externalOnSelectFiles) {
       const nextFiles =
         typeof files === "function"
-          ? files(externalSelectedFiles || [])
+          ? files(latestExternalFiles.current || [])
           : files;
+      latestExternalFiles.current = nextFiles;
       externalOnSelectFiles(nextFiles);
     } else {
       setInternalFiles(files);
     }
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      const newFiles = Array.from(e.target.files);
-      setCurrentFiles((prev) => [...prev, ...newFiles]);
+  const appendFiles = (files: File[]) => {
+    if (!files.length) return;
+    const staged = externalSelectedFiles !== undefined ? latestExternalFiles.current ?? [] : currentFiles;
+    const next = [...staged, ...files];
+    const problem = chatUploadProblem(next, isInternal ? undefined : channelType);
+    if (problem) {
+      toast.error(problem);
+      return;
     }
+    setCurrentFiles(next);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    appendFiles(Array.from(e.currentTarget.files ?? []));
+    e.currentTarget.value = "";
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLTextAreaElement>) => {
+    if (!e.dataTransfer.files.length) return;
+    e.preventDefault();
+    appendFiles(Array.from(e.dataTransfer.files));
   };
 
   const handlePaste = (e: React.ClipboardEvent) => {
@@ -126,23 +159,13 @@ export function useComposer({
     const pastedFiles: File[] = [];
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      if (item.type && item.type.startsWith("image/")) {
-        const file = item.getAsFile();
-        if (file) {
-          const ext = item.type.split("/")[1] || "png";
-          const renamedFile = new File(
-            [file],
-            `screenshot_${Date.now()}.${ext}`,
-            { type: item.type }
-          );
-          pastedFiles.push(renamedFile);
-        }
-      }
+      const file = item.kind === "file" ? item.getAsFile() : null;
+      if (file) pastedFiles.push(file);
     }
 
     if (pastedFiles.length > 0) {
       e.preventDefault();
-      setCurrentFiles((prev) => [...prev, ...pastedFiles]);
+      appendFiles(pastedFiles);
     }
   };
 
@@ -233,25 +256,49 @@ export function useComposer({
 
   // ── Send ─────────────────────────────────────────────────────────────────────
 
-  const handleSend = () => {
+  const handleSend = async () => {
+    if (sending.current) return false;
     forceStopLocalTyping();
     const activeMentionIds = selectedMentionIds.filter((id) => {
       const agent = mentionableAgents.find((a) => a.id === id);
       return agent && replyText.includes(`@${agent.name}`);
     });
 
-    const result = onSendMessage(currentFiles, {
-      isInternal: activeMentionIds.length > 0,
-      mentionedAgentIds: activeMentionIds,
-    });
+    const sendScope = composerScope.current;
+    const filesToSend = currentFiles;
+    const restoreFiles = () => {
+      if (composerScope.current !== sendScope || !sendScope || !filesToSend.length) return;
+      setCurrentFiles((previous) => [
+        ...filesToSend.filter((file) => !previous.includes(file)),
+        ...previous,
+      ]);
+    };
+    sending.current = true;
+    if (filesToSend.length) {
+      setCurrentFiles((previous) => previous.filter((file) => !filesToSend.includes(file)));
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
 
-    setCurrentFiles([]);
+    let result: boolean | void;
+    try {
+      result = await onSendMessage(filesToSend, {
+        isInternal: activeMentionIds.length > 0,
+        mentionedAgentIds: activeMentionIds,
+      });
+    } catch (error) {
+      restoreFiles();
+      throw error;
+    } finally {
+      sending.current = false;
+    }
+
+    if (result === false) restoreFiles();
+    if (result === false || composerScope.current !== sendScope) return false;
     setShowEmojiPicker(false);
     setShowMentionPicker(false);
     setMentionRange(null);
     setMentionActiveIndex(0);
     setSelectedMentionIds([]);
-    if (fileInputRef.current) fileInputRef.current.value = "";
     return result;
   };
 
@@ -268,6 +315,7 @@ export function useComposer({
     selectedMentionIds,
     // computed
     currentFiles,
+    attachmentAccept: chatAttachmentAccept(isInternal ? undefined : channelType),
     isInternal,
     filteredMentionAgents,
     mentionableAgents,
@@ -277,6 +325,7 @@ export function useComposer({
     // handlers
     handleFileChange,
     handlePaste,
+    handleDrop,
     handleRemoveFile,
     updateMentionState,
     handleMentionSelect,

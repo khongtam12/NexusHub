@@ -105,7 +105,7 @@ class TelegramBrandSyncServiceTest {
         when(workspaceClient.listBrands(TENANT, true)).thenReturn(List.of(
                 new BrandSummary("b-other", "Other", null, false, false),
                 new BrandSummary("b-default", "Default Brand", LOGO_URL, true, false)));
-        when(mediaStorage.fetchForUpload(LOGO_URL)).thenReturn(new MediaContent(png(10, 10), "image/png"));
+        when(mediaStorage.fetchImageAsset(any(), eq(LOGO_URL))).thenReturn(new MediaContent(png(10, 10), "image/png"));
 
         TelegramBrandSyncResponse result = service.sync(TENANT, CHANNEL_ID);
 
@@ -148,7 +148,7 @@ class TelegramBrandSyncServiceTest {
         channel(TENANT, ChannelType.TELEGRAM, true, "b-1");
         when(workspaceClient.listBrands(TENANT, true)).thenReturn(List.of(
                 new BrandSummary("b-1", "Brand One", LOGO_URL, false, false)));
-        when(mediaStorage.fetchForUpload(LOGO_URL)).thenReturn(new MediaContent(png(10, 10), "image/png"));
+        when(mediaStorage.fetchImageAsset(any(), eq(LOGO_URL))).thenReturn(new MediaContent(png(10, 10), "image/png"));
         doThrow(new TelegramApiException("Telegram từ chối yêu cầu setMyName: Too Many Requests", 429))
                 .when(telegram).setMyName(anyString(), anyString());
 
@@ -164,7 +164,7 @@ class TelegramBrandSyncServiceTest {
         channel(TENANT, ChannelType.TELEGRAM, true, "b-1");
         when(workspaceClient.listBrands(TENANT, true)).thenReturn(List.of(
                 new BrandSummary("b-1", "Brand One", "http://169.254.169.254/logo.png", false, false)));
-        when(mediaStorage.fetchForUpload(anyString())).thenThrow(new MediaTransferException("Host không được phép", (Integer) null));
+        when(mediaStorage.fetchImageAsset(any(), anyString())).thenThrow(new MediaTransferException("Host không được phép", (Integer) null));
 
         TelegramBrandSyncResponse result = service.sync(TENANT, CHANNEL_ID);
 

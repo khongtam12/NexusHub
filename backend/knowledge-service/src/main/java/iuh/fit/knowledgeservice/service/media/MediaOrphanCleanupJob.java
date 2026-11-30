@@ -23,6 +23,7 @@ public class MediaOrphanCleanupJob {
 
     private final MediaAssetRepository assetRepository;
     private final StorageServiceClient storageServiceClient;
+    private final KnowledgeArticleAttachments articleAttachments;
 
     @Value("${app.media.orphan-retention-days:7}")
     private int retentionDays;
@@ -33,7 +34,11 @@ public class MediaOrphanCleanupJob {
         LocalDateTime cutoff = LocalDateTime.now().minusDays(retentionDays);
         List<MediaAsset> orphans = assetRepository.findOrphansOlderThan(cutoff, PageRequest.of(0, BATCH_SIZE));
         for (MediaAsset asset : orphans) {
-            storageServiceClient.deleteFile(asset.getS3Key());
+            if (KnowledgeArticleAttachments.isAttachment(asset)) {
+                articleAttachments.delete(asset);
+            } else {
+                storageServiceClient.deleteFile(asset.getS3Key());
+            }
             assetRepository.delete(asset);
         }
         if (!orphans.isEmpty()) {

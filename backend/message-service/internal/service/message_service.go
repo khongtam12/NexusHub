@@ -49,6 +49,18 @@ func (s *messageService) GetConversationMessagesByContact(ctx context.Context, c
 	}, nil
 }
 
+func (s *messageService) FindProviderReplyTarget(ctx context.Context, tenantID, conversationID, mid string) (*domain.Message, error) {
+	return s.messageRepo.FindProviderReplyTarget(ctx, tenantID, conversationID, mid)
+}
+
+func (s *messageService) FindInstagramReactionTarget(ctx context.Context, tenantID, mid string) (*domain.Message, error) {
+	return s.messageRepo.FindInstagramReactionTarget(ctx, tenantID, mid)
+}
+
+func (s *messageService) RememberPrivatePart(ctx context.Context, messageID, tenantID, conversationID, mid string) (bool, error) {
+	return s.messageRepo.RememberPrivatePart(ctx, messageID, tenantID, conversationID, mid)
+}
+
 func (s *messageService) FindByChannelMessageID(ctx context.Context, tenantID string, channelMessageID string) (*domain.Message, error) {
 	message, err := s.messageRepo.FindByChannelMessageID(ctx, tenantID, channelMessageID)
 	if err == nil {

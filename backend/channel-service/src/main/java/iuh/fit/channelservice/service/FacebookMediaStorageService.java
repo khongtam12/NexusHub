@@ -1,6 +1,6 @@
 package iuh.fit.channelservice.service;
 
-import iuh.fit.channelservice.client.StorageClient;
+import iuh.fit.channelservice.dto.chat.MediaStorageRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -14,27 +14,27 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Locale;
-import java.util.Map;
-import java.util.UUID;
 
 /**
  * Copies short-lived Messenger media URLs into the application's object storage.
  * Facebook attachment URLs must never be the only persisted copy of an inbound voice note.
+ * Saving goes through {@link ChannelMediaStorage}, so it follows the same private-bucket switch as every
+ * other channel.
  */
 @Service
 @Slf4j
 public class FacebookMediaStorageService {
 
-    private final StorageClient storageClient;
+    private final ChannelMediaStorage mediaStorage;
     private final HttpClient httpClient;
     private final long maxBytes;
     private final Duration readTimeout;
 
-    public FacebookMediaStorageService(StorageClient storageClient,
+    public FacebookMediaStorageService(ChannelMediaStorage mediaStorage,
             @Value("${facebook.media.max-bytes:26214400}") long maxBytes,
             @Value("${facebook.media.connect-timeout-ms:5000}") int connectTimeoutMs,
             @Value("${facebook.media.read-timeout-ms:30000}") int readTimeoutMs) {
-        this.storageClient = storageClient;
+        this.mediaStorage = mediaStorage;
         this.maxBytes = maxBytes;
         this.readTimeout = Duration.ofMillis(readTimeoutMs);
         this.httpClient = HttpClient.newBuilder()
@@ -71,21 +71,9 @@ public class FacebookMediaStorageService {
             }
 
             String contentType = normalizedAudioContentType(download.headers().firstValue("content-type").orElse(null));
-            String key = "facebook/" + pathPart(tenantId) + "/" + pathPart(channelId) + "/"
-                    + pathPart(messageId) + "/" + UUID.randomUUID() + extensionFor(contentType);
-            Map<String, Object> presigned = storageClient.getPresignedUrl(key, contentType);
-            String uploadUrl = requiredString(presigned, "uploadUrl");
-            String fileUrl = requiredString(presigned, "fileUrl");
-
-            HttpResponse<Void> upload = httpClient.send(HttpRequest.newBuilder(URI.create(uploadUrl))
-                    .timeout(readTimeout)
-                    .header("Content-Type", contentType)
-                    .PUT(HttpRequest.BodyPublishers.ofByteArray(content))
-                    .build(), HttpResponse.BodyHandlers.discarding());
-            if (upload.statusCode() < 200 || upload.statusCode() >= 300) {
-                throw new IllegalStateException("Object storage upload returned HTTP " + upload.statusCode());
-            }
-            return new StoredMedia(fileUrl, key, contentType, content.length);
+            var stored = mediaStorage.storeBytes(content, contentType, new MediaStorageRequest("facebook", tenantId,
+                    channelId, messageId, "voice" + extensionFor(contentType), contentType));
+            return new StoredMedia(stored.fileUrl(), stored.storageKey(), stored.mimeType(), stored.size());
         } catch (IOException ex) {
             throw new IllegalStateException("Could not download Facebook audio", ex);
         } catch (InterruptedException ex) {
@@ -141,18 +129,6 @@ public class FacebookMediaStorageService {
             case "audio/webm" -> ".webm";
             default -> ".mp3";
         };
-    }
-
-    private String requiredString(Map<String, Object> values, String key) {
-        Object value = values != null ? values.get(key) : null;
-        if (value == null || String.valueOf(value).isBlank()) {
-            throw new IllegalStateException("Storage service did not return " + key);
-        }
-        return String.valueOf(value);
-    }
-
-    private String pathPart(String value) {
-        return value == null ? "unknown" : value.replaceAll("[^a-zA-Z0-9_-]", "_");
     }
 
     public record StoredMedia(String fileUrl, String storageKey, String mimeType, long size) { }

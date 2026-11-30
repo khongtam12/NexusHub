@@ -363,6 +363,43 @@
     return `${API_BASE_URL}/public/widget/messages/${encodeURIComponent(messageId)}/media/${encodeURIComponent(assetId)}?${query}`;
   }
 
+  // Files in the private bucket have no permanent URL. Ask channel-service for short-lived links, which it
+  // issues only for messages in this visitor's own conversation. Cached per message until shortly before expiry.
+  const attachmentLinkCache = new Map();
+  function loadAttachmentLinks(messageId, force) {
+    const cached = attachmentLinkCache.get(messageId);
+    if (!force && cached && cached.freshUntil > Date.now()) return cached.promise;
+    const generation = epoch;
+    const query = new URLSearchParams({ channelId: targetId, guestId: guestId });
+    const promise = fetch(`${API_BASE_URL}/public/widget/messages/${encodeURIComponent(messageId)}/attachment-urls?${query}`,
+      { headers: authHeaders(), cache: 'no-store', redirect: 'error' })
+      .then(r => { if (!r.ok) throw Error('Attachment links unavailable'); return r.json(); })
+      .then(body => {
+        if (generation !== epoch) throw Error('Session changed');
+        return Array.isArray(body && body.data) ? body.data : [];
+      });
+    const entry = { promise, freshUntil: Date.now() + 4 * 60 * 1000 };
+    attachmentLinkCache.set(messageId, entry);
+    promise.then(links => {
+      const expiries = links.map(l => Date.parse(l.expiresAt)).filter(n => !isNaN(n));
+      if (expiries.length) entry.freshUntil = Math.min(...expiries) - 30 * 1000;
+    }).catch(() => attachmentLinkCache.delete(messageId));
+    return promise;
+  }
+  function linkFor(links, att, index) {
+    return links.find(l => att.id && l.id === att.id) || links.find(l => l.index === index && !l.id);
+  }
+  // Fills `apply(url)` with a signed link for a key-only attachment, re-signing once if it fails to load.
+  function resolveAttachmentUrl(messageId, att, index, apply) {
+    if (!messageId || String(messageId).startsWith('temp_') || String(messageId).startsWith('msg_')) return null;
+    let retried = false;
+    const load = (force) => loadAttachmentLinks(messageId, force)
+      .then(links => { const link = linkFor(links, att, index); if (link) apply(link.url); })
+      .catch(() => {});
+    load(false);
+    return () => { if (!retried) { retried = true; load(true); } };
+  }
+
   function openWidgetImage(url) {
     const overlay = document.createElement('div');
     overlay.dataset.nhPrivateOverlay = '1';
@@ -431,16 +468,38 @@
 
     // 4. Render File / Ảnh đính kèm
     if (msgObj.attachments && msgObj.attachments.length > 0) {
-      msgObj.attachments.forEach(att => {
+      msgObj.attachments.forEach((att, attIndex) => {
         const isImg = att.mime_type?.startsWith('image/') || /\.(png|jpg|jpeg|gif|webp)$/i.test(att.file_name || '');
+        const directUrl = att.file_url || att.localUrl || '';
         if (isImg) {
           const img = document.createElement('img');
-          img.src = att.file_url;
+          img.referrerPolicy = 'no-referrer';
           img.style.cssText = 'max-width: 100%; border-radius: 8px; margin-top: 6px; display: block;';
+          if (directUrl) {
+            img.src = directUrl;
+          } else if (att.storage_key) {
+            const retry = resolveAttachmentUrl(msgId, att, attIndex, url => { img.src = url; });
+            if (retry) img.onerror = retry;
+          }
           msgDiv.appendChild(img);
         } else {
           const fileLink = document.createElement('a');
-          fileLink.href = att.file_url;
+          fileLink.rel = 'noopener noreferrer';
+          if (directUrl) {
+            fileLink.href = directUrl;
+          } else if (att.storage_key) {
+            // Signed links expire, so fetch a fresh one when the visitor actually opens the file.
+            fileLink.href = '#';
+            fileLink.onclick = (event) => {
+              event.preventDefault();
+              const tab = window.open('about:blank', '_blank');
+              if (tab) tab.opener = null;
+              loadAttachmentLinks(msgId, true).then(links => {
+                const link = linkFor(links, att, attIndex);
+                if (link && tab) tab.location.replace(link.url); else if (tab) tab.close();
+              }).catch(() => { if (tab) tab.close(); });
+            };
+          }
           fileLink.target = '_blank';
           const fileName = att.file_name || '';
           const isFacebookGeneratedName = /^facebook-(file|image|sticker|video|audio)-\d+/i.test(fileName);
@@ -1036,61 +1095,52 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
         if (errorBox) errorBox.style.display = 'none';
       }
 
-      // 1. Upload trực tiếp tất cả file đã chọn lên AWS S3 qua Presigned URL khi bấm Gửi
-      let uploadedAttachments = [];
+      // 1. Upload các file đã chọn qua channel-service. Widget chạy trên tên miền của khách hàng nên không
+      //    PUT thẳng lên S3 được (CORS); server lưu file và trả về token để gắn vào tin nhắn.
+      let uploadTokens = [];
+      let localAttachments = [];
       if (selectedFilesToUpload.length > 0) {
+        if (selectedFilesToUpload.length > 10) {
+          alert('Bạn chỉ gửi được tối đa 10 tệp mỗi tin nhắn.');
+          return;
+        }
+        const tooLarge = selectedFilesToUpload.find(f => f.size > 10 * 1024 * 1024);
+        if (tooLarge) {
+          alert(`Tệp "${tooLarge.name}" vượt quá 10 MB.`);
+          return;
+        }
         sendBtn.disabled = true;
         sendBtn.textContent = '...';
         try {
-          const uploadPromises = selectedFilesToUpload.map(async (file) => {
-            const timestamp = Date.now();
-            const cleanFileName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
-            const key = `chat/attachments/${timestamp}_${cleanFileName}`;
-            const contentType = file.type || "application/octet-stream";
-
-            // a) Gọi API an toàn của Widget ở Channel Service để lấy Presigned URL
-            const presignedRes = await fetch(`${API_BASE_URL}/public/widget/presigned-url`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                channelId: targetId,
-                fileName: file.name,
-                fileSize: file.size,
-                contentType: contentType
-              })
+          await ensureVisitorSession();
+          if (generation !== epoch) return;
+          const uploads = await Promise.all(selectedFilesToUpload.map(async (file) => {
+            const form = new FormData();
+            form.append('channelId', targetId);
+            form.append('guestId', guestId);
+            form.append('file', file, file.name);
+            const res = await fetch(`${API_BASE_URL}/public/widget/attachments`, {
+              method: 'POST', headers: authHeaders(), body: form, redirect: 'error'
             });
-
-            if (!presignedRes.ok) {
-              const errText = await presignedRes.text();
-              throw new Error(errText || 'Không lấy được Presigned URL');
+            if (!res.ok) {
+              let message = '';
+              try { message = (await res.json()).message || ''; } catch (_) { /* ignore */ }
+              throw new Error(message || `Upload failed with status ${res.status}`);
             }
-            const presignedData = await presignedRes.json();
-
-            const uploadUrl = presignedData.uploadUrl || (presignedData.data && presignedData.data.uploadUrl);
-            const fileUrl = presignedData.fileUrl || (presignedData.data && presignedData.data.fileUrl);
-
-            // b) Upload trực tiếp file từ Trình duyệt lên S3 bằng PUT Request
-            const putRes = await fetch(uploadUrl, {
-              method: 'PUT',
-              headers: { 'Content-Type': contentType },
-              body: file
-            });
-            if (!putRes.ok) throw new Error(`Direct S3 upload failed with status ${putRes.status}`);
-
-
+            const data = await res.json();
+            const localUrl = URL.createObjectURL(file);
+            blobUrls.add(localUrl);
             return {
-              id: key,
-              file_name: file.name,
-              file_url: fileUrl,
-              file_size_byte: file.size,
-              mime_type: contentType
+              token: data.uploadToken,
+              preview: { file_name: data.fileName || file.name, mime_type: data.mimeType || file.type,
+                file_size_byte: file.size, localUrl }
             };
-          });
-
-          uploadedAttachments = await Promise.all(uploadPromises);
+          }));
+          uploadTokens = uploads.map(u => u.token);
+          localAttachments = uploads.map(u => u.preview);
         } catch (err) {
-          console.error('[Widget] Lỗi tải file trực tiếp lên S3:', err);
-          alert('Tải file thất bại! Vui lòng thử lại.');
+          console.error('[Widget] Lỗi tải file:', err);
+          alert(err && err.message ? `Tải file thất bại: ${err.message}` : 'Tải file thất bại! Vui lòng thử lại.');
           sendBtn.disabled = false;
           sendBtn.textContent = 'Gửi';
           return;
@@ -1128,13 +1178,13 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
         guestName: finalGuestName,
         guestEmail: guestEmail,
         content: text,
-        messageType: uploadedAttachments.length > 0 ? 'MEDIA' : 'TEXT',
+        messageType: uploadTokens.length > 0 ? 'MEDIA' : 'TEXT',
         reply: replyingTo ? {
           original_message_id: replyingTo.id,
           sender_name: replyingTo.senderName,
           content: replyingTo.content
         } : null,
-        attachments: uploadedAttachments.length > 0 ? uploadedAttachments : null
+        attachmentTokens: uploadTokens.length > 0 ? uploadTokens : null
       };
       const tempId = 'temp_' + clientMessageId;
       appendMessageUI({
@@ -1142,7 +1192,7 @@ ${showAttribution ? `<div style="padding:5px 12px;text-align:center;font-size:11
         content: text,
         senderType: 'CUSTOMER',
         reply: messagePayload.reply,
-        attachments: messagePayload.attachments
+        attachments: localAttachments
       });
       inputField.value = '';
       replyingTo = null;

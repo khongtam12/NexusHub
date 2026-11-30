@@ -71,7 +71,25 @@ public class ConversationVisibility {
     }
 
     public void requireVisible(String tenant, String user, String id) {
-        if (!conversations.exists(viewer(tenant, user).visible().and((c, q, cb) -> cb.equal(c.get("id"), id)))) {
+        requireVisible(viewer(tenant, user), id);
+    }
+
+    /**
+     * Member allowed to reply in a conversation, used by message-service before it issues a private upload
+     * grant. Every channel qualifies (plan D3): channel-service decides at delivery time whether a channel
+     * can send a private file, and internal notes never leave the workspace.
+     */
+    public String requireReplyMember(String tenant, String user, String id) {
+        Viewer viewer = viewer(tenant, user);
+        requireVisible(viewer, id);
+        if (!viewer.member().allows("inbox", "inbox:reply_conversations")) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        }
+        return viewer.member().memberId();
+    }
+
+    private void requireVisible(Viewer viewer, String id) {
+        if (!conversations.exists(viewer.visible().and((c, q, cb) -> cb.equal(c.get("id"), id)))) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
     }

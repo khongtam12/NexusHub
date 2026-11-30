@@ -1,4 +1,5 @@
 import { apiClient } from "./api";
+import { putSignedFile } from "./storage.service";
 import type { ConnectorKind } from "./knowledge-source.service";
 
 export type ContentType = "PUBLIC_ARTICLE" | "INTERNAL_ARTICLE" | "SNIPPET";
@@ -171,10 +172,62 @@ class KnowledgeContentService {
     return response.data;
   }
 
-  async getOriginalFile(id: string): Promise<Blob> {
-    const response = await apiClient.get<Blob>(`/knowledge/contents/${id}/original-file`, {
-      responseType: "blob",
-    });
+  async getPreviewImageUrls(id: string, assetIds: string[]): Promise<Record<string, { url: string; expiresAt: string }>> {
+    const response = await apiClient.post<Record<string, { url: string; expiresAt: string }>>(
+      `/knowledge/contents/${encodeURIComponent(id)}/preview-image-urls`,
+      { assetIds },
+    );
+    return response.data;
+  }
+
+  async uploadArticleFile(id: string, kind: "image" | "attachment", file: File, onProgress: (percent: number) => void): Promise<string> {
+    const form = new FormData();
+    form.append("file", file);
+    const response = await apiClient.post<{ reference: string }>(
+      `/knowledge/contents/${encodeURIComponent(id)}/${kind === "image" ? "images" : "attachments"}`,
+      form,
+      { onUploadProgress: ({ total, loaded }) => {
+        if (total) onProgress(Math.min(99, Math.round((loaded / total) * 100)));
+      } },
+    );
+    onProgress(100);
+    return response.data.reference;
+  }
+
+  async getAttachmentDownloadUrl(contentId: string, assetId: string): Promise<string> {
+    const response = await apiClient.get<{ url: string; expiresAt: string }>(
+      `/knowledge/contents/${encodeURIComponent(contentId)}/attachments/${encodeURIComponent(assetId)}/download-url`,
+    );
+    return response.data.url;
+  }
+
+  async uploadArticleVideo(contentId: string, file: File, report: (percent: number) => void): Promise<string> {
+    const base = `/knowledge/contents/${encodeURIComponent(contentId)}/videos`;
+    const { data: grant } = await apiClient.post<{
+      assetId: string; uploadUrl: string; requiredHeaders: Record<string, string[]>;
+    }>(`${base}/upload-url`, { size: file.size });
+    await putSignedFile(grant.uploadUrl, grant.requiredHeaders, "video/mp4", file);
+    report(95);
+    const { data } = await apiClient.post<{ reference: string }>(
+      `${base}/${encodeURIComponent(grant.assetId)}/complete`,
+    );
+    report(100);
+    return data.reference;
+  }
+
+  async getArticleVideoUrl(contentId: string, assetId: string, signal?: AbortSignal) {
+    const { data } = await apiClient.get<{ url: string; expiresAt: string }>(
+      `/knowledge/contents/${encodeURIComponent(contentId)}/videos/${encodeURIComponent(assetId)}/playback-url`,
+      { signal },
+    );
+    return data;
+  }
+
+  async getOriginalFileUrl(id: string, signal?: AbortSignal): Promise<{ url: string; expiresAt: string }> {
+    const response = await apiClient.get<{ url: string; expiresAt: string }>(
+      `/knowledge/contents/${encodeURIComponent(id)}/original-file-url`,
+      { signal },
+    );
     return response.data;
   }
 

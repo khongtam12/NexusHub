@@ -12,6 +12,8 @@ interface ImageModalProps {
   onSelectIndex: (index: number) => void;
   senderName?: string;
   sentAt?: string;
+  privateImage?: boolean;
+  onImageError?: () => void;
 }
 
 // 🎨 Modern SVG Vector Icons
@@ -99,6 +101,8 @@ export function ImageModal({
   onSelectIndex,
   senderName,
   sentAt,
+  privateImage,
+  onImageError,
 }: ImageModalProps) {
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
@@ -179,7 +183,7 @@ export function ImageModal({
 
   // Mở cửa sổ Trình duyệt Pop-out Độc lập (Cho phép kéo sang Monitor 2 hoặc ra ngoài Desktop!)
   const handlePopoutWindow = () => {
-    if (typeof window === "undefined" || images.length === 0) return;
+    if (privateImage || typeof window === "undefined" || images.length === 0) return;
     const currentImg = images[currentIndex] || images[0];
     const w = 960;
     const h = 640;
@@ -233,14 +237,14 @@ export function ImageModal({
 
           {/* Window Action Controls: Pop-out, Minimize/Maximize, Close */}
           <div className="flex items-center gap-1.5">
-            <button
+            {!privateImage && <button
               onClick={handlePopoutWindow}
               className="h-7 px-2 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 flex items-center gap-1 text-[11px] font-medium transition border border-sky-500/30"
               title="Open separate browser window (allows dragging outside the desktop viewport)"
             >
               <IconExternalWindow />
               <span>Separate window</span>
-            </button>
+            </button>}
             <button
               onClick={() => setIsMaximized(!isMaximized)}
               className="h-7 w-7 hover:bg-white/10 rounded-lg flex items-center justify-center text-slate-400 hover:text-white transition"
@@ -289,6 +293,8 @@ export function ImageModal({
             <div className="flex-1 flex items-center justify-center p-6 overflow-hidden">
               <img
                 src={currentImg.url}
+                referrerPolicy={privateImage ? "no-referrer" : undefined}
+                onError={onImageError}
                 alt={title}
                 style={{
                   transform: `scale(${zoom}) rotate(${rotation}deg)`,
@@ -313,7 +319,7 @@ export function ImageModal({
 
               {/* Center: Action Toolbar */}
               <div className="flex items-center gap-3 text-slate-300">
-                <button
+                {!privateImage && <button
                   className="hover:text-white transition p-1 rounded hover:bg-white/5"
                   title="Copy image link"
                   onClick={() => {
@@ -324,9 +330,9 @@ export function ImageModal({
                   }}
                 >
                   <IconShare />
-                </button>
+                </button>}
 
-                <a
+                {!privateImage && <a
                   href={currentImg.url}
                   download={currentImg.fileName || "image"}
                   target="_blank"
@@ -335,7 +341,7 @@ export function ImageModal({
                   title="Download"
                 >
                   <IconDownload />
-                </a>
+                </a>}
 
                 <div className="h-4 w-px bg-white/20" />
 
@@ -413,7 +419,8 @@ export function ImageModal({
                         : "border-transparent opacity-60 hover:opacity-100",
                     ].join(" ")}
                   >
-                    <img src={img.url} alt="Thumb" className="h-20 w-full object-cover rounded-md" />
+                    <img src={img.url} alt="Thumb" referrerPolicy={privateImage ? "no-referrer" : undefined}
+                      className="h-20 w-full object-cover rounded-md" />
                   </button>
                 ))}
               </div>

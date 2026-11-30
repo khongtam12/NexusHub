@@ -18,6 +18,8 @@ type HtmlAttachment = {
 const getAttachmentUrl = (attachment: HtmlAttachment, s3BaseUrl?: string) => {
     if (attachment.fileUrl) return attachment.fileUrl;
     if (!attachment.storageKey || !s3BaseUrl) return "";
+    // Private files are not on the public bucket; they get a signed fileUrl once one is loaded.
+    if (/^(?:chat\/attachments|email\/(?:attachments|outbound|templates))\/v2\//.test(attachment.storageKey)) return "";
 
     return `${s3BaseUrl.replace(/\/$/, "")}/${attachment.storageKey.replace(/^\//, "")}`;
 };

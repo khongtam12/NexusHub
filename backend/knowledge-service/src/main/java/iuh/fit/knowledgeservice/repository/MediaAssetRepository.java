@@ -15,8 +15,12 @@ public interface MediaAssetRepository extends JpaRepository<MediaAsset, String> 
 
     Optional<MediaAsset> findByIdAndTenantId(String id, String tenantId);
 
-    List<MediaAsset> findTop20ByOcrStatusOrderByCreatedAtAsc(
-            iuh.fit.knowledgeservice.model.OcrStatus ocrStatus, Pageable pageable);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM MediaAsset a WHERE a.id = :id AND a.tenantId = :tenant")
+    Optional<MediaAsset> lockByIdAndTenantId(@Param("id") String id, @Param("tenant") String tenant);
+
+    List<MediaAsset> findTop20ByOcrStatusAndContentTypeStartingWithOrderByCreatedAtAsc(
+            iuh.fit.knowledgeservice.model.OcrStatus ocrStatus, String contentTypePrefix, Pageable pageable);
 
     @Query("""
             SELECT a FROM MediaAsset a

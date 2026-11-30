@@ -27,7 +27,8 @@ class MediaOrphanCleanupJobTest {
     private StorageServiceClient storageServiceClient;
 
     private MediaOrphanCleanupJob job() {
-        MediaOrphanCleanupJob job = new MediaOrphanCleanupJob(assetRepository, storageServiceClient);
+        MediaOrphanCleanupJob job = new MediaOrphanCleanupJob(assetRepository, storageServiceClient,
+                org.mockito.Mockito.mock(KnowledgeArticleAttachments.class));
         setRetentionDays(job, 7);
         return job;
     }

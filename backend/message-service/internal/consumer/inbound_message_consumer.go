@@ -3,8 +3,10 @@ package consumer
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"log"
+	"slices"
+	"strings"
+	"time"
 
 	"github.com/rabbitmq/amqp091-go"
 	"iuh.fit/message-service/internal/domain"
@@ -13,12 +15,13 @@ import (
 )
 
 const (
-	inboundExchange    = "channel.inbound.events"
-	inboundQueue       = "channel.inbound.message"
-	inboundKey         = "inbound.message.created"
-	inboundDlq         = "channel.inbound.message.dlq"
-	inboundDlx         = "channel.inbound.message.dlx"
-	inboundRetryHeader = "x-inbound-retry-count"
+	inboundExchange           = "channel.inbound.events"
+	inboundQueue              = "channel.inbound.message"
+	inboundKey                = "inbound.message.created"
+	inboundDlq                = "channel.inbound.message.dlq"
+	inboundDlx                = "channel.inbound.message.dlx"
+	inboundRetryHeader        = "x-inbound-retry-count"
+	inboundReplyLookupTimeout = time.Second
 )
 
 var retryQueues = []struct {
@@ -108,12 +111,7 @@ func (c *InboundMessageConsumer) handle(ctx context.Context, ch *amqp091.Channel
 		_ = d.Reject(false)
 		return
 	}
-	if err := c.resolveFacebookReply(ctx, &request); err != nil {
-		log.Printf("[InboundConsumer] resolve inbound reply failed: %v", err)
-		c.retryOrDeadLetter(ch, d)
-		return
-	}
-	if _, err := c.service.SendMessage(ctx, request.ToDomain()); err != nil {
+	if err := c.saveInboundMessage(ctx, &request); err != nil {
 		log.Printf("[InboundConsumer] save inbound message failed: %v", err)
 		c.retryOrDeadLetter(ch, d)
 		return
@@ -121,23 +119,54 @@ func (c *InboundMessageConsumer) handle(ctx context.Context, ch *amqp091.Channel
 	_ = d.Ack(false)
 }
 
-// Reply mapping happens in the durable consumer, not in the Facebook webhook. Facebook can
-// deliver a reply before its original message has reached Message Service; that case is retried.
-func (c *InboundMessageConsumer) resolveFacebookReply(ctx context.Context, request *dto.SendMessageRequest) error {
-	if request == nil || request.Reply != nil || request.Payload == nil {
-		return nil
+func (c *InboundMessageConsumer) saveInboundMessage(ctx context.Context, request *dto.SendMessageRequest) error {
+	c.resolveProviderReply(ctx, request)
+	_, err := c.service.SendMessage(ctx, request.ToDomain())
+	return err
+}
+
+// Quoting is optional enrichment: an unavailable original must never block saving a customer message.
+// Keep the platform reference in Payload even when there is no safe quote to attach.
+func (c *InboundMessageConsumer) resolveProviderReply(ctx context.Context, request *dto.SendMessageRequest) {
+	if request.Reply != nil || request.Payload == nil || request.IsInternal ||
+		request.Direction != domain.DirectionInbound || request.SenderType != domain.SenderCustomer ||
+		request.TenantID == "" || request.ConversationID == "" {
+		return
 	}
-	rawTarget, ok := request.Payload["facebookReplyToChannelMessageId"]
-	if !ok {
-		return nil
+	platform, rest, _ := strings.Cut(request.ChannelMessageID, ":")
+	channel, _, _ := strings.Cut(rest, ":")
+	var key string
+	switch platform {
+	case "facebook":
+		key = "facebookReplyToChannelMessageId"
+	case "instagram":
+		key = "instagramReplyToChannelMessageId"
+	default:
+		return
 	}
-	target, ok := rawTarget.(string)
-	if !ok || target == "" {
-		return nil
+	target, ok := request.Payload[key].(string)
+	prefix := platform + ":" + channel + ":"
+	if !ok || channel == "" || !strings.HasPrefix(target, prefix) ||
+		len(target) == len(prefix) || target == request.ChannelMessageID {
+		return
 	}
-	original, err := c.service.FindByChannelMessageID(ctx, request.TenantID, target)
-	if err != nil {
-		return fmt.Errorf("original reply message %s is not available yet: %w", target, err)
+	lookupCtx, cancel := context.WithTimeout(ctx, inboundReplyLookupTimeout)
+	defer cancel()
+	original, err := c.service.FindProviderReplyTarget(lookupCtx, request.TenantID, request.ConversationID, target)
+	if err != nil || original == nil {
+		log.Print("[InboundConsumer] Provider quote unavailable; saving customer message without quote")
+		return
+	}
+	if original.ID == "" || original.TenantID != request.TenantID ||
+		original.ConversationID != request.ConversationID ||
+		original.IsInternal || original.Direction == domain.DirectionInternal {
+		return
+	}
+	matches := func(mid string) bool {
+		return mid != "" && (original.ChannelMessageID == mid || slices.Contains(original.ChannelMessageAliases, mid))
+	}
+	if !matches(target) && !matches(domain.InstagramReplyMIDAlternative(target)) {
+		return
 	}
 	request.Reply = &domain.Reply{
 		OriginalMessageID: original.ID,
@@ -147,7 +176,6 @@ func (c *InboundMessageConsumer) resolveFacebookReply(ctx context.Context, reque
 		Content:           original.Content,
 		Attachments:       original.Attachments,
 	}
-	return nil
 }
 
 func (c *InboundMessageConsumer) retryOrDeadLetter(ch *amqp091.Channel, d amqp091.Delivery) {

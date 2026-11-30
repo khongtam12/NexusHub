@@ -7,21 +7,22 @@ import (
 )
 
 type SendMessageRequest struct {
-	ConversationID    string                  `json:"conversation_id" binding:"required"`
-	TenantID          string                  `json:"tenant_id"`
-	Direction         domain.MessageDirection `json:"direction" binding:"required"`
-	SenderType        domain.SenderType       `json:"sender_type" binding:"required"`
-	SenderID          string                  `json:"sender_id" binding:"required"`
-	SenderName        string                  `json:"sender_name"`
-	MessageType       domain.MessageType      `json:"message_type" binding:"required"`
-	Content           string                  `json:"content"`
-	Payload           map[string]interface{}  `json:"payload"`
-	ChannelMessageID  string                  `json:"channel_message_id"`
-	SentAt            time.Time               `json:"sent_at"`
-	Attachments       []domain.Attachment     `json:"attachments"`
-	Reply             *domain.Reply           `json:"reply,omitempty"`
-	IsInternal        bool                    `json:"is_internal"`
-	MentionedAgentIDs []string                `json:"mentioned_agent_ids,omitempty"`
+	ConversationID         string                  `json:"conversation_id" binding:"required"`
+	TenantID               string                  `json:"tenant_id"`
+	Direction              domain.MessageDirection `json:"direction" binding:"required"`
+	SenderType             domain.SenderType       `json:"sender_type" binding:"required"`
+	SenderID               string                  `json:"sender_id" binding:"required"`
+	SenderName             string                  `json:"sender_name"`
+	MessageType            domain.MessageType      `json:"message_type" binding:"required"`
+	Content                string                  `json:"content"`
+	Payload                map[string]interface{}  `json:"payload"`
+	ChannelMessageID       string                  `json:"channel_message_id"`
+	SentAt                 time.Time               `json:"sent_at"`
+	Attachments            []domain.Attachment     `json:"attachments"`
+	AttachmentUploadTokens []string                `json:"attachment_upload_tokens"`
+	Reply                  *domain.Reply           `json:"reply,omitempty"`
+	IsInternal             bool                    `json:"is_internal"`
+	MentionedAgentIDs      []string                `json:"mentioned_agent_ids,omitempty"`
 }
 
 type UpdateStatusRequest struct {

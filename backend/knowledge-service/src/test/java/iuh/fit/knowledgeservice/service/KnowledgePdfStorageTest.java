@@ -1,6 +1,7 @@
 package iuh.fit.knowledgeservice.service;
 
 import iuh.fit.knowledgeservice.client.StorageServiceClient;
+import iuh.fit.knowledgeservice.dto.response.KnowledgePdfReadResponse;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -31,7 +32,23 @@ class KnowledgePdfStorageTest {
                 () -> storage.read("team-b", "{\"storageKey\":\"knowledges/old.pdf\"}"));
         assertThrows(ResponseStatusException.class,
                 () -> storage.read("team-a", "{\"storageKey\":\"knowledges/unverified.pdf\"}"));
+        assertThrows(ResponseStatusException.class,
+                () -> storage.createReadUrl("team-b", "{\"storageKey\":\"knowledges/pdf/team-a/new.pdf\"}"));
         verifyNoInteractions(client);
+    }
+
+    @Test
+    void signsStorageKeyWithoutTrustingStoredFileUrl() {
+        var request = new StorageServiceClient.KnowledgePdfReadRequest("team-a", "knowledges/pdf/team-a/new.pdf");
+        var signed = new KnowledgePdfReadResponse("https://bucket.example/file.pdf", java.time.Instant.now());
+        when(client.createKnowledgePdfRead("secret", request)).thenReturn(signed);
+
+        assertEquals(signed, storage.createReadUrl("team-a",
+                """
+                {"storageKey":"knowledges/pdf/team-a/new.pdf","fileUrl":"https://example.invalid/elsewhere"}
+                """));
+        verify(client).createKnowledgePdfRead("secret", request);
+        verifyNoMoreInteractions(client);
     }
 
     @Test

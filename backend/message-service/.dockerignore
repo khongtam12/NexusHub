@@ -2,6 +2,7 @@
 # and must never be copied into an image build context.
 .gocache
 tmp
+target/
 
 # Local binaries and test artifacts
 message-service

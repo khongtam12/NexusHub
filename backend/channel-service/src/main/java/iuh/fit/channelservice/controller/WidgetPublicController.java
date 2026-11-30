@@ -205,6 +205,57 @@ public class WidgetPublicController {
         }
     }
 
+    /**
+     * Visitor file upload. The widget runs on customer domains that the private bucket's CORS rules do not
+     * list, so the file goes through channel-service and the visitor gets back a token for its message.
+     */
+    @PostMapping(value = "/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<?> uploadWidgetAttachment(
+            @RequestParam String channelId,
+            @RequestParam String guestId,
+            @RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin,
+            @RequestHeader("X-Widget-Visitor-Token") String visitor,
+            @RequestHeader(value = "X-Widget-Session", required = false) UUID session) {
+        if (!widgetPublicService.isOriginAllowed(channelId, origin)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
+        }
+        var access = widgetPublicService.access(channelId, origin, guestId, visitor, session);
+        try {
+            var response = widgetPublicService.uploadAttachment(channelId, access, file.getOriginalFilename(),
+                    file.getContentType(), file.getBytes());
+            return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore()).body(response);
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            return publicError(HttpStatus.BAD_REQUEST, "WIDGET_UPLOAD_REJECTED",
+                    "This file cannot be sent. Images, PDF, Office, text, archive, audio and video files up to 10 MB are supported.");
+        } catch (Exception e) {
+            return internalError("upload widget attachment", e);
+        }
+    }
+
+    /** Short-lived links for the files of a message in the visitor's own conversation. */
+    @GetMapping("/messages/{messageId}/attachment-urls")
+    public ResponseEntity<?> getWidgetAttachmentUrls(
+            @PathVariable String messageId,
+            @RequestParam String channelId,
+            @RequestParam String guestId,
+            @RequestHeader(value = ORIGIN_HEADER, required = false) String origin,
+            @RequestHeader("X-Widget-Visitor-Token") String visitor,
+            @RequestHeader(value = "X-Widget-Session", required = false) UUID session) {
+        if (!widgetPublicService.isOriginAllowed(channelId, origin)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ORIGIN_DENIED);
+        }
+        var access = widgetPublicService.access(channelId, origin, guestId, visitor, session);
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(Map.of("data", widgetPublicService.attachmentLinks(channelId, access, messageId)));
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            return publicError(HttpStatus.NOT_FOUND, "WIDGET_ATTACHMENT_NOT_FOUND", "The requested files are unavailable.");
+        } catch (Exception e) {
+            return internalError("load widget attachment links", e);
+        }
+    }
+
     @PostMapping("/presigned-url")
     public ResponseEntity<?> getWidgetPresignedUrl(
             @RequestBody iuh.fit.channelservice.dto.request.WidgetPresignedUrlRequest request,

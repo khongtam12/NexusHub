@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -14,20 +15,32 @@ import (
 )
 
 type MessageController struct {
-	service    domain.MessageService
-	visibility conversationtenant.Visibility
+	service         domain.MessageService
+	visibility      conversationtenant.Visibility
+	chatUploads     chatUploadService
+	chatReads       chatReadService
+	chatReplyAccess conversationtenant.ReplyAccess
 }
 
 func NewMessageController(r *gin.Engine, svc domain.MessageService, visibility conversationtenant.Visibility) {
-	ctrl := &MessageController{service: svc, visibility: visibility}
+	ctrl := newMessageController(svc, visibility)
+	ctrl.registerRoutes(r)
+}
+
+func (ctrl *MessageController) registerRoutes(r *gin.Engine) {
+	r.POST("/internal/messages/:messageId/facebook-parts", ctrl.rememberPrivatePart)
+	r.POST("/internal/messages/:messageId/private-parts", ctrl.rememberPrivatePart)
 
 	api := r.Group("/api/v1/messages")
 	{
 		api.POST("", ctrl.SendMessage)
+		api.POST("/conversation/:conversationId/attachment-uploads", ctrl.StartChatUpload)
 		api.GET("/conversation/:conversationId", ctrl.GetMessages)
 		api.GET("/conversation/:conversationId/portal", ctrl.GetMessagesByContact)
 		api.GET("/by-channel-message-id", ctrl.GetByChannelMessageID)
 		api.GET("/by-id/:messageId", ctrl.GetByID)
+		api.GET("/by-id/:messageId/attachment-urls", ctrl.GetChatAttachmentURLs)
+		api.POST("/attachment-urls", ctrl.GetChatAttachmentURLsBatch)
 		api.PATCH("/:messageId/channel-message-id", ctrl.UpdateChannelMessageID)
 		api.POST("/:messageId/channel-message-id", ctrl.UpdateChannelMessageID)
 		api.PATCH("/:messageId/status", ctrl.UpdateStatus)
@@ -53,6 +66,32 @@ func (h *MessageController) SendMessage(c *gin.Context) {
 		return
 	}
 
+	if req.AttachmentUploadTokens != nil {
+		h.sendVerifiedChatAttachments(c, req)
+		return
+	}
+	if containsPrivateChatAttachments(req.Attachments) {
+		c.JSON(http.StatusBadRequest, gin.H{"message": "Chat upload tokens are required for private attachments."})
+		return
+	}
+	// Requests through the gateway carry the signed-in agent. Their reply preview is rebuilt from the stored
+	// original. While upload grants are enabled they may not name stored files directly (plan 5.6); with
+	// grants disabled the legacy upload is the only way for an agent to send a file.
+	agentTenant := strings.TrimSpace(c.GetHeader("X-Tenant-Id"))
+	if strings.TrimSpace(c.GetHeader("X-User-Id")) != "" {
+		if h.chatUploads != nil && clientSuppliedFiles(req.Attachments) {
+			c.JSON(http.StatusBadRequest, gin.H{"message": "Upload files with attachment upload tokens."})
+			return
+		}
+		if req.Reply != nil && agentTenant != "" {
+			reply, ok := h.serverReply(c, agentTenant, req.ConversationID, req.Reply.OriginalMessageID,
+				req.IsInternal || req.Direction == domain.DirectionInternal)
+			if !ok {
+				return
+			}
+			req.Reply = &reply
+		}
+	}
 	msg := req.ToDomain()
 	res, err := h.service.SendMessage(c.Request.Context(), msg)
 	if err != nil {

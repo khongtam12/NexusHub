@@ -8,6 +8,7 @@ import iuh.fit.knowledgeservice.dto.response.BulkActionResult;
 import iuh.fit.knowledgeservice.dto.response.ContentResponse;
 import iuh.fit.knowledgeservice.dto.response.ContentSummaryResponse;
 import iuh.fit.knowledgeservice.dto.response.ContentVersionResponse;
+import iuh.fit.knowledgeservice.dto.response.KnowledgePdfReadResponse;
 import iuh.fit.knowledgeservice.dto.response.PageResponse;
 import iuh.fit.knowledgeservice.dto.response.TagResponse;
 import iuh.fit.knowledgeservice.model.ConnectorKind;
@@ -20,6 +21,10 @@ import iuh.fit.knowledgeservice.service.KnowledgeContentService;
 import iuh.fit.knowledgeservice.service.KnowledgeOriginalFileService;
 import iuh.fit.knowledgeservice.service.KnowledgeTagService;
 import iuh.fit.knowledgeservice.service.OriginalKnowledgeFile;
+import iuh.fit.knowledgeservice.service.media.KnowledgePreviewImages;
+import iuh.fit.knowledgeservice.service.media.MediaMirrorService;
+import iuh.fit.knowledgeservice.service.media.KnowledgeArticleAttachments;
+import iuh.fit.knowledgeservice.client.StorageServiceClient.KnowledgeImageRead;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -27,7 +32,9 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -40,13 +47,21 @@ public class KnowledgeContentController {
     private final KnowledgeTagService tagService;
     private final KnowledgeContentBulkService bulkService;
     private final KnowledgeOriginalFileService originalFileService;
+    private final KnowledgePreviewImages previewImages;
+    private final MediaMirrorService mediaMirror;
+    private final KnowledgeArticleAttachments articleAttachments;
 
     public KnowledgeContentController(KnowledgeContentService contentService, KnowledgeTagService tagService,
-            KnowledgeContentBulkService bulkService, KnowledgeOriginalFileService originalFileService) {
+            KnowledgeContentBulkService bulkService, KnowledgeOriginalFileService originalFileService,
+            KnowledgePreviewImages previewImages, MediaMirrorService mediaMirror,
+            KnowledgeArticleAttachments articleAttachments) {
         this.contentService = contentService;
         this.tagService = tagService;
         this.bulkService = bulkService;
         this.originalFileService = originalFileService;
+        this.previewImages = previewImages;
+        this.mediaMirror = mediaMirror;
+        this.articleAttachments = articleAttachments;
     }
 
     @PostMapping
@@ -112,6 +127,93 @@ public class KnowledgeContentController {
     public ResponseEntity<ContentResponse> getContent(@RequestHeader("X-Tenant-Id") String tenantId,
             @PathVariable String id) {
         return ResponseEntity.ok(contentService.getContent(tenantId, id));
+    }
+
+    public record PreviewImagesRequest(List<String> assetIds) {
+    }
+
+    public record ArticleImageUpload(String reference) {
+    }
+
+    public record ArticleVideoUpload(long size) {}
+
+    @PostMapping("/{id}/videos/upload-url")
+    public ResponseEntity<KnowledgeArticleAttachments.VideoUpload> startVideo(
+            @RequestHeader("X-Tenant-Id") String tenantId, @RequestHeader("X-User-Id") String userId,
+            @PathVariable String id, @RequestBody ArticleVideoUpload input) {
+        if (userId.isBlank() || tenantId.isBlank()) return ResponseEntity.status(403).build();
+        return ResponseEntity.status(201).cacheControl(CacheControl.noStore())
+                .body(articleAttachments.startVideo(tenantId, id, input.size()));
+    }
+
+    @PostMapping("/{id}/videos/{assetId}/complete")
+    public ResponseEntity<ArticleImageUpload> completeVideo(
+            @RequestHeader("X-Tenant-Id") String tenantId, @RequestHeader("X-User-Id") String userId,
+            @PathVariable String id, @PathVariable String assetId) {
+        if (userId.isBlank() || tenantId.isBlank()) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new ArticleImageUpload(articleAttachments.completeVideo(tenantId, id, assetId)));
+    }
+
+    @GetMapping("/{id}/videos/{assetId}/playback-url")
+    public ResponseEntity<KnowledgePdfReadResponse> getVideoUrl(
+            @RequestHeader("X-Tenant-Id") String tenantId, @RequestHeader("X-User-Id") String userId,
+            @PathVariable String id, @PathVariable String assetId) {
+        if (userId.isBlank() || tenantId.isBlank()) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(articleAttachments.videoUrl(tenantId, id, assetId));
+    }
+
+    @PostMapping(path = "/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ArticleImageUpload> uploadAttachment(@RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestHeader("X-User-Id") String userId, @PathVariable String id,
+            @RequestPart("file") MultipartFile file) throws IOException {
+        if (userId.isBlank() || tenantId.isBlank()) return ResponseEntity.status(403).build();
+        return ResponseEntity.status(201).cacheControl(CacheControl.noStore())
+                .body(new ArticleImageUpload(articleAttachments.upload(tenantId, id, file)));
+    }
+
+    @GetMapping("/{id}/attachments/{assetId}/download-url")
+    public ResponseEntity<KnowledgePdfReadResponse> getAttachmentDownloadUrl(
+            @RequestHeader("X-Tenant-Id") String tenantId, @RequestHeader("X-User-Id") String userId,
+            @PathVariable String id, @PathVariable String assetId) {
+        if (userId.isBlank() || tenantId.isBlank()) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(articleAttachments.downloadUrl(tenantId, id, assetId));
+    }
+
+    @PostMapping(path = "/{id}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ArticleImageUpload> uploadImage(
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestHeader("X-User-Id") String userId,
+            @PathVariable String id,
+            @RequestPart("file") MultipartFile file) throws IOException {
+        if (userId.isBlank() || tenantId.isBlank()) return ResponseEntity.status(403).build();
+        return ResponseEntity.status(201).cacheControl(CacheControl.noStore())
+                .body(new ArticleImageUpload(mediaMirror.uploadArticleImage(tenantId, id, file)));
+    }
+
+    @PostMapping("/{id}/preview-image-urls")
+    public ResponseEntity<java.util.Map<String, KnowledgeImageRead>> getPreviewImageUrls(
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestHeader("X-User-Id") String userId,
+            @PathVariable String id,
+            @RequestBody PreviewImagesRequest request) {
+        if (userId.isBlank() || tenantId.isBlank()) return ResponseEntity.status(403).build();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(previewImages.readUrls(tenantId, id, request.assetIds()));
+    }
+
+    @GetMapping("/{id}/original-file-url")
+    public ResponseEntity<KnowledgePdfReadResponse> getOriginalFileUrl(
+            @RequestHeader("X-Tenant-Id") String tenantId,
+            @RequestHeader("X-User-Id") String userId,
+            @PathVariable String id) {
+        if (userId.isBlank() || tenantId.isBlank()) {
+            return ResponseEntity.status(403).build();
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(originalFileService.createReadUrl(tenantId, id));
     }
 
     @GetMapping("/{id}/original-file")

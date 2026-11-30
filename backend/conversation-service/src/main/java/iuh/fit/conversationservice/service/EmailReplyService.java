@@ -23,6 +23,7 @@ public class EmailReplyService {
     private final ChannelClient channelClient;
     private final NotificationClient notificationClient;
     private final RabbitTemplate rabbitTemplate;
+    private final EmailAttachmentKeyPolicy attachmentKeyPolicy;
 
     public EmailOutboundEvent replyEmail(String conversationId, EmailReplyRequest request) {
         Conversation conversation = conversationRepository.findById(conversationId)
@@ -91,9 +92,8 @@ public class EmailReplyService {
                         .inReplyTo(request.getInReplyTo())
                         .references(request.getReferences())
                         .replyToMessageId(request.getReplyToMessageId())
-                        .attachments(
-                                request.getAttachments()
-                        )
+                        .attachments(attachmentKeyPolicy.replyAttachments(
+                                conversation.getTenantId(), request.getAttachments()))
                         .build();
 
         rabbitTemplate.convertAndSend(
