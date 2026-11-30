@@ -44,6 +44,11 @@ public class ZaloBotChatSender implements ChatChannelSender {
     }
 
     @Override
+    public boolean supportsPrivateAttachmentBytes() {
+        return true;
+    }
+
+    @Override
     public String sendAttachments(TenantChannel channel, String recipientExternalId,
             List<MessageAttachmentEvent> attachments, int alreadySentAttachments, IntConsumer onAttachmentSent) {
         return zaloBotService.sendOutboundAttachments(channel, recipientExternalId, attachments, null,

@@ -49,6 +49,12 @@ class ZaloBotServiceTest {
     private final ZaloBotInboundAdapter adapter = mock(ZaloBotInboundAdapter.class);
     private final TenantStatusGuard tenantStatusGuard = mock(TenantStatusGuard.class);
     private final ChannelMediaStorage mediaStorage = mock(ChannelMediaStorage.class);
+
+    {
+        // Run the real URL-or-key choice; it delegates legacy URLs to the stubbed fetchForUpload.
+        org.mockito.Mockito.when(mediaStorage.fetchAttachment(org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any())).thenCallRealMethod();
+    }
     private final ChannelDeliveryTracker deliveryTracker = mock(ChannelDeliveryTracker.class);
     private final ZaloBotService service = new ZaloBotService(repository, apiClient, pipeline, adapter,
             tenantStatusGuard, mediaStorage, deliveryTracker);

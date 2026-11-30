@@ -745,6 +745,34 @@ class OutboundMessageListenerTest {
     }
 
     @Test
+    void privateTelegramFileIsVerifiedThenSentAsBytesWithoutSigningAUrl() {
+        stubTelegramConversation();
+        when(telegramService.sendOutboundAttachments(any(), anyString(), any(), anyInt(), any()))
+                .thenReturn("555:300");
+
+        listener().onMessage(privateAttachmentEvent(TENANT_ID));
+
+        var order = org.mockito.Mockito.inOrder(privateChatAttachments, telegramService);
+        order.verify(privateChatAttachments).verify(eq(TENANT_ID), eq(CONVERSATION_ID), eq("m1"), any());
+        order.verify(telegramService).sendOutboundAttachments(kenhDich(), eq("555"),
+                argThat(list -> list != null && list.size() == 1
+                        && "chat/attachments/v2/tenant-1/image.png".equals(list.get(0).getStorageKey())),
+                eq(0), any());
+        verify(privateChatAttachments, never()).sign(any(), any());
+        verify(statusNotifier).delivered("m1");
+    }
+
+    @Test
+    void privateFileForChannelWithoutKeyReadsIsRejectedBeforeVerification() {
+        stubTelegramConversation();
+        listenerWithTextOnlyTelegram().onMessage(privateAttachmentEvent(TENANT_ID));
+
+        verifyNoInteractions(privateChatAttachments);
+        verify(telegramService, never()).sendOutboundText(any(), anyString(), anyString(), anyInt(), any(), any());
+        verify(deliveryTracker).markSkipped(eq("m1"), anyString());
+    }
+
+    @Test
     void privateAttachmentFromWrongTenantNeverReachesSignerOrFacebook() {
         stubFacebookConversation(true);
         listener().onMessage(privateAttachmentEvent("wrong-tenant"));

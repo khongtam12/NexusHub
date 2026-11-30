@@ -276,15 +276,24 @@ public class OutboundMessageListener {
         boolean shouldSendText = hasText && !isAttachmentOnlyPlaceholder(event.getContent(), hasAttachments);
         if (event.getAttachments().stream().anyMatch(PrivateChatAttachmentService::isPrivate)) {
             String platform = platformKeyOf(channel, sender);
-            if (!sender.supportsPrivateImages()
-                    || !(ChannelMessageIds.FACEBOOK.equals(platform) || ChannelMessageIds.INSTAGRAM.equals(platform))
+            // Meta fetches a short-lived signed URL; Telegram and Zalo Bot upload bytes read by key.
+            boolean signedUrlChannel = sender.supportsPrivateImages()
+                    && (ChannelMessageIds.FACEBOOK.equals(platform) || ChannelMessageIds.INSTAGRAM.equals(platform));
+            boolean byteChannel = sender.supportsPrivateAttachmentBytes();
+            if (!(signedUrlChannel || byteChannel)
                     || channel.getTenantId() == null || !channel.getTenantId().equals(conversation.getTenantId())
                     || !channel.getTenantId().equals(event.getTenantId())
                     || !"AGENT".equals(event.getSenderType())) {
-                throw new ChannelApiException("Private image has an invalid delivery scope.", 403, null);
+                throw new ChannelApiException("Private attachment has an invalid delivery scope.", 403, null);
             }
             String tenant = channel.getTenantId();
+            // The event must match the stored agent message before any private object is read or signed.
             privateChatAttachments.verify(tenant, event.getConversationId(), messageId, event.getAttachments());
+        }
+        if (event.getAttachments().stream().anyMatch(PrivateChatAttachmentService::isPrivate)
+                && sender.supportsPrivateImages() && !sender.supportsPrivateAttachmentBytes()) {
+            String platform = platformKeyOf(channel, sender);
+            String tenant = channel.getTenantId();
             sender.sendPrivateImages(channel, recipientId,
                     shouldSendText ? event.getContent() : null, resolveReplyToPlatformMessageId(event, channel, sender),
                     event.getAttachments(), deliveryTracker.sentParts(messageId),

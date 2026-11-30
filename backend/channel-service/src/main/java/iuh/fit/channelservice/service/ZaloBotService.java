@@ -203,11 +203,11 @@ public class ZaloBotService {
         String firstMessageId = null;
         for (int i = Math.max(alreadySentAttachments, 0); i < attachments.size(); i++) {
             MessageAttachmentEvent attachment = attachments.get(i);
-            String fileUrl = attachment != null ? attachment.getFileUrl() : null;
-            if (fileUrl == null || fileUrl.isBlank()) {
-                throw new MediaTransferException("Tệp đính kèm gửi ra Zalo không có fileUrl", 400);
+            if (attachment == null) {
+                throw new MediaTransferException("Tệp đính kèm gửi ra Zalo bị thiếu", 400);
             }
-            MediaContent content = mediaStorage.fetchForUpload(fileUrl);
+            // Private v2 files are read by key through storage-service; legacy files keep their URL.
+            MediaContent content = mediaStorage.fetchAttachment(channel.getTenantId(), attachment);
             String mimeType = normalizedMimeType(attachment.getMimeType(), content.contentType());
             String fileName = fileNameFor(attachment.getFileName(), mimeType);
             ZaloBotSentMessage sent = sendAttachment(botToken, chatId, content.bytes(), fileName, mimeType,

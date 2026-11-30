@@ -877,9 +877,11 @@ public class FacebookService {
                 mid = facebookApiClient.sendTextMessage(pageAccessToken, recipientPsid, textParts.get(i),
                         i == 0 ? replyToMid : null);
             } else {
-                String url = sign.apply(attachments.get(i - textParts.size()));
+                MessageAttachmentEvent attachment = attachments.get(i - textParts.size());
+                String url = sign.apply(attachment);
+                String type = PrivateChatAttachmentService.metaAttachmentType(attachment.getMimeType());
                 try {
-                    mid = facebookApiClient.sendAttachmentMessage(pageAccessToken, recipientPsid, "image", url, false);
+                    mid = facebookApiClient.sendAttachmentMessage(pageAccessToken, recipientPsid, type, url, false);
                 } catch (RuntimeException ex) {
                     // Provider errors may echo the URL. Preserve retry classification without
                     // retaining the cause.
@@ -887,7 +889,7 @@ public class FacebookService {
                             ? api.getErrorCode()
                             : null;
                     throw new FacebookApiException(
-                            "Facebook could not deliver private chat image.", code);
+                            "Facebook could not deliver private chat attachment.", code);
                 }
             }
             if (mid == null || mid.isBlank()) {

@@ -58,6 +58,14 @@ public interface ChatChannelSender {
         return false;
     }
 
+    /**
+     * True when the sender uploads attachment bytes itself and reads private v2 files by key through
+     * storage-service, so private attachments can go through {@link #sendAttachments}.
+     */
+    default boolean supportsPrivateAttachmentBytes() {
+        return false;
+    }
+
     default void sendPrivateImages(TenantChannel channel, String recipient, String text, String replyTo,
             List<MessageAttachmentEvent> attachments, int alreadySent, Function<MessageAttachmentEvent, String> sign,
             BiConsumer<Integer, String> onPartSent) {

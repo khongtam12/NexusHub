@@ -31,8 +31,8 @@ class InstagramPrivateImagesTest {
     @Test
     void retrySkipsTextAndFirstImageAndSignsOnlyUnsentPart() {
         ReflectionTestUtils.setField(service, "oauthConfigId", "unified");
-        var first = MessageAttachmentEvent.builder().id("first").build();
-        var second = MessageAttachmentEvent.builder().id("second").build();
+        var first = MessageAttachmentEvent.builder().id("first").mimeType("image/png").build();
+        var second = MessageAttachmentEvent.builder().id("second").mimeType("image/jpeg").build();
         var signed = new ArrayList<String>();
         var completed = new ArrayList<String>();
         when(client.sendAttachmentMessage("token", "account", "customer", "image",
@@ -50,8 +50,8 @@ class InstagramPrivateImagesTest {
 
     @Test
     void keepsCompletedFirstPartAndDoesNotLeakSignedUrlWhenSecondPartFails() {
-        var first = MessageAttachmentEvent.builder().id("first").build();
-        var second = MessageAttachmentEvent.builder().id("second").build();
+        var first = MessageAttachmentEvent.builder().id("first").mimeType("image/png").build();
+        var second = MessageAttachmentEvent.builder().id("second").mimeType("image/jpeg").build();
         var completed = new ArrayList<String>();
         String firstUrl = "https://storage.example/first?signature=one";
         String secondUrl = "https://storage.example/second?signature=two";

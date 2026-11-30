@@ -244,6 +244,8 @@ services:
       STORAGE_SERVICE_BASE_URL: http://storage-service:8088
       KNOWLEDGE_SERVICE_BASE_URL: ${DOCKER_KNOWLEDGE_SERVICE_BASE_URL:-http://knowledge-service:8092}
       STORAGE_INTERNAL_TOKEN: ${STORAGE_INTERNAL_TOKEN:-}
+      # Bật thì media khách gửi vào chỉ lưu key trên bucket private (cần frontend Phase 3 trở lên).
+      CHAT_PRIVATE_ATTACHMENTS_ENABLED: ${CHAT_PRIVATE_ATTACHMENTS_ENABLED:-false}
       WORKSPACE_SERVICE_BASE_URL: http://workspace-service:8082
       CHANNEL_MEDIA_PUBLIC_BASE_URL: ${CHANNEL_MEDIA_PUBLIC_BASE_URL}
       CHANNEL_MEDIA_URL_TTL_SECONDS: ${CHANNEL_MEDIA_URL_TTL_SECONDS:-600}
