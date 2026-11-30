@@ -171,10 +171,15 @@ export class MessageService {
     content: string;
     uploadTokens: string[];
     replyTo?: string;
+    /** Internal notes stay in the workspace and are never delivered to the customer. */
+    isInternal?: boolean;
+    mentionedAgentIds?: string[];
   }): Promise<Message> {
     const response = await apiClient.post<ApiResponse<Message>>("/messages", {
       conversation_id: payload.conversationId,
-      direction: "OUTBOUND",
+      direction: payload.isInternal ? "INTERNAL" : "OUTBOUND",
+      is_internal: payload.isInternal ?? false,
+      mentioned_agent_ids: payload.mentionedAgentIds ?? [],
       sender_type: "AGENT",
       sender_id: payload.senderId,
       message_type: "MEDIA",

@@ -113,16 +113,15 @@ policy and verified backups.
 - Turning off the backend upload flag blocks new grants but leaves reads
   available for older private attachments while the internal token is set.
 
-### Instagram private image pilot
+### Instagram private attachments
 
+- The separate Instagram flags were removed (plan D3). The Messenger flags
+  above now cover every chat channel: Messenger, Instagram, Telegram, Zalo Bot,
+  and internal notes. channel-service also reads
+  `CHAT_PRIVATE_ATTACHMENTS_ENABLED`: with it on, inbound media is stored as a
+  private key only, so deploy the frontend that requests signed links first.
 - Deploy message-service before channel-service so the internal private-part
-  route is available. Deploy conversation-service and the frontend before
-  enabling Instagram. Keep both new flags off until ready for a pilot.
-- In addition to the Messenger flags above, set
-  `CHAT_PRIVATE_INSTAGRAM_ATTACHMENTS_ENABLED=true` for conversation-service
-  and build the frontend with
-  `NEXT_PUBLIC_CHAT_PRIVATE_INSTAGRAM_ATTACHMENTS_ENABLED=true`.
-  Telegram and Zalo keep their existing attachment behavior.
+  route is available.
 - Keep `channel.inbound.outbox.instagram.enabled` enabled (its default)
   so new Instagram webhook replies go through the quote resolver.
 - In a test Instagram DM, send two PNG/JPEG images with a short text. Check

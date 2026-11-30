@@ -10,7 +10,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
@@ -45,26 +44,19 @@ class ConversationReplyAccessTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void instagramIsIncludedInReplyScopeOnlyWithPilotFlag() throws Exception {
+    void replyScopeNoLongerDependsOnChannelType() throws Exception {
         setAgent("[\"inbox:reply_conversations\"]", true);
         Root<Conversation> root = mock(Root.class);
         CriteriaBuilder cb = mock(CriteriaBuilder.class);
-        Path<Object> channel = mock(Path.class);
         when(root.get("assignedAgentId")).thenReturn(mock(Path.class));
-        when(root.get("channelType")).thenReturn(channel);
         when(conversations.exists(ArgumentMatchers.<Specification<Conversation>>any())).thenAnswer(call -> {
             Specification<Conversation> query = call.getArgument(0);
             query.toPredicate(root, null, cb);
             return true;
         });
 
-        visibility.requireReplyMember("tenant", "user", "conversation");
-        verify(cb).equal(channel, "FB_MESSENGER");
-        verify(channel, never()).in("FB_MESSENGER", "INSTAGRAM");
-
-        ReflectionTestUtils.setField(visibility, "privateInstagramAttachmentsEnabled", true);
-        visibility.requireReplyMember("tenant", "user", "conversation");
-        verify(channel).in("FB_MESSENGER", "INSTAGRAM");
+        assertEquals("member", visibility.requireReplyMember("tenant", "user", "conversation"));
+        verify(root, never()).get("channelType");
     }
 
     private void setAgent(String granted, boolean visible) throws Exception {

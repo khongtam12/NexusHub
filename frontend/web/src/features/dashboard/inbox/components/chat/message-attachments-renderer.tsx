@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
 import {
   Attachment,
@@ -10,6 +10,7 @@ import {
   needsSignedAttachmentUrl,
   resolveMessageTimestamp,
 } from "@/services/message.service";
+import { chatUploadMime, isChatImageMime } from "@/services/chat-upload-policy";
 import { useSignedAttachmentLinks } from "../../hooks/use-signed-attachment-links";
 import { isLinkExpired } from "../../utils/signed-attachment-links";
 import { ImageModal } from "./image-modal";
@@ -271,6 +272,19 @@ export function MessageAttachmentsRenderer({
   const privateAttachments = allAttachments.filter(isPrivateChatImage);
   const attachments = normalizeAttachments(allAttachments.filter((att) => !isPrivateChatImage(att)));
   const isSaved = !message.localImageSend || message.localImageSend.phase === "saved";
+  // While a send is in progress only images get a local preview; other files show their name until saved.
+  // Memoised so the preview grid keeps its object URLs across renders.
+  const draftFiles = message.localImageSend?.files;
+  const [localPreviewImages, localOtherFiles] = useMemo(() => {
+    const files = draftFiles ?? [];
+    const isImage = (file: File) => {
+      const mime = chatUploadMime(file);
+      return Boolean(mime && isChatImageMime(mime));
+    };
+    return [files.filter(isImage), files.filter((file) => !isImage(file))];
+  }, [draftFiles]);
+  const localFiles = draftFiles ?? [];
+  const localPendingFiles = isSaved ? [] : localOtherFiles;
   const {
     observe: observeSigned,
     linkFor,
@@ -321,16 +335,28 @@ export function MessageAttachmentsRenderer({
   const videoAttachments = loadedAttachments.filter(isVideoAttachment);
   const documentAttachments = loadedAttachments.filter(isDocumentAttachment);
 
-  if (attachments.length === 0 && privateAttachments.length === 0 && !message.localImageSend) {
+  if (attachments.length === 0 && privateAttachments.length === 0 && localFiles.length === 0) {
     return null;
   }
 
   return (
     <div ref={observeSigned} className="mt-2.5 pt-2 border-t border-white/10 space-y-2">
-      {(privateAttachments.length > 0 || message.localImageSend) && (
+      {(privateAttachments.length > 0 || localPreviewImages.length > 0) && (
         <PrivateChatImages key={message.localImageSend?.id || message.id}
-          messageId={!message.localImageSend || message.localImageSend.phase === "saved" ? message.id : undefined}
-          attachments={privateAttachments} previewFiles={message.localImageSend?.files} />
+          messageId={isSaved ? message.id : undefined}
+          attachments={privateAttachments} previewFiles={localPreviewImages.length ? localPreviewImages : undefined} />
+      )}
+      {localPendingFiles.length > 0 && (
+        <div className="space-y-1.5">
+          {localPendingFiles.map((file, index) => (
+            <div key={`${file.name}-${index}`}
+              className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/30 p-2 text-xs opacity-80">
+              <span className="text-lg">&#128206;</span>
+              <span className="flex-1 truncate font-semibold">{file.name}</span>
+              <span className="text-[10px] opacity-70">{formatFileSize(file.size)}</span>
+            </div>
+          ))}
+        </div>
       )}
       {stickerAttachments.length > 0 && (
         <div className="flex flex-wrap gap-2">

@@ -208,7 +208,8 @@ export function MessageComposer({
         onChange={handleFileChange}
         className="hidden"
         multiple
-        accept="image/*,.pdf,.doc,.docx,.png,.jpg,.jpeg,.gif"
+        // Matches the chat upload allowlist (services/chat-upload-policy.ts); SVG is intentionally absent.
+        accept=".png,.jpg,.jpeg,.webp,.gif,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.txt,.csv,.zip,.rar,.7z,.gz,.mp3,.m4a,.aac,.wav,.ogg,.opus,.mp4,.mov,.webm"
       />
 
       {/* Emoji Picker Popover */}

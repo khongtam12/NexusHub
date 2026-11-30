@@ -1,4 +1,5 @@
 import { apiClient, type ApiResponse } from "./api";
+import { chatUploadMime } from "./chat-upload-policy";
 
 interface ChatUploadGrant {
   key: string;
@@ -20,10 +21,16 @@ export interface UploadResponse {
 }
 
 export class StorageService {
-  async uploadPrivateMessengerImage(conversationId: string, file: File): Promise<{ key: string; token: string }> {
+  /**
+   * Uploads one chat attachment to the private bucket. The server chooses the key and returns an upload
+   * token; the message is created later from tokens only, never from a key the browser names.
+   */
+  async uploadPrivateChatFile(conversationId: string, file: File): Promise<{ key: string; token: string }> {
+    const mime = chatUploadMime(file);
+    if (!mime) throw new Error("Unsupported file type.");
     const response = await apiClient.post<ApiResponse<ChatUploadGrant>>(
       `/messages/conversation/${encodeURIComponent(conversationId)}/attachment-uploads`,
-      { file_name: file.name, mime_type: file.type, size_bytes: file.size },
+      { file_name: file.name, mime_type: mime, size_bytes: file.size },
     );
     const { key, uploadUrl, requiredHeaders, upload_token } = response.data.data;
     const headers = new Headers();
@@ -31,11 +38,12 @@ export class StorageService {
       for (const value of values) headers.append(name, value);
     }
     // Keep the signed conditional PUT header, and use a separate request with no session credentials.
-    headers.set("Content-Type", file.type);
+    // Must equal the type the URL was signed with, which may differ from what the browser reported.
+    headers.set("Content-Type", mime);
     const uploaded = await fetch(uploadUrl, {
       method: "PUT", headers, body: file, credentials: "omit", redirect: "error",
     });
-    if (!uploaded.ok) throw new Error("Private image upload failed.");
+    if (!uploaded.ok) throw new Error("Private file upload failed.");
     return { key, token: upload_token };
   }
   async uploadViaPresignedUrl(

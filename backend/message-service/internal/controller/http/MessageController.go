@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -72,6 +73,24 @@ func (h *MessageController) SendMessage(c *gin.Context) {
 	if containsPrivateChatAttachments(req.Attachments) {
 		c.JSON(http.StatusBadRequest, gin.H{"message": "Chat upload tokens are required for private attachments."})
 		return
+	}
+	// Requests through the gateway carry the signed-in agent. Their reply preview is rebuilt from the stored
+	// original. While upload grants are enabled they may not name stored files directly (plan 5.6); with
+	// grants disabled the legacy upload is the only way for an agent to send a file.
+	agentTenant := strings.TrimSpace(c.GetHeader("X-Tenant-Id"))
+	if strings.TrimSpace(c.GetHeader("X-User-Id")) != "" {
+		if h.chatUploads != nil && clientSuppliedFiles(req.Attachments) {
+			c.JSON(http.StatusBadRequest, gin.H{"message": "Upload files with attachment upload tokens."})
+			return
+		}
+		if req.Reply != nil && agentTenant != "" {
+			reply, ok := h.serverReply(c, agentTenant, req.ConversationID, req.Reply.OriginalMessageID,
+				req.IsInternal || req.Direction == domain.DirectionInternal)
+			if !ok {
+				return
+			}
+			req.Reply = &reply
+		}
 	}
 	msg := req.ToDomain()
 	res, err := h.service.SendMessage(c.Request.Context(), msg)

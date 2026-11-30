@@ -78,7 +78,9 @@ func (h *MessageController) sendVerifiedChatAttachments(c *gin.Context, req dto.
 	if !ok {
 		return
 	}
-	if req.Direction != domain.DirectionOutbound || req.IsInternal || req.MessageType != domain.MessageTypeMedia ||
+	internal := req.IsInternal || req.Direction == domain.DirectionInternal
+	outbound := req.Direction == domain.DirectionOutbound && !req.IsInternal
+	if !(internal || outbound) || req.MessageType != domain.MessageTypeMedia ||
 		len(req.Attachments) != 0 || (req.TenantID != "" && req.TenantID != scope.Tenant) {
 		writeChatUploadError(c, chatattachment.ErrInvalid)
 		return
@@ -92,19 +94,19 @@ func (h *MessageController) sendVerifiedChatAttachments(c *gin.Context, req dto.
 		SenderID: memberID, SenderType: domain.SenderAgent, Direction: domain.DirectionOutbound,
 		MessageType: domain.MessageTypeMedia, Content: req.Content, Attachments: attachments,
 		DeliveryStatus: domain.DeliveryStatusPending}
+	if internal {
+		// Internal notes stay inside the workspace: they are never published to a channel.
+		msg.Direction = domain.DirectionInternal
+		msg.IsInternal = true
+		msg.MentionedAgentIDs = req.MentionedAgentIDs
+		msg.DeliveryStatus = domain.DeliveryStatusDelivered
+	}
 	if req.Reply != nil {
-		if req.Reply.OriginalMessageID == "" {
-			c.AbortWithStatus(http.StatusBadRequest)
+		reply, ok := h.serverReply(c, scope.Tenant, scope.Conversation, req.Reply.OriginalMessageID, internal)
+		if !ok {
 			return
 		}
-		original, err := h.service.FindByID(c.Request.Context(), req.Reply.OriginalMessageID)
-		if err != nil || original == nil || original.TenantID != scope.Tenant ||
-			original.ConversationID != scope.Conversation || original.IsInternal || original.Direction == domain.DirectionInternal {
-			c.AbortWithStatus(http.StatusNotFound)
-			return
-		}
-		msg.Reply = domain.Reply{OriginalMessageID: original.ID, SenderID: original.SenderID,
-			SenderName: original.SenderName, MessageType: string(original.MessageType), Content: original.Content}
+		msg.Reply = reply
 	}
 	created, err := h.service.SendMessage(c.Request.Context(), msg)
 	if err != nil {
@@ -112,6 +114,37 @@ func (h *MessageController) sendVerifiedChatAttachments(c *gin.Context, req dto.
 		return
 	}
 	response.Created(c, created)
+}
+
+// serverReply builds the quoted preview from the stored original, never from the browser's copy, so a
+// reply cannot carry storage keys the agent made up. Only another internal note may quote an internal note.
+func (h *MessageController) serverReply(c *gin.Context, tenant, conversation, originalID string,
+	allowInternal bool) (domain.Reply, bool) {
+	if strings.TrimSpace(originalID) == "" {
+		c.AbortWithStatus(http.StatusBadRequest)
+		return domain.Reply{}, false
+	}
+	original, err := h.service.FindByID(c.Request.Context(), originalID)
+	if err != nil || original == nil || original.TenantID != tenant ||
+		original.ConversationID != conversation ||
+		(!allowInternal && (original.IsInternal || original.Direction == domain.DirectionInternal)) {
+		c.AbortWithStatus(http.StatusNotFound)
+		return domain.Reply{}, false
+	}
+	return domain.Reply{OriginalMessageID: original.ID, SenderID: original.SenderID,
+		SenderName: original.SenderName, MessageType: string(original.MessageType), Content: original.Content,
+		Attachments: original.Attachments}, true
+}
+
+// clientSuppliedFiles reports whether the request names stored objects itself. Agents must upload through
+// attachment_upload_tokens so the server picks the key; only internal services may pass keys or URLs.
+func clientSuppliedFiles(attachments []domain.Attachment) bool {
+	for _, att := range attachments {
+		if strings.TrimSpace(att.StorageKey) != "" || strings.TrimSpace(att.FileURL) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func containsPrivateChatAttachments(attachments []domain.Attachment) bool {
