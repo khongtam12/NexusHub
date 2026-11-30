@@ -7,8 +7,10 @@ import {
   getReactionUserName,
   getReactionUserAvatar,
   isPrivateChatAttachment,
+  needsSignedAttachmentUrl,
   resolveMessageTimestamp,
 } from "@/services/message.service";
+import { useSignedAttachmentLinks } from "../../hooks/use-signed-attachment-links";
 import { DeliveryStatusBadge } from "./delivery-status-badge";
 import { MessageBodyRenderer } from "./message-body-renderer";
 import { MessageAttachmentsRenderer } from "./message-attachments-renderer";
@@ -132,7 +134,19 @@ export function MessageBubble({
       ? attachmentPreviewText(replyAttachments)
       : message.reply?.content?.trim() || attachmentPreviewText(replyAttachments) || payloadSubject || "(no subject)";
   const quotedImage = replyAttachments.find(isImageAttachment);
-  const quotedImageUrl = quotedImage ? getAttachmentUrl(quotedImage, process.env.NEXT_PUBLIC_S3_BASE_URL) : "";
+  // A reply stores a copy of the original's attachments. A copied key is never signed directly: the
+  // server signs the original message's attachment, found by ID or by the same position.
+  const quotedNeedsSigning = Boolean(quotedImage && needsSignedAttachmentUrl(quotedImage));
+  const {
+    observe: observeQuoted,
+    linkFor: quotedLinkFor,
+    refresh: refreshQuoted,
+  } = useSignedAttachmentLinks(message.reply?.original_message_id || undefined, quotedNeedsSigning);
+  const quotedImageUrl = !quotedImage
+    ? ""
+    : quotedNeedsSigning
+      ? quotedLinkFor(quotedImage, replyAttachments.indexOf(quotedImage))?.url || ""
+      : getAttachmentUrl(quotedImage, process.env.NEXT_PUBLIC_S3_BASE_URL);
 
   const reactionGroups = useMemo(() => {
     if (!message.reactions || message.reactions.length === 0) return [];
@@ -292,6 +306,7 @@ export function MessageBubble({
               message.reply?.original_message_id &&
               onSelectQuotedMessage?.(message.reply.original_message_id)
             }
+            ref={observeQuoted}
             title="Click to scroll to the original message"
             className="mb-2.5 p-2.5 rounded-xl bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/30 text-xs shadow-inner cursor-pointer transition-all duration-200 group/quote active:scale-[0.98]"
           >
@@ -303,6 +318,8 @@ export function MessageBubble({
                 <img
                   src={quotedImageUrl}
                   alt={displayAttachmentName(quotedImage) || "Quoted attachment"}
+                  referrerPolicy={quotedNeedsSigning ? "no-referrer" : undefined}
+                  onError={quotedNeedsSigning ? refreshQuoted : undefined}
                   className="h-12 w-12 rounded-lg object-cover border border-white/10 bg-black/30"
                 />
                 <div className="min-w-0 text-[11px] text-slate-300/90 leading-snug">

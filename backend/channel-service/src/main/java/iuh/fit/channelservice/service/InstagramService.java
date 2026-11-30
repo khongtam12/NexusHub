@@ -792,9 +792,11 @@ public class InstagramService {
                 }
                 echo = "text:" + part.trim();
             } else {
-                String url = sign.apply(attachments.get(i - textParts.size()));
+                MessageAttachmentEvent attachment = attachments.get(i - textParts.size());
+                String url = sign.apply(attachment);
+                String type = PrivateChatAttachmentService.metaAttachmentType(attachment.getMimeType());
                 try {
-                    mid = instagramApiClient.sendAttachmentMessage(token, account, recipientIgsid, "image", url, isUnifiedLogin());
+                    mid = instagramApiClient.sendAttachmentMessage(token, account, recipientIgsid, type, url, isUnifiedLogin());
                 } catch (InstagramApiException ex) {
                     // Provider errors can echo the signed URL. Preserve error classification without its text or cause.
                     var safe = new InstagramApiException("Instagram could not deliver private chat image.",
@@ -804,7 +806,7 @@ public class InstagramService {
                 } catch (RuntimeException ex) {
                     throw new InstagramApiException("Instagram could not deliver private chat image.", 502);
                 }
-                echo = "att:image";
+                echo = "att:" + type;
             }
             if (mid == null || mid.isBlank()) {
                 throw new IllegalStateException("Instagram did not acknowledge outbound message.");
@@ -1175,6 +1177,7 @@ public class InstagramService {
         if (ct.startsWith("image/")) return "image";
         if (ct.startsWith("video/")) return "video";
         if (ct.startsWith("audio/")) return "audio";
+        if (ct.equals("application/pdf")) return "file";
         String lowerUrl = url != null ? url.toLowerCase() : "";
         if (lowerUrl.matches(".*\\.(png|jpe?g|gif|webp)(\\?.*)?$")) return "image";
         if (lowerUrl.matches(".*\\.(mp4|mov|webm)(\\?.*)?$")) return "video";

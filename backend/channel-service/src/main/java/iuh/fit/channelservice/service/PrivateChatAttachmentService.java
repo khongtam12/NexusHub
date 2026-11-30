@@ -5,6 +5,7 @@ import iuh.fit.channelservice.client.MessageClient;
 import iuh.fit.channelservice.client.StorageClient;
 import iuh.fit.channelservice.dto.event.MessageAttachmentEvent;
 import iuh.fit.channelservice.exception.ChannelApiException;
+import iuh.fit.channelservice.util.ChatUploadPolicy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -16,6 +17,8 @@ import java.util.Map;
 @Service
 public class PrivateChatAttachmentService {
     private static final String PREFIX = "chat/attachments/v2/";
+    /** Meta downloads attachments asynchronously, so its links live longer than the Inbox's (plan D5). */
+    static final int META_LINK_TTL_SECONDS = 600;
 
     private final MessageClient messages;
     private final StorageClient storage;
@@ -61,7 +64,8 @@ public class PrivateChatAttachmentService {
                     || !(stored.get(i) instanceof Map<?, ?> item)
                     || !attachment.getId().equals(item.get("id"))
                     || !attachment.getStorageKey().equals(item.get("storage_key"))
-                    || !("image/png".equals(item.get("mime_type")) || "image/jpeg".equals(item.get("mime_type")))) {
+                    || !(item.get("mime_type") instanceof String mime) || !ChatUploadPolicy.isAllowedMime(mime)
+                    || (attachment.getMimeType() != null && !attachment.getMimeType().equals(item.get("mime_type")))) {
                 throw rejected();
             }
         }
@@ -72,8 +76,9 @@ public class PrivateChatAttachmentService {
             throw new ChannelApiException("Private chat storage token is not configured.", 403, null);
         }
         try {
-            var signed = storage.createPrivateChatRead(token,
-                    new StorageClient.PrivateChatReadRequest(tenant, attachment.getStorageKey()));
+            var signed = storage.createPrivateChatRead(token, new StorageClient.PrivateChatReadRequest(tenant,
+                    attachment.getStorageKey(), attachment.getMimeType(), attachment.getFileName(), null,
+                    META_LINK_TTL_SECONDS, false));
             if (signed != null && signed.expiresAt() != null && signed.expiresAt().isAfter(Instant.now())) {
                 var uri = URI.create(signed.url());
                 if ("https".equals(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null) {
@@ -86,6 +91,22 @@ public class PrivateChatAttachmentService {
             // Do not expose the Feign request, token, response body, or signed URL.
         }
         throw new ChannelApiException("Could not sign private chat attachment.", 502, null);
+    }
+
+    /** Messenger and Instagram attachment type for a stored MIME type. */
+    public static String metaAttachmentType(String mimeType) {
+        String type = mimeType == null ? "" : mimeType.toLowerCase(java.util.Locale.ROOT);
+        if (type.equals("image/png") || type.equals("image/jpeg") || type.equals("image/gif")
+                || type.equals("image/webp")) {
+            return "image";
+        }
+        if (type.startsWith("video/")) {
+            return "video";
+        }
+        if (type.startsWith("audio/")) {
+            return "audio";
+        }
+        return "file";
     }
 
     public void rememberPrivatePart(String tenant, String conversation, String messageId, String mid) {

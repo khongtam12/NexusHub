@@ -73,8 +73,7 @@ export function ProfileInfoSection({ user }: { user: User }) {
 
     setUploading(true);
     try {
-      const uploaded = await storageService.uploadViaPresignedUrl(file, `avatars/${user.id}`);
-      setAvatarUrl(uploaded.url);
+      setAvatarUrl(await storageService.uploadImageAsset(file, "avatar", `avatars/${user.id}`));
     } catch {
       setError("Could not upload the image. Please try again.");
     } finally {
@@ -157,7 +156,7 @@ export function ProfileInfoSection({ user }: { user: User }) {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp,image/gif"
                 className="hidden"
                 onChange={handleFileChange}
               />

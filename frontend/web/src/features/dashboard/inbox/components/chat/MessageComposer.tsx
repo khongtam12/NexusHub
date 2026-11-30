@@ -46,6 +46,8 @@ interface MessageComposerProps {
   // Handlers
   handleFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   handlePaste: (e: React.ClipboardEvent) => void;
+  handleDrop: (e: React.DragEvent<HTMLTextAreaElement>) => void;
+  attachmentAccept: string;
   handleRemoveFile: (index: number) => void;
   updateMentionState: (text: string, cursorPos: number) => void;
   handleMentionSelect: (agent: MentionableAgent) => void;
@@ -81,6 +83,8 @@ export function MessageComposer({
   fileInputRef,
   handleFileChange,
   handlePaste,
+  handleDrop,
+  attachmentAccept,
   handleRemoveFile,
   updateMentionState,
   handleMentionSelect,
@@ -208,7 +212,7 @@ export function MessageComposer({
         onChange={handleFileChange}
         className="hidden"
         multiple
-        accept="image/*,.pdf,.doc,.docx,.png,.jpg,.jpeg,.gif"
+        accept={attachmentAccept}
       />
 
       {/* Emoji Picker Popover */}
@@ -375,6 +379,10 @@ export function MessageComposer({
             }}
             disabled={replyBlocked}
             onPaste={handlePaste}
+            onDragOver={(event) => {
+              if (!replyBlocked && event.dataTransfer.types.includes("Files")) event.preventDefault();
+            }}
+            onDrop={replyBlocked ? undefined : handleDrop}
             placeholder={
               replyBlocked
                 ? "You do not have permission to reply to customers. Switch to Internal Note to collaborate with teammates."

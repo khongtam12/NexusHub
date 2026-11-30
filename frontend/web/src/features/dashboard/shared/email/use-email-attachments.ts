@@ -6,6 +6,21 @@ import type {
 } from "./email-attachment.types";
 import { parseHtmlDocument } from "./email-html-utils";
 import { validateEmailTemplateFile } from "./email-file-utils";
+import { chatUploadMime, isChatImageMime, MAX_CHAT_FILE_BYTES, MAX_CHAT_IMAGE_BYTES } from "@/services/chat-upload-policy";
+
+const PRIVATE_EMAIL_FILES = process.env.NEXT_PUBLIC_CHAT_PRIVATE_ATTACHMENTS_ENABLED === "true";
+
+/** With private attachments the server accepts the chat allowlist (plan decision D4). */
+function privateFileProblem(file: File): string | null {
+    const mime = chatUploadMime(file);
+    if (!mime) {
+        return `"${file.name}" is not a supported file type. Images, PDF, Office, text, archives, audio and video files are supported.`;
+    }
+    const limit = isChatImageMime(mime) ? MAX_CHAT_IMAGE_BYTES : MAX_CHAT_FILE_BYTES;
+    return file.size < 1 || file.size > limit
+        ? `"${file.name}" must be no larger than ${limit / (1024 * 1024)} MiB.`
+        : null;
+}
 
 type PrepareResult = {
     htmlBody: string;
@@ -13,7 +28,10 @@ type PrepareResult = {
 };
 
 type UseEmailAttachmentsOptions = {
+    /** Folder for the legacy public upload (feature flag off). */
     uploadFolder?: string;
+    /** Private bucket area: files for an email reply or for a template. */
+    purpose?: "reply" | "template";
 };
 
 export function useEmailAttachments(options: UseEmailAttachmentsOptions = {}) {
@@ -21,6 +39,7 @@ export function useEmailAttachments(options: UseEmailAttachmentsOptions = {}) {
     const [uploading, setUploading] = useState(false);
     const attachmentsRef = useRef<PendingEmailAttachment[]>([]);
     const uploadFolderRef = useRef(options.uploadFolder);
+    const purpose = options.purpose ?? "reply";
 
     useEffect(() => {
         uploadFolderRef.current = options.uploadFolder;
@@ -52,7 +71,7 @@ export function useEmailAttachments(options: UseEmailAttachmentsOptions = {}) {
 
     const addFiles = useCallback((files: File[]) => {
         const invalid = files
-            .map(validateEmailTemplateFile)
+            .map((file) => (PRIVATE_EMAIL_FILES ? privateFileProblem(file) : validateEmailTemplateFile(file)))
             .find((message): message is string => Boolean(message));
 
         if (invalid) {
@@ -110,6 +129,19 @@ export function useEmailAttachments(options: UseEmailAttachmentsOptions = {}) {
 
                 const uploaded = await Promise.all(
                     filesToUpload.map(async (attachment) => {
+                        const contentId = attachment.inline ? `img-${attachment.id}` : undefined;
+                        if (PRIVATE_EMAIL_FILES) {
+                            const problem = privateFileProblem(attachment.file);
+                            if (problem) throw new Error(problem);
+                            const result = await storageService.uploadPrivateEmailFile(attachment.file, purpose);
+                            return {
+                                attachment,
+                                storageKey: result.key,
+                                fileUrl: undefined,
+                                mimeType: result.mimeType,
+                                contentId,
+                            };
+                        }
                         const result = await storageService.uploadViaPresignedUrl(
                             attachment.file,
                             uploadFolderRef.current
@@ -119,7 +151,8 @@ export function useEmailAttachments(options: UseEmailAttachmentsOptions = {}) {
                             attachment,
                             storageKey: result.id,
                             fileUrl: result.url,
-                            contentId: attachment.inline ? `img-${attachment.id}` : undefined,
+                            mimeType: attachment.file.type || "application/octet-stream",
+                            contentId,
                         };
                     })
                 );
@@ -143,8 +176,7 @@ export function useEmailAttachments(options: UseEmailAttachmentsOptions = {}) {
                     attachments: uploaded.map((item) => ({
                         id: item.attachment.id,
                         fileName: item.attachment.file.name,
-                        mimeType:
-                            item.attachment.file.type || "application/octet-stream",
+                        mimeType: item.mimeType,
                         fileSize: item.attachment.file.size,
                         storageKey: item.storageKey,
                         fileUrl: item.fileUrl,
@@ -156,7 +188,7 @@ export function useEmailAttachments(options: UseEmailAttachmentsOptions = {}) {
                 setUploading(false);
             }
         },
-        [attachments]
+        [attachments, purpose]
     );
 
     return {

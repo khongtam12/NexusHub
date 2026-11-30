@@ -53,12 +53,29 @@ public class HttpDownloader {
     }
 
     public void upload(URI uri, String contentType, byte[] bytes) {
+        upload(uri, contentType, bytes, java.util.Map.of());
+    }
+
+    /**
+     * PUT to a presigned URL with the headers the signature covers, such as {@code If-None-Match: *}.
+     * Headers the HTTP client manages itself (Host, Content-Length) are skipped; it sets them from the request.
+     */
+    public void upload(URI uri, String contentType, byte[] bytes, java.util.Map<String, java.util.List<String>> signedHeaders) {
         try {
-            HttpResponse<Void> response = httpClient.send(HttpRequest.newBuilder(uri)
+            HttpRequest.Builder request = HttpRequest.newBuilder(uri)
                     .timeout(readTimeout)
                     .header("Content-Type", contentType)
-                    .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes))
-                    .build(), HttpResponse.BodyHandlers.discarding());
+                    .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes));
+            if (signedHeaders != null) {
+                signedHeaders.forEach((name, values) -> {
+                    if (name == null || values == null || "host".equalsIgnoreCase(name)
+                            || "content-length".equalsIgnoreCase(name) || "content-type".equalsIgnoreCase(name)) {
+                        return;
+                    }
+                    values.forEach(value -> request.header(name, value));
+                });
+            }
+            HttpResponse<Void> response = httpClient.send(request.build(), HttpResponse.BodyHandlers.discarding());
             int status = response.statusCode();
             if (status < 200 || status >= 300) {
                 throw new MediaTransferException("Object storage upload returned HTTP " + status, status);

@@ -181,7 +181,8 @@ public class GmailApiInboundAdapter implements MailboxInboundAdapter {
         List<EmailAttachmentDto> attachments =
                 attachmentProcessor.extractAndUpload(
                         accessToken,
-                        message
+                        message,
+                        connection.getTenantId()
                 );
         String rfcMessageId = firstNonBlank(extractHeader(message, "Message-ID"), message.getId());
         String inReplyTo = extractHeader(message, "In-Reply-To");

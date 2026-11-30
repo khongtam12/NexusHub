@@ -5,7 +5,6 @@ import iuh.fit.conversationservice.model.ConversationMention;
 import iuh.fit.conversationservice.model.TeamInboxMember;
 import iuh.fit.conversationservice.repository.ConversationRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -21,8 +20,6 @@ import jakarta.persistence.criteria.Predicate;
 public class ConversationVisibility {
     private final MemberPermissionResolver members;
     private final ConversationRepository conversations;
-    @Value("${CHAT_PRIVATE_INSTAGRAM_ATTACHMENTS_ENABLED:false}")
-    private boolean privateInstagramAttachmentsEnabled;
 
     public static String scope(MemberPermissions member) {
         return member.permissions().path("conversation_access").path("access").asText("");
@@ -77,14 +74,14 @@ public class ConversationVisibility {
         requireVisible(viewer(tenant, user), id);
     }
 
+    /**
+     * Member allowed to reply in a conversation, used by message-service before it issues a private upload
+     * grant. Every channel qualifies (plan D3): channel-service decides at delivery time whether a channel
+     * can send a private file, and internal notes never leave the workspace.
+     */
     public String requireReplyMember(String tenant, String user, String id) {
         Viewer viewer = viewer(tenant, user);
-        if (!conversations.exists(viewer.visible().and((c, q, cb) -> cb.and(
-                cb.equal(c.get("id"), id), privateInstagramAttachmentsEnabled
-                        ? c.get("channelType").in("FB_MESSENGER", "INSTAGRAM")
-                        : cb.equal(c.get("channelType"), "FB_MESSENGER"))))) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        }
+        requireVisible(viewer, id);
         if (!viewer.member().allows("inbox", "inbox:reply_conversations")) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }

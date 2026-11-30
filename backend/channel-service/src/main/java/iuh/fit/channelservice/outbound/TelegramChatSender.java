@@ -52,6 +52,11 @@ public class TelegramChatSender implements ChatChannelSender {
     }
 
     @Override
+    public boolean supportsPrivateAttachmentBytes() {
+        return true;
+    }
+
+    @Override
     public String sendAttachments(TenantChannel channel, String recipientExternalId,
             List<MessageAttachmentEvent> attachments, int alreadySentAttachments, IntConsumer onAttachmentSent) {
         return telegramService.sendOutboundAttachments(channel, recipientExternalId, attachments,

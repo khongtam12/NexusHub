@@ -60,7 +60,7 @@ public class TelegramBrandSyncService {
             skipped = SKIP_NO_LOGO;
         } else {
             try {
-                MediaContent logo = mediaStorage.fetchForUpload(brand.logoUrl());
+                MediaContent logo = mediaStorage.fetchImageAsset(channel.getTenantId(), brand.logoUrl());
                 telegramApiClient.setMyProfilePhoto(botToken, toJpeg(logo.bytes()));
                 photoUpdated = true;
             } catch (RuntimeException ex) {

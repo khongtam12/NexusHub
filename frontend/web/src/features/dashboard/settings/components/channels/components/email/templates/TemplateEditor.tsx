@@ -26,6 +26,7 @@ import { EmailRichEditor } from "@/features/dashboard/inbox/components/chat/Emai
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "@/components/ui/toast";
 import { useEmailAttachments } from "@/features/dashboard/shared/email/use-email-attachments";
+import { useEmailTemplateFileLinks } from "@/features/dashboard/shared/email/use-email-template-file-links";
 import { EmailAttachmentList } from "@/features/dashboard/shared/email/EmailAttachmentList";
 import { fileIcon, formatBytes } from "@/features/dashboard/shared/email/email-file-utils";
 import {
@@ -133,11 +134,13 @@ export function TemplateEditor({
 }: TemplateEditorProps) {
     const activeMeta = TYPE_META[form.templateType] || TYPE_META.AUTO_REPLY;
     const IconComponent = ICON_MAP[activeMeta.icon] ?? Wrench;
+    // Display copy with signed links for private template files; form.attachments (what is saved) keeps keys only.
+    const displayAttachments = useEmailTemplateFileLinks(form.attachments);
     const editorInitialContent = hydrateCidImagesForEditor(
         form.bodyHtml || textToHtml(form.bodyText || ""),
-        form.attachments ?? []
+        displayAttachments
     );
-    const previewHtml = hydrateCidImagesForEditor(form.bodyHtml || "", form.attachments ?? []);
+    const previewHtml = hydrateCidImagesForEditor(form.bodyHtml || "", displayAttachments);
     const savedFileAttachments = (form.attachments ?? []).filter((attachment) => !attachment.inline);
     const [draftUploadId] = useState(() => crypto.randomUUID());
     const [insertVariable, setInsertVariable] = useState({
@@ -158,7 +161,7 @@ export function TemplateEditor({
         removeAttachment,
         clearAttachments,
         prepareHtmlAndUploadAttachments,
-    } = useEmailAttachments({ uploadFolder: templateUploadFolder });
+    } = useEmailAttachments({ uploadFolder: templateUploadFolder, purpose: "template" });
 
     useEffect(() => {
         let mounted = true;
@@ -489,7 +492,7 @@ export function TemplateEditor({
                         </div>
 
                         <SavedTemplateAttachmentList
-                            attachments={form.attachments}
+                            attachments={displayAttachments}
                             onRemove={removeSavedAttachment}
                         />
 

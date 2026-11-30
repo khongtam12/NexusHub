@@ -289,8 +289,8 @@ class FacebookServiceTest {
 
     @Test
     void privateDeliveryResumesWithoutSigningTheFirstImageOrRepeatingText() {
-        var first = MessageAttachmentEvent.builder().id("first").build();
-        var second = MessageAttachmentEvent.builder().id("second").build();
+        var first = MessageAttachmentEvent.builder().id("first").mimeType("image/png").build();
+        var second = MessageAttachmentEvent.builder().id("second").mimeType("image/jpeg").build();
         var signed = new java.util.ArrayList<String>();
         var progress = new java.util.ArrayList<String>();
         when(facebookApiClient.sendAttachmentMessage("page-token", "psid-1", "image",
@@ -312,13 +312,13 @@ class FacebookServiceTest {
         String url = "https://storage.example/image?signature=test";
         when(facebookApiClient.sendAttachmentMessage("page-token", "psid-1", "image", url, false))
                 .thenThrow(new FacebookApiException("Failed to fetch " + url, 100));
-        var attachment = MessageAttachmentEvent.builder().id("attachment").build();
+        var attachment = MessageAttachmentEvent.builder().id("attachment").mimeType("image/png").build();
         var progress = new java.util.ArrayList<Integer>();
 
         assertThatThrownBy(() -> facebookService.sendPrivateOutbound(channel(), "psid-1", null, null,
                 List.of(attachment), 0, ignored -> url, (count, mid) -> progress.add(count)))
                 .isInstanceOf(FacebookApiException.class)
-                .hasMessage("Facebook could not deliver private chat image.")
+                .hasMessage("Facebook could not deliver private chat attachment.")
                 .hasNoCause();
         assertThat(progress).isEmpty();
     }

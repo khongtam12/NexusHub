@@ -165,3 +165,25 @@ func TestInboundFacebookReplySavesMessageWithOrWithoutQuote(t *testing.T) {
 		})
 	}
 }
+
+// channel-service is the trusted source on this path: it writes the v2 object itself and publishes through
+// its outbox, so inbound media keys are saved without an upload token and without a public file URL.
+func TestInboundMessageKeepsPrivateStorageKeyWithoutUploadToken(t *testing.T) {
+	key := "chat/attachments/v2/tenant/123e4567-e89b-12d3-a456-426614174000_photo.jpg"
+	var saved *domain.Message
+	c := NewInboundMessageConsumer(inboundReplyService{
+		save: func(_ context.Context, msg *domain.Message) (*domain.Message, error) {
+			saved = msg
+			return msg, nil
+		},
+	})
+	err := c.saveInboundMessage(context.Background(), &dto.SendMessageRequest{
+		TenantID: "tenant", ConversationID: "conv", ChannelMessageID: "telegram:channel:1",
+		Direction: domain.DirectionInbound, SenderType: domain.SenderCustomer, MessageType: domain.MessageTypeMedia,
+		Attachments: []domain.Attachment{{StorageKey: key, MimeType: "image/jpeg", FileName: "photo.jpg"}},
+	})
+	if err != nil || saved == nil || len(saved.Attachments) != 1 ||
+		saved.Attachments[0].StorageKey != key || saved.Attachments[0].FileURL != "" {
+		t.Fatalf("unexpected stored attachment: %+v, %v", saved, err)
+	}
+}

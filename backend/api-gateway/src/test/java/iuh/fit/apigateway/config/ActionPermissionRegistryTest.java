@@ -41,6 +41,18 @@ class ActionPermissionRegistryTest {
 
     @Test
     void protectsContentTagsTranslationsAndGithubConnection() {
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/contents/abc/videos/upload-url"))
+                .contains("knowledge:draft_articles");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/contents/abc/videos/def/complete"))
+                .contains("knowledge:draft_articles");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/contents/abc/videos/def/playback-url"))
+                .isEmpty(); // Normal Knowledge view permission still applies.
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/contents/abc/images"))
+                .contains("knowledge:draft_articles");
+        assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/contents/abc/attachments"))
+                .contains("knowledge:draft_articles");
+        assertThat(registry.requiredPermission(HttpMethod.GET, "/api/v1/knowledge/contents/abc/attachments/def/download-url"))
+                .isEmpty();
         assertThat(registry.requiredPermission(HttpMethod.POST, "/api/v1/knowledge/contents/abc/tags/t-1"))
                 .contains("knowledge:draft_articles");
         assertThat(registry.requiredPermission(HttpMethod.DELETE, "/api/v1/knowledge/contents/abc/tags/t-1"))

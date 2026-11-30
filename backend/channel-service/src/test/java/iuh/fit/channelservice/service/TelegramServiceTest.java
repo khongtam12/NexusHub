@@ -89,6 +89,8 @@ class TelegramServiceTest {
 
     @BeforeEach
     void setUp() {
+        // Run the real URL-or-key choice; it delegates legacy URLs to the stubbed fetchForUpload.
+        org.mockito.Mockito.lenient().when(mediaStorage.fetchAttachment(any(), any())).thenCallRealMethod();
         ChatInboundPipeline pipeline = new ChatInboundPipeline(contactClient, conversationClient, messageClient,
                 deliveryTracker, bindingRepository, tenantChannelRepository, mediaStorage,
                 inboundMessageOutboxService, inboundOutboxFeatureFlags);

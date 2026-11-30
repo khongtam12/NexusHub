@@ -3,7 +3,14 @@
 import DOMPurify from "dompurify";
 import Linkify from "linkify-react";
 import { Info } from "lucide-react";
-import { Attachment, Message, isPrivateChatAttachment } from "@/services/message.service";
+import {
+  Attachment,
+  Message,
+  PrivateChatAttachmentLink,
+  isPrivateChatAttachment,
+  needsSignedAttachmentUrl,
+} from "@/services/message.service";
+import { useSignedAttachmentLinks } from "../../hooks/use-signed-attachment-links";
 
 interface UnsupportedNotice {
   title: string;
@@ -32,8 +39,10 @@ interface MessageBodyRendererProps {
   message: Message;
 }
 
-const getAttachmentUrl = (attachment: Attachment, s3BaseUrl?: string) => {
-  if (isPrivateChatAttachment(attachment)) return "";
+type LinkFor = (attachment: Attachment, index: number) => PrivateChatAttachmentLink | undefined;
+
+const getAttachmentUrl = (attachment: Attachment, index: number, linkFor: LinkFor, s3BaseUrl?: string) => {
+  if (isPrivateChatAttachment(attachment)) return linkFor(attachment, index)?.url ?? "";
   const legacyAttachment = attachment as unknown as Record<string, string>;
   const directUrl = attachment.file_url || legacyAttachment.fileUrl || legacyAttachment.url;
 
@@ -43,12 +52,12 @@ const getAttachmentUrl = (attachment: Attachment, s3BaseUrl?: string) => {
   return `${s3BaseUrl.replace(/\/$/, "")}/${attachment.storage_key.replace(/^\//, "")}`;
 };
 
-const buildCidUrlMap = (attachments: Attachment[], s3BaseUrl?: string) => {
+const buildCidUrlMap = (attachments: Attachment[], linkFor: LinkFor, s3BaseUrl?: string) => {
   const entries: Array<[string, string]> = [];
 
-  attachments.forEach((attachment) => {
+  attachments.forEach((attachment, index) => {
     const contentId = attachment.content_id?.replace(/^<|>$/g, "");
-    const url = getAttachmentUrl(attachment, s3BaseUrl);
+    const url = getAttachmentUrl(attachment, index, linkFor, s3BaseUrl);
     if (contentId && url) entries.push([contentId, url]);
   });
 
@@ -84,10 +93,17 @@ const addTargetBlankToLinks = (html: string) => {
 export function MessageBodyRenderer({ message }: MessageBodyRendererProps) {
   const contentHtml = message.content_html?.trim();
   const contentText = message.content?.trim();
+  // Inline (cid:) images stored in the private bucket need signed links from message-service.
+  const hasPrivateInlineImages = Boolean(contentHtml) && (message.attachments || []).some(
+    (attachment) => Boolean(attachment.content_id) && isPrivateChatAttachment(attachment)
+      && needsSignedAttachmentUrl(attachment),
+  );
+  const { observe, linkFor } = useSignedAttachmentLinks(message.id, hasPrivateInlineImages);
 
   if (contentHtml) {
     const cidUrlMap = buildCidUrlMap(
       message.attachments || [],
+      linkFor,
       process.env.NEXT_PUBLIC_S3_BASE_URL
     );
     const sanitizedHtml = DOMPurify.sanitize(rewriteCidLinks(contentHtml, cidUrlMap), {
@@ -97,6 +113,7 @@ export function MessageBodyRenderer({ message }: MessageBodyRendererProps) {
 
     return (
       <div
+        ref={observe}
         className="prose prose-slate max-w-none text-[13px] leading-relaxed bg-[#F8FAFC] text-slate-900 p-4 rounded-xl border border-white/15 shadow-sm overflow-x-auto email-message-body [&_img]:max-w-full [&_img]:h-auto [&_table]:max-w-full"
         dangerouslySetInnerHTML={{ __html: htmlWithBlankTargets }}
       />

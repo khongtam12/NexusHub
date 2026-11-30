@@ -58,6 +58,19 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class OutboundMessageListenerTest {
+    @Test
+    void checksChannelRestrictionsBeforeOutboundDelivery() {
+        var office = List.of(MessageAttachmentEvent.builder().fileName("report.xlsx")
+                .mimeType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").build());
+        var pdf = List.of(MessageAttachmentEvent.builder().fileName("report.pdf").mimeType("application/pdf").build());
+        var webm = List.of(MessageAttachmentEvent.builder().fileName("recording.webm").mimeType("video/webm").build());
+        assertThat(OutboundMessageListener.unsupportedAgentAttachments("facebook", office)).isNull();
+        assertThat(OutboundMessageListener.unsupportedAgentAttachments("instagram", office)).contains("Instagram");
+        assertThat(OutboundMessageListener.unsupportedAgentAttachments("instagram", pdf)).isNull();
+        assertThat(OutboundMessageListener.unsupportedAgentAttachments("zalo_bot", office)).isNull();
+        assertThat(OutboundMessageListener.unsupportedAgentAttachments("zalo_bot", webm)).contains("Zalo");
+        assertThat(OutboundMessageListener.unsupportedAgentAttachments("telegram", webm)).isNull();
+    }
 
     private static final String CONVERSATION_ID = "conv-1";
     private static final String CHANNEL_ID = "channel-1";
@@ -711,7 +724,7 @@ class OutboundMessageListenerTest {
         return """
                 {"messageId":"m1","conversationId":"%s","tenantId":"%s","content":"[Image]",
                  "senderType":"AGENT","isInternal":false,
-                 "attachments":[{"id":"att-1","storage_key":"chat/attachments/v2/tenant-1/image.png"}]}
+                 "attachments":[{"id":"att-1","storage_key":"chat/attachments/v2/tenant-1/image.png","mime_type":"image/png"}]}
                 """.formatted(CONVERSATION_ID, tenant);
     }
 
@@ -742,6 +755,34 @@ class OutboundMessageListenerTest {
         order.verify(deliveryTracker).markPartSent("m1", 1);
         verify(messageClient, never()).updateChannelMessageId(any(), any());
         verify(statusNotifier).delivered("m1");
+    }
+
+    @Test
+    void privateTelegramFileIsVerifiedThenSentAsBytesWithoutSigningAUrl() {
+        stubTelegramConversation();
+        when(telegramService.sendOutboundAttachments(any(), anyString(), any(), anyInt(), any()))
+                .thenReturn("555:300");
+
+        listener().onMessage(privateAttachmentEvent(TENANT_ID));
+
+        var order = org.mockito.Mockito.inOrder(privateChatAttachments, telegramService);
+        order.verify(privateChatAttachments).verify(eq(TENANT_ID), eq(CONVERSATION_ID), eq("m1"), any());
+        order.verify(telegramService).sendOutboundAttachments(kenhDich(), eq("555"),
+                argThat(list -> list != null && list.size() == 1
+                        && "chat/attachments/v2/tenant-1/image.png".equals(list.get(0).getStorageKey())),
+                eq(0), any());
+        verify(privateChatAttachments, never()).sign(any(), any());
+        verify(statusNotifier).delivered("m1");
+    }
+
+    @Test
+    void privateFileForChannelWithoutKeyReadsIsRejectedBeforeVerification() {
+        stubTelegramConversation();
+        listenerWithTextOnlyTelegram().onMessage(privateAttachmentEvent(TENANT_ID));
+
+        verifyNoInteractions(privateChatAttachments);
+        verify(telegramService, never()).sendOutboundText(any(), anyString(), anyString(), anyInt(), any(), any());
+        verify(deliveryTracker).markSkipped(eq("m1"), anyString());
     }
 
     @Test

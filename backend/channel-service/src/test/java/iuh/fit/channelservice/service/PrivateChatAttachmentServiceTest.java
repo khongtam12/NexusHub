@@ -27,7 +27,8 @@ class PrivateChatAttachmentServiceTest {
     @Test
     void verifiesStoredAttachmentAndOnlyUsesStorageUrl() {
         stored("tenant-a", "attachment-1", "image/png", false);
-        var request = new StorageClient.PrivateChatReadRequest("tenant-a", KEY);
+        // Meta fetches asynchronously, so its links last ten minutes; key, type and name come from the event.
+        var request = new StorageClient.PrivateChatReadRequest("tenant-a", KEY, null, null, null, 600, false);
         when(storage.createPrivateChatRead("test-token", request)).thenReturn(
                 new StorageClient.PrivateChatRead("https://storage.example/object?signed=test", Instant.now().plusSeconds(300)));
 
@@ -46,12 +47,44 @@ class PrivateChatAttachmentServiceTest {
         rejected();
         stored("tenant-a", "attachment-1", "image/svg+xml", false);
         rejected();
+        stored("tenant-a", "attachment-1", "text/html", false);
+        rejected();
+        stored("tenant-a", "attachment-1", "application/xml", false);
+        rejected();
+        stored("tenant-a", "attachment-1", "application/javascript", false);
+        rejected();
         verifyNoInteractions(storage);
     }
 
     @Test
+    void acceptsDocumentsAndRejectsEventMimeThatDiffersFromStoredMessage() {
+        for (String mime : List.of("application/pdf",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation")) {
+            stored("tenant-a", "attachment-1", mime, false);
+            service.verify("tenant-a", "conv", "msg", List.of(attachment));
+            assertThat(PrivateChatAttachmentService.metaAttachmentType(mime)).isEqualTo("file");
+        }
+
+        var spoofed = MessageAttachmentEvent.builder().id("attachment-1").storageKey(KEY).mimeType("image/png").build();
+        assertThatThrownBy(() -> service.verify("tenant-a", "conv", "msg", List.of(spoofed)))
+                .isInstanceOf(ChannelApiException.class);
+    }
+
+    @Test
+    void mapsStoredTypesToMetaAttachmentTypes() {
+        assertThat(PrivateChatAttachmentService.metaAttachmentType("image/jpeg")).isEqualTo("image");
+        assertThat(PrivateChatAttachmentService.metaAttachmentType("video/mp4")).isEqualTo("video");
+        assertThat(PrivateChatAttachmentService.metaAttachmentType("audio/ogg")).isEqualTo("audio");
+        assertThat(PrivateChatAttachmentService.metaAttachmentType("application/pdf")).isEqualTo("file");
+        assertThat(PrivateChatAttachmentService.metaAttachmentType(null)).isEqualTo("file");
+    }
+
+    @Test
     void rejectsExpiredUrlAndDoesNotExposeItInError() {
-        when(storage.createPrivateChatRead("test-token", new StorageClient.PrivateChatReadRequest("tenant-a", KEY)))
+        when(storage.createPrivateChatRead("test-token",
+                new StorageClient.PrivateChatReadRequest("tenant-a", KEY, null, null, null, 600, false)))
                 .thenReturn(new StorageClient.PrivateChatRead("https://storage.example/object?secret", Instant.EPOCH));
         assertThatThrownBy(() -> service.sign("tenant-a", attachment))
                 .isInstanceOf(ChannelApiException.class).hasMessage("Could not sign private chat attachment.");

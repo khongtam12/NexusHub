@@ -14,7 +14,7 @@ const VIMEO_HOSTS = new Set(["vimeo.com", "www.vimeo.com", "player.vimeo.com"]);
 const WISTIA_HOSTS = new Set(["fast.wistia.net", "fast.wistia.com"]);
 const WISTIA_ID_RE = /^[A-Za-z0-9]{4,}$/;
 
-export type VideoEmbed = { provider: "youtube" | "vimeo" | "wistia" | "file"; id: string };
+export type VideoEmbed = { provider: "youtube" | "vimeo" | "wistia" | "file" | "asset"; id: string };
 
 function firstSegment(pathname: string): string {
   const trimmed = pathname.startsWith("/") ? pathname.slice(1) : pathname;
@@ -72,6 +72,9 @@ export function parseVideoFence(fenceContent: string): VideoEmbed | null {
   const provider = trimmed.slice(0, sep);
   const value = trimmed.slice(sep + 1).trim();
   if (!value) return null;
+  if (provider === "asset" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)) {
+    return { provider, id: value };
+  }
   if (provider === "youtube" || provider === "vimeo" || provider === "wistia" || provider === "file") {
     return { provider, id: value };
   }

@@ -62,6 +62,9 @@ public class SecurityConfig {
                                                 "/widget.js",
                                                 "/api/v1/public/widget/**",
                                                 "/api/v1/public/channel-media/**",
+                                                // Avatars and logos: storage-service redirects to a signed link
+                                                // for keys under public/ only.
+                                                "/api/v1/public/assets/**",
                                                 // Telegram gọi webhook không kèm JWT; request được xác thực bằng
                                                 // secret token trong header X-Telegram-Bot-Api-Secret-Token.
                                                 "/api/v1/public/telegram/**",

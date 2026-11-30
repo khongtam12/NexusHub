@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { messageService, Message, Attachment, isPrivateChatAttachment, resolveMessageTimestamp } from "@/services/message.service";
 import { storageService } from "@/services/storage.service";
+import { chatUploadMime, chatUploadProblem, isChatImageMime } from "@/services/chat-upload-policy";
 import { CardChannel } from "../types/inbox.types";
 import { formatTimestamp } from "../utils/inbox-helpers";
 import { ConversationDetailItem, ConversationListItem, conversationService } from "@/services/conversation.service";
@@ -53,7 +54,7 @@ export function useInboxMessages({
     // WebSocket may report the message before the POST returns. Match exact server-issued object keys.
     const serverId = imageDraft.serverId || (keys?.length ? messages.find((message) =>
       message.conversation_id === imageDraft.message.conversation_id &&
-      message.direction === "OUTBOUND" && message.attachments?.length === keys.length &&
+      message.direction === imageDraft.message.direction && message.attachments?.length === keys.length &&
       keys.every((key, index) => message.attachments?.[index]?.storage_key === key),
     )?.id : undefined);
     if (!serverId) return [...messages, imageDraft.message];
@@ -257,21 +258,17 @@ export function useInboxMessages({
 
     const textToSend = replyText.trim();
     const channelType = selectedConversation?.channelType?.toUpperCase();
-    const privateUpload = Boolean(hasFiles && !options?.isInternal &&
+    // Every chat channel and every internal note uploads through server-issued grants (plan D3). Email
+    // replies have their own composer and attachment flow.
+    const privateUpload = Boolean(hasFiles &&
       process.env.NEXT_PUBLIC_CHAT_PRIVATE_ATTACHMENTS_ENABLED === "true" &&
       selectedConversation?.id === selectedConvId &&
-      (channelType === "FB_MESSENGER" ||
-        (channelType === "INSTAGRAM" && process.env.NEXT_PUBLIC_CHAT_PRIVATE_INSTAGRAM_ATTACHMENTS_ENABLED === "true")));
-    if (privateUpload && filesToSend?.some(
-      (file) => file.type.toLowerCase() === "image/svg+xml" || /\.svgz?$/i.test(file.name),
-    )) {
-      toast.error("SVG is not supported for this channel. Export the image as PNG or JPEG and try again.");
-      return false;
-    }
-    if (privateUpload && (!filesToSend || filesToSend.length > 4 || filesToSend.some(
-      (file) => !["image/png", "image/jpeg"].includes(file.type) || file.size < 1 || file.size > 10 * 1024 * 1024,
-    ))) {
-      toast.error("Choose up to 4 PNG or JPEG images, each no larger than 10 MiB.");
+      (options?.isInternal || channelType !== "EMAIL"));
+    const uploadProblem = filesToSend?.length
+      ? chatUploadProblem(filesToSend, options?.isInternal ? undefined : channelType)
+      : null;
+    if (uploadProblem) {
+      toast.error(uploadProblem);
       return false;
     }
     const draftId = privateUpload ? `local-image-${crypto.randomUUID()}` : undefined;
@@ -290,7 +287,8 @@ export function useInboxMessages({
       setImageDraft({ scope: sendScope, message: {
         id: draftId,
         conversation_id: selectedConvId,
-        direction: "OUTBOUND",
+        direction: options?.isInternal ? "INTERNAL" : "OUTBOUND",
+        is_internal: options?.isInternal ?? false,
         sender_type: "AGENT",
         sender_id: currentAgentId || user?.id || "agent-current",
         sender_name: user?.name || "Agent",
@@ -373,7 +371,7 @@ export function useInboxMessages({
         if (privateUpload) {
           if (currentSendScope.current !== sendScope) return false;
           uploadGrants = await Promise.all(filesToSend.map(
-            (file) => storageService.uploadPrivateMessengerImage(selectedConvId, file),
+            (file) => storageService.uploadPrivateChatFile(selectedConvId, file),
           ));
           if (currentSendScope.current !== sendScope) return false;
         } else {
@@ -409,9 +407,13 @@ export function useInboxMessages({
           /\.(png|jpg|jpeg|gif|webp|svg)$/i.test(a.file_name || "")
       );
 
-    let displayContent = textToSend || (privateUpload
+    const privateImagesOnly = Boolean(filesToSend?.every((file) => {
+      const mime = chatUploadMime(file);
+      return mime ? isChatImageMime(mime) : false;
+    }));
+    let displayContent = textToSend || (!privateUpload || !filesToSend ? "" : privateImagesOnly
       ? (uploadGrants.length === 1 ? "[Image]" : `[${uploadGrants.length} images]`)
-      : "");
+      : (uploadGrants.length === 1 ? `[File: ${filesToSend[0].name}]` : `[${uploadGrants.length} attachments]`));
     if (!displayContent && hasUploadedFiles) {
       if (isOnlyImages) {
         displayContent =
@@ -433,6 +435,8 @@ export function useInboxMessages({
       content: displayContent,
       uploadTokens: uploadGrants.map(({ token }) => token),
       replyTo: replyingToMessage?.conversation_id === targetConvId ? replyingToMessage.id : undefined,
+      isInternal: options?.isInternal ?? false,
+      mentionedAgentIds: options?.mentionedAgentIds ?? [],
     }) : messageService.sendMessage({
       conversation_id: targetConvId,
       direction: options?.isInternal ? "INTERNAL" : "OUTBOUND",

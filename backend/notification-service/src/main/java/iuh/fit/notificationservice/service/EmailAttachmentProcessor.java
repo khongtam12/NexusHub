@@ -20,12 +20,12 @@ import java.util.List;
 @Slf4j
 public class EmailAttachmentProcessor {
     private final  StorageUploadService storageUploadService;
-    public List<EmailAttachmentDto> extractAndUpload(Message message) {
+    public List<EmailAttachmentDto> extractAndUpload(Message message, String tenantId) {
         List<EmailAttachmentDto> result  = new ArrayList<>();
         try{
             Object content =message.getContent();
             if(content instanceof Multipart multipart){
-                walkMultipart(multipart, result);
+                walkMultipart(multipart, result, tenantId);
 
             }
          } catch (Exception e) {
@@ -33,13 +33,14 @@ public class EmailAttachmentProcessor {
     }
         return result;
     }
-    public void walkMultipart(Multipart multipart,List<EmailAttachmentDto> result) throws MessagingException, IOException {
+    public void walkMultipart(Multipart multipart, List<EmailAttachmentDto> result, String tenantId)
+            throws MessagingException, IOException {
         for (int i=0;i<multipart.getCount();i++){
             BodyPart part=multipart.getBodyPart(i);
             if (part.isMimeType("multipart/*")){
                 Object nestedContent =part.getContent();
                 if (nestedContent instanceof Multipart nestedMultipart){
-                    walkMultipart(nestedMultipart,result);
+                    walkMultipart(nestedMultipart, result, tenantId);
 
                 }
                 continue;
@@ -60,8 +61,8 @@ public class EmailAttachmentProcessor {
                 if (bytes.length==0){
                     continue;
                 }
-                StorageUploadResult uploaded=storageUploadService.upload(bytes,rawFileName,mimeType,"email-attachments");
-                System.out.println("file uploaded: "+uploaded.getFileName() );
+                StorageUploadResult uploaded =
+                        storageUploadService.uploadInboundAttachment(tenantId, bytes, rawFileName, mimeType);
                 result.add(EmailAttachmentDto.builder()
                                 .fileName(rawFileName)
                         .mimeType(mimeType)
@@ -72,7 +73,7 @@ public class EmailAttachmentProcessor {
                         .disposition(disposition)
                         .inline(inline)
                         .build());
-                log.info("[IMAP] Uploaded attachment: filename={}, url={}", rawFileName, uploaded.getUrl());
+                log.info("[IMAP] Stored attachment: filename={}, key={}", rawFileName, uploaded.getId());
 
             } catch (Exception e) {
                 log.error("[IMAP] Failed to upload attachment {}: {}", rawFileName, e.getMessage(), e);

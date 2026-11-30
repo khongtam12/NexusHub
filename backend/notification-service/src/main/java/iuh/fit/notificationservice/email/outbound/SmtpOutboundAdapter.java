@@ -48,7 +48,7 @@ public class SmtpOutboundAdapter implements  EmailOutboundAdapter{
        boolean html= request.getHtmlBody()!=null;
 
        helper.setText(html?request.getHtmlBody(): request.getTextBody(),html);
-            addAttachments(helper, request.getAttachments());
+            addAttachments(helper, request.getTenantId(), request.getAttachments());
        if(request.getInReplyTo()!=null && !request.getInReplyTo().isBlank()){
            message.setHeader("In-Reply-To",request.getInReplyTo());
 
@@ -102,7 +102,8 @@ public class SmtpOutboundAdapter implements  EmailOutboundAdapter{
         return sender;
     }
 
-    private void addAttachments(MimeMessageHelper helper, List<EmailAttachmentDto> attachments) throws MessagingException {
+    private void addAttachments(MimeMessageHelper helper, String tenantId, List<EmailAttachmentDto> attachments)
+            throws MessagingException {
 
         if (attachments == null || attachments.isEmpty()) {
             return;
@@ -120,10 +121,7 @@ public class SmtpOutboundAdapter implements  EmailOutboundAdapter{
                 );
             }
 
-            byte[] content =
-                    storageUploadService.download(
-                            attachment.getStorageKey()
-                    );
+            byte[] content = storageUploadService.downloadAttachment(tenantId, attachment.getStorageKey());
 
             String fileName =
                     attachment.getFileName() == null

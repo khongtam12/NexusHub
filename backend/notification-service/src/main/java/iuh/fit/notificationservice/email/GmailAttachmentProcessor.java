@@ -20,13 +20,14 @@ public class GmailAttachmentProcessor {
     private final StorageUploadService storageUploadService;
     private final GmailApiClient gmailApiClient;
 
-    public List<EmailAttachmentDto> extractAndUpload(String accessToken, GmailMessageResponse message) {
+    public List<EmailAttachmentDto> extractAndUpload(String accessToken, GmailMessageResponse message,
+                                                     String tenantId) {
         List<EmailAttachmentDto> result = new ArrayList<>();
 
         if(message ==null || message.getPayload() == null) {
             return result;
         }
-        walkPayload(accessToken, message.getId(), message.getPayload(),result);
+        walkPayload(accessToken, tenantId, message.getId(), message.getPayload(), result);
         return result;
 
 
@@ -34,6 +35,7 @@ public class GmailAttachmentProcessor {
 
     private void walkPayload(
             String accessToken,
+            String tenantId,
             String messageId,
             GmailMessageResponse.Payload payload,
             List<EmailAttachmentDto> result
@@ -41,21 +43,24 @@ public class GmailAttachmentProcessor {
         if (payload == null) {
             return;
         }
-processPart(accessToken,messageId,payload.getMimeType(),null,payload.getBody(),payload.getHeaders(),result);
+        processPart(accessToken, tenantId, messageId, payload.getMimeType(), null, payload.getBody(),
+                payload.getHeaders(), result);
         if(payload.getParts() != null) {
                 for (GmailMessageResponse.Part part : payload.getParts()) {
-                    walkPart(accessToken,messageId,part,result);
+                    walkPart(accessToken, tenantId, messageId, part, result);
                 }
         }
     }
     private void walkPart(
             String accessToken,
+            String tenantId,
             String messageId,
             GmailMessageResponse.Part part,
             List<EmailAttachmentDto> result
     ) {
         processPart(
                 accessToken,
+                tenantId,
                 messageId,
                 part.getMimeType(),
                 part.getFilename(),
@@ -66,7 +71,7 @@ processPart(accessToken,messageId,payload.getMimeType(),null,payload.getBody(),p
 
         if (part.getParts() != null) {
             for (GmailMessageResponse.Part nested : part.getParts()) {
-                walkPart(accessToken, messageId, nested, result);
+                walkPart(accessToken, tenantId, messageId, nested, result);
             }
         }
 
@@ -75,6 +80,7 @@ processPart(accessToken,messageId,payload.getMimeType(),null,payload.getBody(),p
 
     private void processPart(
             String accessToken,
+            String tenantId,
             String messageId,
             String mimeType,
             String fileName,
@@ -106,7 +112,8 @@ processPart(accessToken,messageId,payload.getMimeType(),null,payload.getBody(),p
             }
             String safeFileName=isNotBlank(fileName) ?fileName:buildFallbackFileName(normalizeMimeType);
             boolean inLine=containsIgnoreCase(disposition, "inline")|| isInlineImage;
-             StorageUploadResult uploaded=storageUploadService.upload(bytes,safeFileName,normalizeMimeType,"email-attachments");
+            StorageUploadResult uploaded = storageUploadService.uploadInboundAttachment(
+                    tenantId, bytes, safeFileName, normalizeMimeType);
             result.add(EmailAttachmentDto.builder()
                             .fileName(uploaded.getFileName())
                             .mimeType(normalizeMimeType)
@@ -118,10 +125,10 @@ processPart(accessToken,messageId,payload.getMimeType(),null,payload.getBody(),p
                             .inline(inLine)
                     .build());
             log.info(
-                    "[GMAIL] Uploaded attachment filename={}, size={}, url={}",
+                    "[GMAIL] Stored attachment filename={}, size={}, key={}",
                     safeFileName,
                     bytes.length,
-                    uploaded.getUrl());
+                    uploaded.getId());
 
 
 

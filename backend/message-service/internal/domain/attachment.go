@@ -15,4 +15,7 @@ type Attachment struct {
 	FacebookPayload map[string]interface{} `json:"facebook_payload,omitempty" bson:"facebook_payload,omitempty"`
 	UploadStatus    string                 `json:"upload_status,omitempty" bson:"upload_status,omitempty"`
 	UploadError     string                 `json:"upload_error,omitempty" bson:"upload_error,omitempty"`
+	// LegacyVerified is set only by the data migration after it has reconciled a pre-v2 key that carries
+	// no tenant. It is never read from or written to JSON, so clients cannot set it.
+	LegacyVerified bool `json:"-" bson:"legacy_verified,omitempty"`
 }

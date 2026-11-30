@@ -1,8 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play } from "lucide-react";
-import { Attachment, Message, isPrivateChatAttachment, resolveMessageTimestamp } from "@/services/message.service";
+import {
+  Attachment,
+  Message,
+  directAttachmentUrl,
+  isPrivateChatAttachment,
+  needsSignedAttachmentUrl,
+  resolveMessageTimestamp,
+} from "@/services/message.service";
+import { chatUploadMime, isChatImageMime } from "@/services/chat-upload-policy";
+import { useSignedAttachmentLinks } from "../../hooks/use-signed-attachment-links";
+import { isLinkExpired } from "../../utils/signed-attachment-links";
 import { ImageModal } from "./image-modal";
 import { PrivateChatImages } from "./private-chat-images";
 
@@ -18,11 +28,13 @@ function VoiceMessagePlayer({
   mimeType,
   label,
   sizeText,
+  onLoadError,
 }: {
   src: string;
   mimeType?: string;
   label?: string;
   sizeText?: string;
+  onLoadError?: () => void;
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -86,7 +98,10 @@ function VoiceMessagePlayer({
         }}
         onPause={() => setIsPlaying(false)}
         onPlay={() => setIsPlaying(true)}
-        onError={() => setHasError(true)}
+        onError={() => {
+          setHasError(true);
+          onLoadError?.();
+        }}
       >
         <source src={src} type={mimeType || "audio/mp4"} />
         <source src={src} />
@@ -155,11 +170,12 @@ interface MessageAttachmentsRendererProps {
   message: Message;
 }
 
-const getFileUrl = (att: Attachment, s3BaseUrl?: string) =>
-  att.file_url ||
-  (att as unknown as Record<string, string>).fileUrl ||
-  (att as unknown as Record<string, string>).url ||
-  (att.storage_key ? `${s3BaseUrl || ""}/${att.storage_key}` : "");
+/** Stable identity for de-duplication; never depends on a signed URL, which changes on every refresh. */
+const getIdentityUrl = (att: Attachment) => directAttachmentUrl(att) || att.storage_key || "";
+
+/** v2 images keep their dedicated grid, which also shows local previews while a send is in progress. */
+const isPrivateChatImage = (att: Attachment) =>
+  isPrivateChatAttachment(att) && /^image\/(png|jpeg|webp|gif)$/.test(att.mime_type || "");
 
 const isBodyInlineAttachment = (att: Attachment) =>
   Boolean(att.inline && att.content_id);
@@ -175,14 +191,14 @@ const isStickerAttachment = (att: Attachment) =>
     att.file_name?.toLowerCase().includes("sticker") ||
     Boolean(att.facebook_payload?.sticker_id));
 
-const attachmentIdentity = (att: Attachment, s3BaseUrl?: string) =>
-  getFileUrl(att, s3BaseUrl) || att.content_id || att.id || att.file_name || "";
+const attachmentIdentity = (att: Attachment) =>
+  getIdentityUrl(att) || att.content_id || att.id || att.file_name || "";
 
-const normalizeAttachments = (attachments: Attachment[], s3BaseUrl?: string) => {
+const normalizeAttachments = (attachments: Attachment[]) => {
   const byIdentity = new Map<string, Attachment>();
 
   attachments.forEach((att, index) => {
-    const key = attachmentIdentity(att, s3BaseUrl) || `attachment-${index}`;
+    const key = attachmentIdentity(att) || `attachment-${index}`;
     const existing = byIdentity.get(key);
     if (!existing || (!isStickerAttachment(existing) && isStickerAttachment(att))) {
       byIdentity.set(key, att);
@@ -252,8 +268,65 @@ export function MessageAttachmentsRenderer({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedImgIndex, setSelectedImgIndex] = useState(0);
   const s3BaseUrl = process.env.NEXT_PUBLIC_S3_BASE_URL;
-  const privateAttachments = (message.attachments || []).filter(isPrivateChatAttachment);
-  const attachments = normalizeAttachments((message.attachments || []).filter((att) => !isPrivateChatAttachment(att)), s3BaseUrl);
+  const allAttachments = message.attachments || [];
+  const privateAttachments = allAttachments.filter(isPrivateChatImage);
+  const attachments = normalizeAttachments(allAttachments.filter((att) => !isPrivateChatImage(att)));
+  const isSaved = !message.localImageSend || message.localImageSend.phase === "saved";
+  // While a send is in progress only images get a local preview; other files show their name until saved.
+  // Memoised so the preview grid keeps its object URLs across renders.
+  const draftFiles = message.localImageSend?.files;
+  const [localPreviewImages, localOtherFiles] = useMemo(() => {
+    const files = draftFiles ?? [];
+    const isImage = (file: File) => {
+      const mime = chatUploadMime(file);
+      return Boolean(mime && isChatImageMime(mime));
+    };
+    return [files.filter(isImage), files.filter((file) => !isImage(file))];
+  }, [draftFiles]);
+  const localFiles = draftFiles ?? [];
+  const localPendingFiles = isSaved ? [] : localOtherFiles;
+  const {
+    observe: observeSigned,
+    linkFor,
+    freshUrlFor,
+    refresh: refreshSigned,
+    loaded: signedLoaded,
+    failed: signedFailed,
+  } = useSignedAttachmentLinks(message.id, isSaved && attachments.some(needsSignedAttachmentUrl));
+
+  // Position in message.attachments, which is how the server identifies attachments without an ID.
+  const positionOf = (att: Attachment) => allAttachments.indexOf(att);
+  const signedLinkOf = (att: Attachment) =>
+    needsSignedAttachmentUrl(att) ? linkFor(att, positionOf(att)) : undefined;
+  /**
+   * Direct URL first (legacy public files, which keep working until migration), then a signed link.
+   * Only when the server has no link for a pre-v2 key do we fall back to the old public bucket.
+   */
+  const getFileUrl = (att: Attachment) => {
+    const direct = directAttachmentUrl(att);
+    if (direct) return direct;
+    const link = signedLinkOf(att);
+    if (link) return link.url;
+    if (att.storage_key && !isPrivateChatAttachment(att) && s3BaseUrl && (signedLoaded || signedFailed)) {
+      return `${s3BaseUrl.replace(/\/$/, "")}/${att.storage_key.replace(/^\//, "")}`;
+    }
+    return "";
+  };
+  const onMediaError = (att: Attachment) => {
+    if (signedLinkOf(att)) refreshSigned();
+  };
+  /** Opens a signed file in a new tab, re-signing first if the cached link has expired. */
+  const openSignedFile = (event: React.MouseEvent, att: Attachment) => {
+    const link = signedLinkOf(att);
+    if (!link || !isLinkExpired(link)) return;
+    event.preventDefault();
+    const tab = window.open("about:blank", "_blank");
+    if (tab) tab.opener = null;
+    void freshUrlFor(att, positionOf(att)).then((url) => {
+      if (url && tab) tab.location.replace(url);
+      else tab?.close();
+    });
+  };
   const audioAttachments = attachments.filter(isAudioAttachment);
   const failedAttachments = attachments.filter((att) => isFailedUpload(att) && !isAudioAttachment(att));
   const loadedAttachments = attachments.filter((att) => !isFailedUpload(att));
@@ -262,21 +335,33 @@ export function MessageAttachmentsRenderer({
   const videoAttachments = loadedAttachments.filter(isVideoAttachment);
   const documentAttachments = loadedAttachments.filter(isDocumentAttachment);
 
-  if (attachments.length === 0 && privateAttachments.length === 0 && !message.localImageSend) {
+  if (attachments.length === 0 && privateAttachments.length === 0 && localFiles.length === 0) {
     return null;
   }
 
   return (
-    <div className="mt-2.5 pt-2 border-t border-white/10 space-y-2">
-      {(privateAttachments.length > 0 || message.localImageSend) && (
+    <div ref={observeSigned} className="mt-2.5 pt-2 border-t border-white/10 space-y-2">
+      {(privateAttachments.length > 0 || localPreviewImages.length > 0) && (
         <PrivateChatImages key={message.localImageSend?.id || message.id}
-          messageId={!message.localImageSend || message.localImageSend.phase === "saved" ? message.id : undefined}
-          attachments={privateAttachments} previewFiles={message.localImageSend?.files} />
+          messageId={isSaved ? message.id : undefined}
+          attachments={privateAttachments} previewFiles={localPreviewImages.length ? localPreviewImages : undefined} />
+      )}
+      {localPendingFiles.length > 0 && (
+        <div className="space-y-1.5">
+          {localPendingFiles.map((file, index) => (
+            <div key={`${file.name}-${index}`}
+              className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/30 p-2 text-xs opacity-80">
+              <span className="text-lg">&#128206;</span>
+              <span className="flex-1 truncate font-semibold">{file.name}</span>
+              <span className="text-[10px] opacity-70">{formatFileSize(file.size)}</span>
+            </div>
+          ))}
+        </div>
       )}
       {stickerAttachments.length > 0 && (
         <div className="flex flex-wrap gap-2">
           {stickerAttachments.map((att, index) => {
-            const fileUrl = getFileUrl(att, s3BaseUrl);
+            const fileUrl = getFileUrl(att);
             return (
               <a
                 key={att.id || index}
@@ -285,11 +370,17 @@ export function MessageAttachmentsRenderer({
                 rel="noopener noreferrer"
                 className="group relative block w-fit rounded-2xl border border-white/10 bg-black/20 p-2 transition hover:bg-white/10"
               >
-                <img
-                  src={fileUrl}
-                  alt="Sticker"
-                  className="max-h-24 max-w-24 object-contain"
-                />
+                {fileUrl ? (
+                  <img
+                    src={fileUrl}
+                    alt="Sticker"
+                    referrerPolicy="no-referrer"
+                    onError={() => onMediaError(att)}
+                    className="max-h-24 max-w-24 object-contain"
+                  />
+                ) : (
+                  <div className="h-24 w-24 animate-pulse rounded-xl bg-white/10" aria-label="Loading sticker" />
+                )}
                 <span className="absolute -bottom-1 -right-1 rounded-full bg-sky-500/90 px-1.5 py-0.5 text-[9px] font-bold text-white shadow">
                   Sticker
                 </span>
@@ -307,7 +398,7 @@ export function MessageAttachmentsRenderer({
           ].join(" ")}
         >
           {imageAttachments.slice(0, 4).map((att, index) => {
-            const fileUrl = getFileUrl(att, s3BaseUrl);
+            const fileUrl = getFileUrl(att);
             const isFourthAndMore = index === 3 && imageAttachments.length > 4;
             const remainingCount = imageAttachments.length - 4;
 
@@ -325,11 +416,19 @@ export function MessageAttachmentsRenderer({
                   imageAttachments.length === 1 ? "h-32 w-full" : "h-20 w-full",
                 ].join(" ")}
               >
-                <img
-                  src={fileUrl}
-                  alt={displayFileName(att)}
-                  className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
-                />
+                {fileUrl ? (
+                  <img
+                    src={fileUrl}
+                    alt={displayFileName(att)}
+                    referrerPolicy="no-referrer"
+                    onError={() => onMediaError(att)}
+                    className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                  />
+                ) : (
+                  <div className="flex h-full w-full items-center justify-center text-[10px] text-slate-400">
+                    {signedFailed ? "Image unavailable" : <span className="h-full w-full animate-pulse bg-white/10" />}
+                  </div>
+                )}
                 {isFourthAndMore ? (
                   <div className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center text-white font-bold transition group-hover:bg-black/85">
                     <span className="text-sm">+{remainingCount + 1}</span>
@@ -352,12 +451,17 @@ export function MessageAttachmentsRenderer({
         <ImageModal
           isOpen={isModalOpen}
           images={imageAttachments.map((att) => ({
-            url: getFileUrl(att, s3BaseUrl),
+            url: getFileUrl(att),
             fileName: displayFileName(att),
           }))}
           currentIndex={selectedImgIndex}
           onClose={() => setIsModalOpen(false)}
           onSelectIndex={setSelectedImgIndex}
+          // Signed links expire and act as bearer URLs: no copy-link or pop-out for them.
+          privateImage={imageAttachments.some(needsSignedAttachmentUrl)}
+          onImageError={() => {
+            if (imageAttachments.some((att) => signedLinkOf(att))) refreshSigned();
+          }}
           senderName={message.sender_name || (message.sender_type === "CUSTOMER" ? "Customer" : "Agent")}
           sentAt={new Date(resolveMessageTimestamp(message.sent_at, message.created_at)).toISOString()}
         />
@@ -366,7 +470,7 @@ export function MessageAttachmentsRenderer({
       {videoAttachments.length > 0 && (
         <div className="space-y-2">
           {videoAttachments.map((att) => {
-            const fileUrl = getFileUrl(att, s3BaseUrl);
+            const fileUrl = getFileUrl(att);
             const isFacebookVideo = att.facebook_type?.toLowerCase() === "video";
             const videoLabel = displayFileName(att);
             return (
@@ -374,10 +478,17 @@ export function MessageAttachmentsRenderer({
                 key={att.id || att.file_name}
                 className="rounded-xl bg-black/40 border border-white/10 overflow-hidden"
               >
-                <video controls preload="metadata" className="w-full max-h-80 bg-black">
-                  <source src={fileUrl} type={att.mime_type || "video/mp4"} />
-                  Your browser does not support video.
-                </video>
+                {fileUrl ? (
+                  <video key={fileUrl} controls preload="metadata" className="w-full max-h-80 bg-black"
+                    onError={() => onMediaError(att)}>
+                    <source src={fileUrl} type={att.mime_type || "video/mp4"} onError={() => onMediaError(att)} />
+                    Your browser does not support video.
+                  </video>
+                ) : (
+                  <div className="flex h-40 w-full items-center justify-center bg-black text-xs text-slate-400">
+                    {signedFailed ? "Không tải được video." : "Đang chuẩn bị video…"}
+                  </div>
+                )}
                 <div className={`px-3 py-2 text-xs flex items-center gap-3 ${isFacebookVideo ? "justify-end" : "justify-between"}`}>
                   {!isFacebookVideo && <div className="truncate font-semibold">{videoLabel}</div>}
                   {fileUrl && (
@@ -385,6 +496,7 @@ export function MessageAttachmentsRenderer({
                       href={fileUrl}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={(event) => openSignedFile(event, att)}
                       className="text-sky-300 hover:text-white"
                     >
                       Mở
@@ -400,7 +512,7 @@ export function MessageAttachmentsRenderer({
       {audioAttachments.length > 0 && (
         <div className="space-y-2">
           {audioAttachments.map((att, index) => {
-            const fileUrl = getFileUrl(att, s3BaseUrl);
+            const fileUrl = getFileUrl(att);
             const failed = att.upload_status === "FAILED";
             const isFacebookVoice = att.facebook_type?.toLowerCase() === "audio";
             const audioLabel = displayFileName(att);
@@ -425,11 +537,13 @@ export function MessageAttachmentsRenderer({
             }
             return (
               <VoiceMessagePlayer
-                key={att.id || index}
+                // Keyed by URL so a re-signed link remounts the player and clears the earlier error.
+                key={`${att.id || index}:${fileUrl}`}
                 src={fileUrl}
                 mimeType={att.mime_type}
                 label={!isFacebookVoice ? audioLabel : undefined}
                 sizeText={sizeText}
+                onLoadError={() => onMediaError(att)}
               />
             );
           })}
@@ -455,7 +569,7 @@ export function MessageAttachmentsRenderer({
       {documentAttachments.length > 0 && (
         <div className="space-y-1.5">
           {documentAttachments.map((att) => {
-            const fileUrl = getFileUrl(att, s3BaseUrl);
+            const fileUrl = getFileUrl(att);
             const sizeText = formatFileSize(att.file_size_byte);
             return (
               <div
@@ -466,6 +580,11 @@ export function MessageAttachmentsRenderer({
                   href={fileUrl || "#"}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={(event) => {
+                    if (!fileUrl) event.preventDefault();
+                    else openSignedFile(event, att);
+                  }}
+                  aria-disabled={!fileUrl}
                   className="flex items-center gap-2 hover:opacity-90 transition"
                 >
                   <span className="text-lg">&#128206;</span>
@@ -473,9 +592,13 @@ export function MessageAttachmentsRenderer({
                     <div className="font-semibold truncate">{displayFileName(att) || "Tệp đính kèm"}</div>
                     {sizeText && <div className="text-[10px] opacity-70">{sizeText}</div>}
                   </div>
-                  {fileUrl && fileUrl !== "#" && (
+                  {fileUrl ? (
                     <span className="text-xs bg-white/10 px-2 py-1 rounded-md font-medium">
                       Mở
+                    </span>
+                  ) : needsSignedAttachmentUrl(att) && (
+                    <span className="text-[10px] opacity-60">
+                      {signedFailed ? "Không tải được" : "Đang chuẩn bị…"}
                     </span>
                   )}
                 </a>

@@ -7,6 +7,8 @@ import { formatServerTime, fromNowServer } from "@/lib/datetime";
 import { videoAwareMarkdownComponents } from "@/components/knowledge/video-embed-block";
 import { createSignedMarkdownImageRenderer } from "@/components/knowledge/signed-markdown-images";
 import { rehypeExtractVideoFence } from "@/lib/rehype-video-fence";
+import { parseKnowledgeAttachmentReference } from "@/lib/knowledge-attachment-reference";
+import type { ComponentPropsWithoutRef } from "react";
 import {
   knowledgePublicService,
   type HelpCenterCategory,
@@ -35,6 +37,8 @@ function HelpCenterArticle({ tenantId, contentId }: HelpCenterDetailPageProps) {
   const [categories, setCategories] = useState<HelpCenterCategory[] | null>(null);
   const markdownComponents = useMemo(() => ({
     ...videoAwareMarkdownComponents,
+    a: ({ href, children }: ComponentPropsWithoutRef<"a">) =>
+      parseKnowledgeAttachmentReference(href) ? <span>{children}</span> : <a href={href}>{children}</a>,
     img: createSignedMarkdownImageRenderer((ids) => knowledgePublicService.getArticleImageUrls(tenantId, contentId, ids)),
   }), [tenantId, contentId]);
 
