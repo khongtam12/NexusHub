@@ -37,6 +37,46 @@ class StorageControllerTest {
     }
 
     @Test
+    void emailUploadsUseTheGatewayTenantAndKnownPurposes() {
+        var service = org.mockito.Mockito.mock(S3Service.class);
+        var controller = new StorageController(service, "internal-secret");
+        var reply = new StorageController.EmailUploadRequest("reply", "a.pdf", "application/pdf", 10L);
+
+        assertThat(controller.createEmailUpload(null, reply).getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(controller.createEmailUpload("team-a",
+                new StorageController.EmailUploadRequest("attachment", "a.pdf", "application/pdf", 10L))
+                .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(new StorageController(service, "desk-internal-storage-token").createEmailUpload("team-a", reply)
+                .getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        org.mockito.Mockito.verifyNoInteractions(service);
+
+        assertThat(controller.createEmailUpload("team-a", reply).getStatusCode()).isEqualTo(HttpStatus.OK);
+        org.mockito.Mockito.verify(service).createPrivateEmailUpload("team-a",
+                iuh.fit.storageservice.service.ClientUploadKey.EmailArea.OUTBOUND, "a.pdf", "application/pdf", 10L);
+        controller.createEmailUpload("team-a",
+                new StorageController.EmailUploadRequest("template", "a.png", "image/png", 10L));
+        org.mockito.Mockito.verify(service).createPrivateEmailUpload("team-a",
+                iuh.fit.storageservice.service.ClientUploadKey.EmailArea.TEMPLATES, "a.png", "image/png", 10L);
+    }
+
+    @Test
+    void internalEmailFileStoreRequiresTokenAndServerArea() throws Exception {
+        var service = org.mockito.Mockito.mock(S3Service.class);
+        var controller = new StorageController(service, "internal-secret");
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "a.pdf", "application/pdf", new byte[]{1});
+
+        assertThat(controller.storeEmailFile("wrong", "team-a", "attachment", file).getStatusCode())
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(controller.storeEmailFile("internal-secret", "team-a", "reply", file).getStatusCode())
+                .isEqualTo(HttpStatus.BAD_REQUEST);
+        org.mockito.Mockito.verifyNoInteractions(service);
+
+        controller.storeEmailFile("internal-secret", "team-a", "raw", file);
+        org.mockito.Mockito.verify(service).storePrivateEmailFile("team-a",
+                iuh.fit.storageservice.service.ClientUploadKey.EmailArea.RAW, "a.pdf", "application/pdf", new byte[]{1});
+    }
+
+    @Test
     void internalMetadataRejectsRequestsWithoutServiceToken() {
         FakeS3Service s3Service = new FakeS3Service(null);
         StorageController controller = new StorageController(s3Service, "internal-secret");

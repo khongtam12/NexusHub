@@ -106,7 +106,8 @@ class PrivateChatReadPolicyTest {
                 "chat/attachments/v2/team-b/" + UUID + "_photo.png",
                 "knowledges/pdf/team-a/file.pdf",
                 "knowledge/team-a/" + "a".repeat(64) + ".png",
-                "email/attachments/v2/team-a/" + UUID + "_a.pdf",
+                "email/attachments/v2/team-b/" + UUID + "_a.pdf",
+                "email/raw/v2/team-a/" + UUID + "_mail.eml",
                 "public/avatars/team-a/" + UUID + "_a.png",
                 "telegram/team-a/../team-b/msg/" + UUID,
                 "chat/attachments/legacy.png"}) {

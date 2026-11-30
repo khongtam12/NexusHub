@@ -306,6 +306,9 @@ services:
       MAIL_USERNAME: ${MAIL_USERNAME}
       MAIL_PASSWORD: ${MAIL_PASSWORD}
       STORAGE_SERVICE_BASE_URL: http://storage-service:8088
+      # File dinh kem email luu vao bucket private (email/.../v2/{tenant}) khi bat co nay.
+      STORAGE_INTERNAL_TOKEN: ${STORAGE_INTERNAL_TOKEN:-}
+      CHAT_PRIVATE_ATTACHMENTS_ENABLED: ${CHAT_PRIVATE_ATTACHMENTS_ENABLED:-false}
       WEB_BASE_URL: ${WEB_BASE_URL}
       # De trong la binh thuong; chi can khi dung ket noi mailbox bang OAuth.
       GMAIL_CLIENT_ID: ${GMAIL_CLIENT_ID:-}
@@ -345,6 +348,8 @@ services:
       NOTIFICATION_SERVICE_BASE_URL: http://notification-service:8085
       MESSAGE_SERVICE_BASE_URL: http://message-service:8087
       WEB_BASE_URL: ${WEB_BASE_URL}
+      # Bat thi email reply/template chi nhan file trong vung email/.../v2 cua workspace.
+      CHAT_PRIVATE_ATTACHMENTS_ENABLED: ${CHAT_PRIVATE_ATTACHMENTS_ENABLED:-false}
       SPRING_DATA_REDIS_HOST: redis
       SPRING_DATA_REDIS_PORT: 6379
       RABBITMQ_HOST: rabbitmq

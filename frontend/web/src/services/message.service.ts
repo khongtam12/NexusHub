@@ -22,9 +22,11 @@ export interface Attachment {
   facebook_payload?: Record<string, unknown>;
 }
 
+/** Keys that live only in the private bucket: chat v2 and email v2 (inbound, reply and template files). */
+const PRIVATE_KEY = /^(?:chat\/attachments|email\/(?:attachments|outbound|templates))\/v2\//;
+
 export const isPrivateChatAttachment = (attachment: Attachment) =>
-  attachment.storage_key?.startsWith("chat/attachments/v2/") ||
-  attachment.id?.startsWith("chat/attachments/v2/");
+  PRIVATE_KEY.test(attachment.storage_key ?? "") || PRIVATE_KEY.test(attachment.id ?? "");
 
 export interface PrivateChatAttachmentLink {
   /** Empty for inbound channel media saved before v2; match those by `index`. */

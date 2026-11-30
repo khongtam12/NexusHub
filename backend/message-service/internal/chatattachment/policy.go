@@ -104,12 +104,16 @@ func validFile(file File) bool {
 // Key classes accepted for read signing (plan decision D6).
 //   - v2: chat/attachments/v2/{tenant}/{name}, always tied to the message's tenant.
 //   - legacy channel and widget keys carry the tenant in their path, so storage-service can bind them.
+//   - email v2: email/{attachments|outbound|templates}/v2/{tenant}/{uuid}_{name}, written by
+//     notification-service (inbound) or uploaded from the dashboard (replies, templates). Raw emails
+//     (email/raw/v2/...) are never signed.
 //   - legacy agent keys, chat/attachments/{uuid}_{name}, carry no tenant. A browser could have saved one
 //     that belongs to another workspace, so they are signed only after the Phase 9 migration has
 //     reconciled the attachment and set LegacyVerified.
 var (
 	legacyChannelKey    = regexp.MustCompile(`^widget/([A-Za-z0-9_-]{1,64})/[^/]+/[^/]+$|^(?:facebook|instagram|telegram|zalo_bot)/([A-Za-z0-9_-]{1,64})/[^/]+/[^/]+/[^/]+$`)
 	legacyTenantlessKey = regexp.MustCompile(`^chat/attachments/[0-9a-f-]{36}_[A-Za-z0-9_.-]{1,100}$`)
+	emailKey            = regexp.MustCompile(`^email/(?:attachments|outbound|templates)/v2/([A-Za-z0-9_-]{1,64})/[0-9a-f-]{36}_[A-Za-z0-9_.-]{1,100}$`)
 )
 
 // ReadableKey reports whether the attachment's stored key may be signed for the tenant, and whether
@@ -121,6 +125,10 @@ func ReadableKey(tenant string, att domain.Attachment) (legacy bool, ok bool) {
 	}
 	if strings.HasPrefix(key, Prefix) {
 		return false, scopedKey(Scope{Tenant: tenant}, key)
+	}
+	if strings.HasPrefix(key, "email/") {
+		m := emailKey.FindStringSubmatch(key)
+		return false, m != nil && m[1] == tenant
 	}
 	if m := legacyChannelKey.FindStringSubmatch(key); m != nil {
 		owner := m[1]

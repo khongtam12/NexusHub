@@ -33,19 +33,33 @@ export class StorageService {
       { file_name: file.name, mime_type: mime, size_bytes: file.size },
     );
     const { key, uploadUrl, requiredHeaders, upload_token } = response.data.data;
-    const headers = new Headers();
-    for (const [name, values] of Object.entries(requiredHeaders)) {
-      for (const value of values) headers.append(name, value);
-    }
-    // Keep the signed conditional PUT header, and use a separate request with no session credentials.
-    // Must equal the type the URL was signed with, which may differ from what the browser reported.
-    headers.set("Content-Type", mime);
-    const uploaded = await fetch(uploadUrl, {
-      method: "PUT", headers, body: file, credentials: "omit", redirect: "error",
-    });
-    if (!uploaded.ok) throw new Error("Private file upload failed.");
+    await putSignedFile(uploadUrl, requiredHeaders, mime, file);
     return { key, token: upload_token };
   }
+
+  /**
+   * Uploads a file an agent attaches to an email reply (`reply`) or an email template (`template`) to the
+   * private bucket. Only the key is kept; the file is read back through a short-lived signed link.
+   */
+  async uploadPrivateEmailFile(file: File, purpose: "reply" | "template"): Promise<{ key: string; mimeType: string }> {
+    const mime = chatUploadMime(file);
+    if (!mime) throw new Error(`"${file.name}" is not a supported file type.`);
+    const response = await apiClient.post<PrivateUploadGrant>("/storage/email-uploads", {
+      purpose, fileName: file.name, contentType: mime, size: file.size,
+    });
+    const { key, uploadUrl, requiredHeaders } = response.data;
+    await putSignedFile(uploadUrl, requiredHeaders, mime, file);
+    return { key, mimeType: mime };
+  }
+
+  /** Short-lived links for the workspace's private email template files, by key. */
+  async getEmailTemplateFileLinks(keys: string[]): Promise<Record<string, { url: string; expiresAt: string }>> {
+    const response = await apiClient.post<Record<string, { url: string; expiresAt: string }>>(
+      "/storage/email-templates/read-urls", { keys },
+    );
+    return response.data ?? {};
+  }
+
   async uploadViaPresignedUrl(
     file: File,
     folder = "chat/attachments",
@@ -83,6 +97,27 @@ export class StorageService {
       fileName: file.name,
     };
   }
+}
+
+type PrivateUploadGrant = {
+  key: string;
+  uploadUrl: string;
+  requiredHeaders: Record<string, string[]>;
+};
+
+/** PUTs a file to a presigned URL with its signed headers and no session credentials. */
+async function putSignedFile(uploadUrl: string, requiredHeaders: Record<string, string[]>, mime: string, file: File) {
+  const headers = new Headers();
+  for (const [name, values] of Object.entries(requiredHeaders)) {
+    for (const value of values) headers.append(name, value);
+  }
+  // Keep the signed conditional PUT header. The type must equal the one the URL was signed with, which may
+  // differ from what the browser reported.
+  headers.set("Content-Type", mime);
+  const uploaded = await fetch(uploadUrl, {
+    method: "PUT", headers, body: file, credentials: "omit", redirect: "error",
+  });
+  if (!uploaded.ok) throw new Error("Private file upload failed.");
 }
 
 export const storageService = new StorageService();

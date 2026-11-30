@@ -1,5 +1,6 @@
 package iuh.fit.storageservice.controller;
 
+import iuh.fit.storageservice.service.ClientUploadKey;
 import iuh.fit.storageservice.service.S3Service;
 import iuh.fit.storageservice.service.S3Service.KnowledgePdfRead;
 import iuh.fit.storageservice.service.S3Service.PrivateChatRead;
@@ -121,9 +122,14 @@ public class StorageController {
     }
 
     private boolean validSigningToken(String suppliedToken) {
-        return !"desk-internal-storage-token".equals(internalToken)
-                && !"replace-with-a-long-random-service-token".equals(internalToken)
-                && validInternalToken(suppliedToken);
+        return signingConfigured() && validInternalToken(suppliedToken);
+    }
+
+    /** Private-bucket features stay off until a real internal token is configured. */
+    private boolean signingConfigured() {
+        return internalToken != null && !internalToken.isBlank()
+                && !"desk-internal-storage-token".equals(internalToken)
+                && !"replace-with-a-long-random-service-token".equals(internalToken);
     }
 
     @PostMapping("/internal/chat-attachments/upload-url")
@@ -181,6 +187,76 @@ public class StorageController {
         } catch (S3Exception e) {
             return ResponseEntity.status(e.statusCode() == 404 ? 404 : 502).build();
         } catch (java.io.IOException e) {
+            return ResponseEntity.status(502).build();
+        }
+    }
+
+    /** {@code purpose} is {@code reply} (an agent's email attachment) or {@code template}. */
+    public record EmailUploadRequest(String purpose, String fileName, String contentType, Long size) {
+    }
+
+    public record EmailTemplateReadRequest(java.util.List<String> keys) {
+    }
+
+    /**
+     * Upload grant for files a dashboard user attaches to an email reply or template. The workspace comes from
+     * {@code X-Tenant-Id}, which the API gateway has checked against the user's memberships.
+     */
+    @PostMapping("/email-uploads")
+    public ResponseEntity<PrivateChatUpload> createEmailUpload(
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId,
+            @RequestBody EmailUploadRequest request) {
+        var area = "reply".equals(request.purpose()) ? ClientUploadKey.EmailArea.OUTBOUND
+                : "template".equals(request.purpose()) ? ClientUploadKey.EmailArea.TEMPLATES : null;
+        if (area == null || tenantId == null || tenantId.isBlank() || !signingConfigured()) {
+            return ResponseEntity.badRequest().build();
+        }
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(s3Service.createPrivateEmailUpload(tenantId, area, request.fileName(),
+                            request.contentType(), request.size()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+    /** Short-lived links for the workspace's email template files (preview in the template editor). */
+    @PostMapping("/email-templates/read-urls")
+    public ResponseEntity<Map<String, PrivateChatRead>> createEmailTemplateReads(
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId,
+            @RequestBody EmailTemplateReadRequest request) {
+        if (tenantId == null || tenantId.isBlank() || !signingConfigured()) {
+            return ResponseEntity.badRequest().build();
+        }
+        try {
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                    .body(s3Service.createEmailTemplateReads(tenantId, request.keys()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+    }
+
+    /** Server-side write of an inbound email attachment ({@code area=attachment}) or raw email ({@code raw}). */
+    @PostMapping(value = "/internal/email-files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<S3Service.StoredEmailFile> storeEmailFile(
+            @RequestHeader(value = "X-Internal-Service-Token", required = false) String suppliedToken,
+            @RequestParam String tenantId,
+            @RequestParam String area,
+            @RequestParam("file") MultipartFile file) {
+        if (!validSigningToken(suppliedToken)) {
+            return ResponseEntity.status(401).build();
+        }
+        var emailArea = "attachment".equals(area) ? ClientUploadKey.EmailArea.ATTACHMENTS
+                : "raw".equals(area) ? ClientUploadKey.EmailArea.RAW : null;
+        if (emailArea == null) {
+            return ResponseEntity.badRequest().build();
+        }
+        try {
+            return ResponseEntity.ok(s3Service.storePrivateEmailFile(tenantId, emailArea,
+                    file.getOriginalFilename(), file.getContentType(), file.getBytes()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        } catch (S3Exception | java.io.IOException e) {
             return ResponseEntity.status(502).build();
         }
     }

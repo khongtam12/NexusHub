@@ -114,7 +114,20 @@ private  String bucketName ;
     public PrivateChatUpload createPrivateChatUpload(String tenantId, String fileName, String requestedType,
                                                      Long size) {
         String contentType = ChatAttachmentPolicy.requireUpload(requestedType, size);
-        String key = ClientUploadKey.privateChat(tenantId, fileName);
+        return presignPrivateUpload(ClientUploadKey.privateChat(tenantId, fileName), contentType);
+    }
+
+    /** Browser upload of an email reply attachment or an email template file (same allowlist as chat). */
+    public PrivateChatUpload createPrivateEmailUpload(String tenantId, ClientUploadKey.EmailArea area,
+                                                      String fileName, String requestedType, Long size) {
+        if (area != ClientUploadKey.EmailArea.OUTBOUND && area != ClientUploadKey.EmailArea.TEMPLATES) {
+            throw new IllegalArgumentException("Browsers may only upload reply and template files");
+        }
+        String contentType = ChatAttachmentPolicy.requireUpload(requestedType, size);
+        return presignPrivateUpload(ClientUploadKey.privateEmail(area, tenantId, fileName), contentType);
+    }
+
+    private PrivateChatUpload presignPrivateUpload(String key, String contentType) {
         var object = PutObjectRequest.builder().bucket(bucketName).key(key).contentType(contentType)
                 .overrideConfiguration(config -> config.putHeader("If-None-Match", "*")).build();
         var signed = s3Presigner.presignPutObject(PutObjectPresignRequest.builder()
@@ -161,6 +174,56 @@ private  String bucketName ;
         var signed = s3Presigner.presignGetObject(GetObjectPresignRequest.builder()
                 .signatureDuration(ttl).getObjectRequest(object.build()).build());
         return new PrivateChatRead(signed.url().toString(), signed.expiration());
+    }
+
+    /**
+     * Read links for email template files, which every member of the workspace may see. Only template keys
+     * are accepted: inbound and reply files are read through message-service, which checks the conversation.
+     */
+    public Map<String, PrivateChatRead> createEmailTemplateReads(String tenantId, List<String> keys) {
+        if (keys == null || keys.isEmpty() || keys.size() > 50) {
+            throw new IllegalArgumentException("Invalid template file request");
+        }
+        Map<String, PrivateChatRead> results = new HashMap<>();
+        for (String key : keys) {
+            if (!ClientUploadKey.isPrivateEmailKey(tenantId, key, ClientUploadKey.EmailArea.TEMPLATES)) {
+                throw new IllegalArgumentException("Invalid template file key");
+            }
+            var object = GetObjectRequest.builder().bucket(bucketName).key(key)
+                    .responseCacheControl("private, no-store").build();
+            var signed = s3Presigner.presignGetObject(GetObjectPresignRequest.builder()
+                    .signatureDuration(PRIVATE_CHAT_URL_TTL).getObjectRequest(object).build());
+            results.put(key, new PrivateChatRead(signed.url().toString(), signed.expiration()));
+        }
+        return results;
+    }
+
+    public record StoredEmailFile(String key, String contentType, long size) {}
+
+    /**
+     * Server-side write of an inbound email attachment or a raw email. Customers may send any type; reading
+     * goes through {@link ChatAttachmentPolicy#responseContentType}, which serves risky types as downloads.
+     */
+    public StoredEmailFile storePrivateEmailFile(String tenantId, ClientUploadKey.EmailArea area, String fileName,
+                                                 String requestedType, byte[] bytes) {
+        if (area != ClientUploadKey.EmailArea.ATTACHMENTS && area != ClientUploadKey.EmailArea.RAW) {
+            throw new IllegalArgumentException("Only inbound attachments and raw emails are stored by the server");
+        }
+        if (bytes == null || bytes.length == 0 || bytes.length > ChatAttachmentPolicy.MAX_DOWNLOAD_BYTES) {
+            throw new IllegalArgumentException("Email file is empty or too large");
+        }
+        String key = ClientUploadKey.privateEmail(area, tenantId, fileName);
+        String contentType = storedContentType(requestedType);
+        s3Client.putObject(PutObjectRequest.builder().bucket(bucketName).key(key).contentType(contentType)
+                        .overrideConfiguration(config -> config.putHeader("If-None-Match", "*")).build(),
+                RequestBody.fromBytes(bytes));
+        return new StoredEmailFile(key, contentType, bytes.length);
+    }
+
+    static String storedContentType(String requestedType) {
+        String type = ChatAttachmentPolicy.normalize(requestedType);
+        return type != null && type.matches("[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}")
+                ? type : "application/octet-stream";
     }
 
     public record PrivateChatObject(byte[] bytes, String contentType) {}
@@ -271,7 +334,7 @@ private  String bucketName ;
 
 
     public byte[] downloadFile(String key) {
-        if (ClientUploadKey.isPrivateChatNamespace(key)) {
+        if (ClientUploadKey.isPrivateChatNamespace(key) || ClientUploadKey.isPrivateEmailNamespace(key)) {
             throw new IllegalArgumentException("Reserved attachment key");
         }
         if (key == null || key.isBlank()) {

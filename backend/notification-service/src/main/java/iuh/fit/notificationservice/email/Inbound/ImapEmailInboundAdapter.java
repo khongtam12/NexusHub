@@ -142,9 +142,8 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort, MailboxInboun
                             msg.getSubject(), e.getMessage(), e);
 
                     try {
-                        RawEmailArchive rawEmail = archiveRawEmail(msg);
-                        log.warn("[IMAP] Archived failed raw email: storageKey={}, url={}",
-                                rawEmail.storageKey(), rawEmail.url());
+                        String rawEmailKey = archiveRawEmail(msg, connection.getTenantId());
+                        log.warn("[IMAP] Archived failed raw email: storageKey={}", rawEmailKey);
                     } catch (Exception archiveError) {
                         log.error("[IMAP] Failed to archive raw failed email: {}", archiveError.getMessage(), archiveError);
                     }
@@ -190,7 +189,7 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort, MailboxInboun
         String inReplyTo = inReplyToHeader != null && inReplyToHeader.length > 0 ? inReplyToHeader[0].trim() : null;
 
         String[] bodies = extractBodies(message.getContent(), message.getContentType());
-        List<EmailAttachmentDto> attachments = attachmentProcessor.extractAndUpload(message);
+        List<EmailAttachmentDto> attachments = attachmentProcessor.extractAndUpload(message, connection.getTenantId());
         String[] referencesHeader = message.getHeader("References");
         String references = referencesHeader != null && referencesHeader.length > 0
                 ? referencesHeader[0].trim()
@@ -216,9 +215,7 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort, MailboxInboun
                 .build();
     }
 
-    private record RawEmailArchive(String storageKey, String url) {}
-
-    private RawEmailArchive archiveRawEmail(Message message) throws Exception {
+    private String archiveRawEmail(Message message, String tenantId) throws Exception {
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         message.writeTo(bos);
 
@@ -226,10 +223,8 @@ public class ImapEmailInboundAdapter implements IEmailInboundPort, MailboxInboun
         String messageId = messageIdHeader != null && messageIdHeader.length > 0 ? messageIdHeader[0].trim() : "unknown";
         String safeFileName = messageId.replaceAll("[^a-zA-Z0-9._-]", "_") + ".eml";
 
-        StorageUploadResult uploaded =
-                storageUploadService.upload(bos.toByteArray(), safeFileName, "message/rfc822", "email-raw");
-
-        return new RawEmailArchive(uploaded.getId(), uploaded.getUrl());
+        StorageUploadResult uploaded = storageUploadService.archiveRawEmail(tenantId, bos.toByteArray(), safeFileName);
+        return uploaded.getId();
     }
 
     private String[] extractBodies(Object content, String contentType) throws Exception {

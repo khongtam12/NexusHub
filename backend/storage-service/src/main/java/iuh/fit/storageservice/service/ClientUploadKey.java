@@ -13,6 +13,33 @@ public final class ClientUploadKey {
     private static final Pattern PRIVATE_CHAT_KEY = Pattern.compile(
             CHAT_PREFIX + "/" + TENANT_PATTERN + "/[0-9a-f-]{36}_[A-Za-z0-9_.-]{1,100}");
 
+    /**
+     * Private email files, each area with its own writer:
+     * <ul>
+     *   <li>{@code attachments}: inbound email attachments, written by notification-service</li>
+     *   <li>{@code outbound}: files an agent attaches to an email reply, uploaded by the browser</li>
+     *   <li>{@code templates}: files and inline images of email templates, uploaded by the browser</li>
+     *   <li>{@code raw}: raw {@code .eml} copies of emails that failed to process; never signed for reading</li>
+     * </ul>
+     */
+    public enum EmailArea {
+        ATTACHMENTS("attachments"), OUTBOUND("outbound"), TEMPLATES("templates"), RAW("raw");
+
+        private final String segment;
+
+        EmailArea(String segment) {
+            this.segment = segment;
+        }
+
+        public String prefix(String tenantId) {
+            return "email/" + segment + "/v2/" + tenantId + "/";
+        }
+    }
+
+    private static final Pattern PRIVATE_EMAIL_NAMESPACE =
+            Pattern.compile("email/(attachments|outbound|templates|raw)/v2(/.*)?");
+    private static final Pattern PRIVATE_EMAIL_NAME = Pattern.compile("[0-9a-f-]{36}_[A-Za-z0-9_.-]{1,100}");
+
     private ClientUploadKey() {
     }
 
@@ -31,7 +58,7 @@ public final class ClientUploadKey {
             return build("knowledges/pdf/" + tenantId, fileName);
         }
         if (folder != null && (folder.equals("knowledges/pdf") || folder.startsWith("knowledges/pdf/")
-                || isPrivateChatNamespace(folder))) {
+                || isPrivateChatNamespace(folder) || isPrivateEmailNamespace(folder))) {
             throw new IllegalArgumentException("Reserved upload folder");
         }
         return build(folder, fileName);
@@ -45,6 +72,31 @@ public final class ClientUploadKey {
             throw new IllegalArgumentException("Missing chat attachment file name");
         }
         return build(CHAT_PREFIX + "/" + tenantId, fileName);
+    }
+
+    public static String privateEmail(EmailArea area, String tenantId, String fileName) {
+        if (area == null || tenantId == null || !tenantId.matches(TENANT_PATTERN)) {
+            throw new IllegalArgumentException("Invalid email file workspace");
+        }
+        return area.prefix(tenantId) + UUID.randomUUID() + "_" + cleanFileName(fileName);
+    }
+
+    public static boolean isPrivateEmailNamespace(String key) {
+        return key != null && PRIVATE_EMAIL_NAMESPACE.matcher(key).matches();
+    }
+
+    /** True when {@code key} is a file of {@code tenantId} in one of the given email areas. */
+    public static boolean isPrivateEmailKey(String tenantId, String key, EmailArea... areas) {
+        if (tenantId == null || !tenantId.matches(TENANT_PATTERN) || key == null) {
+            return false;
+        }
+        for (EmailArea area : areas) {
+            String name = key.startsWith(area.prefix(tenantId)) ? key.substring(area.prefix(tenantId).length()) : null;
+            if (name != null && PRIVATE_EMAIL_NAME.matcher(name).matches()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static boolean isPrivateChatNamespace(String key) {
@@ -88,8 +140,17 @@ public final class ClientUploadKey {
                 || LEGACY_TENANTLESS_CHAT_KEY.matcher(key).matches();
     }
 
-    /** v2 keys must belong to the tenant; legacy keys are accepted only when the caller asks for them. */
+    /**
+     * Conversation files: chat v2 keys and email v2 keys (except raw emails) must belong to the tenant;
+     * legacy chat keys are accepted only when the caller asks for them.
+     */
     public static void requireReadableChatKey(String tenantId, String key, boolean allowLegacy) {
+        if (isPrivateEmailNamespace(key)) {
+            if (!isPrivateEmailKey(tenantId, key, EmailArea.ATTACHMENTS, EmailArea.OUTBOUND, EmailArea.TEMPLATES)) {
+                throw new IllegalArgumentException("Invalid workspace email file key");
+            }
+            return;
+        }
         if (isPrivateChatNamespace(key)) {
             requirePrivateChatKey(tenantId, key);
             return;
