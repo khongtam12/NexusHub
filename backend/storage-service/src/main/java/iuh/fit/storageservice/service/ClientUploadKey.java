@@ -40,7 +40,33 @@ public final class ClientUploadKey {
             Pattern.compile("email/(attachments|outbound|templates|raw)/v2(/.*)?");
     private static final Pattern PRIVATE_EMAIL_NAME = Pattern.compile("[0-9a-f-]{36}_[A-Za-z0-9_.-]{1,100}");
 
+    /** Images that must load without a session: avatars (per user), brand and widget logos (per workspace). */
+    public enum PublicAssetKind {
+        AVATAR("avatars"), BRAND("brand"), WIDGET("widget");
+
+        private final String segment;
+
+        PublicAssetKind(String segment) {
+            this.segment = segment;
+        }
+    }
+
+    private static final Pattern PUBLIC_ASSET_KEY = Pattern.compile(
+            "public/(avatars|brand|widget)/" + TENANT_PATTERN + "/[0-9a-f-]{36}_[A-Za-z0-9_.-]{1,100}");
+
     private ClientUploadKey() {
+    }
+
+    /** {@code owner} is the user for avatars and the workspace for brand and widget logos. */
+    public static String publicAsset(PublicAssetKind kind, String owner, String fileName) {
+        if (kind == null || owner == null || !owner.matches(TENANT_PATTERN)) {
+            throw new IllegalArgumentException("Invalid public asset owner");
+        }
+        return "public/" + kind.segment + "/" + owner + "/" + UUID.randomUUID() + "_" + cleanFileName(fileName);
+    }
+
+    public static boolean isPublicAssetKey(String key) {
+        return key != null && PUBLIC_ASSET_KEY.matcher(key).matches();
     }
 
     public static String build(String folder, String fileName) {
@@ -58,7 +84,8 @@ public final class ClientUploadKey {
             return build("knowledges/pdf/" + tenantId, fileName);
         }
         if (folder != null && (folder.equals("knowledges/pdf") || folder.startsWith("knowledges/pdf/")
-                || isPrivateChatNamespace(folder) || isPrivateEmailNamespace(folder))) {
+                || isPrivateChatNamespace(folder) || isPrivateEmailNamespace(folder)
+                || folder.equals("public") || folder.startsWith("public/"))) {
             throw new IllegalArgumentException("Reserved upload folder");
         }
         return build(folder, fileName);

@@ -117,11 +117,11 @@ export function WidgetModalForm({
       let finalLogoUrl = logoUrl;
 
       if (logoFile) {
-        const res = await storageService.uploadViaPresignedUrl(logoFile);
-        if (!res?.url) {
+        const url = await storageService.uploadImageAsset(logoFile, "widget");
+        if (!url) {
           throw new Error("Tải logo lên thất bại, vui lòng thử lại!");
         }
-        finalLogoUrl = res.url;
+        finalLogoUrl = url;
       }
 
       await onSaveSuccess({
@@ -257,7 +257,7 @@ export function WidgetModalForm({
                 </span>
                 <input
                   type="file"
-                  accept="image/*"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
                   disabled={isSaving}
                   onChange={handleLogoFileSelect}
                   className="hidden"

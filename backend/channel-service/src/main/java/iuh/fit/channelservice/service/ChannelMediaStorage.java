@@ -185,6 +185,28 @@ public class ChannelMediaStorage {
         return fetchByKey(tenantId, key, !privateKey);
     }
 
+    private static final java.util.regex.Pattern PUBLIC_ASSET_PATH = java.util.regex.Pattern.compile(
+            "/public/assets/(public/(?:avatars|brand|widget)/[A-Za-z0-9_-]{1,64}/[0-9a-f-]{36}_[A-Za-z0-9_.-]{1,100})$");
+
+    /**
+     * An avatar or logo. URLs of the storage-service redirect endpoint ({@code .../public/assets/public/...})
+     * point at our own gateway, which the download host allowlist rightly refuses, so they are read by key
+     * through storage-service. Any other URL goes through the normal allowlisted download.
+     */
+    public MediaContent fetchImageAsset(String tenantId, String url) {
+        String path;
+        try {
+            path = url == null ? null : java.net.URI.create(url.trim()).getPath();
+        } catch (IllegalArgumentException e) {
+            path = null;
+        }
+        var match = path == null ? null : PUBLIC_ASSET_PATH.matcher(path);
+        if (match != null && match.find()) {
+            return fetchByKey(tenantId, match.group(1), false);
+        }
+        return fetchForUpload(url);
+    }
+
     public MediaContent fetchByKey(String tenantId, String key, boolean legacy) {
         if (internalToken == null || internalToken.isBlank() || DEFAULT_TOKENS.contains(internalToken)) {
             throw new MediaTransferException("Private chat storage token is not configured", 503);

@@ -414,6 +414,10 @@ services:
       AWS_REGION: ${AWS_REGION}
       AWS_BUCKET: ${AWS_BUCKET}
       STORAGE_INTERNAL_TOKEN: ${STORAGE_INTERNAL_TOKEN}
+      # Avatar/logo: de trong thi URL luu trong DB tro toi {WIDGET_API_BASE_URL}/public/assets/{key}
+      # (302 sang link co chu ky); dat URL bucket khi bucket da public prefix public/*.
+      PUBLIC_ASSET_BASE_URL: ${PUBLIC_ASSET_BASE_URL:-}
+      WIDGET_API_BASE_URL: ${WIDGET_API_BASE_URL:-}
     networks:
       - nexushub-net
 

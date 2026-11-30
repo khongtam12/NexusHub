@@ -199,4 +199,21 @@ class ChannelMediaStoragePrivateTest {
         assertThatThrownBy(() -> storage(null, false).fetchByKey("tenant-a", V2_KEY, false))
                 .isInstanceOf(MediaTransferException.class);
     }
+
+    @Test
+    void logosBehindTheRedirectEndpointAreReadByKeyOthersByAllowlistedDownload() {
+        String key = "public/brand/tenant-a/123e4567-e89b-12d3-a456-426614174000_logo.png";
+        when(storageClient.getPrivateChatObject(TOKEN, "tenant-a", key, false))
+                .thenReturn(ResponseEntity.ok().contentType(MediaType.IMAGE_PNG).body(new byte[] {9}));
+
+        var logo = storage(TOKEN, true).fetchImageAsset("tenant-a", "http://localhost:8080/api/v1/public/assets/" + key);
+
+        assertThat(logo.bytes()).containsExactly(9);
+        // Anything else must pass the download host allowlist, which refuses our own gateway.
+        assertThatThrownBy(() -> storage(TOKEN, true).fetchImageAsset("tenant-a",
+                "http://localhost:8080/api/v1/public/assets/chat/attachments/v2/tenant-a/x_a.png"))
+                .isInstanceOf(MediaTransferException.class);
+        verify(storageClient, never()).getPrivateChatObject(anyString(), anyString(),
+                eq("chat/attachments/v2/tenant-a/x_a.png"), anyBoolean());
+    }
 }

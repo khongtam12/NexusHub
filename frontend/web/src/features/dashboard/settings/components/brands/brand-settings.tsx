@@ -52,12 +52,12 @@ function BrandModal({
   const handleSubmit = async ({ name }: BrandFormValues) => {
     try {
       setIsSubmitting(true);
-      const uploaded = logoFile
-        ? await storageService.uploadViaPresignedUrl(logoFile)
+      const uploadedUrl = logoFile
+        ? await storageService.uploadImageAsset(logoFile, "brand")
         : null;
       const payload = {
         name: name.trim(),
-        logoUrl: uploaded?.url || logoUrl || null,
+        logoUrl: uploadedUrl || logoUrl || null,
       };
       if (brand) {
         await brandService.updateBrand(brand.id, payload);
@@ -127,7 +127,7 @@ function BrandModal({
           <div className="space-y-3">
             <input
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp,image/gif"
               className="block w-full text-xs text-slate-400 file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-200 hover:file:bg-white/15"
               onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
             />

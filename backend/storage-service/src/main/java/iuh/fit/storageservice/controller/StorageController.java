@@ -24,11 +24,20 @@ import software.amazon.awssdk.services.s3.model.S3Exception;
 public class StorageController {
     private final S3Service s3Service;
     private final String internalToken;
+    private final PublicAssetUrls publicAssetUrls;
 
     public StorageController(S3Service s3Service,
             @Value("${storage.internal-token:}") String internalToken) {
+        this(s3Service, internalToken, new PublicAssetUrls("", ""));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public StorageController(S3Service s3Service,
+            @Value("${storage.internal-token:}") String internalToken,
+            PublicAssetUrls publicAssetUrls) {
         this.s3Service = s3Service;
         this.internalToken = internalToken;
+        this.publicAssetUrls = publicAssetUrls;
     }
 
     @GetMapping("/presigned-url")
@@ -258,6 +267,45 @@ public class StorageController {
             return ResponseEntity.badRequest().build();
         } catch (S3Exception | java.io.IOException e) {
             return ResponseEntity.status(502).build();
+        }
+    }
+
+    /** {@code kind} is {@code avatar}, {@code brand} or {@code widget}. */
+    public record PublicAssetUploadRequest(String kind, String fileName, String contentType, Long size) {
+    }
+
+    /** Upload grant plus {@code url}, the permanent address to save (avatar, brand or widget logo). */
+    public record PublicAssetUpload(String key, String uploadUrl, java.time.Instant expiresAt,
+                                    Map<String, java.util.List<String>> requiredHeaders, String url) {
+    }
+
+    /**
+     * Avatars belong to the user ({@code X-User-Id}), logos to the workspace ({@code X-Tenant-Id}); both
+     * headers are set or checked by the API gateway.
+     */
+    @PostMapping("/public-assets/upload-url")
+    public ResponseEntity<PublicAssetUpload> createPublicAssetUpload(
+            @RequestHeader(value = "X-Tenant-Id", required = false) String tenantId,
+            @RequestHeader(value = "X-User-Id", required = false) String userId,
+            @RequestBody PublicAssetUploadRequest request) {
+        var kind = switch (request.kind() == null ? "" : request.kind()) {
+            case "avatar" -> ClientUploadKey.PublicAssetKind.AVATAR;
+            case "brand" -> ClientUploadKey.PublicAssetKind.BRAND;
+            case "widget" -> ClientUploadKey.PublicAssetKind.WIDGET;
+            default -> null;
+        };
+        String owner = kind == ClientUploadKey.PublicAssetKind.AVATAR ? userId : tenantId;
+        if (kind == null || owner == null || owner.isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        try {
+            var grant = s3Service.createPublicAssetUpload(kind, owner, request.fileName(), request.contentType(),
+                    request.size());
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new PublicAssetUpload(
+                    grant.key(), grant.uploadUrl(), grant.expiresAt(), grant.requiredHeaders(),
+                    publicAssetUrls.urlFor(grant.key())));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
         }
     }
 

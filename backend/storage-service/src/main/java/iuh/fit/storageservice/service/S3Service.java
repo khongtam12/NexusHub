@@ -127,6 +127,39 @@ private  String bucketName ;
         return presignPrivateUpload(ClientUploadKey.privateEmail(area, tenantId, fileName), contentType);
     }
 
+    public static final long MAX_PUBLIC_ASSET_BYTES = 5L * 1024 * 1024;
+    private static final java.util.Set<String> PUBLIC_ASSET_TYPES =
+            java.util.Set.of("image/png", "image/jpeg", "image/webp", "image/gif");
+    private static final Duration PUBLIC_ASSET_URL_TTL = Duration.ofHours(1);
+
+    /** Upload grant for an avatar or logo: raster images only (no SVG), at most 5 MiB. */
+    public PrivateChatUpload createPublicAssetUpload(ClientUploadKey.PublicAssetKind kind, String owner,
+                                                     String fileName, String requestedType, Long size) {
+        String contentType = ChatAttachmentPolicy.normalize(requestedType);
+        if (contentType == null || !PUBLIC_ASSET_TYPES.contains(contentType)) {
+            throw new IllegalArgumentException("Only PNG, JPEG, WebP and GIF images are allowed");
+        }
+        if (size == null || size < 1 || size > MAX_PUBLIC_ASSET_BYTES) {
+            throw new IllegalArgumentException("Image must be at most 5 MiB");
+        }
+        return presignPrivateUpload(ClientUploadKey.publicAsset(kind, owner, fileName), contentType);
+    }
+
+    /**
+     * Read link for a public asset key. Used by the redirect endpoint until the bucket serves {@code public/*}
+     * itself (plan decision D1). The object's type was fixed to an image when the upload was signed.
+     */
+    public PrivateChatRead createPublicAssetRead(String key) {
+        if (!ClientUploadKey.isPublicAssetKey(key)) {
+            throw new IllegalArgumentException("Invalid public asset key");
+        }
+        var object = GetObjectRequest.builder().bucket(bucketName).key(key)
+                .responseContentDisposition("inline").responseCacheControl("public, max-age=3600").build();
+        var signed = s3Presigner.presignGetObject(GetObjectPresignRequest.builder()
+                .signatureDuration(PUBLIC_ASSET_URL_TTL).getObjectRequest(object).build());
+        return new PrivateChatRead(signed.url().toString(), signed.expiration());
+    }
+
     private PrivateChatUpload presignPrivateUpload(String key, String contentType) {
         var object = PutObjectRequest.builder().bucket(bucketName).key(key).contentType(contentType)
                 .overrideConfiguration(config -> config.putHeader("If-None-Match", "*")).build();
@@ -231,7 +264,10 @@ private  String bucketName ;
     /** Downloads a chat attachment for services that must send bytes (Telegram, Zalo Bot, email). */
     public PrivateChatObject downloadPrivateChatObject(String tenantId, String key, boolean legacy)
             throws java.io.IOException {
-        ClientUploadKey.requireReadableChatKey(tenantId, key, legacy);
+        // Avatars and logos are public by design, so they need no workspace check.
+        if (!ClientUploadKey.isPublicAssetKey(key)) {
+            ClientUploadKey.requireReadableChatKey(tenantId, key, legacy);
+        }
         var request = GetObjectRequest.builder().bucket(bucketName).key(key).build();
         try (var stream = s3Client.getObject(request)) {
             Long length = stream.response().contentLength();

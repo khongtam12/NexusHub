@@ -1,5 +1,7 @@
 import { apiClient, type ApiResponse } from "./api";
-import { chatUploadMime } from "./chat-upload-policy";
+import { chatUploadMime, isChatImageMime } from "./chat-upload-policy";
+
+const MAX_PUBLIC_ASSET_BYTES = 5 * 1024 * 1024;
 
 interface ChatUploadGrant {
   key: string;
@@ -50,6 +52,34 @@ export class StorageService {
     const { key, uploadUrl, requiredHeaders } = response.data;
     await putSignedFile(uploadUrl, requiredHeaders, mime, file);
     return { key, mimeType: mime };
+  }
+
+  /**
+   * Uploads an avatar or a brand/widget logo under `public/` and returns the permanent URL to save.
+   * Raster images only (PNG, JPEG, WebP, GIF), at most 5 MiB.
+   */
+  async uploadPublicAsset(file: File, kind: "avatar" | "brand" | "widget"): Promise<string> {
+    const mime = chatUploadMime(file);
+    if (!mime || !isChatImageMime(mime)) throw new Error("Please choose a PNG, JPEG, WebP or GIF image.");
+    if (file.size > MAX_PUBLIC_ASSET_BYTES) throw new Error("Image must be 5 MB or smaller.");
+    const response = await apiClient.post<PrivateUploadGrant & { url: string }>("/storage/public-assets/upload-url", {
+      kind, fileName: file.name, contentType: mime, size: file.size,
+    });
+    const { uploadUrl, requiredHeaders, url } = response.data;
+    await putSignedFile(uploadUrl, requiredHeaders, mime, file);
+    return url;
+  }
+
+  /**
+   * Avatar/logo upload for the current mode: under `public/` when private attachments are enabled, otherwise
+   * the legacy public folder upload.
+   */
+  async uploadImageAsset(file: File, kind: "avatar" | "brand" | "widget", legacyFolder?: string): Promise<string> {
+    if (process.env.NEXT_PUBLIC_CHAT_PRIVATE_ATTACHMENTS_ENABLED === "true") {
+      return this.uploadPublicAsset(file, kind);
+    }
+    const uploaded = await this.uploadViaPresignedUrl(file, legacyFolder);
+    return uploaded.url;
   }
 
   /** Short-lived links for the workspace's private email template files, by key. */
