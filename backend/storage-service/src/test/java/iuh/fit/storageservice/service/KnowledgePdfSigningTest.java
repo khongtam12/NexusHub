@@ -12,6 +12,50 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class KnowledgePdfSigningTest {
     @Test
+    void videoUsesSizeBoundConditionalPutAndRangeCompatibleGet() {
+        try (var signer = S3Presigner.builder().region(Region.AP_SOUTHEAST_1)
+                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test")))
+                .build()) {
+            var storage = new S3Service(signer, null);
+            ReflectionTestUtils.setField(storage, "bucketName", "test-private-bucket");
+            var key = "knowledge-attachments/v2/team-a/article-a/" + "c".repeat(64);
+            var upload = storage.createKnowledgeVideoUpload("team-a", "article-a", key, 100);
+            assertThat(upload.uploadUrl()).contains("X-Amz-Expires=900",
+                    "X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost%3Bif-none-match");
+            assertThat(upload.requiredHeaders()).doesNotContainKey("content-length");
+            assertThat(storage.createKnowledgeVideoRead("team-a", "article-a", key).url())
+                    .contains("X-Amz-SignedHeaders=host", "response-content-type=video%2Fmp4",
+                            "response-content-disposition=inline");
+            assertThatThrownBy(() -> storage.createKnowledgeVideoRead("team-a", "wrong-article", key))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> storage.createKnowledgeVideoUpload("team-a", "article-a", key, 201L * 1024 * 1024))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
+    void articleAttachmentsRequireScopedSigningAndAlwaysDownload() {
+        try (var signer = S3Presigner.builder().region(Region.AP_SOUTHEAST_1)
+                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test")))
+                .build()) {
+            var storage = new S3Service(signer, null);
+            ReflectionTestUtils.setField(storage, "bucketName", "test-private-bucket");
+            var key = "knowledge-attachments/v2/team-a/article-a/" + "b".repeat(64);
+            assertThat(storage.createKnowledgeAttachmentRead("team-a", "article-a", key, "report.xlsx").url())
+                    .contains("/" + key, "X-Amz-Expires=300", "response-content-type=application%2Foctet-stream",
+                            "response-content-disposition=attachment", "response-cache-control=private%2C%20no-store");
+            assertThatThrownBy(() -> storage.createKnowledgeAttachmentRead("team-b", "article-a", key, "report.xlsx"))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> storage.createKnowledgeAttachmentRead("team-a", "article-b", key, "report.xlsx"))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> storage.generatePresignedUrl(key, "application/octet-stream"))
+                    .isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> storage.downloadFile(key)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> storage.deleteFile(key)).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Test
     void signsOnlyRasterImagesInTheRequestedTenantNamespace() {
         try (var signer = S3Presigner.builder().region(Region.AP_SOUTHEAST_1)
                 .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create("test", "test")))

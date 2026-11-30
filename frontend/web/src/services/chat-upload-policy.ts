@@ -73,6 +73,24 @@ const extensionOf = (name: string) => {
 };
 
 const allowedExtensions = (mime: string) => IMAGE_TYPES[mime] ?? FILE_TYPES[mime];
+const ZALO_UNSUPPORTED_EXTENSIONS = new Set(["ogg", "oga", "opus", "webm", "weba"]);
+
+function supportsChannelAttachment(channel: string | undefined, mime: string, extension: string) {
+  switch (channel?.toUpperCase()) {
+    case "INSTAGRAM":
+      return isChatImageMime(mime) || mime.startsWith("audio/") || mime.startsWith("video/") || mime === "application/pdf";
+    case "ZALO_BOT":
+      return !ZALO_UNSUPPORTED_EXTENSIONS.has(extension);
+    default:
+      return true;
+  }
+}
+
+export function chatAttachmentAccept(channel?: string) {
+  return Object.entries(TYPE_BY_EXTENSION)
+    .filter(([extension, mime]) => supportsChannelAttachment(channel, mime, extension))
+    .map(([extension]) => `.${extension}`).join(",");
+}
 
 /**
  * The MIME type to declare for an upload, or null when the file cannot be sent. The browser's own type is
@@ -89,12 +107,16 @@ export function chatUploadMime(file: File): string | null {
 export const isChatImageMime = (mime: string) => mime in IMAGE_TYPES;
 
 /** A message for the agent when the selection cannot be sent, or null when every file is acceptable. */
-export function chatUploadProblem(files: File[]): string | null {
+export function chatUploadProblem(files: File[], channel?: string): string | null {
   if (files.length > MAX_CHAT_FILES) return `You can send up to ${MAX_CHAT_FILES} files in one message.`;
   for (const file of files) {
     const mime = chatUploadMime(file);
     if (!mime) {
       return `"${file.name}" is not a supported file type. Images, PDF, Office, text, archives, audio and video files are supported.`;
+    }
+    if (!supportsChannelAttachment(channel, mime, extensionOf(file.name))) {
+      const name = channel?.toUpperCase() === "INSTAGRAM" ? "Instagram" : "Zalo";
+      return `${name} does not support sending "${file.name}". Choose a different file type.`;
     }
     const limit = isChatImageMime(mime) ? MAX_CHAT_IMAGE_BYTES : MAX_CHAT_FILE_BYTES;
     if (file.size < 1 || file.size > limit) {

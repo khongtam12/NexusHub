@@ -2,6 +2,9 @@ package iuh.fit.knowledgeservice.service.media;
 
 import iuh.fit.knowledgeservice.client.StorageServiceClient;
 import iuh.fit.knowledgeservice.dto.response.PresignedUrlResponse;
+import iuh.fit.knowledgeservice.model.ContentMedia;
+import iuh.fit.knowledgeservice.model.ContentStatus;
+import iuh.fit.knowledgeservice.model.KnowledgeContent;
 import iuh.fit.knowledgeservice.model.MediaAsset;
 import iuh.fit.knowledgeservice.repository.ContentMediaRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
@@ -13,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.security.MessageDigest;
@@ -64,11 +68,47 @@ class MediaMirrorServiceTest {
         limits = new MediaLimits(5L * 1024 * 1024, 30, 100,
                 List.of("image/png", "image/jpeg", "image/gif", "image/webp"));
         service = new MediaMirrorService(assetRepository, contentMediaRepository, contentRepository,
-                versionRepository, versionMediaService, limits, fetcher, uploader, storageServiceClient);
+                versionRepository, versionMediaService, limits, fetcher, uploader, storageServiceClient,
+                org.mockito.Mockito.mock(KnowledgeArticleAttachments.class));
     }
 
     private static String sha256Hex(byte[] bytes) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+    }
+
+    @Test
+    void editorUploadLinksTenantAssetWithoutChangingPublishedSnapshot() throws Exception {
+        var content = KnowledgeContent.builder().id("article").tenantId(TENANT).status(ContentStatus.PUBLISHED).build();
+        byte[] png = HexFormat.of().parseHex("89504e470d0a1a0a");
+        String assetId = "4714cf3e-35ff-4a3b-a868-379d9b306129";
+        var asset = MediaAsset.builder().id(assetId).tenantId(TENANT).build();
+        when(contentRepository.findByIdAndTenantId("article", TENANT)).thenReturn(Optional.of(content));
+        when(assetRepository.findByTenantIdAndSha256(TENANT, sha256Hex(png))).thenReturn(Optional.empty());
+        when(assetRepository.save(any())).thenReturn(asset);
+        when(assetRepository.getReferenceById(assetId)).thenReturn(asset);
+        when(storageServiceClient.getPresignedUrl(anyString(), eq("image/png")))
+                .thenReturn(PresignedUrlResponse.builder().uploadUrl("https://s3/upload").build());
+
+        assertEquals("/api/v1/knowledge/media/" + assetId, service.uploadArticleImage(TENANT, "article",
+                new MockMultipartFile("file", "diagram.png", "application/octet-stream", png)));
+        verify(uploader).putBytes("https://s3/upload", png, "image/png");
+        var link = org.mockito.ArgumentCaptor.forClass(ContentMedia.class);
+        verify(contentMediaRepository).save(link.capture());
+        assertEquals(asset, link.getValue().getAsset());
+        assertEquals(content, link.getValue().getContent());
+        verifyNoInteractions(versionRepository, versionMediaService);
+    }
+
+    @Test
+    void editorUploadRejectsWrongTenantAndDisguisedSvg() {
+        var file = new MockMultipartFile("file", "attack.png", "image/png", "<svg/>".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals(404, assertThrows(ResponseStatusException.class,
+                () -> service.uploadArticleImage("other-tenant", "article", file)).getStatusCode().value());
+        when(contentRepository.findByIdAndTenantId("article", TENANT))
+                .thenReturn(Optional.of(KnowledgeContent.builder().status(ContentStatus.DRAFT).build()));
+        assertEquals(415, assertThrows(ResponseStatusException.class,
+                () -> service.uploadArticleImage(TENANT, "article", file)).getStatusCode().value());
+        verifyNoInteractions(assetRepository, contentMediaRepository, uploader, storageServiceClient);
     }
 
     @Test

@@ -247,6 +247,10 @@ public class ZaloBotService {
         return extension != null ? name + "." + extension : name;
     }
 
+    public static boolean supportsAttachment(String fileName, String mimeType) {
+        return FILE_EXTENSIONS.contains(extensionOf(fileNameFor(fileName, mimeType)));
+    }
+
     static String extensionOf(String fileName) {
         if (fileName == null) {
             return "";

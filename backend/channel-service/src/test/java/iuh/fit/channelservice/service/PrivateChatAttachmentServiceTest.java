@@ -49,13 +49,23 @@ class PrivateChatAttachmentServiceTest {
         rejected();
         stored("tenant-a", "attachment-1", "text/html", false);
         rejected();
+        stored("tenant-a", "attachment-1", "application/xml", false);
+        rejected();
+        stored("tenant-a", "attachment-1", "application/javascript", false);
+        rejected();
         verifyNoInteractions(storage);
     }
 
     @Test
     void acceptsDocumentsAndRejectsEventMimeThatDiffersFromStoredMessage() {
-        stored("tenant-a", "attachment-1", "application/pdf", false);
-        service.verify("tenant-a", "conv", "msg", List.of(attachment));
+        for (String mime : List.of("application/pdf",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation")) {
+            stored("tenant-a", "attachment-1", mime, false);
+            service.verify("tenant-a", "conv", "msg", List.of(attachment));
+            assertThat(PrivateChatAttachmentService.metaAttachmentType(mime)).isEqualTo("file");
+        }
 
         var spoofed = MessageAttachmentEvent.builder().id("attachment-1").storageKey(KEY).mimeType("image/png").build();
         assertThatThrownBy(() -> service.verify("tenant-a", "conv", "msg", List.of(spoofed)))

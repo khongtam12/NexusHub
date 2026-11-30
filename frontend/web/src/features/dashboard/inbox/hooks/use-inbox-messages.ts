@@ -264,7 +264,9 @@ export function useInboxMessages({
       process.env.NEXT_PUBLIC_CHAT_PRIVATE_ATTACHMENTS_ENABLED === "true" &&
       selectedConversation?.id === selectedConvId &&
       (options?.isInternal || channelType !== "EMAIL"));
-    const uploadProblem = privateUpload && filesToSend ? chatUploadProblem(filesToSend) : null;
+    const uploadProblem = filesToSend?.length
+      ? chatUploadProblem(filesToSend, options?.isInternal ? undefined : channelType)
+      : null;
     if (uploadProblem) {
       toast.error(uploadProblem);
       return false;

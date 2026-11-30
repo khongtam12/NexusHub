@@ -6,9 +6,8 @@ import type { PendingUploadRegistry } from "../lib/pending-uploads";
 
 const MAX_VIDEO_UPLOAD_BYTES = 200 * 1024 * 1024;
 
-const IMAGE_FOLDER = "knowledges/images";
-const VIDEO_FOLDER = "knowledges/videos";
-const ATTACHMENT_FOLDER = "knowledges/attachments";
+const MAX_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_ATTACHMENT_UPLOAD_BYTES = 5 * 1024 * 1024;
 
 export function createAttachmentCommand(registry: PendingUploadRegistry): ICommand {
   return {
@@ -22,8 +21,13 @@ export function createAttachmentCommand(registry: PendingUploadRegistry): IComma
       input.onchange = () => {
         const file = input.files?.[0];
         if (!file) return;
-        const token = registry.register(file, ATTACHMENT_FOLDER);
-        api.replaceSelection(`\n\n[${file.name}](${token})\n\n`);
+        if (file.size === 0 || file.size > MAX_ATTACHMENT_UPLOAD_BYTES) {
+          toast.error("Choose a non-empty attachment up to 5 MiB");
+          return;
+        }
+        const token = registry.register(file, "attachment");
+        const label = file.name.replace(/[\[\]\r\n]/g, "_");
+        api.replaceSelection(`\n\n[${label}](${token})\n\n`);
       };
       input.click();
     },
@@ -43,8 +47,13 @@ export function createImageCommand(registry: PendingUploadRegistry): ICommand {
       input.onchange = () => {
         const file = input.files?.[0];
         if (!file) return;
-        const token = registry.register(file, IMAGE_FOLDER);
-        api.replaceSelection(`\n\n![${file.name}](${token})\n\n`);
+        if (file.size > MAX_IMAGE_UPLOAD_BYTES) {
+          toast.error("Image exceeds 5 MiB limit");
+          return;
+        }
+        const token = registry.register(file, "image");
+        const label = file.name.replace(/[\[\]\r\n]/g, "_");
+        api.replaceSelection(`\n\n![${label}](${token})\n\n`);
       };
       input.click();
     },
@@ -60,15 +69,19 @@ export function createVideoUploadCommand(registry: PendingUploadRegistry): IComm
     execute: (_state, api: TextAreaTextApi) => {
       const input = document.createElement("input");
       input.type = "file";
-      input.accept = "video/*";
+      input.accept = ".mp4,video/mp4";
       input.onchange = () => {
         const file = input.files?.[0];
         if (!file) return;
+        if (!/\.mp4$/i.test(file.name) && file.type !== "video/mp4") {
+          toast.error("Please choose an MP4 video.");
+          return;
+        }
         if (file.size > MAX_VIDEO_UPLOAD_BYTES) {
           toast.error(`Video exceeds ${MAX_VIDEO_UPLOAD_BYTES / (1024 * 1024)}MB limit`);
           return;
         }
-        const token = registry.register(file, VIDEO_FOLDER);
+        const token = registry.register(file, "video");
         api.replaceSelection(`\n\n\`\`\`video\nfile:${token}\n\`\`\`\n\n`);
       };
       input.click();

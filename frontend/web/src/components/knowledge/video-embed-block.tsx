@@ -1,4 +1,4 @@
-import type { ComponentPropsWithoutRef } from "react";
+import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { parseVideoFence, type VideoEmbed } from "@/lib/video-embed";
 
 const YOUTUBE_EMBED_BASE = "https://www.youtube.com/embed/";
@@ -6,6 +6,7 @@ const VIMEO_EMBED_BASE = "https://player.vimeo.com/video/";
 const WISTIA_EMBED_BASE = "https://fast.wistia.net/embed/iframe/";
 
 export function VideoEmbedBlock({ provider, id }: VideoEmbed) {
+  if (provider === "asset") return null;
   if (provider === "youtube") {
     return (
       <div className="my-4 aspect-video w-full overflow-hidden rounded-lg bg-black">
@@ -52,15 +53,22 @@ export function VideoEmbedBlock({ provider, id }: VideoEmbed) {
   );
 }
 
-function renderPreWithVideoEmbed(props: ComponentPropsWithoutRef<"pre"> & { "data-video-fence"?: string }) {
+type VideoPreProps = ComponentPropsWithoutRef<"pre"> & { "data-video-fence"?: string };
+
+function renderPreWithVideoEmbed(props: VideoPreProps, renderAsset?: (assetId: string) => ReactNode) {
   const { children, "data-video-fence": fenceContent, ...rest } = props;
   if (typeof fenceContent === "string") {
     const parsed = parseVideoFence(fenceContent);
     if (parsed) {
+      if (parsed.provider === "asset") return renderAsset?.(parsed.id) ?? null;
       return <VideoEmbedBlock {...parsed} />;
     }
   }
   return <pre {...rest}>{children}</pre>;
 }
 
-export const videoAwareMarkdownComponents = { pre: renderPreWithVideoEmbed };
+export const videoAwareMarkdownComponents = { pre: (props: VideoPreProps) => renderPreWithVideoEmbed(props) };
+
+export function createVideoMarkdownComponents(renderAsset: (assetId: string) => ReactNode) {
+  return { pre: (props: VideoPreProps) => renderPreWithVideoEmbed(props, renderAsset) };
+}

@@ -16,8 +16,8 @@ public class MediaOcrWorker {
 
     @Scheduled(fixedDelayString = "${app.ocr.poll-ms:10000}")
     public void processPendingAssets() {
-        for (MediaAsset asset : assetRepository.findTop20ByOcrStatusOrderByCreatedAtAsc(
-                OcrStatus.PENDING, PageRequest.of(0, 20))) {
+        for (MediaAsset asset : assetRepository.findTop20ByOcrStatusAndContentTypeStartingWithOrderByCreatedAtAsc(
+                OcrStatus.PENDING, "image/", PageRequest.of(0, 20))) {
             mediaOcrService.process(asset);
         }
     }

@@ -4,12 +4,10 @@ import feign.FeignException;
 import iuh.fit.knowledgeservice.client.StorageServiceClient;
 import iuh.fit.knowledgeservice.client.StorageServiceClient.KnowledgeImageRead;
 import iuh.fit.knowledgeservice.client.StorageServiceClient.KnowledgeImageReadRequest;
-import iuh.fit.knowledgeservice.model.ConnectorKind;
 import iuh.fit.knowledgeservice.model.ContentMedia;
 import iuh.fit.knowledgeservice.model.MediaAsset;
 import iuh.fit.knowledgeservice.repository.ContentMediaRepository;
 import iuh.fit.knowledgeservice.repository.KnowledgeContentRepository;
-import iuh.fit.knowledgeservice.repository.KnowledgeSourceRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,15 +23,13 @@ import java.util.Set;
 public class KnowledgePreviewImages {
     private static final Set<String> IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/gif", "image/webp");
     private final KnowledgeContentRepository contents;
-    private final KnowledgeSourceRepository sources;
     private final ContentMediaRepository media;
     private final StorageServiceClient storage;
     private final String internalToken;
 
-    public KnowledgePreviewImages(KnowledgeContentRepository contents, KnowledgeSourceRepository sources, ContentMediaRepository media,
+    public KnowledgePreviewImages(KnowledgeContentRepository contents, ContentMediaRepository media,
             StorageServiceClient storage, @Value("${storage.internal-token:}") String internalToken) {
         this.contents = contents;
-        this.sources = sources;
         this.media = media;
         this.storage = storage;
         this.internalToken = internalToken;
@@ -43,10 +39,7 @@ public class KnowledgePreviewImages {
     public Map<String, KnowledgeImageRead> readUrls(String tenantId, String contentId, List<String> assetIds) {
         validateAssetIds(assetIds);
         contents.findByIdAndTenantId(contentId, tenantId)
-                .filter(content -> content.getSourceId() != null && !content.getSourceId().isBlank())
-                .flatMap(content -> sources.findByIdAndTenantId(content.getSourceId(), tenantId))
-                .filter(source -> source.getConnectorKind() == ConnectorKind.PDF_UPLOAD)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "PDF content not found"));
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Content not found"));
         var assets = media.findByContentIdAndAsset_TenantIdAndAsset_IdIn(contentId, tenantId, assetIds).stream()
                 .map(ContentMedia::getAsset)
                 .toList();

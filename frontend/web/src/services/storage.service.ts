@@ -136,7 +136,7 @@ type PrivateUploadGrant = {
 };
 
 /** PUTs a file to a presigned URL with its signed headers and no session credentials. */
-async function putSignedFile(uploadUrl: string, requiredHeaders: Record<string, string[]>, mime: string, file: File) {
+export async function putSignedFile(uploadUrl: string, requiredHeaders: Record<string, string[]>, mime: string, file: File) {
   const headers = new Headers();
   for (const [name, values] of Object.entries(requiredHeaders)) {
     for (const value of values) headers.append(name, value);

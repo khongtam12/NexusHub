@@ -1177,6 +1177,7 @@ public class InstagramService {
         if (ct.startsWith("image/")) return "image";
         if (ct.startsWith("video/")) return "video";
         if (ct.startsWith("audio/")) return "audio";
+        if (ct.equals("application/pdf")) return "file";
         String lowerUrl = url != null ? url.toLowerCase() : "";
         if (lowerUrl.matches(".*\\.(png|jpe?g|gif|webp)(\\?.*)?$")) return "image";
         if (lowerUrl.matches(".*\\.(mp4|mov|webm)(\\?.*)?$")) return "video";

@@ -7,6 +7,8 @@ import iuh.fit.channelservice.client.MessageClient;
 import iuh.fit.channelservice.client.MessageStatusNotifier;
 import iuh.fit.channelservice.config.RabbitMQConfig;
 import iuh.fit.channelservice.dto.event.MessageAttachmentEvent;
+import iuh.fit.channelservice.service.ZaloBotService;
+import iuh.fit.channelservice.util.ChatUploadPolicy;
 import iuh.fit.channelservice.dto.event.MessageCreatedEvent;
 import iuh.fit.channelservice.dto.event.MessageReactionChangedEvent;
 import iuh.fit.channelservice.dto.response.ApiResponse;
@@ -274,6 +276,11 @@ public class OutboundMessageListener {
         context.recipientId = recipientId;
 
         boolean shouldSendText = hasText && !isAttachmentOnlyPlaceholder(event.getContent(), hasAttachments);
+        // Reject known incompatibilities before sending text or any part of the attachment batch.
+        if (hasAttachments && "AGENT".equals(event.getSenderType())) {
+            String unsupported = unsupportedAgentAttachments(platformKeyOf(channel, sender), event.getAttachments());
+            if (unsupported != null) throw new ChannelApiException(unsupported, 400, null);
+        }
         if (event.getAttachments().stream().anyMatch(PrivateChatAttachmentService::isPrivate)) {
             String platform = platformKeyOf(channel, sender);
             // Meta fetches a short-lived signed URL; Telegram and Zalo Bot upload bytes read by key.
@@ -342,6 +349,24 @@ public class OutboundMessageListener {
         rememberPlatformMessageId(messageId, channel, sender, platformMessageId);
         deliveryTracker.markSent(messageId, channel, recipientId);
         statusNotifier.delivered(messageId);
+    }
+
+    static String unsupportedAgentAttachments(String platform, List<MessageAttachmentEvent> attachments) {
+        if (ChannelMessageIds.INSTAGRAM.equals(platform) && attachments.stream().anyMatch(attachment -> {
+            if (attachment == null) return true;
+            String mime = attachment.getMimeType();
+            // Older messages may have only a name. Never normalize private types here.
+            if (!PrivateChatAttachmentService.isPrivate(attachment) && (mime == null || mime.isBlank())) {
+                mime = ChatUploadPolicy.resolveMime(attachment.getFileName(), mime);
+            }
+            return !ChatUploadPolicy.supportsInstagramAttachment(mime);
+        })) return "Instagram does not support this attachment type.";
+        if (ChannelMessageIds.ZALO_BOT.equals(platform) && attachments.stream().anyMatch(attachment ->
+                attachment == null || !ZaloBotService.supportsAttachment(
+                        attachment.getFileName(), attachment.getMimeType()))) {
+            return "Zalo does not support this attachment type.";
+        }
+        return null;
     }
 
     private String resolveReplyToPlatformMessageId(MessageCreatedEvent event, TenantChannel channel,

@@ -100,4 +100,14 @@ public final class ChatUploadPolicy {
     public static boolean isImage(String mime) {
         return mime != null && mime.startsWith("image/") && TYPES.containsKey(mime);
     }
+
+    /** Exact match for the canonical MIME already validated and stored by message-service. */
+    public static boolean isAllowedMime(String mime) {
+        return mime != null && TYPES.containsKey(mime);
+    }
+
+    public static boolean supportsInstagramAttachment(String mime) {
+        return isAllowedMime(mime) && (isImage(mime) || mime.startsWith("audio/")
+                || mime.startsWith("video/") || "application/pdf".equals(mime));
+    }
 }

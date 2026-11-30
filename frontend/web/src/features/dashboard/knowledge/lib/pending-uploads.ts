@@ -1,8 +1,8 @@
-import { storageService } from "@/services/storage.service";
+import { knowledgeContentService } from "@/services/knowledge-content.service";
 
 interface PendingUpload {
   file: File;
-  folder: string;
+  kind: "image" | "attachment" | "video";
 }
 
 export interface UploadProgress {
@@ -15,9 +15,9 @@ export interface UploadProgress {
 export class PendingUploadRegistry {
   private uploads = new Map<string, PendingUpload>();
 
-  register(file: File, folder: string): string {
+  register(file: File, kind: PendingUpload["kind"]): string {
     const token = URL.createObjectURL(file);
-    this.uploads.set(token, { file, folder });
+    this.uploads.set(token, { file, kind });
     return token;
   }
 
@@ -30,6 +30,7 @@ export class PendingUploadRegistry {
 
   async resolve(
     body: string,
+    contentId: string,
     onProgress?: (progress: UploadProgress) => void
   ): Promise<{ body: string; failed: string[] }> {
     let result = body;
@@ -43,8 +44,14 @@ export class PendingUploadRegistry {
         onProgress?.({ fileName: pending.file.name, index: position, total: targets.length, percent });
       report(0);
       try {
-        const uploaded = await storageService.uploadViaPresignedUrl(pending.file, pending.folder, report);
-        result = result.split(token).join(uploaded.url);
+        if (pending.kind === "video") {
+          if (!result.includes(`file:${token}`)) throw new Error("Missing video reference");
+          const reference = await knowledgeContentService.uploadArticleVideo(contentId, pending.file, report);
+          result = result.split(`file:${token}`).join(reference);
+        } else {
+          const reference = await knowledgeContentService.uploadArticleFile(contentId, pending.kind, pending.file, report);
+          result = result.split(token).join(reference);
+        }
         this.uploads.delete(token);
         URL.revokeObjectURL(token);
       } catch {

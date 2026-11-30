@@ -215,6 +215,7 @@ export function ChatStream({
     inboxId: selectedConversation?.inboxId,
     sendCommand,
     presenceEnabled,
+    channelType: selectedConversation?.channelType,
   });
   // Macros: danh sách theo team inbox của conversation và giá trị biến để chèn vào ô soạn tin.
   const composerMacros = useComposerMacros(selectedConversation?.inboxId);
@@ -389,6 +390,8 @@ export function ChatStream({
             fileInputRef={composer.fileInputRef}
             handleFileChange={composer.handleFileChange}
             handlePaste={composer.handlePaste}
+            handleDrop={composer.handleDrop}
+            attachmentAccept={composer.attachmentAccept}
             handleRemoveFile={composer.handleRemoveFile}
             updateMentionState={composer.updateMentionState}
             handleMentionSelect={composer.handleMentionSelect}

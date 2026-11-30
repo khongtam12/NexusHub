@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { toast } from "@/components/ui/toast";
+import { chatAttachmentAccept, chatUploadProblem } from "@/services/chat-upload-policy";
 
 import { useMentionAgents } from "../../../hooks/use-mention-agents";
 import { MentionRange, MentionableAgent } from "../../../types/mention.types";
@@ -19,6 +21,7 @@ interface UseComposerOptions {
   inboxId?: string;
   sendCommand?: (action: string, topic: string) => void;
   presenceEnabled?: boolean;
+  channelType?: string;
 }
 
 export function useComposer({
@@ -33,6 +36,7 @@ export function useComposer({
   inboxId,
   sendCommand,
   presenceEnabled = true,
+  channelType,
 }: UseComposerOptions) {
   const [internalFiles, setInternalFiles] = useState<File[]>([]);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
@@ -125,11 +129,27 @@ export function useComposer({
     }
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      const newFiles = Array.from(e.target.files);
-      setCurrentFiles((prev) => [...prev, ...newFiles]);
+  const appendFiles = (files: File[]) => {
+    if (!files.length) return;
+    const staged = externalSelectedFiles !== undefined ? latestExternalFiles.current ?? [] : currentFiles;
+    const next = [...staged, ...files];
+    const problem = chatUploadProblem(next, isInternal ? undefined : channelType);
+    if (problem) {
+      toast.error(problem);
+      return;
     }
+    setCurrentFiles(next);
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    appendFiles(Array.from(e.currentTarget.files ?? []));
+    e.currentTarget.value = "";
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLTextAreaElement>) => {
+    if (!e.dataTransfer.files.length) return;
+    e.preventDefault();
+    appendFiles(Array.from(e.dataTransfer.files));
   };
 
   const handlePaste = (e: React.ClipboardEvent) => {
@@ -139,23 +159,13 @@ export function useComposer({
     const pastedFiles: File[] = [];
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
-      if (item.type && item.type.startsWith("image/")) {
-        const file = item.getAsFile();
-        if (file) {
-          const ext = item.type.split("/")[1] || "png";
-          const renamedFile = new File(
-            [file],
-            `screenshot_${Date.now()}.${ext}`,
-            { type: item.type }
-          );
-          pastedFiles.push(renamedFile);
-        }
-      }
+      const file = item.kind === "file" ? item.getAsFile() : null;
+      if (file) pastedFiles.push(file);
     }
 
     if (pastedFiles.length > 0) {
       e.preventDefault();
-      setCurrentFiles((prev) => [...prev, ...pastedFiles]);
+      appendFiles(pastedFiles);
     }
   };
 
@@ -305,6 +315,7 @@ export function useComposer({
     selectedMentionIds,
     // computed
     currentFiles,
+    attachmentAccept: chatAttachmentAccept(isInternal ? undefined : channelType),
     isInternal,
     filteredMentionAgents,
     mentionableAgents,
@@ -314,6 +325,7 @@ export function useComposer({
     // handlers
     handleFileChange,
     handlePaste,
+    handleDrop,
     handleRemoveFile,
     updateMentionState,
     handleMentionSelect,

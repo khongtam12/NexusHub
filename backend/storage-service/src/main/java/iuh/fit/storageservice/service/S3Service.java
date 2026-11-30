@@ -40,7 +40,7 @@ private  String bucketName ;
 
 
     public String generatePresignedUrl(String key, String contentType) {
-        if (ClientUploadKey.isPrivateChatNamespace(key)) {
+        if (ClientUploadKey.isPrivateChatNamespace(key) || ClientUploadKey.isKnowledgeAttachmentNamespace(key)) {
             throw new IllegalArgumentException("Reserved upload key");
         }
         PutObjectRequest objectRequest=PutObjectRequest.builder()
@@ -72,6 +72,58 @@ private  String bucketName ;
     public record KnowledgePdfRead(String url, Instant expiresAt) {}
 
     public record KnowledgeImageRead(String url, Instant expiresAt) {}
+
+    public void storeKnowledgeAttachment(String tenantId, String contentId, String key, byte[] bytes) {
+        ClientUploadKey.requireKnowledgeAttachmentKey(tenantId, contentId, key);
+        if (bytes == null || bytes.length < 1 || bytes.length > 5 * 1024 * 1024) {
+            throw new IllegalArgumentException("Attachment must be at most 5 MiB");
+        }
+        s3Client.putObject(PutObjectRequest.builder().bucket(bucketName).key(key)
+                .contentType("application/octet-stream").build(), RequestBody.fromBytes(bytes));
+    }
+
+    public PrivateChatRead createKnowledgeAttachmentRead(String tenantId, String contentId, String key, String fileName) {
+        ClientUploadKey.requireKnowledgeAttachmentKey(tenantId, contentId, key);
+        var request = GetObjectRequest.builder().bucket(bucketName).key(key)
+                .responseContentType("application/octet-stream")
+                .responseContentDisposition(ChatAttachmentPolicy.contentDisposition("attachment",
+                        "application/octet-stream", fileName))
+                .responseCacheControl("private, no-store").build();
+        var signed = s3Presigner.presignGetObject(GetObjectPresignRequest.builder()
+                .getObjectRequest(request).signatureDuration(Duration.ofMinutes(5)).build());
+        return new PrivateChatRead(signed.url().toString(), signed.expiration());
+    }
+
+    public void deleteKnowledgeAttachment(String tenantId, String contentId, String key) {
+        ClientUploadKey.requireKnowledgeAttachmentKey(tenantId, contentId, key);
+        s3Client.deleteObject(DeleteObjectRequest.builder().bucket(bucketName).key(key).build());
+    }
+
+    public PrivateChatUpload createKnowledgeVideoUpload(String tenantId, String contentId, String key, long size) {
+        ClientUploadKey.requireKnowledgeAttachmentKey(tenantId, contentId, key);
+        if (size < 1 || size > 200L * 1024 * 1024) throw new IllegalArgumentException("Invalid MP4 size");
+        return presignPrivateUpload(key, "video/mp4", Duration.ofMinutes(15), size);
+    }
+
+    public boolean verifyKnowledgeVideo(String tenantId, String contentId, String key, long size) {
+        ClientUploadKey.requireKnowledgeAttachmentKey(tenantId, contentId, key);
+        var metadata = getObjectMetadata(key);
+        if (size < 12 || size > 200L * 1024 * 1024 || metadata.contentLength() != size
+                || !"video/mp4".equals(metadata.contentType())) return false;
+        var header = s3Client.getObjectAsBytes(GetObjectRequest.builder().bucket(bucketName).key(key)
+                .range("bytes=0-11").build()).asByteArray();
+        return header.length == 12 && header[4] == 'f' && header[5] == 't' && header[6] == 'y' && header[7] == 'p';
+    }
+
+    public PrivateChatRead createKnowledgeVideoRead(String tenantId, String contentId, String key) {
+        ClientUploadKey.requireKnowledgeAttachmentKey(tenantId, contentId, key);
+        var request = GetObjectRequest.builder().bucket(bucketName).key(key)
+                .responseContentType("video/mp4").responseContentDisposition("inline")
+                .responseCacheControl("private, no-store").build();
+        var signed = s3Presigner.presignGetObject(GetObjectPresignRequest.builder()
+                .getObjectRequest(request).signatureDuration(Duration.ofMinutes(15)).build());
+        return new PrivateChatRead(signed.url().toString(), signed.expiration());
+    }
 
     public Map<String, KnowledgeImageRead> createKnowledgeImageReads(String tenantId, List<String> keys) {
         if (tenantId == null || !tenantId.matches("[A-Za-z0-9_-]{1,64}")
@@ -161,12 +213,23 @@ private  String bucketName ;
     }
 
     private PrivateChatUpload presignPrivateUpload(String key, String contentType) {
+        return presignPrivateUpload(key, contentType, PRIVATE_CHAT_URL_TTL, null);
+    }
+
+    private PrivateChatUpload presignPrivateUpload(String key, String contentType, Duration ttl, Long size) {
         var object = PutObjectRequest.builder().bucket(bucketName).key(key).contentType(contentType)
-                .overrideConfiguration(config -> config.putHeader("If-None-Match", "*")).build();
+                .overrideConfiguration(config -> config.putHeader("If-None-Match", "*"));
+        if (size != null) object.contentLength(size);
         var signed = s3Presigner.presignPutObject(PutObjectPresignRequest.builder()
-                .signatureDuration(PRIVATE_CHAT_URL_TTL).putObjectRequest(object).build());
+                .signatureDuration(ttl).putObjectRequest(object.build()).build());
         Map<String, List<String>> headers = new HashMap<>(signed.signedHeaders());
+        if (size != null && headers.entrySet().stream().noneMatch(e -> "content-length".equalsIgnoreCase(e.getKey())
+                && List.of(size.toString()).equals(e.getValue()))) {
+            throw new IllegalStateException("Upload length was not signed");
+        }
         headers.keySet().removeIf("host"::equalsIgnoreCase);
+        // The browser supplies Content-Length from the File body.
+        headers.keySet().removeIf("content-length"::equalsIgnoreCase);
         if (headers.entrySet().stream().noneMatch(entry -> "If-None-Match".equalsIgnoreCase(entry.getKey())
                 && List.of("*").equals(entry.getValue()))) {
             throw new IllegalStateException("Conditional upload header was not signed");
@@ -293,7 +356,7 @@ private  String bucketName ;
                 .toExternalForm();
     }
     public void deleteFile(String key) {
-        if (ClientUploadKey.isPrivateChatNamespace(key)) {
+        if (ClientUploadKey.isPrivateChatNamespace(key) || ClientUploadKey.isKnowledgeAttachmentNamespace(key)) {
             throw new IllegalArgumentException("Reserved attachment key");
         }
         DeleteObjectRequest request = DeleteObjectRequest.builder()
@@ -370,7 +433,8 @@ private  String bucketName ;
 
 
     public byte[] downloadFile(String key) {
-        if (ClientUploadKey.isPrivateChatNamespace(key) || ClientUploadKey.isPrivateEmailNamespace(key)) {
+        if (ClientUploadKey.isPrivateChatNamespace(key) || ClientUploadKey.isPrivateEmailNamespace(key)
+                || ClientUploadKey.isKnowledgeAttachmentNamespace(key)) {
             throw new IllegalArgumentException("Reserved attachment key");
         }
         if (key == null || key.isBlank()) {

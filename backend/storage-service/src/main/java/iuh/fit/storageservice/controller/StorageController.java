@@ -315,6 +315,70 @@ public class StorageController {
     public record KnowledgeImageReadRequest(String tenantId, java.util.List<String> keys) {
     }
 
+    public record KnowledgeAttachmentReadRequest(String tenantId, String contentId, String key, String fileName) {}
+
+    public record KnowledgeVideoRequest(String tenantId, String contentId, String key, long size) {}
+
+    @PostMapping("/internal/knowledge-videos/upload-url")
+    public ResponseEntity<?> uploadKnowledgeVideo(
+            @RequestHeader(value = "X-Internal-Service-Token", required = false) String token,
+            @RequestBody KnowledgeVideoRequest request) {
+        if (!validSigningToken(token)) return ResponseEntity.status(401).build();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(s3Service.createKnowledgeVideoUpload(
+                request.tenantId(), request.contentId(), request.key(), request.size()));
+    }
+
+    @PostMapping("/internal/knowledge-videos/verify")
+    public ResponseEntity<Boolean> verifyKnowledgeVideo(
+            @RequestHeader(value = "X-Internal-Service-Token", required = false) String token,
+            @RequestBody KnowledgeVideoRequest request) {
+        if (!validSigningToken(token)) return ResponseEntity.status(401).build();
+        try {
+            return ResponseEntity.ok(s3Service.verifyKnowledgeVideo(
+                    request.tenantId(), request.contentId(), request.key(), request.size()));
+        } catch (software.amazon.awssdk.services.s3.model.S3Exception e) {
+            if (e.statusCode() == 404) return ResponseEntity.ok(false);
+            throw e;
+        }
+    }
+
+    @PostMapping("/internal/knowledge-videos/read-url")
+    public ResponseEntity<PrivateChatRead> readKnowledgeVideo(
+            @RequestHeader(value = "X-Internal-Service-Token", required = false) String token,
+            @RequestBody KnowledgeVideoRequest request) {
+        if (!validSigningToken(token)) return ResponseEntity.status(401).build();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(s3Service.createKnowledgeVideoRead(
+                request.tenantId(), request.contentId(), request.key()));
+    }
+
+    @PostMapping(path = "/internal/knowledge-attachments", consumes = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    public ResponseEntity<Void> storeKnowledgeAttachment(
+            @RequestHeader(value = "X-Internal-Service-Token", required = false) String token,
+            @RequestParam String tenantId, @RequestParam String contentId, @RequestParam String key,
+            @RequestBody byte[] bytes) {
+        if (!validSigningToken(token)) return ResponseEntity.status(401).build();
+        s3Service.storeKnowledgeAttachment(tenantId, contentId, key, bytes);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/internal/knowledge-attachments/read-url")
+    public ResponseEntity<PrivateChatRead> readKnowledgeAttachment(
+            @RequestHeader(value = "X-Internal-Service-Token", required = false) String token,
+            @RequestBody KnowledgeAttachmentReadRequest request) {
+        if (!validSigningToken(token)) return ResponseEntity.status(401).build();
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(s3Service.createKnowledgeAttachmentRead(
+                request.tenantId(), request.contentId(), request.key(), request.fileName()));
+    }
+
+    @DeleteMapping("/internal/knowledge-attachments")
+    public ResponseEntity<Void> deleteKnowledgeAttachment(
+            @RequestHeader(value = "X-Internal-Service-Token", required = false) String token,
+            @RequestParam String tenantId, @RequestParam String contentId, @RequestParam String key) {
+        if (!validSigningToken(token)) return ResponseEntity.status(401).build();
+        s3Service.deleteKnowledgeAttachment(tenantId, contentId, key);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/internal/knowledge-images/read-urls")
     public ResponseEntity<Map<String, S3Service.KnowledgeImageRead>> createKnowledgeImageReads(
             @RequestHeader(value = "X-Internal-Service-Token", required = false) String suppliedToken,

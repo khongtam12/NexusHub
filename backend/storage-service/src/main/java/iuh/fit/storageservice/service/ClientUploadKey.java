@@ -9,6 +9,7 @@ public final class ClientUploadKey {
     private static final int MAX_FOLDER_LENGTH = 200;
     private static final int MAX_FILE_NAME_LENGTH = 100;
     private static final String CHAT_PREFIX = "chat/attachments/v2";
+    public static final String KNOWLEDGE_ATTACHMENT_PREFIX = "knowledge-attachments/v2";
     private static final String TENANT_PATTERN = "[A-Za-z0-9_-]{1,64}";
     private static final Pattern PRIVATE_CHAT_KEY = Pattern.compile(
             CHAT_PREFIX + "/" + TENANT_PATTERN + "/[0-9a-f-]{36}_[A-Za-z0-9_.-]{1,100}");
@@ -84,7 +85,7 @@ public final class ClientUploadKey {
             return build("knowledges/pdf/" + tenantId, fileName);
         }
         if (folder != null && (folder.equals("knowledges/pdf") || folder.startsWith("knowledges/pdf/")
-                || isPrivateChatNamespace(folder) || isPrivateEmailNamespace(folder)
+                || isPrivateChatNamespace(folder) || isPrivateEmailNamespace(folder) || isKnowledgeAttachmentNamespace(folder)
                 || folder.equals("public") || folder.startsWith("public/"))) {
             throw new IllegalArgumentException("Reserved upload folder");
         }
@@ -128,6 +129,19 @@ public final class ClientUploadKey {
 
     public static boolean isPrivateChatNamespace(String key) {
         return key != null && (key.equals(CHAT_PREFIX) || key.startsWith(CHAT_PREFIX + "/"));
+    }
+
+    public static boolean isKnowledgeAttachmentNamespace(String key) {
+        return key != null && (key.equals("knowledge-attachments") || key.startsWith("knowledge-attachments/"));
+    }
+
+    public static void requireKnowledgeAttachmentKey(String tenantId, String contentId, String key) {
+        if (tenantId == null || !tenantId.matches(TENANT_PATTERN)
+                || contentId == null || !contentId.matches(TENANT_PATTERN)
+                || key == null
+                || !key.matches(KNOWLEDGE_ATTACHMENT_PREFIX + "/" + tenantId + "/" + contentId + "/[0-9a-f]{64}")) {
+            throw new IllegalArgumentException("Invalid article attachment key");
+        }
     }
 
     public static void requireKnowledgePdfKey(String tenantId, String key) {

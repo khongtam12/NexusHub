@@ -5,6 +5,7 @@ import iuh.fit.channelservice.client.MessageClient;
 import iuh.fit.channelservice.client.StorageClient;
 import iuh.fit.channelservice.dto.event.MessageAttachmentEvent;
 import iuh.fit.channelservice.exception.ChannelApiException;
+import iuh.fit.channelservice.util.ChatUploadPolicy;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -63,7 +64,7 @@ public class PrivateChatAttachmentService {
                     || !(stored.get(i) instanceof Map<?, ?> item)
                     || !attachment.getId().equals(item.get("id"))
                     || !attachment.getStorageKey().equals(item.get("storage_key"))
-                    || !deliverableMime(item.get("mime_type"))
+                    || !(item.get("mime_type") instanceof String mime) || !ChatUploadPolicy.isAllowedMime(mime)
                     || (attachment.getMimeType() != null && !attachment.getMimeType().equals(item.get("mime_type")))) {
                 throw rejected();
             }
@@ -90,19 +91,6 @@ public class PrivateChatAttachmentService {
             // Do not expose the Feign request, token, response body, or signed URL.
         }
         throw new ChannelApiException("Could not sign private chat attachment.", 502, null);
-    }
-
-    /**
-     * message-service already limits uploads to an allowlist. This is a second check that active content
-     * (HTML, SVG, XML, script) is never handed to a channel as a link.
-     */
-    private static boolean deliverableMime(Object value) {
-        if (!(value instanceof String mime) || mime.isBlank()) {
-            return false;
-        }
-        String type = mime.toLowerCase(java.util.Locale.ROOT);
-        return !(type.contains("html") || type.contains("svg") || type.contains("xml")
-                || type.contains("javascript") || type.contains("ecmascript"));
     }
 
     /** Messenger and Instagram attachment type for a stored MIME type. */
