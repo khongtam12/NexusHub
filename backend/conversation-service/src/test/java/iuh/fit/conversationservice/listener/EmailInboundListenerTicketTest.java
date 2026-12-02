@@ -17,6 +17,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -178,5 +180,96 @@ class EmailInboundListenerTicketTest {
 
         verify(rabbitTemplate).convertAndSend(eq("message:email-save-topic"), any(SaveEmailMessageRequest.class));
         verify(rabbitTemplate, never()).convertAndSend(eq("email.processing.failed"), any(Object.class));
+    }
+
+    @Test
+    void splitOnSubjectChangeStartsNewConversationWhenThreadSubjectChanges() {
+        useConfig(Map.of("convertToTickets", true, "defaultTicketType", "tt-1",
+                "splitConversationsOnSubjectChange", true));
+        Conversation existing = Conversation.builder().id("c-old").tenantId("t-1").channelType("EMAIL")
+                .status(ConversationStatus.AGENT_HANDLED).emailSubject("Hỏi về gói Pro").unreadCount(0).build();
+        when(conversationRepository.findEmailConversationsByThreadIdAndChannelId("t-1", "thread-1", "ch-1"))
+                .thenReturn(List.of(existing));
+
+        listener.handle(email("thread-1"));
+
+        verify(conversationRepository, atLeastOnce()).save(argThat(c -> "c-new".equals(c.getId())
+                && "Yêu cầu hoàn tiền đơn A123".equals(c.getEmailSubject())));
+        verify(ticketService).createFromInboundEmail(argThat(c -> "c-new".equals(c.getId())), any(),
+                eq("Yêu cầu hoàn tiền đơn A123"));
+    }
+
+    @Test
+    void splitOnSubjectChangeKeepsSameConversationForReplyPrefix() {
+        useConfig(Map.of("convertToTickets", true, "defaultTicketType", "tt-1",
+                "splitConversationsOnSubjectChange", true));
+        Conversation existing = Conversation.builder().id("c-old").tenantId("t-1").channelType("EMAIL")
+                .status(ConversationStatus.AGENT_HANDLED).emailSubject("Yêu cầu hoàn tiền đơn A123").unreadCount(0).build();
+        when(conversationRepository.findEmailConversationsByThreadIdAndChannelId("t-1", "thread-1", "ch-1"))
+                .thenReturn(List.of(existing));
+
+        EmailInboundEvent reply = EmailInboundEvent.builder().tenantId("t-1").channelId("ch-1").to("support@acme.test")
+                .from("Khách <khach@example.com>").fromAddress("khach@example.com")
+                .subject("Re: Fwd:   Yêu cầu hoàn tiền đơn A123").textBody("...").messageId("<m-2@example.com>")
+                .threadId("thread-1").receivedAt(Instant.parse("2026-11-02T03:05:00Z")).build();
+
+        listener.handle(reply);
+
+        verifyNoInteractions(ticketService);
+        verify(conversationRepository, never()).save(argThat(c -> "c-new".equals(c.getId())));
+    }
+
+    @Test
+    void splitOnSubjectChangeCreatesNewConversationInsteadOfMergingDifferentActiveSubject() {
+        useConfig(Map.of("splitConversationsOnSubjectChange", true));
+        Conversation active = Conversation.builder().id("c-active").tenantId("t-1").channelType("EMAIL")
+                .status(ConversationStatus.AGENT_HANDLED).emailSubject("Lỗi đăng nhập").unreadCount(0).build();
+        when(conversationRepository.findActiveConversationsByContactIdAndChannelTypeAndChannelId(
+                "t-1", "contact-1", "EMAIL", "ch-1")).thenReturn(List.of(active));
+
+        listener.handle(email(null));
+
+        verify(conversationRepository, atLeastOnce()).save(argThat(c -> "c-new".equals(c.getId())
+                && "Yêu cầu hoàn tiền đơn A123".equals(c.getEmailSubject())));
+    }
+
+    @Test
+    void defaultBehaviorMergesThreadEvenWhenSubjectChanges() {
+        Conversation existing = Conversation.builder().id("c-old").tenantId("t-1").channelType("EMAIL")
+                .status(ConversationStatus.AGENT_HANDLED).emailSubject("Hỏi về gói Pro").unreadCount(0).build();
+        when(conversationRepository.findEmailConversationsByThreadIdAndChannelId("t-1", "thread-1", "ch-1"))
+                .thenReturn(List.of(existing));
+
+        listener.handle(email("thread-1"));
+
+        verifyNoInteractions(ticketService);
+        verify(conversationRepository, never()).save(argThat(c -> "c-new".equals(c.getId())));
+    }
+
+    @Test
+    void rollbackDoesNotPublishEmailSaveEvent() {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            listener.handle(email(null));
+            verify(rabbitTemplate, never()).convertAndSend(eq("message:email-save-topic"), any(Object.class));
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+        verify(rabbitTemplate, never()).convertAndSend(eq("message:email-save-topic"), any(Object.class));
+    }
+
+    @Test
+    void commitPublishesEmailSaveEventAfterTransactionCommits() {
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            listener.handle(email(null));
+            verify(rabbitTemplate, never()).convertAndSend(eq("message:email-save-topic"), any(Object.class));
+            for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCommit();
+            }
+            verify(rabbitTemplate).convertAndSend(eq("message:email-save-topic"), any(SaveEmailMessageRequest.class));
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 }

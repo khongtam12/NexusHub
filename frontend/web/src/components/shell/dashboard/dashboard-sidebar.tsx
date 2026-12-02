@@ -530,22 +530,21 @@ export function DashboardSidebar() {
                   </div>
                 </div>
 
-                {/* Help links */}
+                {/* Help Center */}
                 <div className="border-b border-white/8 py-1">
-                  {[
-                    "Help Center",
-                    "Community Forum",
-                    "Status page",
-                    "Terms & policies",
-                  ].map((item) => (
-                    <button
-                      key={item}
-                      type="button"
-                      className="block w-full px-4 py-2.5 text-left text-[14px] text-slate-300 hover:bg-white/5 hover:text-white transition"
-                    >
-                      {item}
-                    </button>
-                  ))}
+                  <Link
+                    href={
+                      activeWorkspace.id
+                        ? `/help/${activeWorkspace.id}`
+                        : "/dashboard/knowledge/help-center"
+                    }
+                    target={activeWorkspace.id ? "_blank" : undefined}
+                    rel={activeWorkspace.id ? "noopener noreferrer" : undefined}
+                    onClick={() => setProfileOpen(false)}
+                    className="block w-full px-4 py-2.5 text-left text-[14px] text-slate-300 hover:bg-white/5 hover:text-white transition"
+                  >
+                    Help Center
+                  </Link>
                 </div>
 
                 {/* Log out */}

@@ -1,8 +1,17 @@
 "use client";
 
-import React, { createContext, useContext, useState, useCallback, ReactNode } from "react";
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  ReactNode,
+} from "react";
 import { Avatar } from "@/components/ui/avatar";
-import { InstagramBrandIcon, TelegramBrandIcon } from "@/components/icons/channel-brand-icons";
+import {
+  InstagramBrandIcon,
+  TelegramBrandIcon,
+} from "@/components/icons/channel-brand-icons";
 
 export interface MessageToast {
   id: string;
@@ -24,7 +33,9 @@ const MessageToastContext = createContext<MessageToastContextType | null>(null);
 export function useMessageToast() {
   const context = useContext(MessageToastContext);
   if (!context) {
-    throw new Error("useMessageToast must be used within a MessageToastProvider");
+    throw new Error(
+      "useMessageToast must be used within a MessageToastProvider",
+    );
   }
   return context;
 }
@@ -34,7 +45,10 @@ interface MessageToastProviderProps {
   onSelectConversation?: (convId: string, channelType?: string) => void;
 }
 
-export function MessageToastProvider({ children, onSelectConversation }: MessageToastProviderProps) {
+export function MessageToastProvider({
+  children,
+  onSelectConversation,
+}: MessageToastProviderProps) {
   const [toasts, setToasts] = useState<MessageToast[]>([]);
 
   const removeToast = useCallback((id: string) => {
@@ -53,7 +67,7 @@ export function MessageToastProvider({ children, onSelectConversation }: Message
         removeToast(id);
       }, 5000);
     },
-    [removeToast]
+    [removeToast],
   );
 
   return (
@@ -61,21 +75,23 @@ export function MessageToastProvider({ children, onSelectConversation }: Message
       {children}
 
       {/* Floating Toast Notification Container ở góc dưới bên phải */}
-      <div className="fixed bottom-4 right-4 z-50 flex flex-col-reverse gap-2.5 max-w-sm w-full pointer-events-none">
+      <div className="fixed bottom-4 right-4 z-[400] flex flex-col-reverse gap-2.5 max-w-sm w-full pointer-events-none">
         {toasts.map((toast) => {
           const channel = (toast.channelType || "messenger").toLowerCase();
           const channelIcon =
-            channel === "email"
-              ? "✉️"
-              : channel === "whatsapp"
-                ? "📞"
-                : channel === "phone"
-                  ? "☎️"
-                  : channel.includes("instagram")
-                    ? <InstagramBrandIcon />
-                    : channel.includes("telegram")
-                      ? <TelegramBrandIcon />
-                      : "💬";
+            channel === "email" ? (
+              "✉️"
+            ) : channel === "whatsapp" ? (
+              "📞"
+            ) : channel === "phone" ? (
+              "☎️"
+            ) : channel.includes("instagram") ? (
+              <InstagramBrandIcon />
+            ) : channel.includes("telegram") ? (
+              <TelegramBrandIcon />
+            ) : (
+              "💬"
+            );
           const channelBg =
             channel === "email"
               ? "bg-indigo-500"
@@ -137,7 +153,9 @@ export function MessageToastProvider({ children, onSelectConversation }: Message
                   <span className="text-xs font-bold text-white truncate">
                     {toast.contactName || "Khách hàng mới"}
                   </span>
-                  <span className="text-[10px] text-sky-400 font-semibold shrink-0">Vừa xong</span>
+                  <span className="text-[10px] text-sky-400 font-semibold shrink-0">
+                    Vừa xong
+                  </span>
                 </div>
 
                 <p className="mt-0.5 text-xs text-slate-300 line-clamp-2 leading-relaxed">

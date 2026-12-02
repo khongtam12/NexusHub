@@ -14,6 +14,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.*;
 import java.util.*;
@@ -95,7 +97,7 @@ public class EmailAutoReplyService {
                 .build();
 
         try {
-            rabbitTemplate.convertAndSend(RabbitMQConfig.EMAIL_OUTBOUND_QUEUE, outboundEvent);
+            publishOutboundAfterCommit(outboundEvent, conversation.getId(), rule.getId());
             logRepository.save(EmailAutoReplyLog.builder()
                     .tenantId(conversation.getTenantId())
                     .conversation(conversation)
@@ -109,7 +111,7 @@ public class EmailAutoReplyService {
                     .sentAt(LocalDateTime.now())
                     .build());
 
-            log.info("[AutoReply] Sent auto reply conversationId={} ruleId={}",
+            log.info("[AutoReply] Scheduled/sent auto reply conversationId={} ruleId={}",
                     conversation.getId(), rule.getId());
         } catch (Exception error) {
             logRepository.save(EmailAutoReplyLog.builder()
@@ -128,6 +130,26 @@ public class EmailAutoReplyService {
             log.error("[AutoReply] Failed conversationId={} ruleId={}",
                     conversation.getId(), rule.getId(), error);
         }
+    }
+
+    private void publishOutboundAfterCommit(EmailOutboundEvent outboundEvent, String conversationId, String ruleId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    try {
+                        rabbitTemplate.convertAndSend(RabbitMQConfig.EMAIL_OUTBOUND_QUEUE, outboundEvent);
+                        log.info("[AutoReply] Published auto reply after commit conversationId={} ruleId={}",
+                                conversationId, ruleId);
+                    } catch (Exception ex) {
+                        log.error("[AutoReply] Failed to publish auto reply after commit conversationId={} ruleId={}",
+                                conversationId, ruleId, ex);
+                    }
+                }
+            });
+            return;
+        }
+        rabbitTemplate.convertAndSend(RabbitMQConfig.EMAIL_OUTBOUND_QUEUE, outboundEvent);
     }
     private List<EmailReplyAttachment> mapTemplateAttachments(EmailTemplate template) {
         if (template.getAttachments() == null || template.getAttachments().isEmpty()) {

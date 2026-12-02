@@ -18,11 +18,14 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
+import java.util.regex.Pattern;
 
 @Component
 @RequiredArgsConstructor
@@ -40,6 +43,9 @@ public class EmailInboundListener {
     private final TicketService ticketService;
     private static final String REPLY_CLOSED_POLICY = "replyClosedConversationPolicy";
     private static final String CREATE_NEW_ON_CLOSED_REPLY = "CREATE_NEW";
+    private static final String SPLIT_ON_SUBJECT_CHANGE = "splitConversationsOnSubjectChange";
+    private static final Pattern SUBJECT_PREFIX_PATTERN = Pattern.compile("^(?:(?:re|fwd|fw)\\s*:\\s*)+",
+            Pattern.CASE_INSENSITIVE);
 
     @RabbitListener(queues = "email.inbound")
     @Transactional
@@ -50,8 +56,7 @@ public class EmailInboundListener {
         if (channelEmail == null || channelEmail.isBlank()) {
             channelEmail = event.getMailboxEmail();
         }
-        EmailChannelVerificationResponse channelInfo =
-                channelClient.verifyEmailChannel(channelEmail).getBody();
+        EmailChannelVerificationResponse channelInfo = channelClient.verifyEmailChannel(channelEmail).getBody();
         if (channelInfo == null
                 || !Boolean.TRUE.equals(channelInfo.getValid())
                 || !Boolean.TRUE.equals(channelInfo.getIsActive())) {
@@ -59,8 +64,7 @@ public class EmailInboundListener {
                     event,
                     null,
                     null,
-                    "EMAIL_CHANNEL_INVALID_OR_INACTIVE"
-            );
+                    "EMAIL_CHANNEL_INVALID_OR_INACTIVE");
 
             log.warn("[EmailInbound] DROP EMAIL: Kênh {} không hợp lệ hoặc đang bị TẮT!", event.getTo());
             return;
@@ -72,8 +76,7 @@ public class EmailInboundListener {
                     event,
                     channelInfo.getTenantId(),
                     null,
-                    "EMAIL_TENANT_MISMATCH"
-            );
+                    "EMAIL_TENANT_MISMATCH");
 
             log.warn("[EmailInbound] DROP EMAIL: eventTenantId={} activeTenantId={} mailbox={}",
                     event.getTenantId(),
@@ -87,8 +90,7 @@ public class EmailInboundListener {
                     event,
                     channelInfo.getTenantId(),
                     null,
-                    "EMAIL_CHANNEL_MISMATCH"
-            );
+                    "EMAIL_CHANNEL_MISMATCH");
 
             log.warn("[EmailInbound] DROP EMAIL: eventChannelId={} activeChannelId={} mailbox={}",
                     event.getChannelId(),
@@ -115,8 +117,8 @@ public class EmailInboundListener {
                     contactId,
                     targetInboxId,
                     currentChannelId,
-                    createsNewOnClosedReply(channelInfo)
-            );
+                    createsNewOnClosedReply(channelInfo),
+                    splitsOnSubjectChange(channelInfo));
             Conversation conv = resolution.conversation();
             boolean firstMessageInConversation = resolution.created();
             conversationId = conv.getId();
@@ -181,26 +183,20 @@ public class EmailInboundListener {
                     .attachments(event.getAttachments())
                     .payload(buildEmailPayload(event))
                     .build();
-            rabbitTemplate.convertAndSend(EMAIL_SAVE_TOPIC, rq);
-
-
-
-            log.info("[EmailInbound] Published message save event conversationId={}", conv.getId());
+            publishAfterCommit(rq, conv.getId());
 
             log.info("[EmailInbound] Successfully handled email. conversationId={}, contactId={}", conv.getId(),
                     contactId);
             boolean autoReplyEnabled;
             try {
                 autoReplyEnabled = Boolean.TRUE.equals(
-                        channelClient.isAutoReplyEnabled(conv.getTenantId(), "EMAIL")
-                );
+                        channelClient.isAutoReplyEnabled(conv.getTenantId(), "EMAIL"));
             } catch (Exception ex) {
                 log.warn(
                         "[EmailInbound] Cannot check auto-reply setting. Skip auto reply. tenantId={}, conversationId={}",
                         conv.getTenantId(),
                         conv.getId(),
-                        ex
-                );
+                        ex);
                 return;
             }
 
@@ -208,8 +204,7 @@ public class EmailInboundListener {
                 log.info(
                         "[EmailInbound] Auto reply disabled. Skip auto reply. tenantId={}, conversationId={}",
                         conv.getTenantId(),
-                        conv.getId()
-                );
+                        conv.getId());
                 return;
             }
 
@@ -219,55 +214,64 @@ public class EmailInboundListener {
                     event,
                     tenantId,
                     conversationId,
-                    "CONVERSATION_PROCESSING_FAILED: " + e.getMessage()
-            );
-
+                    "CONVERSATION_PROCESSING_FAILED: " + e.getMessage());
 
             log.error("[EmailInbound] Failed to process email: {}", e.getMessage(), e);
         }
+    }
+
+    private void publishAfterCommit(SaveEmailMessageRequest rq, String conversationId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    rabbitTemplate.convertAndSend(EMAIL_SAVE_TOPIC, rq);
+                    log.info("[EmailInbound] Published message save event after commit conversationId={}",
+                            conversationId);
+                }
+            });
+            return;
+        }
+        rabbitTemplate.convertAndSend(EMAIL_SAVE_TOPIC, rq);
+        log.info("[EmailInbound] Published message save event conversationId={}", conversationId);
     }
 
     private void publishProcessingFailed(
             EmailInboundEvent event,
             String tenantId,
             String conversationId,
-            String reason
-    ) {
+            String reason) {
         try {
-            EmailProcessingFailedEvent failedEvent =
-                    EmailProcessingFailedEvent.builder()
-                            .eventId(UUID.randomUUID().toString())
-                            .tenantId(tenantId)
-                            .mailboxEmail(event.getMailboxEmail())
-                            .messageId(event.getMessageId())
-                            .conversationId(conversationId)
-                            .source("CONVERSATION_SERVICE")
-                            .reason(reason)
-                            .storageKeys(extractStorageKeys(event))
-                            .occurredAt(Instant.now().toString())
-                            .build();
+            EmailProcessingFailedEvent failedEvent = EmailProcessingFailedEvent.builder()
+                    .eventId(UUID.randomUUID().toString())
+                    .tenantId(tenantId)
+                    .mailboxEmail(event.getMailboxEmail())
+                    .messageId(event.getMessageId())
+                    .conversationId(conversationId)
+                    .source("CONVERSATION_SERVICE")
+                    .reason(reason)
+                    .storageKeys(extractStorageKeys(event))
+                    .occurredAt(Instant.now().toString())
+                    .build();
 
             rabbitTemplate.convertAndSend(
                     "email.processing.failed",
-                    failedEvent
-            );
+                    failedEvent);
 
             log.info(
                     "[EmailInbound] Published processing failed event messageId={}",
-                    event.getMessageId()
-            );
+                    event.getMessageId());
         } catch (Exception publishError) {
             log.error(
                     "[EmailInbound] Failed to publish compensation event: {}",
                     publishError.getMessage(),
-                    publishError
-            );
+                    publishError);
             throw new IllegalStateException("Could not publish compensation event", publishError);
         }
     }
+
     private List<String> extractStorageKeys(
-            EmailInboundEvent event
-    ) {
+            EmailInboundEvent event) {
         if (event == null || event.getAttachments() == null) {
             return List.of();
         }
@@ -279,37 +283,41 @@ public class EmailInboundListener {
                 .distinct()
                 .toList();
     }
+
     private ConversationResolution findOrCreate(EmailInboundEvent event, String tenantId, String contactId,
-            String targetInboxId, String currentChannelId, boolean createNewOnClosedReply) {
+            String targetInboxId, String currentChannelId, boolean createNewOnClosedReply,
+            boolean splitOnSubjectChange) {
         if (event.getThreadId() != null && !event.getThreadId().isBlank()) {
-            Optional<Conversation> existing = findExistingEmailConversationByThread(
+            List<Conversation> byThread = findExistingEmailConversationsByThread(
                     tenantId,
                     event.getThreadId(),
                     currentChannelId,
-                    event.getMailboxConnectionId()
-            );
-            if (existing.isPresent()) {
-                if (startsNewConversation(existing.get(), createNewOnClosedReply)) {
+                    event.getMailboxConnectionId());
+            if (!byThread.isEmpty()) {
+                Optional<Conversation> matched = pickMatchingConversation(
+                        byThread, event.getSubject(), splitOnSubjectChange);
+                if (matched.isEmpty() || startsNewConversation(matched.get(), createNewOnClosedReply)) {
                     return createConversation(event, tenantId, contactId, targetInboxId, currentChannelId,
                             event.getThreadId());
                 }
-                return new ConversationResolution(existing.get(), false);
+                return new ConversationResolution(matched.get(), false);
             }
         }
 
         if (event.getInReplyTo() != null && !event.getInReplyTo().isBlank()) {
-            Optional<Conversation> existing = findExistingEmailConversationByThread(
+            List<Conversation> byReply = findExistingEmailConversationsByThread(
                     tenantId,
                     event.getInReplyTo(),
                     currentChannelId,
-                    event.getMailboxConnectionId()
-            );
-            if (existing.isPresent()) {
-                Conversation conv = existing.get();
-                if (startsNewConversation(conv, createNewOnClosedReply)) {
+                    event.getMailboxConnectionId());
+            if (!byReply.isEmpty()) {
+                Optional<Conversation> matched = pickMatchingConversation(
+                        byReply, event.getSubject(), splitOnSubjectChange);
+                if (matched.isEmpty() || startsNewConversation(matched.get(), createNewOnClosedReply)) {
                     return createConversation(event, tenantId, contactId, targetInboxId, currentChannelId,
                             event.getMessageId());
                 }
+                Conversation conv = matched.get();
                 if (event.getMessageId() != null && !event.getMessageId().isBlank()) {
                     conv.setEmailThreadId(event.getMessageId());
                     conversationRepository.save(conv);
@@ -318,27 +326,42 @@ public class EmailInboundListener {
             }
         }
 
-        System.out.println("Email: from:" + event.getFrom() + "fromAddress:" + event.getFromAddress() + "to:"
-                + event.getTo() + "subject" + event.getSubject() + "messageId" + event.getMessageId() + "content"
-                + event.getTextBody());
         List<Conversation> activeEmailConvs = findActiveEmailConversationsForCurrentChannel(
                 tenantId,
                 contactId,
                 currentChannelId,
-                event.getMailboxConnectionId()
-        );
+                event.getMailboxConnectionId());
 
         if (!activeEmailConvs.isEmpty()) {
-            Conversation activeConv = activeEmailConvs.get(0);
-            if (event.getMessageId() != null && !event.getMessageId().isBlank()) {
-                activeConv.setEmailThreadId(event.getMessageId());
-                conversationRepository.save(activeConv);
+            Optional<Conversation> matched = pickMatchingConversation(
+                    activeEmailConvs, event.getSubject(), splitOnSubjectChange);
+            if (matched.isPresent()) {
+                Conversation activeConv = matched.get();
+                if (event.getMessageId() != null && !event.getMessageId().isBlank()) {
+                    activeConv.setEmailThreadId(event.getMessageId());
+                    conversationRepository.save(activeConv);
+                }
+                return new ConversationResolution(activeConv, false);
             }
-            return new ConversationResolution(activeConv, false);
         }
 
         return createConversation(event, tenantId, contactId, targetInboxId, currentChannelId,
                 event.getMessageId());
+    }
+
+    private Optional<Conversation> pickMatchingConversation(
+            List<Conversation> candidates,
+            String incomingSubject,
+            boolean splitOnSubjectChange) {
+        if (candidates.isEmpty()) {
+            return Optional.empty();
+        }
+        if (!splitOnSubjectChange) {
+            return Optional.of(candidates.get(0));
+        }
+        return candidates.stream()
+                .filter(conv -> !hasDifferentSubject(conv, incomingSubject))
+                .findFirst();
     }
 
     private boolean startsNewConversation(Conversation conversation, boolean createNewOnClosedReply) {
@@ -350,6 +373,32 @@ public class EmailInboundListener {
     private boolean createsNewOnClosedReply(EmailChannelVerificationResponse channelInfo) {
         Map<String, Object> config = channelInfo.getConfig();
         return config != null && CREATE_NEW_ON_CLOSED_REPLY.equals(config.get(REPLY_CLOSED_POLICY));
+    }
+
+    private boolean splitsOnSubjectChange(EmailChannelVerificationResponse channelInfo) {
+        Map<String, Object> config = channelInfo.getConfig();
+        if (config == null) {
+            return false;
+        }
+        Object value = config.get(SPLIT_ON_SUBJECT_CHANGE);
+        return Boolean.TRUE.equals(value) || (value instanceof String s && Boolean.parseBoolean(s));
+    }
+
+    private boolean hasDifferentSubject(Conversation conversation, String incomingSubject) {
+        String existingNorm = normalizeSubject(conversation.getEmailSubject());
+        String incomingNorm = normalizeSubject(incomingSubject);
+        if (existingNorm.isEmpty() || incomingNorm.isEmpty()) {
+            return false;
+        }
+        return !existingNorm.equals(incomingNorm);
+    }
+
+    static String normalizeSubject(String subject) {
+        if (subject == null) {
+            return "";
+        }
+        String stripped = SUBJECT_PREFIX_PATTERN.matcher(subject.trim()).replaceFirst("").trim();
+        return stripped.replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
     private ConversationResolution createConversation(EmailInboundEvent event, String tenantId, String contactId,
@@ -391,7 +440,8 @@ public class EmailInboundListener {
     private record ConversationResolution(Conversation conversation, boolean created) {
     }
 
-    private void createTicketIfEnabled(Conversation conv, EmailChannelVerificationResponse channelInfo, EmailInboundEvent event) {
+    private void createTicketIfEnabled(Conversation conv, EmailChannelVerificationResponse channelInfo,
+            EmailInboundEvent event) {
         try {
             if (ticketService.createFromInboundEmail(conv, channelInfo.getConfig(), event.getSubject()) != null) {
                 log.info("[EmailInbound] Created ticket for conversationId={}", conv.getId());
@@ -401,42 +451,37 @@ public class EmailInboundListener {
         }
     }
 
-    private Optional<Conversation> findExistingEmailConversationByThread(
+    private List<Conversation> findExistingEmailConversationsByThread(
             String tenantId,
             String threadId,
             String currentChannelId,
-            String mailboxConnectionId
-    ) {
+            String mailboxConnectionId) {
         if (!isBlank(currentChannelId)) {
             return conversationRepository
-                    .findEmailConversationsByThreadIdAndChannelId(tenantId, threadId, currentChannelId)
-                    .stream()
-                    .findFirst();
+                    .findEmailConversationsByThreadIdAndChannelId(tenantId, threadId, currentChannelId);
         }
 
         if (!isBlank(mailboxConnectionId)) {
             return conversationRepository
-                    .findEmailConversationsByThreadIdAndMailboxConnectionId(tenantId, threadId, mailboxConnectionId)
-                    .stream()
-                    .findFirst();
+                    .findEmailConversationsByThreadIdAndMailboxConnectionId(tenantId, threadId, mailboxConnectionId);
         }
 
-        return conversationRepository.findByEmailThreadId(threadId);
+        return conversationRepository.findByEmailThreadId(threadId)
+                .map(List::of)
+                .orElseGet(List::of);
     }
 
     private List<Conversation> findActiveEmailConversationsForCurrentChannel(
             String tenantId,
             String contactId,
             String currentChannelId,
-            String mailboxConnectionId
-    ) {
+            String mailboxConnectionId) {
         if (!isBlank(currentChannelId)) {
             return conversationRepository.findActiveConversationsByContactIdAndChannelTypeAndChannelId(
                     tenantId,
                     contactId,
                     "EMAIL",
-                    currentChannelId
-            );
+                    currentChannelId);
         }
 
         if (!isBlank(mailboxConnectionId)) {
@@ -444,8 +489,7 @@ public class EmailInboundListener {
                     tenantId,
                     contactId,
                     "EMAIL",
-                    mailboxConnectionId
-            );
+                    mailboxConnectionId);
         }
 
         return conversationRepository.findActiveConversationsByContactIdAndChannelType(contactId, "EMAIL");

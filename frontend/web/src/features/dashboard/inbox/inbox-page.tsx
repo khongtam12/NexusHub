@@ -4,7 +4,6 @@ import { useState, useMemo, useEffect, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import { useBrowserNotification } from "@/hooks/use-browser-notification";
-import { MessageToastProvider } from "@/components/notifications/message-toast-provider";
 
 import { InboxSidebar } from "./components/inbox-sidebar";
 import { ConversationList } from "./components/conversation-list";
@@ -330,9 +329,5 @@ function InboxPageContent() {
 }
 
 export function InboxPageFeature() {
-  return (
-    <MessageToastProvider>
-      <InboxPageContent />
-    </MessageToastProvider>
-  );
+  return <InboxPageContent />;
 }
