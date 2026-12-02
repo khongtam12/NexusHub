@@ -14,14 +14,12 @@ customer data until the security, backup and recovery checks below are complete.
   is excluded by the `local-web` profile; Vercel is the intended frontend.
 - `nginx/api.conf.example` is a host Nginx example, **not a ready-to-use config**.
 - `.github/workflows/ci.yml` runs separate Java, Go, Python and frontend checks;
-  it does not publish images or deploy. CI must pass before deployment is added.
+  it does not publish images or deploy. No new test suite is required for rollout.
 - `.github/workflows/build-images.yml` is manually triggered on `production`.
   It checks that CI succeeded for the same commit, then builds the 13 backend
-  `runtime` images for `linux/amd64` and pushes to GHCR. This operator action
-  publishes packages and can consume GitHub Actions and registry quotas; it does
-  not deploy to EC2. Enable package permissions before trying it.
+  `runtime` images for `linux/amd64` and pushes to GHCR. After all 13 builds pass,
+  the optional deploy job uses GitHub OIDC and AWS SSM to update EC2.
 - `compose.images.yml` replaces local builds with registry image references.
-  It is a preparation overlay, not a deployment or rollback script.
 
 The overlay uses Compose `!override` and `!reset`: use Docker Compose 2.24.4 or
 later. Existing databases and Docker volumes must not be removed during rollout.
@@ -74,19 +72,73 @@ later. Existing databases and Docker volumes must not be removed during rollout.
 - Configure and verify Facebook, Telegram and email callbacks separately.
 - Never regard a single EC2, restart policy or EBS snapshot as high availability.
 
-## Deployment still to implement and verify
+## Production deploy via GitHub Actions and SSM
 
-The manual image build must finish successfully for **every** service before a
-release is considered. A failed matrix can leave only some images published.
-Tags identify the commit but GHCR tags can be overwritten; record and deploy
-immutable image digests before production. Configure private package access for
-EC2 using least-privilege credentials and a credential rotation procedure.
+One-time setup:
 
-Implement an explicitly triggered deploy using least-privilege access, a saved
-digest manifest and health checks. Manual dispatch is an operator action, not
-an independent reviewer approval. GitHub plan/repository restrictions on required
-reviewers must be checked. Rollback of images is not rollback of Flyway schema;
-use backward-compatible migrations and a separate database recovery plan.
+1. On the production EC2 instance, confirm that SSM Agent is at least
+   `3.3.2746.0` (required for SSM parameter environment variables), the stack
+   already uses Compose project `support-platform`, and root Docker can pull
+   the private GHCR packages. Keep the production `.env` on the server. From a
+   reviewed checkout containing the new script, install it on EC2:
+
+   ```sh
+   cd /home/ubuntu/support-platform
+   bash -n deploy/deploy-production.sh
+   sudo install -o root -g root -m 0755 deploy/deploy-production.sh /usr/local/sbin/nexushub-deploy-production
+   ```
+
+   If you use SSM Session Manager, switch to the checkout owner's account
+   before updating the checkout. Review the script and Compose files before
+   allowing SSM to run them as root. Do not use this rollout for a fresh
+   instance; the backing services need to be running already.
+2. In Systems Manager → Documents (Singapore), update
+   `NexusHubDeployProduction` with `deploy/ssm/deploy-production.json` as
+   **version 2**. Keep version 1 for the existing connectivity check. If version
+   2 already exists with different content, do not reuse its hash; review and
+   explicitly update the workflow to pin the correct new version.
+3. Get the SHA-256 hash of version 2 (shown in the SSM console when that version
+   is selected, or with the AWS CLI below). In GitHub → Settings → Secrets and
+   variables → Actions → Variables, create the repository variable
+   `PRODUCTION_SSM_DOCUMENT_HASH` with that hash, not the Compose fingerprint.
+
+   ```sh
+   aws ssm describe-document --region ap-southeast-1 \
+     --name NexusHubDeployProduction --document-version 2 \
+     --query 'Document.{Hash:Hash,HashType:HashType}'
+   ```
+
+4. Keep the deploy role trust scoped to the NexusHub `production` branch.
+   The workflow intentionally does not set a GitHub job environment because
+   that would change the OIDC subject. Limit `ssm:SendCommand` to the custom
+   document and production instance; do not grant the role access to generic
+   shell documents or permission to edit SSM documents.
+
+For each release:
+
+1. Merge to `production` and confirm `ci.yml` succeeded for the exact commit
+   to release. If necessary, run **CI** manually on that branch.
+2. Select **Build production images and deploy** → **Run workflow** on
+   `production`. Leave `deploy` checked to roll out, or uncheck it to publish
+   images only. A failed build can leave some images published, but will not
+   run the deploy job.
+3. The host compares its three Compose files against the commit. If they differ,
+   no containers are changed: sync the reviewed Compose configuration from
+   the exact workflow commit on EC2, preserve `.env`, and retry. The workflow
+   does not pull Git on EC2. It pulls all 13 images before touching containers;
+   infrastructure, volumes and Vercel are not recreated by this job.
+4. Confirm the SSM command succeeded and the job reports passing the loopback
+   gateway health check. Compose waits for configured health checks or, when a
+   service has none, for the container to run. Check real traffic separately
+   through the public domain (e.g. sign-in and Inbox). If the job is cancelled or
+   loses contact, inspect **SSM Run Command** before retrying.
+
+SHA tags identify the commit, but tags can still be overwritten; immutable
+digests are a stronger option if needed later. There is no automatic rollback:
+a failure after recreation starts can leave mixed versions, so retain the
+previous deployed image tags and reviewed Compose files for manual recovery.
+Only restore an older image when it is compatible with the current database
+schema. Manual dispatch is an operator action, not independent approval.
 
 Configure AWS Budgets email alerts before provisioning and monitor RAM/disk,
 Docker logs and EC2 CPU credits. Alerts are delayed, not a hard spending cap.
