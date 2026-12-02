@@ -15,7 +15,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -108,18 +107,11 @@ public class PdfUploadConnector implements SourceConnector {
     static String extractPdfText(byte[] pdfBytes) throws java.io.IOException {
         try (PDDocument document = Loader.loadPDF(pdfBytes)) {
             int pageCount = document.getNumberOfPages();
-            PDFTextStripper stripper = new PDFTextStripper();
-            stripper.setSortByPosition(true);
+            PdfTableText stripper = new PdfTableText();
 
-            List<List<String>> linesByPage = new ArrayList<>();
+            List<List<PdfTableText.Block>> linesByPage = new ArrayList<>();
             for (int i = 1; i <= pageCount; i++) {
-                stripper.setStartPage(i);
-                stripper.setEndPage(i);
-                List<String> lines = stripper.getText(document).lines()
-                        .map(String::strip)
-                        .filter(line -> !line.isBlank())
-                        .toList();
-                linesByPage.add(lines);
+                linesByPage.add(stripper.readPage(document, i));
             }
 
             Set<String> repeatedLines = findRepeatedLines(linesByPage, pageCount);
@@ -127,12 +119,12 @@ public class PdfUploadConnector implements SourceConnector {
         }
     }
 
-    private static Set<String> findRepeatedLines(List<List<String>> linesByPage, int pageCount) {
+    private static Set<String> findRepeatedLines(List<List<PdfTableText.Block>> linesByPage, int pageCount) {
         if (pageCount <= 1) {
             return Set.of();
         }
         Map<String, Long> pagesContainingLine = linesByPage.stream()
-                .flatMap(lines -> lines.stream().distinct())
+                .flatMap(lines -> lines.stream().filter(line -> !line.table()).map(PdfTableText.Block::text).distinct())
                 .collect(Collectors.groupingBy(line -> line, Collectors.counting()));
         long threshold = Math.max(2, (long) Math.ceil(pageCount * 0.6));
         return pagesContainingLine.entrySet().stream()
@@ -141,12 +133,18 @@ public class PdfUploadConnector implements SourceConnector {
                 .collect(Collectors.toCollection(HashSet::new));
     }
 
-    private static String joinIntoPageSections(List<List<String>> linesByPage, Set<String> repeatedLines) {
+    private static String joinIntoPageSections(List<List<PdfTableText.Block>> linesByPage, Set<String> repeatedLines) {
         StringBuilder result = new StringBuilder();
         for (int pageIndex = 0; pageIndex < linesByPage.size(); pageIndex++) {
-            List<String> lines = linesByPage.get(pageIndex);
+            StringBuilder page = new StringBuilder();
             StringBuilder paragraph = new StringBuilder();
-            for (String line : lines) {
+            for (PdfTableText.Block block : linesByPage.get(pageIndex)) {
+                if (block.table()) {
+                    flushParagraph(page, paragraph);
+                    page.append(block.text()).append("\n\n");
+                    continue;
+                }
+                String line = block.text();
                 if (repeatedLines.contains(line)) {
                     continue;
                 }
@@ -155,23 +153,21 @@ public class PdfUploadConnector implements SourceConnector {
                 }
                 paragraph.append(line);
                 if (endsSentence(line)) {
-                    appendPageHeadingIfNeeded(result, pageIndex + 1);
-                    result.append(paragraph).append("\n\n");
-                    paragraph.setLength(0);
+                    flushParagraph(page, paragraph);
                 }
             }
-            if (!paragraph.isEmpty()) {
-                appendPageHeadingIfNeeded(result, pageIndex + 1);
-                result.append(paragraph).append("\n\n");
+            flushParagraph(page, paragraph);
+            if (!page.isEmpty()) {
+                result.append("## PDF page ").append(pageIndex + 1).append("\n\n").append(page);
             }
         }
         return result.toString().strip();
     }
 
-    private static void appendPageHeadingIfNeeded(StringBuilder result, int pageNumber) {
-        String heading = "## PDF page " + pageNumber;
-        if (result.indexOf(heading) < 0) {
-            result.append(heading).append("\n\n");
+    private static void flushParagraph(StringBuilder page, StringBuilder paragraph) {
+        if (!paragraph.isEmpty()) {
+            page.append(paragraph).append("\n\n");
+            paragraph.setLength(0);
         }
     }
 

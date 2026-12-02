@@ -12,7 +12,7 @@ from app.infrastructure.vector_store import qdrant as qc
 from app.infrastructure.cache import verified_answers
 from app.config.settings import settings
 from app.workers.knowledge_sync_worker import ContentChangedEvent
-from app.domain.knowledge.chunker import build_chunks, link_adjacent_chunks
+from app.domain.knowledge.chunker import build_chunks
 from app.application.knowledge.indexer import (
     SEARCH_INDEX_NAME,
     VECTOR_COLLECTION_NAME,
@@ -111,11 +111,11 @@ async def handle_content_changed(event: ContentChangedEvent) -> None:
         source_image_count=image_context.image_count,
         source_content_id=event.content_id,
         source_type=str(data.get("contentType") or data.get("type") or "DOCUMENT"),
+        connector_kind=data.get("connectorKind"),
+        id_for_index=lambda index: chunk_id(document_id, index, index_version),
     )
     for chunk in chunks:
-        chunk.id = chunk_id(document_id, chunk.chunk_index, index_version)
         chunk.media_references = media_references_for_section(chunk.section_path, data.get("attachments") or ())
-    link_adjacent_chunks(chunks)
 
     await ingest_chunks(chunks)
     vector_count, lexical_count = await asyncio.gather(

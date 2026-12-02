@@ -1,6 +1,6 @@
 "use client";
 
-import { Mail, Plus, X } from "lucide-react";
+import { MailOutlined, PlusOutlined, CloseOutlined } from "@ant-design/icons";
 import type { TemplateEmptyStateProps } from "./types";
 
 export function TemplateEmptyState({
@@ -11,12 +11,11 @@ export function TemplateEmptyState({
     onClearType,
     onCreate,
 }: TemplateEmptyStateProps) {
-    /* ── Case 1: Search không có kết quả ─────────────────── */
     if (hasSearch) {
         return (
             <div className="flex flex-col items-center justify-center py-12 px-4 text-center gap-2">
                 <div className="w-10 h-10 rounded-2xl bg-[#1D1F2A] border border-white/8 flex items-center justify-center">
-                    <Mail className="w-4.5 h-4.5 text-slate-600" />
+                    <MailOutlined className="text-[16px] text-slate-500" />
                 </div>
                 <p className="text-sm font-medium text-slate-400">No results found</p>
                 <p className="text-xs text-slate-600">Try a different keyword.</p>
@@ -24,18 +23,17 @@ export function TemplateEmptyState({
                     onClick={onClear}
                     className="mt-1 flex items-center gap-1 text-xs text-[#F48A5B] hover:underline transition"
                 >
-                    <X className="w-3 h-3" /> Clear search
+                    <CloseOutlined className="text-[11px]" /> Clear search
                 </button>
             </div>
         );
     }
 
-    /* ── Case 2: Filter type rỗng (không có template loại này) */
     if (hasTypeFilter) {
         return (
             <div className="flex flex-col items-center justify-center py-12 px-4 text-center gap-2">
                 <div className="w-10 h-10 rounded-2xl bg-[#1D1F2A] border border-white/8 flex items-center justify-center">
-                    <Mail className="w-4.5 h-4.5 text-slate-600" />
+                    <MailOutlined className="text-[16px] text-slate-500" />
                 </div>
                 <p className="text-sm font-medium text-slate-400">No templates in this category</p>
                 {!compact && (
@@ -48,7 +46,7 @@ export function TemplateEmptyState({
                         onClick={onCreate}
                         className="flex items-center gap-1.5 rounded-xl bg-[#F48A5B] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#e07a4a] transition active:scale-95"
                     >
-                        <Plus className="w-3.5 h-3.5" /> Create in this type
+                        <PlusOutlined className="text-[12px]" /> Create in this type
                     </button>
                     <button
                         onClick={onClearType}
@@ -61,11 +59,10 @@ export function TemplateEmptyState({
         );
     }
 
-    /* ── Case 3: Hoàn toàn rỗng (chưa có template nào) ─────── */
     return (
         <div className="flex flex-col items-center justify-center py-16 px-4 text-center gap-3">
             <div className="w-12 h-12 rounded-2xl bg-[#1D1F2A] border border-white/8 flex items-center justify-center">
-                <Mail className="w-5 h-5 text-slate-600" />
+                <MailOutlined className="text-[18px] text-slate-500" />
             </div>
             <p className="text-sm font-medium text-slate-400">No templates yet</p>
             {!compact && (
@@ -77,7 +74,7 @@ export function TemplateEmptyState({
                 onClick={onCreate}
                 className="flex items-center gap-1.5 mt-1 rounded-xl bg-[#F48A5B] px-3 py-2 text-xs font-bold text-white hover:bg-[#e07a4a] transition active:scale-95"
             >
-                <Plus className="w-3.5 h-3.5" /> Create Template
+                <PlusOutlined className="text-[12px]" /> Create Template
             </button>
         </div>
     );

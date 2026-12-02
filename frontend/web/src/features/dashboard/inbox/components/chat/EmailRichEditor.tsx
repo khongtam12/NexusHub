@@ -7,6 +7,18 @@ import TextAlign from "@tiptap/extension-text-align";
 import Placeholder from "@tiptap/extension-placeholder";
 import { ResizableImage } from "./extensions/ResizableImage";
 import { useCallback, useEffect } from "react";
+import {
+  BoldOutlined,
+  ItalicOutlined,
+  UnderlineOutlined,
+  UnorderedListOutlined,
+  OrderedListOutlined,
+  AlignLeftOutlined,
+  AlignCenterOutlined,
+  AlignRightOutlined,
+  UndoOutlined,
+  RedoOutlined,
+} from "@ant-design/icons";
 
 interface EmailRichEditorProps {
   onChange: (html: string) => void;
@@ -195,21 +207,21 @@ export function EmailRichEditor({
           onClick={() => editor.chain().focus().toggleBold().run()}
           title="Bold (Ctrl+B)"
         >
-          B
+          <BoldOutlined className="text-[12px]" />
         </ToolbarBtn>
         <ToolbarBtn
           active={isItalic}
           onClick={() => editor.chain().focus().toggleItalic().run()}
           title="Italic (Ctrl+I)"
         >
-          <em>I</em>
+          <ItalicOutlined className="text-[12px]" />
         </ToolbarBtn>
         <ToolbarBtn
           active={isUnderline}
           onClick={() => editor.chain().focus().toggleUnderline().run()}
           title="Underline (Ctrl+U)"
         >
-          <span className="underline">U</span>
+          <UnderlineOutlined className="text-[12px]" />
         </ToolbarBtn>
 
         <Divider />
@@ -220,14 +232,14 @@ export function EmailRichEditor({
           onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
           title="Large heading"
         >
-          <span className="text-[10px] font-extrabold">H1</span>
+          <span className="text-[10px] font-bold">H1</span>
         </ToolbarBtn>
         <ToolbarBtn
           active={editor.isActive("heading", { level: 2 })}
           onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
           title="Small heading"
         >
-          <span className="text-[10px] font-extrabold">H2</span>
+          <span className="text-[10px] font-bold">H2</span>
         </ToolbarBtn>
 
         <Divider />
@@ -238,28 +250,14 @@ export function EmailRichEditor({
           onClick={() => editor.chain().focus().toggleBulletList().run()}
           title="Bulleted list"
         >
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
-            <circle cx="1.5" cy="3" r="1.5" />
-            <rect x="4" y="2.25" width="8" height="1.5" rx="0.75" />
-            <circle cx="1.5" cy="6" r="1.5" />
-            <rect x="4" y="5.25" width="8" height="1.5" rx="0.75" />
-            <circle cx="1.5" cy="9" r="1.5" />
-            <rect x="4" y="8.25" width="8" height="1.5" rx="0.75" />
-          </svg>
+          <UnorderedListOutlined className="text-[12px]" />
         </ToolbarBtn>
         <ToolbarBtn
           active={isOrdered}
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
           title="Numbered list"
         >
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
-            <text x="0" y="4" fontSize="4" fontFamily="monospace">1.</text>
-            <rect x="4" y="2.25" width="8" height="1.5" rx="0.75" />
-            <text x="0" y="7" fontSize="4" fontFamily="monospace">2.</text>
-            <rect x="4" y="5.25" width="8" height="1.5" rx="0.75" />
-            <text x="0" y="10" fontSize="4" fontFamily="monospace">3.</text>
-            <rect x="4" y="8.25" width="8" height="1.5" rx="0.75" />
-          </svg>
+          <OrderedListOutlined className="text-[12px]" />
         </ToolbarBtn>
 
         <Divider />
@@ -270,36 +268,21 @@ export function EmailRichEditor({
           onClick={() => editor.chain().focus().setTextAlign("left").run()}
           title="Align left"
         >
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
-            <rect x="0" y="1" width="12" height="1.5" rx="0.75" />
-            <rect x="0" y="4" width="8" height="1.5" rx="0.75" />
-            <rect x="0" y="7" width="12" height="1.5" rx="0.75" />
-            <rect x="0" y="10" width="6" height="1.5" rx="0.75" />
-          </svg>
+          <AlignLeftOutlined className="text-[12px]" />
         </ToolbarBtn>
         <ToolbarBtn
           active={alignCenter}
           onClick={() => editor.chain().focus().setTextAlign("center").run()}
           title="Align center"
         >
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
-            <rect x="0" y="1" width="12" height="1.5" rx="0.75" />
-            <rect x="2" y="4" width="8" height="1.5" rx="0.75" />
-            <rect x="0" y="7" width="12" height="1.5" rx="0.75" />
-            <rect x="3" y="10" width="6" height="1.5" rx="0.75" />
-          </svg>
+          <AlignCenterOutlined className="text-[12px]" />
         </ToolbarBtn>
         <ToolbarBtn
           active={alignRight}
           onClick={() => editor.chain().focus().setTextAlign("right").run()}
           title="Align right"
         >
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
-            <rect x="0" y="1" width="12" height="1.5" rx="0.75" />
-            <rect x="4" y="4" width="8" height="1.5" rx="0.75" />
-            <rect x="0" y="7" width="12" height="1.5" rx="0.75" />
-            <rect x="6" y="10" width="6" height="1.5" rx="0.75" />
-          </svg>
+          <AlignRightOutlined className="text-[12px]" />
         </ToolbarBtn>
 
         <Divider />
@@ -310,13 +293,7 @@ export function EmailRichEditor({
           onClick={() => editor.chain().focus().toggleBlockquote().run()}
           title="Quote"
         >
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
-            <path d="M0 2h1.5v6H0V2zm3.5 0H5v6H3.5V2z" opacity="0.4" />
-            <rect x="0" y="2" width="1.5" height="8" rx="0.75" />
-            <rect x="3.5" y="2" width="1.5" height="8" rx="0.75" />
-            <rect x="6" y="3.5" width="6" height="1.5" rx="0.75" />
-            <rect x="6" y="6" width="4" height="1.5" rx="0.75" />
-          </svg>
+          <span className="text-[13px] font-serif leading-none">&ldquo;</span>
         </ToolbarBtn>
 
         <Divider />
@@ -327,14 +304,14 @@ export function EmailRichEditor({
           title="Undo (Ctrl+Z)"
           disabled={!editor.can().undo()}
         >
-          ↩
+          <UndoOutlined className="text-[12px]" />
         </ToolbarBtn>
         <ToolbarBtn
           onClick={() => editor.chain().focus().redo().run()}
           title="Redo (Ctrl+Y)"
           disabled={!editor.can().redo()}
         >
-          ↪
+          <RedoOutlined className="text-[12px]" />
         </ToolbarBtn>
       </div>
 

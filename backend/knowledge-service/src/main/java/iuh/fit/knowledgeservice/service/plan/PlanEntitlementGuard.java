@@ -75,8 +75,13 @@ public class PlanEntitlementGuard {
         } catch (ResponseStatusException exception) {
             throw exception;
         } catch (FeignException exception) {
-            log.warn("Could not resolve knowledge entitlements tenantId={} status={}", tenantId, exception.status());
-            throw unavailable("workspace-service returned " + exception.status());
+            Throwable cause = exception.getCause();
+            log.warn("Could not resolve knowledge entitlements tenantId={} status={} failure={} cause={}",
+                    tenantId, exception.status(), exception.getClass().getSimpleName(),
+                    cause == null ? "none" : cause.getClass().getName());
+            throw unavailable(exception.status() >= 200 && exception.status() < 300
+                    ? "could not read successful workspace-service response"
+                    : "workspace-service request failed");
         } catch (RuntimeException exception) {
             log.warn("Could not resolve knowledge entitlements tenantId={}: {}", tenantId, exception.getMessage());
             throw unavailable("workspace-service is unavailable");

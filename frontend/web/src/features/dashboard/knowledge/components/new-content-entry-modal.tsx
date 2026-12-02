@@ -17,9 +17,10 @@ import {
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
 import { usePermissions } from "@/hooks/use-permissions";
-import type { ContentType } from "@/services/knowledge-content.service";
+import type { AuthorityLevel, ContentType } from "@/services/knowledge-content.service";
 import type { ConnectorKind } from "@/services/knowledge-source.service";
 import { createUntitledContent } from "../lib/create-untitled-content";
+import { KnowledgeAuthorityField } from "./knowledge-authority-field";
 import { CreateSourceModal } from "./create-source-modal";
 import { GithubRepoPickerModal } from "./github-repo-picker-modal";
 import { GithubEntryChoiceModal } from "./github-entry-choice-modal";
@@ -78,6 +79,7 @@ const CONNECTOR_OPTIONS: ConnectorOption[] = [
 
 interface NewContentEntryModalProps {
   folderId: string | null;
+  initialManualType?: ContentType;
   onClose: () => void;
 }
 
@@ -115,7 +117,7 @@ function OptionCard({
   );
 }
 
-export function NewContentEntryModal({ folderId, onClose }: NewContentEntryModalProps) {
+export function NewContentEntryModal({ folderId, initialManualType, onClose }: NewContentEntryModalProps) {
   const router = useRouter();
   const { hasPermission } = usePermissions();
   const canManual = hasPermission("knowledge:manage_content");
@@ -123,12 +125,14 @@ export function NewContentEntryModal({ folderId, onClose }: NewContentEntryModal
   const canPickBranch = canManual && canExternal;
 
   const [step, setStep] = useState<Step>(() => {
+    if (initialManualType && canManual) return "manual";
     if (canPickBranch) return "root";
     if (canManual) return "manual";
     return "external";
   });
   const [pickedConnector, setPickedConnector] = useState<ConnectorKind | null>(null);
   const [isCreating, setIsCreating] = useState(false);
+  const [authorityLevel, setAuthorityLevel] = useState<AuthorityLevel>();
   const {
     repoPickerConnectionId,
     closeRepoPicker,
@@ -203,9 +207,10 @@ export function NewContentEntryModal({ folderId, onClose }: NewContentEntryModal
   };
 
   const handleManualPick = async (type: ContentType) => {
+    if (!authorityLevel) return;
     setIsCreating(true);
     try {
-      const content = await createUntitledContent(type, folderId);
+      const content = await createUntitledContent(type, folderId, authorityLevel);
       router.push(`/dashboard/knowledge/contents/${content.id}`);
       onClose();
     } catch (err) {
@@ -216,7 +221,10 @@ export function NewContentEntryModal({ folderId, onClose }: NewContentEntryModal
 
   const title =
     step === "root" ? "New content" : step === "manual" ? "Write content" : "Connect a source";
-  const showBack = canPickBranch && step !== "root";
+  const showBack = !initialManualType && canPickBranch && step !== "root";
+  const manualOptions = initialManualType
+    ? MANUAL_OPTIONS.filter((option) => option.type === initialManualType)
+    : MANUAL_OPTIONS;
 
   return (
     <Modal
@@ -256,17 +264,36 @@ export function NewContentEntryModal({ folderId, onClose }: NewContentEntryModal
       )}
 
       {step === "manual" && (
-        <div className="grid grid-cols-3 gap-3">
-          {MANUAL_OPTIONS.map((opt) => (
-            <OptionCard
-              key={opt.type}
-              icon={opt.icon}
-              label={opt.label}
-              description={opt.description}
-              disabled={isCreating}
-              onClick={() => handleManualPick(opt.type)}
-            />
-          ))}
+        <div className="space-y-5">
+          <KnowledgeAuthorityField
+            variant="chips"
+            label="1. Choose document type"
+            value={authorityLevel}
+            onChange={setAuthorityLevel}
+            disabled={isCreating}
+          />
+          <div className="space-y-2">
+            <span className="block text-xs font-medium text-slate-300">
+              2. Choose format
+              {!authorityLevel && (
+                <span className="ml-1.5 font-normal text-slate-500">
+                  (select a document type above first)
+                </span>
+              )}
+            </span>
+            <div className={initialManualType ? "grid gap-3" : "grid gap-3 sm:grid-cols-3"}>
+              {manualOptions.map((opt) => (
+                <OptionCard
+                  key={opt.type}
+                  icon={opt.icon}
+                  label={initialManualType ? `Create ${opt.label.toLowerCase()}` : opt.label}
+                  description={opt.description}
+                  disabled={isCreating || !authorityLevel}
+                  onClick={() => handleManualPick(opt.type)}
+                />
+              ))}
+            </div>
+          </div>
         </div>
       )}
 

@@ -7,7 +7,7 @@ from hashlib import sha256
 import re
 
 
-PARSER_VERSION = "html-normalizer-v1"
+PARSER_VERSION = "html-normalizer-v2"
 MIN_INDEXABLE_CHARS = 20
 _INJECTION_PATTERNS = (
     re.compile(r"\bignore\s+(all\s+)?(previous|prior)\s+instructions?\b", re.IGNORECASE),
@@ -30,7 +30,6 @@ def _hash(value: str) -> str:
 
 
 def assess_document(raw_content: str, normalized_content: str) -> DocumentQuality:
-    """Validate basic indexability and flag suspicious text without deleting it."""
     flags: list[str] = []
     stripped = normalized_content.strip()
     if not stripped:

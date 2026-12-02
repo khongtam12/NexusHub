@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
-import { Zap, FileText } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ThunderboltOutlined, FileTextOutlined } from "@ant-design/icons";
 import { useAuthStore } from "@/stores/auth-store";
+import { channelSettingsService } from "@/services/channel-settings.service";
 import { AutoReplyDrawer } from "../channels/components/email/emailsettings/auto-reply";
 import { EmailTemplatesPanel } from "../channels/components/email/templates";
 
@@ -16,88 +17,85 @@ export function EmailRulesSettings() {
       ? localStorage.getItem("activeWorkspaceId") || ""
       : "");
   const [activeTab, setActiveTab] = useState<RulesSubTab>("auto-reply");
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [autoReplyEnabled, setAutoReplyEnabled] = useState(true);
+
+  useEffect(() => {
+    if (!tenantId) return;
+    let active = true;
+    channelSettingsService
+      .getSettings(tenantId, "EMAIL")
+      .then((res) => {
+        if (active) {
+          setAutoReplyEnabled(Boolean(res.settings?.autoReplyEnabled));
+        }
+      })
+      .catch(() => {
+        // Keep default if settings fetch fails.
+      });
+    return () => {
+      active = false;
+    };
+  }, [tenantId]);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-[#111319] p-2 md:p-2.5 font-sans">
-      <div className="flex h-full flex-col overflow-hidden rounded-[14px] border border-[#30333D] bg-[#191B24] text-[#B8BBC5]">
-        {/* Header & Tabs */}
-        <div className="shrink-0 border-b border-white/10 px-6 pt-5">
-          <div className="mb-4">
-            <h1 className="text-lg font-bold tracking-tight text-white">
-              Email Rules & Templates
-            </h1>
-            <p className="mt-1 text-xs text-slate-400">
-              Manage automated email reply rules and reusable email templates for your inbox.
-            </p>
-          </div>
-          <div className="flex items-center gap-6">
-            <button
-              type="button"
-              onClick={() => setActiveTab("auto-reply")}
-              className={`flex items-center gap-2 border-b-2 pb-3 text-xs font-semibold transition cursor-pointer ${
-                activeTab === "auto-reply"
-                  ? "border-orange-500 text-white"
-                  : "border-transparent text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <Zap className="h-3.5 w-3.5" />
-              <span>Auto-reply Rules</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("templates")}
-              className={`flex items-center gap-2 border-b-2 pb-3 text-xs font-semibold transition cursor-pointer ${
-                activeTab === "templates"
-                  ? "border-orange-500 text-white"
-                  : "border-transparent text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <FileText className="h-3.5 w-3.5" />
-              <span>Email Templates</span>
-            </button>
-          </div>
+    <div className="p-8 w-full max-w-6xl space-y-6 text-white">
+      {/* Header & Tabs */}
+      <div className="space-y-4">
+        <div>
+          <h2 className="text-xl font-bold tracking-tight text-white">
+            Email Rules &amp; Templates
+          </h2>
+          <p className="mt-1 text-xs text-slate-400">
+            Manage automated email reply rules and reusable email templates for your inbox.
+          </p>
         </div>
+        <div className="flex items-center gap-6 border-b border-slate-800/80">
+          <button
+            type="button"
+            onClick={() => setActiveTab("auto-reply")}
+            className={`flex items-center gap-2 border-b-2 pb-3 text-xs font-semibold transition cursor-pointer ${
+              activeTab === "auto-reply"
+                ? "border-orange-500 text-white"
+                : "border-transparent text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <ThunderboltOutlined className="text-[13px]" />
+            <span>Auto-reply Rules</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("templates")}
+            className={`flex items-center gap-2 border-b-2 pb-3 text-xs font-semibold transition cursor-pointer ${
+              activeTab === "templates"
+                ? "border-orange-500 text-white"
+                : "border-transparent text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <FileTextOutlined className="text-[13px]" />
+            <span>Email Templates</span>
+          </button>
+        </div>
+      </div>
 
-        {/* Content */}
-        <div className="flex-1 min-h-0 overflow-y-auto">
-          {activeTab === "auto-reply" ? (
-            <div className="p-6">
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-white/10 bg-[#12141c] p-5">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                    <Zap className="h-4 w-4 text-orange-400" />
-                    <span>Email Auto-reply Rules</span>
-                  </div>
-                  <p className="max-w-xl text-xs leading-relaxed text-slate-400">
-                    Configure triggers, cooldown windows, office-hour conditions, and response templates for incoming customer emails.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setDrawerOpen(true)}
-                  className="inline-flex items-center gap-2 rounded-xl bg-orange-500 px-4 py-2 text-xs font-semibold text-white transition hover:bg-orange-400 cursor-pointer"
-                >
-                  <Zap className="h-3.5 w-3.5" />
-                  <span>Manage Auto-reply Rules</span>
-                </button>
-              </div>
-            </div>
-          ) : (
+      {/* Content */}
+      <div>
+        {activeTab === "auto-reply" ? (
+          <AutoReplyDrawer
+            open
+            inline
+            onClose={() => {}}
+            tenantId={tenantId}
+            autoReplyEnabled={autoReplyEnabled}
+          />
+        ) : (
+          <div className="rounded-2xl border border-slate-800/80 bg-[#14151b] overflow-hidden">
             <EmailTemplatesPanel
               tenantId={tenantId}
               currentUserId={user?.agentId}
             />
-          )}
-        </div>
+          </div>
+        )}
       </div>
-
-      <AutoReplyDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        tenantId={tenantId}
-        autoReplyEnabled={true}
-      />
     </div>
   );
 }

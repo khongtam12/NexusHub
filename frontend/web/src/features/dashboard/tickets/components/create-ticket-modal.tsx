@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { Alert, Form, Input, Modal, Select } from "antd";
+import { useRouter } from "next/navigation";
+import { Alert, Button, Form, Input, Modal, Select } from "antd";
 import { toast } from "@/components/ui/toast";
 import { ApiError } from "@/services/api";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/constants/permission-keys";
 import {
   ticketService,
   type Ticket,
@@ -16,7 +18,9 @@ import { TICKET_LIMITS, TICKET_PRIORITY_LABELS } from "../utils/ticket-labels";
 import { cleanFieldValues, TicketFieldInput } from "./ticket-field-input";
 import { dispatchTicketUpdated } from "../events";
 
-const PRIORITY_OPTIONS = (["LOW", "NORMAL", "HIGH", "URGENT"] as TicketPriority[]).map((value) => ({
+const PRIORITY_OPTIONS = (
+  ["LOW", "NORMAL", "HIGH", "URGENT"] as TicketPriority[]
+).map((value) => ({
   value,
   label: TICKET_PRIORITY_LABELS[value],
 }));
@@ -42,7 +46,15 @@ interface FormValues {
   fieldValues?: Record<string, TicketFieldValue | null>;
 }
 
-function CreateTicketDialog({ conversationId, suggestedTitle, onClose, onCreated }: CreateTicketModalProps) {
+function CreateTicketDialog({
+  conversationId,
+  suggestedTitle,
+  onClose,
+  onCreated,
+}: CreateTicketModalProps) {
+  const router = useRouter();
+  const { can } = usePermissions();
+  const canManageTicketTypes = can(PERMISSIONS.inbox.manageTicketsSlas);
   const [form] = Form.useForm<FormValues>();
   const [types, setTypes] = useState<TicketType[]>([]);
   const [loadingTypes, setLoadingTypes] = useState(true);
@@ -85,7 +97,11 @@ function CreateTicketDialog({ conversationId, suggestedTitle, onClose, onCreated
       onCreated(ticket);
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 403)) {
-        toast.error(err instanceof ApiError && err.message ? err.message : "Failed to create ticket");
+        toast.error(
+          err instanceof ApiError && err.message
+            ? err.message
+            : "Failed to create ticket",
+        );
       }
     } finally {
       setSubmitting(false);
@@ -94,17 +110,41 @@ function CreateTicketDialog({ conversationId, suggestedTitle, onClose, onCreated
 
   const noTypes = !loadingTypes && types.length === 0;
 
+  const handleGoToTicketTypes = () => {
+    onClose();
+    router.push("/dashboard/settings?tab=tickets");
+  };
+
   return (
     <Modal
       title="Convert to ticket"
       open
       onCancel={onClose}
-      onOk={() => form.submit()}
+      onOk={noTypes ? undefined : () => form.submit()}
       okText="Create ticket"
       cancelText="Cancel"
+      footer={
+        noTypes
+          ? [
+              <Button key="cancel" onClick={onClose}>
+                Cancel
+              </Button>,
+              canManageTicketTypes ? (
+                <Button
+                  key="go-settings"
+                  type="primary"
+                  onClick={handleGoToTicketTypes}
+                  className="!bg-indigo-600 hover:!bg-indigo-500 !border-none !text-white"
+                >
+                  Create ticket type
+                </Button>
+              ) : null,
+            ]
+          : undefined
+      }
       okButtonProps={{
-        disabled: noTypes,
-        className: "!bg-indigo-600 hover:!bg-indigo-500 !border-none !text-white",
+        className:
+          "!bg-indigo-600 hover:!bg-indigo-500 !border-none !text-white",
       }}
       confirmLoading={submitting}
       width={560}
@@ -116,13 +156,9 @@ function CreateTicketDialog({ conversationId, suggestedTitle, onClose, onCreated
           showIcon
           message="No active ticket types available."
           description={
-            <span>
-              An admin needs to create a ticket type in{" "}
-              <Link href="/dashboard/settings?tab=tickets" className="text-sky-400">
-                Settings › Tickets
-              </Link>
-              .
-            </span>
+            canManageTicketTypes
+              ? "Create at least one active ticket type in Settings › Tickets to start converting conversations into tickets."
+              : "Ask a workspace admin to create an active ticket type in Settings › Tickets."
           }
         />
       ) : (
@@ -148,21 +184,31 @@ function CreateTicketDialog({ conversationId, suggestedTitle, onClose, onCreated
               <Select
                 loading={loadingTypes}
                 placeholder="Select type"
-                options={types.map((type) => ({ value: type.id, label: `${type.icon || "🎟️"} ${type.name}` }))}
+                options={types.map((type) => ({
+                  value: type.id,
+                  label: `${type.icon || "🎟️"} ${type.name}`,
+                }))}
               />
             </Form.Item>
             <Form.Item name="priority" label="Priority" className="w-[150px]">
               <Select options={PRIORITY_OPTIONS} />
             </Form.Item>
           </div>
-          {selectedType?.description && <p className="-mt-3 mb-3 text-xs text-slate-400">{selectedType.description}</p>}
+          {selectedType?.description && (
+            <p className="-mt-3 mb-3 text-xs text-slate-400">
+              {selectedType.description}
+            </p>
+          )}
 
           <Form.Item
             name="title"
             label="Title"
             rules={[
               { required: true, whitespace: true, message: "Enter a title" },
-              { max: TICKET_LIMITS.title, message: `Maximum ${TICKET_LIMITS.title} characters` },
+              {
+                max: TICKET_LIMITS.title,
+                message: `Maximum ${TICKET_LIMITS.title} characters`,
+              },
             ]}
           >
             <Input maxLength={TICKET_LIMITS.title} showCount />
@@ -171,9 +217,18 @@ function CreateTicketDialog({ conversationId, suggestedTitle, onClose, onCreated
           <Form.Item
             name="description"
             label="Description"
-            rules={[{ max: TICKET_LIMITS.description, message: `Maximum ${TICKET_LIMITS.description} characters` }]}
+            rules={[
+              {
+                max: TICKET_LIMITS.description,
+                message: `Maximum ${TICKET_LIMITS.description} characters`,
+              },
+            ]}
           >
-            <Input.TextArea rows={3} maxLength={TICKET_LIMITS.description} placeholder="Summarize the customer's request" />
+            <Input.TextArea
+              rows={3}
+              maxLength={TICKET_LIMITS.description}
+              placeholder="Summarize the customer's request"
+            />
           </Form.Item>
 
           {selectedType?.fields.map((field) => (

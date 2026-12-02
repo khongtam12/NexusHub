@@ -12,7 +12,6 @@ _HEADING_TAGS = {f"h{level}": level for level in range(1, 7)}
 
 
 class _StructuredHtmlParser(HTMLParser):
-    """Dependency-free parser that emits markdown-like document structure."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
@@ -23,6 +22,8 @@ class _StructuredHtmlParser(HTMLParser):
         self._in_table_cell = False
         self._table_cells: list[str] = []
         self._table_cell_parts: list[str] = []
+        self._table_first_row = True
+        self._table_header_row = True
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         tag = tag.lower()
@@ -37,19 +38,29 @@ class _StructuredHtmlParser(HTMLParser):
             self._heading_level = _HEADING_TAGS[tag]
             self._heading_parts = []
         elif tag == "br":
-            self._line_break()
+            if self._in_table_cell:
+                self._table_cell_parts.append(" ")
+            else:
+                self._line_break()
         elif tag in _BLOCK_TAGS:
             self._flush_heading()
             self._line_break()
         elif tag == "li":
             self._line_break()
             self.parts.append("- ")
+        elif tag == "table":
+            self._line_break()
+            self.parts.append("\n")
+            self._table_first_row = True
         elif tag == "tr":
             self._line_break()
             self._table_cells = []
+            self._table_header_row = True
         elif tag in {"td", "th"}:
             self._in_table_cell = True
             self._table_cell_parts = []
+            if tag == "td" or any(name in {"rowspan", "colspan"} and value != "1" for name, value in attrs):
+                self._table_header_row = False
 
     def handle_endtag(self, tag: str) -> None:
         tag = tag.lower()
@@ -62,13 +73,20 @@ class _StructuredHtmlParser(HTMLParser):
             self._flush_heading()
             self._line_break()
         elif tag in {"td", "th"} and self._in_table_cell:
-            self._table_cells.append("".join(self._table_cell_parts).strip())
+            cell = " ".join("".join(self._table_cell_parts).split())
+            self._table_cells.append(cell.replace("|", r"\|"))
             self._in_table_cell = False
             self._table_cell_parts = []
         elif tag == "tr" and self._table_cells:
             self.parts.append("| " + " | ".join(self._table_cells) + " |")
+            if self._table_first_row and self._table_header_row:
+                self.parts.append("\n| " + " | ".join("---" for _ in self._table_cells) + " |")
+            self._table_first_row = False
             self._table_cells = []
             self._line_break()
+        elif tag == "table":
+            self._line_break()
+            self.parts.append("\n")
         elif tag in _BLOCK_TAGS | {"li"}:
             self._line_break()
 
@@ -96,7 +114,6 @@ class _StructuredHtmlParser(HTMLParser):
         self._heading_parts = []
 
     def finish(self) -> None:
-        """Flush text buffered by malformed HTML with omitted closing tags."""
         if self._heading_level is not None:
             self._flush_heading()
         elif self._in_table_cell:
@@ -106,7 +123,6 @@ class _StructuredHtmlParser(HTMLParser):
 
 
 def normalize_html(source: str) -> str:
-    """Create deterministic text while retaining headings, lists, and tables."""
     if not source:
         return ""
 

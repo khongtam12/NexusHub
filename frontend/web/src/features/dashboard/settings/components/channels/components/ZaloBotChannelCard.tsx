@@ -8,11 +8,11 @@ import { ConfirmModal } from "@/components/ui/confirm-modal";
 function formatRelativeTime(epochSeconds?: number): string | null {
   if (!epochSeconds) return null;
   const minutes = Math.floor((Date.now() - epochSeconds * 1000) / 60000);
-  if (minutes < 1) return "vừa xong";
-  if (minutes < 60) return `${minutes} phút trước`;
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} giờ trước`;
-  return `${Math.floor(hours / 24)} ngày trước`;
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
 }
 
 interface ZaloBotChannelCardProps {
@@ -61,10 +61,10 @@ export function ZaloBotChannelCard({
   const tone = !connection
     ? null
     : !connection.connected
-      ? { dot: "bg-amber-400", text: "text-amber-400", label: "Webhook chưa kết nối" }
+      ? { dot: "bg-amber-400", text: "text-amber-400", label: "Webhook disconnected" }
       : connection.lastInboundErrorMessage
-        ? { dot: "bg-rose-400", text: "text-rose-400", label: "Kết nối được, nhưng xử lý tin nhắn lỗi" }
-        : { dot: "bg-emerald-400", text: "text-emerald-400", label: "Webhook đã kết nối" };
+        ? { dot: "bg-rose-400", text: "text-rose-400", label: "Connected, but message processing failed" }
+        : { dot: "bg-emerald-400", text: "text-emerald-400", label: "Webhook connected" };
 
   return (
     <div className="p-5 rounded-2xl border border-slate-800/80 bg-[#14151b] space-y-4 shadow-xl hover:border-slate-700/80 transition duration-200">
@@ -77,7 +77,7 @@ export function ZaloBotChannelCard({
             <h3 className="font-semibold text-sm text-white truncate">{channel.displayName}</h3>
             <span className="text-[11px] text-slate-500 block truncate">
               {config.botName ? config.botName : `ID: ${channel.id}`}
-              {config.accountType ? ` · Gói ${config.accountType}` : ""}
+              {config.accountType ? ` · ${config.accountType} plan` : ""}
             </span>
           </div>
         </div>
@@ -93,15 +93,15 @@ export function ZaloBotChannelCard({
             }`}
           >
             <span className={`w-2 h-2 rounded-full ${isChannelActive ? "bg-emerald-400 animate-pulse" : "bg-slate-500"}`}></span>
-            {isChannelActive ? "Đang hoạt động" : "Tạm dừng"}
+            {isChannelActive ? "Active" : "Paused"}
             <ChevronDown className={`w-3 h-3 transition-transform ${isStatusMenuOpen ? "rotate-180" : ""}`} />
           </button>
 
           {isStatusMenuOpen && (
             <div className="absolute right-0 top-full mt-1.5 w-44 rounded-xl border border-white/10 bg-[#12141a] py-1.5 shadow-[0_24px_60px_rgba(0,0,0,0.7)] z-20">
               {[
-                { value: true, label: "Đang hoạt động", dot: "bg-emerald-400" },
-                { value: false, label: "Tạm dừng", dot: "bg-slate-500" },
+                { value: true, label: "Active", dot: "bg-emerald-400" },
+                { value: false, label: "Paused", dot: "bg-slate-500" },
               ].map((option) => (
                 <button
                   key={String(option.value)}
@@ -125,7 +125,7 @@ export function ZaloBotChannelCard({
         {isCheckingConnection ? (
           <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
             <Loader2 className="w-3 h-3 animate-spin" />
-            <span>Đang kiểm tra kết nối...</span>
+            <span>Checking connection...</span>
           </p>
         ) : connection && tone ? (
           <>
@@ -136,13 +136,13 @@ export function ZaloBotChannelCard({
             {connection.message && <p className="text-[11px] text-slate-500 leading-relaxed">{connection.message}</p>}
             {connection.verificationOk === false && (
               <p className="text-[11px] text-amber-400/90 leading-relaxed">
-                Zalo gọi thử webhook không thành công ({connection.verificationOutcome})
+                Zalo webhook verification failed ({connection.verificationOutcome})
                 {connection.verificationHint ? `: ${connection.verificationHint}` : ""}
               </p>
             )}
             {connection.lastInboundErrorMessage && (
               <p className="text-[11px] text-rose-400 leading-relaxed">
-                Hệ thống xử lý lỗi
+                Processing error
                 {formatRelativeTime(connection.lastInboundErrorAt)
                   ? ` (${formatRelativeTime(connection.lastInboundErrorAt)})`
                   : ""}
@@ -151,7 +151,7 @@ export function ZaloBotChannelCard({
             )}
           </>
         ) : (
-          <p className="text-[11px] text-slate-500">Chưa kiểm tra được trạng thái webhook.</p>
+          <p className="text-[11px] text-slate-500">Unable to verify webhook status.</p>
         )}
       </div>
 
@@ -162,7 +162,7 @@ export function ZaloBotChannelCard({
           className="flex-1 py-2 bg-slate-800/80 hover:bg-slate-700 text-xs font-medium rounded-xl transition text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <Settings className="w-3.5 h-3.5 text-slate-400" />
-          <span>Chỉnh sửa</span>
+          <span>Edit</span>
         </button>
         <button
           type="button"
@@ -171,18 +171,18 @@ export function ZaloBotChannelCard({
           className="flex-1 py-2 bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 text-xs font-medium rounded-xl transition flex items-center justify-center gap-1.5 border border-blue-500/20 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           title={
             !isChannelActive
-              ? "Kênh đang tạm dừng - bật lại kênh trước khi kết nối lại webhook"
-              : "Đăng ký lại webhook với Zalo"
+              ? "Channel is paused — re-enable it before reconnecting the webhook"
+              : "Re-register webhook with Zalo"
           }
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isCheckingConnection ? "animate-spin" : ""}`} />
-          <span>Kết nối lại</span>
+          <span>Reconnect</span>
         </button>
         <button
           type="button"
           onClick={() => onDelete(channel.id)}
           className="px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-medium rounded-xl transition border border-rose-500/20 cursor-pointer"
-          title="Xóa kênh"
+          title="Delete channel"
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
@@ -190,14 +190,14 @@ export function ZaloBotChannelCard({
 
       <ConfirmModal
         isOpen={pendingStatus !== null}
-        title={pendingStatus ? "Bật lại kênh Zalo Bot?" : "Tạm dừng kênh Zalo Bot?"}
+        title={pendingStatus ? "Re-enable Zalo Bot Channel?" : "Pause Zalo Bot Channel?"}
         description={
           pendingStatus
-            ? "Bot sẽ gắn lại webhook và tiếp tục nhận tin nhắn khách gửi vào Inbox."
-            : "Bot sẽ gỡ webhook và ngừng nhận tin nhắn mới cho tới khi bạn bật lại. Tin khách gửi trong lúc tạm dừng sẽ không được ghi nhận."
+            ? "The bot will re-register its webhook and resume receiving customer messages in your Inbox."
+            : "The bot will unregister its webhook and stop receiving new messages until you re-enable it. Messages sent while paused will not be captured."
         }
-        confirmText={pendingStatus ? "Bật kênh" : "Tạm dừng"}
-        cancelText="Hủy bỏ"
+        confirmText={pendingStatus ? "Enable Channel" : "Pause Channel"}
+        cancelText="Cancel"
         variant={pendingStatus ? "info" : "warning"}
         onClose={() => setPendingStatus(null)}
         onConfirm={() => {

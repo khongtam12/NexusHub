@@ -46,7 +46,7 @@ export function TelegramModalForm({
     if (tenantId && isOpen) {
       conversationService.getInboxesByTenant(tenantId)
         .then((data) => setTeamInboxes(data))
-        .catch((err) => console.error("Lỗi lấy danh sách Team Inboxes:", err));
+        .catch((err) => console.error("Failed to load Team Inboxes:", err));
     }
   }, [tenantId, isOpen]);
 
@@ -56,16 +56,15 @@ export function TelegramModalForm({
     const newErrors: { displayName?: string; botToken?: string } = {};
 
     if (!displayName.trim()) {
-      newErrors.displayName = "Vui lòng nhập tên kênh nội bộ!";
+      newErrors.displayName = "Please enter an internal channel name.";
     }
-    // Khi sửa, để trống nghĩa là giữ nguyên token cũ.
     if (!editingChannelId && !botToken.trim()) {
-      newErrors.botToken = "Vui lòng dán Bot Token lấy từ BotFather!";
+      newErrors.botToken = "Please paste the Bot Token from @BotFather.";
     }
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
-      toast.warning("Vui lòng bổ sung đầy đủ các thông tin bắt buộc!");
+      toast.warning("Please fill in all required fields.");
       return;
     }
 
@@ -80,12 +79,10 @@ export function TelegramModalForm({
       });
       onClose();
     } catch (err: unknown) {
-      console.error("Lỗi khi lưu kênh Telegram:", err);
-      // Backend trả nguyên văn lý do Telegram từ chối (token sai, chưa cấu hình
-      // URL công khai...) - hiển thị thẳng thì người dùng biết đường sửa.
+      console.error("Failed to save Telegram channel:", err);
       const body = (err as { response?: { data?: unknown } })?.response?.data;
       const reason = typeof body === "string" ? body : (err as { message?: string })?.message;
-      toast.error(typeof reason === "string" && reason ? reason : "Lưu kênh thất bại, vui lòng thử lại!");
+      toast.error(typeof reason === "string" && reason ? reason : "Failed to save channel. Please try again.");
     } finally {
       setIsSaving(false);
     }
@@ -98,7 +95,7 @@ export function TelegramModalForm({
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
             <h3 className="font-bold text-sm text-white flex items-center gap-2">
               <Send className="w-4 h-4 text-sky-400" />
-              <span>{editingChannelId ? "Chỉnh Sửa Kênh Telegram" : "Kết Nối Bot Telegram"}</span>
+              <span>{editingChannelId ? "Edit Telegram Channel" : "Connect Telegram Bot"}</span>
             </h3>
             <button
               type="button"
@@ -111,11 +108,11 @@ export function TelegramModalForm({
 
           <div>
             <label className="text-xs text-slate-400 block mb-1 font-medium">
-              Tên Kênh Nội Bộ <span className="text-rose-500">*</span>
+              Internal Channel Name <span className="text-rose-500">*</span>
             </label>
             <input
               type="text"
-              placeholder="VD: Bot Hỗ Trợ Khách Hàng"
+              placeholder="e.g. Customer Support Bot"
               value={displayName}
               onChange={(e) => {
                 setDisplayName(e.target.value);
@@ -141,7 +138,7 @@ export function TelegramModalForm({
             <input
               type="password"
               autoComplete="off"
-              placeholder={editingChannelId ? "Để trống nếu giữ nguyên token hiện tại" : "123456789:AAE..."}
+              placeholder={editingChannelId ? "Leave blank to keep the current token" : "123456789:AAE..."}
               value={botToken}
               onChange={(e) => {
                 setBotToken(e.target.value);
@@ -159,28 +156,28 @@ export function TelegramModalForm({
             )}
             {editingChannelId && maskedBotToken && (
               <p className="text-[11px] text-slate-500 mt-1.5 font-mono">
-                Token hiện tại: {maskedBotToken}
+                Current token: {maskedBotToken}
                 {botUsername ? ` — @${botUsername}` : ""}
               </p>
             )}
             <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
-              Nhắn <span className="font-mono text-slate-400">/newbot</span> cho{" "}
-              <span className="font-mono text-slate-400">@BotFather</span> trên Telegram để tạo bot và lấy token.
-              Mỗi bot là một kênh riêng, một workspace dùng được nhiều bot cùng lúc.
+              Send <span className="font-mono text-slate-400">/newbot</span> to{" "}
+              <span className="font-mono text-slate-400">@BotFather</span> on Telegram to create a bot and get your
+              token. Each bot is a separate channel, and one workspace can use multiple bots at once.
             </p>
           </div>
 
           <div>
             <label className="text-xs text-slate-400 mb-1 flex items-center gap-1">
               <Inbox className="w-3.5 h-3.5 text-sky-400" />
-              <span>Hòm Thư Phòng Ban Tiếp Nhận</span>
+              <span>Target Team Inbox</span>
             </label>
             <select
               value={targetInboxId}
               onChange={(e) => setTargetInboxId(e.target.value)}
               className="w-full bg-[#090a0d] border border-slate-800 rounded-xl p-2.5 text-xs text-white outline-none focus:border-sky-500"
             >
-              <option value="">-- Mặc định (General / Unassigned Inbox) --</option>
+              <option value="">-- Default (General / Unassigned Inbox) --</option>
               {(Array.isArray(teamInboxes) ? teamInboxes : []).map((inbox) => (
                 <option key={inbox.id} value={inbox.id}>
                   {inbox.name}
@@ -196,7 +193,7 @@ export function TelegramModalForm({
               disabled={isSaving}
               className="flex-1 py-2.5 bg-slate-800/80 hover:bg-slate-700 text-xs font-medium rounded-xl transition text-slate-200 cursor-pointer disabled:opacity-50"
             >
-              Hủy Bỏ
+              Cancel
             </button>
             <button
               type="button"
@@ -205,13 +202,13 @@ export function TelegramModalForm({
               className="flex-1 py-2.5 bg-sky-500 hover:bg-sky-600 text-white text-xs font-semibold rounded-xl transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
             >
               {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>{editingChannelId ? "Lưu Thay Đổi" : "Kết Nối Bot"}</span>
+              <span>{editingChannelId ? "Save Changes" : "Connect Bot"}</span>
             </button>
           </div>
 
           <p className="text-[11px] text-slate-500 leading-relaxed border-t border-slate-800 pt-3">
-            Khi lưu, hệ thống sẽ xác thực token với Telegram rồi đăng ký webhook. Token sai hoặc chưa cấu hình
-            địa chỉ công khai thì kênh sẽ không được tạo và bạn sẽ thấy lý do cụ thể.
+            When saved, the system verifies the token with Telegram and registers the webhook. If the token is invalid
+            or the public URL is not configured, the channel will not be created and you will see the exact reason.
           </p>
         </div>
       </div>

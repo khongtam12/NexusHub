@@ -1,6 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import {
+  CheckOutlined,
+  DownOutlined,
+  FilterOutlined,
+  SearchOutlined,
+} from "@ant-design/icons";
 import { KNOWLEDGE_LOCALES } from "../constants/locales";
 
 interface DropdownOption {
@@ -39,18 +45,18 @@ function FilterDropdown({
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
+        className={`flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition cursor-pointer ${
           value !== "ANY"
             ? "border-orange-500/40 bg-orange-500/10 text-orange-300"
             : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
         }`}
       >
         <span>
-          {label} is {selectedLabel}
+          {label}: {selectedLabel}
         </span>
-        <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-3.5 w-3.5 text-slate-500">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
-        </svg>
+        <DownOutlined
+          className={`text-[10px] text-slate-500 transition-transform ${open ? "rotate-180" : ""}`}
+        />
       </button>
 
       {open && (
@@ -65,12 +71,16 @@ function FilterDropdown({
                   onChange(opt.value);
                   setOpen(false);
                 }}
-                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition ${
-                  isSelected ? "bg-white/10 text-white" : "text-slate-300 hover:bg-white/5 hover:text-white"
+                className={`flex w-full items-center justify-between rounded-lg px-2.5 py-1.5 text-xs font-medium transition cursor-pointer ${
+                  isSelected
+                    ? "bg-white/10 text-white"
+                    : "text-slate-300 hover:bg-white/5 hover:text-white"
                 }`}
               >
                 <span>{opt.label}</span>
-                {isSelected && <span className="font-bold text-orange-400">✓</span>}
+                {isSelected && (
+                  <CheckOutlined className="text-[11px] text-orange-400" />
+                )}
               </button>
             );
           })}
@@ -111,6 +121,8 @@ interface ContentFiltersProps {
 
 export function ContentFilters({ value, onChange }: ContentFiltersProps) {
   const [searchInput, setSearchInput] = useState(value.search);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setSearchInput(value.search);
@@ -125,20 +137,45 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
+  useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, []);
+
+  const secondaryCount = [
+    value.finEnabled,
+    value.copilotEnabled,
+    value.helpcenterEnabled,
+    value.locale,
+    value.reviewStatus,
+  ].filter((v) => v !== "ANY").length;
+
+  const clearSecondary = () => {
+    onChange({
+      ...value,
+      finEnabled: "ANY",
+      copilotEnabled: "ANY",
+      helpcenterEnabled: "ANY",
+      locale: "ANY",
+      reviewStatus: "ANY",
+    });
+  };
+
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="relative">
-        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
-          <svg fill="none" viewBox="0 0 24 24" stroke="currentColor" className="h-4 w-4">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-          </svg>
-        </span>
+        <SearchOutlined className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[13px] text-slate-500" />
         <input
           type="text"
-          placeholder="Search content"
+          placeholder="Search content..."
           value={searchInput}
           onChange={(e) => setSearchInput(e.target.value)}
-          className="h-9 w-72 rounded-xl border border-white/8 bg-white/5 pl-9 pr-4 text-sm text-white outline-none placeholder:text-slate-500 transition focus:border-orange-500/40 focus:ring-1 focus:ring-orange-500/20"
+          className="h-9 w-64 rounded-xl border border-white/8 bg-white/5 pl-9 pr-4 text-xs text-white outline-none placeholder:text-slate-500 transition focus:border-orange-500/40 focus:ring-1 focus:ring-orange-500/20"
         />
       </div>
 
@@ -155,18 +192,6 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
       />
 
       <FilterDropdown
-        label="Source"
-        value={value.connectorKind}
-        onChange={(connectorKind) => onChange({ ...value, connectorKind })}
-        options={[
-          { value: "ANY", label: "Any" },
-          { value: "WEBSITE_CRAWL", label: "Website" },
-          { value: "PDF_UPLOAD", label: "PDF" },
-          { value: "GITHUB", label: "GitHub" },
-        ]}
-      />
-
-      <FilterDropdown
         label="Status"
         value={value.status}
         onChange={(status) => onChange({ ...value, status })}
@@ -179,56 +204,138 @@ export function ContentFilters({ value, onChange }: ContentFiltersProps) {
       />
 
       <FilterDropdown
-        label="Fin AI"
-        value={value.finEnabled}
-        onChange={(finEnabled) => onChange({ ...value, finEnabled })}
+        label="Source"
+        value={value.connectorKind}
+        onChange={(connectorKind) => onChange({ ...value, connectorKind })}
         options={[
           { value: "ANY", label: "Any" },
-          { value: "true", label: "Enabled" },
-          { value: "false", label: "Disabled" },
+          { value: "WEBSITE_CRAWL", label: "Website" },
+          { value: "PDF_UPLOAD", label: "PDF" },
+          { value: "GITHUB", label: "GitHub" },
         ]}
       />
 
-      <FilterDropdown
-        label="Copilot"
-        value={value.copilotEnabled}
-        onChange={(copilotEnabled) => onChange({ ...value, copilotEnabled })}
-        options={[
-          { value: "ANY", label: "Any" },
-          { value: "true", label: "Enabled" },
-          { value: "false", label: "Disabled" },
-        ]}
-      />
+      <div ref={moreRef} className="relative">
+        <button
+          type="button"
+          onClick={() => setMoreOpen((open) => !open)}
+          className={`flex h-9 items-center gap-1.5 rounded-xl border px-3 text-xs font-medium transition cursor-pointer ${
+            secondaryCount > 0
+              ? "border-orange-500/40 bg-orange-500/10 text-orange-300"
+              : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10 hover:text-white"
+          }`}
+        >
+          <FilterOutlined className="text-[12px]" />
+          <span>More filters</span>
+          {secondaryCount > 0 && (
+            <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-orange-500/25 px-1 text-[10px] font-bold text-orange-300">
+              {secondaryCount}
+            </span>
+          )}
+        </button>
 
-      <FilterDropdown
-        label="Help Center"
-        value={value.helpcenterEnabled}
-        onChange={(helpcenterEnabled) => onChange({ ...value, helpcenterEnabled })}
-        options={[
-          { value: "ANY", label: "Any" },
-          { value: "true", label: "Enabled" },
-          { value: "false", label: "Disabled" },
-        ]}
-      />
+        {moreOpen && (
+          <div className="absolute left-0 top-full z-50 mt-1.5 w-72 rounded-xl border border-white/10 bg-[#12131a] p-3.5 shadow-2xl backdrop-blur-xl space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold text-white">
+                Additional filters
+              </span>
+              {secondaryCount > 0 && (
+                <button
+                  type="button"
+                  onClick={clearSecondary}
+                  className="text-[11px] font-medium text-orange-400 hover:text-orange-300 cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
 
-      <FilterDropdown
-        label="Locale"
-        value={value.locale}
-        onChange={(locale) => onChange({ ...value, locale })}
-        options={[{ value: "ANY", label: "Any" }, ...KNOWLEDGE_LOCALES]}
-      />
+            <div className="grid grid-cols-1 gap-2.5">
+              <label className="block space-y-1">
+                <span className="text-[11px] text-slate-400">Fin AI</span>
+                <select
+                  value={value.finEnabled}
+                  onChange={(e) =>
+                    onChange({ ...value, finEnabled: e.target.value })
+                  }
+                  className="w-full h-8 rounded-lg border border-slate-800 bg-[#090a0d] px-2.5 text-xs text-white outline-none focus:border-orange-500/50 cursor-pointer"
+                >
+                  <option value="ANY">Any</option>
+                  <option value="true">Enabled</option>
+                  <option value="false">Disabled</option>
+                </select>
+              </label>
 
-      <FilterDropdown
-        label="Review"
-        value={value.reviewStatus}
-        onChange={(reviewStatus) => onChange({ ...value, reviewStatus })}
-        options={[
-          { value: "ANY", label: "Any" },
-          { value: "PENDING_REVIEW", label: "Needs review" },
-          { value: "APPROVED", label: "Approved" },
-          { value: "NONE", label: "Not applicable" },
-        ]}
-      />
+              <label className="block space-y-1">
+                <span className="text-[11px] text-slate-400">Copilot</span>
+                <select
+                  value={value.copilotEnabled}
+                  onChange={(e) =>
+                    onChange({ ...value, copilotEnabled: e.target.value })
+                  }
+                  className="w-full h-8 rounded-lg border border-slate-800 bg-[#090a0d] px-2.5 text-xs text-white outline-none focus:border-orange-500/50 cursor-pointer"
+                >
+                  <option value="ANY">Any</option>
+                  <option value="true">Enabled</option>
+                  <option value="false">Disabled</option>
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] text-slate-400">Help Center</span>
+                <select
+                  value={value.helpcenterEnabled}
+                  onChange={(e) =>
+                    onChange({ ...value, helpcenterEnabled: e.target.value })
+                  }
+                  className="w-full h-8 rounded-lg border border-slate-800 bg-[#090a0d] px-2.5 text-xs text-white outline-none focus:border-orange-500/50 cursor-pointer"
+                >
+                  <option value="ANY">Any</option>
+                  <option value="true">Enabled</option>
+                  <option value="false">Disabled</option>
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] text-slate-400">Locale</span>
+                <select
+                  value={value.locale}
+                  onChange={(e) =>
+                    onChange({ ...value, locale: e.target.value })
+                  }
+                  className="w-full h-8 rounded-lg border border-slate-800 bg-[#090a0d] px-2.5 text-xs text-white outline-none focus:border-orange-500/50 cursor-pointer"
+                >
+                  <option value="ANY">Any</option>
+                  {KNOWLEDGE_LOCALES.map((loc) => (
+                    <option key={loc.value} value={loc.value}>
+                      {loc.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="block space-y-1">
+                <span className="text-[11px] text-slate-400">
+                  Review status
+                </span>
+                <select
+                  value={value.reviewStatus}
+                  onChange={(e) =>
+                    onChange({ ...value, reviewStatus: e.target.value })
+                  }
+                  className="w-full h-8 rounded-lg border border-slate-800 bg-[#090a0d] px-2.5 text-xs text-white outline-none focus:border-orange-500/50 cursor-pointer"
+                >
+                  <option value="ANY">Any</option>
+                  <option value="PENDING_REVIEW">Needs review</option>
+                  <option value="APPROVED">Approved</option>
+                  <option value="NONE">Not applicable</option>
+                </select>
+              </label>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
