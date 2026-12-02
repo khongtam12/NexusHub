@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Trash2, Loader2 } from "lucide-react";
+import { DeleteOutlined, LoadingOutlined } from "@ant-design/icons";
 import type { DeleteConfirmModalProps } from "./types";
 
 export function DeleteConfirmModal({
@@ -22,8 +22,8 @@ export function DeleteConfirmModal({
             <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#1D1F2A] shadow-2xl p-6 animate-in zoom-in-95 duration-200">
                 {/* Icon + title */}
                 <div className="flex items-center gap-3 mb-4">
-                    <div className="w-10 h-10 rounded-xl  border border-red-500/20 flex items-center justify-center">
-                        <Trash2 className="w-4 h-4 text-red-400" />
+                    <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
+                        <DeleteOutlined className="text-[15px]" />
                     </div>
                     <div>
                         <h3 className="text-sm font-bold text-white">Delete Template</h3>
@@ -52,7 +52,7 @@ export function DeleteConfirmModal({
                         disabled={loading}
                         className="flex-1 rounded-xl bg-red-500 py-2 text-xs font-bold text-white hover:bg-red-600 transition disabled:opacity-50 flex items-center justify-center gap-2"
                     >
-                        {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                        {loading && <LoadingOutlined className="text-[12px] animate-spin" />}
                         {loading ? "Deleting…" : "Delete"}
                     </button>
                 </div>

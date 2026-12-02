@@ -235,7 +235,12 @@ export function SubscriptionSettings() {
         MAX_KB_SIZE_MB: kbUsedMb,
       });
     } catch (loadError) {
-      setError(getBillingErrorMessage(loadError, "Subscription details could not be loaded."));
+      setError(
+        getBillingErrorMessage(
+          loadError,
+          "Subscription details could not be loaded.",
+        ),
+      );
     } finally {
       setLoading(false);
     }
@@ -282,7 +287,7 @@ export function SubscriptionSettings() {
   }, [load]);
 
   const billingCycle =
-    selectedBillingCycle ?? overview?.billingCycle ?? "ANNUAL";
+    selectedBillingCycle ?? overview?.billingCycle ?? "MONTHLY";
 
   const currentPlan = useMemo(
     () => plans.find((plan) => plan.code === overview?.planCode) ?? null,
@@ -297,7 +302,8 @@ export function SubscriptionSettings() {
   function canInspectPlan(plan: SubscriptionPlan): boolean {
     if (!overview) return false;
     const samePlan = plan.code === overview.planCode;
-    const isResumeCanceled = samePlan && currentStatus === "ACTIVE" && overview.cancelAtPeriodEnd;
+    const isResumeCanceled =
+      samePlan && currentStatus === "ACTIVE" && overview.cancelAtPeriodEnd;
     if (!hasActivePriceForCycle(plan) && !isResumeCanceled) return false;
     if (!samePlan) {
       if (currentStatus === "PAST_DUE" || currentStatus === "SUSPENDED")
@@ -378,7 +384,12 @@ export function SubscriptionSettings() {
       setCheckoutIdempotencyKey(crypto.randomUUID());
       setPreview(change);
     } catch (previewError) {
-      setError(getBillingErrorMessage(previewError, "This plan change could not be reviewed."));
+      setError(
+        getBillingErrorMessage(
+          previewError,
+          "This plan change could not be reviewed.",
+        ),
+      );
     } finally {
       setPreviewing(null);
     }
@@ -406,7 +417,10 @@ export function SubscriptionSettings() {
       setCheckoutIdempotencyKey(crypto.randomUUID());
       setPreview(change);
     } catch (previewError) {
-      const msg = getBillingErrorMessage(previewError, "The billing timing could not be changed.");
+      const msg = getBillingErrorMessage(
+        previewError,
+        "The billing timing could not be changed.",
+      );
       setError(msg);
       toast.error(msg);
     } finally {
@@ -465,7 +479,10 @@ export function SubscriptionSettings() {
       );
       await Promise.all([load(), refreshEntitlements()]);
     } catch (checkoutError) {
-      const msg = getBillingErrorMessage(checkoutError, "The payment order could not be created. Try again.");
+      const msg = getBillingErrorMessage(
+        checkoutError,
+        "The payment order could not be created. Try again.",
+      );
       setError(msg);
       toast.error(msg);
     } finally {
@@ -485,7 +502,10 @@ export function SubscriptionSettings() {
       toast.success("The unpaid order was canceled.");
       await load();
     } catch (cancelError) {
-      const msg = getBillingErrorMessage(cancelError, "The unpaid order could not be canceled.");
+      const msg = getBillingErrorMessage(
+        cancelError,
+        "The unpaid order could not be canceled.",
+      );
       setError(msg);
       toast.error(msg);
     } finally {
@@ -514,7 +534,10 @@ export function SubscriptionSettings() {
       toast.success("A new payment attempt is ready.");
       await load();
     } catch (retryError) {
-      const msg = getBillingErrorMessage(retryError, "A new payment attempt could not be created.");
+      const msg = getBillingErrorMessage(
+        retryError,
+        "A new payment attempt could not be created.",
+      );
       setError(msg);
       toast.error(msg);
     } finally {
@@ -820,7 +843,8 @@ export function SubscriptionSettings() {
                       <div>
                         <p className="text-xs font-semibold text-slate-300">
                           Not available for{" "}
-                          {billingCycle === "ANNUAL" ? "annual" : "monthly"} billing
+                          {billingCycle === "ANNUAL" ? "annual" : "monthly"}{" "}
+                          billing
                         </p>
                         <p className="mt-0.5 text-[11px] text-slate-500">
                           Switch billing cycle to view available pricing.
@@ -1039,7 +1063,9 @@ export function SubscriptionSettings() {
           <section className="rounded-2xl border border-[#1f212e]/80 bg-[#12131a] p-6 shadow-sm">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-sm font-bold text-white tracking-tight">Recent orders</h2>
+                <h2 className="text-sm font-bold text-white tracking-tight">
+                  Recent orders
+                </h2>
                 <p className="mt-0.5 text-xs text-slate-400">
                   Payment and plan-fulfillment history for this workspace.
                 </p>
@@ -1088,11 +1114,14 @@ export function SubscriptionSettings() {
                             {order.targetPlanName}
                           </div>
                           <div className="mt-0.5 font-mono text-[11px] text-slate-500">
-                            {order.orderNumber} · {readableDate(order.createdAt)}
+                            {order.orderNumber} ·{" "}
+                            {readableDate(order.createdAt)}
                           </div>
                         </td>
                         <td className="px-4 py-3 text-slate-300">
-                          {order.billingCycle === "ANNUAL" ? "Annual" : "Monthly"}
+                          {order.billingCycle === "ANNUAL"
+                            ? "Annual"
+                            : "Monthly"}
                         </td>
                         <td className="px-4 py-3 text-right font-semibold tabular-nums text-white">
                           {new Intl.NumberFormat("vi-VN", {

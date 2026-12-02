@@ -281,7 +281,11 @@ export function EmailTemplatesPanel({ tenantId, currentUserId }: Props) {
 
     /* ── Render ──────────────────────────────────────────────────── */
     return (
-        <div className="flex h-full overflow-hidden  border border-[#2A2D37] ">
+        <div
+            className={`flex overflow-hidden ${
+                showEditor ? "h-[700px] max-h-[78vh]" : ""
+            }`}
+        >
             {/* Left: template list/grid */}
             <TemplateListPanel
                 templates={templates}

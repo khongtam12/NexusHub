@@ -49,6 +49,12 @@ services:
       - "${RABBITMQ_MANAGEMENT_PORT}:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 20s
     networks:
       - nexushub-net
 
@@ -390,8 +396,10 @@ services:
       CHAT_ATTACHMENT_UPLOAD_SECRET: ${CHAT_ATTACHMENT_UPLOAD_SECRET:-}
       CHAT_PRIVATE_ATTACHMENTS_ENABLED: ${CHAT_PRIVATE_ATTACHMENTS_ENABLED:-false}
     depends_on:
-      - redis
-      - rabbitmq
+      redis:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8087/health"]
       interval: 15s

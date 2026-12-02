@@ -6,10 +6,11 @@ import { conversationService, TeamInboxDetail } from "@/services/conversation.se
 import { TeamInboxList } from "./team-inbox-list";
 import { TeamInboxFormView } from "./team-inbox-form-view";
 import { DeactivateInboxModal } from "./deactivate-inbox-modal";
-import { PlusOutlined, CheckCircleOutlined } from "@ant-design/icons";
+import { PlusOutlined, CheckCircleOutlined, LockOutlined } from "@ant-design/icons";
 import { SettingsIcon } from "../ui/settings-icon";
 import { useRouter } from "next/navigation";
 import { useSubscriptionEntitlements } from "@/hooks/use-subscription-entitlements";
+import { PLAN_UPGRADE_REQUIRED_EVENT } from "@/constants/plan-features";
 import { toast } from "@/components/ui/toast";
 import { getActionErrorFeedback } from "@/lib/action-error";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -151,8 +152,11 @@ export function TeamInboxSettings() {
   // Handle Reactivate Inbox directly
   const handleReactivateInbox = async (inbox: TeamInboxDetail) => {
     if (!plan.canAddWithinQuota("MAX_TEAM_INBOXES", activeInboxCount)) {
-      toast.info("Your team inbox limit has been reached. Review your plan to reactivate this inbox.");
-      router.push("/dashboard/settings?tab=subscription");
+      window.dispatchEvent(
+        new CustomEvent(PLAN_UPGRADE_REQUIRED_EVENT, {
+          detail: { requirementKey: "MAX_TEAM_INBOXES" },
+        }),
+      );
       return;
     }
     try {
@@ -174,8 +178,11 @@ export function TeamInboxSettings() {
   const handleStartCreate = () => {
     if (plan.loading || isLoading) return;
     if (!plan.canAddWithinQuota("MAX_TEAM_INBOXES", activeInboxCount)) {
-      toast.info("Your team inbox limit has been reached. Review your plan to create another inbox.");
-      router.push("/dashboard/settings?tab=subscription");
+      window.dispatchEvent(
+        new CustomEvent(PLAN_UPGRADE_REQUIRED_EVENT, {
+          detail: { requirementKey: "MAX_TEAM_INBOXES" },
+        }),
+      );
       return;
     }
     setEditingInbox(null);
@@ -253,11 +260,12 @@ export function TeamInboxSettings() {
                 className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer ${
                   canCreateInbox
                     ? "bg-indigo-600 text-white hover:bg-indigo-500 shadow-md shadow-indigo-600/20"
-                    : "border border-violet-400/25 bg-violet-400/10 text-violet-200 hover:bg-violet-400/15"
+                    : "border border-white/15 bg-white/5 text-slate-200 hover:bg-white/10 hover:text-white"
                 }`}
               >
                 <PlusOutlined className="text-xs" />
-                {canCreateInbox ? "New team inbox" : "View plans"}
+                <span>New team inbox</span>
+                {!canCreateInbox && <LockOutlined className="text-[11px]" />}
               </button>
             )
           ) : (

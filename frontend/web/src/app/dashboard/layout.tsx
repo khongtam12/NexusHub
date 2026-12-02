@@ -5,6 +5,7 @@ import { PermissionGuard } from "@/components/auth/permission-guard";
 import { PlanRouteGuard } from "@/components/auth/plan-route-guard";
 import { SubscriptionEntitlementsProvider } from "@/hooks/use-subscription-entitlements";
 import { PlanUpgradeModalHost } from "@/components/subscription/plan-upgrade-modal-host";
+import { GlobalRealtimeNotificationHost } from "@/components/notifications/global-realtime-notification-host";
 
 export default function DashboardLayout({
   children,
@@ -13,13 +14,15 @@ export default function DashboardLayout({
 }) {
   return (
     <SubscriptionEntitlementsProvider>
-      <PlanUpgradeModalHost />
-      <DashboardShell>
-        <DashboardRoleGuard />
-        <PermissionGuard>
-          <PlanRouteGuard>{children}</PlanRouteGuard>
-        </PermissionGuard>
-      </DashboardShell>
+      <GlobalRealtimeNotificationHost>
+        <PlanUpgradeModalHost />
+        <DashboardShell>
+          <DashboardRoleGuard />
+          <PermissionGuard>
+            <PlanRouteGuard>{children}</PlanRouteGuard>
+          </PermissionGuard>
+        </DashboardShell>
+      </GlobalRealtimeNotificationHost>
     </SubscriptionEntitlementsProvider>
   );
 }

@@ -43,7 +43,7 @@ export function ChannelCard({
           </div>
         </div>
 
-        {/* CÔNG TẮC BẬT / TẮT TOGGLE SỐNG ĐỘNG */}
+        {/* Status toggle */}
         <button
           type="button"
           onClick={() => onToggleStatus(channel.id)}
@@ -52,14 +52,14 @@ export function ChannelCard({
               ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/20"
               : "bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-700"
           }`}
-          title="Bấm để Bật hoặc Tắt tạm dừng kênh"
+          title="Click to enable or pause this channel"
         >
           <span
             className={`w-2 h-2 rounded-full ${
               isChannelActive ? "bg-emerald-400 animate-pulse" : "bg-slate-500"
             }`}
           ></span>
-          {isChannelActive ? "Đang hoạt động" : "Đã tạm dừng"}
+          {isChannelActive ? "Active" : "Paused"}
         </button>
       </div>
 
@@ -70,7 +70,7 @@ export function ChannelCard({
           className="flex-1 py-2 bg-slate-800/80 hover:bg-slate-700 text-xs font-medium rounded-xl transition text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <Settings className="w-3.5 h-3.5 text-slate-400" />
-          <span>Chỉnh sửa</span>
+          <span>Edit</span>
         </button>
 
         {channel.channelType === "WEB_WIDGET" && (
@@ -80,7 +80,7 @@ export function ChannelCard({
             className="flex-1 py-2 bg-orange-500/10 hover:bg-orange-500/20 text-orange-400 text-xs font-medium rounded-xl transition flex items-center justify-center gap-1.5 border border-orange-500/20 cursor-pointer"
           >
             <Code className="w-3.5 h-3.5" />
-            <span>Mã nhúng</span>
+            <span>Embed Code</span>
           </button>
         )}
 
@@ -88,7 +88,7 @@ export function ChannelCard({
           type="button"
           onClick={() => onDelete(channel.id)}
           className="px-3 py-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-medium rounded-xl transition border border-rose-500/20 cursor-pointer"
-          title="Xóa kênh"
+          title="Delete channel"
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>

@@ -568,6 +568,10 @@ export function CreateSourceModal({
                 each.
               </p>
             </Dragger>
+            <p className="mt-2 text-xs leading-relaxed text-slate-400">
+              Choose a PDF with selectable text when possible. For scans or tables, turn off automatic publishing
+              and review the extracted content against the original before using it in Fin or Copilot.
+            </p>
 
             {items.length > 0 && (
               <div className="mt-3">

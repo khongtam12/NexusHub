@@ -65,7 +65,9 @@ function isGithubConnected(source: SourceResponse): boolean {
 export function ManageSourcesPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const connectorFilter = searchParams.get("connectorKind") as ConnectorKind | null;
+  const connectorFilter = searchParams.get(
+    "connectorKind",
+  ) as ConnectorKind | null;
   const rawChannel = searchParams.get("channel");
   const channelFilter: "fin" | "copilot" | null =
     rawChannel === "fin" || rawChannel === "copilot" ? rawChannel : null;
@@ -78,9 +80,15 @@ export function ManageSourcesPage() {
   >({});
   const [isLoading, setIsLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
-  const [editingSource, setEditingSource] = useState<SourceResponse | null>(null);
-  const [deletingSource, setDeletingSource] = useState<SourceResponse | null>(null);
-  const [historySource, setHistorySource] = useState<SourceResponse | null>(null);
+  const [editingSource, setEditingSource] = useState<SourceResponse | null>(
+    null,
+  );
+  const [deletingSource, setDeletingSource] = useState<SourceResponse | null>(
+    null,
+  );
+  const [historySource, setHistorySource] = useState<SourceResponse | null>(
+    null,
+  );
   const {
     repoPickerConnectionId,
     closeRepoPicker,
@@ -106,11 +114,15 @@ export function ManageSourcesPage() {
     }
   };
 
-  const seedActiveRuns = (runs?: Array<{ sourceId: string; runId: string }>) => {
+  const seedActiveRuns = (
+    runs?: Array<{ sourceId: string; runId: string }>,
+  ) => {
     if (!runs?.length) return;
     setActiveRuns((prev) => ({
       ...prev,
-      ...Object.fromEntries(runs.map(({ sourceId, runId }) => [sourceId, runId])),
+      ...Object.fromEntries(
+        runs.map(({ sourceId, runId }) => [sourceId, runId]),
+      ),
     }));
   };
 
@@ -118,11 +130,15 @@ export function ManageSourcesPage() {
     const justCreatedSourceId = searchParams.get("justCreatedSourceId");
     const justCreatedRunId = searchParams.get("justCreatedRunId");
     if (justCreatedSourceId && justCreatedRunId) {
-      queueMicrotask(() => seedActiveRun(justCreatedSourceId, justCreatedRunId));
+      queueMicrotask(() =>
+        seedActiveRun(justCreatedSourceId, justCreatedRunId),
+      );
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete("justCreatedSourceId");
       nextParams.delete("justCreatedRunId");
-      router.replace(`/dashboard/knowledge/sources/manage?${nextParams.toString()}`);
+      router.replace(
+        `/dashboard/knowledge/sources/manage?${nextParams.toString()}`,
+      );
     }
   }, [router, searchParams]);
 
@@ -134,10 +150,16 @@ export function ManageSourcesPage() {
         knowledgeStatsService.contentCounts().catch(() => []),
       ]);
       setSources(result);
-      const nextCounts: Record<string, { finCount: number; copilotCount: number }> = {};
+      const nextCounts: Record<
+        string,
+        { finCount: number; copilotCount: number }
+      > = {};
       for (const row of counts) {
         if (!row.sourceId) continue;
-        const prev = nextCounts[row.sourceId] ?? { finCount: 0, copilotCount: 0 };
+        const prev = nextCounts[row.sourceId] ?? {
+          finCount: 0,
+          copilotCount: 0,
+        };
         prev.finCount += row.finCount;
         prev.copilotCount += row.copilotCount;
         nextCounts[row.sourceId] = prev;
@@ -158,13 +180,19 @@ export function ManageSourcesPage() {
     const nextParams = new URLSearchParams(searchParams);
     nextParams.delete("channel");
     const qs = nextParams.toString();
-    router.replace(qs ? `/dashboard/knowledge/sources/manage?${qs}` : "/dashboard/knowledge/sources/manage");
+    router.replace(
+      qs
+        ? `/dashboard/knowledge/sources/manage?${qs}`
+        : "/dashboard/knowledge/sources/manage",
+    );
   };
 
   const visibleSources = sources.filter((s) => {
     if (connectorFilter && s.connectorKind !== connectorFilter) return false;
-    if (channelFilter === "fin") return (channelCountsBySource[s.id]?.finCount ?? 0) > 0;
-    if (channelFilter === "copilot") return (channelCountsBySource[s.id]?.copilotCount ?? 0) > 0;
+    if (channelFilter === "fin")
+      return (channelCountsBySource[s.id]?.finCount ?? 0) > 0;
+    if (channelFilter === "copilot")
+      return (channelCountsBySource[s.id]?.copilotCount ?? 0) > 0;
     return true;
   });
 
@@ -177,7 +205,10 @@ export function ManageSourcesPage() {
     }
   };
 
-  const handleSyncDone = (source: SourceResponse, run: SourceSyncRunResponse) => {
+  const handleSyncDone = (
+    source: SourceResponse,
+    run: SourceSyncRunResponse,
+  ) => {
     setActiveRuns((prev) => {
       const next = { ...prev };
       delete next[source.id];
@@ -187,7 +218,9 @@ export function ManageSourcesPage() {
     if (run.status === "SUCCEEDED") {
       toast.success(`Synced "${source.name}": ${summary}`);
     } else if (run.status === "PARTIAL") {
-      toast.warning(`Synced "${source.name}": ${summary}, ${run.pagesFailed} failed`);
+      toast.warning(
+        `Synced "${source.name}": ${summary}, ${run.pagesFailed} failed`,
+      );
     } else if (run.status === "FAILED") {
       toast.error(run.lastError || "Sync failed");
     }
@@ -200,7 +233,13 @@ export function ManageSourcesPage() {
       dataIndex: "name",
       key: "name",
       render: (name: string, source) => (
-        <Button type="link" className="!h-auto !p-0 !text-left" onClick={() => router.push(`/dashboard/knowledge/sources/manage/${source.id}`)}>
+        <Button
+          type="link"
+          className="!h-auto !p-0 !text-left"
+          onClick={() =>
+            router.push(`/dashboard/knowledge/sources/manage/${source.id}`)
+          }
+        >
           {name}
         </Button>
       ),
@@ -231,7 +270,11 @@ export function ManageSourcesPage() {
       ),
       key: "syncStatus",
       render: (_, source) => {
-        const tag = <Tag color={STATUS_COLORS[source.syncStatus]}>{STATUS_LABELS[source.syncStatus]}</Tag>;
+        const tag = (
+          <Tag color={STATUS_COLORS[source.syncStatus]}>
+            {STATUS_LABELS[source.syncStatus]}
+          </Tag>
+        );
         return source.syncStatus === "BROKEN" && source.lastError ? (
           <Tooltip title={source.lastError}>{tag}</Tooltip>
         ) : (
@@ -252,7 +295,9 @@ export function ManageSourcesPage() {
           />
         ) : (
           <span className="text-sm text-slate-400">
-            {source.lastSyncedAt ? formatServerTime(source.lastSyncedAt) : "Not checked yet"}
+            {source.lastSyncedAt
+              ? formatServerTime(source.lastSyncedAt)
+              : "Not checked yet"}
           </span>
         ),
     },
@@ -265,12 +310,18 @@ export function ManageSourcesPage() {
             size="small"
             type="link"
             className="!px-0"
-            onClick={() => router.push(`/dashboard/knowledge/contents/${source.lastContentId}`)}
+            onClick={() =>
+              router.push(
+                `/dashboard/knowledge/contents/${source.lastContentId}`,
+              )
+            }
           >
             Open content
           </Button>
         ) : (
-          <span className="text-slate-500">Check this source to create content</span>
+          <span className="text-slate-500">
+            Check this source to create content
+          </span>
         ),
     },
     {
@@ -290,10 +341,18 @@ export function ManageSourcesPage() {
               />
             </Tooltip>
             <Tooltip title="View update history">
-              <Button size="small" icon={<HistoryOutlined />} onClick={() => setHistorySource(source)} />
+              <Button
+                size="small"
+                icon={<HistoryOutlined />}
+                onClick={() => setHistorySource(source)}
+              />
             </Tooltip>
             <Tooltip title="Edit">
-              <Button size="small" icon={<EditOutlined />} onClick={() => setEditingSource(source)} />
+              <Button
+                size="small"
+                icon={<EditOutlined />}
+                onClick={() => setEditingSource(source)}
+              />
             </Tooltip>
             <Tooltip title="Delete source">
               <Button
@@ -320,9 +379,17 @@ export function ManageSourcesPage() {
           >
             <ArrowLeftOutlined className="text-xs" />
           </button>
-          <h1 className="text-lg font-bold tracking-tight text-white">
-            {connectorFilter ? `Manage sources — ${CONNECTOR_LABELS[connectorFilter]}` : "Manage sources"}
-          </h1>
+          <div>
+            <h1 className="text-lg font-bold tracking-tight text-white leading-tight">
+              {connectorFilter
+                ? `External sources — ${CONNECTOR_LABELS[connectorFilter]}`
+                : "External sources"}
+            </h1>
+            <p className="text-xs text-slate-400">
+              Connect websites, PDFs, or GitHub repositories to import and keep
+              knowledge in sync.
+            </p>
+          </div>
           {channelFilter && (
             <Tag color="orange" closable onClose={clearChannelFilter}>
               {channelFilter === "fin" ? "AI Agent" : "Copilot"}
@@ -343,90 +410,99 @@ export function ManageSourcesPage() {
       </div>
 
       <div className="flex-1 overflow-y-auto p-6">
-        <GithubConnectionPanel canManage={canManage} onSourceCreated={loadSources} />
-
-      <Table
-        rowKey="id"
-        tableLayout="fixed"
-        columns={columns}
-        dataSource={visibleSources}
-        loading={isLoading}
-        pagination={false}
-      />
-
-      {repoPickerConnectionId && (
-        <GithubRepoPickerModal
-          connectionId={repoPickerConnectionId}
-          onClose={closeRepoPicker}
-          onCreated={(sourceId, runId) => {
-            closeRepoPicker();
-            seedActiveRun(sourceId, runId);
-            loadSources();
-          }}
-        />
-      )}
-
-      {showEntryChoice && (
-        <GithubEntryChoiceModal
-          onClose={closeEntryChoice}
-          onChoosePublicRepo={() => {
-            closeEntryChoice();
-            setShowCreateModal(true);
-          }}
-        />
-      )}
-
-      {showCreateModal && (
-        <CreateSourceModal
-          initialConnectorKind={connectorFilter ?? undefined}
-          onClose={() => setShowCreateModal(false)}
-          onCreated={(sourceId, runId, startedRuns) => {
-            setShowCreateModal(false);
-            seedActiveRun(sourceId, runId);
-            seedActiveRuns(startedRuns);
-            loadSources();
-          }}
-        />
-      )}
-
-      {editingSource && (
-        <EditSourceModal
-          source={editingSource}
-          onClose={() => setEditingSource(null)}
-          onUpdated={() => {
-            setEditingSource(null);
-            loadSources();
-          }}
-        />
-      )}
-
-      {deletingSource && (
-        <DeleteSourceDialog
-          source={deletingSource}
-          onClose={() => setDeletingSource(null)}
-          onDeleted={() => {
-            setDeletingSource(null);
-            loadSources();
-          }}
-        />
-      )}
-
-      <Modal
-        title={historySource ? `Update history — ${historySource.name}` : "Update history"}
-        open={historySource !== null}
-        onCancel={() => setHistorySource(null)}
-        footer={null}
-        width={720}
-      >
-        {historySource && (
-          <SourceSyncRunsPanel
-            sourceId={historySource.id}
-            sourceName={historySource.name}
-            canSync={canManage}
-            onSyncStarted={(runId) => seedActiveRun(historySource.id, runId)}
+        {(!connectorFilter || connectorFilter === "GITHUB") && (
+          <GithubConnectionPanel
+            canManage={canManage}
+            onSourceCreated={loadSources}
           />
         )}
-      </Modal>
+
+        <Table
+          rowKey="id"
+          tableLayout="fixed"
+          columns={columns}
+          dataSource={visibleSources}
+          loading={isLoading}
+          pagination={false}
+        />
+
+        {repoPickerConnectionId && (
+          <GithubRepoPickerModal
+            connectionId={repoPickerConnectionId}
+            onClose={closeRepoPicker}
+            onCreated={(sourceId, runId) => {
+              closeRepoPicker();
+              seedActiveRun(sourceId, runId);
+              loadSources();
+            }}
+          />
+        )}
+
+        {showEntryChoice && (
+          <GithubEntryChoiceModal
+            onClose={closeEntryChoice}
+            onChoosePublicRepo={() => {
+              closeEntryChoice();
+              setShowCreateModal(true);
+            }}
+          />
+        )}
+
+        {showCreateModal && (
+          <CreateSourceModal
+            initialConnectorKind={connectorFilter ?? undefined}
+            onClose={() => setShowCreateModal(false)}
+            onCreated={(sourceId, runId, startedRuns) => {
+              setShowCreateModal(false);
+              seedActiveRun(sourceId, runId);
+              seedActiveRuns(startedRuns);
+              loadSources();
+            }}
+          />
+        )}
+
+        {editingSource && (
+          <EditSourceModal
+            source={editingSource}
+            onClose={() => setEditingSource(null)}
+            onUpdated={() => {
+              setEditingSource(null);
+              loadSources();
+            }}
+          />
+        )}
+
+        {deletingSource && (
+          <DeleteSourceDialog
+            source={deletingSource}
+            onClose={() => setDeletingSource(null)}
+            onDeleted={() => {
+              setDeletingSource(null);
+              loadSources();
+            }}
+          />
+        )}
+
+        <Modal
+          title={
+            historySource
+              ? `Update history — ${historySource.name}`
+              : "Update history"
+          }
+          open={historySource !== null}
+          onCancel={() => setHistorySource(null)}
+          footer={null}
+          width={720}
+        >
+          {historySource && (
+            <SourceSyncRunsPanel
+              sourceId={historySource.id}
+              sourceName={historySource.name}
+              canSync={canManage}
+              onSyncStarted={(runId) => seedActiveRun(historySource.id, runId)}
+            />
+          )}
+        </Modal>
       </div>
     </div>
   );

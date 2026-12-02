@@ -49,9 +49,8 @@ async def seed_document(path: Path) -> list[KBChunk]:
         fin_enabled=True,
         copilot_enabled=True,
         title=meta["title"],
+        id_for_index=lambda index: chunk_id(document_id, index),
     )
-    for chunk in chunks:
-        chunk.id = chunk_id(document_id, chunk.chunk_index)
 
     await ingest_chunks(chunks)
     return chunks

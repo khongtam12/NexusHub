@@ -5,7 +5,7 @@ import uuid
 
 from qdrant_client import models as qmodels
 
-from app.domain.knowledge.models import KBChunk
+from app.domain.knowledge.models import AuthorityLevel, KBChunk
 from app.infrastructure.llm import gateway as llm_gateway
 from app.infrastructure.llm.routing import EMBEDDING_PROFILE
 from app.infrastructure.search import opensearch
@@ -15,6 +15,8 @@ VECTOR_COLLECTION_NAME = EMBEDDING_PROFILE.vector_collection
 SEARCH_INDEX_NAME = EMBEDDING_PROFILE.search_index
 COLLECTION_NAME = SEARCH_INDEX_NAME
 _NAMESPACE = uuid.uuid5(uuid.NAMESPACE_URL, "nexushub-ai-service:flowdesk-demo")
+_EMBEDDING_CONCURRENCY = 5
+_STAGED_BATCH_SIZE = 32
 
 
 def content_document_id(content_id: str) -> uuid.UUID:
@@ -58,18 +60,39 @@ def _payload(chunk: KBChunk) -> dict:
     }
 
 
-async def ingest_chunks(chunks: list[KBChunk]) -> None:
-    if not chunks:
-        return
-    semaphore = asyncio.Semaphore(5)
-
+async def _ingest_batch(chunks: list[KBChunk], semaphore: asyncio.Semaphore) -> None:
     async def embed(chunk: KBChunk) -> list[float]:
+        title = (chunk.title or "").strip()
+        text = chunk.content
+        if title and chunk.authority_level in {AuthorityLevel.FAQ, AuthorityLevel.PRODUCT_DOC}:
+            text = f"{title[:300]}\n\n{text}"
         async with semaphore:
-            return await llm_gateway.embed_text(chunk.content, llm_gateway.EmbeddingTaskType.DOCUMENT)
+            return await llm_gateway.embed_text(text, llm_gateway.EmbeddingTaskType.DOCUMENT)
 
-    embeddings = await asyncio.gather(*(embed(chunk) for chunk in chunks))
+    tasks = [asyncio.create_task(embed(chunk)) for chunk in chunks]
+    try:
+        embeddings = await asyncio.gather(*tasks)
+    except (Exception, asyncio.CancelledError):
+        # Drain the failed batch before the worker retries. Preserve the original
+        # exception so the worker can still classify HTTP errors.
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
     payloads = {str(chunk.id): _payload(chunk) for chunk in chunks}
     points = [qmodels.PointStruct(id=str(chunk.id), vector=vector, payload=payloads[str(chunk.id)])
               for chunk, vector in zip(chunks, embeddings, strict=True)]
     await qdrant.upsert_chunks(VECTOR_COLLECTION_NAME, points)
     await opensearch.bulk_index_chunks(SEARCH_INDEX_NAME, payloads)
+
+
+async def ingest_chunks(chunks: list[KBChunk]) -> None:
+    if not chunks:
+        return
+    semaphore = asyncio.Semaphore(_EMBEDDING_CONCURRENCY)
+    # Only staged versions can publish atomically via the generation manifest.
+    # Keep the legacy seed path's behavior: finish all embeddings before writing.
+    staged = all(not chunk.is_active and chunk.index_version for chunk in chunks)
+    batch_size = _STAGED_BATCH_SIZE if staged else len(chunks)
+    for start in range(0, len(chunks), batch_size):
+        await _ingest_batch(chunks[start:start + batch_size], semaphore)

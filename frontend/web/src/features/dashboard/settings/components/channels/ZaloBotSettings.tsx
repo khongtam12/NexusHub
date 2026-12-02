@@ -42,7 +42,7 @@ export function ZaloBotSettings() {
       const status = await channelService.getZaloBotConnection(channelId);
       setConnections((prev) => ({ ...prev, [channelId]: status }));
     } catch (err) {
-      console.error("Lỗi kiểm tra kết nối Zalo Bot:", err);
+      console.error("Failed to check Zalo Bot connection:", err);
     } finally {
       markChecking(channelId, false);
     }
@@ -56,8 +56,8 @@ export function ZaloBotSettings() {
       setCheckingIds(data.map((channel) => channel.id));
       data.forEach((channel) => loadConnection(channel.id));
     } catch (err) {
-      console.error("Lỗi lấy danh sách kênh Zalo Bot:", err);
-      toast.error("Không tải được danh sách kênh Zalo Bot!");
+      console.error("Failed to load Zalo Bot channels:", err);
+      toast.error("Failed to load Zalo Bot channels.");
     } finally {
       setIsLoading(false);
     }
@@ -72,12 +72,12 @@ export function ZaloBotSettings() {
       const updated = await channelService.toggleChannelStatus(id);
       setChannels((prev) => prev.map((c) => (c.id === id ? updated : c)));
       const isNowActive = updated.isActive ?? (updated as { active?: boolean }).active;
-      toast.success(isNowActive ? "Đã BẬT kênh Zalo Bot" : "Đã TẮT (tạm dừng) kênh Zalo Bot");
+      toast.success(isNowActive ? "Zalo Bot channel enabled." : "Zalo Bot channel paused.");
       markChecking(id, true);
       loadConnection(id);
     } catch (err) {
-      console.error("Lỗi chuyển trạng thái kênh:", err);
-      toast.error(describeError(err, "Không thể thay đổi trạng thái kênh!"));
+      console.error("Failed to toggle channel status:", err);
+      toast.error(describeError(err, "Failed to update channel status."));
     }
   };
 
@@ -87,16 +87,16 @@ export function ZaloBotSettings() {
       const status = await channelService.reconnectZaloBot(id);
       setConnections((prev) => ({ ...prev, [id]: status }));
       if (status.connected && status.verificationOk !== false) {
-        toast.success("Đã kết nối lại webhook thành công");
+        toast.success("Webhook reconnected successfully.");
       } else {
-        toast.warning("Đã đăng ký lại, nhưng Zalo chưa gọi được webhook");
+        toast.warning("Webhook re-registered, but Zalo could not verify the endpoint yet.");
       }
       if (tenantId) {
         setChannels(await channelService.getChannelsByType(tenantId, "ZALO_BOT"));
       }
     } catch (err) {
-      console.error("Lỗi kết nối lại Zalo Bot:", err);
-      toast.error(describeError(err, "Kết nối lại thất bại!"));
+      console.error("Failed to reconnect Zalo Bot:", err);
+      toast.error(describeError(err, "Failed to reconnect webhook."));
     } finally {
       markChecking(id, false);
     }
@@ -113,7 +113,7 @@ export function ZaloBotSettings() {
         config,
       });
       setChannels((prev) => prev.map((c) => (c.id === editingChannel.id ? updated : c)));
-      toast.success("Đã cập nhật kênh Zalo Bot");
+      toast.success("Zalo Bot channel updated.");
       markChecking(editingChannel.id, true);
       loadConnection(editingChannel.id);
     } else {
@@ -125,7 +125,7 @@ export function ZaloBotSettings() {
         config: { botToken: formData.botToken, targetInboxId: formData.targetInboxId },
       });
       setChannels((prev) => [created, ...prev]);
-      toast.success("Kết nối Zalo Bot thành công");
+      toast.success("Zalo Bot connected successfully.");
       markChecking(created.id, true);
       loadConnection(created.id);
     }
@@ -138,10 +138,10 @@ export function ZaloBotSettings() {
     try {
       await channelService.deleteChannel(deleteTargetId);
       setChannels((prev) => prev.filter((c) => c.id !== deleteTargetId));
-      toast.success("Đã xóa kênh Zalo Bot");
+      toast.success("Zalo Bot channel deleted.");
     } catch (err) {
-      console.error("Lỗi xóa kênh:", err);
-      toast.error(describeError(err, "Xóa kênh thất bại, vui lòng thử lại!"));
+      console.error("Failed to delete channel:", err);
+      toast.error(describeError(err, "Failed to delete channel. Please try again."));
     } finally {
       setDeleteTargetId(null);
     }
@@ -158,14 +158,14 @@ export function ZaloBotSettings() {
     <div className="p-8 w-full space-y-6 text-white">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-bold tracking-tight text-white">Quản Lý Kênh Zalo Bot</h2>
+          <h2 className="text-xl font-bold tracking-tight text-white">Zalo Bot Channels</h2>
           <p className="text-xs text-slate-400 mt-1">
-            Kết nối bot của Zalo Bot Platform. Tin khách nhắn cho bot trên Zalo vào thẳng Inbox, và câu trả lời của
-            bạn được gửi lại qua đúng bot đó.
+            Connect bots from Zalo Bot Platform. Customer messages arrive directly in your Inbox, and your replies are
+            sent back through the same bot.
           </p>
           <p className="text-[11px] text-slate-500 mt-1">
-            Gói miễn phí của Zalo Bot: mỗi bot nói chuyện với tối đa 50 người và gửi tối đa 3.000 tin mỗi tháng. Khách
-            tìm bot qua mã QR hoặc link bạn chia sẻ.
+            Zalo Bot free tier: each bot supports up to 50 users and 3,000 messages per month. Customers can find your
+            bot via QR code or shared link.
           </p>
         </div>
         <button
@@ -174,24 +174,24 @@ export function ZaloBotSettings() {
           className="px-4 py-2 bg-blue-600 hover:bg-blue-700 font-semibold text-xs rounded-xl transition flex items-center gap-2 shadow-lg shadow-blue-600/20 active:scale-95 cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />
-          <span>Kết Nối Bot Mới</span>
+          <span>Connect New Bot</span>
         </button>
       </div>
 
       {isLoading ? (
         <div className="p-12 text-center text-xs text-slate-400 flex flex-col items-center justify-center gap-3">
           <Loader2 className="w-6 h-6 animate-spin text-blue-500" />
-          <span>Đang tải danh sách kênh Zalo Bot...</span>
+          <span>Loading Zalo Bot channels...</span>
         </div>
       ) : channels.length === 0 ? (
         <div className="p-12 text-center border border-dashed border-slate-800 rounded-2xl space-y-3 bg-[#14151b]/40 backdrop-blur-sm">
           <div className="mx-auto w-12 h-12 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400">
             <Bot className="w-6 h-6" />
           </div>
-          <p className="text-sm text-slate-200 font-medium">Chưa có bot Zalo nào được kết nối</p>
+          <p className="text-sm text-slate-200 font-medium">No Zalo bots connected yet</p>
           <p className="text-xs text-slate-500 max-w-sm mx-auto leading-relaxed">
-            Trên app Zalo, tìm <span className="text-slate-400">Zalo Bot Manager</span> và chọn{" "}
-            <span className="text-slate-400">Tạo bot</span> để lấy token, rồi dán vào đây.
+            In the Zalo app, search for <span className="text-slate-400">Zalo Bot Manager</span> and select{" "}
+            <span className="text-slate-400">Create Bot</span> to get your token, then paste it here.
           </p>
           <button
             type="button"
@@ -199,7 +199,7 @@ export function ZaloBotSettings() {
             className="mt-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs rounded-xl transition inline-flex items-center gap-2 shadow-md cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Kết Nối Bot Đầu Tiên</span>
+            <span>Connect First Bot</span>
           </button>
         </div>
       ) : (
@@ -239,10 +239,10 @@ export function ZaloBotSettings() {
 
       <ConfirmModal
         isOpen={!!deleteTargetId}
-        title="Xác Nhận Xóa Kênh Zalo Bot?"
-        description="Hệ thống sẽ gỡ webhook khỏi bot và xóa kênh. Bot sẽ ngừng nhận tin nhắn vào Inbox. Bạn có chắc chắn muốn tiếp tục?"
-        confirmText="Xóa Kênh"
-        cancelText="Hủy Bỏ"
+        title="Delete Zalo Bot Channel?"
+        description="This will remove the webhook from the bot and delete the channel. The bot will stop receiving messages in your Inbox. Are you sure you want to continue?"
+        confirmText="Delete Channel"
+        cancelText="Cancel"
         variant="danger"
         onClose={() => setDeleteTargetId(null)}
         onConfirm={handleConfirmDelete}

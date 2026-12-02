@@ -21,6 +21,7 @@ const EmailProcessingFailedQueue = "email.processing.failed"
 const maxEmailRetries = 3
 const retryHeader = "x-email-retry-count"
 const emailMessageSaveTimeout = 10 * time.Second
+const emailConsumerReconnectDelay = 3 * time.Second
 
 type EmailConsumer struct {
 	messageService domain.MessageService
@@ -31,26 +32,44 @@ func NewEmailConsumer(msgSvc domain.MessageService) *EmailConsumer {
 }
 
 func (c *EmailConsumer) StartConsuming(ctx context.Context) {
-	if rabbitPkg.Client == nil || rabbitPkg.Client.Channel == nil {
-		log.Printf("[EmailConsumer] RabbitMQ Client or Channel is nil. Cannot start consuming.")
-		return
-	}
+	for {
+		if ctx.Err() != nil {
+			log.Printf("[EmailConsumer] Stopping consumer for queue %s...", EmailSaveQueueName)
+			return
+		}
 
-	ch := rabbitPkg.Client.Channel
+		ch, err := rabbitPkg.OpenChannel()
+		if err != nil {
+			log.Printf("[EmailConsumer] Failed to open RabbitMQ channel for %s: %v (retrying in %s)", EmailSaveQueueName, err, emailConsumerReconnectDelay)
+			if !waitForReconnect(ctx, emailConsumerReconnectDelay) {
+				return
+			}
+			continue
+		}
+
+		if err := c.consumeInboundLoop(ctx, ch); err != nil {
+			log.Printf("[EmailConsumer] Consumer loop ended for %s: %v (reconnecting in %s)", EmailSaveQueueName, err, emailConsumerReconnectDelay)
+		}
+		_ = ch.Close()
+
+		if !waitForReconnect(ctx, emailConsumerReconnectDelay) {
+			return
+		}
+	}
+}
+
+func (c *EmailConsumer) consumeInboundLoop(ctx context.Context, ch *amqp091.Channel) error {
 	q, err := ch.QueueDeclare(EmailSaveQueueName, true, false, false, false, nil)
 	if err != nil {
-		log.Printf("[EmailConsumer] Failed to declare queue %s: %v", EmailSaveQueueName, err)
-		return
+		return fmt.Errorf("declare queue %s: %w", EmailSaveQueueName, err)
 	}
 	if err := declareEmailFailedQueue(ch); err != nil {
-		log.Printf("[EmailConsumer] Failed to declare queue %s: %v", EmailProcessingFailedQueue, err)
-		return
+		return fmt.Errorf("declare queue %s: %w", EmailProcessingFailedQueue, err)
 	}
 
 	msgs, err := ch.Consume(q.Name, "", false, false, false, false, nil)
 	if err != nil {
-		log.Printf("[EmailConsumer] Failed to register consumer on queue %s: %v", EmailSaveQueueName, err)
-		return
+		return fmt.Errorf("register consumer on %s: %w", EmailSaveQueueName, err)
 	}
 
 	log.Printf("[EmailConsumer] Started consuming queue: %s", EmailSaveQueueName)
@@ -58,11 +77,10 @@ func (c *EmailConsumer) StartConsuming(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			log.Printf("[EmailConsumer] Stopping consumer for queue %s...", EmailSaveQueueName)
-			return
+			return nil
 		case delivery, ok := <-msgs:
 			if !ok {
-				log.Printf("[EmailConsumer] Channel closed for queue %s", EmailSaveQueueName)
-				return
+				return fmt.Errorf("channel closed for queue %s", EmailSaveQueueName)
 			}
 
 			log.Printf("[EmailConsumer] Received email save delivery messageId=%s conversationId=%s", deliveryMessageID(delivery.Body), deliveryConversationID(delivery.Body))
@@ -84,7 +102,7 @@ func (c *EmailConsumer) StartConsuming(ctx context.Context) {
 				continue
 			}
 
-			if publishErr := publishEmailProcessingFailed(payload, "MESSAGE_PROCESSING_FAILED"); publishErr != nil {
+			if publishErr := publishEmailProcessingFailed(ch, payload, "MESSAGE_PROCESSING_FAILED"); publishErr != nil {
 				log.Printf("[EmailConsumer] Failed to publish compensation event: %v", publishErr)
 				_ = delivery.Nack(false, true)
 				continue
@@ -96,26 +114,44 @@ func (c *EmailConsumer) StartConsuming(ctx context.Context) {
 }
 
 func (c *EmailConsumer) StartOutboundConsuming(ctx context.Context) {
-	if rabbitPkg.Client == nil || rabbitPkg.Client.Channel == nil {
-		log.Printf("[EmailOutboundConsumer] RabbitMQ client or channel is nil")
-		return
-	}
+	for {
+		if ctx.Err() != nil {
+			log.Printf("[EmailOutboundConsumer] Stopping consumer for queue %s...", EmailOutboundSaveQueueName)
+			return
+		}
 
-	ch := rabbitPkg.Client.Channel
+		ch, err := rabbitPkg.OpenChannel()
+		if err != nil {
+			log.Printf("[EmailOutboundConsumer] Failed to open RabbitMQ channel for %s: %v (retrying in %s)", EmailOutboundSaveQueueName, err, emailConsumerReconnectDelay)
+			if !waitForReconnect(ctx, emailConsumerReconnectDelay) {
+				return
+			}
+			continue
+		}
+
+		if err := c.consumeOutboundLoop(ctx, ch); err != nil {
+			log.Printf("[EmailOutboundConsumer] Consumer loop ended for %s: %v (reconnecting in %s)", EmailOutboundSaveQueueName, err, emailConsumerReconnectDelay)
+		}
+		_ = ch.Close()
+
+		if !waitForReconnect(ctx, emailConsumerReconnectDelay) {
+			return
+		}
+	}
+}
+
+func (c *EmailConsumer) consumeOutboundLoop(ctx context.Context, ch *amqp091.Channel) error {
 	q, err := ch.QueueDeclare(EmailOutboundSaveQueueName, true, false, false, false, nil)
 	if err != nil {
-		log.Printf("[EmailOutboundConsumer] Failed to declare queue: %v", err)
-		return
+		return fmt.Errorf("declare queue %s: %w", EmailOutboundSaveQueueName, err)
 	}
 	if err := declareEmailFailedQueue(ch); err != nil {
-		log.Printf("[EmailOutboundConsumer] Failed to declare queue %s: %v", EmailProcessingFailedQueue, err)
-		return
+		return fmt.Errorf("declare queue %s: %w", EmailProcessingFailedQueue, err)
 	}
 
 	msgs, err := ch.Consume(q.Name, "", false, false, false, false, nil)
 	if err != nil {
-		log.Printf("[EmailOutboundConsumer] Failed to consume queue: %v", err)
-		return
+		return fmt.Errorf("consume queue %s: %w", EmailOutboundSaveQueueName, err)
 	}
 
 	log.Printf("[EmailOutboundConsumer] Started consuming queue: %s", EmailOutboundSaveQueueName)
@@ -123,10 +159,10 @@ func (c *EmailConsumer) StartOutboundConsuming(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
-			return
+			return nil
 		case delivery, ok := <-msgs:
 			if !ok {
-				return
+				return fmt.Errorf("channel closed for queue %s", EmailOutboundSaveQueueName)
 			}
 
 			if err := c.handleOutboundMessage(delivery.Body); err != nil {
@@ -143,7 +179,7 @@ func (c *EmailConsumer) StartOutboundConsuming(ctx context.Context) {
 					continue
 				}
 
-				if publishErr := publishOutboundProcessingFailed(delivery.Body, "MESSAGE_PROCESSING_FAILED"); publishErr != nil {
+				if publishErr := publishOutboundProcessingFailed(ch, delivery.Body, "MESSAGE_PROCESSING_FAILED"); publishErr != nil {
 					log.Printf("[EmailOutboundConsumer] Failed to publish compensation event: %v", publishErr)
 					_ = delivery.Nack(false, true)
 					continue
@@ -154,6 +190,17 @@ func (c *EmailConsumer) StartOutboundConsuming(ctx context.Context) {
 
 			_ = delivery.Ack(false)
 		}
+	}
+}
+
+func waitForReconnect(ctx context.Context, delay time.Duration) bool {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
 	}
 }
 
@@ -255,7 +302,7 @@ func republishEmailForRetryToQueue(ch *amqp091.Channel, delivery amqp091.Deliver
 	})
 }
 
-func publishOutboundProcessingFailed(body []byte, reason string) error {
+func publishOutboundProcessingFailed(ch *amqp091.Channel, body []byte, reason string) error {
 	var event dto.EmailOutboundMessageSaveEvent
 	if err := json.Unmarshal(body, &event); err != nil {
 		return fmt.Errorf("unmarshal outbound compensation event: %w", err)
@@ -280,7 +327,7 @@ func publishOutboundProcessingFailed(body []byte, reason string) error {
 	if err != nil {
 		return err
 	}
-	return rabbitPkg.Client.Channel.Publish("", EmailProcessingFailedQueue, false, false, amqp091.Publishing{
+	return ch.Publish("", EmailProcessingFailedQueue, false, false, amqp091.Publishing{
 		ContentType: "application/json", DeliveryMode: amqp091.Persistent, Body: payload,
 	})
 }
@@ -327,7 +374,7 @@ func declareEmailFailedQueue(ch *amqp091.Channel) error {
 	return err
 }
 
-func publishEmailProcessingFailed(payload dto.SaveEmailMessagePayload, reason string) error {
+func publishEmailProcessingFailed(ch *amqp091.Channel, payload dto.SaveEmailMessagePayload, reason string) error {
 	event := dto.EmailProcessingFailedEvent{
 		EventID:  fmt.Sprintf("%s-%d", payload.ChannelMessageID, time.Now().UnixNano()),
 		TenantID: payload.TenantID, MessageID: payload.ChannelMessageID,
@@ -343,7 +390,7 @@ func publishEmailProcessingFailed(payload dto.SaveEmailMessagePayload, reason st
 	if err != nil {
 		return err
 	}
-	return rabbitPkg.Client.Channel.Publish("", EmailProcessingFailedQueue, false, false, amqp091.Publishing{
+	return ch.Publish("", EmailProcessingFailedQueue, false, false, amqp091.Publishing{
 		ContentType: "application/json", DeliveryMode: amqp091.Persistent, Body: body,
 	})
 }

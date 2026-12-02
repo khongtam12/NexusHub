@@ -46,20 +46,7 @@ export function useBrowserNotification() {
 
       if (currentPerm === "granted") {
         try {
-          // 1. Thử dùng Service Worker showNotification nếu có
-          if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
-            const reg = await navigator.serviceWorker.ready;
-            await reg.showNotification(title, {
-              icon: "/favicon.ico",
-              badge: "/favicon.ico",
-              dir: "auto",
-              lang: "vi",
-              ...options,
-            });
-            return;
-          }
-
-          // 2. Thử tạo Notification chuẩn
+          // Dùng Notification chuẩn trước để gắn được onclick (focus tab + điều hướng đúng hội thoại)
           const noti = new Notification(title, {
             icon: "/favicon.ico",
             badge: "/favicon.ico",
@@ -68,21 +55,34 @@ export function useBrowserNotification() {
             ...options,
           });
 
-
-          if (onClick) {
-            noti.onclick = (e) => {
-              e.preventDefault();
-              window.focus();
-              onClick();
-              noti.close();
-            };
-          }
+          noti.onclick = (e) => {
+            e.preventDefault();
+            window.focus();
+            onClick?.();
+            noti.close();
+          };
 
           // Tự động đóng thông báo sau 6 giây
           setTimeout(() => {
             noti.close();
           }, 6000);
         } catch (err) {
+          // Fallback cho môi trường bắt buộc ServiceWorkerRegistration.showNotification
+          if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+            try {
+              const reg = await navigator.serviceWorker.ready;
+              await reg.showNotification(title, {
+                icon: "/favicon.ico",
+                badge: "/favicon.ico",
+                dir: "auto",
+                lang: "vi",
+                ...options,
+              });
+              return;
+            } catch (swErr) {
+              console.error("❌ [BrowserNotification] ServiceWorker fallback failed:", swErr);
+            }
+          }
           console.error("❌ [BrowserNotification] Error creating native notification:", err);
         }
       } else {

@@ -12,17 +12,17 @@ interface SettingRowProps {
 
 export function SettingRow({ title, description, control, comingSoon }: SettingRowProps) {
   return (
-    <div className="flex flex-col md:flex-row items-start justify-between gap-6 p-6">
+    <div className="flex flex-col md:flex-row items-start justify-between gap-6 p-5">
       <div className="max-w-md space-y-1">
         <div className="flex items-center gap-2">
-          <h4 className="text-[15px] font-semibold text-white tracking-tight">{title}</h4>
+          <h4 className="text-sm font-semibold text-white tracking-tight">{title}</h4>
           {comingSoon && (
             <span className="shrink-0 rounded-md border border-orange-500/20 bg-orange-500/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-orange-400">
               Coming soon
             </span>
           )}
         </div>
-        <p className="text-[13px] text-[#B8BBC4] leading-relaxed">{description}</p>
+        <p className="text-xs text-slate-400 leading-relaxed">{description}</p>
       </div>
       <div className="shrink-0 w-full md:w-auto flex justify-start md:justify-end">{control}</div>
     </div>
